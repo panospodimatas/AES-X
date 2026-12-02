@@ -10,8 +10,6 @@
 #include "mintbind.h"
 
 /* ---- no server, no GEMVDI: shared memory by name is "not there"; the font folder is ours ---- */
-void *gemsys_shm_open(const char *name, size_t *size) { (void)name; (void)size; return NULL; }
-void  gemsys_shm_close(void *addr) { (void)addr; }
 
 /* ---- the TOS calls ---- */
 static _DTA *g_dta;

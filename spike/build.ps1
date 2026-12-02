@@ -38,6 +38,22 @@ $t = $t.Replace('static inline struct wrect wf_calc(int type, int kind, struct w
 $t = $t.Replace('/* The parts, as a click finds them */',
                 "static inline struct wrect wf_calc(int type, int kind, struct wrect r) { return aesw_calc(type, kind, r); }`n/* The parts, as a click finds them */")
 Set-Content $p $t -NoNewline
+#  - what is drawn on the screen in no window (a form_dial dialog, an alert: kind 0; a pop-up menu: kind 1) is
+#    told to the server (ops 150 and 151), which shows it in an overlay window
+$p = Join-Path $aes 'aes_int.h'
+(Get-Content $p -Raw).Replace('void aes_screen_keep(short x, short y, short w, short h);',
+                              'void aes_screen_keep(short x, short y, short w, short h, short kind);') | Set-Content $p -NoNewline
+$p = Join-Path $aes 'form.c'
+$t = Get-Content $p -Raw
+$t = $t.Replace('void aes_screen_keep(short x, short y, short w, short h)', 'void aes_screen_keep(short x, short y, short w, short h, short kind)')
+$t = $t.Replace("    nkept++;", "    nkept++;`n    { short in5[5] = { kind, x, y, w, h }; aes_server(150, in5, 5, NULL, 0); }")
+$t = $t.Replace("    free(kept[nkept].pixels);", "    free(kept[nkept].pixels);`n    { short in1[1] = { 0 }; aes_server(151, in1, 1, NULL, 0); }")
+$t = $t.Replace('aes_screen_keep((short)(x - 3), (short)(y - 3), (short)(w + 6), (short)(h + 6));',
+                'aes_screen_keep((short)(x - 3), (short)(y - 3), (short)(w + 6), (short)(h + 6), 0);')
+Set-Content $p $t -NoNewline
+$p = Join-Path $aes 'menu.c'
+(Get-Content $p -Raw).Replace('aes_screen_keep((short)(nx - 3), (short)(ny - 3), (short)(br.g_w + 6), (short)(br.g_h + 6));',
+                              'aes_screen_keep((short)(nx - 3), (short)(ny - 3), (short)(br.g_w + 6), (short)(br.g_h + 6), 1);') | Set-Content $p -NoNewline
 # the system font's folder is ours: fonts\ beside the program
 $t = Join-Path $vdi 'vditext.c'
 (Get-Content $t -Raw).Replace('"/System/Fonts/"', '"fonts/"') | Set-Content $t -NoNewline
@@ -63,7 +79,7 @@ foreach ($n in 'gemsys_win', 'prn_stub', 'aes_stub', 'aes_win', 'shot', 'hello')
 }
 if ($failed.Count) { throw "compile failed: $($failed -join ', ')" }
 $exe = Join-Path $out 'hello.exe'
-$ld = & $clang --target=x86_64-w64-mingw32 @objs "$Deps\bin\libcairo-2.dll" "$Deps\bin\libfreetype-6.dll" "$Deps\bin\libfribidi-0.dll" -lpthread -lgdi32 -luser32 -o $exe 2>&1 | Out-String
+$ld = & $clang --target=x86_64-w64-mingw32 @objs "$Deps\bin\libcairo-2.dll" "$Deps\bin\libfreetype-6.dll" "$Deps\bin\libfribidi-0.dll" -lpthread -lgdi32 -luser32 -lcomdlg32 -o $exe 2>&1 | Out-String
 if ($LASTEXITCODE) { Write-Host $ld; throw 'link failed' }
 # the runtime DLLs cairo's build needs, from llvm-mingw, and cairo's own stack, beside the program
 foreach ($d in 'libwinpthread-1.dll', 'libc++.dll', 'libunwind.dll') {

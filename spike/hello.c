@@ -76,6 +76,66 @@ static void redraw(short h, const short *clip)
     wind_update(END_UPDATE);
 }
 
+/* The menu: GEM's tree -- the root; the bar, its active part and the titles; the screen and a drop-down per title */
+static char t_hello[] = " Hello ", t_file[] = " File ";
+static char m_about[] = "  About AESVCL...", m_line1[] = "--------------------";
+static char m_open[] = "  Open...      ^O", m_alert[] = "  Alert", m_dialog[] = "  Dialog", m_line2[] = "-----------------",
+            m_quit[] = "  Quit         ^Q";
+enum { MN_TITLE_HELLO = 3, MN_TITLE_FILE = 4, MN_ABOUT = 7, MN_OPEN = 10, MN_ALERT = 11, MN_DIALOG = 12, MN_QUIT = 14 };
+static OBJECT menu[15];
+static OBJECT dlg[8];
+
+static void mk(int i, int type, int next, int head, int tail, void *spec, int x, int y, int w, int h)
+{
+    menu[i].ob_type = (unsigned short)type;
+    menu[i].ob_next = (short)next, menu[i].ob_head = (short)head, menu[i].ob_tail = (short)tail;
+    menu[i].ob_spec.free_string = spec;
+    menu[i].ob_x = (short)x, menu[i].ob_y = (short)y, menu[i].ob_width = (short)w, menu[i].ob_height = (short)h;
+}
+
+static void build_menu(void)
+{
+    memset(menu, 0, sizeof(menu));
+    mk(0, G_IBOX, NIL, 1, 5, NULL, 0, 0, 640, 400);
+    mk(1, G_BOX, 5, 2, 2, NULL, 0, 0, 640, 19);
+    menu[1].ob_spec.index = 0x00001100L;
+    mk(2, G_IBOX, 1, 3, 4, NULL, 2, 0, 120, 19);
+    mk(3, G_TITLE, 4, NIL, NIL, t_hello, 0, 0, 56, 19);
+    mk(4, G_TITLE, 2, NIL, NIL, t_file, 56, 0, 48, 19);
+    mk(5, G_IBOX, 0, 6, 9, NULL, 0, 19, 640, 200);
+    mk(6, G_BOX, 9, 7, 8, NULL, 2, 0, 168, 32);
+    menu[6].ob_spec.index = 0x00FF1100L;
+    mk(7, G_STRING, 8, NIL, NIL, m_about, 0, 0, 168, 16);
+    mk(8, G_STRING, 6, NIL, NIL, m_line1, 0, 16, 168, 16);
+    menu[8].ob_state = OS_DISABLED;
+    mk(9, G_BOX, 5, 10, 14, NULL, 58, 0, 144, 80);
+    menu[9].ob_spec.index = 0x00FF1100L;
+    mk(10, G_STRING, 11, NIL, NIL, m_open, 0, 0, 144, 16);
+    mk(11, G_STRING, 12, NIL, NIL, m_alert, 0, 16, 144, 16);
+    mk(12, G_STRING, 13, NIL, NIL, m_dialog, 0, 32, 144, 16);
+    mk(13, G_STRING, 14, NIL, NIL, m_line2, 0, 48, 144, 16);
+    menu[13].ob_state = OS_DISABLED;
+    mk(14, G_STRING, 9, NIL, NIL, m_quit, 0, 64, 144, 16);
+    menu[14].ob_flags = OF_LASTOB;
+}
+
+/* the same form as a modal dialog: form_center, form_dial, form_do */
+static short run_dialog(void)
+{
+    short x, y, w, h;
+    memcpy(dlg, tree, sizeof(dlg));
+    dlg[0].ob_state = OS_OUTLINED;
+    form_center(dlg, &x, &y, &w, &h);
+    form_dial(FMD_START, 0, 0, 0, 0, x, y, w, h);
+    objc_draw(dlg, 0, 8, x, y, w, h);
+    short r = form_do(dlg, 2);
+    form_dial(FMD_FINISH, 0, 0, 0, 0, x, y, w, h);
+    short obj = (short)(r & 0x7FFF);
+    dlg[obj].ob_state &= (unsigned short)~OS_SELECTED;
+    printf("dialog: exit object %d, text \"%s\"\n", obj, s_text);
+    return obj;
+}
+
 int main(int argc, char **argv)
 {
     int snap = argc > 1 && !strcmp(argv[1], "-png");
@@ -84,6 +144,8 @@ int main(int argc, char **argv)
         return 1;
     vh = graf_handle(&cw, &ch, &bw, &bh);
     build_tree();
+    build_menu();
+    printf("menu_bar: %d\n", menu_bar(menu, MENU_SHOW));
     short dx, dy, dw, dh, ox, oy, ow, oh;
     wind_get(0, WF_WORKXYWH, &dx, &dy, &dw, &dh);
     int kind = NAME | CLOSER | FULLER | MOVER | SIZER | 0x4000;
@@ -98,7 +160,6 @@ int main(int argc, char **argv)
         short mx, my, mb, ks, key, clk;
         short ev = evnt_multi(MU_MESAG | MU_KEYBD | MU_BUTTON | MU_TIMER, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                               msg, 500, &mx, &my, &mb, &ks, &key, &clk);
-        fprintf(stderr, "event %x msg %d\n", ev, ev & MU_MESAG ? msg[0] : -1);
         if (ev & MU_MESAG) {
             switch (msg[0]) {
             case WM_REDRAW: redraw(msg[3], msg + 4); break;
@@ -107,6 +168,24 @@ int main(int argc, char **argv)
                 wind_set(msg[3], WF_CURRXYWH, msg[4], msg[5], msg[6], msg[7]);
                 break;
             case WM_TOPPED: case WM_NEWTOP: wind_set(msg[3], WF_TOP, 0, 0, 0, 0); break;
+            case MN_SELECTED:
+                printf("menu: title %d item %d\n", msg[3], msg[4]);
+                if (msg[4] == MN_ABOUT)
+                    printf("alert: %d\n", form_alert(1, "[1][AESVCL|AES calls on Windows,|native frames][ OK ]"));
+                else if (msg[4] == MN_ALERT)
+                    printf("alert: %d\n", form_alert(2, "[2][Save the changes?][ Yes | No | Cancel ]"));
+                else if (msg[4] == MN_DIALOG)
+                    run_dialog();
+                else if (msg[4] == MN_OPEN) {
+                    char path[128] = "C:\\*.*", file[64] = "", b = 0;
+                    short button = 0;
+                    fsel_exinput(path, file, &button, "Open a file");
+                    printf("fsel: button %d path %s file %s\n", button, path, file);
+                    (void)b;
+                } else if (msg[4] == MN_QUIT)
+                    quit = 1;
+                menu_tnormal(menu, msg[3], 1);
+                break;
             }
         }
         if (ev & MU_KEYBD)
@@ -126,12 +205,10 @@ int main(int argc, char **argv)
             quit = 1;
         }
     }
-    fprintf(stderr, "closing\n");
     wind_close(h);
-    fprintf(stderr, "closed\n");
     wind_delete(h);
-    fprintf(stderr, "deleted\n");
+    menu_bar(menu, MENU_HIDE);
     appl_exit();
-    fprintf(stderr, "exited\n");
+    printf("ended\n");
     return 0;
 }

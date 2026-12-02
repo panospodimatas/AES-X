@@ -27,7 +27,6 @@ short aes_pdlg_evnt(void *pd) { (void)pd; return 0; }
 /* more of the parts left out (the spike never calls them) */
 short aes_fslx_evnt(void) { return 0; }
 short aes_fslx_getnxtfile(void) { return 0; }
-short aes_fsel_exinput(void) { return 0; }
 short aes_pdlg_update(void) { return 0; }
 short aes_pdlg_do(void) { return 0; }
 short aes_scrp_read(void) { return 0; }
@@ -36,7 +35,6 @@ short aes_shel_read(void) { return 0; }
 short aes_shel_put(void) { return 0; }
 short aes_appl_bvset(void) { return 0; }
 short aes_shel_find(void) { return 0; }
-short aes_fsel_input(void) { return 0; }
 short aes_scrp_clear(void) { return 0; }
 short aes_pdlg_new_settings(void) { return 0; }
 short aes_pdlg_set(void) { return 0; }
@@ -47,4 +45,3 @@ char *bind_textdomain_codeset(const char *d, const char *c) { (void)d; return (c
 char *dgettext(const char *d, const char *msg) { (void)d; return (char *)msg; }
 
 
-void *gemsys_shm_create(const char *name, unsigned long size) { (void)name; (void)size; return NULL; }

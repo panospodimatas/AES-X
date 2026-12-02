@@ -14,12 +14,14 @@
  * constants are repeated here under AES_ names. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <commdlg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "gemshm.h"
 #include "gemsys.h"
+#include "gemmenu.h"
 
 /* ---- the AES's constants ---- */
 enum { AES_NAME = 1, AES_CLOSER = 2, AES_FULLER = 4, AES_MOVER = 8, AES_INFO = 0x10, AES_SIZER = 0x20,
@@ -152,6 +154,20 @@ static short order[WMAX];                   /* the open windows' handles, the to
 static int norder;
 static const wchar_t *CLASS = L"AESVCLWindow";
 
+/* Overlays: what libaes draws on the screen in no window -- a form_dial dialog or an alert (kind 0, modal), a
+ * pop-up menu (kind 1) -- shown by a frameless native window at the same place, which shows that rectangle of
+ * the framebuffer.  libaes says when (ops 150 and 151, from aes_screen_keep and aes_screen_back, patched in by
+ * build.ps1).  Not movable, as in the AES: the program's tree is at those coordinates. */
+#define OMAX 8
+#define OVL_BASE 1000                       /* an overlay's window data: OVL_BASE + its index */
+struct ovl {
+    HWND hwnd;
+    struct rect r;
+    int kind;
+};
+static struct ovl O[OMAX];
+static int novl;
+
 static DWORD style_of(int kind)
 {
     DWORD s = 0;
@@ -175,12 +191,14 @@ static DWORD style_of(int kind)
     return s;
 }
 
+static int g_menu_on;                       /* a menu bar is installed: every captioned window shows it */
+
 /* wind_calc: type 0 the frame round a work area, 1 the work area in a frame (libaes's wframe.h calls this) */
 struct rect aesw_calc(int type, int kind, struct rect r)
 {
     DWORD st = style_of(kind);
     RECT rc = { 0, 0, 0, 0 };
-    AdjustWindowRectEx(&rc, st, FALSE, 0);
+    AdjustWindowRectEx(&rc, st, g_menu_on && (st & WS_CAPTION), 0);
     int l = -rc.left, t = -rc.top, rr = rc.right, b = rc.bottom;
     if (st & WS_VSCROLL)
         rr += GetSystemMetrics(SM_CXVSCROLL);
@@ -314,6 +332,121 @@ static void post_button(short state, short clicks)
     bq[i].y = g_my;
 }
 
+/* ---- the menu bar: native menus built from libaes's copy (gemmenu.h) ---- */
+static struct gem_menu *g_copy;             /* the program's menu, flattened by libaes's menu.c */
+static short g_item_title[4096];            /* a menu item's object: its title's object */
+static void sync_rects(int h);
+
+static const char *mtext(const struct gem_mobj *o)
+{
+    return o->text ? (const char *)g_copy + o->text : "";
+}
+
+/* "  Open...   ^O" -> "Open...\t^O"; a row of dashes: a separator (NULL) */
+static const wchar_t *item_label(const char *s, wchar_t *out, int n)
+{
+    while (*s == ' ')
+        s++;
+    if (*s == '-')
+        return NULL;
+    char buf[256];
+    int k = 0;
+    for (; *s && k < 250; s++) {
+        if (s[0] == ' ' && s[1] == ' ') {   /* two blanks: what follows is the shortcut */
+            while (*s == ' ')
+                s++;
+            if (!*s)
+                break;
+            buf[k++] = '\t';
+        }
+        if (*s == '&')
+            buf[k++] = '&';                 /* a literal ampersand */
+        buf[k++] = *s;
+    }
+    while (k && buf[k - 1] == ' ')
+        k--;
+    buf[k] = 0;
+    if (!MultiByteToWideChar(CP_UTF8, 0, buf, -1, out, n))
+        MultiByteToWideChar(CP_ACP, 0, buf, -1, out, n);
+    return out;
+}
+
+static HMENU build_box(int box, int title, int depth)
+{
+    HMENU m = CreatePopupMenu();
+    for (int i = g_copy->o[box].head; i >= 0 && i != box && (uint32_t)i < g_copy->n; i = g_copy->o[i].next) {
+        const struct gem_mobj *o = &g_copy->o[i];
+        if (o->flags & 0x80)                /* OF_HIDETREE */
+            continue;
+        if (i < 4096)
+            g_item_title[i] = (short)title;
+        wchar_t lab[256];
+        const wchar_t *l = item_label(mtext(o), lab, 256);
+        if (!l) {
+            AppendMenuW(m, MF_SEPARATOR, 0, NULL);
+            continue;
+        }
+        UINT f = MF_STRING | ((o->state & 0x8) ? MF_GRAYED : 0) | ((o->state & 0x4) ? MF_CHECKED : 0);
+        int sub = -1;
+        for (uint32_t k = 0; k < g_copy->nsub; k++)
+            if (g_copy->sub[k].at == i)
+                sub = g_copy->sub[k].root;
+        if (sub >= 0 && depth < 4)
+            AppendMenuW(m, f | MF_POPUP, (UINT_PTR)build_box(sub, title, depth + 1), l);
+        else
+            AppendMenuW(m, f, (UINT_PTR)i, l);
+    }
+    return m;
+}
+
+/* GEM's menu tree: the root; the bar, its active part and the titles in it; the screen, and a drop-down box
+ * under it for each title, in the same order (GEM.PRG's menu.c) */
+static HMENU build_bar(void)
+{
+    if (!g_copy || g_copy->magic != GEM_MENU_MAGIC || g_copy->n < 4)
+        return NULL;
+    int barbox = g_copy->o[0].head;
+    int titles = barbox >= 0 ? g_copy->o[barbox].head : -1;
+    int screen = barbox >= 0 ? g_copy->o[barbox].next : -1;
+    if (titles < 0 || screen < 0)
+        return NULL;
+    HMENU bar = CreateMenu();
+    int t = g_copy->o[titles].head, d = g_copy->o[screen].head;
+    for (; t >= 0 && t != titles && d >= 0 && d != screen; t = g_copy->o[t].next, d = g_copy->o[d].next) {
+        wchar_t lab[256];
+        const wchar_t *l = item_label(mtext(&g_copy->o[t]), lab, 256);
+        UINT f = MF_POPUP | ((g_copy->o[t].state & 0x8) ? MF_GRAYED : 0);
+        AppendMenuW(bar, f, (UINT_PTR)build_box(d, t, 0), l ? l : L"?");
+    }
+    return bar;
+}
+
+static void menu_attach_all(void)
+{
+    for (int h = 1; h < WMAX; h++) {
+        if (!W[h].used || !W[h].open || !(style_of(W[h].kind) & WS_CAPTION))
+            continue;
+        HMENU old = GetMenu(W[h].hwnd), m = g_menu_on ? build_bar() : NULL;
+        struct rect was = W[h].work;
+        SetMenu(W[h].hwnd, m);
+        if (old)
+            DestroyMenu(old);
+        sync_rects(h);
+        if (was.w != W[h].work.w || was.h != W[h].work.h)
+            post_msg(AM_SIZED, h, W[h].cur);
+    }
+}
+
+static void menu_chosen(int item)
+{
+    int title = item >= 0 && item < 4096 ? g_item_title[item] : 0;
+    post_msg(10, norder ? order[0] : 0, (struct rect){ (short)item, 0, 0, 0 });   /* MN_SELECTED */
+    short *m = mq[(mq_head + mq_len - 1) % MQ].w;
+    m[3] = (short)title;
+    m[4] = (short)item;
+    m[5] = m[6] = m[7] = 0;
+}
+
 /* ---- the window procedure ---- */
 static int hwnd_handle(HWND h) { return (int)GetWindowLongPtrW(h, GWLP_USERDATA); }
 
@@ -347,14 +480,25 @@ static LRESULT CALLBACK wproc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
     case WM_PAINT: {
         PAINTSTRUCT ps;
         HDC dc = BeginPaint(hw, &ps);
-        if (win_ok(h) && W[h].open) {
+        struct rect src = { 0, 0, 0, 0 };
+        if (win_ok(h) && W[h].open)
+            src = W[h].work;
+        else if (h >= OVL_BASE && h < OVL_BASE + OMAX)
+            src = O[h - OVL_BASE].r;
+        if (src.w > 0)
             BitBlt(dc, ps.rcPaint.left, ps.rcPaint.top, ps.rcPaint.right - ps.rcPaint.left,
-                   ps.rcPaint.bottom - ps.rcPaint.top, g_dc, W[h].work.x + ps.rcPaint.left,
-                   W[h].work.y + ps.rcPaint.top, SRCCOPY);
-        }
+                   ps.rcPaint.bottom - ps.rcPaint.top, g_dc, src.x + ps.rcPaint.left, src.y + ps.rcPaint.top, SRCCOPY);
         EndPaint(hw, &ps);
         return 0;
     }
+    case WM_COMMAND:
+        if (HIWORD(wp) == 0 && lp == 0)       /* a menu item: MN_SELECTED */
+            menu_chosen(LOWORD(wp));
+        return 0;
+    case WM_MOUSEACTIVATE:
+        if (h >= OVL_BASE && O[h - OVL_BASE].kind == 1)
+            return MA_NOACTIVATE;           /* a pop-up takes the mouse, not the focus */
+        break;
     case WM_CLOSE:
         if (win_ok(h))
             post_msg(AM_CLOSED, h, (struct rect){ 0, 0, 0, 0 });
@@ -487,24 +631,87 @@ static void flush_dirty(void)
 {
     if (!g_dirty)
         return;
-    unsigned n = (unsigned)g_dirty->cols * g_dirty->rows;
-    int any = 0;
-    for (unsigned i = 0; i < n; i++)
-        if (g_dirty->tile[i]) {
-            any = 1;
-            g_dirty->tile[i] = 0;
+    /* the drawn tiles' bounding box */
+    int x0 = 1 << 30, y0 = 1 << 30, x1 = -1, y1 = -1;
+    for (int r = 0; r < g_dirty->rows; r++)
+        for (int c = 0; c < g_dirty->cols; c++) {
+            uint8_t *t = &g_dirty->tile[r * g_dirty->cols + c];
+            if (!*t)
+                continue;
+            *t = 0;
+            if (c * GEM_TILE_W < x0) x0 = c * GEM_TILE_W;
+            if (r * GEM_TILE_H < y0) y0 = r * GEM_TILE_H;
+            if ((c + 1) * GEM_TILE_W > x1) x1 = (c + 1) * GEM_TILE_W;
+            if ((r + 1) * GEM_TILE_H > y1) y1 = (r + 1) * GEM_TILE_H;
         }
-    if (!any)
+    if (x1 < 0)
         return;
-    for (int i = 0; i < norder; i++)
-        InvalidateRect(W[order[i]].hwnd, NULL, FALSE);
-    for (int i = 0; i < norder; i++)
-        UpdateWindow(W[order[i]].hwnd);
+    struct rect d = { (short)x0, (short)y0, (short)(x1 - x0), (short)(y1 - y0) };
+    for (int k = 0; k < norder + novl; k++) {
+        HWND hw = k < norder ? W[order[k]].hwnd : O[k - norder].hwnd;
+        struct rect src = k < norder ? W[order[k]].work : O[k - norder].r;
+        struct rect i = rect_and(src, d);
+        if (rect_empty(i))
+            continue;
+        RECT rc = { i.x - src.x, i.y - src.y, i.x - src.x + i.w, i.y - src.y + i.h };
+        InvalidateRect(hw, &rc, FALSE);
+        UpdateWindow(hw);
+    }
 }
+
+/* ---- overlays ---- */
+static void ovl_open(int kind, struct rect r)
+{
+    if (novl == OMAX)
+        return;
+    class_init();
+    HWND owner = norder ? W[order[0]].hwnd : NULL;
+    DWORD ex = WS_EX_TOOLWINDOW | (kind ? WS_EX_NOACTIVATE | WS_EX_TOPMOST : 0);
+    HWND hw = CreateWindowExW(ex, CLASS, L"", WS_POPUP, r.x + g_ox, r.y + g_oy, r.w, r.h, owner, NULL,
+                              GetModuleHandleW(NULL), NULL);
+    struct ovl *o = &O[novl];
+    o->hwnd = hw;
+    o->r = r;
+    o->kind = kind;
+    SetWindowLongPtrW(hw, GWLP_USERDATA, OVL_BASE + novl);
+    novl++;
+    if (kind == 0) {                        /* modal: the program's windows wait */
+        for (int i = 0; i < norder; i++)
+            EnableWindow(W[order[i]].hwnd, FALSE);
+        ShowWindow(hw, SW_SHOW);
+        SetForegroundWindow(hw);
+        SetFocus(hw);
+    } else {
+        ShowWindow(hw, SW_SHOWNOACTIVATE);
+    }
+}
+
+static void ovl_close(void)
+{
+    if (!novl)
+        return;
+    struct ovl *o = &O[--novl];
+    int modal = 0;
+    for (int k = 0; k < novl; k++)
+        modal |= O[k].kind == 0;
+    if (o->kind == 0 && !modal) {           /* the windows back before the dialog goes, so the focus stays ours */
+        for (int i = 0; i < norder; i++)
+            EnableWindow(W[order[i]].hwnd, TRUE);
+        if (norder)
+            SetForegroundWindow(W[order[0]].hwnd);
+    }
+    DestroyWindow(o->hwnd);
+    o->hwnd = NULL;
+    for (int i = 0; i < norder; i++)        /* what was under it, shown again */
+        InvalidateRect(W[order[i]].hwnd, NULL, FALSE);
+}
+
+static void inject_tick(void);
 
 static void pump(void)
 {
     MSG m;
+    inject_tick();
     while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) {
         if (m.message == WM_QUIT) {
             g_quit = 1;
@@ -735,6 +942,12 @@ static void open_win(int h, struct rect outer)
     sync_rects(h);
     w->prev = w->cur;
     order_top(h);
+    if (g_menu_on && (style_of(w->kind) & WS_CAPTION)) {
+        /* the menu bar takes height from the window, as wind_calc counted it: the window grows to keep its work area */
+        SetMenu(w->hwnd, build_bar());
+        SetWindowPos(w->hwnd, NULL, outer.x + g_ox, outer.y + g_oy, outer.w, outer.h, SWP_NOZORDER | SWP_FRAMECHANGED);
+        sync_rects(h);
+    }
     ShowWindow(w->hwnd, SW_SHOW);
     SetForegroundWindow(w->hwnd);
     post_redraw(h, w->work);
@@ -850,7 +1063,27 @@ int gemsys_ask(void)
             }
         s->intout[0] = 1;
         break;
-    case 30: case 35:                           /* menu_bar, menu_register: A1b */
+    case 30:                                    /* menu_bar(mode): the copy is libaes's shared "GEM MENU 01" */
+        if (in[0] == -1) {                      /* MENU_INQUIRE: this program's, if it has one */
+            s->intout[0] = g_menu_on ? 1 : -1;
+            break;
+        }
+        if (!g_copy)
+            g_copy = gemsys_shm_open("GEM MENU 01", NULL);
+        g_menu_on = in[0] != 0 && g_copy != NULL;
+        menu_attach_all();
+        s->intout[0] = 1;
+        break;
+    case 35:                                    /* menu_register: the accessory's name; this program's ap_id */
+        s->intout[0] = 1;
+        break;
+    case 150:                                   /* (AESVCL) the screen drawn in no window: an overlay */
+        flush_dirty();
+        ovl_open(in[0], (struct rect){ in[1], in[2], in[3], in[4] });
+        s->intout[0] = 1;
+        break;
+    case 151:                                   /* (AESVCL) the overlay gone, what was under it back */
+        ovl_close();
         s->intout[0] = 1;
         break;
     default:
@@ -926,4 +1159,151 @@ const char *gemsys_own_path(void)
     if (!path[0])
         GetModuleFileNameA(NULL, path, sizeof(path));
     return path;
+}
+
+/* ---- named shared memory, within the one process (libaes's menu copy, "GEM MENU 01") ---- */
+static struct { char name[32]; void *p; size_t size; } shm[8];
+
+void *gemsys_shm_create(const char *name, size_t size)
+{
+    for (int k = 0; k < 8; k++)
+        if (shm[k].p && !strcmp(shm[k].name, name))
+            return NULL;                        /* taken */
+    for (int k = 0; k < 8; k++)
+        if (!shm[k].p) {
+            shm[k].p = calloc(1, size);
+            shm[k].size = size;
+            snprintf(shm[k].name, sizeof(shm[k].name), "%s", name);
+            return shm[k].p;
+        }
+    return NULL;
+}
+
+void *gemsys_shm_open(const char *name, size_t *size)
+{
+    for (int k = 0; k < 8; k++)
+        if (shm[k].p && !strcmp(shm[k].name, name)) {
+            if (size)
+                *size = shm[k].size;
+            return shm[k].p;
+        }
+    return NULL;
+}
+
+void gemsys_shm_close(void *addr) { (void)addr; }
+
+/* ---- the file selector: Windows's own ---- */
+static void to_utf8(const wchar_t *w, char *out, int n)
+{
+    if (!WideCharToMultiByte(CP_UTF8, 0, w, -1, out, n, NULL, NULL))
+        out[0] = 0;
+}
+
+/* GEM's path is a folder and a pattern ("C:\SRC\*.C"), its file a name: the chosen ones back in them.  A path
+ * longer than GEM's 128 bytes comes back in its short (8.3) form. */
+short aes_fsel_exinput(char *path, char *file, short *button, const char *label)
+{
+    char dir[MAX_PATH] = "", pat[64] = "*.*";
+    const char *slash = NULL;
+    for (const char *p = path ? path : ""; *p; p++)
+        if (*p == '\\' || *p == '/')
+            slash = p;
+    if (slash) {
+        snprintf(dir, sizeof(dir), "%.*s", (int)(slash - path), path);
+        if (slash[1])
+            snprintf(pat, sizeof(pat), "%s", slash + 1);
+    }
+    wchar_t wdir[MAX_PATH], wpat[64], wfile[MAX_PATH] = L"", wtitle[128] = L"", filter[160];
+    to_wide(dir, wdir, MAX_PATH);
+    to_wide(pat, wpat, 64);
+    if (file && *file)
+        to_wide(file, wfile, MAX_PATH);
+    if (label)
+        to_wide(label, wtitle, 128);
+    int n = swprintf(filter, 150, L"%ls", wpat) + 1;    /* "pattern\0pattern\0All files\0*.*\0\0" */
+    n += swprintf(filter + n, 150 - n, L"%ls", wpat) + 1;
+    n += swprintf(filter + n, 150 - n, L"All files") + 1;
+    n += swprintf(filter + n, 150 - n, L"*.*") + 1;
+    filter[n] = 0;
+    OPENFILENAMEW ofn;
+    memset(&ofn, 0, sizeof(ofn));
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = norder ? W[order[0]].hwnd : NULL;
+    ofn.lpstrFilter = filter;
+    ofn.lpstrFile = wfile;
+    ofn.nMaxFile = MAX_PATH;
+    ofn.lpstrInitialDir = wdir[0] ? wdir : NULL;
+    ofn.lpstrTitle = wtitle[0] ? wtitle : NULL;
+    ofn.Flags = OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_HIDEREADONLY;
+    BOOL ok = GetOpenFileNameW(&ofn);
+    if (button)
+        *button = ok ? 1 : 0;
+    if (ok) {
+        wchar_t shortp[MAX_PATH];
+        char full[MAX_PATH * 3];
+        to_utf8(wfile, full, sizeof(full));
+        if (strlen(full) > 120 && GetShortPathNameW(wfile, shortp, MAX_PATH))
+            to_utf8(shortp, full, sizeof(full));
+        char *s = strrchr(full, '\\');
+        if (s && path && file) {
+            *s = 0;
+            snprintf(path, 128, "%s\\%s", full, pat);
+            snprintf(file, 64, "%s", s + 1);
+        }
+    }
+    return 1;
+}
+
+short aes_fsel_input(char *path, char *file, short *button)
+{
+    return aes_fsel_exinput(path, file, button, NULL);
+}
+
+/* ---- scripted input, for tests: AESW_INJECT="wait:500;key:1C0D;click:100,80;menu:12;close;shot:a.png" ---- */
+extern int aesw_png(const char *path);
+static char inj[1024];
+static char *inj_at;
+static ULONGLONG inj_next;
+
+static void inject_tick(void)
+{
+    if (!inj_at) {
+        const char *e = getenv("AESW_INJECT");
+        if (!e || !*e)
+            return;
+        snprintf(inj, sizeof(inj), "%s", e);
+        inj_at = inj;
+        inj_next = GetTickCount64() + 300;
+    }
+    if (!*inj_at || GetTickCount64() < inj_next)
+        return;
+    char *step = inj_at, *end = strchr(step, ';');
+    if (end)
+        *end = 0;
+    inj_at = end ? end + 1 : step + strlen(step);
+    inj_next = GetTickCount64() + 200;
+    if (!strncmp(step, "wait:", 5))
+        inj_next = GetTickCount64() + (ULONGLONG)atoi(step + 5);
+    else if (!strncmp(step, "key:", 4)) {
+        unsigned w = (unsigned)strtoul(step + 4, NULL, 16);
+        post_key((uint16_t)w, w & 0xFF);
+    } else if (!strncmp(step, "click:", 6)) {
+        int x = 0, y = 0;
+        sscanf(step + 6, "%d,%d", &x, &y);
+        g_mx = (short)x, g_my = (short)y;
+        if (G) { G->mx = g_mx; G->my = g_my; }
+        g_mb = 1;
+        post_button(1, 1);
+        g_mb = 0;
+        post_button(0, 1);
+    } else if (!strncmp(step, "menu:", 5))
+        menu_chosen(atoi(step + 5));
+    else if (!strcmp(step, "close")) {
+        if (norder)
+            post_msg(AM_CLOSED, order[0], (struct rect){ 0, 0, 0, 0 });
+    } else if (!strncmp(step, "shot:", 5)) {
+        flush_dirty();
+        aesw_png(step + 5);
+        fprintf(stderr, "AESW: shot %s\n", step + 5);
+    }
 }
