@@ -1,117 +1,157 @@
-# AES Everywhere: proposal (2026-12-02)
+# AES Everywhere: proposal (2026-12-02, revised the same day)
 
-One widget library on GemX's AES/VDI. It holds the VCL toolkit's widgets, in C first, then for
-NappPascal and NappBasic. NAppGUI is dropped at the end.
+One widget library on the AES. It holds the VCL toolkit's widgets, in C first, then for NappPascal
+and NappBasic. It starts on Windows and moves to GemX when it is mature. NAppGUI is dropped at
+the end.
+
+## Decisions so far (the user, 2026-12-02)
+
+- Only VCL widgets are ported; NAppGUI's own API (layout cells, `draw2d`, `osapp`) goes.
+- LLVM (clang, lld, llvm-mingw on Windows) is the compiler.
+- Simple widgets (button, check box, radio button, label, edit) are AES objects; the complex ones
+  are `G_USERDEF` objects that draw themselves.
+- Windows first, GemX after the library is mature. Windows is supported for good, not just as a
+  stepping stone: NappBuilder is developed there.
+- The existing AES libraries (gemlib, WinDom, CF-Lib, FlyDials) are used where they help.
+- Atari variants: Pure C; HiSoft BASIC and GFA BASIC; Pure Pascal, ST Pascal Plus, Personal Pascal.
 
 ## What exists today
 
 | Piece | Where | Size | Role |
 |-------|-------|------|------|
-| AES, VDI, NVDI calls, theme | GemX `gem/lib/{aes,vdi,theme}` | | native windows, menus, dialogs, file selector, drawing |
-| NappAES | GemX `gem/lib/nappaes` | 5,964 lines | controls NAppGUI uses on the AES (buttons, edit, scrollbar, choose, views) |
-| NAppGUI backend | GemX `gem/nappgui` (draw2d, osgui, osapp) | 14,483 lines | NAppGUI's windows, controls and drawing on AES/VDI + cairo |
-| Components | NappBuilder `src/ncomp` | 11,550 lines | `ncdesc.c`: one descriptor table (Delphi, VB6 and `.nform` names, properties, members, events); `ncomprt.c`, `ncdraw.c`: the run time on NAppGUI; `ncompgen` writes the C header and the Pascal units |
-| Language bindings | `src/nbgui/nbbind.c`, NappPascal's `npgui` | | NappBasic and NappPascal reach every control through `NCtl` (`nctl_get`, `nctl_set`, `nctl_call`) |
-
-NAppGUI's own code (`gui`, `draw2d`, `core`, `osbs`, `inet`...) is upstream and is used as it is.
+| `libvdi` | GemX `gem/lib/vdi` | 7,630 lines | the VDI **on cairo**, in each program, drawing into a cairo image surface over the display |
+| `libaes` | GemX `gem/lib/aes` | 10,254 lines | the AES in each program. Objects (`objc.c`), resources (`rsrc.c`), forms and alerts (`form.c`), the editor, the look are the program's own; windows, menus, events and other programs go to the server through a socket and shared memory (`gemsys.c`) |
+| GEM.PRG | GemX `gem/server` | 7,249 lines | the AES's server (windows, menus, events, many programs at once); its display is KMS or VNC |
+| gemlib | GemX `gem/lib/gemlib` | | the C bindings (`aes.h`, `vdi.h`, `mt_` calls) |
+| WinDom 2.0.1 | `third_party/windom` | 32,960 lines | LGPL; window and event framework: per-window events (`EvntAdd`), per-object callbacks (`ObjcAttach*`), form windows, sliders, application layer |
+| CF-Lib | `third_party/cflib` | 12,692 lines | LGPL; dialog, edit, alert and window helpers |
+| FlyDials | `third_party/flydials` | | flying dialogs and extended objects; last change 1997, "might not even compile" |
+| NappAES | GemX `gem/lib/nappaes` | 5,964 lines | the controls NAppGUI uses on the AES |
+| NAppGUI backend | GemX `gem/nappgui` | 14,483 lines | NAppGUI's windows, controls and drawing on the AES/VDI |
+| Components | NappBuilder `src/ncomp` | 11,550 lines | `ncdesc.c`: one descriptor table of the VCL components (Delphi, VB6 and `.nform` names, properties, members, events); the run time on NAppGUI; `ncompgen` writes the C header and the Pascal units |
+| Language bindings | NappBuilder `src/nbgui/nbbind.c`, NappPascal's `npgui` | | NappBasic and NappPascal reach every control through `NCtl` (`nctl_get`, `nctl_set`, `nctl_call`) |
+| Cairo for Windows | `D:\claudelocal\abinapp\deps` | | `libcairo-2.dll` and its import libraries |
 
 ## Evaluation
 
-**Only VCL widgets (the user's narrowing, 2026-12-02): yes.** Every NAppGUI control has a VCL
-counterpart (button, label, edit, popup = TComboBox, list box, slider = TTrackBar, progress, up-down,
-text view = TMemo/TRichEdit, view = TPaintBox, split view = TSplitter, tabs = TTabControl/
-TPageControl, panel, scroll, table view = TStringGrid/TListView, web view). So the library's model
-is VCL's, not NAppGUI's. What goes away is NAppGUI's API: its layout cells, its `draw2d`, its
-`osapp` life cycle. Programs written against it have to be ported (or kept on NAppGUI until the
-end). I recommend no compatibility shim: it would keep NAppGUI's model alive.
+**The VDI and the AES are already libraries.** `libvdi` draws with cairo in the program's own
+memory, and the objects, resources, forms and editor of `libaes` run in the program too. Only
+the windows, menus, events and other programs need the server. On Windows the server is not
+needed: a program is alone, and its windows can be Win32's. So the portability layer is the AES
+itself, and "AES Everywhere" is literal: the same `libaes` and `libvdi` on Windows and on GemX.
 
-**The swap point is already there.** NappBasic and NappPascal never touch NAppGUI directly; they
-go through `NCtl` and the descriptors. So the new library implements the `NCtl` run time
-natively, and the two compilers, the form designer and the 80 Pascal and the Basic tests stay as
-they are. That makes "C first, then Pascal and Basic" cheap: the Pascal units and the Basic
-bindings are generated from the same descriptors.
+**This replaces the port interface the first proposal had** (about 30 functions and a small
+object renderer for the hosts). The widget library is written against the AES and VDI calls
+(gemlib's bindings). On Windows they come from the Windows build of `libvdi` and `libaes`; on
+GemX from the real ones. The later GemX step is then a relink and a QEMU gate, not a port.
 
-**The big risk: NAppGUI is also NappBuilder's portability layer.** The IDE and the compilers run
-on Windows, Linux and the web today, and Windows is where they are developed. A GemX-only
-library would take that away. The library therefore needs a small port interface under it, and
-the widget code is written once above it.
+**The old libraries fit this.** They only call the AES and VDI, so once those exist on Windows
+they build unchanged:
+
+- **gemlib:** use. It is the binding layer.
+- **WinDom:** the best help. Its per-object callbacks and per-window events are what a bare AES
+  object lacks (objects have no handlers; the first proposal listed that as a cost). Risk: it is a
+  33,000-line framework from 2006 with its own object and resource model, and VCL's is
+  programmatic. It may duplicate the widget tree. A0 decides with a spike: take its event and
+  callback code only, or build on it.
+- **CF-Lib:** use for what it already does well (dialogs, edit handling, alerts), after A0 has
+  read its API; I have not inspected it yet.
+- **FlyDials:** only for extended objects and flying dialogs if they build; do not depend on it.
 
 ## Proposal
 
 ### Architecture
 
-1. **Core (C11, clang, no C++):** a retained widget tree per form. A widget is a descriptor, its
-   state, and a table of functions (create, draw, event, layout, members). Layout is VCL's:
-   Left/Top/Width/Height, Align, Anchors, and the container panels (TGridPanel, TFlowPanel).
-2. **Native pieces on the AES:** the window and its frame (`wind_create`), menu bar and popup
-   menus, alerts, the file selector, the AES editor for edit fields (as NappAES does now), and the
-   AES theme (`gem/lib/theme`, `look.c`) so a widget follows the person's GemX theme.
-3. **Simple widgets are AES objects, complex ones draw themselves (decided 2026-12-02):** one AES
-   window per form, and one OBJECT tree for its client area. A button, check box, radio button,
-   label and edit field is a real object (`G_BUTTON`, `G_STRING`, `G_BOX`, `G_EDIT`...), drawn by
-   the AES in the theme. Its VCL properties map to the object's fields: Caption to the text,
-   Checked to `OS_SELECTED`, Enabled to `OS_DISABLED`, Visible to `OF_HIDETREE`, Left/Top/Width/
-   Height to `ob_x`/`ob_y`/`ob_width`/`ob_height`. Any other widget is a `G_USERDEF` object whose
-   draw function is the library's, through the VDI (NVDI's RGB calls). The library finds the
-   object under the mouse (`objc_find`) and gives the event to the VCL widget; the AES's own
-   `form_do` is not used. Why the complex widgets are not objects of their own, checked against
-   GemX's `gem/lib/aes/objc.c`:
+1. **AES and VDI on Windows:**
+   - `libvdi` with cairo for Windows: the framebuffer becomes a DIB over a Win32 window (cairo's
+     image surface, blitted with `StretchDIBits` or `UpdateLayeredWindow`); cairo's Windows
+     DLLs exist in `claudelocal\abinapp\deps`, and whether they link under llvm-mingw is the
+     first thing to try;
+   - `libaes`'s client half unchanged: objects, resources, forms, editor, look;
+   - `aes_win.c` (new, replaces the server and `gemsys.c` for one program): `appl_init`, `wind_*`
+     on Win32 top-level windows, `evnt_multi` on the message pump (keys, buttons, rectangles,
+     timer, messages `WM_REDRAW`, `WM_CLOSED`, `WM_SIZED`...), `menu_bar` and popups, clipboard,
+     the native file selector and fonts.
+2. **Core (C11, clang; a C ABI that every language reaches):** a retained VCL widget tree per form: a widget is a descriptor, its state
+   and a table of functions (create, draw, event, layout, members). Layout is VCL's: Left/Top/
+   Width/Height, Align, Anchors, TGridPanel, TFlowPanel.
+3. **Simple widgets are AES objects, complex ones draw themselves:** one OBJECT tree per form.
+   A button, check box, radio button, label and edit field is a real object (`G_BUTTON`,
+   `G_STRING`, `G_BOX`, `G_EDIT`...), drawn by the AES in the theme. VCL properties map to the
+   object's fields: Caption to the text, Checked to `OS_SELECTED`, Enabled to `OS_DISABLED`,
+   Visible to `OF_HIDETREE`, Left/Top/Width/Height to `ob_x`/`ob_y`/`ob_width`/`ob_height`.
+   Other widgets are a `G_USERDEF` object whose draw function is the library's, through the VDI.
+   The library finds the object under the mouse (`objc_find`) and gives the event to the VCL
+   widget; WinDom's callbacks may do that part.
+4. **Why the complex widgets are not objects of their own** (checked against `objc.c`):
    - `draw_tree` clips to the caller's rectangle only, never to the parent's box, so a scrolled
-     child draws outside its panel unless a `G_USERDEF` container sets the clip itself;
-   - `OBJECT` coordinates are `short` (16 bit), so a scrolled area, a long list or a grid with
-     100,000 rows does not fit;
-   - scrolling means changing every child's `ob_x`/`ob_y` and redrawing; lists, grids and trees
-     must be virtual (draw only the visible rows), not thousands of 32-byte objects;
-   - an object has no handlers of its own: focus, tab order, mouse capture, hover and
-     Enabled/Visible for a subtree are VCL behaviour we write anyway;
-   - on the host ports an object tree would need `objc_draw` and `objc_find` emulated.
+     child draws outside its panel unless a `G_USERDEF` container sets the clip;
+   - `OBJECT` coordinates are `short`, so a scrolled area, a long list or a 100,000-row grid does
+     not fit;
+   - scrolling means changing every child's position and redrawing; lists, grids and trees must
+     be virtual, not thousands of 32-byte objects.
 
-   So a scrolling container, list, grid, tree view, memo, calendar and the other complex widgets
-   are one `G_USERDEF` object each: they set their own clip, keep their rows or cells outside the
-   tree, and draw only what shows. They use the same look functions the AES uses (`look.c`,
-   `theme`), so every widget looks alike. Tools that inspect the tree see every widget; the
-   complex ones appear as one user-defined object. On Windows, Linux and the web, the port
-   carries a small renderer for the few object types the library uses (`G_BOX`, `G_BUTTON`,
-   `G_STRING`, `G_FTEXT`/`G_EDIT`, `G_USERDEF`), not the whole AES.
-4. **Port interface (`aesk_port.h`, about 30 functions):** window, surface, input events, timers,
-   clipboard, file dialogs, fonts. GemX's port calls the AES/VDI directly. Windows follows right
-   after, then Linux and the web, as thin ports. This is not a full AES emulator: the library
-   uses only the calls it needs.
-5. **Canvas:** the widgets draw on the VDI, so they look like GEM. `TCanvas`, `TPaintBox` and
-   `TImage` draw with cairo, which GemX already has (anti-aliasing, curves, images).
+   So a scrolling container, list, grid, tree view, memo and calendar are one `G_USERDEF` object
+   each, with their rows or cells outside the tree, drawing only what shows with the AES's look
+   functions (`look.c`, `theme`).
+5. **Canvas:** `TCanvas`, `TPaintBox` and `TImage` draw with cairo, as `libvdi` does.
 6. **Descriptors:** `ncdesc.c` moves into this repository and becomes the one source of truth.
-   `ncompgen` writes the C header (`aeskit.h`), the Pascal units and the Basic tables from it.
-7. **Library:** `libaeskit.so.0` on GemX (x64, arm64, arm32), static for the host ports. Named
-   `aeskit` for now; the name is open.
+   `ncompgen` writes the C header (`aesvcl.h`), the Pascal units and the Basic tables from it.
+7. **Library:** AESVCL (the user's name, 2026-12-02): a DLL or static library on Windows,
+   `libaesvcl.so.0` on GemX.
+8. **Each language uses the widgets as its own VCL tradition does (the user, 2026-12-02):**
+
+   | Language | Model | How it is made |
+   |----------|-------|----------------|
+   | C++ (and C) | C++Builder | `aesvcl.hpp`: the VCL classes (`TObject`, `TComponent`, `TControl`, `TForm`, `TButton`...) over the C API, generated by `ncompgen -cpp` from the descriptors. A form is a class with a field per component and handlers such as `void Button1Click(TObject *Sender)`, owned and parented as in the VCL. Plain C keeps the typed functions (`ncomp_button_...`) and the Pure C profile. |
+   | Pascal | Delphi | NappPascal's units (`Controls`, `StdCtrls`, `Forms`...) generated from the same descriptors, as today. |
+   | Basic | Visual Basic 6 | NappBasic's forms: controls by name, `Sub Command1_Click()`, control arrays, `Form_Load`, as today. |
+
+   The three differ in names and conventions, not in widgets: the descriptors already carry each
+   component's Delphi, VB6 and `.nform` names, and the C++ names are the Delphi ones, as in
+   C++Builder.
+   - **C++ properties:** `__declspec(property(get=..., put=...))` with `-fms-extensions`, which
+     clang supports (to be checked on llvm-mingw in A0), so `Button1->Caption = "OK"` reads as in
+     C++Builder.
+   - **C++Builder's own keywords:** `__closure`, `__published` and `__fastcall` are not in
+     clang. `__closure` becomes a small delegate type (object plus member pointer) behind a
+     macro; `__published` is `public:`; `__fastcall` is empty. The designer writes the class
+     and the handler stubs, so a program rarely types them.
+   - **Runtime:** the C++ layer is header-only, with its own `String` (UTF-8), `TStringList` and
+     `TList`; it works with or without exceptions. llvm-mingw has libc++; GemX's C++ runtime is a
+     question for A7.
+8. **Windows look:** one Win32 top-level window per AES window, with the native frame (title bar,
+   close, size) and the AES drawing the client area, menu bar included, in the AES theme.
+   (Recommended; a GEM-drawn frame is possible later.)
 
 ### Phases
 
 | Phase | Content | Done when |
 |-------|---------|-----------|
-| A0 | Audit: VCL widgets we lack (`ncdesc.c` against the VCL's palette; ListView, for one, is not in my notes), which NAppGUI calls each app uses (including the non-GUI libraries), the port interface | a gap list and a port list, agreed |
-| A1 | Core, port interface, GemX port, form, label, button, edit, check box, radio button, panel | a C form runs in GemX's QEMU gate |
-| A2 | Windows port, so NappBuilder can be developed on the PC | A1's test form runs on Windows |
-| A3 | The rest of Standard, Additional and Win32 widgets: lists, combo, grids, tree view, tabs, splitter, calendar, date picker, colour box, rich edit, tool bar, status bar, menus, timers, dialogs, image list, action list | `ncdesc.c`'s whole table runs; the form designer paints with the same code |
-| A4 | `NCtl` run time on the library; NappBasic and NappPascal run on it | the existing Pascal (80), Basic and `compsc` tests pass without NAppGUI |
-| A5 | Canvas, UTF-8 text and fonts, clipboard, printing, languages (the `.msg` packs and the AES's relabel) | the apps' needs are covered |
-| A6 | Port the ten NAppGUI apps, NappBuilder's IDE, the AbiWord proof; Linux and web ports | no program links NAppGUI |
-| A7 | Remove NAppGUI: `gem/nappgui`, NappAES, the recipes, NappBuilder's NAppGUI builds | nothing refers to it |
+| A0 | Spike and audit. Build `libvdi` and `libaes` for Windows with llvm-mingw and cairo; open one window and draw one object tree. Read CF-Lib's API; try WinDom's demo on it. List the VCL widgets we lack (`ncdesc.c` against the VCL palette; ListView, for one, is not in my notes). List the NAppGUI calls each app uses, non-GUI libraries included. | a window with a drawn dialog on Windows; a gap list; the WinDom decision |
+| A1 | `aes_win.c`: windows, events, menus, clipboard, file selector; gemlib on it | gemlib's and CF-Lib's demos run on Windows |
+| A2 | Widget core and the simple widgets as objects (form, label, button, edit, check box, radio button, panel) | a C form runs on Windows |
+| A3 | The complex widgets: lists, combo, grids, tree view, tabs, splitter, calendar, date picker, colour box, rich edit, tool bar, status bar, menus, timers, dialogs, image list, action list | `ncdesc.c`'s whole table runs; the form designer paints with the same code |
+| A4 | The C++ layer: `ncompgen -cpp` writes `aesvcl.hpp` (C++Builder's classes, properties, events); the form designer writes a C++ form class and its handler stubs | a C++ form runs on Windows as C++Builder's would |
+| A5 | The `NCtl` run time on the library; NappBasic and NappPascal run on it | the existing Pascal (80), Basic and `compsc` tests pass on Windows without NAppGUI |
+| A6 | Canvas, UTF-8 text and fonts, clipboard, printing, languages (the `.msg` packs) | the apps' needs are covered |
+| A7 | GemX: link the real `libaes` and `libvdi`; QEMU gates; GemX's C++ runtime | the same tests pass on GemX |
+| A8 | Port the NAppGUI apps, NappBuilder's IDE and the AbiWord proof | no program links NAppGUI |
+| A9 | Remove NAppGUI: `gem/nappgui`, NappAES, the recipes, NappBuilder's NAppGUI builds | nothing refers to it |
 
-### Order of work
+C is the API of A1 to A3 and C++ is a generated layer on it (A4). Pascal and Basic need no phase
+of their own for widgets: they are generated bindings plus the existing binder, tested in A5.
+Atari dialects are the compilers' work, not the library's; the Pure C profile reaches the AES
+directly, as it does now.
 
-C is the API of phases A1 to A3. Pascal and Basic need no phase of their own for widgets: they are
-generated bindings plus the existing binder, tested in A4. Atari dialects are the compilers' work,
-not the library's; the Pure C profile reaches the AES directly, as it does now.
+### Open points and risks
 
-### Decisions I recommend
-
-- **Platforms:** a port interface with Windows right after GemX, not GemX only.
-- **Widgets:** simple ones are AES objects, complex ones are `G_USERDEF` objects drawing through
-  the VDI (user's choice, 2026-12-02).
-- **Drawing:** the VDI for widgets, cairo for the canvas.
-- **Order:** A0 first, because the gap list and the apps' NAppGUI calls decide the size.
-- **Size:** NappAES, the backend and the components are about 32,000 lines today. I expect the new
-  library to land in the same order of magnitude; that is an estimate, to be redone after A0.
+- **Linux and the web** lose NAppGUI too. NappBuilder's Linux and web targets have no AES shell
+  yet. They wait; GemX is the Linux that matters, and the web would need a canvas shell.
+- **Licences:** `libaes` and `libvdi` are GPL-2.0-or-later, so programs that link them statically
+  are too; WinDom and CF-Lib are LGPL. Decide for the Windows distribution.
+- **Size:** NappAES, the backend and the components are about 32,000 lines today. The new library
+  should be the same order of magnitude plus `aes_win.c`; an estimate, to redo after A0.
 
 ## Earlier decision this replaces
 
