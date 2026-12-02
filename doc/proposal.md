@@ -63,15 +63,21 @@ they build unchanged:
 ### Architecture
 
 1. **AES and VDI on Windows:**
-   - `libvdi` with cairo for Windows: the framebuffer becomes a DIB over a Win32 window (cairo's
-     image surface, blitted with `StretchDIBits` or `UpdateLayeredWindow`); cairo's Windows
-     DLLs exist in `claudelocal\abinapp\deps`, and whether they link under llvm-mingw is the
-     first thing to try;
-   - `libaes`'s client half unchanged: objects, resources, forms, editor, look;
-   - `aes_win.c` (new, replaces the server and `gemsys.c` for one program): `appl_init`, `wind_*`
-     on Win32 top-level windows, `evnt_multi` on the message pump (keys, buttons, rectangles,
-     timer, messages `WM_REDRAW`, `WM_CLOSED`, `WM_SIZED`...), `menu_bar` and popups, clipboard,
-     the native file selector and fonts.
+   - `libvdi` with cairo for Windows (A0: works). Its screen is a framebuffer; the AES screen is
+     the Windows virtual desktop, so AES coordinates are Windows screen coordinates, and each AES
+     window's Win32 window shows its work-area rectangle of that framebuffer (blitted with
+     `StretchDIBits`). Dragging a window sends `WM_MOVED`, as the AES does, and the program
+     redraws at the new place;
+   - `libaes`'s client half unchanged: objects, resources, forms, editor, look (A0: `objc_draw`
+     works);
+   - `aes_win.c` (new, the user's choice of 2026-12-02: S2, native frames; it replaces the server
+     and `gemsys.c` for one program, behind `gemsys_ask()`/`gemsys_wait()`): `appl_init`, `wind_*`
+     on Win32 top-level windows with the native frame (borders from `AdjustWindowRectEx`, not
+     `wframe.h`), `evnt_multi` on the message pump (keys, buttons, rectangles, timer, messages
+     `WM_REDRAW`, `WM_CLOSED`, `WM_SIZED`, `WM_MOVED`...), `menu_bar` and popups as native
+     menus built from the AES menu tree, clipboard, the native file selector, printing and fonts.
+     GEM.PRG's own `wind.c` (rectangle lists) and `menu.c` stay as the reference for what each
+     call must answer, and `wind.c`'s rectangle-list code may be reused.
 2. **Core (C11, clang; a C ABI that every language reaches):** a retained VCL widget tree per form: a widget is a descriptor, its state
    and a table of functions (create, draw, event, layout, members). Layout is VCL's: Left/Top/
    Width/Height, Align, Anchors, TGridPanel, TFlowPanel.
@@ -120,16 +126,18 @@ they build unchanged:
    - **Runtime:** the C++ layer is header-only, with its own `String` (UTF-8), `TStringList` and
      `TList`; it works with or without exceptions. llvm-mingw has libc++; GemX's C++ runtime is a
      question for A7.
-8. **Windows look:** one Win32 top-level window per AES window, with the native frame (title bar,
-   close, size) and the AES drawing the client area, menu bar included, in the AES theme.
-   (Recommended; a GEM-drawn frame is possible later.)
+8. **Windows look (decided 2026-12-02: native frames):** one Win32 top-level window per AES
+   window, with the native frame (title bar, close, size) and the native menu bar; the AES draws
+   the client area, in the AES theme. VCL's `TMainMenu` and `TPopupMenu` become native menus on
+   Windows. (The menu bar as native is my default, following from the native frame; say so if the
+   menu should be drawn in the window instead.)
 
 ### Phases
 
 | Phase | Content | Done when |
 |-------|---------|-----------|
 | A0 | Spike and audit. Build `libvdi` and `libaes` for Windows with llvm-mingw and cairo; open one window and draw one object tree. Read CF-Lib's API; try WinDom's demo on it. List the VCL widgets we lack (`ncdesc.c` against the VCL palette; ListView, for one, is not in my notes). List the NAppGUI calls each app uses, non-GUI libraries included. | a window with a drawn dialog on Windows; a gap list; the WinDom decision |
-| A1 | `aes_win.c`: windows, events, menus, clipboard, file selector; gemlib on it | gemlib's and CF-Lib's demos run on Windows |
+| A1 | `aes_win.c` (S2): windows, events, menus, clipboard, file selector; widen libaes's pointer-sized `long` fields; a recipe for the Windows cairo DLLs; gemlib on it | gemlib's and CF-Lib's demos run on Windows |
 | A2 | Widget core and the simple widgets as objects (form, label, button, edit, check box, radio button, panel) | a C form runs on Windows |
 | A3 | The complex widgets: lists, combo, grids, tree view, tabs, splitter, calendar, date picker, colour box, rich edit, tool bar, status bar, menus, timers, dialogs, image list, action list | `ncdesc.c`'s whole table runs; the form designer paints with the same code |
 | A4 | The C++ layer: `ncompgen -cpp` writes `aesvcl.hpp` (C++Builder's classes, properties, events); the form designer writes a C++ form class and its handler stubs | a C++ form runs on Windows as C++Builder's would |
@@ -150,8 +158,12 @@ directly, as it does now.
   yet. They wait; GemX is the Linux that matters, and the web would need a canvas shell.
 - **Licences:** `libaes` and `libvdi` are GPL-2.0-or-later, so programs that link them statically
   are too; WinDom and CF-Lib are LGPL. Decide for the Windows distribution.
-- **Size:** NappAES, the backend and the components are about 32,000 lines today. The new library
-  should be the same order of magnitude plus `aes_win.c`; an estimate, to redo after A0.
+- **Size:** the A0 gap audit estimates 55,000 to 70,000 lines of C for the core and common widgets,
+  plus `aes_win.c` (4,000 to 6,000 lines, my estimate). NappAES, the backend and the components are
+  about 32,000 lines today. See `a0-report.md`.
+- **GemX behaviour:** `aes_win.c` has to answer each call as GEM.PRG does, or programs behave
+  differently on Windows and GemX. The GemX QEMU gates (A7) are the check; until then, GEM.PRG's
+  `handle()` is the reference.
 
 ## Earlier decision this replaces
 
