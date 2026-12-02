@@ -12,7 +12,8 @@ program runs natively on Windows, Linux, macOS and the BSDs, and on GemX.
   code.
 - Pascal with Turbo Pascal (Pure Pascal), Delphi style and compatibility, Personal Pascal and ST
   Pascal modes; ObjectGEM or the VCL toolkit.
-- Visual Basic with HiSoft BASIC and GFA BASIC modes.
+- Visual Basic 6 (the base, as NappBasic has it now: forms, events, control arrays, the VB6
+  project importer), with HiSoft BASIC and GFA BASIC modes.
 - All the language capabilities NappBuilder has today, without NAppGUI.
 
 ## The idea
