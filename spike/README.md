@@ -12,8 +12,11 @@ What is in this folder:
 | `compat\` | Windows replacements for headers the sources include: `threads.h`, `dlfcn.h`, `osbind.h`, `mintbind.h`, `sound.h`, `libintl.h`, and `posix.h` (forced into every file) |
 | `gemsys_win.c` | what libvdi asks of the system: a framebuffer, the TOS file calls (`Fsfirst`...), `Kbshift`, no server |
 | `prn_stub.c` | printing (`vdiprint.c`) left out |
-| `aes_stub.c` | the parts of libaes left out, and a one-slot in-process "server" that answers every call 0 |
-| `host.c` | a Win32 window that blits the framebuffer; draws VDI primitives and an AES object tree; `spike.exe -png f.png` writes a screenshot |
+| `aes_stub.c` | the parts of libaes still left out (print dialog, `fslx_*`, `shel_get/put`, gettext) |
+| `aes_win.c` | A1a: the AES's server for one program on Windows (S2, native frames): `appl_*`, `evnt_multi`, `wind_*` on native windows, the native menu bar, overlays for dialogs/alerts/pop-ups (ops 150/151), the Windows file selector, the scrap as the Windows clipboard, `shel_write`/`shel_find`/`shel_envrn`, the AES's mouse forms as cursors, the `AESW_INJECT` test script |
+| `hello.c` | a plain AES program (no Windows headers): a window with a dialog, a menu bar, alerts, `form_do`, `menu_popup`, `fsel_exinput`, the scrap |
+| `shot.c` | `aesw_png`: a picture of the AES screen |
+| `test.ps1` | the tests: `hello.exe` driven by `AESW_INJECT` scripts, its output checked |
 
 Dependencies are in `D:\claudelocal\aesvcl-deps` (backup: `D:\claudelocal\backup\aesvcl-deps-2026-12-02.zip`):
 `include\` (cairo 1.18.6, freetype2, fribidi, harfbuzz, pixman-1, fontconfig: GemX's own headers from

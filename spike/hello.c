@@ -79,10 +79,11 @@ static void redraw(short h, const short *clip)
 /* The menu: GEM's tree -- the root; the bar, its active part and the titles; the screen and a drop-down per title */
 static char t_hello[] = " Hello ", t_file[] = " File ";
 static char m_about[] = "  About AESVCL...", m_line1[] = "--------------------";
-static char m_open[] = "  Open...      ^O", m_alert[] = "  Alert", m_dialog[] = "  Dialog", m_line2[] = "-----------------",
-            m_quit[] = "  Quit         ^Q";
-enum { MN_TITLE_HELLO = 3, MN_TITLE_FILE = 4, MN_ABOUT = 7, MN_OPEN = 10, MN_ALERT = 11, MN_DIALOG = 12, MN_QUIT = 14 };
-static OBJECT menu[15];
+static char m_open[] = "  Open...      ^O", m_alert[] = "  Alert", m_dialog[] = "  Dialog", m_popup[] = "  Pop-up",
+            m_line2[] = "-----------------", m_quit[] = "  Quit         ^Q";
+enum { MN_TITLE_HELLO = 3, MN_TITLE_FILE = 4, MN_ABOUT = 7, MN_FILEBOX = 9, MN_OPEN = 10, MN_ALERT = 11, MN_DIALOG = 12,
+       MN_POPUP = 13, MN_QUIT = 15 };
+static OBJECT menu[16];
 static OBJECT dlg[8];
 
 static void mk(int i, int type, int next, int head, int tail, void *spec, int x, int y, int w, int h)
@@ -108,15 +109,26 @@ static void build_menu(void)
     mk(7, G_STRING, 8, NIL, NIL, m_about, 0, 0, 168, 16);
     mk(8, G_STRING, 6, NIL, NIL, m_line1, 0, 16, 168, 16);
     menu[8].ob_state = OS_DISABLED;
-    mk(9, G_BOX, 5, 10, 14, NULL, 58, 0, 144, 80);
+    mk(9, G_BOX, 5, 10, 15, NULL, 58, 0, 144, 96);
     menu[9].ob_spec.index = 0x00FF1100L;
     mk(10, G_STRING, 11, NIL, NIL, m_open, 0, 0, 144, 16);
     mk(11, G_STRING, 12, NIL, NIL, m_alert, 0, 16, 144, 16);
     mk(12, G_STRING, 13, NIL, NIL, m_dialog, 0, 32, 144, 16);
-    mk(13, G_STRING, 14, NIL, NIL, m_line2, 0, 48, 144, 16);
-    menu[13].ob_state = OS_DISABLED;
-    mk(14, G_STRING, 9, NIL, NIL, m_quit, 0, 64, 144, 16);
-    menu[14].ob_flags = OF_LASTOB;
+    mk(13, G_STRING, 14, NIL, NIL, m_popup, 0, 48, 144, 16);
+    mk(14, G_STRING, 15, NIL, NIL, m_line2, 0, 64, 144, 16);
+    menu[14].ob_state = OS_DISABLED;
+    mk(15, G_STRING, 9, NIL, NIL, m_quit, 0, 80, 144, 16);
+    menu[15].ob_flags = OF_LASTOB;
+}
+
+/* the File drop-down as a pop-up at (x, y): the item chosen, or -1 */
+static short run_popup(short x, short y)
+{
+    MENU m = { menu, MN_FILEBOX, MN_OPEN, 0, 0 }, chosen;
+    memset(&chosen, 0, sizeof(chosen));
+    short r = menu_popup(&m, x, y, &chosen);
+    printf("popup: %d, item %d\n", r, r ? chosen.mn_item : -1);
+    return r ? chosen.mn_item : -1;
 }
 
 /* the same form as a modal dialog: form_center, form_dial, form_do */
@@ -139,6 +151,7 @@ static short run_dialog(void)
 int main(int argc, char **argv)
 {
     int snap = argc > 1 && !strcmp(argv[1], "-png");
+    setvbuf(stdout, NULL, _IONBF, 0);
     short cw, ch, bw, bh;
     if (appl_init() < 0)
         return 1;
@@ -176,14 +189,30 @@ int main(int argc, char **argv)
                     printf("alert: %d\n", form_alert(2, "[2][Save the changes?][ Yes | No | Cancel ]"));
                 else if (msg[4] == MN_DIALOG)
                     run_dialog();
+                else if (msg[4] == MN_POPUP) {
+                    short wk[4];
+                    wind_get(h, WF_WORKXYWH, &wk[0], &wk[1], &wk[2], &wk[3]);
+                    run_popup((short)(wk[0] + 40), (short)(wk[1] + 40));
+                }
                 else if (msg[4] == MN_OPEN) {
-                    char path[128] = "C:\\*.*", file[64] = "", b = 0;
+                    char path[128] = "C:\\Windows\\*.ini", file[64] = "", b = 0;
                     short button = 0;
                     fsel_exinput(path, file, &button, "Open a file");
                     printf("fsel: button %d path %s file %s\n", button, path, file);
                     (void)b;
-                } else if (msg[4] == MN_QUIT)
+                } else if (msg[4] == MN_QUIT) {
+                    /* the scrap: the text this program leaves for others (the Windows clipboard here) */
+                    char dir[128], path[160];
+                    scrp_read(dir);
+                    snprintf(path, sizeof(path), "%sSCRAP.TXT", dir);
+                    FILE *f = fopen(path, "wb");
+                    if (f) {
+                        fputs("AESVCL scrap test", f);
+                        fclose(f);
+                    }
+                    printf("scrap: %s\n", dir);
                     quit = 1;
+                }
                 menu_tnormal(menu, msg[3], 1);
                 break;
             }

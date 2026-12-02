@@ -6,10 +6,8 @@
 
 short aes_appl_control(short ap_id, short what, void *out) { (void)ap_id; (void)what; (void)out; return 0; }
 short aes_shel_get(char *buf, short len) { (void)buf; (void)len; return 0; }
-short aes_shel_envrn(char **value, const char *name) { (void)name; if (value) *value = NULL; return 0; }
 short aes_shel_rdef(char *cmd, char *dir) { (void)cmd; (void)dir; return 0; }
 short aes_shel_wdef(const char *cmd, const char *dir) { (void)cmd; (void)dir; return 0; }
-short aes_scrp_write(const char *dir) { (void)dir; return 0; }
 void aes_xlate_out(short *msg) { (void)msg; }
 void aes_xlate_in(short *msg) { (void)msg; }
 
@@ -29,13 +27,8 @@ short aes_fslx_evnt(void) { return 0; }
 short aes_fslx_getnxtfile(void) { return 0; }
 short aes_pdlg_update(void) { return 0; }
 short aes_pdlg_do(void) { return 0; }
-short aes_scrp_read(void) { return 0; }
-short aes_shel_write(void) { return 0; }
-short aes_shel_read(void) { return 0; }
 short aes_shel_put(void) { return 0; }
 short aes_appl_bvset(void) { return 0; }
-short aes_shel_find(void) { return 0; }
-short aes_scrp_clear(void) { return 0; }
 short aes_pdlg_new_settings(void) { return 0; }
 short aes_pdlg_set(void) { return 0; }
 

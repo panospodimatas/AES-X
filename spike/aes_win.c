@@ -45,6 +45,9 @@ static int g_ox, g_oy;                      /* the virtual desktop's origin: AES
 static int g_sw, g_sh;                      /* the AES's screen: the primary monitor's size */
 static struct gem_dirty *g_dirty;
 static struct gem_state *G;
+static HCURSOR g_cursor;                    /* the AES's mouse form, as a Windows cursor */
+static uint32_t g_form_seq;
+static DWORD g_main_thread;
 
 static void screen_init(void)
 {
@@ -495,6 +498,12 @@ static LRESULT CALLBACK wproc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
         if (HIWORD(wp) == 0 && lp == 0)       /* a menu item: MN_SELECTED */
             menu_chosen(LOWORD(wp));
         return 0;
+    case WM_SETCURSOR:
+        if (LOWORD(lp) == HTCLIENT && g_cursor) {
+            SetCursor(g_cursor);
+            return TRUE;
+        }
+        break;
     case WM_MOUSEACTIVATE:
         if (h >= OVL_BASE && O[h - OVL_BASE].kind == 1)
             return MA_NOACTIVATE;           /* a pop-up takes the mouse, not the focus */
@@ -707,11 +716,15 @@ static void ovl_close(void)
 }
 
 static void inject_tick(void);
+static void scrap_tick(void);
+static void scrap_to_clip(void);
+static void start_file_answer(const char *path);
 
 static void pump(void)
 {
     MSG m;
     inject_tick();
+    scrap_tick();
     while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) {
         if (m.message == WM_QUIT) {
             g_quit = 1;
@@ -968,6 +981,7 @@ int gemsys_ask(void)
         screen_init();
         break;
     case 19:                                    /* appl_exit */
+        scrap_to_clip();                        /* a scrap written last, still onto the clipboard */
         for (int h = 1; h < WMAX; h++)
             if (W[h].used) {
                 close_win(h);
@@ -1139,6 +1153,7 @@ struct gem_state *gemsys_gem(int *slot)
         screen_init();
         G->width = (uint32_t)g_sw;
         G->height = (uint32_t)g_sh;
+        g_main_thread = GetCurrentThreadId();
     }
     if (slot)
         *slot = 1;
@@ -1147,10 +1162,40 @@ struct gem_state *gemsys_gem(int *slot)
 
 /* libvdi asked for a cursor change (v_hide_c, v_show_c, vsc_form: cur_seq counted up) and waits for cur_done.
  * The cursor is Windows's own: the change is acknowledged at once.  (The shape, cur_form, comes later.) */
+/* the AES's mouse form (vsc_form's 37 words: hot spot, planes, colours, mask, data) as a Windows cursor:
+ * data black, mask without data white, the rest transparent */
+static void cursor_update(void)
+{
+    if (!G || G->form_seq == g_form_seq)
+        return;
+    g_form_seq = G->form_seq;
+    const int16_t *f = G->cur_form;
+    BYTE andm[128], xorm[128];
+    memset(andm, 0xFF, sizeof(andm));
+    memset(xorm, 0, sizeof(xorm));
+    for (int y = 0; y < 16; y++) {
+        uint16_t m = (uint16_t)f[5 + y], d = (uint16_t)f[21 + y];
+        uint16_t a = (uint16_t)~(m | d), x = (uint16_t)(m & ~d);
+        andm[y * 4] = (BYTE)(a >> 8);
+        andm[y * 4 + 1] = (BYTE)a;
+        xorm[y * 4] = (BYTE)(x >> 8);
+        xorm[y * 4 + 1] = (BYTE)x;
+    }
+    HCURSOR c = CreateCursor(GetModuleHandleW(NULL), f[0] & 15, f[1] & 15, 32, 32, andm, xorm);
+    if (!c)
+        return;
+    if (g_cursor)
+        DestroyCursor(g_cursor);
+    g_cursor = c;
+    SetCursor(c);
+}
+
 void gemsys_wake(void)
 {
-    if (G)
+    if (G) {
         G->cur_done = G->cur_seq;
+        cursor_update();
+    }
 }
 
 const char *gemsys_own_path(void)
@@ -1234,7 +1279,7 @@ short aes_fsel_exinput(char *path, char *file, short *button, const char *label)
     ofn.nMaxFile = MAX_PATH;
     ofn.lpstrInitialDir = wdir[0] ? wdir : NULL;
     ofn.lpstrTitle = wtitle[0] ? wtitle : NULL;
-    ofn.Flags = OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_HIDEREADONLY;
+    ofn.Flags = OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST;
     BOOL ok = GetOpenFileNameW(&ofn);
     if (button)
         *button = ok ? 1 : 0;
@@ -1287,11 +1332,28 @@ static void inject_tick(void)
     else if (!strncmp(step, "key:", 4)) {
         unsigned w = (unsigned)strtoul(step + 4, NULL, 16);
         post_key((uint16_t)w, w & 0xFF);
-    } else if (!strncmp(step, "click:", 6)) {
-        int x = 0, y = 0;
-        sscanf(step + 6, "%d,%d", &x, &y);
+    } else if (!strncmp(step, "click:", 6) || !strncmp(step, "clickw:", 7)) {
+        int x = 0, y = 0, rel = step[5] == 'w';  /* clickw: from the top window's work area */
+        sscanf(step + (rel ? 7 : 6), "%d,%d", &x, &y);
+        if (rel && norder) {
+            x += W[order[0]].work.x;
+            y += W[order[0]].work.y;
+        }
         g_mx = (short)x, g_my = (short)y;
         if (G) { G->mx = g_mx; G->my = g_my; }
+        g_mb = 1;
+        post_button(1, 1);
+        g_mb = 0;
+        post_button(0, 1);
+    } else if (!strncmp(step, "movew:", 6)) {  /* the mouse moved to a place in the top window's work area */
+        int x = 0, y = 0;
+        sscanf(step + 6, "%d,%d", &x, &y);
+        if (norder) {
+            g_mx = (short)(x + W[order[0]].work.x);
+            g_my = (short)(y + W[order[0]].work.y);
+            if (G) { G->mx = g_mx; G->my = g_my; }
+        }
+    } else if (!strcmp(step, "press")) {       /* the left button pressed and let go where the mouse is */
         g_mb = 1;
         post_button(1, 1);
         g_mb = 0;
@@ -1305,5 +1367,282 @@ static void inject_tick(void)
         flush_dirty();
         aesw_png(step + 5);
         fprintf(stderr, "AESW: shot %s\n", step + 5);
+    } else if (!strncmp(step, "file:", 5)) {
+        start_file_answer(step + 5);
     }
+}
+
+/* ---- the scrap: a folder of ours; its SCRAP.TXT is the Windows clipboard's text, both ways ---- */
+static char g_scrap[MAX_PATH];
+static char *g_scrap_last;                  /* SCRAP.TXT's text as last exchanged with the clipboard */
+static DWORD g_clip_seq;
+
+static void scrap_remember(const char *s)
+{
+    free(g_scrap_last);
+    g_scrap_last = s ? _strdup(s) : NULL;
+}
+static ULONGLONG g_scrap_check;
+
+static void scrap_dir(void)
+{
+    if (g_scrap[0])
+        return;
+    wchar_t base[MAX_PATH], d[MAX_PATH];
+    if (!GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH))
+        GetTempPathW(MAX_PATH, base);
+    swprintf(d, MAX_PATH, L"%ls\\AESVCL", base);
+    CreateDirectoryW(d, NULL);
+    swprintf(d, MAX_PATH, L"%ls\\AESVCL\\scrap\\", base);
+    CreateDirectoryW(d, NULL);
+    to_utf8(d, g_scrap, MAX_PATH);
+}
+
+static void scrap_file(wchar_t *out)
+{
+    wchar_t d[MAX_PATH];
+    to_wide(g_scrap, d, MAX_PATH);
+    swprintf(out, MAX_PATH, L"%lsSCRAP.TXT", d);
+}
+
+/* the Windows clipboard's text into SCRAP.TXT, when it changed */
+static void clip_to_scrap(void)
+{
+    DWORD seq = GetClipboardSequenceNumber();
+    if (seq == g_clip_seq)
+        return;
+    g_clip_seq = seq;
+    if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || !OpenClipboard(NULL))
+        return;
+    HANDLE h = GetClipboardData(CF_UNICODETEXT);
+    const wchar_t *w = h ? GlobalLock(h) : NULL;
+    if (w) {
+        int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, NULL, 0, NULL, NULL);
+        char *s = malloc((size_t)n + 1);
+        if (s) {
+            WideCharToMultiByte(CP_UTF8, 0, w, -1, s, n, NULL, NULL);
+            wchar_t f[MAX_PATH];
+            scrap_file(f);
+            FILE *fp = _wfopen(f, L"wb");
+            if (fp) {
+                fwrite(s, 1, strlen(s), fp);
+                fclose(fp);
+                scrap_remember(s);
+            }
+            free(s);
+        }
+        GlobalUnlock(h);
+    }
+    CloseClipboard();
+}
+
+/* SCRAP.TXT written by the program: onto the Windows clipboard */
+static void scrap_to_clip(void)
+{
+    if (!g_scrap[0])
+        return;
+    wchar_t f[MAX_PATH];
+    scrap_file(f);
+    FILE *fp = _wfopen(f, L"rb");
+    if (!fp)
+        return;
+    fseek(fp, 0, SEEK_END);
+    long n = ftell(fp);
+    fseek(fp, 0, SEEK_SET);
+    char *s = malloc((size_t)n + 1);
+    if (!s) {
+        fclose(fp);
+        return;
+    }
+    n = (long)fread(s, 1, (size_t)n, fp);
+    s[n] = 0;
+    fclose(fp);
+    if (g_scrap_last && !strcmp(s, g_scrap_last)) {     /* what was exchanged last: nothing new */
+        free(s);
+        return;
+    }
+    scrap_remember(s);
+    UINT cp = CP_UTF8;
+    int wn = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1, NULL, 0);
+    if (!wn) {
+        cp = CP_ACP;
+        wn = MultiByteToWideChar(CP_ACP, 0, s, -1, NULL, 0);
+    }
+    HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, (size_t)wn * sizeof(wchar_t));
+    if (g) {
+        MultiByteToWideChar(cp, 0, s, -1, GlobalLock(g), wn);
+        GlobalUnlock(g);
+        if (OpenClipboard(norder ? W[order[0]].hwnd : NULL)) {
+            EmptyClipboard();
+            SetClipboardData(CF_UNICODETEXT, g);
+            CloseClipboard();
+            g_clip_seq = GetClipboardSequenceNumber();
+        } else {
+            GlobalFree(g);
+        }
+    }
+    free(s);
+}
+
+static void scrap_tick(void)
+{
+    ULONGLONG now = GetTickCount64();
+    if (now < g_scrap_check)
+        return;
+    g_scrap_check = now + 300;
+    scrap_to_clip();
+}
+
+short aes_scrp_read(char *dir)
+{
+    scrap_dir();
+    clip_to_scrap();
+    if (dir)
+        snprintf(dir, 128, "%s", g_scrap);
+    return 1;
+}
+
+short aes_scrp_write(const char *dir)
+{
+    if (dir && *dir) {
+        size_t l = strlen(dir);
+        snprintf(g_scrap, sizeof(g_scrap), "%s%s", dir, dir[l - 1] == '\\' || dir[l - 1] == '/' ? "" : "\\");
+    }
+    return 1;
+}
+
+short aes_scrp_clear(void)
+{
+    scrap_dir();
+    wchar_t d[MAX_PATH], pat[MAX_PATH], f[MAX_PATH];
+    to_wide(g_scrap, d, MAX_PATH);
+    swprintf(pat, MAX_PATH, L"%lsSCRAP.*", d);
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW(pat, &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            swprintf(f, MAX_PATH, L"%ls%ls", d, fd.cFileName);
+            DeleteFileW(f);
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    return 1;
+}
+
+/* ---- the shell: this program's command, other programs started, files found, the environment ---- */
+short aes_shel_read(char *cmd, char *tail)
+{
+    if (cmd)
+        GetModuleFileNameA(NULL, cmd, 128);
+    if (tail) {
+        const char *c = GetCommandLineA();
+        if (*c == '"') {                        /* the program's name, quoted or not, then its arguments */
+            c = strchr(c + 1, '"');
+            c = c ? c + 1 : "";
+        } else {
+            while (*c && *c != ' ')
+                c++;
+        }
+        while (*c == ' ')
+            c++;
+        size_t n = strlen(c) > 125 ? 125 : strlen(c);
+        tail[0] = (char)n;                      /* GEM's: a length byte, then the text */
+        memcpy(tail + 1, c, n);
+        tail[n + 1] = 0;
+    }
+    return 1;
+}
+
+/* SWM_LAUNCH (0) and SWM_LAUNCHNOW (1): the program started beside this one; the other modes are not here */
+short aes_shel_write(short doex, short isgr, short iscr, const void *cmd, const char *tail)
+{
+    (void)isgr;
+    (void)iscr;
+    int mode = doex & 0xFF;
+    if ((mode != 0 && mode != 1) || !cmd)
+        return 0;
+    const char *prog = (doex & 0xFF00) ? *(const char *const *)cmd : (const char *)cmd;  /* extended: SHELW's first field */
+    char line[1024];
+    int n = tail ? (unsigned char)tail[0] : 0;
+    if (n == 0x7F || n == 0xFF)                 /* ARGV: the arguments are in the environment */
+        n = 0;
+    snprintf(line, sizeof(line), "\"%s\" %.*s", prog, n, tail ? tail + 1 : "");
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    memset(&si, 0, sizeof(si));
+    si.cb = sizeof(si);
+    if (!CreateProcessA(NULL, line, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi))
+        return 0;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return 1;
+}
+
+short aes_shel_find(char *buf)
+{
+    if (!buf || !*buf)
+        return 0;
+    if (GetFileAttributesA(buf) != INVALID_FILE_ATTRIBUTES)
+        return 1;
+    char out[MAX_PATH];
+    if (!SearchPathA(NULL, buf, NULL, MAX_PATH, out, NULL) || strlen(out) > 127)
+        return 0;
+    strcpy(buf, out);
+    return 1;
+}
+
+/* "PATH=" or "PATH": *value the text after the '=' */
+short aes_shel_envrn(char **value, const char *name)
+{
+    char n[64];
+    snprintf(n, sizeof(n), "%s", name ? name : "");
+    char *eq = strchr(n, '=');
+    if (eq)
+        *eq = 0;
+    if (value)
+        *value = getenv(n);
+    return 1;
+}
+
+/* ---- test steps for the Open dialog (a modal loop of Windows's own): a thread fills it in ---- */
+static wchar_t g_answer[MAX_PATH];
+
+static BOOL CALLBACK find_dialog(HWND h, LPARAM lp)
+{
+    wchar_t cls[32];
+    GetClassNameW(h, cls, 32);
+    if (!wcscmp(cls, L"#32770")) {
+        *(HWND *)lp = h;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+static DWORD WINAPI file_answer(LPVOID p)
+{
+    (void)p;
+    for (int k = 0; k < 100; k++) {
+        Sleep(100);
+        HWND dlg = NULL;
+        EnumThreadWindows(g_main_thread, find_dialog, (LPARAM)&dlg);
+        if (!dlg)
+            continue;
+        Sleep(300);
+        if (g_answer[0]) {
+            SetDlgItemTextW(dlg, 1148, g_answer);    /* the file name's box (cmb13) */
+            PostMessageW(dlg, WM_COMMAND, IDOK, 0);
+        } else {
+            PostMessageW(dlg, WM_COMMAND, IDCANCEL, 0);
+        }
+        return 0;
+    }
+    return 0;
+}
+
+static void start_file_answer(const char *path)
+{
+    to_wide(path, g_answer, MAX_PATH);
+    HANDLE t = CreateThread(NULL, 0, file_answer, NULL, 0, NULL);
+    if (t)
+        CloseHandle(t);
 }
