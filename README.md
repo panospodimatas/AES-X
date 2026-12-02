@@ -17,7 +17,10 @@ each with its Atari dialects.
 |----------|------|----------------|
 | C | NappBuilder's C (llvm-mingw) | Pure C |
 | BASIC | NappBasic (Visual Basic 6, BASIC to C, NAppGUI forms, no COM) | HiSoft BASIC, GFA BASIC |
-| Pascal | NappPascal (Delphi-style Object Pascal to C) | Pure Pascal, ST Pascal Plus, Personal Pascal, ObjectGEM (and Turbo Pascal as `{$MODE TP}`) |
+| Pascal | NappPascal (Delphi-style Object Pascal to C) | Pure Pascal, ST Pascal Plus, Personal Pascal (and Turbo Pascal as `{$MODE TP}`) |
+
+Atari libraries come with the dialects and work on top of them: for Pascal, the GEM units,
+GEMSUBS/AUXSUBS and ObjectGEM (an object-oriented GEM framework).
 
 ## Status
 
