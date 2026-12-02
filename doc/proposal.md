@@ -63,7 +63,17 @@ they build unchanged:
 ### Architecture
 
 1. **AES and VDI on Windows:**
-   - `libvdi` with cairo for Windows (A0: works). Its screen is a framebuffer; the AES screen is
+   - **The VDI is native per OS (the user, 2026-12-02, during A1):** the AES API is the one
+     interface, and each OS supplies the equivalent underneath, as NAppGUI does with its own API
+     (GDI+ on Windows, Cocoa on macOS, GTK/cairo on Linux). `vdi.h` (269 functions) stays the
+     contract, so `libaes` and everything above it are unchanged. GemX and Linux keep `libvdi` on
+     cairo. Windows gets a new `libvdi-win` on GDI for the VDI's exact semantics (non-antialiased
+     lines and fills, the writing modes including XOR, fill patterns, the 16 raster operations, pen
+     palette and clip regions all map to GDI's pens, brushes, ROP2/ROP codes and regions) and GDI+
+     for the antialiased canvas (`TCanvas`, images). It needs no cairo, FreeType or fontconfig DLLs.
+     The A0 cairo build stays as the reference and as the fallback until `libvdi-win` passes the
+     same tests. Order in A1: the shell first (it does not depend on the VDI), then `libvdi-win`.
+   - The shell and the screen (A0: works with `libvdi` on cairo). Its screen is a framebuffer; the AES screen is
      the Windows virtual desktop, so AES coordinates are Windows screen coordinates, and each AES
      window's Win32 window shows its work-area rectangle of that framebuffer (blitted with
      `StretchDIBits`). Dragging a window sends `WM_MOVED`, as the AES does, and the program
@@ -100,7 +110,8 @@ they build unchanged:
    So a scrolling container, list, grid, tree view, memo and calendar are one `G_USERDEF` object
    each, with their rows or cells outside the tree, drawing only what shows with the AES's look
    functions (`look.c`, `theme`).
-5. **Canvas:** `TCanvas`, `TPaintBox` and `TImage` draw with cairo, as `libvdi` does.
+5. **Canvas:** `TCanvas`, `TPaintBox` and `TImage` draw with the OS's antialiased 2D API: GDI+ on
+   Windows (Direct2D later), cairo on GemX and Linux, CoreGraphics on macOS.
 6. **Descriptors:** `ncdesc.c` moves into this repository and becomes the one source of truth.
    `ncompgen` writes the C header (`aesvcl.h`), the Pascal units and the Basic tables from it.
 7. **Library:** AESVCL (the user's name, 2026-12-02): a DLL or static library on Windows,
@@ -137,15 +148,26 @@ they build unchanged:
 | Phase | Content | Done when |
 |-------|---------|-----------|
 | A0 | Spike and audit. Build `libvdi` and `libaes` for Windows with llvm-mingw and cairo; open one window and draw one object tree. Read CF-Lib's API; try WinDom's demo on it. List the VCL widgets we lack (`ncdesc.c` against the VCL palette; ListView, for one, is not in my notes). List the NAppGUI calls each app uses, non-GUI libraries included. | a window with a drawn dialog on Windows; a gap list; the WinDom decision |
-| A1 | `aes_win.c` (S2): windows, events, menus, clipboard, file selector; widen libaes's pointer-sized `long` fields; a recipe for the Windows cairo DLLs; gemlib on it | gemlib's and CF-Lib's demos run on Windows |
+| A1a | `aes_win.c` (S2): windows, events, menus, clipboard, file selector; widen libaes's pointer-sized `long` fields; gemlib on it (on the A0 cairo `libvdi` for now) | gemlib's and CF-Lib's demos run on Windows |
+| A1b | `libvdi-win`: the VDI on GDI, GDI+ for the canvas; no cairo, FreeType or fontconfig; the system font choice (GEM's Unifont or the Windows UI font) | A0's spike and A1a's demos give the same pictures on `libvdi-win` |
 | A2 | Widget core and the simple widgets as objects (form, label, button, edit, check box, radio button, panel) | a C form runs on Windows |
 | A3 | The complex widgets: lists, combo, grids, tree view, tabs, splitter, calendar, date picker, colour box, rich edit, tool bar, status bar, menus, timers, dialogs, image list, action list | `ncdesc.c`'s whole table runs; the form designer paints with the same code |
 | A4 | The C++ layer: `ncompgen -cpp` writes `aesvcl.hpp` (C++Builder's classes, properties, events); the form designer writes a C++ form class and its handler stubs | a C++ form runs on Windows as C++Builder's would |
 | A5 | The `NCtl` run time on the library; NappBasic and NappPascal run on it | the existing Pascal (80), Basic and `compsc` tests pass on Windows without NAppGUI |
 | A6 | Canvas, UTF-8 text and fonts, clipboard, printing, languages (the `.msg` packs) | the apps' needs are covered |
 | A7 | GemX: link the real `libaes` and `libvdi`; QEMU gates; GemX's C++ runtime | the same tests pass on GemX |
-| A8 | Port the NAppGUI apps, NappBuilder's IDE and the AbiWord proof | no program links NAppGUI |
-| A9 | Remove NAppGUI: `gem/nappgui`, NappAES, the recipes, NappBuilder's NAppGUI builds | nothing refers to it |
+| A8 | Linux and BSD: one shell (X11, Wayland later) on cairo's `libvdi`; QEMU for the BSDs | the same tests pass on Linux and on FreeBSD |
+| A9 | macOS: a Cocoa shell (native windows, menus, dialogs, clipboard), drawing on cairo or CoreGraphics; tested on the user's Mac | the same tests pass on macOS |
+| A10 | Web: a canvas shell for the browser target (WebAssembly), as NappBuilder has now | the same tests pass in a browser |
+| A11 | Port the NAppGUI apps, NappBuilder's IDE and the AbiWord proof | no program links NAppGUI |
+| A12 | Remove NAppGUI: `gem/nappgui`, NappAES, the recipes, NappBuilder's NAppGUI builds | nothing refers to it |
+
+**Pure C track (parallel, from A2):** legacy Atari programs are recompiled from Pure C sources (the
+user, 2026-12-02: sources, not 68k binaries). Pure C assumes a 16-bit `int`, which clang cannot give;
+the Pure C profile (GemX's `gen-purec.py` compat headers) types the AES and VDI interfaces as `short`,
+and a checker finds `int` used in AES parameter arrays and structs, Pure C's `cdecl` and register
+keywords, inline assembly and TOS calls (`Super`, `Pexec`, `Malloc`) that a port must change. Tests:
+GemX's own Pure C demos and a set of real Pure C sources.
 
 C is the API of A1 to A3 and C++ is a generated layer on it (A4). Pascal and Basic need no phase
 of their own for widgets: they are generated bindings plus the existing binder, tested in A5.
@@ -154,8 +176,10 @@ directly, as it does now.
 
 ### Open points and risks
 
-- **Linux and the web** lose NAppGUI too. NappBuilder's Linux and web targets have no AES shell
-  yet. They wait; GemX is the Linux that matters, and the web would need a canvas shell.
+- **Linux, BSD, macOS and the web** lose NAppGUI too and need their own shells (A8 to A10). The
+  user has a Mac for macOS testing; the BSDs run in QEMU; the web shell is a canvas.
+- **Running 68k binaries** (GEM68's Musashi and TOS emulation on the host AES) is not planned: the
+  user chose recompiling Pure C sources (2026-12-02).
 - **Licences:** `libaes` and `libvdi` are GPL-2.0-or-later, so programs that link them statically
   are too; WinDom and CF-Lib are LGPL. Decide for the Windows distribution.
 - **Size:** the A0 gap audit estimates 55,000 to 70,000 lines of C for the core and common widgets,

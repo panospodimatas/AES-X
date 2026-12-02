@@ -3,7 +3,6 @@
  * them with the in-process AES shell). The file selector, shell, translation and print dialog are not built. */
 #include <stddef.h>
 
-const char *gemsys_own_path(void) { return ""; }
 
 short aes_appl_control(short ap_id, short what, void *out) { (void)ap_id; (void)what; (void)out; return 0; }
 short aes_shel_get(char *buf, short len) { (void)buf; (void)len; return 0; }
@@ -46,30 +45,6 @@ short aes_pdlg_set(void) { return 0; }
 char *bindtextdomain(const char *d, const char *dir) { (void)d; return (char *)dir; }
 char *bind_textdomain_codeset(const char *d, const char *c) { (void)d; return (char *)c; }
 char *dgettext(const char *d, const char *msg) { (void)d; return (char *)msg; }
-void *gemsys_shm_create(const char *name, unsigned long size) { (void)name; (void)size; return NULL; }
 
-/* The in-process "server" of the spike: one slot, every call answered 0. A1 replaces this with GEM.PRG's own
- * handle() (gem/server/gem.c) running in this process. */
-#include <stdlib.h>
-#include <string.h>
-#include "gemshm.h"
-static struct gem_state *G;
-struct gem_state *gemsys_gem(int *slot)
-{
-    if (!G) {
-        G = calloc(1, sizeof(*G));
-        memcpy(G->magic, GEM_MAGIC, sizeof(G->magic));
-        G->size = sizeof(*G);
-        G->width = 800; G->height = 600;
-    }
-    if (slot) *slot = 1;
-    return G;
-}
-int gemsys_ask(void)
-{
-    struct gem_slot *s = &G->slot[1];
-    s->intout[0] = 0;
-    s->state = GEM_ANSWERED;
-    return 0;
-}
-int gemsys_wait(void) { return 0; }
+
+void *gemsys_shm_create(const char *name, unsigned long size) { (void)name; (void)size; return NULL; }

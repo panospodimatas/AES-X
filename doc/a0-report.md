@@ -133,7 +133,7 @@ sewer, osbs, osapp and geom2d. Counts are heuristic.
    fields.
 5. Descriptors need the VCL's common members (position, Align, Anchors, Color, mouse and key
    events) before A2; today they have none.
-6. The VCL layout engine and TGridPanel come before the first NAppGUI app can move (A8).
+6. The VCL layout engine and TGridPanel come before the first NAppGUI app can move (A11).
 
 ## 7. Open decisions
 

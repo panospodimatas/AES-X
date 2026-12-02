@@ -26,6 +26,18 @@ Copy-Item "$GemX\gem\lib\theme\*" $theme -Force
 Copy-Item "$GemX\gem\lib\sys\gemsys.h" $sys -Force
 Copy-Item "$GemX\lib\tos\include\basepage.h" $tos -Force
 Copy-Item "$GemX\gem\lib\aes\gemshm.h" $vdi -Force
+# patches, as string replacements; GemX's own files stay as they are
+#  - pointer-sized fields are `long` in libaes (64 bit on GemX, 32 bit on Windows): intptr_t
+$p = Join-Path $aes 'aes.h'
+(Get-Content $p -Raw).Replace('long ub_parm;', 'intptr_t ub_parm;').Replace('long pb_parm;', 'intptr_t pb_parm;') | Set-Content $p -NoNewline
+#  - wind_calc's sums are the native frame's (aes_win.c), not GEM's drawn frame
+$p = Join-Path $aes 'wframe.h'
+$t = Get-Content $p -Raw
+$t = $t.Replace('static inline struct wrect wf_calc(int type, int kind, struct wrect r)',
+                "struct wrect aesw_calc(int type, int kind, struct wrect r);`nstatic inline struct wrect wf_calc_gem(int type, int kind, struct wrect r)")
+$t = $t.Replace('/* The parts, as a click finds them */',
+                "static inline struct wrect wf_calc(int type, int kind, struct wrect r) { return aesw_calc(type, kind, r); }`n/* The parts, as a click finds them */")
+Set-Content $p $t -NoNewline
 # the system font's folder is ours: fonts\ beside the program
 $t = Join-Path $vdi 'vditext.c'
 (Get-Content $t -Raw).Replace('"/System/Fonts/"', '"fonts/"') | Set-Content $t -NoNewline
@@ -46,11 +58,11 @@ function Compile($file, $name)
 foreach ($f in Get-ChildItem "$vdi\*.c") { if ($SkipVdi -notcontains $f.Name) { Compile $f.FullName ("vdi_" + $f.BaseName) } }
 foreach ($f in Get-ChildItem "$aes\*.c") { if ($SkipAes -notcontains $f.Name) { Compile $f.FullName ("aes_" + $f.BaseName) } }
 foreach ($f in Get-ChildItem "$theme\*.c") { Compile $f.FullName ("theme_" + $f.BaseName) }
-foreach ($n in 'gemsys_win', 'prn_stub', 'aes_stub', 'host') {
+foreach ($n in 'gemsys_win', 'prn_stub', 'aes_stub', 'aes_win', 'shot', 'hello') {
     if (Test-Path "$here\$n.c") { Compile "$here\$n.c" $n }
 }
 if ($failed.Count) { throw "compile failed: $($failed -join ', ')" }
-$exe = Join-Path $out 'spike.exe'
+$exe = Join-Path $out 'hello.exe'
 $ld = & $clang --target=x86_64-w64-mingw32 @objs "$Deps\bin\libcairo-2.dll" "$Deps\bin\libfreetype-6.dll" "$Deps\bin\libfribidi-0.dll" -lpthread -lgdi32 -luser32 -o $exe 2>&1 | Out-String
 if ($LASTEXITCODE) { Write-Host $ld; throw 'link failed' }
 # the runtime DLLs cairo's build needs, from llvm-mingw, and cairo's own stack, beside the program
