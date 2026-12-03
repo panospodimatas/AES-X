@@ -1,6 +1,6 @@
 /* Forced into every libvdi / libaes file: the few POSIX differences of mingw-w64. */
-#ifndef AESVCL_WIN_POSIX_H
-#define AESVCL_WIN_POSIX_H
+#ifndef AESXCL_WIN_POSIX_H
+#define AESXCL_WIN_POSIX_H
 #ifdef _WIN32
 #include <direct.h>
 #include <io.h>

@@ -15,7 +15,7 @@ Nothing was built or run. I did not read `libaes`/`libvdi` (see "Not checked").
   but a structural part of the VCL class is not (no `TTreeNode`, no `TStatusPanel`, no
   `TToolButton`...). **missing**: not in `ncdesc.c`, not in the rtl.
 - "ncdesc word" is the `.nform` word (the `nform` column of `i_COMPS`).
-- AESVCL kind: `AES:` an AES object (`G_BUTTON`, `G_STRING`, `G_BOX`, `G_EDIT`...), `UD` a
+- AESXCL kind: `AES:` an AES object (`G_BUTTON`, `G_STRING`, `G_BOX`, `G_EDIT`...), `UD` a
   self-drawing `G_USERDEF` (virtual contents outside the OBJECT tree, as the proposal's
   architecture item 4), `comp` a composite of the other two, `NV` non-visual (no object), `lib`
   library class only.
@@ -29,14 +29,14 @@ Left, Top, Align, Anchors, Color, Font (only Size, Bold, Italic on some), Cursor
 mouse or key-down event. The events in the table are Click, Change, Enter, Exit, KeyPress,
 DblClick, Paint, Timer, and a few component ones. NappPascal's `TControl` (`controls.pas`) has
 only `Enabled`, `Visible`, `SetFocus`, `Handle`; it is not VCL's TControl/TWinControl hierarchy.
-Layout today is NAppGUI cells (`TLayout`), which AESVCL drops. So "have" below means "the
+Layout today is NAppGUI cells (`TLayout`), which AESXCL drops. So "have" below means "the
 component exists and has its characteristic members", not "source compatible with Delphi".
 
 ## 1. The component table
 
 ### Standard
 
-| Delphi | Page | Status | ncdesc word | AESVCL kind | Size | Prio | Notes |
+| Delphi | Page | Status | ncdesc word | AESXCL kind | Size | Prio | Notes |
 |---|---|---|---|---|---|---|---|
 | TFrame | Standard | missing | (TLayout is NAppGUI's) | lib: a container class made from a form description | M | common | reusable form part; needs streaming (G2) |
 | TMainMenu | Standard | partial | item (kind MENUITEM, the form's `menu`) | AES: menu tree for `menu_bar` | M | core | no TMainMenu object; bar is TMenuItem tree in the `.nform` |
@@ -57,7 +57,7 @@ component exists and has its characteristic members", not "source compatible wit
 
 ### Additional
 
-| Delphi | Page | Status | ncdesc word | AESVCL kind | Size | Prio | Notes |
+| Delphi | Page | Status | ncdesc word | AESXCL kind | Size | Prio | Notes |
 |---|---|---|---|---|---|---|---|
 | TBitBtn | Additional | have | bitbtn | UD (button with image) | S | common | Glyph, Caption; Pascal TCustomBitBtn only. No Kind (bkOK...), Layout, Margin, Spacing, NumGlyphs, ModalResult, Default, Cancel |
 | TSpeedButton | Additional | have | speedbutton | UD | S | core | Glyph, Value. No GroupIndex, AllowAllUp, Down, Flat, Caption, Layout (toolbars need these) |
@@ -81,7 +81,7 @@ component exists and has its characteristic members", not "source compatible wit
 
 ### Win32
 
-| Delphi | Page | Status | ncdesc word | AESVCL kind | Size | Prio | Notes |
+| Delphi | Page | Status | ncdesc word | AESXCL kind | Size | Prio | Notes |
 |---|---|---|---|---|---|---|---|
 | TTabControl | Win32 | have | tabcontrol | UD | M | core | Tabs, TabIndex, TabCount, TabText, OnChange. No TabPosition, Style (tsTabs/tsButtons/tsFlatButtons), MultiLine, Images, HotTrack, OnChanging, Tabs as TStrings |
 | TPageControl | Win32 | partial | pagecontrol | UD container, one page visible | M | core | ActivePageIndex, PageCount. No TTabSheet class (Caption, TabVisible, PageIndex, ImageIndex), Pages[], ActivePage, FindNextPage, OnChanging, TabPosition, Style, Images |
@@ -106,7 +106,7 @@ component exists and has its characteristic members", not "source compatible wit
 
 ### System and Internet
 
-| Delphi | Page | Status | ncdesc word | AESVCL kind | Size | Prio | Notes |
+| Delphi | Page | Status | ncdesc word | AESXCL kind | Size | Prio | Notes |
 |---|---|---|---|---|---|---|---|
 | TTimer | System | have | timer | NV | S | core | Interval, Enabled, OnTimer; Pascal `TTimer.Create(nil)` works too. AES timer events in `evnt_multi` |
 | TPaintBox | System | have | view | UD | S | core | Pascal has Canvas and OnPaint. No OnMouse*/OnResize on the box (G1) |
@@ -117,7 +117,7 @@ component exists and has its characteristic members", not "source compatible wit
 
 ### Dialogs
 
-| Delphi | Page | Status | ncdesc word | AESVCL kind | Size | Prio | Notes |
+| Delphi | Page | Status | ncdesc word | AESXCL kind | Size | Prio | Notes |
 |---|---|---|---|---|---|---|---|
 | TOpenDialog | Dialogs | have | opendialog | NV (AES `fsel_exinput` or the native Windows dialog) | S | core | Title, Filter, FilterIndex, InitialDir, DefaultExt, FileName, FileTitle, Execute. No Options (ofAllowMultiSelect, ofOverwritePrompt, ofFileMustExist...), Files (TStrings), HistoryList, OnCanClose, OnTypeChange, OnSelectionChange |
 | TSaveDialog | Dialogs | have | savedialog | NV | S | core | as TOpenDialog |
@@ -133,7 +133,7 @@ component exists and has its characteristic members", not "source compatible wit
 
 ### Later components judged common
 
-| Delphi | Since | Status | AESVCL kind | Size | Prio | Notes |
+| Delphi | Since | Status | AESXCL kind | Size | Prio | Notes |
 |---|---|---|---|---|---|---|
 | TGridPanel | D2006 | missing | UD container with column/row definitions | M | common | the VCL's own grid layout; replaces TLayout cells; part of G1 |
 | TFlowPanel | D2006 | missing | UD container | S | common | wraps controls; part of G1 |
@@ -151,13 +151,13 @@ component exists and has its characteristic members", not "source compatible wit
 | TTrayIcon | D2006 | missing | NV (Windows shell; GemX: menu bar status area) | S | common on Windows | |
 | TBalloonHint / THintWindow | D2006 | partial | UD (small window) | S | core | Hint is a design property of many controls here; there is no tooltip window, no ShowHint, no HintPause (G3) |
 | TSpinEdit (Samples) | Samples | missing | comp | S | common | |
-| Data Controls (TDBGrid, TDBEdit...), TDataSource, TTable, TQuery... | Data | missing | | L | rare | out of scope for AESVCL now |
+| Data Controls (TDBGrid, TDBEdit...), TDataSource, TTable, TQuery... | Data | missing | | L | rare | out of scope for AESXCL now |
 
 Counts of rows above (89 rows, some grouping several components): have 39, partial 16, missing 34.
 
 ## 2. Non-visual components and VCL infrastructure
 
-| Item | Status | Where / what is missing | AESVCL kind | Size | Prio |
+| Item | Status | Where / what is missing | AESXCL kind | Size | Prio |
 |---|---|---|---|---|---|
 | G1 TControl / TWinControl / TGraphicControl / TCustomControl hierarchy | missing | Pascal `TControl` has Enabled, Visible, SetFocus, Handle only. Missing: Left/Top/Width/Height/BoundsRect/ClientRect/SetBounds, Parent, Controls[]/ControlCount, Align, Anchors, Constraints, Margins, Padding, AlignWithMargins, AutoSize, Color/ParentColor, Font/ParentFont (Font: Name, Size, Style, Color), Cursor, Hint/ShowHint, TabOrder/TabStop, PopupMenu, DoubleBuffered, Canvas (custom controls), BringToFront/SendToBack, Invalidate/Repaint/Update/Refresh, ClientToScreen/ScreenToClient, CanFocus/Focused, MouseCapture. Events: OnMouseDown/Up/Move/Wheel/Enter/Leave, OnKeyDown/Up (with TShiftState, TMouseButton), OnResize, OnContextPopup, drag and drop (BeginDrag, OnDragOver/Drop, OnStartDrag, OnEndDrag), docking (rare) | lib (core of the widget tree, over OBJECT) | L | core |
 | VCL layout engine | missing | Align (alTop/Bottom/Left/Right/Client/Custom) with Anchors, Constraints, margins, AutoSize, Align order; descriptors use NAppGUI cells now | lib | M | core |

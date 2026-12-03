@@ -1,6 +1,6 @@
 /* <dlfcn.h> over LoadLibrary. */
-#ifndef AESVCL_WIN_DLFCN_H
-#define AESVCL_WIN_DLFCN_H
+#ifndef AESXCL_WIN_DLFCN_H
+#define AESXCL_WIN_DLFCN_H
 #define WIN32_LEAN_AND_MEAN
 #define NOGDI
 #define NOUSER

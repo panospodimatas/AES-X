@@ -1,12 +1,12 @@
-/* AESVCL: the part of cairo's API that GemX's libvdi uses, drawn with Windows's GDI (A1b).
+/* AESXCL: the part of cairo's API that GemX's libvdi uses, drawn with Windows's GDI (A1b).
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * libvdi keeps its VDI (attributes, patterns, writing modes, the opcodes) and draws through these calls;
  * cairo_gdi.c makes them GDI's: paths into polygons and regions, fills with brushes and raster operations,
  * strokes with pens, surfaces as DIB sections.  No antialiasing: GEM's lines and fills are pixels.
  * This header must not include windows.h (vdi.h and windows.h both define MEDIA_TYPE). */
-#ifndef AESVCL_CAIRO_GDI_H
-#define AESVCL_CAIRO_GDI_H
+#ifndef AESXCL_CAIRO_GDI_H
+#define AESXCL_CAIRO_GDI_H
 
 typedef struct _cairo cairo_t;
 typedef struct _cairo_surface cairo_surface_t;
@@ -78,7 +78,7 @@ void cairo_paint(cairo_t *cr);
 void cairo_clip(cairo_t *cr);
 void cairo_reset_clip(cairo_t *cr);
 
-/* AESVCL's own, for the native text (gdi_text.c) and the shell (aes_win.c) */
+/* AESXCL's own, for the native text (gdi_text.c) and the shell (aes_win.c) */
 void cairo_gdi_register(void *bits, void *hdc, int width, int height);    /* a DIB section of the shell's */
 void *cairo_gdi_dc(cairo_t *cr);                     /* the target's HDC, cr's clip selected into it */
 void cairo_gdi_user_to_device(cairo_t *cr, double *x, double *y);

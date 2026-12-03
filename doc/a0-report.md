@@ -23,7 +23,7 @@ Two Windows facts the spike found:
 
 - **`windows.h` and `vdi.h` clash** on `MEDIA_TYPE` (via `winioctl.h`). A file that includes the
   VDI or AES headers must not include `windows.h` unless it defines `WIN32_LEAN_AND_MEAN`, and the
-  host code that needs both has to be split into two files. AESVCL's public headers should avoid
+  host code that needs both has to be split into two files. AESXCL's public headers should avoid
   the clash for good.
 - **`long` is 32 bits on Windows** (LLP64). libaes uses `long` for `ub_parm`, `pb_parm` and
   `ob_spec.index`; the spike works because `index` is only a style word. Any Windows build that
@@ -90,7 +90,7 @@ sewer, osbs, osapp and geom2d. Counts are heuristic.
 
 - **Unused:** inet, encode, ogl3d, osgui and nlib; gradients, arcs, bezier and printing.
 - **Layout is the biggest API:** 863 `layout_` and 21 `cell_` calls in 16 programs, and Mentor's
-  forms are generated from `.nform`. AESVCL needs a grid container (TGridPanel) before any app can
+  forms are generated from `.nform`. AESXCL needs a grid container (TGridPanel) before any app can
   move.
 - **Widgets:** only button, label, panel and window are in all 17. The rest are rare: tableview 3,
   splitview 1, webview 1, updown 1.
@@ -120,7 +120,7 @@ sewer, osbs, osapp and geom2d. Counts are heuristic.
 - **FlyDials (MIT): skip.** Read `LISTMAN.C` (the only real list) and the form keyboard code.
 - None supplies a tree view, list view or grid. All three call GEMDOS/XBIOS directly (about 25
   calls to shim) and assume a 32-bit `long`.
-- **Licences:** none blocks a GPL-2.0-or-later AESVCL. The Windows binary is GPL through
+- **Licences:** none blocks a GPL-2.0-or-later AESXCL. The Windows binary is GPL through
   libaes and libvdi regardless.
 
 ## 6. Changes to the proposal

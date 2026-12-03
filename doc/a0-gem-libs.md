@@ -1,4 +1,4 @@
-# A0 audit: WinDom, CF-Lib, FlyDials for AESVCL (2026-12-02)
+# A0 audit: WinDom, CF-Lib, FlyDials for AESXCL (2026-12-02)
 
 Read-only audit. Nothing was built or run; every claim is from reading the files named. "unverified" marks
 what I did not read to the end. Sources: `D:\claudelocal\wt\GemX\third_party\{windom,cflib,flydials}` (the GemX
@@ -166,12 +166,12 @@ It has no tooltips (BubbleGEM needs a daemon) and no object drag and drop (AV pr
   and `ub_multiligne/ub_onglet` for TEdit/TMemo/TTabControl (libaes has `edit.c`, `editdraw.c`, `OT_G_TAB`: compare
   first); read `comp_create.c`, `comp_szd.c` (flex layout, `LGRECT`) for the scrolling `G_USERDEF` container.
   Estimated copy: under 1,000 lines.
-- **Skip:** `av_*`, `bubble_*`, `frame_*`, `conf_*`, `cicon.c` (libaes draws colour icons), `fsel.c/font_sel.c`
+- **Skip:** `ax_*`, `bubble_*`, `frame_*`, `conf_*`, `cicon.c` (libaes draws colour icons), `fsel.c/font_sel.c`
   (libaes has `fsel.c`, `fnts.c`), `shel_write.c`, cookies, `galloc.c`, `udlib_*`, `mnscroll.c`.
 - **Licence.** LGPL-2.1 "or any later version" in every `src/*.c` (checked: none lacks it). LGPL-2.1 section 3 lets us
-  apply GPL v2 or later to a copy, so copied files fit a GPL-2.0-or-later tree (libaes, libvdi, AESVCL); linking is
+  apply GPL v2 or later to a copy, so copied files fit a GPL-2.0-or-later tree (libaes, libvdi, AESXCL); linking is
   also fine. The Windows distribution is GPL through libaes/libvdi anyway; WinDom adds no restriction, but its notices
-  and the LGPL text must ship. If a non-GPL AESVCL is ever wanted, WinDom would have to stay a replaceable library, and
+  and the LGPL text must ship. If a non-GPL AESXCL is ever wanted, WinDom would have to stay a replaceable library, and
   libaes, not WinDom, would be the blocker.
 - **A0 spike:** build WinDom's `demo/` (2,300 lines: FormCreate, Evnt*, ObjcAttach*, MenuPopUp, Frame*) on the Windows
   shell. It is also a good conformance test of `aes_win.c` (windows, rectangle lists, `evnt_multi`, menus, `appl_getinfo`).
@@ -326,7 +326,7 @@ tree, toolbar, timer, drag and drop and any per-object or per-window registratio
   low-memory reads; its objects are now libaes' work. Building it on Windows needs the Pure C profile, the pointer pass and
   a screen overlay for flying dialogs. What libaes and the VCL plan lack: `LISTINFO` (read `ListClick`, selection ranges,
   scroll-to-selection, slider coupling when writing TListBox) and `FormKeybd`/`FormSetValidator`. Both are small to rewrite.
-- Do not depend on it; do not put FlyDials objects (types 17-26) into AESVCL forms.
+- Do not depend on it; do not put FlyDials objects (types 17-26) into AESXCL forms.
 - **Licence.** MIT (`LICENSE`, 2025, Julian Reschke): compatible with GPL-2.0-or-later and any Windows distribution; keep the
   notice if code is copied. The easiest licence of the three, and the least useful code.
 
@@ -382,6 +382,6 @@ tree, toolbar, timer, drag and drop and any per-object or per-window registratio
 4. **FlyDials**: skip; read `LISTMAN.C` and `FORM.C` (`FormKeybd`) when writing TListBox and form keyboard handling.
 5. Before any of them compiles for Windows: widen `ub_parm/pb_parm/ob_spec.index` in the Windows libaes, do the `long` ->
    `intptr_t` pass, and write the `winos` shim or strip the TOS calls (section 0).
-6. Licences: WinDom and CF-Lib are LGPL-2.1-or-later, FlyDials is MIT; none constrains a GPL-2.0-or-later AESVCL, and the Windows
+6. Licences: WinDom and CF-Lib are LGPL-2.1-or-later, FlyDials is MIT; none constrains a GPL-2.0-or-later AESXCL, and the Windows
    binary is GPL through libaes/libvdi regardless. Exclude CF-Lib's Atari 1992 drag-and-drop sample and the third-party MagiC/
    xFSL headers. Keep the authors' notices (WinDom `AUTHORS`, CF-Lib headers, FlyDials `LICENSE`).

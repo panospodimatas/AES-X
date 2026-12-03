@@ -1,4 +1,4 @@
-﻿/* AESVCL spike: what libvdi asks of the system, for Windows, in one process, with no server.
+/* AESXCL spike: what libvdi asks of the system, for Windows, in one process, with no server.
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <windows.h>
 #include <stdint.h>

@@ -1,4 +1,4 @@
-/* AESVCL (A2): the AES in Windows's current look.
+/* AESXCL (A2): the AES in Windows's current look.
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * The user (2026-12-02): every platform's own current theme.  On Windows that is two things:
@@ -11,7 +11,7 @@
  * The drawing goes into the shell's framebuffer (aesw_dc(), a DIB section) through the AES's clip, and the
  * pixels are marked for the windows' copier (vdi_mark).
  *
- * Which object has the keyboard's focus, and which is under the mouse (hot), the AES does not know: AESVCL
+ * Which object has the keyboard's focus, and which is under the mouse (hot), the AES does not know: AESXCL
  * says so (aesw_look_focus, aesw_look_hot) and the object is drawn so. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -320,12 +320,17 @@ int aes_native_edit(short x, short y, short w, short h, int focused, int disable
     HDC dc = begin(x, y, w, h, &mark);
     if (dc) {
         int st = disabled ? EPSN_DISABLED : focused ? EPSN_FOCUSED : EPSN_NORMAL;
-        if (IsThemeBackgroundPartiallyTransparent(th_edit, EP_EDITBORDER_NOSCROLL, st))
-            FillRect(dc, &r, GetSysColorBrush(COLOR_BTNFACE));
+        /* the ground first (the edit control's client: the window's colour, or the face read-only), then the
+         * visual style's border over it, as Windows's edit control has them */
+        FillRect(dc, &r, GetSysColorBrush(COLOR_BTNFACE));
+        RECT gr = { r.left + 1, r.top + 1, r.right - 1, r.bottom - 1 };
+        FillRect(dc, &gr, GetSysColorBrush(disabled || readonly ? COLOR_BTNFACE : COLOR_WINDOW));
+        HRGN inside = CreateRectRgn(r.left + 2, r.top + 2, r.right - 2, r.bottom - 2), all = CreateRectRgn(0, 0, 0, 0);
+        GetClipRgn(dc, all);
+        ExtSelectClipRgn(dc, inside, RGN_DIFF);  /* the border alone: the style's interior is not the field's */
         DrawThemeBackground(th_edit, dc, EP_EDITBORDER_NOSCROLL, st, &r, NULL);
-        RECT cr;
-        GetThemeBackgroundContentRect(th_edit, dc, EP_EDITBORDER_NOSCROLL, st, &r, &cr);
-        FillRect(dc, &cr, GetSysColorBrush(disabled || readonly ? COLOR_BTNFACE : COLOR_WINDOW));
+        DeleteObject(inside);
+        DeleteObject(all);
         end(dc, &mark);
     }
     in[0] = (short)(x + 2), in[1] = (short)(y + 2), in[2] = (short)(w - 4), in[3] = (short)(h - 4);

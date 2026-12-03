@@ -1,4 +1,4 @@
-/* AESVCL (A1b): Windows's fonts for the VDI's text.  See gdi_text.h.
+/* AESXCL (A1b): Windows's fonts for the VDI's text.  See gdi_text.h.
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * The system font is GNU Unifont (fonts\UNIFONT.OTF beside the program), added for this process alone

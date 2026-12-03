@@ -1,4 +1,4 @@
-﻿/* AESVCL A1a: a plain AES program (no Windows headers): a window, a dialog drawn in it, the event loop.
+/* AESXCL A1a: a plain AES program (no Windows headers): a window, a dialog drawn in it, the event loop.
  * It runs on GemX as it is; here aes_win.c is the AES's server and the window is a native Win32 window.
  * hello.exe -png f.png writes a picture of the screen after half a second and ends. */
 #include <stdio.h>
@@ -9,7 +9,7 @@
 extern int aesw_png(const char *path);
 
 static char s_name[] = "Name:", s_ok[] = "OK", s_cancel[] = "Cancel", s_check[] = "Check box", s_radio[] = "Radio";
-static char s_text[32] = "AESVCL", s_tmplt[] = "________________________", s_valid[] = "X";
+static char s_text[32] = "AESXCL", s_tmplt[] = "________________________", s_valid[] = "X";
 static TEDINFO ted = { s_text, s_tmplt, s_valid, 3, 0, 0, 0x1180, 0, 1, 7, 25 };
 static OBJECT tree[8];
 static short vh;
@@ -78,7 +78,7 @@ static void redraw(short h, const short *clip)
 
 /* The menu: GEM's tree -- the root; the bar, its active part and the titles; the screen and a drop-down per title */
 static char t_hello[] = " Hello ", t_file[] = " File ";
-static char m_about[] = "  About AESVCL...", m_line1[] = "--------------------";
+static char m_about[] = "  About AESXCL...", m_line1[] = "--------------------";
 static char m_open[] = "  Open...      ^O", m_alert[] = "  Alert", m_dialog[] = "  Dialog", m_popup[] = "  Pop-up",
             m_line2[] = "-----------------", m_quit[] = "  Quit         ^Q";
 enum { MN_TITLE_HELLO = 3, MN_TITLE_FILE = 4, MN_ABOUT = 7, MN_FILEBOX = 9, MN_OPEN = 10, MN_ALERT = 11, MN_DIALOG = 12,
@@ -163,7 +163,7 @@ int main(int argc, char **argv)
     wind_get(0, WF_WORKXYWH, &dx, &dy, &dw, &dh);
     int kind = NAME | CLOSER | FULLER | MOVER | SIZER | 0x4000;
     short h = wind_create((short)kind, dx, dy, dw, dh);
-    wind_set_str(h, WF_NAME, "AESVCL: AES calls on a native window");
+    wind_set_str(h, WF_NAME, "AESXCL: AES calls on a native window");
     wind_calc(WC_BORDER, (short)kind, (short)(dx + 80), (short)(dy + 60), 420, 260, &ox, &oy, &ow, &oh);
     fprintf(stderr, "opening %d at %d,%d %dx%d\n", h, ox, oy, ow, oh);
     wind_open(h, ox, oy, ow, oh);
@@ -184,7 +184,7 @@ int main(int argc, char **argv)
             case MN_SELECTED:
                 printf("menu: title %d item %d\n", msg[3], msg[4]);
                 if (msg[4] == MN_ABOUT)
-                    printf("alert: %d\n", form_alert(1, "[1][AESVCL|AES calls on Windows,|native frames][ OK ]"));
+                    printf("alert: %d\n", form_alert(1, "[1][AESXCL|AES calls on Windows,|native frames][ OK ]"));
                 else if (msg[4] == MN_ALERT)
                     printf("alert: %d\n", form_alert(2, "[2][Save the changes?][ Yes | No | Cancel ]"));
                 else if (msg[4] == MN_DIALOG)
@@ -207,7 +207,7 @@ int main(int argc, char **argv)
                     snprintf(path, sizeof(path), "%sSCRAP.TXT", dir);
                     FILE *f = fopen(path, "wb");
                     if (f) {
-                        fputs("AESVCL scrap test", f);
+                        fputs("AESXCL scrap test", f);
                         fclose(f);
                     }
                     printf("scrap: %s\n", dir);

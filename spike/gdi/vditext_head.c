@@ -1,4 +1,4 @@
-/* AESVCL (A1b): the VDI's text on Windows's fonts -- GemX's vditext.c with GDI in FreeType's and cairo's place.
+/* AESXCL (A1b): the VDI's text on Windows's fonts -- GemX's vditext.c with GDI in FreeType's and cairo's place.
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * build.ps1 appends the rest of GemX's vditext.c to this file (from its "the bindings" on: v_gtext and the

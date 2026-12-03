@@ -246,7 +246,7 @@ VCL names are Delphi's.
 | inet (http) | 0 | 0 | n/a | drop |
 | encode (json, base64, url) | 0 (hits come from IDE's own json.h) | 0 | n/a | drop |
 | osgui (os* control layer), ogl3d | 0 | 0 | n/a | drop |
-| view_native / native HWND | 2 (IDE Scintilla, AbiWord IME) | 4 | TWinControl.Handle | none: needs a replacement (Windows-only embedding path in AESVCL; GemX does it differently) |
+| view_native / native HWND | 2 (IDE Scintilla, AbiWord IME) | 4 | TWinControl.Handle | none: needs a replacement (Windows-only embedding path in AESXCL; GemX does it differently) |
 
 Totals of the API actually used (excluding tests): gui 337 distinct functions (3,550 calls), draw2d 50
 (839), core 114 (4,388), osapp 9 (112), geom2d 6 (127), sewer 13 (182), osbs 9 (47). Of the 337 gui functions,
@@ -300,7 +300,7 @@ Not used by any program: `inet` (http requests), `encode` (json/base64/url), `og
 2. The NCtl run-time layer (nbgui 3,330 + ncomp run time about 4,750 lines + nformgui 923 + npgui 1,768, about
    10,800 lines). Every NappBasic and NappPascal program goes through it. It maps 62 components onto about
    28 control kinds (NC_KIND_1..28), 12 of them hand-drawn (ncdraw.c 2,196 lines: 94 gui + 178 draw2d),
-   plus BASIC graphics (nbdraw.c 1,590) and TCanvas (npcanvas). This is the VCL layer itself, so AESVCL
+   plus BASIC graphics (nbdraw.c 1,590) and TCanvas (npcanvas). This is the VCL layer itself, so AESXCL
    replaces rather than ports it; the hard part is the `.nform` layout/cell model (layout_ 314, cell_ 20, 36
    more emitted, 26 `.nform` files, importers' nfplace.c) against VCL's absolute positions and Align.
 3. AbiWord proof (2,304 lines C++). Needs a C++ build, a View that hands out raw key and mouse events and

@@ -1,4 +1,4 @@
-﻿# AESVCL spike: build libvdi and libaes (the program's half) for Windows with llvm-mingw.
+# AESXCL spike: build libvdi and libaes (the program's half) for Windows with llvm-mingw.
 # Sources come from the GemX worktree, copied into out\ and patched there, so GemX's own files stay as they are.
 #   -Gfx gdi    (the default, A1b) the VDI draws with GDI (gdi\cairo_gdi.c, gdi\gdi_text.c): no DLLs but Windows's
 #   -Gfx cairo  (A0, the reference) the VDI on cairo and FreeType, from $Deps; built into out-cairo\
@@ -29,7 +29,7 @@ Copy-Item "$GemX\gem\lib\theme\*" $theme -Force
 Copy-Item "$GemX\gem\lib\sys\gemsys.h" $sys -Force
 Copy-Item "$GemX\lib\tos\include\basepage.h" $tos -Force
 Copy-Item "$GemX\gem\lib\aes\gemshm.h" $vdi -Force
-# AESVCL's additions to GemX's AES (A2: the editor object's single line, selection and frame), whole files over
+# AESXCL's additions to GemX's AES (A2: the editor object's single line, selection and frame), whole files over
 # GemX's; they go back into GemX at A7
 if (Test-Path "$here\aesx") { Copy-Item "$here\aesx\*" $aes -Force }
 # patches, as string replacements; GemX's own files stay as they are.  Each must find its text.
@@ -96,7 +96,7 @@ if ($Gfx -eq 'cairo') {
 
 $inc = @("-I$here\compat", "-I$vdi", "-I$aes", "-I$theme", "-I$sys", "-I$tos", "-I$GemX\gem\nappgui\draw2d")
 if ($Gfx -eq 'gdi') {
-    $inc = @("-I$here\gdi") + $inc + @('-DAESVCL_GDI')
+    $inc = @("-I$here\gdi") + $inc + @('-DAESXCL_GDI')
 } else {
     $inc += @("-I$Deps\include", "-I$Deps\include\cairo", "-I$Deps\include\freetype2", "-I$Deps\include\pixman-1",
               "-I$Deps\include\fribidi", "-I$Deps\include\harfbuzz")
@@ -114,20 +114,38 @@ function Compile($file, $name)
 foreach ($f in Get-ChildItem "$vdi\*.c") { if ($SkipVdi -notcontains $f.Name) { Compile $f.FullName ("vdi_" + $f.BaseName) } }
 foreach ($f in Get-ChildItem "$aes\*.c") { if ($SkipAes -notcontains $f.Name) { Compile $f.FullName ("aes_" + $f.BaseName) } }
 foreach ($f in Get-ChildItem "$theme\*.c") { Compile $f.FullName ("theme_" + $f.BaseName) }
-foreach ($n in 'gemsys_win', 'prn_stub', 'aes_stub', 'aes_win', 'shot', 'hello') {
+foreach ($n in 'gemsys_win', 'prn_stub', 'aes_stub', 'aes_win', 'shot') {
     if (Test-Path "$here\$n.c") { Compile "$here\$n.c" $n }
 }
 if ($Gfx -eq 'gdi') {
     foreach ($n in 'cairo_gdi', 'gdi_text') { Compile "$here\gdi\$n.c" $n }
     Compile "$here\look_win.c" 'look_win'
 }
+# AESXCL (A2): the components, in the same library
+$repo = Split-Path -Parent $here
+$avc = Join-Path $repo 'aesxcl'
+$flags += @("-I$avc")
+foreach ($f in Get-ChildItem "$avc\*.c") { Compile $f.FullName ("ax_" + $f.BaseName) }
 if ($failed.Count) { throw "compile failed: $($failed -join ', ')" }
-$exe = Join-Path $out 'hello.exe'
+# the library: libaesxcl.a (the VDI, the AES, the shell, AESXCL), and its header beside it
+$ar = Join-Path $Llvm 'bin\llvm-ar.exe'
+$lib = Join-Path $out 'libaesxcl.a'
+Remove-Item $lib -ErrorAction SilentlyContinue
+& $ar rcs $lib @objs
+if ($LASTEXITCODE) { throw 'llvm-ar failed' }
+# the programs: hello (a plain AES program) and the AESXCL demos
 $libs = @('-lpthread', '-lgdi32', '-luser32', '-lcomdlg32', '-luxtheme', '-ldwmapi')
 if ($Gfx -eq 'cairo') { $libs = @("$Deps\bin\libcairo-2.dll", "$Deps\bin\libfreetype-6.dll", "$Deps\bin\libfribidi-0.dll") + $libs }
-$ld = & $clang --target=x86_64-w64-mingw32 @objs @libs -o $exe 2>&1 | Out-String
-if ($LASTEXITCODE) { Write-Host $ld; throw 'link failed' }
-# the runtime DLLs beside the program: llvm-mingw's thread library; cairo's whole stack for -Gfx cairo
+$progs = @(@{ name = 'hello'; src = "$here\hello.c" })
+foreach ($f in Get-ChildItem "$avc\demo\*.c") { $progs += @{ name = $f.BaseName; src = $f.FullName } }
+foreach ($p in $progs) {
+    $o = Join-Path $obj ($p.name + '.o')
+    $log = & $clang @flags -c $p.src -o $o 2>&1 | Out-String
+    if ($LASTEXITCODE) { Write-Host $log; throw "compile failed: $($p.name)" }
+    $exe = Join-Path $out ($p.name + '.exe')
+    $ld = & $clang --target=x86_64-w64-mingw32 $o $lib @libs -o $exe 2>&1 | Out-String
+    if ($LASTEXITCODE) { Write-Host $ld; throw "link failed: $($p.name)" }
+}# the runtime DLLs beside the program: llvm-mingw's thread library; cairo's whole stack for -Gfx cairo
 Copy-Item "$Llvm\x86_64-w64-mingw32\bin\libwinpthread-1.dll" $out -Force
 if ($Gfx -eq 'cairo') {
     foreach ($d in 'libc++.dll', 'libunwind.dll') { Copy-Item "$Llvm\x86_64-w64-mingw32\bin\$d" $out -Force }
@@ -135,4 +153,4 @@ if ($Gfx -eq 'cairo') {
 }
 New-Item -ItemType Directory -Force "$out\fonts" | Out-Null
 Copy-Item "$GemX\fonts\unifont\unifont-18.0.01.otf" "$out\fonts\UNIFONT.OTF" -Force
-Write-Host "built $exe"
+Write-Host "built $lib and $($progs.name -join ', ')"

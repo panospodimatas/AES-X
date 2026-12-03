@@ -1,8 +1,8 @@
-/* AESVCL (A1b): FreeType as vdix.c names it, with nothing behind it.  In the GDI build the fonts are
+/* AESXCL (A1b): FreeType as vdix.c names it, with nothing behind it.  In the GDI build the fonts are
  * Windows's (gdi_text.c) and vdi_ws_face() is always NULL, so vdix.c's outline and metrics calls for
  * NVDI/SpeedoGDOS answer "none": these declarations only let it compile.  Every call fails. */
-#ifndef AESVCL_FT_STUB_H
-#define AESVCL_FT_STUB_H
+#ifndef AESXCL_FT_STUB_H
+#define AESXCL_FT_STUB_H
 
 #define FT_FREETYPE_H        <ft2build.h>
 #define FT_OUTLINE_H         <ft2build.h>

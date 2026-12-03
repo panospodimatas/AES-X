@@ -1,0 +1,1007 @@
+/* AESXCL: the controls -- made, freed, their properties, their places (Align, Anchors) and their objects.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * A form's controls are one AES object tree, built again when controls come or go (ax_tree_build) and kept in
+ * step with the properties (ax_obj_sync).  Which object each kind is:
+ *   form         the root: a G_BOX, hollow (the theme's paper), the window's work area
+ *   label        G_TEXT (its alignment), or MagiC's styled G_STRING when its shortcut is underlined
+ *   button       G_BUTTON, SELECTABLE | EXIT, DEFAULT for the default button; its shortcut MagiC's
+ *   check box    MagiC's styled G_BUTTON (WHITEBAK, ob_state's high byte 0x80 | the shortcut); SELECTED is
+ *                checked, SELECTED | CROSSED grayed (GemX's)
+ *   radio button the same with RBUTTON
+ *   edit         the AES's editor object (G_EDIT) in one line with a field's frame (aesx_edit.h)
+ *   panel        G_BOXTEXT, its caption in the middle; its bevel the AES's 3D (FL3DBAK, SELECTED lowered)
+ *   group box    MagiC's styled G_BUTTON frame (0xFE)
+ * The AES draws them, in the system's look (on Windows, look_win.c).
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include "ax_int.h"
+#include "aes_int.h"
+#include "look.h"
+
+AxControl *ax_forms[64];
+int ax_nforms;
+
+static char *str_dup(const char *s)
+{
+    s = s ? s : "";
+    size_t n = strlen(s) + 1;
+    char *d = malloc(n);
+    memcpy(d, s, n);
+    return d;
+}
+
+/* ---- the UI font -------------------------------------------------------------------------------------------- */
+
+short ax_ui_font(short *points)
+{
+    static short id = -1;
+    const struct theme *t = look();
+    if (points)
+        *points = (short)(t->font[TF_UI].points > 0 ? t->font[TF_UI].points : 10);
+    if (id >= 0)
+        return id;
+    short vh = aes_screen_handle();
+    id = 1;
+    short n = (short)(1 + vst_load_fonts(vh, 0));
+    for (short k = 2; k <= n; k++) {
+        char name[64] = "";
+        short f = vqt_name(vh, k, name);
+        if (!strcmp(name, t->font[TF_UI].family)) {
+            id = f;
+            break;
+        }
+    }
+    return id;
+}
+
+static void ui_font_on(short vh)
+{
+    short pts, cw, ch, bw, bh, ha, va;
+    vst_font(vh, ax_ui_font(&pts));
+    vst_point(vh, pts, &cw, &ch, &bw, &bh);
+    vst_effects(vh, 0);
+    vst_alignment(vh, 0, 5, &ha, &va);
+}
+
+int ax_line_height(void)
+{
+    static int h;
+    if (!h) {
+        short vh = aes_screen_handle(), ext[8];
+        ui_font_on(vh);
+        vqt_extent(vh, "Ag", ext);
+        h = ext[5] - ext[1];
+        if (h <= 0)
+            h = 16;
+        vst_font(vh, 1);
+    }
+    return h;
+}
+
+int ax_text_width(const char *s)
+{
+    short vh = aes_screen_handle(), ext[8];
+    ui_font_on(vh);
+    vqt_extent(vh, (char *)s, ext);
+    vst_font(vh, 1);
+    return ext[2] - ext[0];
+}
+
+/* ---- captions: the '&' --------------------------------------------------------------------------------------- */
+
+static void parse_caption(AxControl *c)
+{
+    const char *s = c->caption;
+    size_t n = strlen(s);
+    free(c->shown);
+    c->shown = malloc(n + 1);
+    c->ul = -1;
+    c->accel = 0;
+    size_t k = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (s[i] == '&' && c->kind != AX_FORM && c->kind != AX_EDIT) {
+            if (s[i + 1] == '&') {
+                c->shown[k++] = '&';
+                i++;
+            } else if (s[i + 1] && c->ul < 0) {
+                c->ul = (int)k;
+                unsigned char a = (unsigned char)s[i + 1];
+                c->accel = a < 0x80 ? (unsigned)tolower(a) : 0;
+            }
+            continue;
+        }
+        c->shown[k++] = s[i];
+    }
+    c->shown[k] = 0;
+}
+
+/* ---- made, freed ------------------------------------------------------------------------------------------- */
+
+static void add_kid(AxControl *p, AxControl *c)
+{
+    if (p->nkids == p->capkids) {
+        p->capkids = p->capkids ? p->capkids * 2 : 8;
+        p->kids = realloc(p->kids, (size_t)p->capkids * sizeof(*p->kids));
+    }
+    p->kids[p->nkids++] = c;
+}
+
+AxControl *ax_create(AxKind kind, AxControl *parent, const char *name)
+{
+    if ((kind == AX_FORM) != (parent == NULL))
+        return NULL;
+    if (parent && parent->kind != AX_FORM && parent->kind != AX_PANEL && parent->kind != AX_GROUPBOX)
+        return NULL;                        /* only these hold controls */
+    if (kind == AX_FORM && ax_nforms >= 64)
+        return NULL;
+    AxControl *c = calloc(1, sizeof(*c));
+    c->kind = kind;
+    snprintf(c->name, sizeof(c->name), "%s", name ? name : "");
+    c->parent = parent;
+    c->form = parent ? parent->form : c;
+    c->enabled = c->visible = 1;
+    c->obj = -1;
+    c->base_w = c->base_h = -1;
+    c->anchors = AX_AKLEFT | AX_AKTOP;
+    c->caption = str_dup("");
+    parse_caption(c);
+    switch (kind) {
+    case AX_FORM:
+        c->width = 640, c->height = 480;
+        c->visible = 0;
+        c->f = calloc(1, sizeof(*c->f));
+        c->f->border_style = AX_BSSIZEABLE;
+        c->f->position = AX_PODEFAULTPOSONLY;
+        ax_forms[ax_nforms++] = c;
+        break;
+    case AX_LABEL:
+        c->auto_size = 1;
+        c->width = 0, c->height = ax_line_height();
+        break;
+    case AX_BUTTON:
+        c->width = 75, c->height = 25, c->tab_stop = 1;
+        break;
+    case AX_EDIT:
+        c->width = 121, c->height = 23, c->tab_stop = 1;
+        c->ebuf = calloc(1, AX_EDIT_ROOM);
+        break;
+    case AX_CHECKBOX:
+        c->width = 97, c->height = 17, c->tab_stop = 1;
+        break;
+    case AX_RADIOBUTTON:
+        c->width = 113, c->height = 17, c->tab_stop = 1;
+        break;
+    case AX_PANEL:
+        c->width = 185, c->height = 41;
+        c->bevel_outer = AX_BVRAISED;
+        c->alignment = AX_TACENTER;
+        break;
+    case AX_GROUPBOX:
+        c->width = 185, c->height = 105;
+        break;
+    }
+    if (parent) {
+        c->tab_order = parent->nkids;
+        add_kid(parent, c);
+        c->form->f->dirty = 1;
+        ax_changed(c);
+    }
+    return c;
+}
+
+static void free_one(AxControl *c)
+{
+    for (int i = 0; i < c->nkids; i++)
+        free_one(c->kids[i]);
+    free(c->kids);
+    if (c->xe)
+        edit_delete(c->xe);
+    free(c->ebuf);
+    free(c->caption);
+    free(c->shown);
+    free(c->seltext);
+    free(c);
+}
+
+void ax_free(AxControl *c)
+{
+    if (!c)
+        return;
+    AxControl *form = c->form;
+    if (c->kind == AX_FORM) {
+        ax_form_free(c);
+        for (int i = 0; i < ax_nforms; i++)
+            if (ax_forms[i] == c) {
+                memmove(&ax_forms[i], &ax_forms[i + 1], (size_t)(ax_nforms - i - 1) * sizeof(*ax_forms));
+                ax_nforms--;
+                break;
+            }
+        free(c->f->tree);
+        free(c->f->objctl);
+        free(c->f);
+        free_one(c);
+        return;
+    }
+    if (form->f->active && (form->f->active == c || ax_form_of(form->f->active) == form)) {
+        for (AxControl *a = form->f->active; a; a = a->parent)
+            if (a == c) {
+                form->f->active = NULL;
+                ax_look_focus(NULL);
+                break;
+            }
+    }
+    if (form->f->hot)
+        for (AxControl *a = form->f->hot; a; a = a->parent)
+            if (a == c) {
+                form->f->hot = NULL;
+                ax_look_hot(NULL);
+                break;
+            }
+    AxControl *p = c->parent;
+    for (int i = 0; i < p->nkids; i++)
+        if (p->kids[i] == c) {
+            memmove(&p->kids[i], &p->kids[i + 1], (size_t)(p->nkids - i - 1) * sizeof(*p->kids));
+            p->nkids--;
+            break;
+        }
+    free_one(c);
+    form->f->dirty = 1;
+    ax_changed(p);
+}
+
+AxKind ax_kind(const AxControl *c) { return c->kind; }
+const char *ax_name(const AxControl *c) { return c->name; }
+AxControl *ax_parent(const AxControl *c) { return c->parent; }
+AxControl *ax_form_of(const AxControl *c) { return c ? c->form : NULL; }
+int ax_count(const AxControl *c) { return c->nkids; }
+AxControl *ax_control(const AxControl *c, int i) { return i >= 0 && i < c->nkids ? c->kids[i] : NULL; }
+
+AxControl *ax_find(const AxControl *c, const char *name)
+{
+    if (!c || !name)
+        return NULL;
+    if (!strcmp(c->name, name))
+        return (AxControl *)c;
+    for (int i = 0; i < c->nkids; i++) {
+        AxControl *f = ax_find(c->kids[i], name);
+        if (f)
+            return f;
+    }
+    return NULL;
+}
+
+int ax_effectively_enabled(const AxControl *c)
+{
+    for (; c; c = c->parent)
+        if (!c->enabled)
+            return 0;
+    return 1;
+}
+
+int ax_effectively_visible(const AxControl *c)
+{
+    for (; c; c = c->parent)
+        if (!c->visible)
+            return 0;
+    return 1;
+}
+
+/* ---- events -------------------------------------------------------------------------------------------- */
+
+static void set_ev(AxControl *c, int ev, void (*fn)(void), void *data)
+{
+    if (c)
+        c->ev[ev].fn = fn, c->ev[ev].data = data;
+}
+
+void ax_on_click(AxControl *c, AxNotifyEvent fn, void *d) { set_ev(c, EV_CLICK, (void (*)(void))fn, d); }
+void ax_on_dbl_click(AxControl *c, AxNotifyEvent fn, void *d) { set_ev(c, EV_DBLCLICK, (void (*)(void))fn, d); }
+void ax_on_change(AxControl *c, AxNotifyEvent fn, void *d) { set_ev(c, EV_CHANGE, (void (*)(void))fn, d); }
+void ax_on_enter(AxControl *c, AxNotifyEvent fn, void *d) { set_ev(c, EV_ENTER, (void (*)(void))fn, d); }
+void ax_on_exit(AxControl *c, AxNotifyEvent fn, void *d) { set_ev(c, EV_EXIT, (void (*)(void))fn, d); }
+void ax_on_key_press(AxControl *c, AxKeyPressEvent fn, void *d) { set_ev(c, EV_KEYPRESS, (void (*)(void))fn, d); }
+void ax_on_key_down(AxControl *c, AxKeyEvent fn, void *d) { set_ev(c, EV_KEYDOWN, (void (*)(void))fn, d); }
+void ax_on_resize(AxControl *c, AxNotifyEvent fn, void *d) { set_ev(c, EV_RESIZE, (void (*)(void))fn, d); }
+void ax_on_show(AxControl *c, AxNotifyEvent fn, void *d) { set_ev(c, EV_SHOW, (void (*)(void))fn, d); }
+void ax_on_hide(AxControl *c, AxNotifyEvent fn, void *d) { set_ev(c, EV_HIDE, (void (*)(void))fn, d); }
+void ax_on_close(AxControl *c, AxCloseEvent fn, void *d) { set_ev(c, EV_CLOSE, (void (*)(void))fn, d); }
+void ax_on_close_query(AxControl *c, AxCloseQueryEvent fn, void *d) { set_ev(c, EV_CLOSEQUERY, (void (*)(void))fn, d); }
+
+void ax_fire(AxControl *c, int ev)
+{
+    if (c && c->ev[ev].fn)
+        ((AxNotifyEvent)c->ev[ev].fn)(c, c->ev[ev].data);
+}
+
+/* ---- places: Align and Anchors ----------------------------------------------------------------------------- */
+
+/* the part of a control its children are placed in */
+void ax_client_area(const AxControl *c, int *x, int *y, int *w, int *h)
+{
+    int l = 0, t = 0, r = 0, b = 0;
+    if (c->kind == AX_PANEL && c->bevel_outer != AX_BVNONE)
+        l = t = r = b = 1;
+    else if (c->kind == AX_GROUPBOX)
+        l = r = b = 2, t = ax_line_height();
+    *x = l, *y = t;
+    *w = c->width - l - r;
+    *h = c->height - t - b;
+    if (c->kind == AX_FORM) {
+        short wx, wy, ww, wh;
+        wind_calc(WC_WORK, ax_wkind(c->f->border_style), 0, 0, (short)c->width, (short)c->height, &wx, &wy, &ww, &wh);
+        *x = 0, *y = 0, *w = ww, *h = wh;
+    }
+    if (*w < 0)
+        *w = 0;
+    if (*h < 0)
+        *h = 0;
+}
+
+static int by_top(const void *a, const void *b) { return (*(AxControl *const *)a)->top - (*(AxControl *const *)b)->top; }
+static int by_left(const void *a, const void *b) { return (*(AxControl *const *)a)->left - (*(AxControl *const *)b)->left; }
+
+void ax_realign(AxControl *p)
+{
+    int x, y, w, h;
+    ax_client_area(p, &x, &y, &w, &h);
+    int cw = w, ch = h;                     /* the children's coordinates are the control's, not its client's */
+    /* Anchors: what the client grew or shrank by since each was placed */
+    for (int i = 0; i < p->nkids; i++) {
+        AxControl *k = p->kids[i];
+        if (k->align != AX_ALNONE)
+            continue;
+        if (k->base_w >= 0) {
+            int dw = cw - k->base_w, dh = ch - k->base_h;
+            int al = k->anchors & AX_AKLEFT, ar = k->anchors & AX_AKRIGHT;
+            int at = k->anchors & AX_AKTOP, ab = k->anchors & AX_AKBOTTOM;
+            if (al && ar)
+                k->width += dw;
+            else if (ar)
+                k->left += dw;
+            else if (!al)
+                k->left += dw / 2;
+            if (at && ab)
+                k->height += dh;
+            else if (ab)
+                k->top += dh;
+            else if (!at)
+                k->top += dh / 2;
+            if (k->width < 0)
+                k->width = 0;
+            if (k->height < 0)
+                k->height = 0;
+        }
+        k->base_w = cw, k->base_h = ch;
+    }
+    /* Align: top ones from the top, bottom ones from the bottom, left, right, then the client */
+    AxControl *list[256];
+    int n;
+    int l = x, t = y, r = x + w, b = y + h;
+    for (int pass = AX_ALTOP; pass <= AX_ALCLIENT; pass++) {
+        n = 0;
+        for (int i = 0; i < p->nkids && n < 256; i++)
+            if (p->kids[i]->align == pass && p->kids[i]->visible)
+                list[n++] = p->kids[i];
+        if (pass == AX_ALTOP || pass == AX_ALBOTTOM)
+            qsort(list, (size_t)n, sizeof(*list), by_top);
+        else if (pass == AX_ALLEFT || pass == AX_ALRIGHT)
+            qsort(list, (size_t)n, sizeof(*list), by_left);
+        for (int j = 0; j < n; j++) {
+            AxControl *k = list[pass == AX_ALBOTTOM || pass == AX_ALRIGHT ? n - 1 - j : j];
+            switch (pass) {
+            case AX_ALTOP:
+                k->left = l, k->top = t, k->width = r - l;
+                t += k->height;
+                break;
+            case AX_ALBOTTOM:
+                k->left = l, k->width = r - l, k->top = b - k->height;
+                b -= k->height;
+                break;
+            case AX_ALLEFT:
+                k->left = l, k->top = t, k->height = b - t;
+                l += k->width;
+                break;
+            case AX_ALRIGHT:
+                k->top = t, k->height = b - t, k->left = r - k->width;
+                r -= k->width;
+                break;
+            case AX_ALCLIENT:
+                k->left = l, k->top = t, k->width = r - l, k->height = b - t;
+                break;
+            }
+            if (k->width < 0)
+                k->width = 0;
+            if (k->height < 0)
+                k->height = 0;
+        }
+    }
+    for (int i = 0; i < p->nkids; i++)
+        if (p->kids[i]->nkids)
+            ax_realign(p->kids[i]);
+}
+
+/* ---- the objects --------------------------------------------------------------------------------------------- */
+
+static int count_tree(const AxControl *c)
+{
+    int n = 1;
+    for (int i = 0; i < c->nkids; i++)
+        n += count_tree(c->kids[i]);
+    return n;
+}
+
+static void number(AxControl *c, AxControl **objctl, int *at)
+{
+    c->obj = (short)*at;
+    objctl[(*at)++] = c;
+    for (int i = 0; i < c->nkids; i++)
+        number(c->kids[i], objctl, at);
+}
+
+static void link(AxControl *c, OBJECT *t)
+{
+    OBJECT *o = &t[c->obj];
+    o->ob_head = o->ob_tail = NIL;
+    for (int i = 0; i < c->nkids; i++) {
+        AxControl *k = c->kids[i];
+        if (i == 0)
+            o->ob_head = k->obj;
+        o->ob_tail = k->obj;
+        t[k->obj].ob_next = i + 1 < c->nkids ? c->kids[i + 1]->obj : c->obj;
+        link(k, t);
+    }
+}
+
+void ax_tree_build(AxControl *form)
+{
+    struct ax_form *f = form->f;
+    int n = count_tree(form);
+    free(f->tree);
+    free(f->objctl);
+    f->tree = calloc((size_t)n, sizeof(OBJECT));
+    f->objctl = calloc((size_t)n, sizeof(AxControl *));
+    f->nobj = n;
+    int at = 0;
+    number(form, f->objctl, &at);
+    f->tree[0].ob_next = NIL;
+    link(form, f->tree);
+    f->tree[n - 1].ob_flags |= OF_LASTOB;
+    f->dirty = 0;
+    ax_tree_sync(form);
+    ax_hints_again(form);
+}
+
+void ax_tree_sync(AxControl *form)
+{
+    struct ax_form *f = form->f;
+    if (!f->tree)
+        return;
+    for (int i = 0; i < f->nobj; i++)
+        ax_obj_sync(f->objctl[i]);
+}
+
+/* a styled object's state: WHITEBAK, the high byte */
+static unsigned short styled(unsigned us)
+{
+    return (unsigned short)(OS_WHITEBAK | (us << 8));
+}
+
+void ax_obj_sync(AxControl *c)
+{
+    struct ax_form *f = c->form->f;
+    if (!f->tree || c->obj < 0)
+        return;
+    OBJECT *o = &f->tree[c->obj];
+    unsigned short last = o->ob_flags & OF_LASTOB;
+    unsigned short flags = 0, state = 0;
+    if (c->kind != AX_FORM) {
+        o->ob_x = (short)c->left, o->ob_y = (short)c->top;
+        o->ob_width = (short)c->width, o->ob_height = (short)c->height;
+    } else {
+        int x, y, w, h;
+        ax_client_area(c, &x, &y, &w, &h);
+        o->ob_width = (short)w, o->ob_height = (short)h;
+    }
+    if (!c->visible)
+        flags |= OF_HIDETREE;
+    if (!c->enabled && c->kind != AX_FORM)
+        state |= OS_DISABLED;
+    switch (c->kind) {
+    case AX_FORM:
+        o->ob_type = G_BOX;
+        o->ob_spec.index = 0x00001100L;     /* no frame, hollow: the theme's paper */
+        flags &= (unsigned short)~OF_HIDETREE;
+        break;
+    case AX_LABEL:
+        if (c->ul >= 0 && c->ul < 16 && c->alignment == AX_TALEFTJUSTIFY) {
+            o->ob_type = G_STRING;
+            o->ob_spec.free_string = c->shown;
+            state |= styled((unsigned)c->ul);
+        } else {
+            o->ob_type = G_TEXT;
+            memset(&c->ted, 0, sizeof(c->ted));
+            c->ted.te_ptext = c->shown, c->ted.te_ptmplt = "", c->ted.te_pvalid = "";
+            c->ted.te_font = 3;
+            c->ted.te_just = (short)(c->alignment == AX_TARIGHTJUSTIFY ? TE_RIGHT : c->alignment == AX_TACENTER ? TE_CNTR : TE_LEFT);
+            c->ted.te_color = 0x1100;       /* the ink, transparent */
+            c->ted.te_txtlen = (short)(strlen(c->shown) + 1);
+            o->ob_spec.tedinfo = &c->ted;
+        }
+        break;
+    case AX_BUTTON: {
+        o->ob_type = G_BUTTON;
+        o->ob_spec.free_string = c->shown;
+        flags |= OF_SELECTABLE | OF_EXIT;
+        AxControl *a = f->active;
+        /* the default button's ring, unless another button has the focus (Windows's rule) */
+        if ((c->is_default && !(a && a->kind == AX_BUTTON && a != c)) || (a == c))
+            flags |= OF_DEFAULT;
+        if (c->ul >= 0 && c->ul < 0x80)
+            state |= styled((unsigned)c->ul);
+        state |= o->ob_state & OS_SELECTED;     /* pressed: the mouse's, kept */
+        break;
+    }
+    case AX_CHECKBOX:
+    case AX_RADIOBUTTON:
+        o->ob_type = G_BUTTON;
+        o->ob_spec.free_string = c->shown;
+        flags |= OF_SELECTABLE | (c->kind == AX_RADIOBUTTON ? OF_RBUTTON : 0);
+        state |= styled(c->ul >= 0 && c->ul < 0x7F ? 0x80u | (unsigned)c->ul : 0xFFu);
+        if (c->checked == AX_CBCHECKED)
+            state |= OS_SELECTED;
+        else if (c->checked == AX_CBGRAYED)
+            state |= OS_SELECTED | OS_CROSSED;
+        break;
+    case AX_GROUPBOX:
+        o->ob_type = G_BUTTON;
+        o->ob_spec.free_string = c->shown;
+        state |= styled(0xFE);
+        break;
+    case AX_PANEL:
+        o->ob_type = G_BOXTEXT;
+        memset(&c->ted, 0, sizeof(c->ted));
+        c->ted.te_ptext = c->shown, c->ted.te_ptmplt = "", c->ted.te_pvalid = "";
+        c->ted.te_font = 3;
+        c->ted.te_just = (short)(c->alignment == AX_TARIGHTJUSTIFY ? TE_RIGHT : c->alignment == AX_TALEFTJUSTIFY ? TE_LEFT : TE_CNTR);
+        c->ted.te_color = 0x1100;
+        c->ted.te_thickness = 0;
+        c->ted.te_txtlen = (short)(strlen(c->shown) + 1);
+        o->ob_spec.tedinfo = &c->ted;
+        if (c->bevel_outer == AX_BVRAISED || c->bevel_outer == AX_BVLOWERED)
+            flags |= OF_FL3DBAK;
+        if (c->bevel_outer == AX_BVLOWERED)
+            state |= OS_SELECTED;
+        break;
+    case AX_EDIT:
+        o->ob_type = G_EDIT;
+        if (!c->xe)
+            c->xe = edit_create();
+        o->ob_spec.indirect = c->xe;
+        break;
+    }
+    o->ob_flags = (unsigned short)(flags | last);
+    o->ob_state = state;
+    if (c->kind == AX_EDIT)
+        ax_edit_setup(c);
+}
+
+/* the editor object: its buffer (the control's), its mode and font */
+void ax_edit_setup(AxControl *c)
+{
+    OBJECT *t = c->form->f->tree;
+    if (!t || c->obj < 0 || !c->xe)
+        return;
+    if (!c->xe_ready) {
+        edit_set_buf(t, c->obj, c->ebuf, AX_EDIT_ROOM);
+        short pts, id = ax_ui_font(&pts);
+        int line = ax_line_height();
+        edit_set_font(t, c->obj, id, pts, (short)line, 0);
+        edit_x_set_text(t, c->obj, NULL);
+        c->changes = edit_x_changes(t, c->obj);
+        c->xe_ready = 1;
+    }
+    short mode = EDIT_X_SINGLE | EDIT_X_FRAME;
+    if (c->read_only)
+        mode |= EDIT_X_READONLY;
+    if (!ax_effectively_enabled(c))
+        mode |= EDIT_X_DISABLED;
+    edit_x_mode(t, c->obj, mode, (long)c->password_char, c->max_length);
+}
+
+/* ---- a property changed ---------------------------------------------------------------------------------------- */
+
+static void auto_size(AxControl *c)
+{
+    if (c->kind == AX_LABEL && c->auto_size) {
+        c->width = ax_text_width(c->shown);
+        c->height = ax_line_height();
+    }
+}
+
+void ax_changed(AxControl *c)
+{
+    AxControl *form = c->form;
+    auto_size(c);
+    if (!form->f->tree && !form->f->whandle)
+        return;
+    ax_realign(form);
+    if (form->f->dirty)
+        ax_tree_build(form);
+    else
+        ax_tree_sync(form);
+    if (form->f->whandle)
+        ax_form_paint(form, NULL);
+}
+
+/* ---- the common properties ---------------------------------------------------------------------------------- */
+
+static void parent_base(AxControl *c)
+{
+    if (c->parent) {
+        int x, y, w, h;
+        ax_client_area(c->parent, &x, &y, &w, &h);
+        c->base_w = w, c->base_h = h;
+    }
+}
+
+void ax_set_bounds(AxControl *c, int l, int t, int w, int h)
+{
+    c->left = l, c->top = t, c->width = w < 0 ? 0 : w, c->height = h < 0 ? 0 : h;
+    if (c->kind == AX_LABEL && c->auto_size)
+        c->auto_size = 0, auto_size(c), c->auto_size = 1;      /* (a label's size is its text's) */
+    parent_base(c);
+    if (c->kind == AX_FORM && c->f->whandle) {
+        wind_set(c->f->whandle, WF_CURRXYWH, (short)l, (short)t, (short)c->width, (short)c->height);
+        ax_form_place_root(c);
+    }
+    ax_changed(c);
+}
+
+void ax_set_left(AxControl *c, int v) { ax_set_bounds(c, v, c->top, c->width, c->height); }
+void ax_set_top(AxControl *c, int v) { ax_set_bounds(c, c->left, v, c->width, c->height); }
+void ax_set_width(AxControl *c, int v) { ax_set_bounds(c, c->left, c->top, v, c->height); }
+void ax_set_height(AxControl *c, int v) { ax_set_bounds(c, c->left, c->top, c->width, v); }
+int ax_left(const AxControl *c) { return c->left; }
+int ax_top(const AxControl *c) { return c->top; }
+int ax_width(const AxControl *c) { return c->width; }
+int ax_height(const AxControl *c) { return c->height; }
+
+void ax_set_client_size(AxControl *c, int w, int h)
+{
+    int x, y, cw, ch;
+    ax_client_area(c, &x, &y, &cw, &ch);
+    ax_set_bounds(c, c->left, c->top, c->width + (w - cw), c->height + (h - ch));
+}
+
+int ax_client_width(const AxControl *c)
+{
+    int x, y, w, h;
+    ax_client_area(c, &x, &y, &w, &h);
+    return w;
+}
+
+int ax_client_height(const AxControl *c)
+{
+    int x, y, w, h;
+    ax_client_area(c, &x, &y, &w, &h);
+    return h;
+}
+
+void ax_set_align(AxControl *c, int a) { c->align = a; ax_changed(c); }
+int ax_align(const AxControl *c) { return c->align; }
+void ax_set_anchors(AxControl *c, int a) { c->anchors = a; parent_base(c); }
+int ax_anchors(const AxControl *c) { return c->anchors; }
+
+void ax_set_caption(AxControl *c, const char *s)
+{
+    if (c->kind == AX_EDIT) {
+        ax_set_text(c, s);
+        return;
+    }
+    free(c->caption);
+    c->caption = str_dup(s);
+    parse_caption(c);
+    if (c->kind == AX_FORM && c->f->whandle)
+        wind_set_str(c->f->whandle, WF_NAME, c->caption);
+    ax_changed(c);
+}
+
+const char *ax_caption(const AxControl *c)
+{
+    return c->kind == AX_EDIT ? c->ebuf : c->caption;
+}
+
+void ax_set_text(AxControl *c, const char *s)
+{
+    if (c->kind != AX_EDIT) {
+        ax_set_caption(c, s);
+        return;
+    }
+    s = s ? s : "";
+    OBJECT *t = c->form->f->tree;
+    if (t && c->xe_ready) {
+        edit_x_set_text(t, c->obj, s);
+        c->changes = edit_x_changes(t, c->obj);
+    } else {
+        snprintf(c->ebuf, AX_EDIT_ROOM, "%s", s);
+    }
+    ax_invalidate(c);
+    ax_fire(c, EV_CHANGE);                  /* the VCL's: OnChange when the program sets Text too */
+}
+
+const char *ax_text(const AxControl *c)
+{
+    return ax_caption(c);
+}
+
+void ax_set_enabled(AxControl *c, int on)
+{
+    c->enabled = on != 0;
+    AxControl *form = c->form;
+    if (!on && form->f->active)
+        for (AxControl *a = form->f->active; a; a = a->parent)
+            if (a == c) {
+                ax_focus_to(form, NULL, 0);
+                break;
+            }
+    if (form->f->tree)
+        ax_tree_sync(form);                 /* the edit fields inside see it */
+    ax_changed(c);
+}
+
+int ax_enabled(const AxControl *c) { return c->enabled; }
+
+void ax_set_visible(AxControl *c, int on)
+{
+    if (c->kind == AX_FORM) {
+        if (on)
+            ax_show(c);
+        else
+            ax_hide(c);
+        return;
+    }
+    c->visible = on != 0;
+    AxControl *form = c->form;
+    if (!on && form->f->active)
+        for (AxControl *a = form->f->active; a; a = a->parent)
+            if (a == c) {
+                ax_focus_to(form, NULL, 0);
+                break;
+            }
+    ax_changed(c);
+}
+
+int ax_visible(const AxControl *c) { return c->visible; }
+void ax_set_tab_order(AxControl *c, int order) { c->tab_order = order; }
+int ax_tab_order(const AxControl *c) { return c->tab_order; }
+void ax_set_tab_stop(AxControl *c, int on) { c->tab_stop = on != 0; }
+int ax_tab_stop(const AxControl *c) { return c->tab_stop; }
+void ax_set_tag(AxControl *c, intptr_t tag) { c->tag = tag; }
+intptr_t ax_tag(const AxControl *c) { return c->tag; }
+void ax_repaint(AxControl *c) { ax_invalidate(c); }
+
+/* ---- a button --------------------------------------------------------------------------------------------- */
+
+static void undefault(AxControl *p, AxControl *keep)
+{
+    if (p != keep)
+        p->is_default = 0;
+    for (int i = 0; i < p->nkids; i++)
+        undefault(p->kids[i], keep);
+}
+
+void ax_set_default(AxControl *c, int on)
+{
+    if (on)                                 /* one default button in a form */
+        undefault(c->form, c);
+    c->is_default = on != 0;
+    ax_changed(c);
+}
+
+int ax_default(const AxControl *c) { return c->is_default; }
+void ax_set_cancel(AxControl *c, int on) { c->is_cancel = on != 0; }
+int ax_cancel(const AxControl *c) { return c->is_cancel; }
+void ax_set_modal_result(AxControl *c, int mr) { c->modal_result = mr; }
+int ax_modal_result(const AxControl *c) { return c->modal_result; }
+void ax_click(AxControl *c) { ax_do_click(c); }
+
+/* ---- a check box, a radio button ------------------------------------------------------------------------------ */
+
+void ax_set_state(AxControl *c, int st)
+{
+    if (st == c->checked)
+        return;
+    c->checked = st;
+    if (c->kind == AX_RADIOBUTTON && st == AX_CBCHECKED) {     /* the others in its parent let go */
+        for (int i = 0; i < c->parent->nkids; i++) {
+            AxControl *o = c->parent->kids[i];
+            if (o != c && o->kind == AX_RADIOBUTTON && o->checked) {
+                o->checked = AX_CBUNCHECKED;
+                ax_obj_sync(o);
+                ax_invalidate(o);
+            }
+        }
+    }
+    ax_obj_sync(c);
+    ax_invalidate(c);
+    ax_fire(c, EV_CLICK);                   /* the VCL's: setting Checked clicks */
+}
+
+void ax_set_checked(AxControl *c, int on) { ax_set_state(c, on ? AX_CBCHECKED : AX_CBUNCHECKED); }
+int ax_checked(const AxControl *c) { return c->checked == AX_CBCHECKED; }
+int ax_state(const AxControl *c) { return c->checked; }
+void ax_set_allow_grayed(AxControl *c, int on) { c->allow_grayed = on != 0; }
+
+/* ---- an edit field -------------------------------------------------------------------------------------------- */
+
+static OBJECT *edit_tree(AxControl *c)
+{
+    OBJECT *t = c->kind == AX_EDIT ? c->form->f->tree : NULL;
+    return t && c->xe_ready ? t : NULL;
+}
+
+void ax_set_read_only(AxControl *c, int on) { c->read_only = on != 0; ax_changed(c); }
+int ax_read_only(const AxControl *c) { return c->read_only; }
+void ax_set_max_length(AxControl *c, int n) { c->max_length = n < 0 ? 0 : n; ax_changed(c); }
+int ax_max_length(const AxControl *c) { return c->max_length; }
+void ax_set_password_char(AxControl *c, uint32_t ch) { c->password_char = ch; ax_changed(c); }
+uint32_t ax_password_char(const AxControl *c) { return c->password_char; }
+
+/* characters to bytes and back, in the text */
+static long to_byte(const char *s, long chars)
+{
+    long b = 0;
+    for (; s[b] && chars > 0; chars--)
+        for (b++; ((unsigned char)s[b] & 0xC0) == 0x80; b++)
+            ;
+    return b;
+}
+
+static int to_chars(const char *s, long bytes)
+{
+    int n = 0;
+    for (long i = 0; i < bytes && s[i]; i++)
+        n += ((unsigned char)s[i] & 0xC0) != 0x80;
+    return n;
+}
+
+void ax_set_sel_start(AxControl *c, int n)
+{
+    OBJECT *t = edit_tree(c);
+    if (!t)
+        return;
+    long b = to_byte(c->ebuf, n);
+    edit_x_select(t, c->obj, b, b);
+    ax_invalidate(c);
+}
+
+int ax_sel_start(const AxControl *c)
+{
+    OBJECT *t = edit_tree((AxControl *)c);
+    if (!t)
+        return 0;
+    long bs, es, cur;
+    edit_x_get_select(t, c->obj, &bs, &es, &cur);
+    return to_chars(c->ebuf, bs);
+}
+
+void ax_set_sel_length(AxControl *c, int n)
+{
+    OBJECT *t = edit_tree(c);
+    if (!t)
+        return;
+    long bs, es, cur;
+    edit_x_get_select(t, c->obj, &bs, &es, &cur);
+    long start = bs, end = to_byte(c->ebuf, to_chars(c->ebuf, bs) + n);
+    edit_x_select(t, c->obj, start, end);
+    ax_invalidate(c);
+}
+
+int ax_sel_length(const AxControl *c)
+{
+    OBJECT *t = edit_tree((AxControl *)c);
+    if (!t)
+        return 0;
+    long bs, es, cur;
+    edit_x_get_select(t, c->obj, &bs, &es, &cur);
+    return to_chars(c->ebuf, es) - to_chars(c->ebuf, bs);
+}
+
+void ax_select_all(AxControl *c)
+{
+    OBJECT *t = edit_tree(c);
+    if (!t)
+        return;
+    edit_x_select(t, c->obj, 0, (long)strlen(c->ebuf));
+    ax_invalidate(c);
+}
+
+const char *ax_sel_text(AxControl *c)
+{
+    OBJECT *t = edit_tree(c);
+    free(c->seltext);
+    c->seltext = NULL;
+    if (!t)
+        return "";
+    long bs, es, cur;
+    edit_x_get_select(t, c->obj, &bs, &es, &cur);
+    c->seltext = malloc((size_t)(es - bs + 1));
+    memcpy(c->seltext, c->ebuf + bs, (size_t)(es - bs));
+    c->seltext[es - bs] = 0;
+    return c->seltext;
+}
+
+static void after_edit(AxControl *c)
+{
+    OBJECT *t = edit_tree(c);
+    if (!t)
+        return;
+    long n = edit_x_changes(t, c->obj);
+    if (n != c->changes) {
+        c->changes = n;
+        ax_fire(c, EV_CHANGE);
+    }
+}
+
+void ax_set_sel_text(AxControl *c, const char *s)
+{
+    OBJECT *t = edit_tree(c);
+    if (!t)
+        return;
+    edit_x_insert(t, c->obj, c->form->f->whandle, s ? s : "");
+    after_edit(c);
+}
+
+void ax_clear(AxControl *c) { ax_set_text(c, ""); }
+
+void ax_copy_to_clipboard(AxControl *c)
+{
+    OBJECT *t = edit_tree(c);
+    if (t)
+        edit_x_copy(t, c->obj);
+}
+
+void ax_cut_to_clipboard(AxControl *c)
+{
+    OBJECT *t = edit_tree(c);
+    if (t) {
+        edit_x_cut(t, c->obj, c->form->f->whandle);
+        after_edit(c);
+    }
+}
+
+void ax_paste_from_clipboard(AxControl *c)
+{
+    OBJECT *t = edit_tree(c);
+    if (t) {
+        edit_x_paste(t, c->obj, c->form->f->whandle);
+        after_edit(c);
+    }
+}
+
+/* ---- a label, a panel, a form -------------------------------------------------------------------------------- */
+
+void ax_set_alignment(AxControl *c, int a) { c->alignment = a; ax_changed(c); }
+int ax_alignment(const AxControl *c) { return c->alignment; }
+void ax_set_auto_size(AxControl *c, int on) { c->auto_size = on != 0; ax_changed(c); }
+int ax_auto_size(const AxControl *c) { return c->auto_size; }
+void ax_set_focus_control(AxControl *label, AxControl *c) { label->focus_control = c; }
+void ax_set_bevel_outer(AxControl *c, int b) { c->bevel_outer = b; ax_changed(c); }
+int ax_bevel_outer(const AxControl *c) { return c->bevel_outer; }
+void ax_set_border_style(AxControl *form, int s) { if (form->f) form->f->border_style = s; }
+int ax_border_style(const AxControl *form) { return form->f ? form->f->border_style : 0; }
+void ax_set_position(AxControl *form, int p) { if (form->f) form->f->position = p; }
+int ax_position(const AxControl *form) { return form->f ? form->f->position : 0; }
+void ax_set_key_preview(AxControl *form, int on) { if (form->f) form->f->key_preview = on != 0; }
+
+void ax_client_rect(const AxControl *c, int *x, int *y, int *w, int *h)
+{
+    int ax = 0, ay = 0;
+    for (const AxControl *p = c; p && p->kind != AX_FORM; p = p->parent)
+        ax += p->left, ay += p->top;
+    *x = ax, *y = ay, *w = c->width, *h = c->height;
+}

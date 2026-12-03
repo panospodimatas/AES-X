@@ -1,0 +1,868 @@
+/* AESXCL: the forms -- AES windows, drawn through their rectangle lists -- and the application's event loop:
+ * the mouse (a button pressed and let go over it clicks it, an edit field's cursor and selection, the control
+ * under the mouse drawn "hot"), the keys (the focus, Tab and Shift+Tab in TabOrder, the arrows, Alt with a
+ * caption's letter, Return for the default button, Escape for the cancel one, Space), the windows' messages
+ * (redrawn, moved, sized: Align and Anchors again, closed: OnCloseQuery, OnClose), modal forms.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include "ax_int.h"
+#include "look.h"
+
+static int g_terminate, g_ready;
+static AxControl *g_modal[16];
+static int g_nmodal;
+static AxControl *g_focus, *g_hot;          /* the look's hints */
+static AxControl *g_free[16];               /* forms to free once their events are done */
+static int g_nfree;
+
+#ifdef AESXCL_GDI
+void aesw_look_focus(void *tree, short obj);
+void aesw_look_hot(void *tree, short obj);
+#endif
+
+void ax_look_focus(AxControl *c)
+{
+    g_focus = c;
+#ifdef AESXCL_GDI
+    aesw_look_focus(c ? c->form->f->tree : NULL, c ? c->obj : -1);
+#endif
+}
+
+void ax_look_hot(AxControl *c)
+{
+    g_hot = c;
+#ifdef AESXCL_GDI
+    aesw_look_hot(c ? c->form->f->tree : NULL, c ? c->obj : -1);
+#endif
+}
+
+/* the tree was built again: the hints name its objects */
+void ax_hints_again(AxControl *form)
+{
+    if (g_focus && g_focus->form == form)
+        ax_look_focus(g_focus);
+    if (g_hot && g_hot->form == form)
+        ax_look_hot(g_hot);
+}
+
+short ax_wkind(int border_style)
+{
+    switch (border_style) {
+    case AX_BSNONE:
+        return 0;
+    case AX_BSSIZEABLE:
+    case AX_BSSIZETOOLWIN:
+        return NAME | CLOSER | MOVER | SIZER | FULLER | SMALLER;
+    case AX_BSSINGLE:
+        return NAME | CLOSER | MOVER | SMALLER;
+    default:
+        return NAME | CLOSER | MOVER;
+    }
+}
+
+static AxControl *form_of_handle(short h)
+{
+    for (int i = 0; i < ax_nforms; i++)
+        if (ax_forms[i]->f->whandle == h && h > 0)
+            return ax_forms[i];
+    return NULL;
+}
+
+static AxControl *modal_top(void)
+{
+    return g_nmodal ? g_modal[g_nmodal - 1] : NULL;
+}
+
+/* ---- drawing -------------------------------------------------------------------------------------------- */
+
+void ax_form_place_root(AxControl *form)
+{
+    struct ax_form *f = form->f;
+    if (!f->whandle || !f->tree)
+        return;
+    short x, y, w, h;
+    wind_get(f->whandle, WF_WORKXYWH, &x, &y, &w, &h);
+    f->tree[0].ob_x = x, f->tree[0].ob_y = y;
+    f->tree[0].ob_width = w, f->tree[0].ob_height = h;
+}
+
+static int inter(const GRECT *a, const GRECT *b, GRECT *r)
+{
+    short x0 = a->g_x > b->g_x ? a->g_x : b->g_x, y0 = a->g_y > b->g_y ? a->g_y : b->g_y;
+    short x1 = (short)(a->g_x + a->g_w < b->g_x + b->g_w ? a->g_x + a->g_w : b->g_x + b->g_w);
+    short y1 = (short)(a->g_y + a->g_h < b->g_y + b->g_h ? a->g_y + a->g_h : b->g_y + b->g_h);
+    r->g_x = x0, r->g_y = y0, r->g_w = (short)(x1 - x0), r->g_h = (short)(y1 - y0);
+    return r->g_w > 0 && r->g_h > 0;
+}
+
+void ax_form_paint(AxControl *form, const GRECT *clip)
+{
+    struct ax_form *f = form->f;
+    if (!f->whandle)
+        return;
+    if (f->dirty || !f->tree) {
+        ax_tree_build(form);
+        ax_hints_again(form);
+    }
+    ax_form_place_root(form);
+    GRECT work, area, r, part;
+    wind_get(f->whandle, WF_WORKXYWH, &work.g_x, &work.g_y, &work.g_w, &work.g_h);
+    if (!clip)
+        area = work;
+    else if (!inter(clip, &work, &area))
+        return;
+    wind_update(BEG_UPDATE);
+    wind_get(f->whandle, WF_FIRSTXYWH, &r.g_x, &r.g_y, &r.g_w, &r.g_h);
+    while (r.g_w > 0 && r.g_h > 0) {
+        if (inter(&r, &area, &part))
+            objc_draw(f->tree, ROOT, MAX_DEPTH, part.g_x, part.g_y, part.g_w, part.g_h);
+        wind_get(f->whandle, WF_NEXTXYWH, &r.g_x, &r.g_y, &r.g_w, &r.g_h);
+    }
+    wind_update(END_UPDATE);
+}
+
+void ax_invalidate(AxControl *c)
+{
+    if (!c)
+        return;
+    struct ax_form *f = c->form->f;
+    if (!f->whandle || !f->tree || c->obj < 0 || f->dirty) {
+        if (f->whandle)
+            ax_form_paint(c->form, NULL);
+        return;
+    }
+    if (c->kind == AX_FORM) {
+        ax_form_paint(c, NULL);
+        return;
+    }
+    ax_form_place_root(c->form);
+    short x, y;
+    objc_offset(f->tree, c->obj, &x, &y);
+    GRECT r = { (short)(x - 3), (short)(y - 3), (short)(c->width + 6), (short)(c->height + 6) };
+    ax_form_paint(c->form, &r);
+}
+
+/* ---- the focus ---------------------------------------------------------------------------------------------- */
+
+static int takes_focus(const AxControl *c)
+{
+    return c->kind == AX_BUTTON || c->kind == AX_EDIT || c->kind == AX_CHECKBOX || c->kind == AX_RADIOBUTTON;
+}
+
+int ax_can_focus(const AxControl *c)
+{
+    return c && takes_focus(c) && ax_effectively_visible(c) && ax_effectively_enabled(c) &&
+           (c->form->visible || c->form->f->whandle);
+}
+
+void ax_focus_to(AxControl *form, AxControl *c, int by_key)
+{
+    struct ax_form *f = form->f;
+    AxControl *old = f->active;
+    if (old == c)
+        return;
+    f->active = c;
+    OBJECT *t = f->tree;
+    if (old && old->kind == AX_EDIT && t && old->xe_ready)
+        edit_close(t, old->obj);
+    if (c && c->kind == AX_EDIT && t && c->xe_ready) {
+        edit_open(t, c->obj);
+        if (by_key)                         /* TEdit.AutoSelect: the text selected when Tab brings the focus */
+            edit_x_select(t, c->obj, 0, (long)strlen(c->ebuf));
+    }
+    if (!g_nmodal || modal_top() == form)
+        ax_look_focus(c);
+    if (t)
+        ax_tree_sync(form);                 /* the default button's ring follows the focus */
+    if (f->whandle)
+        ax_form_paint(form, NULL);
+    if (old)
+        ax_fire(old, EV_EXIT);
+    if (c)
+        ax_fire(c, EV_ENTER);
+}
+
+void ax_set_focus(AxControl *c)
+{
+    if (c && ax_can_focus(c))
+        ax_focus_to(c->form, c, 1);
+}
+
+int ax_focused(const AxControl *c)
+{
+    return c && c->form->f->active == c;
+}
+
+AxControl *ax_active_control(const AxControl *form)
+{
+    return form && form->f ? form->f->active : NULL;
+}
+
+/* the controls the focus visits, in TabOrder, depth first */
+static void tab_list(AxControl *p, AxControl **out, int *n, int max)
+{
+    AxControl *k[256];
+    int m = 0;
+    for (int i = 0; i < p->nkids && m < 256; i++)
+        k[m++] = p->kids[i];
+    for (int i = 1; i < m; i++)             /* by TabOrder, stable */
+        for (int j = i; j > 0 && k[j - 1]->tab_order > k[j]->tab_order; j--) {
+            AxControl *x = k[j];
+            k[j] = k[j - 1], k[j - 1] = x;
+        }
+    for (int i = 0; i < m; i++) {
+        AxControl *c = k[i];
+        if (!c->visible || !c->enabled)
+            continue;
+        if (takes_focus(c) && c->tab_stop && *n < max) {
+            int skip = 0;
+            if (c->kind == AX_RADIOBUTTON && !c->checked)   /* a group's checked radio only, if it has one */
+                for (int j = 0; j < p->nkids; j++)
+                    if (p->kids[j]->kind == AX_RADIOBUTTON && p->kids[j]->checked && p->kids[j]->visible)
+                        skip = 1;
+            if (!skip)
+                out[(*n)++] = c;
+        }
+        if (c->nkids)
+            tab_list(c, out, n, max);
+    }
+}
+
+static void tab(AxControl *form, int back)
+{
+    AxControl *list[512];
+    int n = 0, at = -1;
+    tab_list(form, list, &n, 512);
+    if (!n)
+        return;
+    for (int i = 0; i < n; i++)
+        if (list[i] == form->f->active)
+            at = i;
+    int next = at < 0 ? (back ? n - 1 : 0) : back ? (at - 1 + n) % n : (at + 1) % n;
+    ax_focus_to(form, list[next], 1);
+}
+
+/* ---- clicks ---------------------------------------------------------------------------------------------- */
+
+void ax_do_click(AxControl *c)
+{
+    switch (c->kind) {
+    case AX_CHECKBOX: {
+        int st = c->checked == AX_CBUNCHECKED ? AX_CBCHECKED
+               : c->checked == AX_CBCHECKED && c->allow_grayed ? AX_CBGRAYED : AX_CBUNCHECKED;
+        ax_set_state(c, st);                /* (OnClick) */
+        break;
+    }
+    case AX_RADIOBUTTON:
+        if (!c->checked)
+            ax_set_state(c, AX_CBCHECKED);
+        break;
+    case AX_BUTTON:
+        if (c->modal_result)                /* TButton.Click: the form's ModalResult first */
+            c->form->modal_result = c->modal_result;
+        ax_fire(c, EV_CLICK);
+        break;
+    default:
+        ax_fire(c, EV_CLICK);
+        break;
+    }
+}
+
+static AxControl *control_at(AxControl *form, short mx, short my)
+{
+    struct ax_form *f = form->f;
+    if (!f->tree || f->dirty)
+        ax_form_paint(form, NULL);
+    ax_form_place_root(form);
+    short obj = objc_find(f->tree, ROOT, MAX_DEPTH, mx, my);
+    return obj >= 0 && obj < f->nobj ? f->objctl[obj] : NULL;
+}
+
+static AxControl *form_at(short mx, short my)
+{
+    return form_of_handle(wind_find(mx, my));
+}
+
+/* the button held down on c: 1 let go over it.  pressed: c drawn pressed while the mouse is over it */
+static int track(AxControl *c, int pressed)
+{
+    struct ax_form *f = c->form->f;
+    short x, y, mx, my, mb, ks, key, clk, msg[16];
+    ax_form_place_root(c->form);
+    objc_offset(f->tree, c->obj, &x, &y);
+    short w = (short)c->width, h = (short)c->height;
+    int inside = 1;
+    if (pressed) {
+        f->tree[c->obj].ob_state |= OS_SELECTED;
+        ax_invalidate(c);
+    }
+    for (;;) {
+        short ev = evnt_multi(MU_BUTTON | MU_M1, 1, 1, 0, (short)(inside ? 1 : 0), x, y, w, h, 0, 0, 0, 0, 0, msg, 0,
+                              &mx, &my, &mb, &ks, &key, &clk);
+        if (ev & MU_BUTTON) {
+            inside = mx >= x && my >= y && mx < x + w && my < y + h;
+            break;
+        }
+        if (ev & MU_M1) {
+            inside = !inside;
+            if (pressed) {
+                if (inside)
+                    f->tree[c->obj].ob_state |= OS_SELECTED;
+                else
+                    f->tree[c->obj].ob_state &= (unsigned short)~OS_SELECTED;
+                ax_invalidate(c);
+            }
+        }
+    }
+    if (pressed) {
+        f->tree[c->obj].ob_state &= (unsigned short)~OS_SELECTED;
+        ax_invalidate(c);
+    }
+    return inside;
+}
+
+/* an edit field's selection with the mouse held */
+static void drag_select(AxControl *c)
+{
+    struct ax_form *f = c->form->f;
+    short mx, my, mb, ks, key, clk, msg[16];
+    graf_mkstate(&mx, &my, &mb, &ks);
+    for (;;) {
+        short ev = evnt_multi(MU_BUTTON | MU_M1, 1, 1, 0, 1, mx, my, 1, 1, 0, 0, 0, 0, 0, msg, 0, &mx, &my, &mb, &ks,
+                              &key, &clk);
+        ax_form_place_root(c->form);
+        edit_x_point(f->tree, c->obj, f->whandle, mx, my, 1, 0);
+        if (ev & MU_BUTTON)
+            break;
+    }
+}
+
+static void click(short mx, short my, short clicks, short ks)
+{
+    AxControl *form = form_at(mx, my);
+    if (!form || (g_nmodal && form != modal_top()))
+        return;
+    AxControl *c = control_at(form, mx, my);
+    if (!c || !ax_effectively_enabled(c))
+        return;
+    struct ax_form *f = form->f;
+    switch (c->kind) {
+    case AX_BUTTON:
+        ax_focus_to(form, c, 0);
+        if (track(c, 1))
+            ax_do_click(c);
+        break;
+    case AX_CHECKBOX:
+    case AX_RADIOBUTTON:
+        ax_focus_to(form, c, 0);
+        if (track(c, 0))
+            ax_do_click(c);
+        break;
+    case AX_EDIT:
+        ax_focus_to(form, c, 0);
+        ax_form_place_root(form);
+        edit_x_point(f->tree, c->obj, f->whandle, mx, my, (short)((ks & 3) != 0), (short)(clicks >= 2));
+        if (clicks < 2)
+            drag_select(c);
+        break;
+    default:
+        ax_fire(c, EV_CLICK);
+        break;
+    }
+    if (clicks >= 2)
+        ax_fire(c, EV_DBLCLICK);
+}
+
+/* ---- the control under the mouse ------------------------------------------------------------------------ */
+
+static void hot_at(short mx, short my)
+{
+    AxControl *form = form_at(mx, my), *c = NULL;
+    if (form && form->f->tree && (!g_nmodal || form == modal_top())) {
+        c = control_at(form, mx, my);
+        if (c && (!(c->kind == AX_BUTTON || c->kind == AX_CHECKBOX || c->kind == AX_RADIOBUTTON) ||
+                  !ax_effectively_enabled(c)))
+            c = NULL;
+    }
+    if (c == g_hot)
+        return;
+    AxControl *old = g_hot;
+    ax_look_hot(c);
+    if (old)
+        ax_invalidate(old);
+    if (c)
+        ax_invalidate(c);
+}
+
+/* ---- keys ----------------------------------------------------------------------------------------------- */
+
+static int key_down(AxControl *c, uint16_t *k, short ks)
+{
+    if (c && c->ev[EV_KEYDOWN].fn)
+        ((AxKeyEvent)c->ev[EV_KEYDOWN].fn)(c, k, (unsigned)ks, c->ev[EV_KEYDOWN].data);
+    return *k != 0;
+}
+
+static int key_press(AxControl *c, uint32_t *ch)
+{
+    if (c && c->ev[EV_KEYPRESS].fn)
+        ((AxKeyPressEvent)c->ev[EV_KEYPRESS].fn)(c, ch, c->ev[EV_KEYPRESS].data);
+    return *ch != 0;
+}
+
+static AxControl *find_accel(AxControl *p, unsigned letter)
+{
+    for (int i = 0; i < p->nkids; i++) {
+        AxControl *c = p->kids[i];
+        if (!c->visible || !c->enabled)
+            continue;
+        if (c->accel == letter)
+            return c;
+        AxControl *in = c->nkids ? find_accel(c, letter) : NULL;
+        if (in)
+            return in;
+    }
+    return NULL;
+}
+
+static AxControl *first_focus(AxControl *p)
+{
+    AxControl *list[512];
+    int n = 0;
+    tab_list(p, list, &n, 512);
+    return n ? list[0] : NULL;
+}
+
+static AxControl *find_flag(AxControl *p, int cancel)
+{
+    for (int i = 0; i < p->nkids; i++) {
+        AxControl *c = p->kids[i];
+        if (!c->visible || !c->enabled)
+            continue;
+        if (c->kind == AX_BUTTON && (cancel ? c->is_cancel : c->is_default))
+            return c;
+        AxControl *in = c->nkids ? find_flag(c, cancel) : NULL;
+        if (in)
+            return in;
+    }
+    return NULL;
+}
+
+/* the next or the previous radio button of a's group */
+static AxControl *radio_step(AxControl *a, int back)
+{
+    AxControl *p = a->parent;
+    int at = -1;
+    for (int i = 0; i < p->nkids; i++)
+        if (p->kids[i] == a)
+            at = i;
+    for (int k = 1; k < p->nkids; k++) {
+        AxControl *c = p->kids[(at + (back ? -k : k) + p->nkids * 2) % p->nkids];
+        if (c->kind == AX_RADIOBUTTON && c->visible && c->enabled)
+            return c;
+    }
+    return NULL;
+}
+
+static void keyboard(short key, short ks)
+{
+    short top, d1, d2, d3;
+    wind_get(0, WF_TOP, &top, &d1, &d2, &d3);
+    AxControl *form = form_of_handle(top);
+    static int log = -1;
+    if (log < 0)
+        log = getenv("AESXCL_KEYLOG") != NULL;
+    if (log)
+        fprintf(stderr, "key %04X ks %d top %d form %s active %s\n", (unsigned)(uint16_t)key, ks, top,
+                form ? form->name : "-", form && form->f->active ? form->f->active->name : "-");
+    if (!form || (g_nmodal && form != modal_top()))
+        return;
+    struct ax_form *f = form->f;
+    AxControl *a = f->active;
+    uint16_t k = (uint16_t)key;
+    if (f->key_preview && !key_down(form, &k, ks))
+        return;
+    if (a && !key_down(a, &k, ks))
+        return;
+    int scan = k >> 8, ascii = k & 0xFF;
+    uint32_t ch = (uint32_t)ot_key_char((short)k);
+    if (ks & AX_SSALT) {                    /* Alt and a caption's letter */
+        unsigned letter = ascii && ascii < 0x80 ? (unsigned)tolower(ascii) : 0;
+        AxControl *c = letter ? find_accel(form, letter) : NULL;
+        if (!c)
+            return;
+        if (c->kind == AX_LABEL)
+            c = c->focus_control;
+        else if (c->kind == AX_GROUPBOX || c->kind == AX_PANEL)
+            c = first_focus(c);
+        if (!c || !ax_can_focus(c))
+            return;
+        ax_focus_to(form, c, 1);
+        if (c->kind == AX_BUTTON || c->kind == AX_CHECKBOX || c->kind == AX_RADIOBUTTON)
+            ax_do_click(c);
+        return;
+    }
+    if (scan == 0x0F) {                     /* Tab */
+        tab(form, (ks & AX_SSSHIFT) != 0);
+        return;
+    }
+    if (ch >= ' ' || ch == 8 || ch == 13 || ch == 27) {    /* OnKeyPress: the form's first with KeyPreview */
+        if ((f->key_preview && !key_press(form, &ch)) || (a && !key_press(a, &ch)))
+            return;
+    }
+    if (a && a->kind == AX_EDIT && f->tree) {
+        EVNT ev;
+        memset(&ev, 0, sizeof(ev));
+        ev.mwhich = MU_KEYBD, ev.key = (short)k, ev.kstate = ks;
+        long err = 0;
+        if (edit_evnt(f->tree, a->obj, f->whandle, &ev, &err)) {
+            long n = edit_x_changes(f->tree, a->obj);
+            if (n != a->changes) {
+                a->changes = n;
+                ax_fire(a, EV_CHANGE);
+            }
+            return;
+        }
+    }
+    if (scan == 0x1C || scan == 0x72) {     /* Return: the focused button, else the default one */
+        AxControl *b = a && a->kind == AX_BUTTON ? a : find_flag(form, 0);
+        if (b)
+            ax_do_click(b);
+        return;
+    }
+    if (scan == 0x01) {                     /* Escape: the cancel button */
+        AxControl *b = find_flag(form, 1);
+        if (b)
+            ax_do_click(b);
+        return;
+    }
+    if (!a)
+        return;
+    if (ascii == ' ' && (a->kind == AX_BUTTON || a->kind == AX_CHECKBOX || a->kind == AX_RADIOBUTTON)) {
+        ax_do_click(a);
+        return;
+    }
+    int back = scan == 0x48 || scan == 0x4B, fwd = scan == 0x50 || scan == 0x4D;
+    if (back || fwd) {                      /* the arrows: a group's radios, else the next control */
+        if (a->kind == AX_RADIOBUTTON) {
+            AxControl *r = radio_step(a, back);
+            if (r) {
+                ax_focus_to(form, r, 1);
+                ax_do_click(r);
+            }
+        } else if (a->kind == AX_BUTTON || a->kind == AX_CHECKBOX) {
+            tab(form, back);
+        }
+    }
+}
+
+/* ---- the windows' messages ---------------------------------------------------------------------------------- */
+
+static void message(short *m)
+{
+    AxControl *form = form_of_handle(m[3]);
+    if (!form)
+        return;
+    struct ax_form *f = form->f;
+    AxControl *mt = modal_top();
+    switch (m[0]) {
+    case WM_REDRAW: {
+        GRECT r = { m[4], m[5], m[6], m[7] };
+        ax_form_paint(form, &r);
+        break;
+    }
+    case WM_TOPPED:
+        wind_set(mt && mt != form ? mt->f->whandle : f->whandle, WF_TOP, 0, 0, 0, 0);
+        break;
+    case WM_CLOSED:
+        if (!mt || mt == form)
+            ax_close(form);
+        break;
+    case WM_MOVED:
+        wind_set(f->whandle, WF_CURRXYWH, m[4], m[5], m[6], m[7]);
+        form->left = m[4], form->top = m[5];
+        ax_form_place_root(form);
+        break;
+    case WM_FULLED: {
+        short cx, cy, cw, ch, fx, fy, fw, fh, px, py, pw, ph;
+        wind_get(f->whandle, WF_CURRXYWH, &cx, &cy, &cw, &ch);
+        wind_get(f->whandle, WF_FULLXYWH, &fx, &fy, &fw, &fh);
+        wind_get(f->whandle, WF_PREVXYWH, &px, &py, &pw, &ph);
+        short full = cx == fx && cy == fy && cw == fw && ch == fh;
+        m[4] = full ? px : fx, m[5] = full ? py : fy, m[6] = full ? pw : fw, m[7] = full ? ph : fh;
+    }
+        /* fall through: sized to that */
+    case WM_SIZED:
+        wind_set(f->whandle, WF_CURRXYWH, m[4], m[5], m[6], m[7]);
+        form->left = m[4], form->top = m[5], form->width = m[6], form->height = m[7];
+        ax_realign(form);
+        if (f->dirty)
+            ax_tree_build(form), ax_hints_again(form);
+        else
+            ax_tree_sync(form);
+        ax_form_place_root(form);
+        ax_form_paint(form, NULL);
+        ax_fire(form, EV_RESIZE);
+        break;
+    }
+}
+
+/* ---- the application ------------------------------------------------------------------------------------- */
+
+int ax_init(int argc, char **argv)
+{
+    (void)argc, (void)argv;
+    if (g_ready)
+        return 0;
+    if (appl_init() < 0)
+        return -1;
+    short d1, d2;
+    /* the AES's 3D objects (a panel's bevel) on the theme's face, not GEM's light grey */
+    objc_sysvar(SV_SET, ACTBUTCOL, LOOK_PEN(TC_PAPER), 0, &d1, &d2);
+    objc_sysvar(SV_SET, INDBUTCOL, LOOK_PEN(TC_PAPER), 0, &d1, &d2);
+    graf_mouse(ARROW, NULL);
+    g_ready = 1;
+    return 0;
+}
+
+AxControl *ax_main_form(void)
+{
+    return ax_nforms ? ax_forms[0] : NULL;
+}
+
+/* one round of events: 0 the program ends */
+int ax_process_messages(void)
+{
+    short mx, my, mb, ks, key, clk, msg[16];
+    short gx, gy, gb, gk;
+    graf_mkstate(&gx, &gy, &gb, &gk);
+    short m1x = gx, m1y = gy, m1w = 1, m1h = 1;
+    if (g_hot && g_hot->form->f->tree && g_hot->obj >= 0) {   /* until the mouse leaves the hot control */
+        ax_form_place_root(g_hot->form);
+        objc_offset(g_hot->form->f->tree, g_hot->obj, &m1x, &m1y);
+        m1w = (short)g_hot->width, m1h = (short)g_hot->height;
+    }
+    short ev = evnt_multi(MU_MESAG | MU_KEYBD | MU_BUTTON | MU_M1 | MU_TIMER, 2, 1, 1, 1, m1x, m1y, m1w, m1h,
+                          0, 0, 0, 0, 0, msg, 250, &mx, &my, &mb, &ks, &key, &clk);
+    if (ev & MU_MESAG)
+        message(msg);
+    if (ev & MU_KEYBD)                      /* keys before the click: one answer can hold both, the keys older */
+        keyboard(key, ks);
+    if (ev & MU_BUTTON)
+        click(mx, my, clk, ks);
+    if (ev & (MU_M1 | MU_BUTTON))
+        hot_at(mx, my);
+    while (g_nfree)
+        ax_free(g_free[--g_nfree]);
+    return !g_terminate;
+}
+
+static void place(AxControl *form)
+{
+    struct ax_form *f = form->f;
+    if (f->placed)
+        return;
+    f->placed = 1;
+    short dx, dy, dw, dh;
+    wind_get(0, WF_WORKXYWH, &dx, &dy, &dw, &dh);
+    AxControl *main = ax_main_form();
+    switch (f->position) {
+    case AX_POSCREENCENTER:
+    case AX_PODESKTOPCENTER:
+        form->left = dx + (dw - form->width) / 2;
+        form->top = dy + (dh - form->height) / 2;
+        break;
+    case AX_POMAINFORMCENTER:
+    case AX_POOWNERFORMCENTER:
+        if (main && main != form && main->f->whandle) {
+            form->left = main->left + (main->width - form->width) / 2;
+            form->top = main->top + (main->height - form->height) / 2;
+        } else {
+            form->left = dx + (dw - form->width) / 2;
+            form->top = dy + (dh - form->height) / 2;
+        }
+        break;
+    case AX_PODEFAULT:
+    case AX_PODEFAULTPOSONLY: {             /* the system's: cascaded */
+        static int n;
+        form->left = dx + 40 + 30 * (n % 8);
+        form->top = dy + 40 + 30 * (n % 8);
+        n++;
+        break;
+    }
+    default:
+        break;
+    }
+    if (form->top < dy)
+        form->top = dy;
+}
+
+void ax_show(AxControl *c)
+{
+    if (c->kind != AX_FORM) {
+        c->visible = 1;
+        ax_changed(c);
+        return;
+    }
+    struct ax_form *f = c->f;
+    if (f->whandle) {
+        wind_set(f->whandle, WF_TOP, 0, 0, 0, 0);
+        return;
+    }
+    c->visible = 1;
+    place(c);
+    short kind = ax_wkind(f->border_style), dx, dy, dw, dh;
+    wind_get(0, WF_WORKXYWH, &dx, &dy, &dw, &dh);
+    short h = wind_create(kind, dx, dy, dw, dh);
+    if (h <= 0)
+        return;
+    wind_set_str(h, WF_NAME, c->caption);
+    ax_realign(c);
+    ax_tree_build(c);
+    if (!wind_open(h, (short)c->left, (short)c->top, (short)c->width, (short)c->height)) {
+        wind_delete(h);
+        return;
+    }
+    f->whandle = h;
+    ax_form_place_root(c);
+    ax_tree_sync(c);
+    if (!f->active)
+        ax_focus_to(c, first_focus(c), 1);
+    else
+        ax_look_focus(f->active);
+    ax_form_paint(c, NULL);
+    ax_fire(c, EV_SHOW);
+}
+
+void ax_hide(AxControl *c)
+{
+    if (c->kind != AX_FORM) {
+        ax_set_visible(c, 0);
+        return;
+    }
+    struct ax_form *f = c->f;
+    c->visible = 0;
+    if (!f->whandle)
+        return;
+    ax_fire(c, EV_HIDE);
+    if (g_hot && g_hot->form == c)
+        ax_look_hot(NULL);
+    if (g_focus && g_focus->form == c)
+        ax_look_focus(NULL);
+    wind_close(f->whandle);
+    wind_delete(f->whandle);
+    f->whandle = 0;
+    /* the focus's look to the form now on top */
+    short top, d1, d2, d3;
+    wind_get(0, WF_TOP, &top, &d1, &d2, &d3);
+    AxControl *t = form_of_handle(top);
+    if (t)
+        ax_look_focus(t->f->active);
+}
+
+void ax_form_free(AxControl *form)
+{
+    if (form->f->whandle)
+        ax_hide(form);
+}
+
+void ax_close(AxControl *form)
+{
+    if (!form || form->kind != AX_FORM)
+        return;
+    struct ax_form *f = form->f;
+    if (f->modal) {                         /* a modal form: closed is mrCancel; ax_show_modal asks and ends */
+        if (!form->modal_result)
+            form->modal_result = AX_MRCANCEL;
+        return;
+    }
+    int can = 1;
+    if (form->ev[EV_CLOSEQUERY].fn)
+        ((AxCloseQueryEvent)form->ev[EV_CLOSEQUERY].fn)(form, &can, form->ev[EV_CLOSEQUERY].data);
+    if (!can)
+        return;
+    int action = form == ax_main_form() ? AX_CAFREE : AX_CAHIDE;
+    if (form->ev[EV_CLOSE].fn)
+        ((AxCloseEvent)form->ev[EV_CLOSE].fn)(form, &action, form->ev[EV_CLOSE].data);
+    if (action == AX_CANONE)
+        return;
+    if (form == ax_main_form()) {           /* the main form closed: the application ends */
+        ax_hide(form);
+        g_terminate = 1;
+        return;
+    }
+    ax_hide(form);
+    if (action == AX_CAFREE && g_nfree < 16)
+        g_free[g_nfree++] = form;
+}
+
+int ax_show_modal(AxControl *form)
+{
+    if (!form || form->kind != AX_FORM || g_nmodal >= 16)
+        return AX_MRNONE;
+    struct ax_form *f = form->f;
+    form->modal_result = AX_MRNONE;
+    f->modal = 1;
+    g_modal[g_nmodal++] = form;
+    if (!f->placed && (f->position == AX_PODEFAULT || f->position == AX_PODEFAULTPOSONLY))
+        f->position = AX_POMAINFORMCENTER;
+    ax_show(form);
+    while (!g_terminate && f->whandle) {
+        ax_process_messages();
+        if (!form->modal_result)
+            continue;
+        int can = 1;
+        if (form->ev[EV_CLOSEQUERY].fn)
+            ((AxCloseQueryEvent)form->ev[EV_CLOSEQUERY].fn)(form, &can, form->ev[EV_CLOSEQUERY].data);
+        if (!can) {
+            form->modal_result = AX_MRNONE;
+            continue;
+        }
+        int action = AX_CAHIDE;
+        if (form->ev[EV_CLOSE].fn)
+            ((AxCloseEvent)form->ev[EV_CLOSE].fn)(form, &action, form->ev[EV_CLOSE].data);
+        if (action == AX_CANONE) {
+            form->modal_result = AX_MRNONE;
+            continue;
+        }
+        break;
+    }
+    g_nmodal--;
+    f->modal = 0;
+    ax_hide(form);
+    return form->modal_result;
+}
+
+void ax_bring_to_front(AxControl *form)
+{
+    if (form && form->f && form->f->whandle)
+        wind_set(form->f->whandle, WF_TOP, 0, 0, 0, 0);
+}
+
+void ax_run(void)
+{
+    AxControl *main = ax_main_form();
+    if (!main)
+        return;
+    ax_show(main);
+    while (!g_terminate && main->f->whandle)
+        ax_process_messages();
+}
+
+void ax_terminate(void)
+{
+    g_terminate = 1;
+}
+
+void ax_done(void)
+{
+    while (ax_nforms)
+        ax_free(ax_forms[ax_nforms - 1]);
+    if (g_ready)
+        appl_exit();
+    g_ready = 0;
+}

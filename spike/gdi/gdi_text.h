@@ -1,7 +1,7 @@
-/* AESVCL (A1b): Windows's fonts for the VDI's text (vditext_head.c).  No windows.h here (vdi.h clashes with it).
+/* AESXCL (A1b): Windows's fonts for the VDI's text (vditext_head.c).  No windows.h here (vdi.h clashes with it).
  * SPDX-License-Identifier: GPL-2.0-or-later */
-#ifndef AESVCL_GDI_TEXT_H
-#define AESVCL_GDI_TEXT_H
+#ifndef AESXCL_GDI_TEXT_H
+#define AESXCL_GDI_TEXT_H
 
 typedef struct gt_font gt_font;
 

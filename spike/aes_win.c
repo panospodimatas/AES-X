@@ -1,4 +1,4 @@
-/* AESVCL A1a: the AES's server for one program on Windows (S2: native frames).
+/* AESXCL A1a: the AES's server for one program on Windows (S2: native frames).
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * libaes writes each call that needs the server into slot 1 of the shared state (gemshm.h), then calls
@@ -74,7 +74,7 @@ static void screen_init(void)
     ReleaseDC(NULL, sdc);
     SelectObject(g_dc, g_bmp);
     memset(g_bits, 0xFF, (size_t)g_fbw * g_fbh * 4);
-#ifdef AESVCL_GDI
+#ifdef AESXCL_GDI
     {   /* the VDI draws into this DIB section with GDI (gdi\cairo_gdi.c) */
         extern void cairo_gdi_register(void *bits, void *hdc, int width, int height);
         cairo_gdi_register(g_bits, g_dc, g_fbw, g_fbh);
@@ -172,7 +172,7 @@ struct win {
 static struct win W[WMAX];
 static short order[WMAX];                   /* the open windows' handles, the top one first */
 static int norder;
-static const wchar_t *CLASS = L"AESVCLWindow";
+static const wchar_t *CLASS = L"AESXCLWindow";
 
 /* Overlays: what libaes draws on the screen in no window -- a form_dial dialog or an alert (kind 0, modal), a
  * pop-up menu (kind 1) -- shown by a frameless native window at the same place, which shows that rectangle of
@@ -313,7 +313,8 @@ static void post_redraw(int h, struct rect r)
 }
 
 #define KQ 64
-static struct { uint16_t word; uint32_t uc; short kstate; } kq[KQ];
+static uint32_t g_inseq;                    /* the input's order: keys and buttons in the order they came */
+static struct { uint16_t word; uint32_t uc; short kstate; uint32_t seq; } kq[KQ];
 static int kq_head, kq_len;
 
 static short kstate_now(void)
@@ -326,6 +327,8 @@ static short kstate_now(void)
     return k;
 }
 
+static short g_inj_ks = -1;                 /* a test script's keyboard state for the key it sends (AESW_INJECT) */
+
 static void post_key(uint16_t word, uint32_t uc)
 {
     if (kq_len == KQ)
@@ -333,11 +336,12 @@ static void post_key(uint16_t word, uint32_t uc)
     int i = (kq_head + kq_len++) % KQ;
     kq[i].word = word;
     kq[i].uc = uc;
-    kq[i].kstate = kstate_now();
+    kq[i].kstate = g_inj_ks >= 0 ? g_inj_ks : kstate_now();
+    kq[i].seq = ++g_inseq;
 }
 
 #define BQ 32
-static struct { short state, clicks, x, y; } bq[BQ];
+static struct { short state, clicks, x, y; uint32_t seq; } bq[BQ];
 static int bq_head, bq_len;
 static short g_mx, g_my, g_mb;              /* the mouse as last seen */
 
@@ -350,6 +354,7 @@ static void post_button(short state, short clicks)
     bq[i].clicks = clicks;
     bq[i].x = g_mx;
     bq[i].y = g_my;
+    bq[i].seq = ++g_inseq;
 }
 
 /* ---- the menu bar: native menus built from libaes's copy (gemmenu.h) ---- */
@@ -785,7 +790,9 @@ static int try_multi(struct gem_slot *s)
             bq_head = (bq_head + 1) % BQ;
             bq_len--;
         }
-        if (bq_len) {
+        if (bq_len && (flags & AES_MU_KEYBD) && kq_len && (int32_t)(bq[bq_head].seq - kq[kq_head].seq) > 0) {
+            /* a key typed before it waits: the key first, the button in the next answer */
+        } else if (bq_len) {
             s->intout[1] = bq[bq_head].x; s->intout[2] = bq[bq_head].y;
             s->intout[3] = bq[bq_head].state; s->intout[6] = bq[bq_head].clicks;
             bq_head = (bq_head + 1) % BQ;
@@ -1108,12 +1115,12 @@ int gemsys_ask(void)
     case 35:                                    /* menu_register: the accessory's name; this program's ap_id */
         s->intout[0] = 1;
         break;
-    case 150:                                   /* (AESVCL) the screen drawn in no window: an overlay */
+    case 150:                                   /* (AESXCL) the screen drawn in no window: an overlay */
         flush_dirty();
         ovl_open(in[0], (struct rect){ in[1], in[2], in[3], in[4] });
         s->intout[0] = 1;
         break;
-    case 151:                                   /* (AESVCL) the overlay gone, what was under it back */
+    case 151:                                   /* (AESXCL) the overlay gone, what was under it back */
         ovl_close();
         s->intout[0] = 1;
         break;
@@ -1323,7 +1330,7 @@ short aes_fsel_input(char *path, char *file, short *button)
 
 /* ---- scripted input, for tests: AESW_INJECT="wait:500;key:1C0D;click:100,80;menu:12;close;shot:a.png" ---- */
 extern int aesw_png(const char *path);
-static char inj[1024];
+static char inj[8192];
 static char *inj_at;
 static ULONGLONG inj_next;
 
@@ -1346,12 +1353,21 @@ static void inject_tick(void)
     inj_next = GetTickCount64() + 200;
     if (!strncmp(step, "wait:", 5))
         inj_next = GetTickCount64() + (ULONGLONG)atoi(step + 5);
-    else if (!strncmp(step, "key:", 4)) {
-        unsigned w = (unsigned)strtoul(step + 4, NULL, 16);
+    else if (!strncmp(step, "key:", 4)) {      /* key:WORD (hex, GEM's scan << 8 | ASCII)[,KSTATE] */
+        char *more = NULL;
+        unsigned w = (unsigned)strtoul(step + 4, &more, 16);
+        g_inj_ks = more && *more == ',' ? (short)atoi(more + 1) : -1;
         post_key((uint16_t)w, w & 0xFF);
-    } else if (!strncmp(step, "click:", 6) || !strncmp(step, "clickw:", 7)) {
-        int x = 0, y = 0, rel = step[5] == 'w';  /* clickw: from the top window's work area */
-        sscanf(step + (rel ? 7 : 6), "%d,%d", &x, &y);
+        g_inj_ks = -1;
+    } else if (!strncmp(step, "type:", 5)) {   /* type:TEXT (UTF-8): each character as WM_CHAR gives it */
+        wchar_t wt[256];
+        int n = MultiByteToWideChar(CP_UTF8, 0, step + 5, -1, wt, 256);
+        for (int k = 0; k < n - 1; k++)
+            post_key((uint16_t)(wt[k] < 0x80 ? wt[k] : 0x7F), wt[k]);
+    } else if (!strncmp(step, "click:", 6) || !strncmp(step, "clickw:", 7) || !strncmp(step, "dclickw:", 8)) {
+        int dbl = step[0] == 'd', rel = dbl || step[5] == 'w';  /* clickw: from the top window's work area */
+        int x = 0, y = 0;
+        sscanf(step + (dbl ? 8 : rel ? 7 : 6), "%d,%d", &x, &y);
         if (rel && norder) {
             x += W[order[0]].work.x;
             y += W[order[0]].work.y;
@@ -1359,7 +1375,7 @@ static void inject_tick(void)
         g_mx = (short)x, g_my = (short)y;
         if (G) { G->mx = g_mx; G->my = g_my; }
         g_mb = 1;
-        post_button(1, 1);
+        post_button(1, (short)(dbl ? 2 : 1));
         g_mb = 0;
         post_button(0, 1);
     } else if (!strncmp(step, "movew:", 6)) {  /* the mouse moved to a place in the top window's work area */
@@ -1369,6 +1385,15 @@ static void inject_tick(void)
             g_mx = (short)(x + W[order[0]].work.x);
             g_my = (short)(y + W[order[0]].work.y);
             if (G) { G->mx = g_mx; G->my = g_my; }
+        }
+    } else if (!strncmp(step, "grow:", 5)) {   /* the top window made wider and taller (its native frame's sizing) */
+        int dw = 0, dh = 0;
+        sscanf(step + 5, "%d,%d", &dw, &dh);
+        if (norder) {
+            RECT r;
+            GetWindowRect(W[order[0]].hwnd, &r);
+            SetWindowPos(W[order[0]].hwnd, NULL, 0, 0, r.right - r.left + dw, r.bottom - r.top + dh,
+                         SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
         }
     } else if (!strcmp(step, "press")) {       /* the left button pressed and let go where the mouse is */
         g_mb = 1;
@@ -1408,9 +1433,9 @@ static void scrap_dir(void)
     wchar_t base[MAX_PATH], d[MAX_PATH];
     if (!GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH))
         GetTempPathW(MAX_PATH, base);
-    swprintf(d, MAX_PATH, L"%ls\\AESVCL", base);
+    swprintf(d, MAX_PATH, L"%ls\\AESXCL", base);
     CreateDirectoryW(d, NULL);
-    swprintf(d, MAX_PATH, L"%ls\\AESVCL\\scrap\\", base);
+    swprintf(d, MAX_PATH, L"%ls\\AESXCL\\scrap\\", base);
     CreateDirectoryW(d, NULL);
     to_utf8(d, g_scrap, MAX_PATH);
 }

@@ -1,6 +1,6 @@
 /* The few TOS calls libvdi makes, for Windows (gemsys_win.c implements them). */
-#ifndef AESVCL_WIN_OSBIND_H
-#define AESVCL_WIN_OSBIND_H
+#ifndef AESXCL_WIN_OSBIND_H
+#define AESXCL_WIN_OSBIND_H
 #include <stddef.h>
 typedef struct
 {

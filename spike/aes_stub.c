@@ -1,4 +1,4 @@
-﻿/* AESVCL spike: what libaes asks of the server and of the parts the spike leaves out.
+/* AESXCL spike: what libaes asks of the server and of the parts the spike leaves out.
  * No server: gemsys_ask/gemsys_wait fail, so every call that needs the server answers 0 (A1 replaces
  * them with the in-process AES shell). The file selector, shell, translation and print dialog are not built. */
 #include <stddef.h>

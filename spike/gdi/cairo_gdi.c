@@ -1,4 +1,4 @@
-/* AESVCL: cairo's calls that libvdi uses, on GDI (A1b).  See cairo.h.
+/* AESXCL: cairo's calls that libvdi uses, on GDI (A1b).  See cairo.h.
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * A path is kept in device coordinates (the transform applied as it is built), curves and arcs flattened.
