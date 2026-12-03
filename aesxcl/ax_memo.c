@@ -215,6 +215,44 @@ void ax_memo_set_text(AxControl *c, const char *s)
     ax_fire(c, EV_CHANGE);
 }
 
+/* text added at the end, the cursor after it and shown (a transcript's way); no OnChange */
+void ax_append_text(AxControl *c, const char *s)
+{
+    struct memodata *d = md(c);
+    if (!s || !*s)
+        return;
+    if (!d) {                               /* an edit field: its text and s */
+        if (c->kind == AX_EDIT) {
+            size_t n = strlen(c->ebuf), k = strlen(s);
+            char *t = malloc(n + k + 1);
+            memcpy(t, c->ebuf, n), memcpy(t + n, s, k + 1);
+            ax_set_text(c, t);
+            free(t);
+        }
+        return;
+    }
+    size_t n = strlen(c->ebuf), k = strlen(s);
+    if (n + k >= AX_MEMO_ROOM) {            /* full: the oldest lines go */
+        size_t drop = n + k - AX_MEMO_ROOM + AX_MEMO_ROOM / 4;
+        char *nl = drop < n ? strchr(c->ebuf + drop, '\n') : NULL;
+        size_t from = nl ? (size_t)(nl + 1 - c->ebuf) : n;
+        memmove(c->ebuf, c->ebuf + from, n - from + 1);
+        n -= from;
+        if (k >= AX_MEMO_ROOM)
+            s += k - (AX_MEMO_ROOM - 1), k = AX_MEMO_ROOM - 1;
+    }
+    char *w = c->ebuf + n;
+    for (; *s; s++)                         /* (CR LF as LF) */
+        if (*s != '\r')
+            *w++ = *s;
+    *w = 0;
+    if (d->ready) {
+        edit_x_set_text(d->pt, 0, NULL);    /* the cursor at the end, shown */
+        c->changes = edit_x_changes(d->pt, 0);
+    }
+    ax_invalidate(c);
+}
+
 int ax_memo_line_count(AxControl *c)
 {
     if (!md(c) || !c->ebuf[0])

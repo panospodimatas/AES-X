@@ -278,6 +278,7 @@ enum { AX_SSNONE, AX_SSHORIZONTAL, AX_SSVERTICAL, AX_SSBOTH };   /* TScrollStyle
 void ax_set_scroll_bars(AxControl *c, int ss);
 void ax_set_want_tabs(AxControl *c, int on);
 void ax_set_want_returns(AxControl *c, int on);     /* (True by default) */
+void ax_append_text(AxControl *c, const char *s);   /* at the end, the cursor after it and shown; no OnChange */
 
 /* ---- a scroll bar ------------------------------------------------------------------------------------- */
 
