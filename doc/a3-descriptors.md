@@ -88,5 +88,6 @@ interactive 7, skipped 0
 - A mask edit does not filter typing by its mask.
 - `TFileListBox` has no `OnPathChange` of AESXCL's own; `TDirectoryListBox` fires `OnChange`.
 - The folder dialog is built but only the runner's members test it, not a user's choice.
-- A month calendar in a small cell draws past its box: a container does not clip its children (AESBuilder's
-  designer met the same; it is on the list for after A3).
+- Fixed after this step: a container did not clip its children (AESBuilder's designer met the same). Now an
+  object's children are drawn within its box and a self-drawn control within its own. A month calendar too small
+  for its rows still lays them over each other, inside its box.

@@ -76,8 +76,11 @@ void (*ax_native_msg)(short *m);
 short ax_ud_draw(PARMBLK *pb)
 {
     AxControl *c = (AxControl *)(intptr_t)pb->pb_parm;
-    if (c && c->cls && c->cls->draw)
+    if (c && c->cls && c->cls->draw) {     /* within its own box, as a VCL control is */
+        ax_clip_push(pb->pb_x, pb->pb_y, pb->pb_w, pb->pb_h);
         c->cls->draw(c, pb->pb_x, pb->pb_y, pb->pb_w, pb->pb_h);
+        ax_clip_pop();
+    }
     return 0;
 }
 

@@ -61,6 +61,39 @@ if ($Gfx -eq 'gdi') {
     Patch $p "static struct theme the;" "void aes_native_theme(struct theme *t);`nstatic struct theme the;"
     Patch $p "    loaded = 1;" "    aes_native_theme(&the);`n    loaded = 1;"
 }
+#  - A3 (AESBuilder's designer, the descriptors' runner): an object's children are drawn within its box, as
+#    objc_find finds them only there; a panel's or a page's controls never paint past it (back into GemX at A7)
+$p = Join-Path $aes 'objc.c'
+$old = @'
+    draw_one(t, i, x, y);
+    if (depth <= 0)
+        return;
+    for (short c = ob_head(t, i); c != NIL && c != i; c = ob_next(t, c))
+        draw_tree(t, c, depth - 1, x, y);
+}
+'@
+$new = @'
+    draw_one(t, i, x, y);
+    if (depth <= 0 || ob_head(t, i) == NIL)
+        return;
+    /* its children: within its box (objc_find finds them only there) and the caller's clip */
+    short ox = clip_x, oy = clip_y, ow = clip_w, oh = clip_h;
+    short x1 = x > ox ? x : ox, y1 = y > oy ? y : oy;
+    short x2 = (short)(x + t[i].ob_width < ox + ow ? x + t[i].ob_width : ox + ow);
+    short y2 = (short)(y + t[i].ob_height < oy + oh ? y + t[i].ob_height : oy + oh);
+    if (x2 <= x1 || y2 <= y1)
+        return;
+    short in[4] = { x1, y1, (short)(x2 - 1), (short)(y2 - 1) };
+    clip_x = x1, clip_y = y1, clip_w = (short)(x2 - x1), clip_h = (short)(y2 - y1);
+    vs_clip(vh, 1, in);
+    for (short c = ob_head(t, i); c != NIL && c != i; c = ob_next(t, c))
+        draw_tree(t, c, depth - 1, x, y);
+    short back[4] = { ox, oy, (short)(ox + ow - 1), (short)(oy + oh - 1) };
+    clip_x = ox, clip_y = oy, clip_w = ow, clip_h = oh;
+    vs_clip(vh, 1, back);
+}
+'@
+Patch $p $old.Replace("`r`n", "`n") $new.Replace("`r`n", "`n")
 #  - pointer-sized fields are `long` in libaes (64 bit on GemX, 32 bit on Windows): intptr_t
 $p = Join-Path $aes 'aes.h'
 (Get-Content $p -Raw).Replace('long ub_parm;', 'intptr_t ub_parm;').Replace('long pb_parm;', 'intptr_t pb_parm;') | Set-Content $p -NoNewline

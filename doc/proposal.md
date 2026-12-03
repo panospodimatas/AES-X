@@ -123,8 +123,10 @@ they build unchanged:
    The library finds the object under the mouse (`objc_find`) and gives the event to the VCL
    widget; WinDom's callbacks may do that part.
 4. **Why the complex widgets are not objects of their own** (checked against `objc.c`):
-   - `draw_tree` clips to the caller's rectangle only, never to the parent's box, so a scrolled
-     child draws outside its panel unless a `G_USERDEF` container sets the clip;
+   - `draw_tree` clipped to the caller's rectangle only, never to the parent's box, so a child
+     drew outside its panel. Fixed after A3 (2026-12-03): each object's children are drawn within its
+     box, as `objc_find` finds them only there (a build patch to GemX's `objc.c`, back into GemX at A7),
+     and each AESXCL self-drawn control draws within its own box;
    - `OBJECT` coordinates are `short`, so a scrolled area, a long list or a 100,000-row grid does
      not fit;
    - scrolling means changing every child's position and redrawing; lists, grids and trees must
