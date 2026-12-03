@@ -606,9 +606,23 @@ static const struct { WORD vk; WORD word; } special[] = {
     { VK_INSERT, 0x5200 }, { VK_DELETE, 0x537F }, { VK_HELP, 0x6200 }, { VK_F11, 0x5700 }, { VK_F12, 0x5800 },
 };
 
+/* a test's script (AESW_INJECT) drives the mouse: the real one is not heard meanwhile, or a hand on it (or a
+ * window going by under the cursor) moves the script's drags */
+static int scripted(void)
+{
+    static int s = -1;
+    if (s < 0) {
+        const char *e = getenv("AESW_INJECT");
+        s = e && *e;
+    }
+    return s;
+}
+
 static LRESULT CALLBACK wproc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
 {
     int h = hwnd_handle(hw);
+    if (scripted() && ((m >= WM_MOUSEMOVE && m <= WM_MBUTTONDBLCLK) || m == WM_MOUSEWHEEL || m == WM_MOUSEHWHEEL))
+        return 0;
     switch (m) {
     case WM_ERASEBKGND:
         return 1;
