@@ -1,0 +1,1129 @@
+/*
+ * gx (AES Everywhere A5): NappBuilder's nbdraw.c on AESXCL -- what VB6's PictureBox, Image, Shape, DriveListBox,
+ * DirListBox and FileListBox have beyond their components' members, and LoadPicture's pictures.  nbdraw.c's rules,
+ * AESXCL's controls:
+ *
+ * A picture box is AESXCL's TPictureBox, which keeps what is drawn on it (VB6's AutoRedraw = True), with VB6's
+ * colours, FillStyle, DrawWidth, CurrentX and CurrentY; NappBasic's graphics methods come laid out (each point as
+ * Step, X, Y; what is left out missing; Line's B 1 and BF 2): their points are made here from CurrentX, CurrentY,
+ * and drawn by AESXCL's Line, Circle, PSet and Print.  Coordinates are pixels (ScaleMode 3).
+ *
+ * A shape keeps VB6's Shape, BorderColor, BorderWidth, BorderStyle, FillColor, FillStyle, BackColor and BackStyle
+ * (their checks), AESXCL's TShape draws them.  An image's and a picture box's Picture is a Picture object (pixels).
+ *
+ * A drive list lists the drives as "c: [LABEL]"; Drive is the chosen one's text.  A folder list has the drive, the
+ * folders down to Path, two spaces deeper each, then Path's folders; List(-1) is Path, List(-2) the folder above,
+ * List(0) its first folder; a double click opens a folder (Change).  A file list has Path's files that match
+ * Pattern.  Both leave hidden and system ones out (a file list shows them with Hidden, System).  Their items are
+ * AESXCL's list's, made here.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "aesxcl.h"
+#include "nbbind.h"
+
+#if defined(_WIN32)
+#include <windows.h>
+#define i_SEP '\\'
+#else
+#include <dirent.h>
+#include <limits.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#define i_SEP '/'
+#endif
+
+typedef struct _pic_t i_Pic;
+
+struct _nbgfx_t
+{
+    int32_t kind;
+    AxControl *c;
+    void (*fire)(void *ctl, int32_t event);
+    void *ctl;
+    uint32_t *pic;      /* its Picture: 0xAARRGGBB pixels (a picture box's, an image's); NULL none */
+    int pw, ph;
+    /* a shape's */
+    int32_t shape, bordercolor, borderwidth, borderstyle, fillcolor, fillstyle, back, backstyle;
+    /* a folder list's and a file list's */
+    char *path;
+    char *pattern;
+    int32_t cur;        /* a folder list's row of Path */
+    int hidden, system;
+};
+
+/* LoadPicture's, and what Picture gives */
+struct _pic_t
+{
+    NBObj base;
+    uint32_t *px;
+    int w, h;
+};
+
+/* A .nform colour (0xFF000000 | 0xRRGGBB) as VB6's, or def when not set */
+static int32_t i_vbcolor(uint32_t c, int32_t def)
+{
+    if (c == 0)
+        return def;
+    return (int32_t)(((c >> 16) & 0xFF) | (c & 0xFF00) | ((c & 0xFF) << 16));
+}
+
+/* ---- pictures ------------------------------------------------------------------------------------------------ */
+
+static void i_pic_fields(NBObj *o)
+{
+    i_Pic *p = (i_Pic *)o;
+    free(p->px);
+    p->px = NULL;
+}
+
+static int i_pic_invoke(NBObj *o, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result);
+
+static const NBClass i_PICTURE = {"Picture", sizeof(i_Pic), NULL, NULL, i_pic_fields, i_pic_invoke, NULL};
+
+/* Width and Height in pixels (VB6's are HiMetric); Type: 0 none, 1 a bitmap */
+static int i_pic_invoke(NBObj *o, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result)
+{
+    i_Pic *p = (i_Pic *)o;
+    (void)args;
+    if ((kind & NB_GET) && nargs == 0 && (nb_ieq(name, "Width") || nb_ieq(name, "Height")))
+    {
+        *result = nb_vfromi(p->px == NULL ? 0 : (nb_ieq(name, "Width") ? p->w : p->h), NBV_LONG);
+        return 1;
+    }
+    if ((kind & NB_GET) && nargs == 0 && nb_ieq(name, "Type"))
+    {
+        *result = nb_vfromi(p->px != NULL ? 1 : 0, NBV_INTEGER);
+        return 1;
+    }
+    return 0;
+}
+
+static uint32_t *i_copy(const uint32_t *px, int w, int h)
+{
+    uint32_t *c;
+    if (px == NULL || w <= 0 || h <= 0)
+        return NULL;
+    c = malloc((size_t)w * (size_t)h * sizeof(*c));
+    memcpy(c, px, (size_t)w * (size_t)h * sizeof(*c));
+    return c;
+}
+
+/* A Picture object of a copy of the pixels (NULL: an empty one) */
+static NBObj *i_newpic(const uint32_t *px, int w, int h)
+{
+    i_Pic *p = (i_Pic *)nb_onew(&i_PICTURE);
+    p->px = i_copy(px, w, h);
+    p->w = p->px != NULL ? w : 0;
+    p->h = p->px != NULL ? h : 0;
+    return (NBObj *)p;
+}
+
+/* A file's bytes (malloc'd), NULL when it is not there */
+static unsigned char *i_read(const char *path, long *size)
+{
+    FILE *f;
+    unsigned char *b;
+#if defined(_WIN32)
+    wchar_t w[1024];
+    MultiByteToWideChar(CP_UTF8, 0, path, -1, w, 1024);
+    f = _wfopen(w, L"rb");
+#else
+    f = fopen(path, "rb");
+#endif
+    if (f == NULL)
+        return NULL;
+    fseek(f, 0, SEEK_END);
+    *size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    b = malloc((size_t)(*size > 0 ? *size : 1));
+    if (*size > 0 && fread(b, 1, (size_t)*size, f) != (size_t)*size)
+        *size = 0;
+    fclose(f);
+    return b;
+}
+
+/* LoadPicture(path): PNG, JPEG, GIF, BMP; LoadPicture(): an empty picture */
+NBObj *nbgfx_loadpicture(NBStr path)
+{
+    const char *s = nb_cstr(path);
+    long size = 0;
+    unsigned char *bytes;
+    i_Pic *p;
+    if (s[0] == '\0')
+        return i_newpic(NULL, 0, 0);
+    bytes = i_read(s, &size);
+    if (bytes == NULL)
+        nb_err(53);
+    p = (i_Pic *)nb_onew(&i_PICTURE);
+    p->px = ax_decode_picture(bytes, (int)size, &p->w, &p->h);
+    free(bytes);
+    if (p->px == NULL)
+    {
+        NBObj *o = (NBObj *)p;
+        nb_ofree(&o);
+        nb_err(481);
+    }
+    return (NBObj *)p;
+}
+
+/* The Picture of a value: NULL for Nothing and an empty one; error 13 for anything else */
+static const i_Pic *i_picof(NBVar v)
+{
+    NBObj *o = NULL;
+    if (v.vt == NBV_OBJECT)
+        o = v.u.o;
+    else if (v.vt != NBV_EMPTY && !(v.vt == NBV_LONG && v.u.i == 0) && !(v.vt == NBV_INTEGER && v.u.i == 0))
+        nb_err(13);
+    if (o == NULL)
+        return NULL;
+    if (o->cls != &i_PICTURE)
+        nb_err(13);
+    return (const i_Pic *)o;
+}
+
+/* ---- drives -------------------------------------------------------------------------------------------------- */
+
+/* The drives, as VB6's DriveListBox lists them, the current one chosen */
+static void i_drives(AxControl *c)
+{
+    char *all = NULL;
+    size_t len = 0;
+    int n = 0, sel = 0;
+#if defined(_WIN32)
+    DWORD mask = GetLogicalDrives();
+    UINT mode = SetErrorMode(SEM_FAILCRITICALERRORS);
+    WCHAR dir[MAX_PATH];
+    if (GetCurrentDirectoryW(MAX_PATH, dir) == 0)
+        dir[0] = 0;
+    for (int i = 0; i < 26; ++i)
+    {
+        WCHAR root[4] = {(WCHAR)('A' + i), ':', '\\', 0}, label[64];
+        char text[200], item[220];
+        if ((mask & (1ul << i)) == 0)
+            continue;
+        label[0] = 0;
+        if (GetDriveTypeW(root) != DRIVE_REMOVABLE && GetVolumeInformationW(root, label, 64, NULL, NULL, NULL, NULL, 0) != 0 && label[0] != 0 &&
+            WideCharToMultiByte(CP_UTF8, 0, label, -1, text, sizeof(text), NULL, NULL) > 0)
+            snprintf(item, sizeof(item), "%c: [%s]", 'a' + i, text);
+        else
+            snprintf(item, sizeof(item), "%c:", 'a' + i);
+        all = realloc(all, len + strlen(item) + 2);
+        len += (size_t)sprintf(all + len, "%s%s", n ? "\n" : "", item);
+        if (root[0] == dir[0] || root[0] == (WCHAR)(dir[0] - 'a' + 'A'))
+            sel = n;
+        n++;
+    }
+    SetErrorMode(mode);
+#else
+    /* "/" and the file systems mounted under /media, /run/media and /mnt; the one with the current folder chosen */
+    FILE *f = fopen("/proc/mounts", "r");
+    char line[1024], cwd[PATH_MAX];
+    size_t best = 1;
+    all = strdup("/");
+    len = 1;
+    n = 1;
+    if (getcwd(cwd, sizeof(cwd)) == NULL)
+        cwd[0] = '\0';
+    while (f != NULL && fgets(line, sizeof(line), f) != NULL)
+    {
+        char dev[512], dir[512];
+        if (sscanf(line, "%511s %511s", dev, dir) == 2 && strncmp(dev, "/dev/", 5) == 0 &&
+            (strncmp(dir, "/media/", 7) == 0 || strncmp(dir, "/run/media/", 11) == 0 || strncmp(dir, "/mnt/", 5) == 0))
+        {
+            size_t k = strlen(dir);
+            all = realloc(all, len + k + 2);
+            len += (size_t)sprintf(all + len, "\n%s", dir);
+            if (k > best && strncmp(cwd, dir, k) == 0 && (cwd[k] == '/' || cwd[k] == '\0'))
+                best = k, sel = n;
+            n++;
+        }
+    }
+    if (f != NULL)
+        fclose(f);
+#endif
+    ax_set_items_text(c, all != NULL ? all : "");
+    free(all);
+    if (n > 0)
+        ax_set_item_index(c, sel);
+}
+
+/* ---- folders and files --------------------------------------------------------------------------------------- */
+
+static int i_nocase(const char *x, const char *y)
+{
+    for (; *x != '\0' && *y != '\0'; ++x, ++y)
+    {
+        char cx = (char)(*x >= 'A' && *x <= 'Z' ? *x - 'A' + 'a' : *x);
+        char cy = (char)(*y >= 'A' && *y <= 'Z' ? *y - 'A' + 'a' : *y);
+        if (cx != cy)
+            return cx < cy ? -1 : 1;
+    }
+    return *x == *y ? 0 : (*x == '\0' ? -1 : 1);
+}
+
+static int i_bynocase(const void *a, const void *b)
+{
+    return i_nocase(*(char *const *)a, *(char *const *)b);
+}
+
+/* A name against one pattern, p to end: * and ?, letters in either case */
+static int i_match1(const char *n, const char *p, const char *end)
+{
+    char cp, cn;
+    if (p == end)
+        return *n == '\0';
+    if (*p == '*')
+        return i_match1(n, p + 1, end) || (*n != '\0' && i_match1(n + 1, p, end));
+    if (*n == '\0')
+        return 0;
+    cp = (char)(*p >= 'A' && *p <= 'Z' ? *p - 'A' + 'a' : *p);
+    cn = (char)(*n >= 'A' && *n <= 'Z' ? *n - 'A' + 'a' : *n);
+    if (*p != '?' && cp != cn)
+        return 0;
+    return i_match1(n + 1, p + 1, end);
+}
+
+/* "*.txt;*.md": any of them; "*.*" all, as Windows has it */
+static int i_match(const char *name, const char *pattern)
+{
+    const char *p = pattern;
+    for (;;)
+    {
+        const char *end = p;
+        while (*end != '\0' && *end != ';')
+            end++;
+        while (p < end && *p == ' ')
+            p++;
+        if ((end - p == 3 && p[0] == '*' && p[1] == '.' && p[2] == '*') || i_match1(name, p, end))
+            return 1;
+        if (*end == '\0')
+            return 0;
+        p = end + 1;
+    }
+}
+
+#if defined(_WIN32)
+static char *i_utf8(const WCHAR *w)
+{
+    int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, NULL, 0, NULL, NULL);
+    char *s = malloc((size_t)(n > 0 ? n : 1));
+    s[0] = '\0';
+    if (n > 0)
+        WideCharToMultiByte(CP_UTF8, 0, w, -1, s, n, NULL, NULL);
+    return s;
+}
+
+static WCHAR *i_wide(const char *s)
+{
+    int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, NULL, 0);
+    WCHAR *w = malloc(sizeof(WCHAR) * (size_t)(n > 0 ? n : 1));
+    w[0] = 0;
+    if (n > 0)
+        MultiByteToWideChar(CP_UTF8, 0, s, -1, w, n);
+    return w;
+}
+#endif
+
+/* A folder made whole, no separator at the end but a root's; "c: [LABEL]": that drive's current folder; NULL: no
+ * such folder */
+static char *i_folder(const char *path)
+{
+#if defined(_WIN32)
+    WCHAR *w, full[MAX_PATH];
+    char drive[3];
+    DWORD n, a;
+    if (path[0] != '\0' && path[1] == ':' && (path[2] == '\0' || path[2] == ' '))
+    {
+        drive[0] = path[0], drive[1] = ':', drive[2] = '\0';
+        path = drive;
+    }
+    if (path[0] == '\0')
+        return NULL;
+    w = i_wide(path);
+    n = GetFullPathNameW(w, MAX_PATH, full, NULL);
+    free(w);
+    if (n == 0 || n >= MAX_PATH)
+        return NULL;
+    if (n > 3 && full[n - 1] == '\\')
+        full[--n] = 0;
+    a = GetFileAttributesW(full);
+    if (a == INVALID_FILE_ATTRIBUTES || (a & FILE_ATTRIBUTE_DIRECTORY) == 0)
+        return NULL;
+    return i_utf8(full);
+#else
+    char full[PATH_MAX], given[PATH_MAX];
+    struct stat st;
+    snprintf(given, sizeof(given), "%s", path);
+    for (size_t i = 0; given[i] != '\0'; ++i)
+        if (given[i] == '\\')
+            given[i] = '/';
+    if (given[0] == '\0' || realpath(given, full) == NULL || stat(full, &st) != 0 || !S_ISDIR(st.st_mode))
+        return NULL;
+    return strdup(full);
+#endif
+}
+
+/* The folders (dirs) or the files that match pattern in path, sorted; hidden and system ones only when asked */
+static char **i_entries(const char *path, int dirs, const char *pattern, int hidden, int system, int32_t *count)
+{
+    char **names = NULL;
+    int32_t n = 0, cap = 0;
+#if defined(_WIN32)
+    size_t len = strlen(path);
+    char *wild = malloc(len + 3);
+    WCHAR *w;
+    WIN32_FIND_DATAW fd;
+    HANDLE h;
+    memcpy(wild, path, len);
+    if (len > 0 && path[len - 1] != '\\')
+        wild[len++] = '\\';
+    wild[len++] = '*';
+    wild[len] = '\0';
+    w = i_wide(wild);
+    h = FindFirstFileW(w, &fd);
+    free(w);
+    free(wild);
+    if (h != INVALID_HANDLE_VALUE)
+    {
+        do
+        {
+            int isdir = (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+            char *name;
+            if (isdir != dirs || ((fd.dwFileAttributes & FILE_ATTRIBUTE_HIDDEN) != 0 && !hidden) || ((fd.dwFileAttributes & FILE_ATTRIBUTE_SYSTEM) != 0 && !system))
+                continue;
+            name = i_utf8(fd.cFileName);
+            if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0 || (!dirs && !i_match(name, pattern)))
+            {
+                free(name);
+                continue;
+            }
+            if (n == cap)
+            {
+                cap = cap == 0 ? 32 : cap * 2;
+                names = realloc(names, sizeof(char *) * (size_t)cap);
+            }
+            names[n++] = name;
+        } while (FindNextFileW(h, &fd) != 0);
+        FindClose(h);
+    }
+#else
+    DIR *d = opendir(path);
+    struct dirent *e;
+    (void)system;
+    while (d != NULL && (e = readdir(d)) != NULL)
+    {
+        char full[PATH_MAX];
+        struct stat st;
+        int isdir;
+        if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0 || (e->d_name[0] == '.' && !hidden))
+            continue;
+        snprintf(full, sizeof(full), "%s%s%s", path, path[0] != '\0' && path[strlen(path) - 1] == '/' ? "" : "/", e->d_name);
+        if (stat(full, &st) != 0)
+            continue;
+        isdir = S_ISDIR(st.st_mode) ? 1 : 0;
+        if (isdir != dirs || (!dirs && !i_match(e->d_name, pattern)))
+            continue;
+        if (n == cap)
+        {
+            cap = cap == 0 ? 32 : cap * 2;
+            names = realloc(names, sizeof(char *) * (size_t)cap);
+        }
+        names[n++] = strdup(e->d_name);
+    }
+    if (d != NULL)
+        closedir(d);
+#endif
+    if (n > 1)
+        qsort(names, (size_t)n, sizeof(char *), i_bynocase);
+    *count = n;
+    return names;
+}
+
+static void i_free_entries(char **names, int32_t n)
+{
+    for (int32_t i = 0; i < n; ++i)
+        free(names[i]);
+    free(names);
+}
+
+static uint32_t i_depth(const char *text)
+{
+    uint32_t n = 0;
+    while (text[n] == ' ')
+        n++;
+    return n / 2;
+}
+
+/* lines into AESXCL's list at once (each item added would paint it again) */
+typedef struct
+{
+    char *s;
+    size_t len;
+} i_Lines;
+
+static void i_line(i_Lines *l, const char *item)
+{
+    size_t k = strlen(item);
+    l->s = realloc(l->s, l->len + k + 2);
+    l->len += (size_t)sprintf(l->s + l->len, "%s%s", l->len ? "\n" : "", item);
+}
+
+/* A folder list: the drive, the folders down to Path (two spaces deeper each), then Path's folders */
+static void i_dirfill(NBGfx *g)
+{
+    const char *p = g->path, *rest = p;
+    char item[1100];
+    int32_t depth = 0, i, n = 0;
+    char **dirs = i_entries(p, 1, NULL, 0, 0, &n);
+    i_Lines l = {NULL, 0};
+    if (p[0] == '/')
+    {
+        snprintf(item, sizeof(item), "/");
+        rest = p + 1;
+    }
+    else if (p[0] != '\0' && p[1] == ':')
+    {
+        snprintf(item, sizeof(item), "%c:\\", (char)(p[0] >= 'A' && p[0] <= 'Z' ? p[0] - 'A' + 'a' : p[0]));
+        rest = p[2] == '\\' ? p + 3 : p + 2;
+    }
+    else
+    {
+        /* \\server\share */
+        int slashes = 0;
+        while (*rest != '\0' && !(*rest == '\\' && ++slashes == 4))
+            rest++;
+        snprintf(item, sizeof(item), "%.*s", (int)(rest - p), p);
+        if (*rest == '\\')
+            rest++;
+    }
+    i_line(&l, item);
+    while (*rest != '\0')
+    {
+        const char *e = rest;
+        while (*e != '\0' && *e != i_SEP)
+            e++;
+        depth++;
+        snprintf(item, sizeof(item), "%*s%.*s", (int)(depth * 2), "", (int)(e - rest), rest);
+        i_line(&l, item);
+        rest = *e == i_SEP ? e + 1 : e;
+    }
+    for (i = 0; i < n; ++i)
+    {
+        snprintf(item, sizeof(item), "%*s%s", (int)((depth + 1) * 2), "", dirs[i]);
+        i_line(&l, item);
+    }
+    i_free_entries(dirs, n);
+    ax_set_items_text(g->c, l.s != NULL ? l.s : "");
+    free(l.s);
+    g->cur = depth;
+    ax_set_item_index(g->c, depth);
+}
+
+/* The folder of a folder list's row */
+static NBStr i_rowpath(NBGfx *g, int row)
+{
+    uint32_t depth = i_depth(ax_item(g->c, row)), d;
+    char path[4096];
+    size_t len;
+    const char *p = g->path, *rest = p;
+    if (p[0] == '/')
+        rest = p + 1;
+    else if (p[0] != '\0' && p[1] == ':')
+        rest = p[2] == '\\' ? p + 3 : p + 2;
+    else
+    {
+        int slashes = 0;
+        while (*rest != '\0' && !(*rest == '\\' && ++slashes == 4))
+            rest++;
+    }
+    snprintf(path, sizeof(path), "%.*s", (int)(rest - p), p);
+    for (d = 1; d <= depth; ++d)
+    {
+        const char *name = ax_item(g->c, d == depth ? row : (int)d) + d * 2;
+        len = strlen(path);
+        snprintf(path + len, sizeof(path) - len, "%s%s", len > 0 && path[len - 1] == i_SEP ? "" : (i_SEP == '/' ? "/" : "\\"), name);
+    }
+    return nb_snew(path, (int32_t)strlen(path));
+}
+
+static void i_filefill(NBGfx *g)
+{
+    int32_t n = 0;
+    char **files = i_entries(g->path, 0, g->pattern, g->hidden, g->system, &n);
+    i_Lines l = {NULL, 0};
+    for (int32_t i = 0; i < n; ++i)
+        i_line(&l, files[i]);
+    i_free_entries(files, n);
+    ax_set_items_text(g->c, l.s != NULL ? l.s : "");
+    free(l.s);
+}
+
+/* A folder list's double click on a row: that folder becomes Path (Change) */
+static void i_dir_open(NBGfx *g)
+{
+    int row = ax_item_index(g->c);
+    if (row < 0 || row >= ax_items_count(g->c))
+        return;
+    NBStr s = i_rowpath(g, row);
+    char *f = i_folder(nb_cstr(s));
+    nb_sfree(&s);
+    if (f != NULL)
+    {
+        free(g->path);
+        g->path = f;
+        i_dirfill(g);
+        g->fire(g->ctl, NBE_CHANGE);
+    }
+}
+
+int nbgfx_event(NBGfx *g, int32_t event)
+{
+    if (g != NULL && g->kind == NBK_DIRLIST && event == NBE_DBLCLICK)
+    {
+        i_dir_open(g);
+        return 1;
+    }
+    return 0;
+}
+
+/* ---- the controls -------------------------------------------------------------------------------------------- */
+
+NBGfx *nbgfx_create(const int32_t kind, AxControl *c, const NBCtlDef *def, void (*fire)(void *ctl, int32_t event), void *ctl)
+{
+    NBGfx *g = calloc(1, sizeof(NBGfx));
+    g->kind = kind;
+    g->c = c;
+    g->fire = fire;
+    g->ctl = ctl;
+    if (def->picture != NULL && def->npicture != NULL)
+        g->pic = ax_decode_picture(def->picture, (int)*def->npicture, &g->pw, &g->ph);
+    switch (kind)
+    {
+    case NBK_PICTURE:
+        if (g->pic != NULL)
+            ax_set_picture_rgba(c, g->pic, g->pw, g->ph);
+        break;
+    case NBK_SHAPE:
+        g->shape = def->shape;
+        g->bordercolor = i_vbcolor(def->color, 0);
+        g->borderwidth = def->border > 0 ? (int32_t)def->border : 1;
+        g->borderstyle = 1;
+        g->fillcolor = i_vbcolor(def->fill, 0);
+        g->fillstyle = def->fill != 0 ? 0 : 1;
+        g->back = (int32_t)0x80000005;
+        g->backstyle = 0;
+        break;
+    case NBK_DRIVELIST:
+        i_drives(c);
+        break;
+    case NBK_DIRLIST:
+    case NBK_FILELIST:
+        g->path = i_folder(".");
+        if (g->path == NULL)
+            g->path = strdup(".");
+        g->pattern = strdup(def->pattern != NULL ? def->pattern : "*.*");
+        if (kind == NBK_DIRLIST)
+            i_dirfill(g);
+        else
+            i_filefill(g);
+        break;
+    default:
+        break;
+    }
+    return g;
+}
+
+void nbgfx_destroy(NBGfx **gfx)
+{
+    NBGfx *g = *gfx;
+    if (g == NULL)
+        return;
+    free(g->path);
+    free(g->pattern);
+    free(g->pic);
+    free(g);
+    *gfx = NULL;
+}
+
+static int i_is(const char *name, int32_t kind, int32_t want, int32_t nargs, int32_t n, const char *a)
+{
+    return (kind & want) && nargs == n && nb_ieq(name, a);
+}
+
+static int i_given(NBVar v)
+{
+    return v.vt != NBV_ERROR;
+}
+
+static double i_num(AxControl *c, const char *name)
+{
+    AxValue o = {0};
+    if (ax_member_get(c, name, NULL, 0, &o) < 0)
+        return 0;
+    return o.type == AXV_REAL ? o.r : (double)o.i;
+}
+
+/* A point of a graphics method (Step, x, y): from CurrentX, CurrentY with Step; x, y missing: there */
+static void i_point(NBGfx *g, NBVar *args, double *x, double *y)
+{
+    int step = nb_v2ll(args[0]) != 0;
+    *x = i_given(args[1]) ? nb_v2d(args[1]) : 0;
+    *y = i_given(args[2]) ? nb_v2d(args[2]) : 0;
+    if (step || !i_given(args[1]))
+    {
+        *x += i_num(g->c, "CurrentX");
+        *y += i_num(g->c, "CurrentY");
+    }
+}
+
+static AxValue i_real(double r)
+{
+    AxValue v = {AXV_REAL, (long long)r, r, NULL};
+    return v;
+}
+
+/* A value given, or none (AESXCL's default) */
+static AxValue i_opt(NBVar v, int real)
+{
+    AxValue a = {AXV_NONE, 0, 0, NULL};
+    if (!i_given(v))
+        return a;
+    if (real)
+        return i_real(nb_v2d(v));
+    a.type = AXV_INT, a.i = nb_v2ll(v), a.r = (double)a.i;
+    return a;
+}
+
+/* AESXCL's answer as VB6's error */
+static void i_check(int r)
+{
+    if (r == AX_MEMBER_BADVALUE)
+        nb_err(380);
+    if (r < 0)
+        nb_err(438);
+}
+
+static int i_picture_invoke(NBGfx *g, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result)
+{
+    AxValue a[8];
+    double x, y;
+    (void)result;
+    if (i_is(name, kind, NB_METHOD, nargs, 4, "PSet"))
+    {
+        i_point(g, args, &x, &y);
+        a[0] = i_real(x), a[1] = i_real(y), a[2] = i_opt(args[3], 0);
+        i_check(ax_member_call(g->c, "PSet", a, 3, NULL));
+        return 1;
+    }
+    if (i_is(name, kind, NB_METHOD, nargs, 8, "Line"))
+    {
+        /* (Step, x1, y1), (Step, x2, y2): the second from the first; color; 0, B 1, BF 2 */
+        double x2, y2;
+        AxValue cx;
+        i_point(g, args, &x, &y);
+        cx = i_real(x);
+        ax_member_set(g->c, "CurrentX", NULL, 0, &cx);
+        cx = i_real(y);
+        ax_member_set(g->c, "CurrentY", NULL, 0, &cx);
+        i_point(g, args + 3, &x2, &y2);
+        a[0] = i_real(x), a[1] = i_real(y), a[2] = i_real(x2), a[3] = i_real(y2), a[4] = i_opt(args[6], 0), a[5] = i_opt(args[7], 0);
+        i_check(ax_member_call(g->c, "Line", a, 6, NULL));
+        return 1;
+    }
+    if (i_is(name, kind, NB_METHOD, nargs, 8, "Circle"))
+    {
+        /* (Step, x, y), radius, color, start, end, aspect */
+        i_point(g, args, &x, &y);
+        a[0] = i_real(x), a[1] = i_real(y), a[2] = i_real(nb_v2d(args[3])), a[3] = i_opt(args[4], 0);
+        a[4] = i_opt(args[5], 1), a[5] = i_opt(args[6], 1), a[6] = i_opt(args[7], 1);
+        if (a[6].type != AXV_NONE && a[6].r <= 0)
+            nb_err(5);
+        i_check(ax_member_call(g->c, "Circle", a, 7, NULL));
+        return 1;
+    }
+    if (i_is(name, kind, NB_GET, nargs, 0, "ScaleMode") || i_is(name, kind, NB_LET, nargs, 1, "ScaleMode"))
+    {
+        /* pixels only (not in the descriptors: AESXCL's member) */
+        AxValue o = {0};
+        if (kind & NB_LET)
+        {
+            o.type = AXV_INT, o.i = nb_v2ll(args[0]);
+            i_check(ax_member_set(g->c, "ScaleMode", NULL, 0, &o));
+        }
+        else
+        {
+            i_check(ax_member_get(g->c, "ScaleMode", NULL, 0, &o));
+            *result = nb_vfromi((int32_t)o.i, NBV_INTEGER);
+        }
+        return 1;
+    }
+    if (i_is(name, kind, NB_METHOD, nargs, 2, "Print"))
+    {
+        NBStr s = nb_v2s(args[0]);
+        a[0].type = AXV_STR, a[0].s = nb_cstr(s), a[0].i = 0, a[0].r = 0;
+        a[1].type = AXV_BOOL, a[1].i = nb_v2b(args[1]) != 0, a[1].r = (double)a[1].i, a[1].s = NULL;
+        i_check(ax_member_call(g->c, "Print", a, 2, NULL));
+        nb_sfree(&s);
+        return 1;
+    }
+    return 0;
+}
+
+/* A Long property kept in *v: Get (1), Let (2) */
+static int i_long(const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result, const char *prop, int32_t *v)
+{
+    if (i_is(name, kind, NB_GET, nargs, 0, prop))
+    {
+        *result = nb_vfromi(*v, NBV_LONG);
+        return 1;
+    }
+    if (i_is(name, kind, NB_LET, nargs, 1, prop))
+    {
+        *v = (int32_t)nb_v2ll(args[0]);
+        return 2;
+    }
+    return 0;
+}
+
+static int i_shape_invoke(NBGfx *g, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result)
+{
+    static const char *props[] = {"Shape", "BorderColor", "BorderWidth", "BorderStyle", "FillColor", "FillStyle", "BackColor", "BackStyle", NULL};
+    int32_t *vals[8] = {&g->shape, &g->bordercolor, &g->borderwidth, &g->borderstyle, &g->fillcolor, &g->fillstyle, &g->back, &g->backstyle};
+    for (int i = 0; props[i] != NULL; ++i)
+    {
+        int32_t was = *vals[i];
+        int r = i_long(name, kind, nargs, args, result, props[i], vals[i]);
+        if (r == 0)
+            continue;
+        if (r == 2)
+        {
+            int32_t v = *vals[i];
+            AxValue a = {AXV_INT, 0, 0, NULL};
+            /* Shape 0-5, BorderWidth 1 up, BorderStyle 0-6 (1-6 solid here), FillStyle 0-7 (2-7 solid), BackStyle 0-1 */
+            if ((i == 0 && (v < 0 || v > 5)) || (i == 2 && v < 1) || (i == 3 && (v < 0 || v > 6)) || (i == 5 && (v < 0 || v > 7)) || (i == 7 && (v < 0 || v > 1)))
+            {
+                *vals[i] = was;
+                nb_err(380);
+            }
+            if (i == 5 && v > 1)
+                *vals[i] = 0;
+            /* AESXCL's TShape draws it (BorderStyle 0: no border, as BorderWidth 0) */
+            a.i = i == 3 ? (v ? g->borderwidth : 0) : *vals[i];
+            a.r = (double)a.i;
+            ax_member_set(g->c, i == 3 ? "BorderWidth" : props[i], NULL, 0, &a);
+        }
+        return 1;
+    }
+    return 0;
+}
+
+/* A new Path: 0 when it is the same folder; error 76 when there is no such folder */
+static int i_newpath(NBGfx *g, NBVar v)
+{
+    NBStr s = nb_v2s(v);
+    char *f = i_folder(nb_cstr(s));
+    nb_sfree(&s);
+    if (f == NULL)
+        nb_err(76);
+    if (g->path != NULL && i_nocase(f, g->path) == 0)
+    {
+        free(f);
+        return 0;
+    }
+    free(g->path);
+    g->path = f;
+    return 1;
+}
+
+static void i_setstr(NBVar *result, const char *s)
+{
+    NBStr str = nb_snew(s, (int32_t)strlen(s));
+    *result = nb_vfroms(str);
+    nb_sfree(&str);
+}
+
+/* ListIndex = i of a list whose ListIndex 0 is row first: VB6's Click */
+static void i_listindex(NBGfx *g, NBVar v, int32_t lo, int32_t first)
+{
+    int64_t i = nb_v2ll(v);
+    if (i < lo || i + first >= (int64_t)ax_items_count(g->c))
+        nb_err(380);
+    if (i + first >= 0)
+        ax_set_item_index(g->c, (int)(i + first));
+    g->fire(g->ctl, NBE_CLICK);
+}
+
+/* A folder list: Path, List (full paths; -1 Path, -2 the folder above ...), ListCount (Path's folders), ListIndex,
+ * Refresh */
+static int i_dir_invoke(NBGfx *g, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result)
+{
+    int32_t count = ax_items_count(g->c) - g->cur - 1;
+    if (i_is(name, kind, NB_GET, nargs, 0, "Path"))
+    {
+        i_setstr(result, g->path);
+        return 1;
+    }
+    if (i_is(name, kind, NB_LET, nargs, 1, "Path"))
+    {
+        int changed = i_newpath(g, args[0]);
+        i_dirfill(g);
+        if (changed)
+            g->fire(g->ctl, NBE_CHANGE);
+        return 1;
+    }
+    if (i_is(name, kind, NB_GET, nargs, 0, "ListCount"))
+    {
+        *result = nb_vfromi(count, NBV_LONG);
+        return 1;
+    }
+    if ((kind & (NB_GET | NB_METHOD)) && nargs == 1 && nb_ieq(name, "List"))
+    {
+        int64_t i = nb_v2ll(args[0]);
+        NBStr s;
+        if (i < -(int64_t)g->cur - 1 || i >= count)
+            nb_err(381);
+        s = i_rowpath(g, (int)(i + g->cur + 1));
+        *result = nb_vfroms(s);
+        nb_sfree(&s);
+        return 1;
+    }
+    if (i_is(name, kind, NB_GET, nargs, 0, "ListIndex"))
+    {
+        int s = ax_item_index(g->c);
+        *result = nb_vfromi(s < 0 ? -1 : s - g->cur - 1, NBV_LONG);
+        return 1;
+    }
+    if (i_is(name, kind, NB_LET, nargs, 1, "ListIndex"))
+    {
+        i_listindex(g, args[0], -g->cur - 1, g->cur + 1);
+        return 1;
+    }
+    if (i_is(name, kind, NB_METHOD, nargs, 0, "Refresh"))
+    {
+        i_dirfill(g);
+        return 1;
+    }
+    return 0;
+}
+
+/* A file list: Path, Pattern, FileName, List, ListCount, ListIndex, Selected, Hidden, System, Refresh */
+static int i_file_invoke(NBGfx *g, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result)
+{
+    int32_t count = ax_items_count(g->c);
+    if (i_is(name, kind, NB_GET, nargs, 0, "Path"))
+    {
+        i_setstr(result, g->path);
+        return 1;
+    }
+    if (i_is(name, kind, NB_LET, nargs, 1, "Path"))
+    {
+        int changed = i_newpath(g, args[0]);
+        i_filefill(g);
+        if (changed)
+            g->fire(g->ctl, NBE_PATHCHANGE);
+        return 1;
+    }
+    if (i_is(name, kind, NB_GET, nargs, 0, "Pattern"))
+    {
+        i_setstr(result, g->pattern);
+        return 1;
+    }
+    if (i_is(name, kind, NB_LET, nargs, 1, "Pattern"))
+    {
+        NBStr s = nb_v2s(args[0]);
+        int changed = strcmp(nb_cstr(s), g->pattern) != 0;
+        free(g->pattern);
+        g->pattern = strdup(nb_cstr(s)[0] != '\0' ? nb_cstr(s) : "*.*");
+        nb_sfree(&s);
+        i_filefill(g);
+        if (changed)
+            g->fire(g->ctl, NBE_PATTERNCHANGE);
+        return 1;
+    }
+    if (i_is(name, kind, NB_GET, nargs, 0, "FileName"))
+    {
+        int s = ax_item_index(g->c);
+        i_setstr(result, s >= 0 ? ax_item(g->c, s) : "");
+        return 1;
+    }
+    if (i_is(name, kind, NB_LET, nargs, 1, "FileName"))
+    {
+        /* "c:\dir\*.txt": Path and Pattern; "name.txt": that file chosen */
+        NBStr s = nb_v2s(args[0]);
+        const char *t = nb_cstr(s), *base = t, *c;
+        for (c = t; *c != '\0'; ++c)
+            if (*c == '\\' || *c == '/' || (*c == ':' && c == t + 1))
+                base = c + 1;
+        if (base != t)
+        {
+            NBStr dir = nb_snew(t, (int32_t)(base - t));
+            NBVar v = nb_vfroms(dir);
+            int changed = i_newpath(g, v);
+            nb_vfree(&v);
+            nb_sfree(&dir);
+            i_filefill(g);
+            if (changed)
+                g->fire(g->ctl, NBE_PATHCHANGE);
+        }
+        if (strchr(base, '*') != NULL || strchr(base, '?') != NULL)
+        {
+            int changed = strcmp(base, g->pattern) != 0;
+            free(g->pattern);
+            g->pattern = strdup(base);
+            i_filefill(g);
+            if (changed)
+                g->fire(g->ctl, NBE_PATTERNCHANGE);
+        }
+        else
+        {
+            count = ax_items_count(g->c);
+            for (int32_t i = 0; i < count; ++i)
+                if (i_nocase(ax_item(g->c, i), base) == 0)
+                {
+                    ax_set_item_index(g->c, i);
+                    break;
+                }
+        }
+        nb_sfree(&s);
+        return 1;
+    }
+    if (i_is(name, kind, NB_GET, nargs, 0, "ListCount"))
+    {
+        *result = nb_vfromi(count, NBV_LONG);
+        return 1;
+    }
+    if ((kind & (NB_GET | NB_METHOD)) && nargs == 1 && nb_ieq(name, "List"))
+    {
+        int64_t i = nb_v2ll(args[0]);
+        if (i < 0 || i >= count)
+            nb_err(381);
+        i_setstr(result, ax_item(g->c, (int)i));
+        return 1;
+    }
+    if ((kind & (NB_GET | NB_METHOD)) && nargs == 1 && nb_ieq(name, "Selected"))
+    {
+        int64_t i = nb_v2ll(args[0]);
+        if (i < 0 || i >= count)
+            nb_err(381);
+        *result = nb_vfromb(ax_item_index(g->c) == (int)i ? -1 : 0);
+        return 1;
+    }
+    if (i_is(name, kind, NB_GET, nargs, 0, "ListIndex"))
+    {
+        int s = ax_item_index(g->c);
+        *result = nb_vfromi(s < 0 ? -1 : s, NBV_LONG);
+        return 1;
+    }
+    if (i_is(name, kind, NB_LET, nargs, 1, "ListIndex"))
+    {
+        i_listindex(g, args[0], -1, 0);
+        return 1;
+    }
+    if (i_is(name, kind, NB_GET, nargs, 0, "Hidden") || i_is(name, kind, NB_GET, nargs, 0, "System"))
+    {
+        *result = nb_vfromb((nb_ieq(name, "Hidden") ? g->hidden : g->system) ? -1 : 0);
+        return 1;
+    }
+    if (i_is(name, kind, NB_LET, nargs, 1, "Hidden") || i_is(name, kind, NB_LET, nargs, 1, "System"))
+    {
+        *(nb_ieq(name, "Hidden") ? &g->hidden : &g->system) = nb_v2b(args[0]) != 0;
+        i_filefill(g);
+        return 1;
+    }
+    if (i_is(name, kind, NB_METHOD, nargs, 0, "Refresh"))
+    {
+        i_filefill(g);
+        return 1;
+    }
+    return 0;
+}
+
+static int i_drive_invoke(NBGfx *g, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result, int *change)
+{
+    if (i_is(name, kind, NB_GET, nargs, 0, "Drive"))
+    {
+        int s = ax_item_index(g->c);
+        i_setstr(result, s >= 0 ? ax_item(g->c, s) : "");
+        return 1;
+    }
+    if (i_is(name, kind, NB_LET, nargs, 1, "Drive"))
+    {
+        /* "d", "D:", "d: [DATA]": the drive by its letter; Linux: the file system a path is on */
+        NBStr s = nb_v2s(args[0]);
+        const char *t = nb_cstr(s);
+        int i, n = ax_items_count(g->c);
+#if defined(_WIN32)
+        char want = (char)(t[0] >= 'A' && t[0] <= 'Z' ? t[0] - 'A' + 'a' : t[0]);
+        for (i = 0; i < n; ++i)
+            if (ax_item(g->c, i)[0] == want && want != '\0')
+                break;
+#else
+        int best = n;
+        size_t blen = 0;
+        for (i = 0; i < n; ++i)
+        {
+            const char *m = ax_item(g->c, i);
+            size_t len = strlen(m);
+            if (strncmp(t, m, len) == 0 && (len == 1 || t[len] == '/' || t[len] == '\0') && len >= blen)
+                best = i, blen = len;
+        }
+        i = best;
+#endif
+        nb_sfree(&s);
+        if (i == n)
+            nb_err(68);
+        if (i != ax_item_index(g->c))
+        {
+            ax_set_item_index(g->c, i);
+            *change = 1;
+        }
+        return 1;
+    }
+    if (i_is(name, kind, NB_METHOD, nargs, 0, "Refresh"))
+    {
+        i_drives(g->c);
+        return 1;
+    }
+    return 0;
+}
+
+int nbgfx_invoke(NBGfx *g, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result, int *change)
+{
+    /* Picture: a picture box's and an image's */
+    if ((g->kind == NBK_PICTURE || g->kind == NBK_IMAGEVIEW) && i_is(name, kind, NB_GET, nargs, 0, "Picture"))
+    {
+        NBObj *p = i_newpic(g->pic, g->pw, g->ph);
+        *result = nb_vfromo(p);
+        nb_ofree(&p);
+        return 1;
+    }
+    if ((g->kind == NBK_PICTURE || g->kind == NBK_IMAGEVIEW) && (kind & (NB_LET | NB_SET)) && nargs == 1 && nb_ieq(name, "Picture"))
+    {
+        const i_Pic *p = i_picof(args[0]);
+        free(g->pic);
+        g->pic = p != NULL ? i_copy(p->px, p->w, p->h) : NULL;
+        g->pw = g->pic != NULL ? p->w : 0;
+        g->ph = g->pic != NULL ? p->h : 0;
+        ax_set_picture_rgba(g->c, g->pic, g->pw, g->ph);
+        return 1;
+    }
+    switch (g->kind)
+    {
+    case NBK_PICTURE:
+        return i_picture_invoke(g, name, kind, nargs, args, result);
+    case NBK_SHAPE:
+        return i_shape_invoke(g, name, kind, nargs, args, result);
+    case NBK_DRIVELIST:
+        return i_drive_invoke(g, name, kind, nargs, args, result, change);
+    case NBK_DIRLIST:
+        return i_dir_invoke(g, name, kind, nargs, args, result);
+    case NBK_FILELIST:
+        return i_file_invoke(g, name, kind, nargs, args, result);
+    default:
+        return 0;
+    }
+}

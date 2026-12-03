@@ -29,6 +29,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -453,11 +454,13 @@ const struct ax_class ax_shape_class = { shape_init, shape_fini, shape_draw, vie
 
 /* ---- TPictureBox: a paint box that keeps what is drawn on it ------------------------------------------------- */
 
-enum { OP_PSET, OP_LINE, OP_CIRCLE, OP_TEXT };
+enum { OP_PSET, OP_LINE, OP_CIRCLE, OP_TEXT, OP_BOX, OP_ELLIPSE, OP_ARC };
 struct op {
-    int type, x1, y1, x2, y2, r, width, fill;
+    int type, x1, y1, x2, y2, r, width, fill;   /* a box: its corners; an ellipse, an arc: centre x1, y1, radii x2, y2 */
     uint32_t color, fill_color;
     char *text;
+    double a, b;                            /* an arc's angles (radians, counterclockwise from 3 o'clock) */
+    int pie;                                /* lines from its ends to the centre */
 };
 
 struct pbxdata {
@@ -511,6 +514,22 @@ static struct op *pbx_op(AxControl *c, int type)
     return o;
 }
 
+/* its Picture (pixels copied; NULL none) */
+void ax_pbx_picture(AxControl *c, const uint32_t *px, int w, int h)
+{
+    if (!c || c->variant != VAR_PICTUREBOX || !c->ud)
+        return;
+    struct pbxdata *d = c->ud;
+    free(d->pic);
+    d->pic = NULL, d->pw = d->ph = 0;
+    if (px && w > 0 && h > 0) {
+        d->pic = malloc((size_t)w * (size_t)h * sizeof(*px));
+        memcpy(d->pic, px, (size_t)w * (size_t)h * sizeof(*px));
+        d->pw = w, d->ph = h;
+    }
+    ax_invalidate(c);
+}
+
 static void pbx_draw(AxControl *c, short x, short y, short w, short h)
 {
     struct pbxdata *d = c->ud;
@@ -545,6 +564,49 @@ static void pbx_draw(AxControl *c, short x, short y, short w, short h)
         case OP_TEXT:
             ax_draw_text((short)(x + o->x1), (short)(y + o->y1), o->text, pen);
             break;
+        case OP_BOX: {                      /* Line ... , B (filled as FillStyle says) or BF (its colour) */
+            short p[4] = { (short)(x + (o->x1 < o->x2 ? o->x1 : o->x2)), (short)(y + (o->y1 < o->y2 ? o->y1 : o->y2)),
+                           (short)(x + (o->x1 < o->x2 ? o->x2 : o->x1)), (short)(y + (o->y1 < o->y2 ? o->y2 : o->y1)) };
+            if (o->fill)
+                ax_fill(p[0], p[1], (short)(p[2] - p[0] + 1), (short)(p[3] - p[1] + 1), pen_of(o->fill_color));
+            short q[10] = { p[0], p[1], p[2], p[1], p[2], p[3], p[0], p[3], p[0], p[1] };
+            line_style(vh, pen, o->width);
+            v_pline(vh, 5, q);
+            break;
+        }
+        case OP_ELLIPSE:
+            if (o->fill) {
+                fill_style(vh, pen_of(o->fill_color));
+                v_ellipse(vh, (short)(x + o->x1), (short)(y + o->y1), (short)o->x2, (short)o->y2);
+            }
+            line_style(vh, pen, o->width);
+            v_ellarc(vh, (short)(x + o->x1), (short)(y + o->y1), (short)o->x2, (short)o->y2, 0, 3600);
+            break;
+        case OP_ARC: {                      /* as points (y grows down: counterclockwise is -sin) */
+            double sweep = o->b - o->a;
+            short pts[2 * 52];
+            int n = 0;
+            if (sweep <= 0)
+                sweep += 2 * 3.14159265358979;
+            if (o->pie)
+                pts[2 * n] = (short)(x + o->x1), pts[2 * n + 1] = (short)(y + o->y1), n++;
+            for (int k = 0; k <= 48; k++) {
+                double t = o->a + sweep * k / 48;
+                pts[2 * n] = (short)(x + o->x1 + o->x2 * cos(t) + .5);
+                pts[2 * n + 1] = (short)(y + o->y1 - o->y2 * sin(t) + .5);
+                n++;
+            }
+            if (o->pie) {
+                pts[2 * n] = pts[0], pts[2 * n + 1] = pts[1], n++;
+                if (o->fill) {
+                    fill_style(vh, pen_of(o->fill_color));
+                    v_fillarea(vh, (short)(n - 1), pts);
+                }
+            }
+            line_style(vh, pen, o->width);
+            v_pline(vh, (short)n, pts);
+            break;
+        }
         }
     }
     ax_clip_pop();
@@ -1941,8 +2003,11 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
         }
         if (IS("FillStyle") || IS("DrawWidth") || IS("AutoRedraw")) {
             int *p = IS("FillStyle") ? &d->fill_style : IS("DrawWidth") ? &d->draw_width : &d->auto_redraw;
-            if (in)
-                *p = IS("AutoRedraw") ? v_bool(in) : (int)v_int(in);
+            long long n = in && !IS("AutoRedraw") ? v_int(in) : 0;
+            if (in && ((IS("FillStyle") && (n < 0 || n > 7)) || (IS("DrawWidth") && (n < 1 || n > 32767))))
+                return AX_MEMBER_BADVALUE;
+            if (in)                         /* (FillStyle: 0 solid, 1 transparent; VB6's patterns 2-7 solid here) */
+                *p = IS("AutoRedraw") ? v_bool(in) : IS("FillStyle") && n > 1 ? 0 : (int)n;
             else if (IS("AutoRedraw"))
                 out_bool(out, *p);
             else
@@ -1961,6 +2026,13 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
             if (in)
                 return AX_MEMBER_READONLY;
             out_real(out, IS("ScaleWidth") ? c->width : c->height);
+            return AX_MEMBER_OK;
+        }
+        if (IS("ScaleMode")) {              /* pixels (VB6's vbPixels, 3) only */
+            if (in && v_int(in) != 3)
+                return AX_MEMBER_BADVALUE;
+            if (!in)
+                out_int(out, 3);
             return AX_MEMBER_OK;
         }
     }
@@ -2613,26 +2685,56 @@ static int call(AxControl *c, const char *m, const AxValue *a, int na, AxValue *
             ax_invalidate(c);
             return AX_MEMBER_OK;
         }
+        /* VB6's graphics methods (NappBuilder's nbdraw.c's rules): PSet(X, Y[, Color]); Line(X1, Y1, X2, Y2[, Color
+         * [, B: 0 a line, 1 a box (filled when FillStyle is 0), 2 a box filled with its colour]]); Circle(X, Y,
+         * Radius[, Color[, Start[, End[, Aspect]]]]): the radius along the longer axis, with Start or End an arc (a
+         * negative angle: a pie line to the centre); a missing value (AXV_NONE) or Color -1 as if not given.  Each
+         * leaves CurrentX, CurrentY where VB6 does */
         if (IS("PSet") || IS("Line") || IS("Circle")) {
             int nc = IS("PSet") ? 2 : IS("Line") ? 4 : 3;
-            if (na > nc && v_int(&a[nc]) != -1)
+            if (na > nc && a[nc].type != AXV_NONE && v_int(&a[nc]) != -1)
                 col = v_color(&a[nc]);
-            struct op *o = pbx_op(c, IS("PSet") ? OP_PSET : IS("Line") ? OP_LINE : OP_CIRCLE);
+            int box = IS("Line") && na > 5 && a[5].type != AXV_NONE ? (int)v_int(&a[5]) : 0;
+            int arc = IS("Circle") && ((na > 4 && a[4].type != AXV_NONE) || (na > 5 && a[5].type != AXV_NONE));
+            double aspect = IS("Circle") && na > 6 && a[6].type != AXV_NONE ? v_real(&a[6]) : 1;
+            if (box < 0 || box > 2 || aspect <= 0)
+                return AX_MEMBER_BADVALUE;
+            struct op *o = pbx_op(c, IS("PSet") ? OP_PSET : IS("Line") ? (box ? OP_BOX : OP_LINE) : arc ? OP_ARC : OP_ELLIPSE);
             o->color = col;
-            o->x1 = na > 0 ? (int)v_real(&a[0]) : 0, o->y1 = na > 1 ? (int)v_real(&a[1]) : 0;
+            o->x1 = na > 0 ? (int)lround(v_real(&a[0])) : 0, o->y1 = na > 1 ? (int)lround(v_real(&a[1])) : 0;
             if (IS("Line")) {
-                o->x2 = na > 2 ? (int)v_real(&a[2]) : 0, o->y2 = na > 3 ? (int)v_real(&a[3]) : 0;
-                d->cx = o->x2, d->cy = o->y2;
-            } else if (IS("Circle"))
-                o->r = na > 2 ? (int)v_real(&a[2]) : 0;
-            else
-                d->cx = o->x1, d->cy = o->y1;
+                o->x2 = na > 2 ? (int)lround(v_real(&a[2])) : 0, o->y2 = na > 3 ? (int)lround(v_real(&a[3])) : 0;
+                d->cx = na > 2 ? v_real(&a[2]) : 0, d->cy = na > 3 ? v_real(&a[3]) : 0;
+                o->fill = box == 2 || (box == 1 && d->fill_style == 0);
+                o->fill_color = box == 2 ? col : d->fill;
+            } else if (IS("Circle")) {
+                double r = na > 2 ? v_real(&a[2]) : 0;
+                o->x2 = (int)lround(aspect > 1 ? r / aspect : r), o->y2 = (int)lround(aspect > 1 ? r : r * aspect);
+                o->r = o->x2;
+                if (arc) {
+                    double s = na > 4 && a[4].type != AXV_NONE ? v_real(&a[4]) : 0;
+                    double e = na > 5 && a[5].type != AXV_NONE ? v_real(&a[5]) : 2 * 3.14159265358979;
+                    o->pie = s < 0 || e < 0;
+                    o->a = fabs(s), o->b = fabs(e);
+                }
+                o->fill = d->fill_style == 0 && (!arc || o->pie);
+                d->cx = na > 0 ? v_real(&a[0]) : 0, d->cy = na > 1 ? v_real(&a[1]) : 0;
+            } else
+                d->cx = na > 0 ? v_real(&a[0]) : 0, d->cy = na > 1 ? v_real(&a[1]) : 0;
             return AX_MEMBER_OK;
         }
+        /* Print(Text[, NewLine]): at CurrentX, CurrentY; then the next line's start, or after the text (VB6's ';') */
         if (IS("Print")) {
-            struct op *o = pbx_op(c, OP_TEXT);
-            o->x1 = (int)d->cx, o->y1 = (int)d->cy, o->text = ax_strdup(arg_str(a, na, 0));
-            d->cx = 0, d->cy += ax_line_height();
+            const char *t = arg_str(a, na, 0);
+            int nl = na > 1 && a[1].type != AXV_NONE ? v_bool(&a[1]) : 1;
+            if (*t) {
+                struct op *o = pbx_op(c, OP_TEXT);
+                o->x1 = (int)lround(d->cx), o->y1 = (int)lround(d->cy), o->text = ax_strdup(t);
+            }
+            if (nl)
+                d->cx = 0, d->cy += ax_line_height();
+            else
+                d->cx += ax_text_width(t);
             return AX_MEMBER_OK;
         }
     }

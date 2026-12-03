@@ -81,6 +81,9 @@ void *gx_form_menubar(const GxForm *f, void *form);   /* its TMainMenu (made wit
 /* The AESXCL form of a layout gx_form_layout gave */
 AxControl *gx_form_of_layout(void *layout);
 
+/* A form's control (a layout, a menu item, a timer...) by its .nform name; index: an array's element, -1 none */
+AxControl *gx_form_find(AxControl *form, const char *name, int index);
+
 #ifdef __cplusplus
 }
 #endif

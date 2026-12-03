@@ -294,6 +294,7 @@ void ax_kept_free(AxControl *c);
 extern const struct ax_class ax_shape_class;
 int ax_images_file(const AxControl *list, int i, const char **path);   /* the file a picture came from */
 void ax_desc_moved(AxControl *c);
+void ax_pbx_picture(AxControl *c, const uint32_t *px, int w, int h);  /* a picture box's Picture (ax_desc.c) */
 void ax_layout_init(AxControl *c, int ncols, int nrows);   /* ax_layout.c: a panel or group box made a grid layout */
 void ax_layout_free(AxControl *c);
 void ax_layout_arrange(AxControl *layout);           /* a composite moved or resized: its parts with it */

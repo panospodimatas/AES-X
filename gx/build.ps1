@@ -21,6 +21,8 @@ Copy-Item "$repo\aesxcl\desc\ncomp.h" "$inc\ncomp" -Force
 Copy-Item "$NappBuilder\src\ncomp\ncompc.h" "$inc\ncomp" -Force
 Copy-Item "$here\include\ncomp\ncomprt.h", "$here\include\gx" "$inc" -Recurse -Force -ErrorAction SilentlyContinue
 Copy-Item "$here\include\ncomp\ncomprt.h" "$inc\ncomp" -Force
+New-Item -ItemType Directory -Force "$inc\osapp" | Out-Null      # NAppGUI's osmain() for NappBuilder's generated main
+Copy-Item "$here\include\osapp\osmain.h" "$inc\osapp" -Force
 $flags = @('--target=x86_64-w64-mingw32', '-O1', '-g', '-std=gnu11', '-Wall', "-I$inc", "-I$sdk\include")
 $objs = @()
 foreach ($f in Get-ChildItem "$here\*.c") {
@@ -32,6 +34,21 @@ foreach ($f in Get-ChildItem "$here\*.c") {
 }
 & (Join-Path $Llvm 'bin\llvm-ar.exe') rcs "$out\libgx.a" @objs
 if ($LASTEXITCODE) { throw 'llvm-ar failed' }
+# gxBasic's GUI run time: gx\nb (NappBuilder's nbgui and nbbind on AESXCL) and NappBuilder's own nbdlg.c and
+# ncdialog.c (CommonDialog, the system's dialogs: no NAppGUI in them), into libgxnb.a; with NappBuilder's
+# libnbrt.a (NappBasic's run time, no NAppGUI either) a NappBasic program's forms run on AESXCL
+New-Item -ItemType Directory -Force "$out\obj\nb" | Out-Null
+$nbflags = $flags + @("-I$NappBuilder\src")
+$nbobjs = @()
+foreach ($f in @(Get-ChildItem "$here\nb\*.c") + @(Get-Item "$NappBuilder\src\nbgui\nbdlg.c", "$NappBuilder\src\ncomp\ncdialog.c")) {
+    $o = Join-Path "$out\obj\nb" ($f.BaseName + '.o')
+    $log = & $clang @nbflags -c $f.FullName -o $o 2>&1 | Out-String
+    if ($LASTEXITCODE) { Write-Host $log; throw "compile failed: $($f.Name)" }
+    if ($log.Trim()) { Write-Host $log }
+    $nbobjs += $o
+}
+& (Join-Path $Llvm 'bin\llvm-ar.exe') rcs "$out\libgxnb.a" @nbobjs
+if ($LASTEXITCODE) { throw 'llvm-ar failed (libgxnb)' }
 $libs = @("-L$out", '-lgx', "-L$sdk\lib", '-laesxcl', '-llexilla', '-lscintilla', '-lc++', '-static', '-limm32', '-lole32', '-loleaut32',
           '-luuid', '-lmsimg32', '-lpthread', '-lgdi32', '-luser32', '-lcomdlg32', '-luxtheme', '-ldwmapi', '-lshell32')
 # compsc: NappBuilder's comps.nform for AESXCL, NappBuilder's checks

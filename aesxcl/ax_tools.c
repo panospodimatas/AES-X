@@ -452,6 +452,8 @@ void ax_set_picture_rgba(AxControl *c, const uint32_t *px, int w, int h)
 {
     if (c && c->kind == AX_IMAGE)
         ax_set_glyph_rgba(c, px, w, h);
+    else if (c && c->kind == AX_PAINTBOX)   /* a picture box's (ax_desc.c), under what is drawn */
+        ax_pbx_picture(c, px, w, h);
 }
 
 void ax_set_stretch(AxControl *c, int on) { struct tooldata *d = td(c); if (d) { d->stretch = on != 0; ax_invalidate(c); } }

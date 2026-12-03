@@ -103,14 +103,67 @@ int nctl_get(NCtl *ctl, const NCMember *m, const NCVal *args, const uint32_t nar
     return nc_of(r);
 }
 
+/* ---- what a program's change makes happen ------------------------------------------------------------------
+ * As NappBuilder's run time has it (VB6's): a list's ListIndex set is its Click (a drive list's Change), an edit's
+ * or a combo box's Text its Change, a button's Value = True its Click, a check box's Click as its Value changes, a
+ * radio button's as it becomes True, a slider's Change as its (whole) value changes, a grid's Col or Row its Click,
+ * an action list's Execute of an enabled action its Execute.  The event is given back (*event), or told to the
+ * listener (nctl_tell); AESXCL's own events are held while the change is made, so none comes twice. */
+
+static int g_quiet;                         /* a set or a call is being made: AESXCL's events held */
+
+static int is_m(const NCMember *m, const char *n)
+{
+    return (m->name && !strcmp(m->name, n)) || (m->basic && !strcmp(m->basic, n));
+}
+
+static double num_of(AxControl *c, const char *name)
+{
+    AxValue o = { 0 };
+    if (ax_member_get(c, name, NULL, 0, &o) < 0)
+        return 0;
+    return o.type == AXV_REAL ? o.r : (double)o.i;
+}
+
+static uint32_t event_of_set(NCtl *ctl, const NCMember *m, const NCVal *v, double was)
+{
+    uint32_t kind = ctl->comp ? ctl->comp->kind : 0;
+    const char *w = ctl->comp ? ctl->comp->nform : "";
+    if (is_m(m, "ListIndex") || is_m(m, "ItemIndex"))
+        return kind == NC_KIND_DRIVELIST ? NC_EV_CHANGE : NC_EV_CLICK;
+    if (is_m(m, "Text") && (kind == NC_KIND_EDIT || kind == NC_KIND_COMBO || kind == NC_KIND_TEXTVIEW))
+        return NC_EV_CHANGE;
+    if (is_m(m, "Value") || is_m(m, "Checked")) {
+        if (kind == NC_KIND_BUTTON)
+            return v->i ? NC_EV_CLICK : NC_NOEVENT;
+        if (kind == NC_KIND_CHECK || kind == NC_KIND_CHECK3)
+            return (double)v->i != was ? NC_EV_CLICK : NC_NOEVENT;
+        if (kind == NC_KIND_RADIO)
+            return v->i && !was ? NC_EV_CLICK : NC_NOEVENT;
+        if (kind == NC_KIND_SLIDER)
+            return (long long)(was + .5) != (long long)(v->r + .5) ? NC_EV_CHANGE : NC_NOEVENT;
+    }
+    if ((is_m(m, "Col") || is_m(m, "Row")) && (!strcmp(w, "stringgrid") || !strcmp(w, "drawgrid")))
+        return NC_EV_CLICK;
+    return NC_NOEVENT;
+}
+
 int nctl_set(NCtl *ctl, const NCMember *m, const NCVal *value, uint32_t *event)
 {
     if (event)
         *event = NC_NOEVENT;
     if (!ctl || !ctl->ax || !m || !value)
         return NC_ERR_MEMBER;
+    double was = 0;
+    if (is_m(m, "Value") || is_m(m, "Checked"))
+        was = num_of(ctl->ax, name_of(m));
     AxValue v = to_ax(value);
-    return nc_of(ax_member_set(ctl->ax, name_of(m), NULL, 0, &v));
+    g_quiet++;
+    int r = nc_of(ax_member_set(ctl->ax, name_of(m), NULL, 0, &v));
+    g_quiet--;
+    if (r == NC_OK && event)
+        *event = event_of_set(ctl, m, value, was);
+    return r;
 }
 
 int nctl_call(NCtl *ctl, const NCMember *m, const NCVal *args, const uint32_t nargs, NCVal *out, uint32_t *event)
@@ -122,9 +175,14 @@ int nctl_call(NCtl *ctl, const NCMember *m, const NCVal *args, const uint32_t na
     AxValue a[MAXARGS], o = { 0 };
     for (uint32_t i = 0; i < nargs && i < MAXARGS; i++)
         a[i] = to_ax(&args[i]);
+    g_quiet++;
     int r = ax_member_call(ctl->ax, name_of(m), a, (int)nargs, &o);
+    g_quiet--;
     if (out)
         *out = from_ax(&o, m->type);
+    if (nc_of(r) == NC_OK && event && is_m(m, "Execute") && ctl->comp && !strcmp(ctl->comp->nform, "actionlist") &&
+        o.i)                                /* (an enabled action ran) */
+        *event = NC_EV_EXECUTE;
     return nc_of(r);
 }
 
@@ -146,6 +204,8 @@ void nctl_start(NCtl *ctl, const int on) { (void)ctl, (void)on; }
 
 static void ev(NCtl *ctl, uint32_t e)
 {
+    if (g_quiet && e != NC_EV_TIMER)        /* (a program's change: its event is the one given back) */
+        return;
     if (ctl->fn && (ctl->listening & (1u << e)))
         ctl->fn(ctl->data, e);
 }

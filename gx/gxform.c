@@ -336,6 +336,11 @@ static AxControl *find_indexed(AxControl *form, const char *name, int index)
     return ax_find(form, n);
 }
 
+AxControl *gx_form_find(AxControl *form, const char *name, int index)
+{
+    return form && name ? find_indexed(form, name, index) : NULL;
+}
+
 static void build_menus(const GxForm *f, AxControl *owner, int parent, int own)
 {
     for (int i = 0; i < f->nmenus; i++) {
@@ -398,6 +403,10 @@ void *gx_form_layout(const GxForm *f, void *base)
         remember(c, comp);
         int fw = 0, fh = 0;
         apply(c, comp, f->props, cell->props, cell->nprops, &fw, &fh);
+        if (fw > 0)                         /* (its own size too, before its grid places it) */
+            ax_set_width(c, fw);
+        if (fh > 0)
+            ax_set_height(c, fh);
         picture(c, cell);
         ax_layout_put(grid, c, gc, gr);
         if (cell->halign || cell->valign || fw || fh)
