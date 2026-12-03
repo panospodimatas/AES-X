@@ -168,7 +168,7 @@ if ($Gfx -eq 'gdi') {
     Copy-Item "$avc\aesxcl.h", "$aes\aes.h", "$vdi\vdi.h", "$aes\aesx_edit.h" "$sdk\include" -Force
     Copy-Item $lib "$sdk\lib" -Force
     Copy-Item "$out\fonts\UNIFONT.OTF" "$sdk\fonts" -Force
-    $cmd = (Get-Content "$repo\sdk\aesxcl-cc.cmd" -Raw).Replace('@LLVM@', $Llvm)
+    $cmd = (Get-Content "$repo\sdk\aesxcl-cc.cmd" -Raw).Replace('@LLVM@', $Llvm).Replace("`r`n", "`n").Replace("`n", "`r`n")   # cmd.exe's labels want CRLF
     Set-Content "$sdk\bin\aesxcl-cc.cmd" $cmd -NoNewline -Encoding ascii
 }
 Write-Host "built $lib and $($progs.name -join ', ')"
