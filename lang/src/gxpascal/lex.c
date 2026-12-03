@@ -598,6 +598,15 @@ static void i_directive(Lexer *lx, const char *text, size_t len, Pos pos)
     while (i < len && (isalnum((unsigned char)text[i]) || text[i] == '_') && n < sizeof(name) - 1)
         name[n++] = (char)tolower((unsigned char)text[i++]);
     name[n] = '\0';
+    /* Mac Pascal's {$IFC}, {$ELIFC}, {$ELSEC}, {$ENDC}: the conditionals */
+    if (strcmp(name, "ifc") == 0)
+        strcpy(name, "if");
+    else if (strcmp(name, "elifc") == 0)
+        strcpy(name, "elseif");
+    else if (strcmp(name, "elsec") == 0)
+        strcpy(name, "else");
+    else if (strcmp(name, "endc") == 0)
+        strcpy(name, "endif");
     /* ST Pascal Plus's {$IGEMCONST}: an include, its name right after the I */
     if (n > 1 && name[0] == 'i' && MODE_ST(lx->unit != NULL ? lx->unit->mode : lx->np->mode) && strcmp(name, "if") != 0 &&
         strcmp(name, "ifdef") != 0 && strcmp(name, "ifndef") != 0 && strcmp(name, "ifopt") != 0 && strcmp(name, "ifend") != 0 &&
@@ -625,6 +634,10 @@ static void i_directive(Lexer *lx, const char *text, size_t len, Pos pos)
                 lx->unit->rangecheck = on;
             else if (np_eq(name, "z"))
                 lx->unit->enumsize = on ? 4 : 0;
+            else if (np_eq(name, "bitpacking"))
+                lx->unit->bitpacking = on;
+            else if (np_eq(name, "a"))
+                lx->unit->packrecords = on ? 0 : 1;
             i++;
             if (i >= len || text[i] != ',')
                 break;
@@ -758,6 +771,8 @@ static void i_directive(Lexer *lx, const char *text, size_t len, Pos pos)
     }
     else if (strcmp(name, "rtti") == 0 && lx->unit != NULL)
         i_rtti_directive(lx->unit, arg);
+    else if (strcmp(name, "bitpacking") == 0 && lx->unit != NULL)
+        lx->unit->bitpacking = np_eq(arg, "on") || strcmp(arg, "+") == 0;
     else if (strcmp(name, "mode") == 0)
     {
         int ok;
@@ -768,6 +783,11 @@ static void i_directive(Lexer *lx, const char *text, size_t len, Pos pos)
         {
             lx->unit->mode = md;
             lx->unit->shortstrings = MODE_OLD(md);
+            lx->unit->bitpacking = np_eq(arg, "macpas");
+            /* the mode's enumerations' and sets' sizes (Free Pascal's: 4 or 32 bytes, 2 in Mac
+               Pascal's mode; Delphi's and Turbo Pascal's: as small as they fit, sets by bytes) */
+            lx->unit->enumsize = md == MODE_FPC || np_eq(arg, "objfpc") ? (np_eq(arg, "macpas") ? 2 : 4) : 0;
+            lx->unit->setalloc = md == MODE_FPC || np_eq(arg, "objfpc") ? 0 : 1;
             /* Free Pascal's Write in its modes; kept by a {$MODE DELPHI} under -M fpc ({$IFDEF FPC}) */
             lx->unit->fpcdialect = lx->unit->fpcdialect || md == MODE_FPC || np_eq(arg, "objfpc");
         }
@@ -780,6 +800,8 @@ static void i_directive(Lexer *lx, const char *text, size_t len, Pos pos)
         sv[2] = lx->unit->completebool;
         sv[3] = lx->unit->rangecheck;
         sv[4] = lx->unit->enumsize;
+        sv[5] = lx->unit->setalloc;
+        sv[6] = lx->unit->packrecords;
     }
     else if (strcmp(name, "pop") == 0 && lx->unit->npushed > 0)
     {
@@ -789,6 +811,8 @@ static void i_directive(Lexer *lx, const char *text, size_t len, Pos pos)
         lx->unit->completebool = sv[2];
         lx->unit->rangecheck = sv[3];
         lx->unit->enumsize = sv[4];
+        lx->unit->setalloc = sv[5];
+        lx->unit->packrecords = sv[6];
     }
     else if (strcmp(name, "booleval") == 0)
         lx->unit->completebool = np_eq(arg, "on");
@@ -800,6 +824,23 @@ static void i_directive(Lexer *lx, const char *text, size_t len, Pos pos)
     {
         int z = atoi(arg);
         lx->unit->enumsize = z == 2 || z == 4 ? z : 0;
+    }
+    else if (strcmp(name, "packrecords") == 0 || strcmp(name, "align") == 0 || strcmp(name, "a1") == 0 || strcmp(name, "a2") == 0 ||
+             strcmp(name, "a4") == 0 || strcmp(name, "a8") == 0 || strcmp(name, "a16") == 0)
+    {
+        /* {$PACKRECORDS 1|2|4|8|16|C|DEFAULT}, {$A n}, {$ALIGN n}: at most n bytes' alignment */
+        int z = name[0] == 'a' && name[1] != 'l' ? atoi(name + 1) : atoi(arg);
+        if (np_eq(arg, "on"))
+            z = 0;
+        else if (np_eq(arg, "off"))
+            z = 1;
+        lx->unit->packrecords = z == 1 || z == 2 || z == 4 || z == 8 || z == 16 ? z : 0;
+    }
+    else if (strcmp(name, "packset") == 0)
+    {
+        /* {$PACKSET 1|2|4|8|DEFAULT|NORMAL|FIXED}: Free Pascal's sets' sizes */
+        int z = atoi(arg);
+        lx->unit->setalloc = z == 1 || z == 2 || z == 4 || z == 8 ? z : 0;
     }
     else if (strcmp(name, "codepage") == 0)
         lx->unit->cp437 = np_eq(arg, "cp437");

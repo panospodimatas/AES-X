@@ -77,6 +77,37 @@ int type_ordinal(const Type *t)
 
 /*---------------------------------------------------------------------------*/
 
+int type_bits(const Type *t, int *issigned)
+{
+    int64_t lo = t->lo, hi = t->hi;
+    int b = 1;
+    *issigned = 0;
+    if (t->k == T_BOOL)
+        return 1;
+    if (t->k == T_CHAR)
+        return 8;
+    if (t->k == T_WCHAR)
+        return 16;
+    if (t->k == T_INT && t->size == 8)
+    {
+        *issigned = !t->isunsigned;
+        return 64;
+    }
+    if (lo < 0)
+    {
+        uint64_t m = (uint64_t)(-(lo + 1));
+        if (hi > 0 && (uint64_t)hi > m)
+            m = (uint64_t)hi;
+        while (b < 63 && (m >> b) != 0)
+            b++;
+        *issigned = 1;
+        return b + 1;
+    }
+    while (b < 64 && ((uint64_t)hi >> b) != 0)
+        b++;
+    return b;
+}
+
 int type_integer(const Type *t)
 {
     return t != NULL && t->k == T_INT;
@@ -460,6 +491,14 @@ void np_system(NPascal *np)
     i_builtin(np, s, "Low", B_LOW);
     i_builtin(np, s, "SizeOf", B_SIZEOF);
     i_builtin(np, s, "Default", B_DEFAULT);
+    i_builtin(np, s, "Initialize", B_INITIALIZE);
+    i_builtin(np, s, "Finalize", B_FINALIZE);
+    i_builtin(np, s, "InitializeArray", B_INITARRAY);
+    i_builtin(np, s, "FinalizeArray", B_FINIARRAY);
+    i_builtin(np, s, "IsManagedType", B_ISMANAGED);
+    i_builtin(np, s, "Pack", B_PACK);
+    i_builtin(np, s, "BitSizeOf", B_BITSIZEOF);
+    i_builtin(np, s, "Unpack", B_UNPACK);
     i_builtin(np, s, "DefaultCompare", B_DEFCOMPARE);
     i_builtin(np, s, "DefaultEquals", B_DEFEQUALS);
     i_builtin(np, s, "DefaultHash", B_DEFHASH);

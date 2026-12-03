@@ -745,7 +745,7 @@ begin
         Result := 4
       else
         Result := 8;
-    tkSet: Result := TD^.SetSize;
+    tkSet: Result := 32; { a set's value: 32 bytes (SizeOf may say fewer, Free Pascal's) }
     tkSString: Result := TD^.MaxLength + 1;
     tkAString, tkLString, tkWString, tkUString, tkClass, tkClassRef, tkPointer, tkDynArray, tkProcVar:
       Result := SizeOf(Pointer);

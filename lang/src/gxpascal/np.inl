@@ -333,6 +333,10 @@ struct _type_t
     Unit *unit;         /* where declared */
     int isreal32;       /* Single */
     int packed;         /* T_RECORD: packed record, its fields with no padding between them */
+    int bitpacked;      /* Free Pascal's bitpacked record (ordinal fields as C bit-fields) or array */
+    int packrec;        /* T_RECORD: {$PACKRECORDS n} where it was declared: C's #pragma pack(n) */
+    int ebits;          /* a bitpacked array of ordinals: each one's bits (its bytes a bit string), 0 a plain array */
+    int esigned;
     /* classes and objects */
     Type *parent;       /* the class or object it descends from */
     Scope *members;     /* its own fields, methods, properties */
@@ -361,6 +365,8 @@ struct _type_t
     int rttivisset;
     struct _rttix_t *rx;
     Attr *attrs;        /* its attributes ([Name] before its declaration) */
+    /* a record's management operators (Free Pascal's): Initialize, Finalize, AddRef, Copy */
+    struct _proc_t *mop[4];
 };
 
 /* A type's extended run-time type information (the Rtti unit's): its members and the hidden
@@ -475,6 +481,7 @@ struct _sym_t
     int threadvar;     /* a threadvar: each thread's own (C's _Thread_local) */
     int classvar;
     Attr *attrs;       /* a member's attributes */
+    int bitw;          /* a bitpacked record's field that is a C bit-field: its bits (0: a member of its own) */
 };
 
 struct _scope_t
@@ -745,6 +752,14 @@ typedef enum _builtin_t
     B_NPINHERITS,
     B_FAIL,
     B_SUPPORTS,
+    B_INITIALIZE,     /* Initialize(X[, Count]): a managed value's start (its records' Initialize operators) */
+    B_FINALIZE,       /* Finalize(X[, Count]) */
+    B_INITARRAY,      /* InitializeArray(P, TypeInfo(T), Count) */
+    B_FINIARRAY,      /* FinalizeArray(P, TypeInfo(T), Count) */
+    B_ISMANAGED,      /* IsManagedType(T): a constant */
+    B_PACK,           /* Pack(A, I, Z): Z's elements from A's, from I (ISO's) */
+    B_BITSIZEOF,      /* BitSizeOf(T or X): its bits (a bitpacked element's own) */
+    B_UNPACK,         /* Unpack(Z, A, I) */
     B_ROUNDTO_unused,
     B_TYPEOF,
     B_OFS,
@@ -814,9 +829,12 @@ struct _unit_t
                            (Free Pascal's gem unit as Pure Pascal's Gem, which has aes and vdi in it) */
     int completebool;   /* {$B+}: and, or evaluate both sides */
     int rangecheck;     /* {$R+}: an array's index checked (run-time error 201) */
-    int pushed[16][5];  /* {$PUSH}'s saved switches ({$H} {$I} {$B} {$R} {$Z}), {$POP} takes them back */
+    int pushed[16][7];  /* {$PUSH}'s saved switches ({$H} {$I} {$B} {$R} {$Z} {$PACKSET} {$PACKRECORDS}), {$POP} takes them back */
+    int packrecords;    /* {$PACKRECORDS n}, {$A n}: records' fields aligned to at most n bytes (0: C's) */
+    int setalloc;       /* {$PACKSET n}: a set's SizeOf by n bytes; 0 Free Pascal's 4 or 32 bytes */
     int npushed;
     int enumsize;       /* {$Z4}, {$PACKENUM 4}: an enumeration's least size in bytes (0: as small as it fits) */
+    int bitpacking;     /* {$BITPACKING ON}, Mac Pascal's mode: packed is bitpacked */
     int rttivis[3];     /* {$RTTI EXPLICIT METHODS([...]) PROPERTIES([...]) FIELDS([...])}: the types after it */
     int rttivisset;
     Proc *initproc;     /* pseudo-routine for the init part's temporaries */
@@ -989,6 +1007,9 @@ Type *type_new(NPascal *np, TKind k);
 int type_ordinal(const Type *t);
 
 int type_integer(const Type *t);
+
+/* An ordinal type's bits in a bitpacked record or array (Free Pascal's packed size): signed when below 0 */
+int type_bits(const Type *t, int *issigned);
 
 int type_isstring(const Type *t);
 

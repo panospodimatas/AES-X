@@ -305,6 +305,7 @@ typedef struct npelops_s
 {
     void (*fini)(void *el);
     void (*ref)(void *el);
+    void (*init)(void *el); /* a record's Initialize operator (its fields' too): NULL none */
 } NPElOps;
 
 extern const NPElOps np_ops_s;
@@ -322,8 +323,42 @@ static inline double np_fdiv(double a, double b) { if (b == 0.0) np_fdivzero(a);
 static inline int64_t np_rc(int64_t i, int64_t lo, int64_t hi) { if (i < lo || i > hi) np_runerror(201); return i; }
 static inline int64_t np_rcd(const void *a, int64_t i) { if (i < 0 || i >= np_dlen(a)) np_runerror(201); return i; }
 void np_dsetlength(void **a, int64_t n, size_t elsize, const NPElOps *ops);
+
+/* A bitpacked array's element: bits at a bit's place, the bytes a little-endian bit string (Free Pascal's) */
+static inline uint64_t np_bp_get(const void *base, int64_t bit, int bits)
+{
+    const uint8_t *p = (const uint8_t *)base + (bit >> 3);
+    int sh = (int)(bit & 7), n = (sh + bits + 7) >> 3, i;
+    unsigned __int128 v = 0;
+    for (i = 0; i < n; i++)
+        v |= (unsigned __int128)p[i] << (8 * i);
+    v >>= sh;
+    return bits >= 64 ? (uint64_t)v : (uint64_t)v & ((1ULL << bits) - 1);
+}
+
+static inline int64_t np_bp_gets(const void *base, int64_t bit, int bits)
+{
+    uint64_t v = np_bp_get(base, bit, bits);
+    if (bits < 64 && ((v >> (bits - 1)) & 1))
+        v |= ~0ULL << bits;
+    return (int64_t)v;
+}
+
+static inline void np_bp_set(void *base, int64_t bit, int bits, uint64_t val)
+{
+    uint8_t *p = (uint8_t *)base + (bit >> 3);
+    int sh = (int)(bit & 7), n = (sh + bits + 7) >> 3, i;
+    unsigned __int128 mask = (bits >= 64 ? (unsigned __int128)~0ULL : (((unsigned __int128)1 << bits) - 1)) << sh, v = 0;
+    for (i = 0; i < n; i++)
+        v |= (unsigned __int128)p[i] << (8 * i);
+    v = (v & ~mask) | (((unsigned __int128)val << sh) & mask);
+    for (i = 0; i < n; i++)
+        p[i] = (uint8_t)(v >> (8 * i));
+}
 void np_dfree(void **a, size_t elsize, const NPElOps *ops);
 void np_dassign(void **dst, void *src, size_t elsize, const NPElOps *ops);
+/* Copy(A, From, Count) of a dynamic array: a new one, its elements referenced */
+void *np_dcopy(void *a, int64_t from, int64_t count, size_t elsize, const NPElOps *ops);
 void *np_dref(void *a);
 
 /*---------------------------------------------------------------------------*/
@@ -455,6 +490,7 @@ struct npclass_s
     const void *intfs;
     const void *rtti;   /* its run-time type information (TObject.ClassInfo; nprtti.c) */
     const NPPublished *pub; /* its published methods and fields, NULL-named at the end, or NULL */
+    void (*init)(void *self); /* its fields' records' Initialize operators, when made; NULL none */
 };
 
 /* TObject's MethodAddress, MethodName, FieldAddress: the class's or an ancestor's published

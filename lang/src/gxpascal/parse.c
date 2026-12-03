@@ -435,6 +435,8 @@ static int i_type_managed(Type *t)
     case T_ARRAY:
         return i_type_managed(t->base);
     case T_RECORD:
+        if (t->mop[0] != NULL || t->mop[1] != NULL || t->mop[2] != NULL || t->mop[3] != NULL)
+            return 1;
         for (i = 0; i < t->nfields; i++)
         {
             if (i_type_managed(t->fields[i]->ty))
@@ -635,6 +637,7 @@ static void i_fields(P *p, Type *rec, Vec *fields, Scope *fs, int variant)
  */
 static Type *i_record_into(P *p, Type *t)
 {
+    t->packrec = p->u->packrecords;
     if (p->u->rttivisset && !t->rttivisset)
     {
         memcpy(t->rttivis, p->u->rttivis, sizeof(t->rttivis));
@@ -800,6 +803,70 @@ struct _fwd_t
 
 static Vec *i_fwds = NULL;
 
+/* A record or array made bitpacked: an array's ordinal elements by their bits, its arrays'
+ * too (array[A, B] of Boolean); a record's ordinal fields C bit-fields (emit.c) */
+void p_bitpack(P *p, Type *t)
+{
+    (void)p;
+    if (t->k == T_RECORD)
+    {
+        /* each field's place in bits: an ordinal one by its bits, a member of its own (an address
+           of its own, as Free Pascal's) when it starts a byte and fills its bytes; the others
+           from the next byte; each variant part from the byte after the fixed fields */
+        int64_t off = 0, base = 0;
+        int i, pass;
+        t->packed = 1;
+        t->bitpacked = 1;
+        for (pass = 0; pass < 2; pass++)
+        {
+            int arm = -1;
+            if (pass == 1)
+                base = (off + 7) / 8 * 8;
+            for (i = 0; i < t->nfields; i++)
+            {
+                Sym *f = t->fields[i];
+                Type *ft = f->ty;
+                if ((pass == 0) != (f->typedconst == 0))
+                    continue;
+                if (pass == 1 && f->typedconst != arm)
+                {
+                    arm = f->typedconst;
+                    off = base;
+                }
+                if (type_ordinal(ft))
+                {
+                    int sg, bits = type_bits(ft, &sg);
+                    f->bitw = off % 8 == 0 && bits == ft->size * 8 ? 0 : bits;
+                    off += bits;
+                }
+                else
+                {
+                    f->bitw = 0;
+                    off = (off + 7) / 8 * 8 + (int64_t)(ft->k == T_SET ? 32 : ft->size) * 8;
+                }
+            }
+        }
+        return;
+    }
+    if (t->k != T_ARRAY || t->base == NULL)
+        return;
+    if (t->base->k == T_ARRAY && t->base->tsym == NULL)
+        p_bitpack(p, t->base);
+    t->bitpacked = 1;
+    if (type_ordinal(t->base))
+    {
+        int sg, bits = type_bits(t->base, &sg);
+        if (bits < t->base->size * 8)
+        {
+            t->ebits = bits;
+            t->esigned = sg;
+            t->size = (int)((type_count(t) * bits + 7) / 8);
+            return;
+        }
+    }
+    t->size = (int)(type_count(t) * (t->base->k == T_SET ? 32 : t->base->size));
+}
+
 Type *p_type(P *p)
 {
     Pos pos = TOK.pos;
@@ -809,18 +876,21 @@ Type *p_type(P *p)
         p_next(p);
     if (TOK.k == TK_ID && np_eq(TOK.text, "bitpacked") && (lex_peek(p->lx)->k == KW_RECORD || lex_peek(p->lx)->k == KW_ARRAY))
     {
-        /* Free Pascal's bitpacked: packed here (its fields a byte or more each, not bits) */
+        /* Free Pascal's bitpacked: ordinals by their bits (a record's as C bit-fields, an array's
+           elements in a bit string) */
         p_next(p);
         t = p_type(p);
-        if (t->k == T_RECORD)
-            t->packed = 1;
+        p_bitpack(p, t);
         return t;
     }
     if (p_accept(p, KW_PACKED))
     {
-        /* packed record: no padding (binary files' records); packed arrays and sets as they are */
+        /* packed record: no padding (binary files' records); packed arrays and sets as they are --
+           bitpacked in Mac Pascal's mode and under {$BITPACKING ON} */
         t = p_type(p);
-        if (t->k == T_RECORD)
+        if (p->u->bitpacking && (t->k == T_RECORD || t->k == T_ARRAY))
+            p_bitpack(p, t);
+        else if (t->k == T_RECORD)
             t->packed = 1;
         return t;
     }
@@ -875,6 +945,23 @@ Type *p_type(P *p)
         t->base = el;
         t->size = 32;
         t->cname = "NPSet";
+        if (type_ordinal(el) && el->lo >= 0 && el->hi <= 255)
+        {
+            /* Free Pascal's SizeOf: 4 or 32 bytes, or by {$PACKSET n}'s n bytes from the first
+               element's (3 is 4) */
+            int64_t lo = el->lo, hi = el->hi;
+            if (el->k == T_BOOL)
+                lo = 0, hi = 1;
+            if (p->u->setalloc == 0)
+                t->size = hi < 32 ? 4 : 32;
+            else
+            {
+                int64_t bits = p->u->setalloc * 8, base = lo & ~(bits - 1);
+                t->size = (int)(p->u->setalloc * ((hi + bits - base) / bits));
+                if (t->size == 3)
+                    t->size = 4;
+            }
+        }
         t->unit = p->u;
         if (!type_ordinal(el))
             np_error(p->np, pos, "a set's elements must be ordinal");
@@ -2685,11 +2772,13 @@ static void i_type_section(P *p)
         /* type T = type Integer: a new type, the same here */
         p_accept(p, KW_TYPE);
         packed = p_accept(p, KW_PACKED);
+        if (packed && p->u->bitpacking && TOK.k == KW_RECORD)
+            packed = 2;
         if (!packed && TOK.k == TK_ID && np_eq(TOK.text, "bitpacked") && lex_peek(p->lx)->k == KW_RECORD)
         {
-            /* Free Pascal's bitpacked record: packed here */
+            /* Free Pascal's bitpacked record: its ordinal fields by their bits */
             p_next(p);
-            packed = 1;
+            packed = 2;
         }
         if ((TOK.k == KW_CLASS || TOK.k == KW_RECORD) && lex_peek(p->lx)->k == TK_ID && np_eq(lex_peek(p->lx)->text, "helper"))
         {
@@ -2728,12 +2817,19 @@ static void i_type_section(P *p)
             /* a record may name itself in its methods: its type exists before its body */
             t = type_new(p->np, T_RECORD);
             t->tsym = s;
-            t->packed = packed;
+            t->packed = packed != 0;
             s->ty = t;
             i_record_into(p, t);
+            if (packed == 2)
+                p_bitpack(p, t);
         }
         else
+        {
             t = p_type(p);
+            /* packed array under bitpacking (Mac Pascal's mode, {$BITPACKING ON}): bitpacked */
+            if (packed && p->u->bitpacking && t->k == T_ARRAY && t->tsym == NULL)
+                p_bitpack(p, t);
+        }
         s->ty = t;
         if (t->tsym == NULL)
             t->tsym = s;
@@ -3098,6 +3194,9 @@ static void i_method_impl_cls(P *p, Pos pos, Tok kind, Type *cls, const char *cn
         np_error(p->np, pos, "'%s' is not a class, object or record", cname);
         return;
     }
+    /* the Copy operator's constref source: by its address (as its declaration has it) */
+    if (isop && np_eq(name, "copy") && nparams == 2 && params[0].mode != PM_VAR && params[0].mode != PM_OUT)
+        params[0].mode = PM_VAR;
     s = cls->members != NULL ? scope_find(cls->members, isop ? ar_printf(p->np, "operator %s", np_lower(p->np, name)) : np_lower(p->np, name)) : NULL;
     for (; s != NULL && s->k == SK_PROC; s = s->overload)
     {
@@ -4943,6 +5042,8 @@ Unit *np_unit_text(NPascal *np, const char *name, const char *path, const char *
     u->shortstrings = MODE_OLD(np->mode);
     u->fpcdialect = np->mode == MODE_FPC;
     u->iocheck = 1;
+    u->enumsize = np->mode == MODE_FPC ? 4 : 0;
+    u->setalloc = np->mode == MODE_FPC ? 0 : 1;
     u->state = U_INTERFACE;
     np_unit_defines(np, u);
     if (np->fromtp)

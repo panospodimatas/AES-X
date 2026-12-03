@@ -143,6 +143,9 @@ uint32_t npascal_compile(NPascal *np)
         static const char *const modes[] = {"GXPASCAL", "FPC_DELPHI", "VER_TP", "PUREPASCAL", "STPASCAL", "PERSONALPASCAL", "FPC"};
         npascal_define(np, modes[0]);
         npascal_define(np, modes[np->mode + 1]);
+        /* every target's bytes are little-endian (a target, -T, says the rest) */
+        npascal_define(np, "ENDIAN_LITTLE");
+        npascal_define(np, "FPC_LITTLE_ENDIAN");
     }
     np_system(np);
     {
@@ -164,6 +167,8 @@ uint32_t npascal_compile(NPascal *np)
     prog->shortstrings = MODE_OLD(np->mode);
     prog->fpcdialect = np->mode == MODE_FPC;
     prog->iocheck = 1;
+    prog->enumsize = np->mode == MODE_FPC ? 4 : 0;
+    prog->setalloc = np->mode == MODE_FPC ? 0 : 1;
     np_unit_defines(np, prog);
     prog->name = "Program";
     prog->key = "program";

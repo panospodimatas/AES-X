@@ -24,6 +24,8 @@ void *np_newobj(const NPClass *c)
     if (o == NULL)
         np_runerror(203);
     o->_class = c;
+    if (c->init != NULL)
+        c->init(o);
     return o;
 }
 

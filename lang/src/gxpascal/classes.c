@@ -850,21 +850,48 @@ static void i_operator(P *p, Type *t, int vis)
     static const char *const ops[] = {"Add", "Subtract", "Multiply", "Divide", "IntDivide", "Modulus", "Negative", "Positive", "LogicalNot",
         "LogicalAnd", "LogicalOr", "LogicalXor", "BitwiseAnd", "BitwiseOr", "BitwiseXor", "LeftShift", "RightShift", "Equal", "NotEqual",
         "LessThan", "LessThanOrEqual", "GreaterThan", "GreaterThanOrEqual", "Implicit", "Explicit", "In", "Inc", "Dec", "Trunc", "Round", NULL};
+    /* Free Pascal's management operators: procedures of a var T (Copy's: constref source, var destination) */
+    static const char *const mops[] = {"Initialize", "Finalize", "AddRef", "Copy", NULL};
     Pos pos = TOK.pos;
     const char *name;
     Proc *pr = ar_alloc(p->np, sizeof(Proc));
     Sym *s, *old;
-    int i, k = 0;
+    int i, k = 0, m;
     p_next(p);
     name = p_ident(p);
+    for (m = 0; mops[m] != NULL && !np_eq(mops[m], name); m++)
+        ;
     for (i = 0; ops[i] != NULL && !np_eq(ops[i], name); i++)
         ;
-    if (ops[i] == NULL)
+    if (mops[m] != NULL)
+        name = mops[m];
+    else if (ops[i] == NULL)
         np_error(p->np, pos, "'%s' is no operator a record may have", name);
     else
         name = ops[i];
-    p_routine_params(p, &pr->params, &pr->nparams, &pr->result, 1);
-    if (pr->result == NULL)
+    p_routine_params(p, &pr->params, &pr->nparams, &pr->result, mops[m] == NULL);
+    if (mops[m] != NULL)
+    {
+        int ok = pr->result == NULL;
+        if (m < 3)
+            ok = ok && pr->nparams == 1 && pr->params[0].mode == PM_VAR && type_same(pr->params[0].ty, t);
+        else
+        {
+            ok = ok && pr->nparams == 2 && pr->params[0].mode != PM_VAR && pr->params[0].mode != PM_OUT && type_same(pr->params[0].ty, t) &&
+                 pr->params[1].mode == PM_VAR && type_same(pr->params[1].ty, t);
+            /* (the source by its address, as constref has it) */
+            if (pr->nparams >= 1)
+                pr->params[0].mode = PM_VAR;
+        }
+        if (!ok)
+            np_error(p->np, pos, m < 3 ? "the operator %s is a procedure of one var parameter of the record's type"
+                                       : "the operator %s is a procedure (constref Source: the record's type; var Dest: the record's type)", name);
+        else if (t->mop[m] != NULL)
+            np_error(p->np, pos, "the record has an operator %s already", name);
+        else
+            t->mop[m] = pr;
+    }
+    else if (pr->result == NULL)
     {
         np_error(p->np, pos, "the operator '%s' needs a result type", name);
         pr->result = t;
@@ -876,7 +903,7 @@ static void i_operator(P *p, Type *t, int vis)
         p_expect(p, TK_SEMI);
     }
     pr->ofclass = t;
-    pr->isfunc = 1;
+    pr->isfunc = mops[m] == NULL;
     pr->isclassmethod = 1;
     pr->isstaticclass = 1;
     pr->isoperator = 1;

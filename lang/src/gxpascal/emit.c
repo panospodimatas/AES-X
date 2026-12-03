@@ -131,6 +131,18 @@ static const char *i_cname_of(E *e, const char *name)
 /*---------------------------------------------------------------------------*/
 /* Types */
 
+/* A record's fields, an object's (its ancestors' first) */
+static Sym **i_vfields(const Type *t, int *n)
+{
+    if (t->k == T_OBJECT)
+    {
+        *n = t->allfields.n;
+        return (Sym **)t->allfields.p;
+    }
+    *n = t->nfields;
+    return t->fields;
+}
+
 static int i_managed(const Type *t)
 {
     int i;
@@ -145,15 +157,72 @@ static int i_managed(const Type *t)
     case T_ARRAY:
         return i_managed(t->base);
     case T_RECORD:
-        for (i = 0; i < t->nfields; i++)
+    case T_OBJECT:
+    {
+        int nf;
+        Sym **fl = i_vfields(t, &nf);
+        if (t->mop[0] != NULL || t->mop[1] != NULL || t->mop[2] != NULL || t->mop[3] != NULL)
+            return 1;
+        for (i = 0; i < nf; i++)
         {
-            if (i_managed(t->fields[i]->ty))
+            if (i_managed(fl[i]->ty))
                 return 1;
         }
         return 0;
+    }
     default:
         return 0;
     }
+}
+
+/* A record, an array or an object (a value) that holds references */
+static int i_valmanaged(const Type *t)
+{
+    return t != NULL && (t->k == T_RECORD || t->k == T_ARRAY || t->k == T_OBJECT) && i_managed(t);
+}
+
+/* Does a value of t need a start of its own (a record's Initialize operator, in it somewhere)? */
+static int i_hasinit(const Type *t)
+{
+    int i;
+    if (t == NULL)
+        return 0;
+    if (t->k == T_ARRAY)
+        return i_hasinit(t->base);
+    if (t->k != T_RECORD && t->k != T_OBJECT)
+        return 0;
+    if (t->mop[0] != NULL)
+        return 1;
+    {
+        int nf;
+        Sym **fl = i_vfields(t, &nf);
+        for (i = 0; i < nf; i++)
+            if (i_hasinit(fl[i]->ty))
+            return 1;
+    }
+    return 0;
+}
+
+/* Does t hold a record with management operators (so its copy goes field by field, as Free Pascal's)? */
+static int i_hasmops(const Type *t)
+{
+    int i;
+    if (t == NULL)
+        return 0;
+    if (t->k == T_ARRAY)
+        return i_hasmops(t->base);
+    if (t->k != T_RECORD && t->k != T_OBJECT)
+        return 0;
+    if (t->mop[0] != NULL || t->mop[1] != NULL || t->mop[2] != NULL || t->mop[3] != NULL)
+        return 1;
+    {
+        int nf;
+        Sym **fl = i_vfields(t, &nf);
+        for (i = 0; i < nf; i++)
+            if (i_hasmops(fl[i]->ty))
+            return 1;
+    }
+    return 0;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -187,7 +256,13 @@ static void i_record_members(E *e, Buf *b, Type *t, int parent, int depth)
             int k;
             for (k = 0; k < depth; k++)
                 buf_add(b, "    ");
-            buf_printf(b, "    %s;\n", i_decl(e, f->ty, i_cname_of(e, f->name)));
+            if (t->bitpacked && f->bitw > 0)
+            {
+                int sg, bits = type_bits(f->ty, &sg);
+                buf_printf(b, "    %s %s : %d;\n", sg ? "int64_t" : "uint64_t", i_cname_of(e, f->name), bits);
+            }
+            else
+                buf_printf(b, "    %s;\n", i_decl(e, f->ty, i_cname_of(e, f->name)));
         }
         else if (f->typedconst >= 1000)
         {
@@ -233,30 +308,140 @@ static void i_record_members(E *e, Buf *b, Type *t, int parent, int depth)
             for (k = 0; k < depth; k++)
                 buf_add(b, "    ");
             /* a packed record's variant parts packed too */
-            buf_add(b, t->packed ? "        } __attribute__((packed));\n" : "        };\n");
+            buf_add(b, t->bitpacked ? "        } __attribute__((packed, gcc_struct));\n" : t->packed ? "        } __attribute__((packed));\n" : "        };\n");
         }
         for (k = 0; k < depth; k++)
             buf_add(b, "    ");
-        buf_add(b, t->packed ? "    } __attribute__((packed));\n" : "    };\n");
+        buf_add(b, t->bitpacked ? "    } __attribute__((packed, gcc_struct));\n" : t->packed ? "    } __attribute__((packed));\n" : "    };\n");
     }
 }
 
 /*---------------------------------------------------------------------------*/
+
+/* d := s for a record holding management operators: its Copy operator, else field by field
+ * (strings, interfaces, dynamic arrays referenced, records and arrays by their own copy, the
+ * rest as bytes) -- no Finalize or AddRef operators, as Free Pascal's fpc_copy */
+static const char *i_elops(E *e, Type *el);
+static const char *i_fieldname(E *e, Sym *f);
+
+static void i_copy_one(E *e, Buf *b, Type *ft, const char *d, const char *s)
+{
+    if (ft->k == T_STR)
+        buf_printf(b, "    { GxStr np_t = %s; (void)gx_sref(np_t); gx_sfree(&%s); %s = np_t; }\n", s, d, d);
+    else if (ft->k == T_INTF)
+        buf_printf(b, "    { NPIntf np_t = %s; np_iaddref(np_t); np_ifree(&%s); %s = np_t; }\n", s, d, d);
+    else if (ft->k == T_DYN)
+        buf_printf(b, "    np_dassign((void **)&%s, %s, sizeof(*%s), %s);\n", d, s, d, i_elops(e, ft->base));
+    else if (i_valmanaged(ft))
+        buf_printf(b, "    %s__copy(&%s, &%s);\n", ctype(e, ft), d, s);
+    else
+        buf_printf(b, "    memcpy(&%s, &%s, sizeof(%s));\n", d, s, d);
+}
+
+static void i_copy_fields(E *e, Buf *b, Type *t)
+{
+    const char *c = t->cname;
+    int i, nvf;
+    Sym **vf = i_vfields(t, &nvf);
+    buf_printf(b, "static NP_UNUSED void %s__copy(%s *d, const %s *s)\n{\n", c, c, c);
+    if (t->k == T_RECORD && t->mop[3] != NULL)
+        buf_printf(b, "    %s((%s *)s, d);\n", t->mop[3]->cname, c);
+    else if (t->k == T_RECORD || t->k == T_OBJECT)
+    {
+        buf_add(b, "    if (d == s)\n        return;\n");
+        for (i = 0; i < nvf; i++)
+        {
+            const char *fn = i_fieldname(e, vf[i]);
+            i_copy_one(e, b, vf[i]->ty, i_fmt(e, "d->%s", fn), i_fmt(e, "s->%s", fn));
+        }
+    }
+    else
+    {
+        buf_printf(b, "    int64_t i;\n    for (i = 0; i < %lld; i++)\n    {\n", (long long)type_count(t));
+        i_copy_one(e, b, t->base, "d->a[i]", "s->a[i]");
+        buf_add(b, "    }\n");
+    }
+    buf_add(b, "}\n\n");
+}
+
+/* A bitpacked array's element n (E_INDEX): its array's bytes, its bit's place */
+static char *ex(E *e, Node *n);
+static char *i_addr(E *e, Node *n);
+static const char *i_temp(E *e, Type *t);
+
+static int i_isbit(const Node *n)
+{
+    return n != NULL && n->k == E_INDEX && n->a != NULL && n->a->ty != NULL && n->a->ty->k == T_ARRAY && n->a->ty->ebits > 0;
+}
+
+static void i_bitplace(E *e, Node *n, const char **base, const char **bit)
+{
+    Type *at = n->a->ty;
+    if (n->a->lvalue || n->a->k == E_VAR || n->a->k == E_FIELD || n->a->k == E_INDEX || n->a->k == E_DEREF || n->a->k == E_WITHREF)
+        *base = i_fmt(e, "(void *)%s", i_addr(e, n->a));
+    else
+    {
+        const char *tn = i_temp(e, at);
+        *base = i_fmt(e, "(%s = %s, (void *)&%s)", tn, ex(e, n->a), tn);
+    }
+    *bit = i_fmt(e, "(((int64_t)(%s) - (%lld)) * %d)", ex(e, n->b), (long long)at->lo, at->ebits);
+}
+
+static char *i_bitget(E *e, Node *n)
+{
+    Type *at = n->a->ty;
+    const char *base, *bit;
+    i_bitplace(e, n, &base, &bit);
+    return i_fmt(e, "((%s)%s(%s, %s, %d))", ctype(e, n->ty), at->esigned ? "np_bp_gets" : "np_bp_get", base, bit, at->ebits);
+}
 
 /* fini, ref and copy of a managed record or array */
 static void i_managed_ops(E *e, Type *t)
 {
     Buf *b = e->types;
     const char *c = t->cname;
-    int i;
-    buf_printf(b, "static NP_UNUSED void %s__fini(%s *p)\n{\n", c, c);
-    if (t->k == T_RECORD)
+    int i, nvf;
+    Sym **vf = i_vfields(t, &nvf);
+    /* its management operators: declared first (Copy's source by its address too) */
+    if (t->k == T_RECORD || t->k == T_OBJECT)
     {
-        for (i = 0; i < t->nfields; i++)
+        for (i = 0; i < 4; i++)
         {
-            Sym *f = t->fields[i];
+            if (t->mop[i] != NULL)
+                buf_printf(b, i == 3 ? "void %s(%s *, %s *);\n" : "void %s(%s *);\n", t->mop[i]->cname, c, c);
+        }
+    }
+    /* a record's Initialize operator after its fields' start (Free Pascal's order) */
+    if (i_hasinit(t))
+    {
+        buf_printf(b, "static NP_UNUSED void %s__init(%s *p)\n{\n", c, c);
+        if (t->k == T_RECORD || t->k == T_OBJECT)
+        {
+            for (i = 0; i < nvf; i++)
+            {
+                Sym *f = vf[i];
+                if (i_hasinit(f->ty))
+                    buf_printf(b, "    %s__init(&p->%s);\n", ctype(e, f->ty), i_fieldname(e, f));
+            }
+            if (t->mop[0] != NULL)
+                buf_printf(b, "    %s(p);\n", t->mop[0]->cname);
+        }
+        else
+            buf_printf(b, "    int64_t i;\n    for (i = 0; i < %lld; i++)\n        %s__init(&p->a[i]);\n", (long long)type_count(t), ctype(e, t->base));
+        buf_add(b, "}\n\n");
+        buf_printf(b, "static void %s__elinit(void *p) { %s__init((%s *)p); }\n", c, c, c);
+    }
+    buf_printf(b, "static NP_UNUSED void %s__fini(%s *p)\n{\n", c, c);
+    /* a record's Finalize operator before its fields' release */
+    if (t->k == T_RECORD && t->mop[1] != NULL)
+        buf_printf(b, "    %s(p);\n", t->mop[1]->cname);
+    if (t->k == T_RECORD || t->k == T_OBJECT)
+    {
+        for (i = 0; i < nvf; i++)
+        {
+            Sym *f = vf[i];
             Type *ft = f->ty;
-            const char *fn = i_cname_of(e, f->name);
+            const char *fn = i_fieldname(e, f);
             if (ft->k == T_STR)
                 buf_printf(b, "    gx_sfree(&p->%s);\n", fn);
             else if (ft->k == T_INTF)
@@ -282,13 +467,13 @@ static void i_managed_ops(E *e, Type *t)
     }
     buf_add(b, "}\n\n");
     buf_printf(b, "static NP_UNUSED void %s__ref(%s *p)\n{\n", c, c);
-    if (t->k == T_RECORD)
+    if (t->k == T_RECORD || t->k == T_OBJECT)
     {
-        for (i = 0; i < t->nfields; i++)
+        for (i = 0; i < nvf; i++)
         {
-            Sym *f = t->fields[i];
+            Sym *f = vf[i];
             Type *ft = f->ty;
-            const char *fn = i_cname_of(e, f->name);
+            const char *fn = i_fieldname(e, f);
             if (ft->k == T_STR)
                 buf_printf(b, "    (void)gx_sref(p->%s);\n", fn);
             else if (ft->k == T_INTF)
@@ -312,12 +497,19 @@ static void i_managed_ops(E *e, Type *t)
         else
             buf_printf(b, "        %s__ref(&p->a[i]);\n", ctype(e, el));
     }
+    /* a record's AddRef operator after its fields' references */
+    if (t->k == T_RECORD && t->mop[2] != NULL)
+        buf_printf(b, "    %s(p);\n", t->mop[2]->cname);
     buf_add(b, "}\n\n");
-    buf_printf(b, "static NP_UNUSED void %s__copy(%s *d, const %s *s)\n{\n    %s t = *s;\n    %s__ref(&t);\n    %s__fini(d);\n    *d = t;\n}\n\n", c, c, c, c, c, c);
+    if (!i_hasmops(t))
+        buf_printf(b, "static NP_UNUSED void %s__copy(%s *d, const %s *s)\n{\n    %s t = *s;\n    %s__ref(&t);\n    %s__fini(d);\n    *d = t;\n}\n\n", c, c, c, c, c, c);
+    else
+        i_copy_fields(e, b, t);
     /* for dynamic arrays of them */
     buf_printf(b, "static void %s__elfini(void *p) { %s__fini((%s *)p); }\n", c, c, c);
     buf_printf(b, "static void %s__elref(void *p) { %s__ref((%s *)p); }\n", c, c, c);
-    buf_printf(b, "static NP_UNUSED const NPElOps %s__elops = {%s__elfini, %s__elref};\n\n", c, c, c);
+    buf_printf(b, "static NP_UNUSED const NPElOps %s__elops = {%s__elfini, %s__elref, %s};\n\n", c, c, c,
+               i_hasinit(t) ? i_fmt(e, "%s__elinit", c) : "NULL");
 }
 
 /*---------------------------------------------------------------------------*/
@@ -451,6 +643,8 @@ static const char *i_classdef(E *e, Type *t)
     buf_printf(&def, "extern const NPClass %s;\n\n", i_tablename(e, t));
     i_guard_open(e, e->types, t, "D");
     buf_add(e->types, def.p);
+    if (t->k == T_OBJECT && i_managed(t))
+        i_managed_ops(e, t);
     i_guard_close(e->types, t);
     buf_free(&def);
     i_inst_protos(e, t);
@@ -604,11 +798,21 @@ static const char *ctype(E *e, Type *t)
             i_guard_close(e->types, t);
             for (i = 0; i < t->nfields; i++)
                 (void)ctype(e, t->fields[i]->ty);
+            /* {$PACKRECORDS n}: C's own word for it */
+            if (t->packrec > 0 && !t->packed)
+                buf_printf(&def, "#pragma pack(push, %d)\n", t->packrec);
             buf_printf(&def, "struct %s_s\n{\n", t->cname);
             i_record_members(e, &def, t, 0, 0);
             if (t->nfields == 0)
                 buf_add(&def, "    char np_empty_;\n");
-            buf_add(&def, t->packed ? "} __attribute__((packed));\n\n" : "};\n\n");
+            buf_add(&def, t->bitpacked ? "} __attribute__((packed, gcc_struct));\n\n" : t->packed ? "} __attribute__((packed));\n\n" : "};\n\n");
+            if (t->packrec > 0 && !t->packed)
+                buf_add(&def, "#pragma pack(pop)\n");
+        }
+        else if (t->k == T_ARRAY && t->ebits > 0)
+        {
+            (void)ctype(e, t->base);
+            buf_printf(&def, "typedef struct %s_s\n{\n    uint8_t a[%d];\n} %s;\n\n", t->cname, t->size > 0 ? t->size : 1, t->cname);
         }
         else if (t->k == T_ARRAY)
         {
@@ -648,7 +852,7 @@ static const char *ctype(E *e, Type *t)
         i_guard_open(e, e->types, t, "D");
         buf_add(e->types, def.p);
         buf_free(&def);
-        if ((t->k == T_RECORD || t->k == T_ARRAY) && i_managed(t))
+        if (i_valmanaged(t))
             i_managed_ops(e, t);
         i_guard_close(e->types, t);
         if (t->k == T_RECORD)
@@ -699,7 +903,7 @@ static void i_temp_finis(E *e, Buf *b)
             buf_printf(b, "    np_ifree(&_t%d);\n", i + 1);
         else if (t->k == T_DYN)
             buf_printf(b, "    np_dfree((void **)&_t%d, sizeof(*_t%d), %s);\n", i + 1, i + 1, i_elops(e, t->base));
-        else if ((t->k == T_RECORD || t->k == T_ARRAY) && i_managed(t))
+        else if (i_valmanaged(t))
             buf_printf(b, "    %s__fini(&_t%d);\n", ctype(e, t), i + 1);
     }
 }
@@ -710,7 +914,7 @@ static void i_temp_finis(E *e, Buf *b)
 static int i_owned(const Node *n)
 {
     Type *t = n->ty;
-    if (t == NULL || !(t->k == T_STR || t->k == T_DYN || t->k == T_INTF || ((t->k == T_RECORD || t->k == T_ARRAY) && i_managed(t))))
+    if (t == NULL || !(t->k == T_STR || t->k == T_DYN || t->k == T_INTF || (i_valmanaged(t))))
         return 0;
     switch (n->k)
     {
@@ -722,7 +926,7 @@ static int i_owned(const Node *n)
     case E_CONV:
         return t->k == T_STR && n->a->ty != NULL && n->a->ty->k != T_STR && !(n->op == 1 && n->a->ty->k == T_STR);
     case E_BUILTIN:
-        return t->k == T_STR;
+        return t->k == T_STR || (t->k == T_DYN && n->op == B_COPY);
     default:
         return 0;
     }
@@ -1848,7 +2052,10 @@ static char *ex(E *e, Node *n)
     case E_INDEX:
     {
         Type *t = n->a->ty;
-        char *a = ex(e, n->a);
+        char *a;
+        if (i_isbit(n))
+            return i_bitget(e, n);
+        a = ex(e, n->a);
         char *b = ex(e, n->b);
         if (t->k == T_ARRAY && n->down)
         {
@@ -1942,6 +2149,14 @@ static void i_assign(E *e, Buf *b, Node *lhs, Node *rhs)
 {
     Type *t = lhs->ty;
     i_ind(e, b);
+    if (i_isbit(lhs))
+    {
+        /* a bitpacked array's element: its bits set */
+        const char *base, *bit;
+        i_bitplace(e, lhs, &base, &bit);
+        buf_printf(b, "np_bp_set(%s, %s, %d, (uint64_t)(%s));\n", base, bit, lhs->a->ty->ebits, ex(e, rhs));
+        return;
+    }
     if (lhs->k == E_STRCHAR && lhs->a->ty->k == T_STR)
     {
         buf_printf(b, "np_ssetchar(&%s, %s, (uint8_t)(%s));\n", ex(e, lhs->a), ex(e, lhs->b), ex(e, rhs));
@@ -1979,6 +2194,12 @@ static void i_assign(E *e, Buf *b, Node *lhs, Node *rhs)
     case T_DYN:
         if (rhs->ty->k == T_NIL)
             buf_printf(b, "np_dfree((void **)&%s, sizeof(*%s), %s);\n", ex(e, lhs), ex(e, lhs), i_elops(e, t->base));
+        else if (i_owned(rhs))
+        {
+            /* a new array (Copy's): its reference moves into the variable */
+            char *l = ex(e, lhs);
+            buf_printf(b, "{ void *np_v = %s; np_dfree((void **)&%s, sizeof(*%s), %s); %s = np_v; }\n", ex(e, rhs), l, l, i_elops(e, t->base), l);
+        }
         else
         {
             char *l = ex(e, lhs);
@@ -1987,6 +2208,7 @@ static void i_assign(E *e, Buf *b, Node *lhs, Node *rhs)
         return;
     case T_RECORD:
     case T_ARRAY:
+    case T_OBJECT:
         if (i_managed(t))
         {
             char *r = rhs->lvalue ? i_addr(e, rhs) : NULL;
@@ -2227,6 +2449,67 @@ static char *i_builtin(E *e, Node *n)
             return n->op == B_DEFEQUALS ? i_fmt(e, "(%s == 0)", cmp) : (char *)cmp;
         }
     }
+    case B_PACK:
+    case B_UNPACK:
+    {
+        /* element by element: the unpacked array's from the index, the packed array's all */
+        Node *ua = n->op == B_PACK ? a[0] : a[1], *z = n->op == B_PACK ? a[2] : a[0], *ix = n->op == B_PACK ? a[1] : a[2];
+        Type *zt = z->ty, *at = ua->ty;
+        const char *zp = i_fmt(e, "(%s *)%s", ctype(e, zt), i_addr(e, z)), *ap = i_fmt(e, "(%s *)%s", ctype(e, at), i_addr(e, ua));
+        const char *zget, *zset, *aget, *aset;
+        int64_t cnt = type_count(zt);
+        if (zt->ebits > 0)
+        {
+            zget = i_fmt(e, "%s(np_z, np_k * %d, %d)", zt->esigned ? "np_bp_gets" : "np_bp_get", zt->ebits, zt->ebits);
+            zset = i_fmt(e, "np_bp_set(np_z, np_k * %d, %d, (uint64_t)", zt->ebits, zt->ebits);
+        }
+        else
+        {
+            zget = "np_z->a[np_k]";
+            zset = "np_z->a[np_k] = (";
+        }
+        if (at->ebits > 0)
+        {
+            aget = i_fmt(e, "%s(np_a, (np_s + np_k) * %d, %d)", at->esigned ? "np_bp_gets" : "np_bp_get", at->ebits, at->ebits);
+            aset = i_fmt(e, "np_bp_set(np_a, (np_s + np_k) * %d, %d, (uint64_t)", at->ebits, at->ebits);
+        }
+        else
+        {
+            aget = "np_a->a[np_s + np_k]";
+            aset = "np_a->a[np_s + np_k] = (";
+        }
+        return i_fmt(e, "({ %s *np_z = %s; %s *np_a = %s; int64_t np_s = (int64_t)(%s) - (%lld), np_k; for (np_k = 0; np_k < %lld; np_k++) %s%s); })",
+                     ctype(e, zt), zp, ctype(e, at), ap, ex(e, ix), (long long)at->lo, (long long)cnt,
+                     n->op == B_PACK ? zset : aset, n->op == B_PACK ? aget : zget);
+    }
+    case B_INITIALIZE:
+    case B_FINALIZE:
+    case B_INITARRAY:
+    case B_FINIARRAY:
+    {
+        /* each of Count values at the address: emptied and started, or released */
+        int init = n->op == B_INITIALIZE || n->op == B_INITARRAY, arr = n->op == B_INITARRAY || n->op == B_FINIARRAY;
+        Type *t = arr ? n->opty : a[0]->ty;
+        const char *ct, *addr, *count, *step;
+        if (!i_managed(t) && t->k != T_RECORD && t->k != T_ARRAY)
+            return "((void)0)";
+        if (!i_managed(t))
+            return "((void)0)";
+        ct = ctype(e, t);
+        addr = arr ? i_fmt(e, "(%s *)(%s)", ct, ex(e, a[0])) : i_fmt(e, "(%s *)(%s)", ct, i_addr(e, a[0]));
+        count = arr ? ex(e, a[2]) : na > 1 ? ex(e, a[1]) : "1";
+        if (init)
+            step = i_hasinit(t) ? i_fmt(e, "memset(&np_p[np_i], 0, sizeof(*np_p)); %s__init(&np_p[np_i]);", ct) : "memset(&np_p[np_i], 0, sizeof(*np_p));";
+        else if (t->k == T_STR)
+            step = "gx_sfree(&np_p[np_i]);";
+        else if (t->k == T_INTF)
+            step = "np_ifree(&np_p[np_i]);";
+        else if (t->k == T_DYN)
+            step = i_fmt(e, "np_dfree((void **)&np_p[np_i], sizeof(*np_p[np_i]), %s);", i_elops(e, t->base));
+        else
+            step = i_fmt(e, "%s__fini(&np_p[np_i]);", ct);
+        return i_fmt(e, "({ %s *np_p = %s; int64_t np_i, np_n = (int64_t)(%s); for (np_i = 0; np_i < np_n; np_i++) { %s } })", ct, addr, count, step);
+    }
     case B_DEFAULT:
     {
         Type *t = n->opty;
@@ -2275,6 +2558,12 @@ static char *i_builtin(E *e, Node *n)
         }
         return "0";
     case B_COPY:
+        if (n->ty->k == T_DYN)
+        {
+            Type *el = n->ty->base;
+            return i_fmt(e, "((%s)np_dcopy(%s, %s, %s, sizeof(%s), %s))", ctype(e, n->ty), exb(e, a[0]), na > 1 ? ex(e, a[1]) : "0",
+                         na > 2 ? ex(e, a[2]) : "INT64_MAX", el->k == T_SSTR ? i_fmt(e, "uint8_t[%d]", el->sslen + 1) : ctype(e, el), i_elops(e, el));
+        }
         if (n->ty->k == T_SSTR)
         {
             const char *tn = i_temp(e, e->np->t_sstr);
@@ -2306,9 +2595,17 @@ static char *i_builtin(E *e, Node *n)
     case B_INC:
     case B_DEC:
     {
-        char *v = ex(e, a[0]);
+        char *v;
         const char *step = na == 2 ? ex(e, a[1]) : "1";
         const char *op = n->op == B_INC ? "+" : "-";
+        if (i_isbit(a[0]))
+        {
+            const char *base, *bit;
+            i_bitplace(e, a[0], &base, &bit);
+            return i_fmt(e, "({ void *np_b = %s; int64_t np_k = %s; np_bp_set(np_b, np_k, %d, (uint64_t)((%s)%s(np_b, np_k, %d) %s (%s))); })", base, bit,
+                         a[0]->a->ty->ebits, ctype(e, t0), a[0]->a->ty->esigned ? "np_bp_gets" : "np_bp_get", a[0]->a->ty->ebits, op, step);
+        }
+        v = ex(e, a[0]);
         if (t0->k == T_PTR)
             return i_fmt(e, "(%s %s= (%s))", v, op, step);
         return i_fmt(e, "(%s = (%s)((%s) %s (%s)))", v, ctype(e, t0), v, op, step);
@@ -2364,11 +2661,15 @@ static char *i_builtin(E *e, Node *n)
             v = ex(e, a[0]);
             return i_fmt(e, "({ %s np_p = np_new(sizeof(*np_p)); %s = np_p; (void)%s; })", ct, v, init);
         }
+        if (na == 0 && i_hasinit(bt))
+            return i_fmt(e, "({ %s np_p = np_new(sizeof(*np_p)); %s__init(np_p); np_p; })", ct, ctype(e, bt));
         if (na == 0)
             return i_fmt(e, "((%s)np_new(sizeof(*(%s)0)))", ct, ct);
         v = ex(e, a[0]);
         if (bt->k == T_SSTR)
             return i_fmt(e, "(%s = (uint8_t *)np_new(%d))", v, bt->sslen + 1);
+        if (i_hasinit(bt))
+            return i_fmt(e, "(%s = np_new(sizeof(*%s)), %s__init(%s))", v, v, ctype(e, bt), v);
         return i_fmt(e, "(%s = np_new(sizeof(*%s)))", v, v);
     }
     case B_DISPOSE:
@@ -2391,7 +2692,7 @@ static char *i_builtin(E *e, Node *n)
         }
         if (bt->k == T_STR)
             return i_fmt(e, "(gx_sfree(%s), np_dispose(%s))", v, v);
-        if ((bt->k == T_RECORD || bt->k == T_ARRAY) && i_managed(bt))
+        if (i_valmanaged(bt))
             return i_fmt(e, "(%s__fini(%s), np_dispose(%s))", ctype(e, bt), v, v);
         return i_fmt(e, "np_dispose(%s)", v);
     }
@@ -3135,7 +3436,7 @@ static void st(E *e, Buf *b, Node *n)
 
 static int i_needs_ref(const Sym *s)
 {
-    return s->k == SK_PARAM && s->pmode == PM_VALUE && (s->ty->k == T_STR || s->ty->k == T_DYN || s->ty->k == T_INTF || ((s->ty->k == T_RECORD || s->ty->k == T_ARRAY) && i_managed(s->ty)));
+    return s->k == SK_PARAM && s->pmode == PM_VALUE && (s->ty->k == T_STR || s->ty->k == T_DYN || s->ty->k == T_INTF || (i_valmanaged(s->ty)));
 }
 
 /*---------------------------------------------------------------------------*/
@@ -3500,7 +3801,7 @@ static void i_fini_place(E *e, Buf *b, Type *t, const char *place)
         buf_printf(b, "    np_ifree(&%s);\n", place);
     else if (t->k == T_DYN)
         buf_printf(b, "    np_dfree((void **)&%s, sizeof(*%s), %s);\n", place, place, i_elops(e, t->base));
-    else if ((t->k == T_RECORD || t->k == T_ARRAY) && i_managed(t))
+    else if (i_valmanaged(t))
         buf_printf(b, "    %s__fini(&%s);\n", ctype(e, t), place);
 }
 
@@ -3554,7 +3855,7 @@ static const char *i_slotfini(E *e, Type *t)
         buf_printf(&e->lits, "static NP_UNUSED void %s(void *p) { np_dfree((void **)p, sizeof(**(%s *)p), %s); }\n", name, ctype(e, t), i_elops(e, t->base));
         return name;
     }
-    if ((t->k == T_RECORD || t->k == T_ARRAY) && i_managed(t))
+    if (i_valmanaged(t))
         return i_fmt(e, "%s__elfini", ctype(e, t));
     return NULL;
 }
@@ -3795,6 +4096,27 @@ static void i_routine(E *e, Buf *out, Proc *pr)
     for (i = 0; i < e->temps.n; i++)
         i_slot_add(e, &places, &finis, e->temps.p[i], i_fmt(e, "_t%d", i + 1));
     i_slots(e, out, &places, &finis);
+    /* out parameters of records with management operators: released, emptied and started again (Free Pascal's) */
+    for (i = 0; i < pr->nparams; i++)
+    {
+        Sym *s = pr->psyms[i];
+        if (s->pmode != PM_OUT || !i_hasmops(s->ty))
+            continue;
+        {
+            const char *pl = i_fmt(e, "%s%s", pr->heapframe ? "_fp->" : fp, s->cname), *ct = ctype(e, s->ty);
+            buf_printf(out, "    %s__fini(%s);\n    memset(%s, 0, sizeof(%s));\n", ct, pl, pl, ct);
+            if (i_hasinit(s->ty))
+                buf_printf(out, "    %s__init(%s);\n", ct, pl);
+        }
+    }
+    /* locals whose records have Initialize operators: started */
+    for (i = 0; i < pr->locals.n; i++)
+    {
+        Sym *s = pr->locals.p[i];
+        if (s->typedconst || s->init != NULL || s->absolute || s->isextern || !i_hasinit(s->ty))
+            continue;
+        buf_printf(out, "    %s__init(&%s%s);\n", ctype(e, s->ty), pr->heapframe ? "_fp->" : fp, s->cname);
+    }
     buf_add(out, body.p != NULL ? body.p : "");
     buf_add(out, "np_exit:;\n");
     if (places.n > 0)
@@ -3865,7 +4187,28 @@ static char *i_init(E *e, Node *n, Type *t)
         return "{0}";
     if (n->k == E_AGG)
     {
-        if (t->k == T_ARRAY)
+        if (t->k == T_ARRAY && t->ebits > 0)
+        {
+            /* a bitpacked array's constants: their bits in its bytes (a little-endian bit string) */
+            uint8_t *bytes = calloc((size_t)(t->size > 0 ? t->size : 1), 1);
+            for (i = 0; i < n->nargs; i++)
+            {
+                uint64_t v = n->args[i] != NULL && n->args[i]->k == E_CONST ? (uint64_t)n->args[i]->v.i : 0;
+                int64_t bit = (int64_t)i * t->ebits;
+                int k;
+                for (k = 0; k < t->ebits; k++, bit++)
+                {
+                    if ((v >> k) & 1)
+                        bytes[bit >> 3] |= (uint8_t)(1u << (bit & 7));
+                }
+            }
+            buf_add(&b, "{{");
+            for (i = 0; i < t->size; i++)
+                buf_printf(&b, "%s%u", i ? ", " : "", (unsigned)bytes[i]);
+            buf_add(&b, "}}");
+            free(bytes);
+        }
+        else if (t->k == T_ARRAY)
         {
             buf_add(&b, "{{");
             for (i = 0; i < n->nargs; i++)
@@ -4055,12 +4398,16 @@ static void i_classtable(E *e, Buf *b, Type *t)
 {
     const char *c = i_classdef(e, t);
     int i;
-    if (t->managed)
+    if (t->k == T_OBJECT && i_managed(t))
+        buf_printf(b, "static void %s__tfini(void *p) { %s__fini((%s *)p); }\n\n", c, c, c);
+    else if (t->managed && t->k == T_CLASS)
     {
+        Type *lv;
         buf_printf(b, "static void %s__fini(void *p)\n{\n    %s *o = p;\n", c, c);
-        for (i = 0; i < t->allfields.n; i++)
+        for (lv = t; lv != NULL; lv = lv->parent)
+        for (i = lv->parent != NULL ? lv->parent->allfields.n : 0; i < lv->allfields.n; i++)
         {
-            Sym *f = t->allfields.p[i];
+            Sym *f = lv->allfields.p[i];
             Type *ft = f->ty;
             const char *fn = i_fieldname(e, f);
             if (ft->k == T_STR)
@@ -4069,10 +4416,26 @@ static void i_classtable(E *e, Buf *b, Type *t)
                 buf_printf(b, "    np_ifree(&o->%s);\n", fn);
             else if (ft->k == T_DYN)
                 buf_printf(b, "    np_dfree((void **)&o->%s, sizeof(*o->%s), %s);\n", fn, fn, i_elops(e, ft->base));
-            else if ((ft->k == T_RECORD || ft->k == T_ARRAY) && i_managed(ft))
+            else if (i_valmanaged(ft))
                 buf_printf(b, "    %s__fini(&o->%s);\n", ctype(e, ft), fn);
         }
         buf_add(b, "}\n\n");
+    }
+    {
+        int any = 0;
+        for (i = 0; i < t->allfields.n && t->k == T_CLASS; i++)
+            any |= i_hasinit(((Sym *)t->allfields.p[i])->ty);
+        if (any)
+        {
+            buf_printf(b, "static void %s__init(void *p)\n{\n    %s *o = p;\n", c, c);
+            for (i = 0; i < t->allfields.n; i++)
+            {
+                Sym *f = t->allfields.p[i];
+                if (i_hasinit(f->ty))
+                    buf_printf(b, "    %s__init(&o->%s);\n", ctype(e, f->ty), i_fieldname(e, f));
+            }
+            buf_add(b, "}\n\n");
+        }
     }
     buf_printf(b, "static void *const %s__vm[%d] = {", c, t->vmethods.n > 0 ? t->vmethods.n : 1);
     for (i = 0; i < t->vmethods.n; i++)
@@ -4086,11 +4449,15 @@ static void i_classtable(E *e, Buf *b, Type *t)
     {
         const char *intfs = t->k == T_CLASS ? i_itables(e, b, t) : NULL;
         const char *pub = t->k == T_CLASS ? i_published(e, b, t, c) : NULL;
-        buf_printf(b, "const NPClass %s = {%s, \"%s\", sizeof(%s), %s__vm, %s, %s, %s, %s};\n\n", i_tablename(e, t),
+        int any = 0;
+        for (i = 0; i < t->allfields.n; i++)
+            any |= i_hasinit(((Sym *)t->allfields.p[i])->ty);
+        buf_printf(b, "const NPClass %s = {%s, \"%s\", sizeof(%s), %s__vm, %s, %s, %s, %s, %s};\n\n", i_tablename(e, t),
                    t->parent != NULL ? i_fmt(e, "&%s", i_tablename(e, t->parent)) : "NULL",
                    t->tsym != NULL ? (t->tsym->rtname != NULL ? t->tsym->rtname : t->tsym->name) : "", c, c,
-                   t->managed ? i_fmt(e, "%s__fini", c) : "NULL", intfs != NULL ? intfs : "NULL", t->k == T_CLASS ? i_rtti(e, t) : "NULL",
-                   pub != NULL ? pub : "NULL");
+                   t->k == T_OBJECT ? (i_managed(t) ? i_fmt(e, "%s__tfini", c) : "NULL") : t->managed ? i_fmt(e, "%s__fini", c) : "NULL",
+                   intfs != NULL ? intfs : "NULL", t->k == T_CLASS ? i_rtti(e, t) : "NULL",
+                   pub != NULL ? pub : "NULL", any && t->k == T_CLASS ? i_fmt(e, "%s__init", c) : "NULL");
     }
 }
 
@@ -4362,7 +4729,7 @@ static int64_t i_rtti_csize(NPascal *np, Type *t, int *align)
     case T_SSTR:
         return t->sslen + 1;
     case T_SET:
-        return t->size;
+        return 32; /* NPSet's */
     case T_ARRAY:
     {
         int64_t e = t->base != NULL ? i_rtti_csize(np, t->base, align) : -1;
@@ -4372,6 +4739,8 @@ static int64_t i_rtti_csize(NPascal *np, Type *t, int *align)
     {
         int64_t off = 0;
         int i, most = 1;
+        if (t->bitpacked)
+            return -1;
         for (i = 0; i < t->nfields; i++)
         {
             int a;
@@ -4530,7 +4899,8 @@ static void i_rtti_one(E *e, Buf *defs, Buf *ext, Type *t)
         rb_int(&r, "int64_t", kind == TK_QWORD ? -1 : t->hi);
         break;
     case TK_SET:
-        rb_int(&r, "uint8_t", 5);
+        /* its OrdType by its size (Free Pascal's): otUByte, otUWord, otULong, else otUByte */
+        rb_int(&r, "uint8_t", t->size == 2 ? 3 : t->size == 4 ? 5 : 1);
         rb_int(&r, "int64_t", t->size);
         rb_ptr(&r, i_rtti_ref(e, t->base));
         break;
@@ -4762,7 +5132,7 @@ static void i_rttix(E *e, Buf *b, Type *t)
         {
             Sym *f = x->fields.p[i];
             const char *off = t->k == T_CLASS ? i_fmt(e, "__builtin_offsetof(struct %s_s, %s)", t->cname, i_fieldname(e, f))
-                                              : i_fmt(e, "__builtin_offsetof(%s, %s)", c, i_fieldname(e, f));
+                              : f->bitw > 0 ? "-1" : i_fmt(e, "__builtin_offsetof(%s, %s)", c, i_fieldname(e, f));
             buf_printf(b, "    \"%s\", %s, (const void *)(intptr_t)%s, (const void *)%d, %s,\n", f->name, i_rtti(e, f->ty), off, i_rttix_vis(f),
                        i_rttix_attrs_ref(e, i_fmt(e, "%s_a%d", fields, i), f->attrs));
         }
@@ -5034,6 +5404,14 @@ static void i_unit(NPascal *np, Unit *u)
         e->jumps.n = 0;
         e->ntries = 0;
         e->indent = 1;
+        for (i = 0; i < u->vars.n; i++)
+        {
+            /* globals whose records have Initialize operators: started first */
+            Sym *s = u->vars.p[i];
+            if (s->absolute || s->isextern || s->init != NULL || s->typedconst || !i_hasinit(s->ty))
+                continue;
+            buf_printf(&body, "    %s__init(&%s);\n", ctype(e, s->ty), s->cname);
+        }
         i_block_list(e, &body, u->init);
         e->indent = 0;
         if (e->pre.len > 0)

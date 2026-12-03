@@ -1,0 +1,63 @@
+  Initialize
+-- start, G new
+  Initialize
+-- locals
+  Initialize
+  Initialize
+ locals new new
+  Copy a -> a*
+ copied a* 1
+  Finalize a 0
+  Finalize a* 1
+-- parameters
+  AddRef g
+ by value: g 100
+  Finalize g 100
+  Finalize g 0
+  Initialize
+ out: new
+ after out: outed
+-- a class field
+  Initialize
+ field new
+  Finalize field 0
+-- a record holding one
+ outer new
+-- dynamic arrays
+  Initialize
+  Initialize
+  AddRef e0
+  AddRef e1
+ copies e0 100 e1
+  Finalize e1 0
+  Finalize e0 0
+  Finalize e0 100
+  Finalize e1 100
+-- New and Dispose
+  Initialize
+  Finalize heap 0
+-- Initialize and Finalize
+  Initialize
+  Finalize raw 0
+-- IsManagedType
+ TRUE TRUE FALSE TRUE
+-- leaving
+  Finalize inner 0
+-- bitpacked
+ sizes 5 2 3 5
+ bits 3 9 1 40
+ record: 7B CA 52 1A 09
+ fields TRUE 5 167 300 -2 4660
+ changed 6 1
+ booleans: 49 92
+ nibbles: 30 96 FC
+ nibble 2: 8
+ nine bits: F4 9F AB 2E 0C
+ 500 463 426 389
+ packed: DE BC 9A
+ 14 13 12 11 10 9
+-- sizes
+ enums 4 1
+ sets 4 32 1 2 5
+-- end
+  Finalize end 0

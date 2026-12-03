@@ -907,6 +907,11 @@ void np_dsetlength(void **a, int64_t n, size_t elsize, const NPElOps *ops)
             memset((char *)(nh + 1) + (size_t)old * elsize, 0, (size_t)(n - old) * elsize);
         nh->len = n;
         *a = nh + 1;
+        if (n > old && ops != NULL && ops->init != NULL)
+        {
+            for (i = old; i < n; i++)
+                ops->init((char *)*a + (size_t)i * elsize);
+        }
         return;
     }
     /* shared (or new): a copy of its own */
@@ -927,6 +932,11 @@ void np_dsetlength(void **a, int64_t n, size_t elsize, const NPElOps *ops)
     }
     np_dfree(a, elsize, ops);
     *a = nh + 1;
+    if (n > keep && ops != NULL && ops->init != NULL)
+    {
+        for (i = keep; i < n; i++)
+            ops->init((char *)*a + (size_t)i * elsize);
+    }
 }
 
 /*---------------------------------------------------------------------------*/
@@ -936,6 +946,34 @@ void np_dassign(void **dst, void *src, size_t elsize, const NPElOps *ops)
     np_dref(src);
     np_dfree(dst, elsize, ops);
     *dst = src;
+}
+
+/*---------------------------------------------------------------------------*/
+
+void *np_dcopy(void *a, int64_t from, int64_t count, size_t elsize, const NPElOps *ops)
+{
+    int64_t len = np_dlen(a), i;
+    DynHead *nh;
+    if (from < 0)
+        from = 0;
+    if (from > len)
+        from = len;
+    if (count > len - from)
+        count = len - from;
+    if (count <= 0)
+        return NULL;
+    nh = malloc(sizeof(DynHead) + (size_t)count * elsize);
+    if (nh == NULL)
+        np_runerror(203);
+    nh->ref = 1;
+    nh->len = count;
+    memcpy(nh + 1, (char *)a + (size_t)from * elsize, (size_t)count * elsize);
+    if (ops != NULL)
+    {
+        for (i = 0; i < count; i++)
+            ops->ref((char *)(nh + 1) + (size_t)i * elsize);
+    }
+    return nh + 1;
 }
 
 /*---------------------------------------------------------------------------*/

@@ -31,6 +31,13 @@ struct _parser_t
 /* [Name(args), ...] [...]: the attributes before a declaration (NULL none) */
 Attr *p_attributes(P *p);
 
+/* A record or array made bitpacked (Free Pascal's) */
+void p_bitpack(P *p, Type *t);
+
+/* (expr.c) Is the expression an element of a bitpacked array or a bitpacked record's ordinal
+ * field: no address of its own */
+int p_bitpart(const Node *n);
+
 #define TOK (p->lx->tok)
 
 void p_next(P *p);

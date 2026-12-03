@@ -1200,6 +1200,9 @@ static Node *i_binop(P *p, int op, Node *a, Node *b, Pos pos)
         if (ta->k != T_INT || tb->k != T_INT)
             np_error(p->np, pos, "%s needs integers", tok_name((Tok)op));
         ty = op == KW_SHL || op == KW_SHR ? (ta->k == T_INT ? p_int_common(p, ta, ta) : ta) : (ta->k == T_INT && tb->k == T_INT ? p_int_common(p, ta, tb) : ta);
+        /* Free Pascal's mode: constants shifted in 64 bits (1 shl 19), not in a 16-bit Integer */
+        if ((op == KW_SHL || op == KW_SHR) && p_mode(p) == MODE_FPC && a->k == E_CONST && b->k == E_CONST && ta->k == T_INT && ta->size < 8)
+            ty = p->np->t_int64;
         opty = ty;
     }
     else if (op == KW_AND || op == KW_OR || op == KW_XOR)
@@ -1352,10 +1355,10 @@ static Node **i_match_args(P *p, Node **args, int nargs, Param *params, int npar
         }
         if (pa->mode == PM_VAR || pa->mode == PM_OUT)
         {
-            if (!a->lvalue)
+            if (!a->lvalue || p_bitpart(a))
             {
                 if (report)
-                    np_error(p->np, a->pos, "the argument for var parameter '%s' must be a variable", pa->name);
+                    np_error(p->np, a->pos, "the argument for var parameter '%s' must be a variable%s", pa->name, p_bitpart(a) ? ", not a bitpacked element" : "");
                 *score = -1;
                 return NULL;
             }
@@ -1455,6 +1458,41 @@ Type *p_arg_type(P *p, Node *e)
 static Node *i_call_with(P *p, Sym *proc, Node *procvar, Node **args, int nargs, int parens, Pos pos);
 static Node *i_method_call_args(P *p, Node *obj, Sym *msym, Node **args, int nargs, int parens, Pos pos, int nodispatch);
 static Node *i_self(P *p, Pos pos, int report);
+
+/* IsManagedType's answer: strings, interfaces, dynamic arrays, records (objects) and arrays holding them */
+static int i_ismanaged(const Type *t)
+{
+    int i;
+    if (t == NULL)
+        return 0;
+    switch (t->k)
+    {
+    case T_STR:
+    case T_INTF:
+    case T_DYN:
+        return 1;
+    case T_ARRAY:
+        return i_ismanaged(t->base);
+    case T_RECORD:
+        if (t->mop[0] != NULL || t->mop[1] != NULL || t->mop[2] != NULL || t->mop[3] != NULL)
+            return 1;
+        for (i = 0; i < t->nfields; i++)
+        {
+            if (i_ismanaged(t->fields[i]->ty))
+                return 1;
+        }
+        return 0;
+    case T_OBJECT:
+        for (i = 0; i < t->allfields.n; i++)
+        {
+            if (i_ismanaged(((Sym *)t->allfields.p[i])->ty))
+                return 1;
+        }
+        return 0;
+    default:
+        return 0;
+    }
+}
 
 /* Free Pascal's TValue.specialize From<Integer>: the word before a generic method's name */
 static void i_skip_specialize(P *p)
@@ -2772,6 +2810,8 @@ static Node *i_factor(P *p)
             }
             return a;
         }
+        if (p_bitpart(a))
+            np_error(p->np, pos, "'@' needs a variable, not a bitpacked element");
         if (!a->lvalue && !(a->k == E_VAR && a->sym->k == SK_PARAM))
         {
             /* a parameter's part (Free Pascal: @S[0] of a const parameter) */
@@ -3039,10 +3079,21 @@ static int i_is_file(const Type *t)
 
 /*---------------------------------------------------------------------------*/
 
+int p_bitpart(const Node *n)
+{
+    if (n == NULL)
+        return 0;
+    if (n->k == E_INDEX && n->a != NULL && n->a->ty != NULL && n->a->ty->k == T_ARRAY && n->a->ty->ebits > 0)
+        return 1;
+    return n->k == E_FIELD && n->sym != NULL && n->sym->bitw > 0;
+}
+
 static void i_need_var(P *p, Node *e, const char *what)
 {
     if (!e->lvalue)
         np_error(p->np, e->pos, "%s needs a variable", what);
+    else if (p_bitpart(e))
+        np_error(p->np, e->pos, "%s needs a variable, not a bitpacked element (it has no address)", what);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -3177,6 +3228,37 @@ Node *p_builtin(P *p, Sym *sym, Pos pos, int statement)
         n->opty = dt;
         return n;
     }
+    case B_BITSIZEOF:
+    {
+        /* BitSizeOf(T or X): SizeOf's times 8, a bitpacked element's or field's own bits */
+        Node *e, *sz;
+        p_expect(p, TK_LPAREN);
+        e = i_type_or_expr(p, &t);
+        p_expect(p, TK_RPAREN);
+        if (t == NULL)
+            return i_int_node(p, 0, NULL, pos);
+        if (e != NULL && p_bitpart(e))
+            return i_int_node(p, e->k == E_FIELD ? e->sym->bitw : e->a->ty->ebits, i_integer(p), pos);
+        if (type_ordinal(t) || t->k == T_REAL || t->k == T_PTR || t->k == T_SSTR || t->k == T_SET || t->k == T_STR || t->k == T_DYN || t->k == T_PROC ||
+            t->k == T_CLASS || t->k == T_CLASSREF)
+            return i_int_node(p, (int64_t)t->size * 8, i_integer(p), pos);
+        sz = i_bnode(p, B_SIZEOF, pos, i_integer(p));
+        sz->a = e;
+        sz->opty = t;
+        sz->field = 1;
+        return i_binop(p, TK_STAR, sz, i_int_node(p, 8, i_integer(p), pos), pos);
+    }
+    case B_ISMANAGED:
+    {
+        /* IsManagedType(T or a value): does it hold references (strings, interfaces, dynamic
+           arrays, records with management operators), a constant */
+        Node *e;
+        p_expect(p, TK_LPAREN);
+        e = i_type_or_expr(p, &t);
+        p_expect(p, TK_RPAREN);
+        (void)e;
+        return i_int_node(p, i_ismanaged(t), p->np->t_bool, pos);
+    }
     case B_TYPEINFO:
     {
         /* TypeInfo(T): T's run-time type information (emit.c), a Pointer */
@@ -3209,7 +3291,8 @@ Node *p_builtin(P *p, Sym *sym, Pos pos, int statement)
                 n->a = e;
                 return n;
             }
-            n = i_bnode(p, B_SIZEOF, pos, i_integer(p));
+            /* (Free Pascal's mode: a SizeInt, not its 16-bit Integer -- a big array's size) */
+            n = i_bnode(p, B_SIZEOF, pos, p_mode(p) == MODE_FPC ? p->np->t_int64 : i_integer(p));
             n->a = e;
             n->opty = t; /* the type, for C's sizeof */
             n->field = 1;
@@ -3446,6 +3529,53 @@ Node *p_builtin(P *p, Sym *sym, Pos pos, int statement)
         if (t->k == T_STR && !MODE_OLD(p_mode(p)))
             n->ty = np->t_int32;
         return n;
+    case B_PACK:
+    case B_UNPACK:
+    {
+        /* Pack(A, I, Z), Unpack(Z, A, I): A's elements from I, as many as Z has, the same type */
+        Node *ua, *z, *ix;
+        NEED(3, 3);
+        ua = b == B_PACK ? a[0] : a[1];
+        z = b == B_PACK ? a[2] : a[0];
+        ix = b == B_PACK ? a[1] : a[2];
+        if (ua->ty->k != T_ARRAY || z->ty->k != T_ARRAY ||
+            !(type_same(ua->ty->base, z->ty->base) || (type_ordinal(ua->ty->base) && type_ordinal(z->ty->base) && ua->ty->base->k == z->ty->base->k &&
+                                                       ua->ty->base->lo == z->ty->base->lo && ua->ty->base->hi == z->ty->base->hi)))
+        {
+            np_error(np, pos, "%s needs two arrays of the same elements", sym->name);
+            return n;
+        }
+        i_need_var(p, b == B_PACK ? z : ua, sym->name);
+        if (ua->ty->index != NULL)
+            ix = p_convert(p, ix, ua->ty->index, sym->name);
+        if (ix->k == E_CONST && (ix->v.i < ua->ty->lo || ix->v.i + type_count(z->ty) - 1 > ua->ty->hi))
+            np_error(np, pos, "%s: the unpacked array has no %lld elements from %lld", sym->name, (long long)type_count(z->ty), (long long)ix->v.i);
+        if (b == B_PACK)
+            a[1] = ix;
+        else
+            a[2] = ix;
+        n->ty = np->t_void;
+        return n;
+    }
+    case B_INITIALIZE:
+    case B_FINALIZE:
+        NEED(1, 2);
+        i_need_var(p, a[0], sym->name);
+        if (na > 1)
+            a[1] = p_convert(p, a[1], np->t_int64, sym->name);
+        n->ty = np->t_void;
+        return n;
+    case B_INITARRAY:
+    case B_FINIARRAY:
+        NEED(3, 3);
+        if (a[1]->k != E_BUILTIN || a[1]->op != B_TYPEINFO || a[1]->opty == NULL)
+            np_error(np, pos, "%s needs TypeInfo(T) here", sym->name);
+        else
+            n->opty = a[1]->opty;
+        a[0] = p_convert(p, a[0], np->t_ptr, sym->name);
+        a[2] = p_convert(p, a[2], np->t_int64, sym->name);
+        n->ty = np->t_void;
+        return n;
     case B_SETLENGTH:
         NEED(2, 2);
         i_need_var(p, a[0], "SetLength");
@@ -3454,14 +3584,19 @@ Node *p_builtin(P *p, Sym *sym, Pos pos, int statement)
         a[1] = p_convert(p, a[1], np->t_nint, "the length");
         return n;
     case B_COPY:
-        NEED(2, 3);
+        NEED(1, 3);
         t = a[0]->ty;
         if (t->k == T_DYN)
         {
-            np_error(np, pos, "Copy of a dynamic array comes later");
+            /* Copy(A[, From[, Count]]): a new array, its elements referenced */
+            int i;
+            for (i = 1; i < na; i++)
+                a[i] = p_convert(p, a[i], np->t_int64, "Copy");
             n->ty = t;
             return n;
         }
+        if (na < 2)
+            np_error(np, pos, "Copy of a string takes 2 or 3 arguments");
         if (!i_strlike(t) && !i_pchar(t))
             np_error(np, pos, "Copy needs a string");
         n->ty = t->k == T_STR ? np->t_str : t->k == T_SSTR ? np->t_sstr : i_strlit_type(p);
