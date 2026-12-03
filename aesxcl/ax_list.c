@@ -595,6 +595,9 @@ static int combo_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
     }
     if (ks & AX_SSALT)
         return 0;
+    if (scan == 0x1C || scan == 0x72 || scan == 0x01)
+        return 0;                           /* Return, Enter, Escape (the list closed): the form's default and
+                                               cancel buttons, as in a TEdit (the dropped list keeps its own) */
     int to = -2;
     switch (scan) {
     case 0x48: to = d->index - 1; break;

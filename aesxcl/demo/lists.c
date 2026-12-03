@@ -6,7 +6,7 @@
 #include "aesxcl.h"
 
 static AxControl *Form1, *ListBox1, *CheckListBox1, *ComboBox1, *ComboBox2, *ScrollBar1, *LabelPos, *Memo1,
-                 *LabelTimer, *Timer1, *ButtonClose, *MainMenu1, *PopupMenu1;
+                 *LabelTimer, *Timer1, *ButtonOK, *ButtonClose, *MainMenu1, *PopupMenu1;
 static int ticks;
 
 static void ListBox1Click(AxControl *s, void *d)
@@ -83,6 +83,13 @@ static void PopupClick(AxControl *s, void *d)
         ax_set_sorted(ListBox1, 1);
     else
         ax_items_clear(ListBox1);
+}
+
+static void OKClick(AxControl *s, void *d)
+{
+    (void)s, (void)d;
+    static int n;
+    printf("ok: click %d\n", ++n);
 }
 
 static void CloseClick(AxControl *s, void *d)
@@ -179,6 +186,12 @@ int main(int argc, char **argv)
     Timer1 = ax_create(AX_TIMER, Form1, "Timer1");
     ax_set_interval(Timer1, 200);
     ax_on_timer(Timer1, TimerTick, NULL);
+
+    ButtonOK = make(AX_BUTTON, Form1, "ButtonOK", 350, 356, 90, 28);
+    ax_set_caption(ButtonOK, "OK");
+    ax_set_default(ButtonOK, 1);
+    ax_set_anchors(ButtonOK, AX_AKRIGHT | AX_AKBOTTOM);
+    ax_on_click(ButtonOK, OKClick, NULL);
 
     ButtonClose = make(AX_BUTTON, Form1, "ButtonClose", 450, 356, 90, 28);
     ax_set_caption(ButtonClose, "Close");
