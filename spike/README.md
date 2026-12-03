@@ -1,8 +1,20 @@
-# A0 spike: GemX's libvdi and libaes on Windows
+# The spike: GemX's libvdi and libaes on Windows (A0, A1)
 
 `build.ps1` copies the sources of `libvdi`, `libaes` and the theme engine from the GemX worktree
-(`D:\claudelocal\wt\GemX\gem\lib`), patches one string (the font folder), and builds them with
-llvm-mingw (clang 23, x86_64) into `out\spike.exe`. GemX's files are not changed.
+(`D:\claudelocal\wt\GemX\gem\lib`), patches them (see `..\doc\a1-report.md`), and builds them with
+llvm-mingw (clang 23, x86_64) into `out\hello.exe`. GemX's files are not changed.
+
+- `build.ps1` (the default, `-Gfx gdi`): the VDI draws with GDI (`gdi\`); the program needs no DLLs but
+  Windows's and llvm-mingw's `libwinpthread-1.dll`.
+- `build.ps1 -Gfx cairo`: the A0 build, the VDI on cairo and FreeType, into `out-cairo\` (the reference).
+- `test.ps1`: the tests, on `out\`.
+
+| `gdi\` | What |
+|--------|------|
+| `cairo.h`, `cairo_gdi.c` | the 43 cairo calls libvdi uses, on GDI |
+| `gdi_text.h`, `gdi_text.c` | Windows's fonts: Unifont (private) and every TrueType/OpenType family |
+| `vditext_head.c` | the VDI's text on them; GemX's vditext.c from its bindings on is appended by the build |
+| `ft2build.h` | FreeType's names for vdix.c, nothing behind them |
 
 What is in this folder:
 
@@ -18,7 +30,7 @@ What is in this folder:
 | `shot.c` | `aesw_png`: a picture of the AES screen |
 | `test.ps1` | the tests: `hello.exe` driven by `AESW_INJECT` scripts, its output checked |
 
-Dependencies are in `D:\claudelocal\aesvcl-deps` (backup: `D:\claudelocal\backup\aesvcl-deps-2026-12-02.zip`):
+For `-Gfx cairo` only, dependencies are in `D:\claudelocal\aesvcl-deps` (backup: `D:\claudelocal\backup\aesvcl-deps-2026-12-02.zip`):
 `include\` (cairo 1.18.6, freetype2, fribidi, harfbuzz, pixman-1, fontconfig: GemX's own headers from
 `D:\claudelocal\gemx\out\root\usr\include`) and `bin\` (the llvm-mingw builds of cairo, FreeType, fribidi,
 HarfBuzz, pixman, libpng, zlib, expat, fontconfig and libc++/libunwind/winpthread). The DLL set was

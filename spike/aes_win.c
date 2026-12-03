@@ -74,6 +74,12 @@ static void screen_init(void)
     ReleaseDC(NULL, sdc);
     SelectObject(g_dc, g_bmp);
     memset(g_bits, 0xFF, (size_t)g_fbw * g_fbh * 4);
+#ifdef AESVCL_GDI
+    {   /* the VDI draws into this DIB section with GDI (gdi\cairo_gdi.c) */
+        extern void cairo_gdi_register(void *bits, void *hdc, int width, int height);
+        cairo_gdi_register(g_bits, g_dc, g_fbw, g_fbh);
+    }
+#endif
     unsigned cols = ((unsigned)g_fbw + GEM_TILE_W - 1) / GEM_TILE_W, rows = ((unsigned)g_fbh + GEM_TILE_H - 1) / GEM_TILE_H;
     g_dirty = calloc(1, sizeof(*g_dirty) + (size_t)cols * rows);
     g_dirty->magic = GEM_DIRTY_MAGIC;
@@ -98,6 +104,11 @@ struct gem_dirty *gemsys_dirty(void)
 {
     screen_init();
     return g_dirty;
+}
+
+void aesw_sync(void)                        /* GDI's drawing finished before the pixels are read */
+{
+    GdiFlush();
 }
 
 void *aesw_screen(unsigned *w, unsigned *h)
