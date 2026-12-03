@@ -43,8 +43,9 @@ static int child_keys(void *hwnd, unsigned vk, int ks)
         return 1;
     int nav = vk == VK_LEFT || vk == VK_RIGHT || vk == VK_UP || vk == VK_DOWN || vk == VK_HOME || vk == VK_END ||
               vk == VK_PRIOR || vk == VK_NEXT || vk == VK_BACK || vk == VK_DELETE || vk == VK_INSERT;
-    if (ks & 8)                             /* Alt: Scintilla's rectangle selection (Alt+Shift+arrows), Alt+Back */
-        return !nav;
+    if (ks & 8)                             /* Alt: Scintilla keeps Alt+Shift+arrows (a rectangle selection) and
+                                             * Alt+Back; Alt and an arrow alone is the program's (Delphi's Alt+Up) */
+        return !(nav && ((ks & 3) || vk == VK_BACK));
     if (ks & 4) {                           /* Ctrl: the editing ones stay */
         if (nav || vk == 'A' || vk == 'C' || vk == 'V' || vk == 'X' || vk == 'Y' || vk == 'Z')
             return 0;
