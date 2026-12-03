@@ -18,7 +18,7 @@
 enum { EV_CLICK, EV_DBLCLICK, EV_CHANGE, EV_ENTER, EV_EXIT, EV_KEYPRESS, EV_KEYDOWN, EV_RESIZE, EV_SHOW, EV_HIDE,
        EV_CLOSE, EV_CLOSEQUERY, EV_TIMER, EV_SELECT, EV_DROPDOWN, EV_CLOSEUP, EV_CLICKCHECK, EV_SCROLL, EV_POPUP, EV_MOVED,
        EV_COLUMNCLICK, EV_SECTIONRESIZE, EV_EXPANDED, EV_COLLAPSED, EV_STATUS, EV_FIND, EV_REPLACE, EV_EXECUTE,
-       EV_UPDATE, EV_COUNT };
+       EV_UPDATE, EV_PAINT, EV_MOUSEDOWN, EV_MOUSEMOVE, EV_MOUSEUP, EV_COUNT };
 
 struct ax_handler {
     void (*fn)(void);
@@ -277,6 +277,7 @@ extern const struct ax_class ax_header_class, ax_listview_class, ax_treeview_cla
 
 /* ax_list.c, ax_memo.c, ax_menu.c */
 extern const struct ax_class ax_listbox_class, ax_combobox_class, ax_memo_class, ax_scrollbar_class;
+extern const struct ax_class ax_paintbox_class;  /* ax_paint.c */
 void ax_list_changed(AxControl *c);         /* its items changed: scroll bar, index */
 void ax_memo_lines_changed(AxControl *c);
 int ax_memo_line_count(AxControl *c);

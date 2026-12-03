@@ -666,6 +666,8 @@ void ax_obj_sync(AxControl *c)
     case AX_TREEVIEW:
     case AX_STRINGGRID:
     case AX_DRAWGRID:
+    case AX_PAINTBOX:
+    case AX_CODEEDIT:                       /* self-drawn: its class draws it (ax_ud.c) */
     case AX_MONTHCALENDAR:
     case AX_DATETIMEPICKER:
     case AX_COLORBOX:

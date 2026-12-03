@@ -65,6 +65,7 @@ typedef enum AxKind {
     AX_TOOLBAR,             /* TToolBar (A3e): its TToolButtons in a row */
     AX_TOOLBUTTON,          /* TToolButton */
     AX_SPEEDBUTTON,         /* TSpeedButton */
+    AX_PAINTBOX = 56,       /* TPaintBox: the program draws it (OnPaint) and has its mouse (AESBuilder's designer) */
     AX_BITBTN = 57,         /* TBitBtn: a push button with a picture (56 is TPaintBox's, AESBuilder's) */
     AX_IMAGE,               /* TImage: a picture */
     /* units of their own (their header and their library) */
@@ -546,6 +547,31 @@ void ax_set_item_image(AxControl *c, int item, int image);   /* a list view row'
 void ax_set_action(AxControl *c, AxControl *action);
 AxControl *ax_action(const AxControl *c);
 void ax_execute_action(AxControl *action);  /* Execute: OnExecute */
+/* ---- a paint box (TPaintBox): its Canvas while OnPaint runs, in its own coordinates ------------------------ */
+
+typedef void (*AxMouseEvent)(AxControl *sender, int button, unsigned shift, int x, int y, void *data);
+enum { AX_MBLEFT, AX_MBRIGHT, AX_MBMIDDLE };                /* TMouseButton */
+void ax_on_paint(AxControl *c, AxNotifyEvent fn, void *data);
+void ax_on_mouse_down(AxControl *c, AxMouseEvent fn, void *data);
+void ax_on_mouse_move(AxControl *c, AxMouseEvent fn, void *data);  /* with the button held */
+void ax_on_mouse_up(AxControl *c, AxMouseEvent fn, void *data);
+/* colours: 0xRRGGBB, or the system's (its theme's) */
+#define AX_CLSYSTEM     0x80000000u
+#define AX_CLWINDOW     (AX_CLSYSTEM | 0)
+#define AX_CLWINDOWTEXT (AX_CLSYSTEM | 1)
+#define AX_CLBTNFACE    (AX_CLSYSTEM | 2)
+#define AX_CLHIGHLIGHT  (AX_CLSYSTEM | 3)
+#define AX_CLHOTLIGHT   (AX_CLSYSTEM | 4)   /* the accent */
+#define AX_CLBTNSHADOW  (AX_CLSYSTEM | 5)
+#define AX_CLBTNHIGHLIGHT (AX_CLSYSTEM | 6)
+#define AX_CLGRAYTEXT   (AX_CLSYSTEM | 7)
+void ax_canvas_fill_rect(AxControl *c, int x, int y, int w, int h, uint32_t color);
+void ax_canvas_frame_rect(AxControl *c, int x, int y, int w, int h, uint32_t color);
+void ax_canvas_line(AxControl *c, int x0, int y0, int x1, int y1, uint32_t color);
+void ax_canvas_dotted_rect(AxControl *c, int x, int y, int w, int h);      /* DrawFocusRect */
+void ax_canvas_text_out(AxControl *c, int x, int y, const char *s, uint32_t color);   /* x, y: its top left */
+int ax_canvas_text_width(const char *s);
+int ax_canvas_text_height(void);
 
 /* ---- a tool bar and its tool buttons, a speed button, a bitmap button, an image (A3e) --------------------------
  * A tool bar (Align alTop) lays its children out in a row; a tool button shows its tool bar's Images[ImageIndex]

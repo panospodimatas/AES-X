@@ -111,6 +111,8 @@ static const char *vcl_class(AxKind k)
     case AX_STATUSBAR: return "TStatusBar";
     case AX_SPLITTER: return "TSplitter";
     case AX_BEVEL: return "TBevel";
+    case AX_PAINTBOX: return "TPaintBox";
+    case AX_CODEEDIT: return "TCodeEdit";
     case AX_HEADERCONTROL: return "THeaderControl";
     case AX_LISTVIEW: return "TListView";
     case AX_TREEVIEW: return "TTreeView";
