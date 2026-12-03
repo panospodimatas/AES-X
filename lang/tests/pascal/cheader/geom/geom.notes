@@ -1,0 +1,4 @@
+note: flags: its bit fields are Cardinals bits1 ...: what each is, the C header says
+note: geom_printf: takes ... (C's varargs): left out
+note: 1 static or inline functions left out (their code is the header's)
+note: 2 #defines that are not constants left out (macros, casts ...)

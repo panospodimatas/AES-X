@@ -1,0 +1,8 @@
+ 40  5 
+HELLO, WORLDTrue
+True 1  2  30  40 
+ 1234 
+TrueFalse
+TrueTrueTrue
+ 453 Can't find DLL entry point NoSuchFunction in kernel32
+ 53 File not found: nosuchlib

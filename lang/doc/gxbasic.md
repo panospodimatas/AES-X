@@ -1,0 +1,421 @@
+# gxBasic guide
+
+gxBasic is the BASIC side of AESBuilder: the language of Visual Basic 6,
+compiled to C and then to a native Windows program by the llvm-mingw that comes
+with AESBuilder. Forms are NAppGUI forms, drawn in AESBuilder's designer.
+There is no COM, now or later: no OCX controls, no `CreateObject`, no type
+libraries.
+
+It is one IDE and one bundle: the same AESBuilder folder builds C and BASIC
+projects, for x64, x86 and arm64.
+
+## A first program
+
+**File > New BASIC project** makes a project with one form, `Form1`:
+
+- `Form1.nform`, the form's layout. The designer edits it.
+- `Form1.frm`, the form's code: its event handlers, its procedures.
+
+**Project > Run** builds and starts it. The first form of the project starts
+the program unless a module has a `Sub Main`.
+
+A console program is a project with modules (`.bas`) and no forms. It starts at
+`Sub Main`, and `Debug.Print` writes to the console:
+
+```vb
+Sub Main()
+    Dim name As String
+    name = "world"
+    Debug.Print "Hello, "; name
+End Sub
+```
+
+A project can also have class modules (`.cls`).
+
+## The language
+
+gxBasic compiles VB6 code as it is. Among what it has:
+
+- **Types:** Byte, Integer, Long, LongLong, LongPtr, Single, Double, Currency,
+  Date, String, `String * n`, Boolean, Variant, Object, user types (`Type`),
+  Enums, arrays (fixed, dynamic, `ReDim Preserve`, any lower bound).
+- **Statements:** `If`, `Select Case`, `For`, `For Each`, `Do`, `While`,
+  `With`, `GoTo`, `GoSub`, `On Error GoTo` / `Resume Next`, `Exit`, `End`,
+  `Stop`, `Debug.Assert`, the Mid statement.
+- **Procedures:** `Sub`, `Function`, `Property Get/Let/Set`, `Optional` with
+  defaults, `ParamArray`, `ByVal` and `ByRef`, named arguments (`unit:="cm"`).
+- **Classes:** `.cls` modules, `New`, `Set`, `Nothing`, `Is`, `TypeOf`,
+  `Class_Initialize` / `Class_Terminate`, events (`Event`, `RaiseEvent`,
+  `WithEvents`), `Implements`, the `Collection`.
+- **Files:** `Open` for Input, Output, Append, Binary and Random; `Print #`,
+  `Write #`, `Input #`, `Line Input #`, `Get` and `Put` (records of Types too),
+  `Seek`, `EOF`, `LOF`, `Dir`, `Kill`, `Name`, `FileCopy`, `MkDir`...
+- **The library:** strings (`Left`, `Mid`, `InStr`, `Replace`, `Split`, `Join`,
+  `StrConv`, `Like`...), numbers, dates (`DateAdd`, `DateDiff`, `Format`...),
+  `Format`, `FormatNumber`, `FormatCurrency`, `FormatPercent`,
+  `FormatDateTime`, `Choose`, `Switch`, `IIf`, `Shell`, `Beep`, `Environ`,
+  `Command`, `MsgBox`, `InputBox`, and VB6's constants (`vbCrLf`, `vbKeyF1`,
+  `vbHourglass`, `vbButtonFace`...).
+- **Conditional compilation:** `#If`, `#ElseIf`, `#Else`, `#End If`, `#Const`.
+  `Win32`, `VBA6`, `VBA7` and `gxBasic` are True; `Win64` is True when the
+  project builds for x64 or arm64. For a Linux target `Linux` is True and
+  `Win32` False; for the web `Web` is True and `Win32` False.
+- **VB6 habits:** `DefInt A-Z` and the other `Def` statements, `[names]` in
+  brackets, comments that go on after ` _`, `Attribute` lines.
+
+## Forms
+
+The designer lays a form out in rows and columns (NAppGUI's layouts): controls
+have no Left, Top, Width or Height. The **Events** page of the inspector writes
+a handler into the `.frm`:
+
+```vb
+Private Sub cmdOK_Click()
+    MsgBox "Hello, " & txtName.Text
+End Sub
+```
+
+| Control | Members | Events |
+| --- | --- | --- |
+| Label | Caption | |
+| Button | Caption, Value | Click |
+| Check box, option button | Caption, Value | Click |
+| Edit box | Text, Locked | Change, KeyPress, GotFocus, LostFocus |
+| Popup, combo, list box | AddItem, RemoveItem, Clear, ListCount, ListIndex, Text | Click, DblClick (list) |
+| Slider, progress, up-down | Value, Min, Max | Change |
+| Text view | Text | Change |
+| Web view | Navigate | |
+| Picture box | PSet, Line, Circle, Print, Cls, Refresh, Picture, ForeColor, BackColor, FillColor, FillStyle, DrawWidth, CurrentX, CurrentY, ScaleWidth, ScaleHeight, FontSize, FontBold | Click, DblClick, Paint |
+| Image | Picture, Stretch | Click |
+| Shape | Shape, BorderColor, BorderWidth, BorderStyle, FillColor, FillStyle, BackColor, BackStyle | |
+| Drive list | Drive, List, ListCount, ListIndex, Refresh | Change |
+| Folder list | Path, List, ListCount, ListIndex, Refresh | Click, Change |
+| File list | Path, Pattern, FileName, List, ListCount, ListIndex, Selected, Hidden, System, Refresh | Click, DblClick, PathChange, PatternChange |
+| Menu item | Caption, Checked, Enabled, Visible | Click |
+| Timer | Interval, Enabled | Timer |
+
+Every control has Name, Enabled, Visible and SetFocus. A form has Caption,
+Show, Hide, `Controls`, and the events `Form_Load`, `Form_Initialize`,
+`Form_Resize` and `Form_Unload(Cancel)`. `Unload Me` closes it.
+
+**Control arrays:** controls of one name with an `index` share a handler that
+gets the index, as in VB6. `opt(2).Caption`, `opt.Count`, `opt.UBound` and
+`For Each b In opt` work on the array. Menu items can be arrays too.
+
+**Menus and timers** are in the palette's last group, "Menus and timers": a
+click adds a menu to the menu bar, an item to the selected menu, or a timer.
+
+**VB6's objects:**
+
+- `App`: Path, EXEName, Title, hInstance, ThreadID, PrevInstance.
+- `Screen`: Width, Height (twips), TwipsPerPixelX/Y, MousePointer.
+- `Clipboard`: GetText, SetText, Clear, GetFormat (text).
+- `Forms`: the forms shown, a Collection.
+- `CommonDialog`: Windows' Open, Save As, Color and Font dialogs. It is an
+  object, not a control:
+
+```vb
+Private dlg As New CommonDialog
+
+Private Sub mnuOpen_Click()
+    dlg.Filter = "Text files (*.txt)|*.txt|All files|*.*"
+    dlg.CancelError = True
+    On Error GoTo cancelled
+    dlg.ShowOpen
+    txtFile.Text = dlg.FileName
+cancelled:
+End Sub
+```
+
+## Drawing
+
+A **picture box** keeps what the program draws on it and draws it again
+whenever Windows asks, as VB6 does with `AutoRedraw = True`; `Cls` clears it.
+The graphics methods have VB6's syntax:
+
+```vb
+Private Sub Form_Load()
+    Picture1.Line (10, 10)-(60, 40), vbRed, BF       ' a filled box
+    Picture1.Line -(120, 20)                          ' on from where the last one ended
+    Picture1.FillStyle = 0                            ' solid: circles and B boxes are filled
+    Picture1.FillColor = RGB(135, 206, 250)
+    Picture1.Circle (100, 60), 25, vbBlue
+    Picture1.Circle Step(0, 0), 40, , 0, 3.14159, 0.5 ' half an ellipse, from the same centre
+    Picture1.PSet (5, 5), QBColor(12)
+    Picture1.CurrentX = 10: Picture1.CurrentY = 80
+    Picture1.Print "Total:"; 42
+End Sub
+
+Private Sub Picture1_Paint()
+    ' runs each time the box is drawn; what it draws is not kept
+    Picture1.Line (0, 0)-(Picture1.ScaleWidth - 1, Picture1.ScaleHeight - 1), vbBlack, B
+End Sub
+```
+
+Coordinates are pixels (VB6's `ScaleMode = vbPixels`). A picture box's and
+an image's `Picture` is a file the designer puts into the program, or one
+loaded while it runs:
+
+```vb
+Set Image1.Picture = LoadPicture(App.Path & "\logo.png")   ' PNG, JPEG, GIF, BMP
+Set Picture1.Picture = Image1.Picture
+Image1.Picture = LoadPicture()                              ' none
+Image1.Stretch = True                                       ' fill the image's size
+```
+
+A **shape** is a rectangle, square, oval, circle or rounded one (`Shape` 0 to
+5) with VB6's border and fill properties. A **drive list** lists the drives as
+`c: [SYSTEM]`; `Drive` is the chosen one's text, and setting it (`Drive1.Drive
+= "d"`) chooses another and calls `Drive1_Change`.
+
+## Folders and files
+
+The **folder list** (VB6's DirListBox) shows the drive, the folders down to
+its `Path`, then `Path`'s folders; a double click opens one and calls
+`Dir1_Change`. `List(-1)` is `Path`, `List(-2)` the folder above it, and
+`List(0)` to `List(ListCount - 1)` its folders, all full paths. The **file
+list** (FileListBox) shows `Path`'s files that match `Pattern`
+(`"*.bas;*.frm"`); `FileName` is the chosen one. VB6's three lines wire them:
+
+```vb
+Private Sub Drive1_Change()
+    Dir1.Path = Drive1.Drive          ' "c: [SYSTEM]": that drive's current folder
+End Sub
+
+Private Sub Dir1_Change()
+    File1.Path = Dir1.Path
+End Sub
+
+Private Sub File1_DblClick()
+    MsgBox File1.Path & "\" & File1.FileName
+End Sub
+```
+
+Hidden and system files are left out unless `Hidden` or `System` is True. A
+`Path` that is not there is error 76.
+
+## VB6's toolbox in gxBasic
+
+The 20 controls of VB6's toolbox, and what gxBasic's designer has for each:
+
+| VB6 control | gxBasic | What there is |
+| --- | --- | --- |
+| PictureBox | Picture box | Drawing (PSet, Line, Circle, Print, Cls), Picture, colours, Paint, Click, DblClick. Holding other controls: a layout (the importer makes one). No Point, PaintPicture, MouseDown/Move/Up, other ScaleModes |
+| Label | Label | Caption, Click |
+| TextBox | Edit box (one line or multiline) | Text, Locked, Change, KeyPress, GotFocus, LostFocus |
+| Frame | Layout with a group title | Holds controls; no members |
+| CommandButton | Button | Caption, Value, Click |
+| CheckBox | Check box, three-state check box | Caption, Value, Click |
+| OptionButton | Radio button | Caption, Value, Click |
+| ComboBox | Combo box; popup for Style 2 | AddItem, RemoveItem, Clear, List, ListCount, ListIndex, Text, Click, Change |
+| ListBox | List box (check boxes, multiple selection) | The same, and DblClick |
+| HScrollBar, VScrollBar | Slider (horizontal, vertical) | Value, Min, Max, Change; a slider, not a scroll bar |
+| Timer | Timer | Interval, Enabled, Timer |
+| DriveListBox | Drive list | Drive, List, ListCount, ListIndex, Refresh, Change |
+| DirListBox | Folder list | Path, List (full paths, -1 and below the folders up), ListCount, ListIndex, Refresh, Click, Change |
+| FileListBox | File list | Path, Pattern, FileName, List, ListCount, ListIndex, Selected, Hidden, System, Refresh, Click, DblClick, PathChange, PatternChange; no Archive, Normal or ReadOnly filters |
+| Shape | Shape | Shape, BorderColor, BorderWidth, BorderStyle, FillColor, FillStyle, BackColor, BackStyle (the patterns are solid) |
+| Line | Horizontal line, vertical line | No diagonal lines, no members |
+| Image | Image | Picture, Stretch, Click |
+| Data | (none) | DAO: COM, never |
+| OLE | (none) | COM, never |
+
+What gxBasic has beyond VB6's toolbox: the up-down, progress bar and slider
+(VB6 had them as OCX controls), the text view, the web view (VB6's WebBrowser
+control: `Navigate`), the menu bar in the designer, and `CommonDialog` as an
+object. The table view and the custom view are in the designer for C programs;
+gxBasic gives them only Name, Enabled and Visible so far.
+
+## Calling DLLs
+
+`Declare` works as in VB6, `PtrSafe` and `LongPtr` included:
+
+```vb
+Private Declare PtrSafe Function GetTickCount Lib "kernel32" () As Long
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (dst As Any, src As Any, ByVal n As LongPtr)
+```
+
+- A `ByVal String` goes as ANSI bytes and comes back changed, as in VB6.
+- `As Any` takes a variable's address, or its value with `ByVal` in the call.
+  A String goes to `As Any` with `ByVal`. `ByVal 0&` sends NULL.
+- Types go as C lays them out: a `String * n` member as n ANSI bytes, a String
+  member as ANSI bytes' address, fixed arrays inside the record, LongPtr
+  pointer-sized. They come back after the call. `LenB(t)` is the size the DLL
+  sees, the right value for `cbSize` fields.
+- `AddressOf Proc` gives a procedure of a module to a DLL that calls back
+  (EnumWindows, SetTimer, window procedures). Keep the address in a LongPtr.
+- `Err.LastDllError` has the DLL's error.
+- For a Linux target `Lib` names a shared library: `Lib "libc.so.6"`, or a name
+  without `.so`, which gets it. Strings go as their UTF-8 bytes (Linux's code
+  page), and `Err.LastDllError` is `errno`. Use `#If Linux` around such
+  declarations when the program builds for Windows too.
+
+## Where gxBasic differs from VB6
+
+- **Strings are UTF-8**, and files are UTF-8. `StrPtr` is not there (there is
+  no UTF-16 to point at). `StrConv(bytes, vbUnicode)` turns ANSI bytes into a
+  String and `StrConv(s, vbFromUnicode)` a String into them; the other
+  conversions change case. `LenB` of a String is still twice its length.
+- **No COM:** no OCX controls, `CreateObject`, `GetObject`, `CallByName` or
+  type libraries. The importer leaves them out and says so.
+- **The locale:** gxBasic follows the system's locale, as VB6 did (CStr,
+  Format, CDbl, CDate...); `Str`, `Val` and the file statements do not.
+- **`Len` of a Type** is the size of its record in a file (no padding, a
+  String member 4); `LenB` is the size a DLL gets.
+- **`String * n` in a file** is n bytes of its UTF-8, cut at a character or
+  filled with spaces.
+- **Forms are layouts:** no Left/Top/Width/Height, no twips (but Screen's).
+- **Drawing is in pixels and always kept:** a picture box's `ScaleMode` is
+  vbPixels, `AutoRedraw` is always True (Paint's drawing is what is not kept),
+  and a Picture's `Width` and `Height` are pixels, not HiMetric. Forms
+  themselves are not drawn on.
+- **ShowPrinter** is not there; programs print with NAppGUI.
+
+## On Linux
+
+A project whose target is Linux (x64, x86, ARM64, ARM or RISC-V 64-bit) builds
+the same program for Linux with GTK 3 (Debian 12, Ubuntu 24.04, Raspberry Pi OS 12
+or newer; for RISC-V Debian 13 or newer). Run (F9) and Debug take it to the Linux machine you choose in
+Project > Linux machine (ssh with a key): it is copied there, its windows
+show on that machine's screen, what it prints comes to Messages, and
+breakpoints, stepping and locals work as on Windows. What it does there,
+where Windows and Linux differ:
+
+- **`#If Linux`** is True and `Win32` False, for what only one of them has.
+- **Paths:** a `\` in a file path is `/`, so `Environ("TEMP") & "\data.txt"`
+  works on both; paths the program gets back (`CurDir`, `Dir1.Path`,
+  `App.Path`) have `/`. `Environ` gives Linux's own for Windows' names:
+  `TEMP` and `TMP` (TMPDIR or `/tmp`), `USERPROFILE` (HOME), `USERNAME`,
+  `COMPUTERNAME`, `APPDATA` (`~/.config`), `LOCALAPPDATA` (`~/.local/share`).
+- **Files and folders:** a hidden file is one whose name starts with `.`; there
+  are no system files. `Dir("*.*")` lists every file. A drive list lists `/`
+  and the file systems mounted under `/media`, `/run/media` and `/mnt`; a
+  folder list starts at `/`.
+- **Dialogs:** `MsgBox` and the CommonDialog's `ShowOpen`, `ShowSave`,
+  `ShowColor` and `ShowFont` are GTK's (the font chooser has no underline or
+  strikeout). Before a form shows, `MsgBox` writes to the console.
+- **App, Clipboard, Screen:** `App.Path` and `App.EXEName` come from the
+  program's file (no extension), `App.PrevInstance` from a lock in
+  XDG_RUNTIME_DIR. The Clipboard and the Screen are GTK's, also in a program
+  with no forms when there is a display.
+- **`Shell(command)`** runs the command with `/bin/sh`; the window style is
+  the window manager's to choose.
+- **`Declare`** loads a shared library: `Lib "libc.so.6"`, or a name without
+  `.so`, which gets it. Strings go as their UTF-8 bytes, `Err.LastDllError` is
+  `errno`, and every function is called the C library's way (Linux has no
+  stdcall; `CDecl` changes nothing).
+- **The locale** is glibc's (LANG): its separators, currency and date and time
+  formats, which can differ from Windows' for the same language (el_GR writes
+  `05/01/2026` and `1.234,50€`).
+- **System colours** (`vbButtonFace` ...) are a light theme's.
+
+## On the web
+
+A project whose target is Web (WebAssembly) builds the program as a web page:
+`build\web-<config>\<name>.html` with its `.js` and `.wasm`. Run (F9) serves
+it on this computer and opens it in your browser; what it prints comes to
+Messages, and the run ends when the program does (or with Stop). The first
+form fills the page; other forms float over it. A program without forms gets
+a page that shows what it prints, like a console. To put the program on a web
+server, copy the three files: the server must send the headers
+`Cross-Origin-Opener-Policy: same-origin` and
+`Cross-Origin-Embedder-Policy: require-corp` (the page uses threads), and the
+page cannot be opened as a file. Debugging is the browser's (F12 there). What
+the program does there, where it differs:
+
+- **`#If Web`** is True and `Win32` False.
+- **Files:** the program's files are the browser's, in memory, and go when the
+  page does. `App.Path` is `/`; `/tmp` is there for `Environ("TEMP")`. Paths
+  have `/`, as on Linux; a drive list lists `/` alone.
+- **Dialogs:** `MsgBox` is a window with VB6's buttons; over another modal
+  window it is the browser's own question. `InputBox` is a window too. In a
+  program without forms they are the browser's `alert`, `confirm` and
+  `prompt`. The CommonDialog's `ShowOpen`, `ShowSave`, `ShowColor` and
+  `ShowFont` are cancelled: a page cannot browse the computer's files.
+- **One modal window at a time:** a modal form, `MsgBox` or `InputBox` opened
+  from another waits in the browser's way (the second `MsgBox` becomes the
+  browser's question; a second modal form shows without waiting).
+- **App, Clipboard, Screen:** `App.EXEName` is the page's name. The Clipboard
+  is the page's own; `SetText` also gives the text to the system's clipboard
+  when the browser allows it. The Screen is the browser's.
+- **`Shell`** has no programs to run (error 53), and **`Declare`** finds no
+  library. `Beep` is a short tone.
+- **The locale** is the browser's language: its separators, its region's
+  currency, its date and time formats and month names (Greek writes the time
+  `2:30:15 μ.μ.`).
+
+## On GemX
+
+A project whose target is GemX (PC, x86-64) builds the program for GemX on a
+PC: `build\gemx-x64-<config>\<name>`, a GEM program whose forms are NAppGUI's,
+drawn by GEM's AES (GemX's own libnappgui). Run (F9) takes it to the GemX
+machine you choose in Project > GemX machine: GemX's SSH server, with your key
+in the person's `~/.ssh/authorized_keys`. The program is copied there with
+scp, to a folder below the person's home, and its windows show on GEM's
+screen; what it prints comes to Messages, and Stop ends it. For GemX in QEMU
+on this PC (GemX.bat), the host is 127.0.0.1, the port 2240 and the person
+`gate`. Debugging there is not available yet: Debug runs the program without
+the debugger. What it does there, where it differs from Windows:
+
+- **`#If GemX`** is True, and `#If Linux` too; `Win32` is False.
+- **Paths** are Linux's (VB6's `\` is taken as `/`), and so is `Environ`
+  (`TEMP` is `/tmp`, `USERPROFILE` the home ...). GemX's file names are
+  case-insensitive: `Dir` matches them in any case. A drive list lists the
+  mounted file systems.
+- **Dialogs:** `MsgBox` and `InputBox` are windows with VB6's buttons; in a
+  program without forms `MsgBox` writes to the console. The CommonDialog's
+  `ShowOpen` and `ShowSave` are GEM's file selector (one file, the filter's
+  first pattern); GEM has no colour or font dialog, so `ShowColor` and
+  `ShowFont` are cancelled.
+- **App, Clipboard, Screen:** `App.Path` and `App.EXEName` come from the
+  program's file. The Clipboard is GEM's scrap, `SCRAP.TXT` in the AES's
+  scrap folder (`~/.local/share/gemx/clipboard`). The Screen is the AES's
+  desktop. `MousePointer` takes GEM's nearest mouse form.
+- **`Shell(command)`** runs the command with `/bin/sh`. `Beep` is the Atari's
+  bell.
+- **Timers** tick in NAppGUI's loop, every 10 ms at most.
+- **`Declare`** loads libraries as on Linux, but GemX's C library is musl's
+  (`libc.so`, not glibc's `libc.so.6`); it has not been tried on GemX yet.
+- **The locale** is LANG's, as the Desktop's Settings set it: the region's
+  separators and currency as Settings lists them, the date's order and the 12
+  or 24 hours as GemX keeps them (Greek writes `31/10/2026 14:30:15`), and
+  the month and day names in English or Greek.
+
+## Importing a VB6 project
+
+**File > Import VB6 project** (or `vbimport` from the command line) reads a
+`.vbp` and writes a gxBasic project next to it, in a `gxbasic` folder:
+
+- each `.frm` becomes a `.nform` (its controls laid out in rows and columns
+  from their twips) and a `.frm` with its code;
+- modules and classes are copied as they are;
+- menus, timers, control arrays and CommonDialogs come over, and PictureBoxes,
+  Images, Shapes, DriveListBoxes, DirListBoxes and FileListBoxes with their
+  colours, Shape, Stretch and Pattern (a PictureBox that holds controls becomes
+  a layout);
+- what cannot (OCX controls, `.frx` lists and pictures, references) is left
+  out with a note: give a picture again in the designer (the Picture row's
+  "..." button).
+
+```
+vbimport -o converted MyApp.vbp
+```
+
+## The command line
+
+```
+nbuild project.nproj                 build a project (C or BASIC)
+nbuild -target web -run p.nproj      ... for the web, and open it in the browser
+nbuild -target gemx-x64 -run p.nproj ... for GemX, and run it on the GemX machine
+gxbasic -o out [-D Win64] *.bas    a program's C, as nbuild makes it
+vbimport -o dir project.vbp          a VB6 project to a gxBasic one
+```
+
+## Debugging
+
+**Debug > Toggle breakpoint** on a line of BASIC, then **Project > Run**: the
+program stops there and the Locals show the procedure's variables by their
+BASIC names and types: `name As String = "Ann"`, `ok As Boolean = True`,
+`price As Currency = 12.5`, `when As Date = #11/1/2026 1:05:00 PM#`. Members of
+Types, objects and arrays open under them. Step over, step in and continue are
+on the Debug menu.

@@ -1,7 +1,7 @@
-# gx (A5c): gxBasic's forms on AESXCL -- NappBuilder's tests\basic\gui programs and tests\basic\vb6 projects, as its
-# tests\basic.ps1 runs them, built with nformc -ax and NappBasic (both NappBuilder's, unchanged), linked with gx's
-# run time (libgxnb, libgx) and NappBuilder's libnbrt, AESXCL, and no NAppGUI; run with NBRT_GUI_HIDDEN (no window)
-# and their output compared with the .out NappBuilder has for them.  build.ps1 first.
+# gx (A5c): gxBasic's forms on AESXCL -- lang\tests\basic\gui programs and lang\tests\basic\vb6 projects, as
+# NappBuilder's basic.ps1 ran them, built with nformc -ax (NappBuilder's, until .xfm) and gxbasic, linked with gx's
+# run time (libgxnb, libgx), lang's libnbrt and AESXCL; run with NBRT_GUI_HIDDEN (no window)
+# and their output compared with their .out.  lang\build.ps1 and build.ps1 first.
 #   .\basic.ps1 [-NappBuilder D:\claudelocal\wt\NappBuilder-ax] [-Only name,...] [-Keep]
 param(
     [string]$NappBuilder = 'D:\claudelocal\wt\NappBuilder-ax',
@@ -15,13 +15,15 @@ $sdk = Join-Path $repo 'spike\out\sdk'
 $out = Join-Path $repo 'spike\out\gx'
 $work = Join-Path $out 'basic'
 $bin = "$NappBuilder\out\mingw\x64\Release"
+$langout = "$repo\spike\out\lang"
+$tests = "$repo\lang\tests\basic"
 $nformc = "$bin\bin\nformc.exe"
-$nappbasic = "$bin\bin\nappbasic.exe"
-$vbimport = "$bin\bin\vbimport.exe"
-foreach ($f in $nformc, $nappbasic, "$bin\lib\libnbrt.a", "$out\libgxnb.a") { if (-not (Test-Path $f)) { throw "missing $f (NappBuilder's build-mingw.ps1, then gx\build.ps1)" } }
+$gxbasic = "$langout\bin\gxbasic.exe"
+$vbimport = "$langout\bin\vbimport.exe"
+foreach ($f in $nformc, $gxbasic, "$langout\lib\libnbrt.a", "$out\libgxnb.a") { if (-not (Test-Path $f)) { throw "missing $f (NappBuilder's build-mingw.ps1 for nformc, lang\build.ps1, then gx\build.ps1)" } }
 $clang = Join-Path $Llvm 'bin\clang.exe'
-$flags = @('--target=x86_64-w64-mingw32', '-std=gnu11', '-O1', '-w', "-I$out\include", "-I$sdk\include", "-I$NappBuilder\src")
-$libs = @("-L$out", '-lgxnb', '-lgx', "-L$bin\lib", '-lnbrt', "-L$sdk\lib", '-laesxcl', '-llexilla', '-lscintilla', '-lc++', '-static',
+$flags = @('--target=x86_64-w64-mingw32', '-std=gnu11', '-O1', '-w', "-I$out\include", "-I$sdk\include", "-I$repo\lang\src")
+$libs = @("-L$out", '-lgxnb', '-lgx', "-L$langout\lib", '-lnbrt', "-L$sdk\lib", '-laesxcl', '-llexilla', '-lscintilla', '-lc++', '-static',
           '-limm32', '-lole32', '-loleaut32', '-luuid', '-lmsimg32', '-lpthread', '-lgdi32', '-luser32', '-lcomdlg32', '-luxtheme',
           '-ldwmapi', '-lshell32', '-lshlwapi', '-lwinmm', '-mwindows')
 
@@ -37,14 +39,14 @@ function Remove-TrailingEmpty([string[]] $lines) {
     return @($lines[0..($n - 1)])
 }
 
-# A program with forms: nformc -ax for each .frm's .nform, NappBasic, clang; $null or what went wrong
+# A program with forms: nformc -ax for each .frm's .nform, gxbasic, clang; $null or what went wrong
 function Build-Gui([string] $name, [string] $dir, [string[]] $sources) {
     foreach ($src in $sources | Where-Object { $_ -like '*.frm' }) {
         $r = Invoke-Native $nformc @('-ax', '-o', $dir, [System.IO.Path]::ChangeExtension($src, '.nform'))
         if ($r.Code -ne 0) { return @('nformc:') + $r.Text }
     }
-    $r = Invoke-Native $nappbasic (@('-o', $dir) + $sources)
-    if ($r.Code -ne 0) { return @('nappbasic:') + $r.Text }
+    $r = Invoke-Native $gxbasic (@('-o', $dir) + $sources)
+    if ($r.Code -ne 0) { return @('gxbasic:') + $r.Text }
     $c = @(Get-ChildItem "$dir\*.c" | ForEach-Object FullName)
     $r = Invoke-Native $clang ($flags + @("-I$dir") + $c + @('-o', "$dir\$name.exe") + $libs)
     if ($r.Code -ne 0) { return @('clang:') + ($r.Text | Select-Object -First 20) }
@@ -75,11 +77,11 @@ function Test-Gui([string] $what, [string] $exe, [string] $expected, [string] $h
 
 $fails = 0
 $cases = @()
-foreach ($bas in Get-ChildItem "$NappBuilder\tests\basic\gui\*.bas") {
+foreach ($bas in Get-ChildItem "$tests\gui\*.bas") {
     $expected = [System.IO.Path]::ChangeExtension($bas.FullName, '.out')
     if (Test-Path $expected) { $cases += [pscustomobject]@{ Name = $bas.BaseName; What = "gui\$($bas.BaseName)"; Bas = $bas; Expected = $expected; Vbp = $null } }
 }
-foreach ($vbp in Get-ChildItem "$NappBuilder\tests\basic\vb6\*\*.vbp") {
+foreach ($vbp in Get-ChildItem "$tests\vb6\*\*.vbp") {
     $expected = "$($vbp.DirectoryName)\$($vbp.BaseName).out"
     if (Test-Path $expected) { $cases += [pscustomobject]@{ Name = $vbp.BaseName; What = "vb6\$($vbp.BaseName)"; Bas = $null; Expected = $expected; Vbp = $vbp } }
 }
@@ -92,7 +94,7 @@ foreach ($case in $cases) {
     if ($case.Bas) {
         $sources = @($case.Bas.FullName)
         $m = Select-String -Path $case.Bas.FullName -Pattern "^' modules: (.*)$" | Select-Object -First 1
-        if ($m) { $sources += @($m.Matches[0].Groups[1].Value -split '\s+' | Where-Object { $_ } | ForEach-Object { "$NappBuilder\tests\basic\gui\$_" }) }
+        if ($m) { $sources += @($m.Matches[0].Groups[1].Value -split '\s+' | Where-Object { $_ } | ForEach-Object { "$tests\gui\$_" }) }
         $h = Select-String -Path $case.Bas.FullName -Pattern "^' hidden: (\d+)" | Select-Object -First 1
         if ($h) { $hidden = $h.Matches[0].Groups[1].Value }
     } else {

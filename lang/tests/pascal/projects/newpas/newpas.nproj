@@ -1,0 +1,7 @@
+project newpas {
+    target x64
+    config debug
+    file "newpas.dpr"
+    file "Unit1.pas"
+    file "Unit1.nform"
+}

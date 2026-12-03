@@ -1,0 +1,46 @@
+integer: LongInt tkInteger
+int64: Int64 tkInt64
+qword: QWord tkQWord
+byte: Byte tkInteger
+char: Char tkChar
+boolean: Boolean tkBool
+double: Double tkFloat
+single: Single tkFloat
+string: AnsiString tkAString
+shortstring: ShortString tkSString
+enum: TColor tkEnumeration
+set: TColors tkSet
+subrange: TSmall tkInteger
+record: TPoint3 tkRecord
+dynarray: TIntArray tkDynArray
+class: TShape tkClass
+method: TChangeEvent tkMethod
+enum range: 0..3
+clRed clGreen clBlue clYellow
+enum values: 2 3 -1 4
+boolean names: False True 1
+subrange: 1..9 0
+longint: -2147483648..2147483647 4
+byte: 0..255 1
+int64: -9223372036854775808..9223372036854775807
+qword: 0..18446744073709551615
+set of: TColor
+float: 10
+shortstring: 255
+record size: 12
+dynarray of: LongInt 4
+set to string: clRed,clBlue [clGreen,clYellow] 10
+class: TSquare TShape 11 RttiTest
+class info: TSquare TRUE
+published: TRUE TRUE FALSE
+Name:AnsiString Sides:LongInt Color:TColor Colors:TColors Area:Double Visible:Boolean Owner:TObject OnChange:TChangeEvent Twice:LongInt Big:Int64 Side:Double
+sides: Sides default 4 index 1 kind tkInteger
+fields: square 4 2 TRUE 2.25 1.5 TRUE TRUE 12345678901234
+read back: square 4 clBlue [clRed,clYellow] 2.25 8 TWatcher 12345678901234 TObject
+method: 2 TRUE
+read-only: EPropertyError
+unknown: EPropertyError
+method address: TRUE Hello TRUE
+field address: TRUE TRUE
+array: 12 2 Word 24
+longbool: 4 4 -2147483648

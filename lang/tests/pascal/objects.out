@@ -1,0 +1,9 @@
+point at (1,2)
+circle at (6,7) radius 5
+circle at (10,20) radius 30
+circle at (11,21) radius 30
+TRUE 4
+circle done
+point done
+point at (0,0)
+point done

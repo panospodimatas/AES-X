@@ -1,4 +1,4 @@
-/* axgen: AESXCL's C++ component classes (aesxcl_comp.hpp) from NappBuilder's descriptors (desc/ncdesc.c) --
+/* axgen: AESXCL's C++ component classes (aesxcl_comp.hpp) from NappBuilder's descriptors (ncomp/ncdesc.c) --
  * C++Builder's ncompgen -cpp.  Each component a class: its base by its kind, each of its members (Delphi's names) a
  * property (__declspec(property)), an indexed one, a part (Pen.Color: Pen->Color), a list (TStrings) or a method,
  * each reached by name through ax_member_get/set/call; the table's enumerations C++Builder's (stCircle...).
@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../desc/ncomp.h"
+#include "../ncomp/ncomp.h"
 
 static FILE *o;
 
@@ -249,7 +249,7 @@ int main(int argc, char **argv)
     if (!o)
         return 1;
     fprintf(o, "/* AESXCL for C++: the components' classes -- written by tools/axgen.c from NappBuilder's descriptors\n"
-               " * (desc/ncdesc.c); not to be edited.  Included by aesxcl.hpp.\n"
+               " * (ncomp/ncdesc.c); not to be edited.  Included by aesxcl.hpp.\n"
                " * SPDX-License-Identifier: GPL-2.0-or-later\n */\n\n");
     for (size_t i = 0; i < sizeof(enums) / sizeof(enums[0]); i++)
         fprintf(o, "enum %s { %s };\n", enums[i].type, enums[i].names);

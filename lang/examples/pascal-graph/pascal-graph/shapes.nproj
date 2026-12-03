@@ -1,0 +1,5 @@
+project shapes {
+    target x64
+    config debug
+    file "shapes.dpr"
+}

@@ -1,0 +1,12 @@
+note: Main.pas: uses: Winapi.Windows, Winapi.Messages, System.Variants, Vcl.Graphics, Vcl.Buttons left out (Delphi's, for Windows)
+note: Main.dfm: the form's OnResize (FormResize) is not called: gxPascal's forms have no such event
+note: Main.dfm: OpenDialog1: a TOpenDialog is left out (not a control: gxPascal has none)
+note: Main.dfm: EdName: OnKeyPress (EdNameKeyPress) is not called: gxPascal's edit has no such event
+note: Main.dfm: RgKind: a radio group is its radio buttons, RgKind[0] to RgKind[2] (ItemIndex: the one Checked)
+note: Main.dfm: BtnAdd: a TBitBtn is a button here: its glyph is left out
+note: Main.dfm: StatusBar1: a TStatusBar is a label here: a status bar is a label
+note: About.pas: uses: Windows, Graphics, Buttons left out (Delphi's, for Windows)
+note: About.dfm: ProgramIcon: its Picture is left out (pictures are files in AESBuilder: set it in the designer)
+note: Contacts.dpr: uses: Vcl.Themes, Vcl.Styles left out (Delphi's, for Windows)
+note: Contacts.dpr: {$R *.res} left out (Windows' resources: the icon, the version)
+note: Contacts.dpr: VCL styles (TStyleManager) left out

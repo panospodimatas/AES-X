@@ -1,0 +1,12 @@
+xor: FFFF00 FFFFFF again: FFFFFF
+not: 000000 000000 mask: 00FF00 merge: 00FFFF
+invert: FFFF00 again: FFFFFF and: 0000FF dst: 000000 black: 000000 FFFFFF
+copyrect: 0000FF FF0000 self: 0000FF clip: 20x20
+form: TRUE TRUE TRUE TRUE TRUE FALSE
+size: 240x160 240 FFFFFF
+plain: TRUE TRUE
+form down: 0 [] 0,0
+form move: [] 0,0
+paint box: TRUE TRUE TRUE FALSE TRUE
+paint box down: 0 [] 0,0
+paint box up: 0

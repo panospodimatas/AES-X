@@ -1,0 +1,21 @@
+init
+a 4  1
+ 5 TrueFalse
+init
+a2 4 TrueCounter
+ 6 a2Counter
+late
+ 16
+init
+late2
+bye late2
+ 5 True 9
+bye late
+b gone
+init
+ 0
+ 60
+ 15
+end
+bye a
+bye auto

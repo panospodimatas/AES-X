@@ -1,0 +1,10 @@
+form Drawing {
+    title "Drawing"
+    layout 2 3 {
+        cell 0 0 picture Picture1 { size 200 100 color "#000080" back "#FFFFFF" }
+        cell 1 0 imageview Image1 { picture "sun.png" }
+        cell 0 1 shape Shape1 { size 60 40 shape oval fill "#FF0000" border 2 }
+        cell 1 1 imageview Image2 { size 96 48 stretch }
+        cell 0 2 drivelist Drive1
+    }
+}

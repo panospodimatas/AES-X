@@ -1,0 +1,5 @@
+# File > Dialog...: the name typed (-ST after Atari), Option, OK; then File > Quit
+# (the first title is the program's name, stpascal1: File at x 113)
+c:113,9 m:140,27 c:140,27
+k:minus k:shift-s k:shift-t c:440,400 k:ret
+c:113,9 m:135,59 c:135,59

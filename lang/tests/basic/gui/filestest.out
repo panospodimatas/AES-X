@@ -1,0 +1,12 @@
+change
+True 2 Alpha beta
+True-1 
+pathchange
+ 2  a.txt b.TXT *.txt
+patternchange
+ 3  a.txt
+c.bas 2 
+change
+Alpha 0 True
+click-2 
+ 76 

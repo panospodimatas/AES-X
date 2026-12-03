@@ -1,0 +1,5 @@
+project ppgem {
+    target gemx x64
+    config release
+    file "ppgem.dpr"
+}

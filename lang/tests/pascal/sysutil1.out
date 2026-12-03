@@ -1,0 +1,19 @@
+42 items, text,  3.14, [ab    ], FF, 007, %
+c b a
+1.23450000000000E+003 | 0.00001 | 1,234,567.89
+-17 12345678901 00FF
+124 -1 31
+1.5 1E20 0.3 -2.5E-7
+1234.57 1,234.6 1.235E+03
+2.35 12,345.7
+2.75 FALSE True TRUE
+EConvertError: '12x' is not a valid integer value
+EDivByZero: Division by zero
+code 7 at here
+[x y][x ][ x]
+TRUE TRUE 'it''s'
+a+b+c A-X-C
+name.txt .txt name.bak sub
+2024-2-29 5 TRUE FALSE
+2024-02-29 13:45:30 2025-02-28
+FALSE TRUE TRUE FALSE

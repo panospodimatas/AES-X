@@ -1,0 +1,8 @@
+form Files {
+    title "Files"
+    layout 2 2 {
+        cell 0 0 drivelist Drive1
+        cell 0 1 dirlist Dir1 { size 160 120 }
+        cell 1 1 filelist File1 { pattern "*.txt" size 160 120 }
+    }
+}

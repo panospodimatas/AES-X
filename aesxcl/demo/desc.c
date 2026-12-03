@@ -1,4 +1,4 @@
-/* AESXCL: the descriptors' runner -- every component of NappBuilder's table (desc/ncdesc.c) made on one form by
+/* AESXCL: the descriptors' runner -- every component of NappBuilder's table (ncomp/ncdesc.c) made on one form by
  * its class name, each of its members set and read back by name and each method called, as NappPascal's and
  * NappBasic's programs would.  It prints each component's coverage and the totals (the tests read them):
  *   ok      done, and what was set read back the same
@@ -13,7 +13,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "aesxcl.h"
-#include "../desc/ncomp.h"
+#include "../ncomp/ncomp.h"
 
 static AxControl *Form1, *Timer1;
 static char g_dir[1024], g_pic[1100];

@@ -1,0 +1,6 @@
+create
+run returns
+sync 1 on the main thread: TRUE
+sync 2 on the main thread: TRUE
+sync 3 on the main thread: TRUE
+close

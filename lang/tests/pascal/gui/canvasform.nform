@@ -1,0 +1,15 @@
+form canvas1 {
+    title "Canvas"
+    layout 2 2 {
+        cell 0 0 view paint { size 120 80 }
+        cell 1 0 picture box { size 120 80 }
+        cell 0 1 imageview photo { size 64 48 }
+        cell 1 1 drawgrid board {
+            size 160 80
+            colcount 3
+            rowcount 2
+            fixedcols 0
+            fixedrows 0
+        }
+    }
+}

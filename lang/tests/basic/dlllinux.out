@@ -1,0 +1,6 @@
+True
+ 6
+-1  2
+ 53 File not found: libc
+ 453 Can't find DLL entry point NoSuchFunction in libc.so.6
+ 53 File not found: nosuchlib

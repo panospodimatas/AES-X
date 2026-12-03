@@ -1,0 +1,14 @@
+version 3 magic 47454F4D flags 17
+pi 3.14159 name geom "lib"
+kinds 0 4 5 colors 1 2 4
+add 5
+dist 5.0
+scaled 6.0 8.0
+name geom "lib"
+sum 10
+apply 20
+type 70
+value 42
+value 2.5
+each 2 total 30
+sizes TRUE TRUE TRUE TRUE

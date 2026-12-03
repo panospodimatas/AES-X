@@ -1,0 +1,150 @@
+unit Types;
+{ gxPascal's Types: Delphi's points, rectangles and sizes (a rectangle's Right and
+  Bottom are outside it, as Delphi's) }
+
+{ Delphi's mode, whatever the program's }
+{$MODE DELPHI}
+
+interface
+
+type
+  TPoint = record
+    X: Longint;
+    Y: Longint;
+  end;
+  PPoint = ^TPoint;
+
+  TRect = record
+    Left: Longint;
+    Top: Longint;
+    Right: Longint;
+    Bottom: Longint;
+  end;
+  PRect = ^TRect;
+
+  TSize = record
+    cx: Longint;
+    cy: Longint;
+  end;
+  PSize = ^TSize;
+
+function Point(AX, AY: Integer): TPoint;
+function Rect(ALeft, ATop, ARight, ABottom: Integer): TRect;
+function Bounds(ALeft, ATop, AWidth, AHeight: Integer): TRect;
+function PtInRect(const R: TRect; const P: TPoint): Boolean;
+function IsRectEmpty(const R: TRect): Boolean;
+function OffsetRect(var R: TRect; DX, DY: Integer): Boolean;
+function InflateRect(var R: TRect; DX, DY: Integer): Boolean;
+function IntersectRect(out R: TRect; const R1, R2: TRect): Boolean;
+function UnionRect(out R: TRect; const R1, R2: TRect): Boolean;
+function EqualRect(const R1, R2: TRect): Boolean;
+function RectWidth(const R: TRect): Integer;
+function RectHeight(const R: TRect): Integer;
+function CenterPoint(const R: TRect): TPoint;
+
+implementation
+
+function Point(AX, AY: Integer): TPoint;
+begin
+  Result.X := AX;
+  Result.Y := AY;
+end;
+
+function Rect(ALeft, ATop, ARight, ABottom: Integer): TRect;
+begin
+  Result.Left := ALeft;
+  Result.Top := ATop;
+  Result.Right := ARight;
+  Result.Bottom := ABottom;
+end;
+
+function Bounds(ALeft, ATop, AWidth, AHeight: Integer): TRect;
+begin
+  Result := Rect(ALeft, ATop, ALeft + AWidth, ATop + AHeight);
+end;
+
+function PtInRect(const R: TRect; const P: TPoint): Boolean;
+begin
+  Result := (P.X >= R.Left) and (P.X < R.Right) and (P.Y >= R.Top) and (P.Y < R.Bottom);
+end;
+
+function IsRectEmpty(const R: TRect): Boolean;
+begin
+  Result := (R.Right <= R.Left) or (R.Bottom <= R.Top);
+end;
+
+function OffsetRect(var R: TRect; DX, DY: Integer): Boolean;
+begin
+  R.Left := R.Left + DX;
+  R.Right := R.Right + DX;
+  R.Top := R.Top + DY;
+  R.Bottom := R.Bottom + DY;
+  Result := True;
+end;
+
+function InflateRect(var R: TRect; DX, DY: Integer): Boolean;
+begin
+  R.Left := R.Left - DX;
+  R.Right := R.Right + DX;
+  R.Top := R.Top - DY;
+  R.Bottom := R.Bottom + DY;
+  Result := True;
+end;
+
+function IntersectRect(out R: TRect; const R1, R2: TRect): Boolean;
+begin
+  R.Left := R1.Left;
+  if R2.Left > R.Left then R.Left := R2.Left;
+  R.Top := R1.Top;
+  if R2.Top > R.Top then R.Top := R2.Top;
+  R.Right := R1.Right;
+  if R2.Right < R.Right then R.Right := R2.Right;
+  R.Bottom := R1.Bottom;
+  if R2.Bottom < R.Bottom then R.Bottom := R2.Bottom;
+  Result := not IsRectEmpty(R);
+  if not Result then
+    R := Rect(0, 0, 0, 0);
+end;
+
+function UnionRect(out R: TRect; const R1, R2: TRect): Boolean;
+begin
+  if IsRectEmpty(R1) then
+    R := R2
+  else if IsRectEmpty(R2) then
+    R := R1
+  else
+  begin
+    R.Left := R1.Left;
+    if R2.Left < R.Left then R.Left := R2.Left;
+    R.Top := R1.Top;
+    if R2.Top < R.Top then R.Top := R2.Top;
+    R.Right := R1.Right;
+    if R2.Right > R.Right then R.Right := R2.Right;
+    R.Bottom := R1.Bottom;
+    if R2.Bottom > R.Bottom then R.Bottom := R2.Bottom;
+  end;
+  Result := not IsRectEmpty(R);
+end;
+
+function EqualRect(const R1, R2: TRect): Boolean;
+begin
+  Result := (R1.Left = R2.Left) and (R1.Top = R2.Top) and (R1.Right = R2.Right) and (R1.Bottom = R2.Bottom);
+end;
+
+function RectWidth(const R: TRect): Integer;
+begin
+  Result := R.Right - R.Left;
+end;
+
+function RectHeight(const R: TRect): Integer;
+begin
+  Result := R.Bottom - R.Top;
+end;
+
+function CenterPoint(const R: TRect): TPoint;
+begin
+  Result.X := (R.Left + R.Right) div 2;
+  Result.Y := (R.Top + R.Bottom) div 2;
+end;
+
+end.

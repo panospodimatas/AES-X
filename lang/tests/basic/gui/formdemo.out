@@ -1,0 +1,10 @@
+load Log in
+guestTrue
+No user
+click  2 Hello, Ann 1
+Log inTrue
+False
+Sure?
+ 6 Bo
+unload after 2
+False

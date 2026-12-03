@@ -1,0 +1,18 @@
+10 99 30 40 50 | 3 50
+4 1 green colour
+Apple,colour=green,fig,pear
+fig colour=green
+a,b,c 2
+3 [two words]
+3 TRUE
+x,y,z
+EStringListError: List index out of bounds (10)
+12345 hello stream 20
+file size 20
+hello stream
+EFOpenError
+abc abcdef
+2 TRUE 1
+freeing second
+freeing first
+done

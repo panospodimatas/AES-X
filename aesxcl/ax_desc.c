@@ -1,4 +1,4 @@
-/* AESXCL: the components' descriptors on AESXCL -- NappBuilder's table (desc/ncdesc.c, the one source of truth
+/* AESXCL: the components' descriptors on AESXCL -- NappBuilder's table (ncomp/ncdesc.c, the one source of truth
  * for the designer, nform, NappBasic and NappPascal) made real: every component of it made by its class name
  * (Delphi's, VB6's or the .nform word), and its members reached by name, as NappPascal's and NappBasic's programs
  * reach them.
@@ -35,7 +35,7 @@
 #include <string.h>
 #include "ax_int.h"
 #include "look.h"
-#include "desc/ncomp.h"
+#include "ncomp/ncomp.h"
 
 int ax_fs_match(const char *mask, const char *name);
 char *ax_fs_list(const char *dir, int dirs, const char *mask, int hidden, int system);

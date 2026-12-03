@@ -1,0 +1,5 @@
+form err_handler {
+    layout 1 1 {
+        cell 0 0 button go { text "Go" on click GoClick }
+    }
+}

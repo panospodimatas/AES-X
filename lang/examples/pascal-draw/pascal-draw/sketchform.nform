@@ -1,0 +1,7 @@
+form sketch {
+    title "Sketch"
+    layout 1 1 {
+        col 0 width 480
+        row 0 height 320
+    }
+}

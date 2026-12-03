@@ -1,0 +1,5 @@
+project hello {
+    target x64
+    config debug
+    file "hello.dpr"
+}

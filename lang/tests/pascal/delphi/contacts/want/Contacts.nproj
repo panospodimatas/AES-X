@@ -1,0 +1,9 @@
+project Contacts {
+    target x64
+    config debug
+    file "Contacts.dpr"
+    file "Main.pas"
+    file "Main.nform"
+    file "About.pas"
+    file "About.nform"
+}

@@ -1,0 +1,9 @@
+circle with area 12.00
+[rect with area 12.00]
+TCircle round shape shape 2.0
+TRUE FALSE TRUE TRUE
+3.0
+TCircle round shape TRUE FALSE
+TRect made
+circle 2.0
+destroyed 3

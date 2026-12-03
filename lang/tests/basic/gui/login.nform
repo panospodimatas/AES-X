@@ -1,0 +1,21 @@
+form login {
+    title "Log in"
+    layout 2 4 {
+        margin 10
+        col 0 margin 10
+        col 1 width 200
+        row 0 margin 5
+        row 1 margin 5
+        row 2 margin 10
+        cell 0 0 label { text "User:" }
+        cell 1 0 edit user
+        cell 0 1 label { text "Password:" }
+        cell 1 1 edit password { password }
+        cell 1 2 check remember { text "Remember me" }
+        cell 1 3 halign right layout 2 1 {
+            col 0 margin 5
+            cell 0 0 button cancel { text "Cancel" }
+            cell 1 0 button ok { text "Log in" }
+        }
+    }
+}

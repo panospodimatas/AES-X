@@ -1,5 +1,5 @@
 /* AESXCL for C++: the components' classes -- written by tools/axgen.c from NappBuilder's descriptors
- * (desc/ncdesc.c); not to be edited.  Included by aesxcl.hpp.
+ * (ncomp/ncdesc.c); not to be edited.  Included by aesxcl.hpp.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 

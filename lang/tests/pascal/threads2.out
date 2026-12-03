@@ -1,0 +1,6 @@
+semaphore: at most 2 inside
+atomic: 1 6 5 5 1 10 10 3
+queued: 5 current thread: TRUE
+self-freeing thread ran: TRUE
+handling: EAbort stop
+outside: TRUE

@@ -1,1 +1,12 @@
 *.cmd text eol=crlf
+
+# gxBasic and gxPascal (lang): LF, as NappBuilder kept them; pictures, resources and Atari objects as they are
+/lang/** text=auto eol=lf
+*.png binary
+*.ico binary
+/lang/**/*.[Oo] binary
+/lang/**/*.RS[BCO] binary
+/lang/**/*.DFN binary
+/lang/**/*.BLN binary
+/lang/**/*.dfm -text
+

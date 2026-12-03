@@ -175,13 +175,13 @@ $repo = Split-Path -Parent $here
 $avc = Join-Path $repo 'aesxcl'
 $flags += @("-I$avc", "-I$Sci\include")
 foreach ($f in Get-ChildItem "$avc\*.c") { Compile $f.FullName ("ax_" + $f.BaseName) }
-foreach ($f in Get-ChildItem "$avc\desc\*.c") { Compile $f.FullName ("axd_" + $f.BaseName) }   # NappBuilder's descriptors
+foreach ($f in Get-ChildItem "$avc\ncomp\*.c") { Compile $f.FullName ("axd_" + $f.BaseName) }   # NappBuilder's descriptors
 foreach ($f in Get-ChildItem "$avc\form\*.c") { Compile $f.FullName ("axf_" + $f.BaseName) }   # AESBuilder's form files
 # A4: the C++ layer -- the components' classes written from the descriptors (tools\axgen.c: aesxcl_comp.hpp), its run
 # time (cpp\*.cpp) in the same library; C++17 and __declspec(property) (-fdeclspec)
 $clangxx = Join-Path $Llvm 'bin\clang++.exe'
 $axgen = Join-Path $obj 'axgen.exe'
-& $clang --target=x86_64-w64-mingw32 -std=gnu11 "$avc\tools\axgen.c" "$avc\desc\ncdesc.c" -o $axgen
+& $clang --target=x86_64-w64-mingw32 -std=gnu11 "$avc\tools\axgen.c" "$avc\ncomp\ncdesc.c" -o $axgen
 if ($LASTEXITCODE) { throw 'axgen: not built' }
 & $axgen "$avc\aesxcl_comp.hpp"
 if ($LASTEXITCODE) { throw 'axgen failed' }

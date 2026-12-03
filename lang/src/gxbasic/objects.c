@@ -1,0 +1,382 @@
+/*
+ * AES Everywhere
+ * gxBasic: objects (Set, members of objects, late binding)
+ */
+
+#include "emit.inl"
+#include <string.h>
+
+/*---------------------------------------------------------------------------*/
+
+/* An object temporary: a reference the statement owns */
+X em_oowned(Ctx *ctx, const char *call, Ty ty)
+{
+    const char *t;
+    X x;
+    ctx->to++;
+    if (ctx->to > ctx->to_max)
+        ctx->to_max = ctx->to;
+    t = ar_printf(ctx->nb, "_o%d", ctx->to);
+    x = em_value(TY_OBJECT, ar_printf(ctx->nb, "((%s)(%s = (NBObj *)(%s)))", em_ct(ty), t, call));
+    x.ty = ty;
+    x.tmp = t;
+    return x;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static int i_isobj(X x)
+{
+    return x.ok && x.ty.k == TY_OBJECT && !x.ty.arr;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* x as an object of type to: a class's, or any (Object) */
+X em_objconv(Ctx *ctx, X x, Ty to, int line, int col)
+{
+    if (!x.ok)
+        return x;
+    if (x.ty.k == TY_VARIANT && !x.ty.arr)
+    {
+        X o = em_oowned(ctx, ar_printf(ctx->nb, "nb_v2o(%s)", x.c), to);
+        if (to.cls != NULL)
+            o.c = ar_printf(ctx->nb, "((%s)nb_ocast((NBObj *)%s, &%s__class))", em_ct(to), o.c, to.cls->name);
+        return o;
+    }
+    if (!i_isobj(x))
+    {
+        em_err(ctx, line, col, "an object goes here");
+        return em_bad();
+    }
+    if (to.cls == NULL || x.ty.cls == to.cls)
+    {
+        x.ty = to;
+        return x;
+    }
+    if (x.ty.cls != NULL && em_implements(x.ty.cls, to.cls))
+    {
+        /* a class as an interface it implements */
+        x.ty = to;
+        x.c = ar_printf(ctx->nb, "((%s)(%s))", em_ct(to), x.c);
+        return x;
+    }
+    if (x.ty.cls != NULL && !em_implements(to.cls, x.ty.cls))
+    {
+        em_err(ctx, line, col, "type mismatch: a %s is not a %s", x.ty.cls->name, to.cls->name);
+        return em_bad();
+    }
+    /* Object (or Nothing) as a class: looked at when it runs */
+    {
+        const char *tmp = x.tmp;
+        x.c = ar_printf(ctx->nb, "((%s)nb_ocast((NBObj *)(%s), &%s__class))", em_ct(to), x.c, to.cls->name);
+        x.ty = to;
+        x.tmp = tmp;
+        return x;
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Set lhs = rhs */
+void em_setx(Ctx *ctx, X lhs, X rhs, int line, int col)
+{
+    if (!lhs.ok || !rhs.ok)
+        return;
+    if (lhs.ty.k == TY_VARIANT && !lhs.ty.arr)
+    {
+        X v;
+        if (!i_isobj(rhs) && !(rhs.ty.k == TY_VARIANT && !rhs.ty.arr))
+        {
+            em_err(ctx, line, col, "Set takes an object");
+            return;
+        }
+        v = em_conv(ctx, rhs, TY_VARIANT, line, col);
+        if (v.tmp != NULL)
+        {
+            em_out(ctx, "%s;", v.c);
+            em_out(ctx, "nb_vmove(&%s, &%s);", lhs.c, v.tmp);
+        }
+        else
+        {
+            em_out(ctx, "nb_vset(&%s, %s);", lhs.c, v.c);
+        }
+        return;
+    }
+    if (!i_isobj(lhs) || !lhs.lv)
+    {
+        em_err(ctx, line, col, "Set takes an object variable");
+        return;
+    }
+    rhs = em_objconv(ctx, rhs, lhs.ty, line, col);
+    if (!rhs.ok)
+        return;
+    if (lhs.sym != NULL && lhs.sym->withevents)
+    {
+        /* its handlers go with the object */
+        em_out(ctx, "nb_wire((NBObj **)&%s, (NBObj *)(%s), %s, %s, %d);", lhs.c, rhs.c, lhs.sym->storage == SV_FIELD ? "Me" : "NULL",
+               lhs.sym->sinks != NULL ? lhs.sym->sinks : "NULL", lhs.sym->nsinks);
+        return;
+    }
+    if (rhs.tmp != NULL)
+    {
+        em_out(ctx, "(void)%s;", rhs.c);
+        em_out(ctx, "nb_omove((NBObj **)&%s, &%s);", lhs.c, rhs.tmp);
+    }
+    else
+    {
+        em_out(ctx, "nb_oset((NBObj **)&%s, (NBObj *)(%s));", lhs.c, rhs.c);
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Arguments as an array of Variants: "(NBVar[]){a, b}" or "NULL" */
+static const char *i_vargs(Ctx *ctx, Vec *args, Expr *extra, int *n, int *ok)
+{
+    Buf b = {NULL, 0, 0};
+    const char *r;
+    int i, count = args != NULL ? args->n : 0;
+    *n = 0;
+    for (i = 0; i < count + (extra != NULL ? 1 : 0); ++i)
+    {
+        Expr *e = i < count ? args->p[i] : extra;
+        X v;
+        if (e->kind == EX_MISSING)
+            v = em_value(TY_VARIANT, "nb_vmissing()");
+        else
+        {
+            X a = em_ex(ctx, e);
+            v = em_conv(ctx, a, TY_VARIANT, e->line, e->col);
+        }
+        if (!v.ok)
+        {
+            *ok = 0;
+            buf_free(&b);
+            return "NULL";
+        }
+        buf_printf(&b, "%s%s", i > 0 ? ", " : "", v.c);
+        (*n)++;
+    }
+    r = *n > 0 ? ar_printf(ctx->nb, "(NBVar[]){%s}", b.p) : "NULL";
+    buf_free(&b);
+    return r;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* base.name(args) with no class known: the object's invoke */
+static X i_late(Ctx *ctx, X base, const char *name, Vec *args, Expr *extra, int kind, int line, int col)
+{
+    int n, ok = 1;
+    const char *va = i_vargs(ctx, args, extra, &n, &ok);
+    (void)line;
+    (void)col;
+    if (!ok)
+        return em_bad();
+    if (base.ty.k == TY_VARIANT)
+        return em_vowned(ctx, ar_printf(ctx->nb, "nb_vcall(%s, \"%s\", %d, %d, %s)", base.c, name, kind, n, va));
+    return em_vowned(ctx, ar_printf(ctx->nb, "nb_ocall((NBObj *)(%s), \"%s\", %d, %d, %s)", base.c, name, kind, n, va));
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* The member of a class, NULL (with an error) when there is none outside could use */
+static Sym *i_member_sym(Ctx *ctx, Module *cls, const char *name, int line, int col)
+{
+    Sym *m = scope_find(cls->scope, name);
+    if (m == NULL || (m->kind != SY_VAR && m->kind != SY_PROC) || (!m->pub && ctx->mod != cls))
+    {
+        em_err(ctx, line, col, "%s has no public '%s'", cls->name, name);
+        return NULL;
+    }
+    return m;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static const char *i_me(Ctx *ctx, X base)
+{
+    return ar_printf(ctx->nb, "((%s)nb_ochk((NBObj *)(%s)))", base.ty.cls->cptr, base.c);
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* base.name or base.name(args): kind is NB_METHOD (a statement) or NB_GET | NB_METHOD (a value) */
+X em_objcall(Ctx *ctx, X base, const char *name, Vec *args, int kind, int want, int line, int col)
+{
+    Sym *m;
+    if (!base.ok)
+        return base;
+    if (base.ty.k == TY_VARIANT || base.ty.cls == NULL)
+        return i_late(ctx, base, name, args, NULL, kind, line, col);
+    if (base.ty.cls->is_form && scope_find(base.ty.cls->scope, name) == NULL)
+        return i_late(ctx, base, name, args, NULL, kind, line, col);
+    m = i_member_sym(ctx, base.ty.cls, name, line, col);
+    if (m == NULL)
+        return em_bad();
+    if (base.ty.cls->is_iface)
+    {
+        /* An interface: its object may be any class that implements it, so by name, then typed */
+        Ty t = m->kind == SY_VAR ? m->ty : (m->pget != NULL ? m->pget->ret : m->proc->ret);
+        X r = i_late(ctx, base, ar_printf(ctx->nb, "%s.%s", base.ty.cls->name, m->name), args, NULL, kind, line, col);
+        if (!r.ok || t.k == TY_NONE || t.k == TY_VARIANT || t.arr)
+            return r;
+        if (t.k == TY_OBJECT)
+            return em_objconv(ctx, r, t, line, col);
+        return em_conv(ctx, r, t.k, line, col);
+    }
+    if (m->kind == SY_VAR)
+    {
+        X f = em_value(m->ty.k, ar_printf(ctx->nb, "(%s->%s)", i_me(ctx, base), m->cname));
+        f.ty = m->ty;
+        f.lv = 1;
+        f.sym = m;
+        if (args != NULL && args->n > 0)
+        {
+            if (f.ty.k == TY_VARIANT && !f.ty.arr)
+                return em_index(ctx, f, args, line, col);
+            /* An object's default member: Form1.opt(1) is opt's Item(1), a Collection's too */
+            if (f.ty.k == TY_OBJECT && !f.ty.arr)
+                return em_objcall(ctx, f, "Item", args, kind, want, line, col);
+            if (!f.ty.arr)
+            {
+                em_err(ctx, line, col, "'%s' is not an array", name);
+                return em_bad();
+            }
+            return em_index(ctx, f, args, line, col);
+        }
+        return f;
+    }
+    {
+        Proc *p = m->proc;
+        if (m->pget != NULL || m->plet != NULL || m->pset != NULL)
+        {
+            p = m->pget;
+            if (p == NULL)
+            {
+                em_err(ctx, line, col, "the property '%s' has no Get", name);
+                return em_bad();
+            }
+        }
+        return em_call(ctx, m, p, i_me(ctx, base), args, line, col, want);
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* The object and member a target names, 0 when it is no member of an object */
+static int i_target(Ctx *ctx, Expr *lhs, X *base, const char **name, Vec **args)
+{
+    Expr *m = lhs->kind == EX_CALL ? lhs->a : lhs;
+    int err = 0;
+    if (m->kind != EX_MEMBER)
+        return 0;
+    if (m->a->kind == EX_NAME && (nb_eq(m->a->s, "Err") || nb_eq(m->a->s, "Debug")) && em_lookup(ctx, m->a->s) == NULL)
+        return 0;
+    if (em_qualified(ctx, m, &err) != NULL || err)
+        return 0;
+    *base = em_ex(ctx, m->a);
+    if (!base->ok || !((base->ty.k == TY_OBJECT || base->ty.k == TY_VARIANT) && !base->ty.arr))
+        return 0;
+    *name = m->s;
+    *args = lhs->kind == EX_CALL ? &lhs->args : NULL;
+    return 1;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* obj.name(args) = rhs, Set obj.name = rhs: 1 when it was one */
+int em_objassign(Ctx *ctx, Expr *lhs, Expr *rhs, int isset, int line, int col)
+{
+    X base;
+    const char *name;
+    Vec *args;
+    Sym *m;
+    if (!i_target(ctx, lhs, &base, &name, &args))
+        return 0;
+    if (base.ty.k == TY_VARIANT || base.ty.cls == NULL || base.ty.cls->is_iface || (base.ty.cls->is_form && scope_find(base.ty.cls->scope, name) == NULL))
+    {
+        const char *n = base.ty.k == TY_OBJECT && base.ty.cls != NULL && base.ty.cls->is_iface ? ar_printf(ctx->nb, "%s.%s", base.ty.cls->name, name) : name;
+        X r = i_late(ctx, base, n, args, rhs, isset ? 8 : 4, line, col);
+        if (r.ok)
+            em_out(ctx, "%s;", r.c);
+        return 1;
+    }
+    m = i_member_sym(ctx, base.ty.cls, name, line, col);
+    if (m == NULL)
+        return 1;
+    if (m->kind == SY_VAR)
+    {
+        X f = em_objcall(ctx, base, name, args, 2, 1, line, col);
+        X r = em_ex(ctx, rhs);
+        if (isset)
+            em_setx(ctx, f, r, line, col);
+        else
+            em_assign(ctx, f, r, line, col);
+        return 1;
+    }
+    {
+        Proc *p = isset ? m->pset : m->plet;
+        Vec all = {NULL, 0, 0};
+        int i;
+        X c;
+        if (p == NULL)
+        {
+            em_err(ctx, line, col, "'%s' has no Property %s", name, isset ? "Set" : "Let");
+            return 1;
+        }
+        for (i = 0; args != NULL && i < args->n; ++i)
+            vec_push(ctx->nb, &all, args->p[i]);
+        vec_push(ctx->nb, &all, rhs);
+        c = em_call(ctx, m, p, i_me(ctx, base), &all, line, col, 0);
+        if (c.ok)
+            em_out(ctx, "%s;", c.c);
+    }
+    return 1;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Set a = b */
+void em_set(Ctx *ctx, Stmt *st)
+{
+    X lhs, rhs;
+    if (st->b == NULL)
+        return;
+    if (em_objassign(ctx, st->a, st->b, 1, st->line, st->col))
+        return;
+    if (st->a->kind == EX_NAME)
+    {
+        /* As New: the variable itself, not the object it makes */
+        Sym *s = em_self(ctx, st->a->s) ? scope_find(ctx->locals, st->a->s) : em_lookup(ctx, st->a->s);
+        if (s != NULL && s->kind == SY_VAR)
+        {
+            int autonew = s->autonew;
+            s->autonew = 0;
+            lhs = em_var(ctx, s);
+            s->autonew = autonew;
+        }
+        else if (s != NULL && s->kind == SY_PROC && s->pset != NULL)
+        {
+            /* Set Prop = x in the class itself */
+            Vec all = {NULL, 0, 0};
+            X c;
+            vec_push(ctx->nb, &all, st->b);
+            c = em_call(ctx, s, s->pset, "Me", &all, st->line, st->col, 0);
+            if (c.ok)
+                em_out(ctx, "%s;", c.c);
+            return;
+        }
+        else
+        {
+            lhs = em_ex(ctx, st->a);
+        }
+    }
+    else
+    {
+        lhs = em_ex(ctx, st->a);
+    }
+    rhs = em_ex(ctx, st->b);
+    em_setx(ctx, lhs, rhs, st->line, st->col);
+}

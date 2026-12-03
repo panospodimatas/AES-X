@@ -2,7 +2,7 @@
 
 A3's last "done when" was "`ncdesc.c`'s whole table runs". The table is NappBuilder's one description of the
 components: their Delphi, VB6 and `.nform` names, design properties, run-time members, methods and events. It is
-now in this repository (`aesxcl/desc/ncdesc.c`, `ncomp.h`, unchanged) and AESXCL runs it:
+now in this repository (`aesxcl/ncomp/ncdesc.c`, `ncomp.h`, unchanged) and AESXCL runs it:
 
 ```c
 AxControl *ax_create_component(const char *class_name, AxControl *parent, const char *name);

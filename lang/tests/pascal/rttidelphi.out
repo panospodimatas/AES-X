@@ -1,0 +1,4 @@
+Integer string TFruit
+frApple frPear frPlum
+Ann 3 2 frPlum
+Owner: string; Count: Integer; Fruit: TFruit;

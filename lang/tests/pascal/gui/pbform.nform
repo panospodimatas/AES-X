@@ -1,0 +1,6 @@
+form pbf {
+    title "Paint box"
+    layout 1 1 {
+        cell 0 0 view pb { size 100 60 }
+    }
+}

@@ -1,0 +1,6 @@
+form errfield {
+    layout 1 2 {
+        cell 0 0 edit name
+        cell 0 1 button ok { text "OK" }
+    }
+}

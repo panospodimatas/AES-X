@@ -6,3 +6,9 @@ out/
 *.log
 
 out-*/
+
+# (ObjectGEM's demos' Atari objects are sources here)
+!/lang/third_party/objectgem/**/*.O
+/lang/examples/*/build/
+__pycache__/
+

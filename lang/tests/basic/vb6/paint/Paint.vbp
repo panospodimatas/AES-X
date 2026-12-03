@@ -1,0 +1,5 @@
+Type=Exe
+Form=frmPaint.frm
+Startup="frmPaint"
+ExeName32="Paint.exe"
+Name="Paint"

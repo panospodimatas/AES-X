@@ -1,0 +1,27 @@
+form ctls {
+    title "Controls"
+    menu file {
+        text "&File"
+        item save { text "&Save" on click SaveClick }
+        item wrap { text "&Wrap" checked }
+        separator
+        item quit { text "E&xit" }
+    }
+    timer tick { interval 50 }
+    layout 2 5 {
+        margin 10
+        cell 0 0 listbox colors { item "red" item "green" size 120 60 on select ColorsSelect }
+        cell 1 0 popup sizes { item "S" item "M" item "L" select 1 on select SizesSelect }
+        cell 0 1 combo search { item "one" item "two" on change SearchChange }
+        cell 1 1 slider level { on moved LevelMoved }
+        cell 0 2 progress done
+        cell 1 2 updown spin { on click SpinClick }
+        cell 0 3 textview log { size 200 60 }
+        cell 1 3 label status { text "ready" }
+        cell 0 4 layout 2 1 {
+            cell 0 0 radio pick { index 0 text "A" }
+            cell 1 0 radio pick { index 1 text "B" }
+        }
+        cell 1 4 button go { text "Go" disabled }
+    }
+}

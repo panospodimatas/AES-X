@@ -1,0 +1,10 @@
+create: Log in [Log in] [Cancel] FALSE
+user: panos
+remember: TRUE
+names: User OK 5
+ok: panos/secret TRUE
+Welcome, panos
+Remember?
+yes
+main: Log in TRUE
+show

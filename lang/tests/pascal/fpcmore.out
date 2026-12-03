@@ -1,0 +1,25 @@
+operators: 11 12 -11 TRUE FALSE
+complete evaluation: 3
+case: empty early listed middle late
+after construction of TSub
+helpers: 2 2
+before destruction of TSub
+static field: 4 2
+qword: 10000000000000 10000000000000
+enum: 0 5 6
+boolean16: 2 TRUE 48
+reals: 1.0  6.3  0.13 10.0   -3
+ 1.210000000E+03
+ 3.3333E-001
+writestr: [n=  42  2.5 TRUE]
+readstr: 42
+push/pop: 141
+qword: 18446744073709551615 TRUE 2 1
+single constant: 0.3333333433
+real division: EZeroDivide
+sqrt: EInvalidOp
+index: ERangeError
+dynamic index: ERangeError
+subrange: ERangeError
+random: 374 796 95071 0.183435
+random again: TRUE

@@ -1,0 +1,11 @@
+interlocked: 400000 800000 plain: 4000 main's threadvar: 5
+exchange: 400000 3 9 9
+still waiting: TRUE
+waited: 0
+sum: 8002000 counted: 4000
+synchronized: 1 2 3
+fatal: EConvertError bad number ended: 1
+started: TRUE
+terminated: 99 TRUE
+timeout: TRUE
+after reset: TRUE

@@ -1,0 +1,17 @@
+True 0 Empty[]
+ 2 Integer 6 5x
+Long 32768
+ 15 123Double
+12aTrueNull|z
+Null is not true
+ 2  2 Double 5
+TrueBoolean 0
+Date1/3/2026
+True 2 twoVariant() 4.5
+ 1 TWO 3.5
+ 10 Long()
+ 99  20  30
+ 6  0 missinggot 7
+ 6 TrueTrue
+ 2.5  2  2  100 -10 -11
+123 4 Integer

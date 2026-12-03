@@ -1,0 +1,12 @@
+factory: 1.0
+kennel: here, dog
+box: 3
+max: 7 2.5 pear 3.0
+sum: 6 3.75
+swap: right left 2 1
+first: x 10
+describe: TList<System.Integer> TDog
+area: 13.0
+show: plain 5, generic tag, generic explicit
+count: 3 2 2 2
+flush: flushed

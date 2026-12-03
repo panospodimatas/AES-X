@@ -1,0 +1,6 @@
+load Log in
+click  1 Hello, Second 0
+load Log in
+Log in / Hello, Second
+unload after 1
+unload after 0

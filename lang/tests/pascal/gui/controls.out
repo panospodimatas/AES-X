@@ -1,0 +1,27 @@
+Controls: 16 components
+colors: 2 red -1
+colors: black GREEN blue 2
+selected: 2 blue
+sizes: 1 1 M 3
+sizes: L
+search: 0 thr 3 three
+LevelMoved 25
+level: 25
+done: 100 of 100
+SpinClick 0 1
+SpinClick 0 2
+SpinClick 0 2
+SpinClick 1 1
+spin: 1
+log: 2 zero two [zero|two]
+log: 0
+status: busy
+pick: FALSE TRUE Pick1 B
+go: FALSE TRUE
+go: TRUE FALSE
+menu: &Save TRUE TRUE TRUE
+SaveClick Save
+menu: FALSE FALSE
+tick: 50 TRUE FALSE
+ask shows
+ask: Ask 6 FALSE

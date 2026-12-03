@@ -1,0 +1,16 @@
+I = 48
+R = 74.000
+gxPascal!
+Blue in Cs: TRUE, Red in Cs: FALSE
+A = 1 42 21
+Pt = 11,-3
+P^ = 42
+SetTotal 2.50
+Count = 7, Total = 5.00
+1 << 4 = 16
+256 >> 2 + 1 = 65
+3 + 1 << 2 = 7
+1 << 40 = 1099511627776
+>> 38 = 4
+$F0 >> 4 = 15
+1 < 2: TRUE, 2 > 1: TRUE, 1 <> 2: TRUE

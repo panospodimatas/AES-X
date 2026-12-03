@@ -1,0 +1,6 @@
+drive 0
+menu 4 5 17 19 21
+selected 4 17
+dialog TRUE Atari-ST option TRUE
+selected 4 19
+exit=0

@@ -1,0 +1,23 @@
+VGA 640 x 480 VGA: 640 x 480, 16 colours
+modes 0..2, max 2
+arc 500,55 from 518,37 to 482,73
+pixel 6 0 15
+image 6567
+Default: 56 x 8
+Triplex: 151 x 23
+Small: 32 x 5
+SansSerif: 113 x 19
+Gothic: 136 x 20
+Script: 111 x 19
+Simplex: 113 x 19
+TriplexScr: 134 x 22
+Complex: 124 x 20
+European: 137 x 20
+Bold: 151 x 23
+text 1 0 0 1 1
+view 450,300 600,380 TRUE
+palette 16: 168 84 0
+320 x 200 x 256: 320 x 200, 256 colours
+rgb 20: 160 0 95
+320 x 200 CGA: 320 x 200, 4 colours
+VGA mode 7: -10 Invalid graphics mode for selected driver

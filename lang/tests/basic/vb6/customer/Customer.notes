@@ -1,0 +1,4 @@
+note: the project: its References (type libraries, COM) are left out: gxBasic has no COM
+note: the project: its ActiveX controls (.ocx) are left out
+note: Main.frm: dlgOpen: the CommonDialog is gxBasic's object (Private dlgOpen As New CommonDialog)
+note: Main.frm: cboCity: what VB6 kept in the .frx (lists, pictures, long texts) is left out

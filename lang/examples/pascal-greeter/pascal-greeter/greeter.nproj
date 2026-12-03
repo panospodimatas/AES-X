@@ -1,0 +1,7 @@
+project greeter {
+    target x64
+    config debug
+    file "greeter.dpr"
+    file "mainform.pas"
+    file "mainform.nform"
+}

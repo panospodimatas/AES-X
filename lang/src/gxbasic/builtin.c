@@ -1,0 +1,1622 @@
+/*
+ * AES Everywhere
+ * gxBasic: the built-in functions and constants
+ */
+
+#include "emit.inl"
+#include <stdio.h>
+#include <string.h>
+
+typedef enum _bi_t
+{
+    BI_LEN,
+    BI_LEFT,
+    BI_RIGHT,
+    BI_MID,
+    BI_INSTR,
+    BI_INSTRREV,
+    BI_UCASE,
+    BI_LCASE,
+    BI_TRIM,
+    BI_LTRIM,
+    BI_RTRIM,
+    BI_SPACE,
+    BI_STRING,
+    BI_CHR,
+    BI_CHRW,
+    BI_ASC,
+    BI_ASCW,
+    BI_REPLACE,
+    BI_STRREVERSE,
+    BI_STRCOMP,
+    BI_HEX,
+    BI_OCT,
+    BI_STR,
+    BI_VAL,
+    BI_CSTR,
+    BI_CINT,
+    BI_CLNG,
+    BI_CLNGLNG,
+    BI_CBYTE,
+    BI_CSNG,
+    BI_CDBL,
+    BI_CBOOL,
+    BI_ABS,
+    BI_SGN,
+    BI_INT,
+    BI_FIX,
+    BI_SQR,
+    BI_SIN,
+    BI_COS,
+    BI_TAN,
+    BI_ATN,
+    BI_EXP,
+    BI_LOG,
+    BI_ROUND,
+    BI_RND,
+    BI_TIMER,
+    BI_LBOUND,
+    BI_UBOUND,
+    BI_SPLIT,
+    BI_JOIN,
+    BI_IIF,
+    BI_COMMAND,
+    BI_ENVIRON,
+    BI_DOEVENTS,
+    BI_NOW,
+    BI_DATE,
+    BI_TIME,
+    BI_DATES,
+    BI_TIMES,
+    BI_YEAR,
+    BI_MONTH,
+    BI_DAY,
+    BI_HOUR,
+    BI_MINUTE,
+    BI_SECOND,
+    BI_WEEKDAY,
+    BI_DATESERIAL,
+    BI_TIMESERIAL,
+    BI_DATEVALUE,
+    BI_TIMEVALUE,
+    BI_DATEADD,
+    BI_DATEDIFF,
+    BI_DATEPART,
+    BI_MONTHNAME,
+    BI_WEEKDAYNAME,
+    BI_ISDATE,
+    BI_CDATE,
+    BI_FORMAT,
+    BI_ISNUMERIC,
+    BI_ERROR,
+    BI_ERR,
+    BI_FREEFILE,
+    BI_EOF,
+    BI_LOF,
+    BI_LOC,
+    BI_SEEK,
+    BI_INPUT,
+    BI_FILELEN,
+    BI_FILEDATETIME,
+    BI_CURDIR,
+    BI_DIR,
+    BI_KILL,
+    BI_MKDIR,
+    BI_RMDIR,
+    BI_CHDIR,
+    BI_FILECOPY,
+    BI_RESET,
+    BI_ISEMPTY,
+    BI_ISNULL,
+    BI_ISARRAY,
+    BI_ISMISSING,
+    BI_ISOBJECT,
+    BI_VARTYPE,
+    BI_TYPENAME,
+    BI_CVAR,
+    BI_CCUR,
+    BI_ARRAY,
+    BI_MSGBOX,
+    BI_INPUTBOX,
+    BI_RGB,
+    BI_QBCOLOR,
+    BI_LOADPICTURE,
+    BI_LOAD,
+    BI_UNLOAD,
+    BI_CHOOSE,
+    BI_SWITCH,
+    BI_FORMATNUMBER,
+    BI_FORMATCURRENCY,
+    BI_FORMATPERCENT,
+    BI_FORMATDATETIME,
+    BI_STRCONV,
+    BI_SHELL,
+    BI_BEEP,
+    BI_VARPTR,
+    BI_OBJPTR,
+    BI_STRPTR,
+    BI_LENB
+} bi_t;
+
+typedef struct _builtin_t Builtin;
+struct _builtin_t
+{
+    const char *name;
+    int id;
+    int min;
+    int max;
+    int dollar; /* Left$ as well as Left */
+};
+
+static const Builtin i_BUILTINS[] = {
+    {"Len", BI_LEN, 1, 1, 0},
+    {"Left", BI_LEFT, 2, 2, 1},
+    {"Right", BI_RIGHT, 2, 2, 1},
+    {"Mid", BI_MID, 2, 3, 1},
+    {"InStr", BI_INSTR, 2, 4, 0},
+    {"InStrRev", BI_INSTRREV, 2, 4, 0},
+    {"UCase", BI_UCASE, 1, 1, 1},
+    {"LCase", BI_LCASE, 1, 1, 1},
+    {"Trim", BI_TRIM, 1, 1, 1},
+    {"LTrim", BI_LTRIM, 1, 1, 1},
+    {"RTrim", BI_RTRIM, 1, 1, 1},
+    {"Space", BI_SPACE, 1, 1, 1},
+    {"String", BI_STRING, 2, 2, 1},
+    {"Chr", BI_CHR, 1, 1, 1},
+    {"ChrW", BI_CHRW, 1, 1, 1},
+    {"Asc", BI_ASC, 1, 1, 0},
+    {"AscW", BI_ASCW, 1, 1, 0},
+    {"Replace", BI_REPLACE, 3, 6, 1},
+    {"StrReverse", BI_STRREVERSE, 1, 1, 0},
+    {"StrComp", BI_STRCOMP, 2, 3, 0},
+    {"Hex", BI_HEX, 1, 1, 1},
+    {"Oct", BI_OCT, 1, 1, 1},
+    {"Str", BI_STR, 1, 1, 1},
+    {"Val", BI_VAL, 1, 1, 0},
+    {"CStr", BI_CSTR, 1, 1, 0},
+    {"CInt", BI_CINT, 1, 1, 0},
+    {"CLng", BI_CLNG, 1, 1, 0},
+    {"CLngLng", BI_CLNGLNG, 1, 1, 0},
+    {"CByte", BI_CBYTE, 1, 1, 0},
+    {"CSng", BI_CSNG, 1, 1, 0},
+    {"CDbl", BI_CDBL, 1, 1, 0},
+    {"CBool", BI_CBOOL, 1, 1, 0},
+    {"Abs", BI_ABS, 1, 1, 0},
+    {"Sgn", BI_SGN, 1, 1, 0},
+    {"Int", BI_INT, 1, 1, 0},
+    {"Fix", BI_FIX, 1, 1, 0},
+    {"Sqr", BI_SQR, 1, 1, 0},
+    {"Sin", BI_SIN, 1, 1, 0},
+    {"Cos", BI_COS, 1, 1, 0},
+    {"Tan", BI_TAN, 1, 1, 0},
+    {"Atn", BI_ATN, 1, 1, 0},
+    {"Exp", BI_EXP, 1, 1, 0},
+    {"Log", BI_LOG, 1, 1, 0},
+    {"Round", BI_ROUND, 1, 2, 0},
+    {"Rnd", BI_RND, 0, 1, 0},
+    {"Timer", BI_TIMER, 0, 0, 0},
+    {"LBound", BI_LBOUND, 1, 2, 0},
+    {"UBound", BI_UBOUND, 1, 2, 0},
+    {"Split", BI_SPLIT, 1, 4, 0},
+    {"Join", BI_JOIN, 1, 2, 1},
+    {"IIf", BI_IIF, 3, 3, 0},
+    {"Command", BI_COMMAND, 0, 0, 1},
+    {"Environ", BI_ENVIRON, 1, 1, 1},
+    {"DoEvents", BI_DOEVENTS, 0, 0, 0},
+    {"Now", BI_NOW, 0, 0, 0},
+    {"Date", BI_DATE, 0, 0, 1},
+    {"Time", BI_TIME, 0, 0, 1},
+    {"Year", BI_YEAR, 1, 1, 0},
+    {"Month", BI_MONTH, 1, 1, 0},
+    {"Day", BI_DAY, 1, 1, 0},
+    {"Hour", BI_HOUR, 1, 1, 0},
+    {"Minute", BI_MINUTE, 1, 1, 0},
+    {"Second", BI_SECOND, 1, 1, 0},
+    {"Weekday", BI_WEEKDAY, 1, 2, 0},
+    {"DateSerial", BI_DATESERIAL, 3, 3, 0},
+    {"TimeSerial", BI_TIMESERIAL, 3, 3, 0},
+    {"DateValue", BI_DATEVALUE, 1, 1, 0},
+    {"TimeValue", BI_TIMEVALUE, 1, 1, 0},
+    {"DateAdd", BI_DATEADD, 3, 3, 0},
+    {"DateDiff", BI_DATEDIFF, 3, 5, 0},
+    {"DatePart", BI_DATEPART, 2, 4, 0},
+    {"MonthName", BI_MONTHNAME, 1, 2, 0},
+    {"WeekdayName", BI_WEEKDAYNAME, 1, 3, 0},
+    {"IsDate", BI_ISDATE, 1, 1, 0},
+    {"CDate", BI_CDATE, 1, 1, 0},
+    {"Format", BI_FORMAT, 1, 2, 1},
+    {"IsNumeric", BI_ISNUMERIC, 1, 1, 0},
+    {"Error", BI_ERROR, 0, 1, 1},
+    {"Err", BI_ERR, 0, 0, 0},
+    {"FreeFile", BI_FREEFILE, 0, 1, 0},
+    {"EOF", BI_EOF, 1, 1, 0},
+    {"LOF", BI_LOF, 1, 1, 0},
+    {"Loc", BI_LOC, 1, 1, 0},
+    {"Seek", BI_SEEK, 1, 1, 0},
+    {"Input", BI_INPUT, 2, 2, 1},
+    {"FileLen", BI_FILELEN, 1, 1, 0},
+    {"FileDateTime", BI_FILEDATETIME, 1, 1, 0},
+    {"CurDir", BI_CURDIR, 0, 1, 1},
+    {"Dir", BI_DIR, 0, 2, 1},
+    {"Kill", BI_KILL, 1, 1, 0},
+    {"MkDir", BI_MKDIR, 1, 1, 0},
+    {"RmDir", BI_RMDIR, 1, 1, 0},
+    {"ChDir", BI_CHDIR, 1, 1, 0},
+    {"FileCopy", BI_FILECOPY, 2, 2, 0},
+    {"Reset", BI_RESET, 0, 0, 0},
+    {"IsEmpty", BI_ISEMPTY, 1, 1, 0},
+    {"IsNull", BI_ISNULL, 1, 1, 0},
+    {"IsArray", BI_ISARRAY, 1, 1, 0},
+    {"IsMissing", BI_ISMISSING, 1, 1, 0},
+    {"IsObject", BI_ISOBJECT, 1, 1, 0},
+    {"VarType", BI_VARTYPE, 1, 1, 0},
+    {"TypeName", BI_TYPENAME, 1, 1, 0},
+    {"CVar", BI_CVAR, 1, 1, 0},
+    {"CCur", BI_CCUR, 1, 1, 0},
+    {"Array", BI_ARRAY, 0, 255, 0},
+    {"MsgBox", BI_MSGBOX, 1, 3, 0},
+    {"InputBox", BI_INPUTBOX, 1, 3, 1},
+    {"RGB", BI_RGB, 3, 3, 0},
+    {"QBColor", BI_QBCOLOR, 1, 1, 0},
+    {"LoadPicture", BI_LOADPICTURE, 0, 1, 0},
+    {"Load", BI_LOAD, 1, 1, 0},
+    {"Unload", BI_UNLOAD, 1, 1, 0},
+    {"Choose", BI_CHOOSE, 2, 255, 0},
+    {"Switch", BI_SWITCH, 2, 254, 0},
+    {"FormatNumber", BI_FORMATNUMBER, 1, 5, 0},
+    {"FormatCurrency", BI_FORMATCURRENCY, 1, 5, 0},
+    {"FormatPercent", BI_FORMATPERCENT, 1, 5, 0},
+    {"FormatDateTime", BI_FORMATDATETIME, 1, 2, 0},
+    {"StrConv", BI_STRCONV, 2, 3, 0},
+    {"Shell", BI_SHELL, 1, 2, 0},
+    {"Beep", BI_BEEP, 0, 0, 0},
+    {"VarPtr", BI_VARPTR, 1, 1, 0},
+    {"ObjPtr", BI_OBJPTR, 1, 1, 0},
+    {"StrPtr", BI_STRPTR, 1, 1, 0},
+    {"LenB", BI_LENB, 1, 1, 0},
+    {NULL, 0, 0, 0, 0}};
+
+/* VB6 names gxBasic has not got yet */
+static const char *i_LATER[] = {"CDec", "Filter", "MidB", "LeftB", "RightB", "AscB", "ChrB", "CreateObject",
+                                "GetObject", "CallByName", "Partition", "SendKeys", "AppActivate",
+                                "GetAttr", "SetAttr", "Erl", NULL};
+
+/*---------------------------------------------------------------------------*/
+
+/* Constants: VB6's strings and numbers */
+static const struct
+{
+    const char *name;
+    const char *text;
+    int len;
+} i_STRS[] = {{"vbCrLf", "\r\n", 2}, {"vbNewLine", "\r\n", 2}, {"vbCr", "\r", 1}, {"vbLf", "\n", 1}, {"vbTab", "\t", 1},
+            {"vbNullString", "", 0}, {"vbNullChar", "\0", 1}, {"vbBack", "\b", 1}, {"vbFormFeed", "\f", 1}, {"vbVerticalTab", "\v", 1},
+            {NULL, NULL, 0}};
+static const struct
+{
+    const char *name;
+    int64_t value;
+    int k;
+} i_NUMS[] = {{"vbEmpty", 0, TY_INTEGER}, {"vbNull", 1, TY_INTEGER}, {"vbInteger", 2, TY_INTEGER}, {"vbLong", 3, TY_INTEGER}, {"vbSingle", 4, TY_INTEGER},
+            {"vbDouble", 5, TY_INTEGER}, {"vbCurrency", 6, TY_INTEGER}, {"vbDate", 7, TY_INTEGER}, {"vbString", 8, TY_INTEGER}, {"vbObject", 9, TY_INTEGER},
+            {"vbError", 10, TY_INTEGER}, {"vbBoolean", 11, TY_INTEGER}, {"vbVariant", 12, TY_INTEGER}, {"vbByte", 17, TY_INTEGER},
+            {"vbLongLong", 20, TY_INTEGER}, {"vbArray", 8192, TY_INTEGER}, {"vbOKOnly", 0, TY_LONG}, {"vbOKCancel", 1, TY_LONG},
+            {"vbAbortRetryIgnore", 2, TY_LONG}, {"vbYesNoCancel", 3, TY_LONG}, {"vbYesNo", 4, TY_LONG}, {"vbRetryCancel", 5, TY_LONG},
+            {"vbCritical", 16, TY_LONG}, {"vbQuestion", 32, TY_LONG}, {"vbExclamation", 48, TY_LONG}, {"vbInformation", 64, TY_LONG},
+            {"vbDefaultButton1", 0, TY_LONG}, {"vbDefaultButton2", 256, TY_LONG}, {"vbDefaultButton3", 512, TY_LONG},
+            {"vbApplicationModal", 0, TY_LONG}, {"vbSystemModal", 4096, TY_LONG}, {"vbOK", 1, TY_INTEGER}, {"vbCancel", 2, TY_INTEGER},
+            {"vbAbort", 3, TY_INTEGER}, {"vbRetry", 4, TY_INTEGER}, {"vbIgnore", 5, TY_INTEGER}, {"vbYes", 6, TY_INTEGER}, {"vbNo", 7, TY_INTEGER},
+            {"vbModal", 1, TY_INTEGER}, {"vbModeless", 0, TY_INTEGER}, {"vbUnchecked", 0, TY_INTEGER}, {"vbChecked", 1, TY_INTEGER},
+            {"vbGrayed", 2, TY_INTEGER}, {"vbBinaryCompare", 0, TY_LONG}, {"vbTextCompare", 1, TY_LONG}, {"vbTrue", -1, TY_LONG}, {"vbFalse", 0, TY_LONG},
+            {"vbObjectError", -2147221504LL, TY_LONG},
+            {"vbKeyLButton", 1, TY_LONG}, {"vbKeyRButton", 2, TY_LONG}, {"vbKeyCancel", 3, TY_LONG}, {"vbKeyMButton", 4, TY_LONG},
+            {"vbKeyBack", 8, TY_LONG}, {"vbKeyTab", 9, TY_LONG}, {"vbKeyClear", 12, TY_LONG}, {"vbKeyReturn", 13, TY_LONG},
+            {"vbKeyShift", 16, TY_LONG}, {"vbKeyControl", 17, TY_LONG}, {"vbKeyMenu", 18, TY_LONG}, {"vbKeyPause", 19, TY_LONG},
+            {"vbKeyCapital", 20, TY_LONG}, {"vbKeyEscape", 27, TY_LONG}, {"vbKeySpace", 32, TY_LONG}, {"vbKeyPageUp", 33, TY_LONG},
+            {"vbKeyPageDown", 34, TY_LONG}, {"vbKeyEnd", 35, TY_LONG}, {"vbKeyHome", 36, TY_LONG}, {"vbKeyLeft", 37, TY_LONG},
+            {"vbKeyUp", 38, TY_LONG}, {"vbKeyRight", 39, TY_LONG}, {"vbKeyDown", 40, TY_LONG}, {"vbKeySelect", 41, TY_LONG},
+            {"vbKeyPrint", 42, TY_LONG}, {"vbKeyExecute", 43, TY_LONG}, {"vbKeySnapshot", 44, TY_LONG}, {"vbKeyInsert", 45, TY_LONG},
+            {"vbKeyDelete", 46, TY_LONG}, {"vbKeyHelp", 47, TY_LONG}, {"vbKeyMultiply", 106, TY_LONG}, {"vbKeyAdd", 107, TY_LONG},
+            {"vbKeySeparator", 108, TY_LONG}, {"vbKeySubtract", 109, TY_LONG}, {"vbKeyDecimal", 110, TY_LONG}, {"vbKeyDivide", 111, TY_LONG},
+            {"vbKeyNumlock", 144, TY_LONG}, {"vbKeyScrollLock", 145, TY_LONG}, {"vbKeyA", 65, TY_LONG}, {"vbKeyB", 66, TY_LONG},
+            {"vbKeyC", 67, TY_LONG}, {"vbKeyD", 68, TY_LONG}, {"vbKeyE", 69, TY_LONG}, {"vbKeyF", 70, TY_LONG}, {"vbKeyG", 71, TY_LONG},
+            {"vbKeyH", 72, TY_LONG}, {"vbKeyI", 73, TY_LONG}, {"vbKeyJ", 74, TY_LONG}, {"vbKeyK", 75, TY_LONG}, {"vbKeyL", 76, TY_LONG},
+            {"vbKeyM", 77, TY_LONG}, {"vbKeyN", 78, TY_LONG}, {"vbKeyO", 79, TY_LONG}, {"vbKeyP", 80, TY_LONG}, {"vbKeyQ", 81, TY_LONG},
+            {"vbKeyR", 82, TY_LONG}, {"vbKeyS", 83, TY_LONG}, {"vbKeyT", 84, TY_LONG}, {"vbKeyU", 85, TY_LONG}, {"vbKeyV", 86, TY_LONG},
+            {"vbKeyW", 87, TY_LONG}, {"vbKeyX", 88, TY_LONG}, {"vbKeyY", 89, TY_LONG}, {"vbKeyZ", 90, TY_LONG}, {"vbKey0", 48, TY_LONG},
+            {"vbKeyNumpad0", 96, TY_LONG}, {"vbKey1", 49, TY_LONG}, {"vbKeyNumpad1", 97, TY_LONG}, {"vbKey2", 50, TY_LONG},
+            {"vbKeyNumpad2", 98, TY_LONG}, {"vbKey3", 51, TY_LONG}, {"vbKeyNumpad3", 99, TY_LONG}, {"vbKey4", 52, TY_LONG},
+            {"vbKeyNumpad4", 100, TY_LONG}, {"vbKey5", 53, TY_LONG}, {"vbKeyNumpad5", 101, TY_LONG}, {"vbKey6", 54, TY_LONG},
+            {"vbKeyNumpad6", 102, TY_LONG}, {"vbKey7", 55, TY_LONG}, {"vbKeyNumpad7", 103, TY_LONG}, {"vbKey8", 56, TY_LONG},
+            {"vbKeyNumpad8", 104, TY_LONG}, {"vbKey9", 57, TY_LONG}, {"vbKeyNumpad9", 105, TY_LONG}, {"vbKeyF1", 112, TY_LONG},
+            {"vbKeyF2", 113, TY_LONG}, {"vbKeyF3", 114, TY_LONG}, {"vbKeyF4", 115, TY_LONG}, {"vbKeyF5", 116, TY_LONG}, {"vbKeyF6", 117, TY_LONG},
+            {"vbKeyF7", 118, TY_LONG}, {"vbKeyF8", 119, TY_LONG}, {"vbKeyF9", 120, TY_LONG}, {"vbKeyF10", 121, TY_LONG}, {"vbKeyF11", 122, TY_LONG},
+            {"vbKeyF12", 123, TY_LONG}, {"vbKeyF13", 124, TY_LONG}, {"vbKeyF14", 125, TY_LONG}, {"vbKeyF15", 126, TY_LONG},
+            {"vbKeyF16", 127, TY_LONG}, {"vbShiftMask", 1, TY_LONG}, {"vbCtrlMask", 2, TY_LONG}, {"vbAltMask", 4, TY_LONG},
+            {"vbLeftButton", 1, TY_LONG}, {"vbRightButton", 2, TY_LONG}, {"vbMiddleButton", 4, TY_LONG}, {"vbUser", 0, TY_LONG},
+            {"vbTwips", 1, TY_LONG}, {"vbPoints", 2, TY_LONG}, {"vbPixels", 3, TY_LONG}, {"vbCharacters", 4, TY_LONG}, {"vbInches", 5, TY_LONG},
+            {"vbMillimeters", 6, TY_LONG}, {"vbCentimeters", 7, TY_LONG}, {"vbHimetric", 8, TY_LONG}, {"vbContainerPosition", 9, TY_LONG},
+            {"vbContainerSize", 10, TY_LONG}, {"vbFormControlMenu", 0, TY_LONG}, {"vbFormCode", 1, TY_LONG}, {"vbAppWindows", 2, TY_LONG},
+            {"vbAppTaskManager", 3, TY_LONG}, {"vbFormMDIForm", 4, TY_LONG}, {"vbFormOwner", 5, TY_LONG}, {"vbNormal", 0, TY_LONG},
+            {"vbMinimized", 1, TY_LONG}, {"vbMaximized", 2, TY_LONG}, {"vbHide", 0, TY_LONG}, {"vbNormalFocus", 1, TY_LONG},
+            {"vbMinimizedFocus", 2, TY_LONG}, {"vbMaximizedFocus", 3, TY_LONG}, {"vbNormalNoFocus", 4, TY_LONG}, {"vbMinimizedNoFocus", 6, TY_LONG},
+            {"vbBlack", 0, TY_LONG}, {"vbRed", 255, TY_LONG}, {"vbGreen", 65280, TY_LONG}, {"vbYellow", 65535, TY_LONG},
+            {"vbBlue", 16711680, TY_LONG}, {"vbMagenta", 16711935, TY_LONG}, {"vbCyan", 16776960, TY_LONG}, {"vbWhite", 16777215, TY_LONG},
+            {"vbUpperCase", 1, TY_LONG}, {"vbLowerCase", 2, TY_LONG}, {"vbProperCase", 3, TY_LONG}, {"vbWide", 4, TY_LONG}, {"vbNarrow", 8, TY_LONG},
+            {"vbKatakana", 16, TY_LONG}, {"vbHiragana", 32, TY_LONG}, {"vbUnicode", 64, TY_LONG}, {"vbFromUnicode", 128, TY_LONG},
+            {"vbUseSystemDayOfWeek", 0, TY_LONG}, {"vbSunday", 1, TY_LONG}, {"vbMonday", 2, TY_LONG}, {"vbTuesday", 3, TY_LONG},
+            {"vbWednesday", 4, TY_LONG}, {"vbThursday", 5, TY_LONG}, {"vbFriday", 6, TY_LONG}, {"vbSaturday", 7, TY_LONG},
+            {"vbUseSystem", 0, TY_LONG}, {"vbFirstJan1", 1, TY_LONG}, {"vbFirstFourDays", 2, TY_LONG}, {"vbFirstFullWeek", 3, TY_LONG},
+            {"vbGeneralDate", 0, TY_LONG}, {"vbLongDate", 1, TY_LONG}, {"vbShortDate", 2, TY_LONG}, {"vbLongTime", 3, TY_LONG},
+            {"vbShortTime", 4, TY_LONG}, {"vbUseDefault", -2, TY_LONG}, {"vbDatabaseCompare", 2, TY_LONG}, {"vbDataObject", 13, TY_LONG},
+            {"vbDecimal", 14, TY_LONG}, {"vbUserDefinedType", 36, TY_LONG}, {"vbDefaultButton4", 768, TY_LONG},
+            {"vbMsgBoxHelpButton", 16384, TY_LONG}, {"vbMsgBoxSetForeground", 65536, TY_LONG}, {"vbMsgBoxRight", 524288, TY_LONG},
+            {"vbMsgBoxRtlReading", 1048576, TY_LONG}, {"vbDefault", 0, TY_LONG}, {"vbArrow", 1, TY_LONG}, {"vbCrosshair", 2, TY_LONG},
+            {"vbIbeam", 3, TY_LONG}, {"vbSizePointer", 5, TY_LONG}, {"vbSizeNESW", 6, TY_LONG}, {"vbSizeNS", 7, TY_LONG}, {"vbSizeNWSE", 8, TY_LONG},
+            {"vbSizeWE", 9, TY_LONG}, {"vbUpArrow", 10, TY_LONG}, {"vbHourglass", 11, TY_LONG}, {"vbNoDrop", 12, TY_LONG},
+            {"vbArrowHourglass", 13, TY_LONG}, {"vbArrowQuestion", 14, TY_LONG}, {"vbSizeAll", 15, TY_LONG}, {"vbCustom", 99, TY_LONG},
+            {"vbLeftJustify", 0, TY_LONG}, {"vbRightJustify", 1, TY_LONG}, {"vbCenter", 2, TY_LONG}, {"vbCFText", 1, TY_LONG},
+            {"vbCFBitmap", 2, TY_LONG}, {"vbCFMetafile", 3, TY_LONG}, {"vbCFDIB", 8, TY_LONG}, {"vbCFPalette", 9, TY_LONG},
+            {"vbCFEMetafile", 14, TY_LONG}, {"vbCFFiles", 15, TY_LONG}, {"vbCFRTF", -16639, TY_LONG}, {"vbCFLink", -16640, TY_LONG},
+            {"vbReadOnly", 1, TY_LONG}, {"vbHidden", 2, TY_LONG}, {"vbSystem", 4, TY_LONG}, {"vbVolume", 8, TY_LONG}, {"vbDirectory", 16, TY_LONG},
+            {"vbArchive", 32, TY_LONG}, {"vbAlias", 64, TY_LONG}, {"vbMethod", 1, TY_LONG}, {"vbGet", 2, TY_LONG}, {"vbLet", 4, TY_LONG},
+            {"vbSet", 8, TY_LONG}, {"vbScrollBars", -2147483648, TY_LONG}, {"vbDesktop", -2147483647, TY_LONG},
+            {"vbActiveTitleBar", -2147483646, TY_LONG}, {"vbInactiveTitleBar", -2147483645, TY_LONG}, {"vbMenuBar", -2147483644, TY_LONG},
+            {"vbWindowBackground", -2147483643, TY_LONG}, {"vbWindowFrame", -2147483642, TY_LONG}, {"vbMenuText", -2147483641, TY_LONG},
+            {"vbWindowText", -2147483640, TY_LONG}, {"vbTitleBarText", -2147483639, TY_LONG}, {"vbActiveBorder", -2147483638, TY_LONG},
+            {"vbInactiveBorder", -2147483637, TY_LONG}, {"vbApplicationWorkspace", -2147483636, TY_LONG}, {"vbHighlight", -2147483635, TY_LONG},
+            {"vbHighlightText", -2147483634, TY_LONG}, {"vbButtonFace", -2147483633, TY_LONG}, {"vb3DFace", -2147483633, TY_LONG},
+            {"vbButtonShadow", -2147483632, TY_LONG}, {"vb3DShadow", -2147483632, TY_LONG}, {"vbGrayText", -2147483631, TY_LONG},
+            {"vbButtonText", -2147483630, TY_LONG}, {"vbInactiveCaptionText", -2147483629, TY_LONG}, {"vb3DHighlight", -2147483628, TY_LONG},
+            {"vb3DDKShadow", -2147483627, TY_LONG}, {"vb3DLight", -2147483626, TY_LONG}, {"vbInfoText", -2147483625, TY_LONG},
+            {"vbInfoBackground", -2147483624, TY_LONG},
+            {"cdlOFNReadOnly", 1, TY_LONG}, {"cdlOFNOverwritePrompt", 2, TY_LONG}, {"cdlOFNHideReadOnly", 4, TY_LONG}, {"cdlOFNNoChangeDir", 8, TY_LONG},
+            {"cdlOFNAllowMultiselect", 512, TY_LONG}, {"cdlOFNExtensionDifferent", 1024, TY_LONG}, {"cdlOFNPathMustExist", 2048, TY_LONG},
+            {"cdlOFNFileMustExist", 4096, TY_LONG}, {"cdlOFNCreatePrompt", 8192, TY_LONG}, {"cdlOFNExplorer", 524288, TY_LONG},
+            {"cdlOFNNoDereferenceLinks", 1048576, TY_LONG}, {"cdlOFNLongNames", 2097152, TY_LONG}, {"cdlCCRGBInit", 1, TY_LONG}, {"cdlCCFullOpen", 2, TY_LONG},
+            {"cdlCCPreventFullOpen", 4, TY_LONG}, {"cdlCFScreenFonts", 1, TY_LONG}, {"cdlCFPrinterFonts", 2, TY_LONG}, {"cdlCFBoth", 3, TY_LONG},
+            {"cdlCFEffects", 256, TY_LONG}, {"cdlCFForceFontExist", 65536, TY_LONG}, {"cdlCFFixedPitchOnly", 16384, TY_LONG}, {"cdlCFTTOnly", 262144, TY_LONG},
+            {"cdlCancel", 32755, TY_LONG},
+            {NULL, 0, 0}};
+
+/*---------------------------------------------------------------------------*/
+
+static int i_const(Ctx *ctx, const char *name, X *x)
+{
+    int i;
+    if (nb_eq(name, "Empty"))
+    {
+        *x = em_value(TY_VARIANT, "nb_vfromi(0, NBV_EMPTY)");
+        return 1;
+    }
+    if (nb_eq(name, "Null"))
+    {
+        *x = em_value(TY_VARIANT, "nb_vnull()");
+        return 1;
+    }
+    for (i = 0; i_STRS[i].name != NULL; ++i)
+    {
+        if (nb_eq(name, i_STRS[i].name))
+        {
+            *x = em_str(ctx, i_STRS[i].text, i_STRS[i].len);
+            return 1;
+        }
+    }
+    for (i = 0; i_NUMS[i].name != NULL; ++i)
+    {
+        if (nb_eq(name, i_NUMS[i].name))
+        {
+            *x = em_int(ctx, i_NUMS[i].value, i_NUMS[i].k);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* For completion: the functions and constants above, through add */
+void nb_builtin_names(void (*add)(void *data, const char *name), void *data)
+{
+    int i;
+    for (i = 0; i_BUILTINS[i].name != NULL; ++i)
+        add(data, i_BUILTINS[i].name);
+    for (i = 0; i_STRS[i].name != NULL; ++i)
+        add(data, i_STRS[i].name);
+    for (i = 0; i_NUMS[i].name != NULL; ++i)
+        add(data, i_NUMS[i].name);
+    add(data, "Empty");
+    add(data, "Null");
+}
+
+/*---------------------------------------------------------------------------*/
+
+typedef struct _args_t Args;
+struct _args_t
+{
+    Ctx *ctx;
+    Vec *args;
+    int n;
+    int line;
+    int col;
+    int ok;
+    char suffix; /* Date$ */
+};
+
+/*---------------------------------------------------------------------------*/
+
+static int i_has(Args *a, int i)
+{
+    return i < a->n && ((Expr *)a->args->p[i])->kind != EX_MISSING;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static X i_arg(Args *a, int i)
+{
+    Expr *e = a->args->p[i];
+    X x = em_ex(a->ctx, e);
+    if (!x.ok)
+        a->ok = 0;
+    return x;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Argument i as type k; missing ones take def */
+static const char *i_argk(Args *a, int i, int k, const char *def)
+{
+    Expr *e;
+    X x;
+    if (!i_has(a, i))
+    {
+        if (def == NULL)
+        {
+            em_err(a->ctx, a->line, a->col, "argument %d is not optional", i + 1);
+            a->ok = 0;
+            return "0";
+        }
+        return def;
+    }
+    e = a->args->p[i];
+    x = em_conv(a->ctx, i_arg(a, i), k, e->line, e->col);
+    if (!x.ok)
+        a->ok = 0;
+    return x.c;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static X i_array_arg(Args *a, int i)
+{
+    X x = i_arg(a, i);
+    if (x.ok && x.ty.k == TY_VARIANT && !x.ty.arr)
+    {
+        x.c = ar_printf(a->ctx->nb, "nb_varr(%s)", x.c);
+        x.ty.arr = 1;
+        x.ty.k = TY_STRING;
+        x.lv = 0;
+        x.tmp = NULL;
+        return x;
+    }
+    if (x.ok && !x.ty.arr)
+    {
+        Expr *e = a->args->p[i];
+        em_err(a->ctx, e->line, e->col, "an array goes here");
+        a->ok = 0;
+    }
+    return x;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static const char *i_compare_arg(Args *a, int i)
+{
+    return i_argk(a, i, TY_LONG, a->ctx->mod->compare_text ? "1" : "0");
+}
+
+/*---------------------------------------------------------------------------*/
+
+static X i_owned(Args *a, const char *fmt, ...)
+{
+    char text[2048];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(text, sizeof(text), fmt, ap);
+    va_end(ap);
+    if (!a->ok)
+        return em_bad();
+    return em_owned(a->ctx, ar_printf(a->ctx->nb, "%s", text));
+}
+
+/*---------------------------------------------------------------------------*/
+
+static X i_val(Args *a, int k, const char *fmt, ...)
+{
+    char text[2048];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(text, sizeof(text), fmt, ap);
+    va_end(ap);
+    if (!a->ok)
+        return em_bad();
+    return em_value(k, ar_printf(a->ctx->nb, "%s", text));
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* A numeric argument; Strings and Booleans become Double and Integer */
+static X i_num(Args *a, int i)
+{
+    Expr *e = a->args->p[i];
+    X x = i_arg(a, i);
+    if (!x.ok)
+        return x;
+    if (x.ty.k == TY_STRING)
+        x = em_conv(a->ctx, x, TY_DOUBLE, e->line, e->col);
+    else if (x.ty.k == TY_BOOLEAN)
+        x = em_conv(a->ctx, x, TY_INTEGER, e->line, e->col);
+    else if (!em_numeric(x.ty.k) || x.ty.arr)
+        x = em_conv(a->ctx, x, TY_DOUBLE, e->line, e->col);
+    if (!x.ok)
+        a->ok = 0;
+    return x;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static const char *i_math(int id)
+{
+    switch (id)
+    {
+    case BI_SQR:
+        return "nb_sqr";
+    case BI_SIN:
+        return "sin";
+    case BI_COS:
+        return "cos";
+    case BI_TAN:
+        return "tan";
+    case BI_ATN:
+        return "atan";
+    case BI_EXP:
+        return "nb_exp";
+    default:
+        return "nb_log";
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* The bytes of a value of type t in a record of a file (Len of a Type): VB6's, without padding */
+static int64_t i_reclen(Ctx *ctx, const Ty *t, int line, int col)
+{
+    int64_t n = 0;
+    int i, j;
+    if (t->k == TY_UDT && t->udt != NULL)
+    {
+        for (i = 0; i < t->udt->members.n; ++i)
+        {
+            const Decl *d = t->udt->members.p[i];
+            int64_t one, count = 1;
+            Ty et = d->ty;
+            et.arr = 0;
+            one = i_reclen(ctx, &et, line, col);
+            if (d->ndims == 0 || (d->ty.arr && d->ndims < 0))
+            {
+                n += 4;
+                continue;
+            }
+            for (j = 0; j < d->ndims; ++j)
+            {
+                X lo = d->bounds[j].lo != NULL ? em_conv(ctx, em_ex(ctx, d->bounds[j].lo), TY_LONG, line, col) : em_int(ctx, t->udt->mod->option_base, TY_LONG);
+                X hi = em_conv(ctx, em_ex(ctx, d->bounds[j].hi), TY_LONG, line, col);
+                if (lo.ok && hi.ok && lo.isconst && hi.isconst)
+                    count *= hi.cv.i - lo.cv.i + 1;
+            }
+            n += one * count;
+        }
+        return n;
+    }
+    switch (t->k)
+    {
+    case TY_BYTE:
+        return 1;
+    case TY_INTEGER:
+    case TY_BOOLEAN:
+        return 2;
+    case TY_LONG:
+    case TY_SINGLE:
+    case TY_OBJECT:
+        return 4;
+    case TY_STRING:
+        return t->fixlen > 0 ? t->fixlen : 4;
+    case TY_VARIANT:
+        return 16;
+    default:
+        return 8;
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Choose's and Switch's values, as Variants: "v, v, ..." */
+static const char *i_variants(Args *a, int from)
+{
+    Buf items = {NULL, 0, 0};
+    const char *r;
+    int k;
+    for (k = from; k < a->n; ++k)
+    {
+        Expr *e = a->args->p[k];
+        X v = em_conv(a->ctx, i_arg(a, k), TY_VARIANT, e->line, e->col);
+        if (!v.ok)
+            a->ok = 0;
+        buf_printf(&items, "%s%s", k > from ? ", " : "", v.ok ? v.c : "");
+    }
+    r = ar_printf(a->ctx->nb, "%s", items.p != NULL ? items.p : "");
+    buf_free(&items);
+    return r;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static X i_call(Args *a, int id)
+{
+    Ctx *ctx = a->ctx;
+    switch (id)
+    {
+    case BI_LEN:
+    {
+        X x = i_arg(a, 0);
+        if (!x.ok)
+            return em_bad();
+        if (x.ty.k == TY_STRING && !x.ty.arr)
+            return i_val(a, TY_LONG, "nb_len(%s)", x.c);
+        if (x.ty.k == TY_VARIANT && !x.ty.arr)
+            return i_val(a, TY_LONG, "nb_len(%s)", em_owned(ctx, ar_printf(ctx->nb, "nb_v2s(%s)", x.c)).c);
+        if (em_numeric(x.ty.k) && !x.ty.arr)
+            return em_int(ctx, (int64_t)(x.ty.k == TY_BYTE ? 1 : (x.ty.k == TY_INTEGER || x.ty.k == TY_BOOLEAN ? 2 : (x.ty.k == TY_LONG || x.ty.k == TY_SINGLE ? 4 : 8))), TY_LONG);
+        if (x.ty.k == TY_UDT && !x.ty.arr)
+            return em_int(ctx, i_reclen(ctx, &x.ty, a->line, a->col), TY_LONG);
+        em_err(ctx, a->line, a->col, "Len takes a string or a variable");
+        return em_bad();
+    }
+    case BI_LENB:
+    {
+        /* VB6's strings are UTF-16: two bytes a character; a Type, the size of what a DLL gets (cbSize = LenB(x)) */
+        X x = i_arg(a, 0);
+        if (!x.ok)
+            return em_bad();
+        if (x.ty.k == TY_STRING && !x.ty.arr)
+            return i_val(a, TY_LONG, "(nb_len(%s) * 2)", x.c);
+        if (x.ty.k == TY_UDT && !x.ty.arr)
+            return i_val(a, TY_LONG, "((int32_t)sizeof(%s%s%s))", x.ty.udt->dll ? "struct " : "", x.ty.udt->cname, x.ty.udt->dll ? "__dll" : "");
+        if (em_numeric(x.ty.k) && !x.ty.arr)
+            return i_val(a, TY_LONG, "((int32_t)sizeof(%s))", em_ctype(x.ty.k));
+        em_err(ctx, a->line, a->col, "LenB takes a string, a number or a Type");
+        return em_bad();
+    }
+    case BI_VARPTR:
+    case BI_OBJPTR:
+    {
+        X x = i_arg(a, 0), r;
+        if (!x.ok)
+            return em_bad();
+        if (id == BI_OBJPTR)
+        {
+            if (x.ty.k != TY_OBJECT || x.ty.arr)
+            {
+                em_err(ctx, a->line, a->col, "ObjPtr takes an object");
+                return em_bad();
+            }
+            r = i_val(a, TY_LONGLONG, "((int64_t)(intptr_t)(%s))", x.c);
+        }
+        else
+        {
+            if (!x.lv)
+            {
+                em_err(ctx, a->line, a->col, "VarPtr takes a variable or an element of an array");
+                return em_bad();
+            }
+            r = i_val(a, TY_LONGLONG, "((int64_t)(intptr_t)&%s)", x.c);
+        }
+        r.ty.ptr = 1;
+        return r;
+    }
+    case BI_STRPTR:
+        em_err(ctx, a->line, a->col, "StrPtr points at VB6's UTF-16 characters: gxBasic's strings are UTF-8 (pass the String ByVal to an A function, or use a Byte array)");
+        return em_bad();
+    case BI_CHOOSE:
+    {
+        const char *i = i_argk(a, 0, TY_DOUBLE, NULL), *v = i_variants(a, 1);
+        if (!a->ok)
+            return em_bad();
+        return em_vowned(ctx, ar_printf(ctx->nb, "nb_vchoose(%s, %d, (const NBVar[]){%s})", i, a->n - 1, v));
+    }
+    case BI_SWITCH:
+    {
+        const char *v;
+        if (a->n % 2 != 0)
+        {
+            em_err(ctx, a->line, a->col, "Switch takes pairs: a condition, its value");
+            return em_bad();
+        }
+        v = i_variants(a, 0);
+        if (!a->ok)
+            return em_bad();
+        return em_vowned(ctx, ar_printf(ctx->nb, "nb_vswitch(%d, (const NBVar[]){%s})", a->n, v));
+    }
+    case BI_FORMATNUMBER:
+    case BI_FORMATCURRENCY:
+    case BI_FORMATPERCENT:
+    {
+        const char *x = i_argk(a, 0, TY_DOUBLE, NULL), *d = i_argk(a, 1, TY_LONG, "-1"), *l = i_argk(a, 2, TY_LONG, "-2"), *p = i_argk(a, 3, TY_LONG, "-2"),
+                   *g = i_argk(a, 4, TY_LONG, "-2");
+        return i_owned(a, "nb_formatnum(%s, %s, %s, %s, %s, %d)", x, d, l, p, g, id - BI_FORMATNUMBER);
+    }
+    case BI_FORMATDATETIME:
+    {
+        const char *d = i_argk(a, 0, TY_DATE, NULL), *n = i_argk(a, 1, TY_LONG, "0");
+        return i_owned(a, "nb_formatdt(%s, %s)", d, n);
+    }
+    case BI_STRCONV:
+    {
+        const char *s;
+        Expr *ce = a->args->p[1];
+        X c = em_conv(ctx, i_arg(a, 1), TY_LONG, ce->line, ce->col), x;
+        if (!a->ok || !c.ok)
+            return em_bad();
+        if (c.isconst && c.cv.i == 64)
+        {
+            /* A Byte array of ANSI text to a String */
+            x = i_arg(a, 0);
+            if (x.ok && (!x.ty.arr || x.ty.k != TY_BYTE))
+            {
+                em_err(ctx, a->line, a->col, "StrConv(b, vbUnicode) takes a Byte array of ANSI text: gxBasic's strings are UTF-8 already");
+                return em_bad();
+            }
+            return i_owned(a, "nb_ansi2s(%s)", x.c);
+        }
+        if (c.isconst && c.cv.i == 128)
+        {
+            /* A String's ANSI bytes, for a Byte array */
+            const char *t;
+            s = i_argk(a, 0, TY_STRING, NULL);
+            if (!a->ok)
+                return em_bad();
+            t = em_atemp(ctx);
+            x = em_value(TY_BYTE, ar_printf(ctx->nb, "(%s = nb_s2ansi(%s))", t, s));
+            x.ty.arr = 1;
+            x.tmp = t;
+            return x;
+        }
+        s = i_argk(a, 0, TY_STRING, NULL);
+        if (c.isconst && (c.cv.i & (64 | 128)))
+        {
+            em_err(ctx, ce->line, ce->col, "StrConv's vbUnicode and vbFromUnicode go alone: a Byte array of ANSI text to a String, a String to one");
+            return em_bad();
+        }
+        if (i_has(a, 2))
+            (void)i_argk(a, 2, TY_LONG, NULL);
+        return i_owned(a, "nb_strconv(%s, %s)", s, c.c);
+    }
+    case BI_SHELL:
+    {
+        /* VB6's default window: minimized, with the focus */
+        const char *p = i_argk(a, 0, TY_STRING, NULL), *w = i_argk(a, 1, TY_LONG, "2");
+        return i_val(a, TY_DOUBLE, "nb_shell(%s, %s)", p, w);
+    }
+    case BI_BEEP:
+        return em_value(TY_NONE, "nb_beep()");
+    case BI_LEFT:
+    {
+        const char *s = i_argk(a, 0, TY_STRING, NULL), *n = i_argk(a, 1, TY_LONG, NULL);
+        return i_owned(a, "nb_left(%s, %s)", s, n);
+    }
+    case BI_RIGHT:
+    {
+        const char *s = i_argk(a, 0, TY_STRING, NULL), *n = i_argk(a, 1, TY_LONG, NULL);
+        return i_owned(a, "nb_right(%s, %s)", s, n);
+    }
+    case BI_MID:
+    {
+        const char *s = i_argk(a, 0, TY_STRING, NULL), *st = i_argk(a, 1, TY_LONG, NULL);
+        if (i_has(a, 2))
+        {
+            const char *n = i_argk(a, 2, TY_LONG, NULL);
+            return i_owned(a, "nb_mid(%s, %s, %s)", s, st, n);
+        }
+        return i_owned(a, "nb_mid2(%s, %s)", s, st);
+    }
+    case BI_INSTR:
+    {
+        if (a->n == 2)
+        {
+            const char *s = i_argk(a, 0, TY_STRING, NULL), *f = i_argk(a, 1, TY_STRING, NULL);
+            return i_val(a, TY_LONG, "nb_instr(1, %s, %s, %d)", s, f, ctx->mod->compare_text);
+        }
+        else
+        {
+            const char *st = i_argk(a, 0, TY_LONG, NULL), *s = i_argk(a, 1, TY_STRING, NULL), *f = i_argk(a, 2, TY_STRING, NULL);
+            const char *cmp = i_compare_arg(a, 3);
+            return i_val(a, TY_LONG, "nb_instr(%s, %s, %s, %s)", st, s, f, cmp);
+        }
+    }
+    case BI_INSTRREV:
+    {
+        const char *s = i_argk(a, 0, TY_STRING, NULL), *f = i_argk(a, 1, TY_STRING, NULL), *st = i_argk(a, 2, TY_LONG, "-1");
+        const char *cmp = i_compare_arg(a, 3);
+        return i_val(a, TY_LONG, "nb_instrrev(%s, %s, %s, %s)", s, f, st, cmp);
+    }
+    case BI_UCASE:
+    case BI_LCASE:
+    case BI_TRIM:
+    case BI_LTRIM:
+    case BI_RTRIM:
+    case BI_STRREVERSE:
+    {
+        static const char *fns[] = {"nb_ucase", "nb_lcase", "nb_trim", "nb_ltrim", "nb_rtrim"};
+        const char *s = i_argk(a, 0, TY_STRING, NULL);
+        return i_owned(a, "%s(%s)", id == BI_STRREVERSE ? "nb_strrev" : fns[id - BI_UCASE], s);
+    }
+    case BI_SPACE:
+    {
+        const char *n = i_argk(a, 0, TY_LONG, NULL);
+        return i_owned(a, "nb_space(%s)", n);
+    }
+    case BI_STRING:
+    {
+        const char *n = i_argk(a, 0, TY_LONG, NULL);
+        X c = i_arg(a, 1);
+        if (!a->ok)
+            return em_bad();
+        if (c.ty.k == TY_STRING)
+            return i_owned(a, "nb_strings(%s, %s)", n, c.c);
+        c = em_conv(ctx, c, TY_LONG, a->line, a->col);
+        if (!c.ok)
+            return em_bad();
+        return i_owned(a, "nb_string(%s, %s)", n, c.c);
+    }
+    case BI_CHR:
+    case BI_CHRW:
+    {
+        const char *n = i_argk(a, 0, TY_LONG, NULL);
+        return i_owned(a, "%s(%s)", id == BI_CHR ? "nb_chr" : "nb_chrw", n);
+    }
+    case BI_ASC:
+    case BI_ASCW:
+    {
+        const char *s = i_argk(a, 0, TY_STRING, NULL);
+        return i_val(a, id == BI_ASC ? TY_INTEGER : TY_LONG, "%s(%s)", id == BI_ASC ? "nb_asc" : "nb_ascw", s);
+    }
+    case BI_REPLACE:
+    {
+        const char *s = i_argk(a, 0, TY_STRING, NULL), *f = i_argk(a, 1, TY_STRING, NULL), *w = i_argk(a, 2, TY_STRING, NULL);
+        const char *st = i_argk(a, 3, TY_LONG, "1"), *n = i_argk(a, 4, TY_LONG, "-1"), *cmp = i_compare_arg(a, 5);
+        return i_owned(a, "nb_replace(%s, %s, %s, %s, %s, %s)", s, f, w, st, n, cmp);
+    }
+    case BI_STRCOMP:
+    {
+        const char *x = i_argk(a, 0, TY_STRING, NULL), *y = i_argk(a, 1, TY_STRING, NULL), *cmp = i_compare_arg(a, 2);
+        return i_val(a, TY_INTEGER, "nb_strcomp(%s, %s, %s)", x, y, cmp);
+    }
+    case BI_HEX:
+    case BI_OCT:
+    {
+        X x = i_num(a, 0);
+        int bits;
+        if (!a->ok)
+            return em_bad();
+        if (!em_integer(x.ty.k))
+            x = em_conv(ctx, x, TY_LONG, a->line, a->col);
+        bits = x.ty.k == TY_BYTE ? 8 : (x.ty.k == TY_INTEGER ? 16 : (x.ty.k == TY_LONG ? 32 : 64));
+        return i_owned(a, "%s((int64_t)%s, %d)", id == BI_HEX ? "nb_hex" : "nb_oct", x.c, bits);
+    }
+    case BI_STR:
+    {
+        X x = i_num(a, 0);
+        if (!a->ok)
+            return em_bad();
+        if (x.ty.k == TY_SINGLE)
+            return i_owned(a, "nb_str_f(%s)", x.c);
+        if (x.ty.k == TY_DOUBLE)
+            return i_owned(a, "nb_str_d(%s)", x.c);
+        return i_owned(a, "nb_str_i((int64_t)%s)", x.c);
+    }
+    case BI_VAL:
+    {
+        const char *s = i_argk(a, 0, TY_STRING, NULL);
+        return i_val(a, TY_DOUBLE, "nb_val(%s)", s);
+    }
+    case BI_CSTR:
+    case BI_CINT:
+    case BI_CLNG:
+    case BI_CLNGLNG:
+    case BI_CBYTE:
+    case BI_CSNG:
+    case BI_CDBL:
+    case BI_CBOOL:
+    {
+        static const int ks[] = {TY_STRING, TY_INTEGER, TY_LONG, TY_LONGLONG, TY_BYTE, TY_SINGLE, TY_DOUBLE, TY_BOOLEAN};
+        Expr *e = a->args->p[0];
+        X x = i_arg(a, 0);
+        if (!a->ok)
+            return em_bad();
+        x = em_conv(ctx, x, ks[id - BI_CSTR], e->line, e->col);
+        x.lv = 0;
+        return x;
+    }
+    case BI_ABS:
+    {
+        X x = i_num(a, 0);
+        if (!a->ok)
+            return em_bad();
+        if (x.ty.k == TY_SINGLE)
+            return i_val(a, TY_SINGLE, "fabsf(%s)", x.c);
+        if (x.ty.k == TY_DOUBLE)
+            return i_val(a, TY_DOUBLE, "fabs(%s)", x.c);
+        if (x.ty.k == TY_LONGLONG)
+            return i_val(a, TY_LONGLONG, "nb_absll(%s)", x.c);
+        if (x.ty.k == TY_BYTE)
+            return x;
+        return i_val(a, x.ty.k, "nb_ll2%s(nb_absll(%s))", x.ty.k == TY_INTEGER ? "i" : "l", x.c);
+    }
+    case BI_SGN:
+    {
+        X x = i_num(a, 0);
+        return i_val(a, TY_INTEGER, "nb_sgn((double)%s)", x.c);
+    }
+    case BI_INT:
+    case BI_FIX:
+    {
+        X x = i_num(a, 0);
+        if (!a->ok)
+            return em_bad();
+        if (em_integer(x.ty.k))
+            return x;
+        if (x.ty.k == TY_SINGLE)
+            return i_val(a, TY_SINGLE, "((float)%s(%s))", id == BI_INT ? "nb_int" : "nb_fix", x.c);
+        return i_val(a, TY_DOUBLE, "%s(%s)", id == BI_INT ? "nb_int" : "nb_fix", x.c);
+    }
+    case BI_SQR:
+    case BI_SIN:
+    case BI_COS:
+    case BI_TAN:
+    case BI_ATN:
+    case BI_EXP:
+    case BI_LOG:
+    {
+        const char *x = i_argk(a, 0, TY_DOUBLE, NULL);
+        return i_val(a, TY_DOUBLE, "%s(%s)", i_math(id), x);
+    }
+    case BI_ROUND:
+    {
+        const char *x = i_argk(a, 0, TY_DOUBLE, NULL), *n = i_argk(a, 1, TY_LONG, "0");
+        return i_val(a, TY_DOUBLE, "nb_round(%s, %s)", x, n);
+    }
+    case BI_RND:
+        if (i_has(a, 0))
+        {
+            const char *n = i_argk(a, 0, TY_SINGLE, NULL);
+            return i_val(a, TY_SINGLE, "nb_rnd(%s)", n);
+        }
+        return em_value(TY_SINGLE, "nb_rnd0()");
+    case BI_TIMER:
+        return em_value(TY_SINGLE, "nb_timer()");
+    case BI_LBOUND:
+    case BI_UBOUND:
+    {
+        X arr = i_array_arg(a, 0);
+        const char *d = i_argk(a, 1, TY_LONG, "1");
+        return i_val(a, TY_LONG, "%s(%s, %s)", id == BI_LBOUND ? "nb_lbound" : "nb_ubound", arr.c, d);
+    }
+    case BI_SPLIT:
+    {
+        const char *s = i_argk(a, 0, TY_STRING, NULL), *d = i_argk(a, 1, TY_STRING, em_str(ctx, " ", 1).c);
+        const char *n = i_argk(a, 2, TY_LONG, "-1"), *cmp = i_compare_arg(a, 3);
+        const char *t;
+        X x;
+        if (!a->ok)
+            return em_bad();
+        t = em_atemp(ctx);
+        x = em_value(TY_STRING, ar_printf(ctx->nb, "(%s = nb_split(%s, %s, %s, %s))", t, s, d, n, cmp));
+        x.ty.arr = 1;
+        x.tmp = t;
+        return x;
+    }
+    case BI_JOIN:
+    {
+        X arr = i_array_arg(a, 0);
+        const char *d = i_argk(a, 1, TY_STRING, em_str(ctx, " ", 1).c);
+        if (a->ok && arr.ty.k != TY_STRING)
+        {
+            em_err(ctx, a->line, a->col, "Join takes an array of String");
+            return em_bad();
+        }
+        return i_owned(a, "nb_join(%s, %s)", arr.c, d);
+    }
+    case BI_IIF:
+    {
+        Expr *ce = a->args->p[0];
+        X c = em_conv(ctx, i_arg(a, 0), TY_BOOLEAN, ce->line, ce->col);
+        X x = i_arg(a, 1), y = i_arg(a, 2);
+        int k;
+        if (!a->ok || !c.ok)
+            return em_bad();
+        if (x.ty.k == TY_STRING && y.ty.k == TY_STRING)
+            k = TY_STRING;
+        else if (em_numeric(x.ty.k) && em_numeric(y.ty.k))
+            k = x.ty.k == y.ty.k ? x.ty.k : (em_integer(x.ty.k) && em_integer(y.ty.k) ? (x.ty.k > y.ty.k ? x.ty.k : y.ty.k) : TY_DOUBLE);
+        else
+            k = TY_VARIANT;
+        x = em_conv(ctx, x, k, a->line, a->col);
+        y = em_conv(ctx, y, k, a->line, a->col);
+        if (!x.ok || !y.ok)
+            return em_bad();
+        return i_val(a, k, "((%s) != 0 ? %s : %s)", c.c, x.c, y.c);
+    }
+    case BI_COMMAND:
+        return i_owned(a, "nb_command()");
+    case BI_ENVIRON:
+    {
+        const char *s = i_argk(a, 0, TY_STRING, NULL);
+        return i_owned(a, "nb_environ(%s)", s);
+    }
+    case BI_DOEVENTS:
+        return em_value(TY_INTEGER, "nb_doevents()");
+    case BI_NOW:
+        return em_value(TY_DATE, "nb_now()");
+    case BI_DATE:
+        if (a->suffix == '$')
+            return i_owned(a, "nb_format_date(nb_today(), (&(nbstr_t)NB_LIT(\"mm-dd-yyyy\", 10, 10)))");
+        return em_value(TY_DATE, "nb_today()");
+    case BI_TIME:
+        if (a->suffix == '$')
+            return i_owned(a, "nb_format_date(nb_time(), (&(nbstr_t)NB_LIT(\"hh:nn:ss\", 8, 8)))");
+        return em_value(TY_DATE, "nb_time()");
+    case BI_YEAR:
+    case BI_MONTH:
+    case BI_DAY:
+    case BI_HOUR:
+    case BI_MINUTE:
+    case BI_SECOND:
+    {
+        static const char *fns[] = {"nb_year", "nb_month", "nb_day", "nb_hour", "nb_minute", "nb_second"};
+        const char *d = i_argk(a, 0, TY_DATE, NULL);
+        return i_val(a, TY_INTEGER, "%s(%s)", fns[id - BI_YEAR], d);
+    }
+    case BI_WEEKDAY:
+    {
+        const char *d = i_argk(a, 0, TY_DATE, NULL), *f = i_argk(a, 1, TY_LONG, "1");
+        return i_val(a, TY_INTEGER, "nb_weekday(%s, %s)", d, f);
+    }
+    case BI_DATESERIAL:
+    case BI_TIMESERIAL:
+    {
+        const char *x = i_argk(a, 0, TY_LONG, NULL), *y = i_argk(a, 1, TY_LONG, NULL), *z = i_argk(a, 2, TY_LONG, NULL);
+        return i_val(a, TY_DATE, "%s(%s, %s, %s)", id == BI_DATESERIAL ? "nb_dateserial" : "nb_timeserial", x, y, z);
+    }
+    case BI_DATEVALUE:
+    case BI_TIMEVALUE:
+    {
+        X x = i_arg(a, 0);
+        if (!a->ok)
+            return em_bad();
+        if (x.ty.k == TY_STRING)
+            return i_val(a, TY_DATE, "%s(%s)", id == BI_DATEVALUE ? "nb_datevalue" : "nb_timevalue", x.c);
+        x = em_conv(ctx, x, TY_DATE, a->line, a->col);
+        if (!x.ok)
+            return em_bad();
+        return i_val(a, TY_DATE, id == BI_DATEVALUE ? "trunc(%s)" : "fabs(%s - trunc(%s))", x.c, x.c);
+    }
+    case BI_DATEADD:
+    {
+        const char *i = i_argk(a, 0, TY_STRING, NULL), *n = i_argk(a, 1, TY_DOUBLE, NULL), *d = i_argk(a, 2, TY_DATE, NULL);
+        return i_val(a, TY_DATE, "nb_dateadd(%s, %s, %s)", i, n, d);
+    }
+    case BI_DATEDIFF:
+    {
+        const char *i = i_argk(a, 0, TY_STRING, NULL), *d1 = i_argk(a, 1, TY_DATE, NULL), *d2 = i_argk(a, 2, TY_DATE, NULL);
+        const char *f = i_argk(a, 3, TY_LONG, "1"), *w = i_argk(a, 4, TY_LONG, "1");
+        return i_val(a, TY_LONGLONG, "nb_datediff(%s, %s, %s, %s, %s)", i, d1, d2, f, w);
+    }
+    case BI_DATEPART:
+    {
+        const char *i = i_argk(a, 0, TY_STRING, NULL), *d = i_argk(a, 1, TY_DATE, NULL), *f = i_argk(a, 2, TY_LONG, "1"), *w = i_argk(a, 3, TY_LONG, "1");
+        return i_val(a, TY_LONG, "nb_datepart(%s, %s, %s, %s)", i, d, f, w);
+    }
+    case BI_MONTHNAME:
+    {
+        const char *m = i_argk(a, 0, TY_LONG, NULL), *ab = i_argk(a, 1, TY_BOOLEAN, "0");
+        return i_owned(a, "nb_monthname(%s, %s)", m, ab);
+    }
+    case BI_WEEKDAYNAME:
+    {
+        const char *w = i_argk(a, 0, TY_LONG, NULL), *ab = i_argk(a, 1, TY_BOOLEAN, "0"), *f = i_argk(a, 2, TY_LONG, "1");
+        return i_owned(a, "nb_weekdayname(%s, %s, %s)", w, ab, f);
+    }
+    case BI_ISDATE:
+    {
+        X x = i_arg(a, 0);
+        if (!a->ok)
+            return em_bad();
+        if (x.ty.k == TY_DATE && !x.ty.arr)
+            return em_int(ctx, -1, TY_BOOLEAN);
+        if (x.ty.k == TY_VARIANT && !x.ty.arr)
+            return i_val(a, TY_BOOLEAN, "nb_visdate(%s)", x.c);
+        if (x.ty.k != TY_STRING || x.ty.arr)
+            return em_int(ctx, 0, TY_BOOLEAN);
+        return i_val(a, TY_BOOLEAN, "nb_isdate(%s)", x.c);
+    }
+    case BI_CDATE:
+    {
+        Expr *e = a->args->p[0];
+        X x = em_conv(ctx, i_arg(a, 0), TY_DATE, e->line, e->col);
+        x.lv = 0;
+        return x;
+    }
+    case BI_FORMAT:
+    {
+        X x = i_arg(a, 0);
+        const char *f = i_argk(a, 1, TY_STRING, "((NBStr)NULL)");
+        if (!a->ok)
+            return em_bad();
+        if (x.ty.arr || x.ty.k == TY_NONE || x.ty.k == TY_UDT)
+        {
+            em_conv(ctx, x, TY_STRING, a->line, a->col);
+            return em_bad();
+        }
+        if (x.ty.k == TY_STRING)
+            return i_owned(a, "nb_format_s(%s, %s)", x.c, f);
+        if (x.ty.k == TY_VARIANT)
+            return i_owned(a, "nb_format_v(%s, %s)", x.c, f);
+        if (x.ty.k == TY_CURRENCY)
+            return i_owned(a, "nb_format_n((double)(%s) / 10000.0, %s)", x.c, f);
+        if (x.ty.k == TY_DATE)
+            return i_owned(a, "nb_format_date(%s, %s)", x.c, f);
+        if (x.ty.k == TY_BOOLEAN)
+            return i_owned(a, "nb_format_b(%s, %s)", x.c, f);
+        return i_owned(a, "nb_format_n((double)(%s), %s)", x.c, f);
+    }
+    case BI_ISNUMERIC:
+    {
+        X x = i_arg(a, 0);
+        if (!a->ok)
+            return em_bad();
+        if (x.ty.k == TY_STRING && !x.ty.arr)
+            return i_val(a, TY_BOOLEAN, "nb_isnumeric(%s)", x.c);
+        if (x.ty.k == TY_VARIANT && !x.ty.arr)
+            return i_val(a, TY_BOOLEAN, "nb_visnumeric(%s)", x.c);
+        return em_int(ctx, em_numeric(x.ty.k) && !x.ty.arr ? -1 : 0, TY_BOOLEAN);
+    }
+    case BI_ERROR:
+        if (i_has(a, 0))
+        {
+            const char *n = i_argk(a, 0, TY_LONG, NULL);
+            return i_owned(a, "nb_error_s(%s)", n);
+        }
+        return i_owned(a, "nb_errdesc()");
+    case BI_ERR:
+        return em_value(TY_LONG, "nb_errnum()");
+    case BI_FREEFILE:
+        return em_value(TY_INTEGER, "nb_freefile()");
+    case BI_EOF:
+    case BI_LOF:
+    case BI_LOC:
+    case BI_SEEK:
+    {
+        static const char *fns[] = {"nb_eof", "nb_lof", "nb_loc", "nb_seekpos"};
+        const char *n = i_argk(a, 0, TY_LONG, NULL);
+        return i_val(a, id == BI_EOF ? TY_BOOLEAN : TY_LONG, "%s(%s)", fns[id - BI_EOF], n);
+    }
+    case BI_INPUT:
+    {
+        const char *n = i_argk(a, 0, TY_LONG, NULL), *f = i_argk(a, 1, TY_LONG, NULL);
+        return i_owned(a, "nb_inputn(%s, %s)", n, f);
+    }
+    case BI_FILELEN:
+    {
+        const char *p = i_argk(a, 0, TY_STRING, NULL);
+        return i_val(a, TY_LONG, "nb_filelen(%s)", p);
+    }
+    case BI_FILEDATETIME:
+    {
+        const char *p = i_argk(a, 0, TY_STRING, NULL);
+        return i_val(a, TY_DATE, "nb_filedatetime(%s)", p);
+    }
+    case BI_CURDIR:
+        if (i_has(a, 0))
+            (void)i_argk(a, 0, TY_STRING, NULL);
+        return i_owned(a, "nb_curdir()");
+    case BI_DIR:
+        if (i_has(a, 0))
+        {
+            const char *p = i_argk(a, 0, TY_STRING, NULL), *at = i_argk(a, 1, TY_LONG, "0");
+            return i_owned(a, "nb_dir(%s, %s)", p, at);
+        }
+        return i_owned(a, "nb_dir0()");
+    case BI_KILL:
+    case BI_MKDIR:
+    case BI_RMDIR:
+    case BI_CHDIR:
+    {
+        static const char *fns[] = {"nb_kill", "nb_mkdir", "nb_rmdir", "nb_chdir"};
+        const char *p = i_argk(a, 0, TY_STRING, NULL);
+        return i_val(a, TY_NONE, "%s(%s)", fns[id - BI_KILL], p);
+    }
+    case BI_FILECOPY:
+    {
+        const char *f = i_argk(a, 0, TY_STRING, NULL), *t = i_argk(a, 1, TY_STRING, NULL);
+        return i_val(a, TY_NONE, "nb_filecopy(%s, %s)", f, t);
+    }
+    case BI_RESET:
+        return em_value(TY_NONE, "nb_closeall()");
+    case BI_ISEMPTY:
+    case BI_ISNULL:
+    case BI_ISARRAY:
+    case BI_ISMISSING:
+    case BI_ISOBJECT:
+    case BI_VARTYPE:
+    case BI_TYPENAME:
+    {
+        static const char *fns[] = {"nb_isempty", "nb_isnull", "nb_isarray", "nb_ismissing", NULL, "nb_vartype", "nb_typename"};
+        static const int vts[] = {0, 17, 2, 3, 20, 4, 5, 6, 7, 8, 11, 12, 9};
+        static const char *names[] = {"", "Byte", "Integer", "Long", "LongLong", "Single", "Double", "Currency", "Date", "String", "Boolean", "Variant", "Object"};
+        X x = i_arg(a, 0);
+        if (!a->ok)
+            return em_bad();
+        if (x.ty.k == TY_VARIANT && !x.ty.arr && id == BI_ISOBJECT)
+            return i_val(a, TY_BOOLEAN, "NB_B(nb_vartype(%s) == NBV_OBJECT)", x.c);
+        if (x.ty.k == TY_OBJECT && !x.ty.arr)
+        {
+            /* Objects: Object, its class's name, or Nothing */
+            if (id == BI_ISOBJECT)
+                return em_int(ctx, -1, TY_BOOLEAN);
+            if (id == BI_VARTYPE)
+                return em_int(ctx, 9, TY_INTEGER);
+            if (id == BI_TYPENAME)
+            {
+                X v = em_conv(ctx, x, TY_VARIANT, a->line, a->col);
+                return i_owned(a, "nb_typename(%s)", v.c);
+            }
+            return em_int(ctx, 0, TY_BOOLEAN);
+        }
+        if (x.ty.k == TY_VARIANT && !x.ty.arr && id != BI_ISOBJECT)
+        {
+            if (id == BI_TYPENAME)
+                return i_owned(a, "nb_typename(%s)", x.c);
+            return i_val(a, id == BI_VARTYPE ? TY_INTEGER : TY_BOOLEAN, "%s(%s)", fns[id - BI_ISEMPTY], x.c);
+        }
+        /* Typed values: known now */
+        switch (id)
+        {
+        case BI_ISARRAY:
+            return em_int(ctx, x.ty.arr ? -1 : 0, TY_BOOLEAN);
+        case BI_VARTYPE:
+            return em_int(ctx, (x.ty.arr ? 8192 : 0) + (x.ty.k <= TY_OBJECT ? vts[x.ty.k] : 36), TY_INTEGER);
+        case BI_TYPENAME:
+        {
+            const char *n = x.ty.k == TY_UDT ? x.ty.udt->name : (x.ty.k <= TY_OBJECT ? names[x.ty.k] : "?");
+            const char *t = ar_printf(ctx->nb, "%s%s", n, x.ty.arr ? "()" : "");
+            return em_str(ctx, t, (int)strlen(t));
+        }
+        default:
+            return em_int(ctx, 0, TY_BOOLEAN);
+        }
+    }
+    case BI_MSGBOX:
+    {
+        const char *p = i_argk(a, 0, TY_STRING, NULL), *b = i_argk(a, 1, TY_LONG, "0"), *t = i_argk(a, 2, TY_STRING, "((NBStr)NULL)");
+        return i_val(a, TY_INTEGER, "nb_msgbox(%s, %s, %s)", p, b, t);
+    }
+    case BI_INPUTBOX:
+    {
+        const char *p = i_argk(a, 0, TY_STRING, NULL), *t = i_argk(a, 1, TY_STRING, "((NBStr)NULL)"), *d = i_argk(a, 2, TY_STRING, "((NBStr)NULL)");
+        return i_owned(a, "nb_inputbox(%s, %s, %s)", p, t, d);
+    }
+    case BI_RGB:
+    {
+        const char *r = i_argk(a, 0, TY_LONG, NULL), *g = i_argk(a, 1, TY_LONG, NULL), *b = i_argk(a, 2, TY_LONG, NULL);
+        return i_val(a, TY_LONG, "nb_rgb(%s, %s, %s)", r, g, b);
+    }
+    case BI_QBCOLOR:
+    {
+        const char *n = i_argk(a, 0, TY_LONG, NULL);
+        return i_val(a, TY_LONG, "nb_qbcolor(%s)", n);
+    }
+    case BI_LOADPICTURE:
+    {
+        /* nbgui's Picture object: its members by name */
+        const char *p = i_argk(a, 0, TY_STRING, "((NBStr)NULL)");
+        Ty t;
+        if (!a->ok)
+            return em_bad();
+        memset(&t, 0, sizeof(t));
+        t.k = TY_OBJECT;
+        return em_oowned(ctx, ar_printf(ctx->nb, "nb_loadpicture(%s)", p), t);
+    }
+    case BI_LOAD:
+    case BI_UNLOAD:
+    {
+        X x = i_arg(a, 0);
+        if (!a->ok)
+            return em_bad();
+        if (x.ty.k != TY_OBJECT || x.ty.arr || x.ty.cls == NULL || !x.ty.cls->is_form)
+        {
+            em_err(ctx, a->line, a->col, "%s takes a form", id == BI_LOAD ? "Load" : "Unload");
+            return em_bad();
+        }
+        if (id == BI_LOAD)
+            return i_val(a, TY_NONE, "(void)(%s)", x.c);
+        return i_val(a, TY_NONE, "nb_form_unload((NBObj *)(%s))", x.c);
+    }
+    case BI_CVAR:
+    {
+        Expr *e = a->args->p[0];
+        X x = em_conv(ctx, i_arg(a, 0), TY_VARIANT, e->line, e->col);
+        x.lv = 0;
+        return x;
+    }
+    case BI_CCUR:
+    {
+        Expr *e = a->args->p[0];
+        X x = em_conv(ctx, i_arg(a, 0), TY_CURRENCY, e->line, e->col);
+        x.lv = 0;
+        return x;
+    }
+    case BI_ARRAY:
+    {
+        Buf items = {NULL, 0, 0};
+        X x;
+        int k;
+        for (k = 0; k < a->n; ++k)
+        {
+            Expr *e = a->args->p[k];
+            X v = em_conv(ctx, i_arg(a, k), TY_VARIANT, e->line, e->col);
+            if (!v.ok)
+            {
+                buf_free(&items);
+                return em_bad();
+            }
+            buf_printf(&items, "%s%s", k > 0 ? ", " : "", v.c);
+        }
+        {
+            const char *t = em_atemp(ctx);
+            if (a->n > 0)
+                x = em_vowned(ctx, ar_printf(ctx->nb, "((%s = nb_varray(%d, (const NBVar[]){%s})), nb_vfroma(%s))", t, a->n, items.p, t));
+            else
+                x = em_vowned(ctx, ar_printf(ctx->nb, "((%s = nb_varray(0, NULL)), nb_vfroma(%s))", t, t));
+        }
+        buf_free(&items);
+        return x;
+    }
+    default:
+        return em_bad();
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
+/*
+ * VB6's App, Clipboard and Screen: obj.member, args NULL for a property's value;
+ * with rhs (args NULL) the property is set. *found 0 when obj is none of them.
+ */
+X em_vbobj(Ctx *ctx, const char *obj, const char *member, Vec *args, Expr *rhs, int line, int col)
+{
+    static const char *strs[] = {"CompanyName", "ProductName", "FileDescription", "Comments", "LegalCopyright", "LegalTrademarks", "HelpFile", NULL};
+    Args a;
+    int i;
+    a.ctx = ctx;
+    a.args = args;
+    a.n = args != NULL ? args->n : 0;
+    a.line = line;
+    a.col = col;
+    a.ok = 1;
+    a.suffix = 0;
+    if (nb_eq(obj, "App"))
+    {
+        if (rhs != NULL && nb_eq(member, "Title"))
+        {
+            X v = em_conv(ctx, em_ex(ctx, rhs), TY_STRING, rhs->line, rhs->col);
+            return v.ok ? em_value(TY_NONE, ar_printf(ctx->nb, "nb_app_settitle(%s)", v.c)) : em_bad();
+        }
+        if (rhs == NULL && a.n == 0)
+        {
+            if (nb_eq(member, "Path"))
+                return em_owned(ctx, "nb_app_path()");
+            if (nb_eq(member, "EXEName"))
+                return em_owned(ctx, "nb_app_exename()");
+            if (nb_eq(member, "Title"))
+                return em_owned(ctx, "nb_app_title()");
+            if (nb_eq(member, "hInstance"))
+            {
+                X x = em_value(TY_LONGLONG, "nb_app_hinstance()");
+                x.ty.ptr = 1;
+                return x;
+            }
+            if (nb_eq(member, "ThreadID"))
+                return em_value(TY_LONG, "nb_app_threadid()");
+            if (nb_eq(member, "PrevInstance"))
+                return em_value(TY_BOOLEAN, "nb_app_previnstance()");
+            if (nb_eq(member, "Major"))
+                return em_int(ctx, 1, TY_INTEGER);
+            if (nb_eq(member, "Minor") || nb_eq(member, "Revision"))
+                return em_int(ctx, 0, TY_INTEGER);
+            if (nb_eq(member, "TaskVisible"))
+                return em_int(ctx, -1, TY_BOOLEAN);
+            for (i = 0; strs[i] != NULL; ++i)
+            {
+                if (nb_eq(member, strs[i]))
+                    return em_str(ctx, "", 0);
+            }
+        }
+        em_err(ctx, line, col, "App has Path, EXEName, Title, hInstance, ThreadID, PrevInstance, Major, Minor, Revision (not App.%s)", member);
+        return em_bad();
+    }
+    if (nb_eq(obj, "Clipboard"))
+    {
+        if (rhs == NULL && nb_eq(member, "GetText") && a.n <= 1)
+        {
+            if (i_has(&a, 0))
+                (void)i_argk(&a, 0, TY_LONG, NULL);
+            return a.ok ? em_owned(ctx, "nb_clip_gettext()") : em_bad();
+        }
+        if (rhs == NULL && nb_eq(member, "SetText") && a.n >= 1 && a.n <= 2)
+        {
+            const char *s = i_argk(&a, 0, TY_STRING, NULL);
+            if (i_has(&a, 1))
+                (void)i_argk(&a, 1, TY_LONG, NULL);
+            return a.ok ? em_value(TY_NONE, ar_printf(ctx->nb, "nb_clip_settext(%s)", s)) : em_bad();
+        }
+        if (rhs == NULL && nb_eq(member, "Clear") && a.n == 0)
+            return em_value(TY_NONE, "nb_clip_clear()");
+        if (rhs == NULL && nb_eq(member, "GetFormat") && a.n == 1)
+        {
+            const char *f = i_argk(&a, 0, TY_LONG, NULL);
+            return a.ok ? em_value(TY_BOOLEAN, ar_printf(ctx->nb, "nb_clip_hastext(%s)", f)) : em_bad();
+        }
+        em_err(ctx, line, col, "Clipboard has GetText, SetText, Clear and GetFormat: text (not Clipboard.%s)", member);
+        return em_bad();
+    }
+    if (rhs != NULL && nb_eq(member, "MousePointer"))
+    {
+        X v = em_conv(ctx, em_ex(ctx, rhs), TY_LONG, rhs->line, rhs->col);
+        return v.ok ? em_value(TY_NONE, ar_printf(ctx->nb, "nb_screen_setpointer(%s)", v.c)) : em_bad();
+    }
+    if (rhs == NULL && a.n == 0)
+    {
+        if (nb_eq(member, "Width") || nb_eq(member, "Height"))
+            return em_value(TY_SINGLE, ar_printf(ctx->nb, "nb_screen_size(%d)", nb_eq(member, "Height")));
+        if (nb_eq(member, "TwipsPerPixelX") || nb_eq(member, "TwipsPerPixelY"))
+            return em_value(TY_SINGLE, "((float)nb_screen_tpp())");
+        if (nb_eq(member, "MousePointer"))
+            return em_value(TY_INTEGER, "((int16_t)nb_screen_pointer())");
+    }
+    em_err(ctx, line, col, "Screen has Width, Height, TwipsPerPixelX, TwipsPerPixelY and MousePointer (not Screen.%s)", member);
+    return em_bad();
+}
+
+/*---------------------------------------------------------------------------*/
+
+X em_errobj(Ctx *ctx, const char *member, Vec *args, int line, int col)
+{
+    Args a;
+    a.ctx = ctx;
+    a.args = args;
+    a.n = args != NULL ? args->n : 0;
+    a.line = line;
+    a.col = col;
+    a.ok = 1;
+    a.suffix = 0;
+    if (args == NULL)
+    {
+        if (nb_eq(member, "Number"))
+            return em_value(TY_LONG, "nb_errnum()");
+        if (nb_eq(member, "Description"))
+            return em_owned(ctx, "nb_errdesc()");
+        if (nb_eq(member, "Source"))
+            return em_owned(ctx, "nb_errsrc()");
+        if (nb_eq(member, "LastDllError"))
+            return em_value(TY_LONG, "nb_lastdllerr()");
+    }
+    else
+    {
+        if (nb_eq(member, "Clear") && a.n == 0)
+            return em_value(TY_NONE, "nb_errclear()");
+        if (nb_eq(member, "Raise") && a.n >= 1 && a.n <= 5)
+        {
+            const char *n = i_argk(&a, 0, TY_LONG, NULL), *src = i_argk(&a, 1, TY_STRING, "((NBStr)NULL)"), *d = i_argk(&a, 2, TY_STRING, "((NBStr)NULL)");
+            if (!a.ok)
+                return em_bad();
+            return em_value(TY_NONE, ar_printf(ctx->nb, "nb_raise(%s, %s, %s)", n, src, d));
+        }
+    }
+    em_err(ctx, line, col, "Err has Number, Description, Source, LastDllError, Raise and Clear (Err.%s comes in a later phase of gxBasic, if at all)", member);
+    return em_bad();
+}
+
+/*---------------------------------------------------------------------------*/
+
+X em_builtin(Ctx *ctx, const char *name, char suffix, Vec *args, int line, int col, int *found)
+{
+    int i;
+    *found = 0;
+    if (suffix == 0 || suffix == '$')
+    {
+        for (i = 0; i_BUILTINS[i].name != NULL; ++i)
+        {
+            const Builtin *b = &i_BUILTINS[i];
+            Args a;
+            if (!nb_eq(name, b->name))
+                continue;
+            if (suffix == '$' && !b->dollar)
+                break;
+            *found = 1;
+            a.ctx = ctx;
+            a.args = args;
+            a.n = args != NULL ? args->n : 0;
+            a.line = line;
+            a.col = col;
+            a.ok = 1;
+            a.suffix = suffix;
+            if (a.n < b->min || a.n > b->max)
+            {
+                if (b->min == b->max)
+                    em_err(ctx, line, col, "%s takes %d argument%s", b->name, b->min, b->min == 1 ? "" : "s");
+                else
+                    em_err(ctx, line, col, "%s takes %d to %d arguments", b->name, b->min, b->max);
+                return em_bad();
+            }
+            return i_call(&a, b->id);
+        }
+    }
+
+    if (suffix == 0)
+    {
+        X x;
+        if (i_const(ctx, name, &x))
+        {
+            *found = 1;
+            if (args != NULL)
+            {
+                em_err(ctx, line, col, "'%s' is a constant", name);
+                return em_bad();
+            }
+            return x;
+        }
+    }
+
+    if (suffix == 0 && nb_eq(name, "Forms"))
+    {
+        /* VB6's Forms: the forms shown, as a Collection */
+        Ty t;
+        X x;
+        int k, forms = 0;
+        for (k = 0; k < ctx->nb->modules.n; ++k)
+            forms |= ((Module *)ctx->nb->modules.p[k])->is_form;
+        *found = 1;
+        if (!forms)
+        {
+            em_err(ctx, line, col, "Forms are the program's forms: it has none");
+            return em_bad();
+        }
+        memset(&t, 0, sizeof(t));
+        t.k = TY_OBJECT;
+        x = em_oowned(ctx, "nb_forms()", t);
+        if (args != NULL)
+            return em_objcall(ctx, x, "Item", args, 3, 1, line, col);
+        return x;
+    }
+
+    for (i = 0; i_LATER[i] != NULL; ++i)
+    {
+        if (nb_eq(name, i_LATER[i]))
+        {
+            *found = 1;
+            em_err(ctx, line, col, "%s comes in a later phase of gxBasic", i_LATER[i]);
+            return em_bad();
+        }
+    }
+    return em_bad();
+}

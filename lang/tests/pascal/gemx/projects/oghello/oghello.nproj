@@ -1,0 +1,5 @@
+project oghello {
+    target gemx x64
+    config release
+    file "oghello.dpr"
+}

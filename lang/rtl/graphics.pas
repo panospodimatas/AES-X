@@ -1,0 +1,992 @@
+unit Graphics;
+{ gxPascal's Graphics: Delphi's colours, fonts, pens, brushes, canvases, bitmaps and
+  pictures, on NAppGUI's drawing (the npgui library's canvases, npcanvas.c).
+
+  A TCanvas draws on its own picture (a TBitmap's, which keeps what is drawn), or on a
+  window while a control lends it one: a paint box's or a picture box's OnPaint, a draw
+  grid's OnDrawCell (what is drawn there is not kept, as Delphi's). A paint box's canvas
+  outside OnPaint keeps what it draws and shows it under OnPaint's drawing. Coordinates
+  are pixels; a rectangle's Right and Bottom are outside it. Colours are $00BBGGRR; the
+  system's (clBtnFace ...) a light theme's. A new bitmap is white. A bitmap loads and
+  saves PNG, JPEG, GIF and BMP files (by the name's extension). Not here: a form's own
+  canvas, copy modes, regions and clipping, fonts' character sets. }
+
+{ Delphi's mode, whatever the program's }
+{$MODE DELPHI}
+
+interface
+
+uses
+  SysUtils, Classes, Types;
+
+type
+  TColor = Integer;
+
+const
+  clBlack = TColor($000000);
+  clMaroon = TColor($000080);
+  clGreen = TColor($008000);
+  clOlive = TColor($008080);
+  clNavy = TColor($800000);
+  clPurple = TColor($800080);
+  clTeal = TColor($808000);
+  clGray = TColor($808080);
+  clSilver = TColor($C0C0C0);
+  clRed = TColor($0000FF);
+  clLime = TColor($00FF00);
+  clYellow = TColor($00FFFF);
+  clBlue = TColor($FF0000);
+  clFuchsia = TColor($FF00FF);
+  clAqua = TColor($FFFF00);
+  clWhite = TColor($FFFFFF);
+  clLtGray = TColor($C0C0C0);
+  clDkGray = TColor($808080);
+  clMoneyGreen = TColor($C0DCC0);
+  clSkyBlue = TColor($F0CAA6);
+  clCream = TColor($F0FBFF);
+  clMedGray = TColor($A4A0A0);
+  clNone = TColor($1FFFFFFF);
+  clDefault = TColor($20000000);
+  { the system's }
+  clScrollBar = TColor($FF000000);
+  clBackground = TColor($FF000001);
+  clActiveCaption = TColor($FF000002);
+  clWindow = TColor($FF000005);
+  clWindowFrame = TColor($FF000006);
+  clMenu = TColor($FF000004);
+  clWindowText = TColor($FF000008);
+  clBtnFace = TColor($FF00000F);
+  clHighlight = TColor($FF00000D);
+  clHighlightText = TColor($FF00000E);
+  clBtnShadow = TColor($FF000010);
+  clGrayText = TColor($FF000011);
+  clBtnText = TColor($FF000012);
+  clBtnHighlight = TColor($FF000014);
+
+  { CopyMode's: GDI's raster operations (source, brush, what is there) }
+  cmBlackness = $00000042;
+  cmDstInvert = $00550009;
+  cmMergeCopy = $00C000CA;
+  cmMergePaint = $00BB0226;
+  cmNotSrcCopy = $00330008;
+  cmNotSrcErase = $001100A6;
+  cmPatCopy = $00F00021;
+  cmPatInvert = $005A0049;
+  cmPatPaint = $00FB0A09;
+  cmSrcAnd = $008800C6;
+  cmSrcCopy = $00CC0020;
+  cmSrcErase = $00440328;
+  cmSrcInvert = $00660046;
+  cmSrcPaint = $00EE0086;
+  cmWhiteness = $00FF0062;
+
+type
+  TFontStyle = (fsBold, fsItalic, fsUnderline, fsStrikeOut);
+  TFontStyles = set of TFontStyle;
+  TFontName = string;
+  TPenStyle = (psSolid, psDash, psDot, psDashDot, psDashDotDot, psClear, psInsideFrame);
+  TPenMode = (pmBlack, pmWhite, pmNop, pmNot, pmCopy, pmNotCopy, pmMergePenNot, pmMaskPenNot, pmMergeNotPen, pmMaskNotPen, pmMerge, pmNotMerge, pmMask, pmNotMask, pmXor, pmNotXor);
+  TBrushStyle = (bsSolid, bsClear, bsHorizontal, bsVertical, bsFDiagonal, bsBDiagonal, bsCross, bsDiagCross);
+  TCopyMode = Longint;
+  TPixelFormat = (pfDevice, pf1bit, pf4bit, pf8bit, pf15bit, pf16bit, pf24bit, pf32bit, pfCustom);
+
+  { what a canvas draws with: a change tells its owner }
+  TGraphicsObject = class(TPersistent)
+  private
+    FOnChange: TNotifyEvent;
+  protected
+    procedure Changed; virtual;
+  public
+    property OnChange: TNotifyEvent read FOnChange write FOnChange;
+  end;
+
+  TFont = class(TGraphicsObject)
+  private
+    FName: TFontName;
+    FSize: Integer;
+    FColor: TColor;
+    FStyle: TFontStyles;
+    procedure SetName(const Value: TFontName);
+    procedure SetSize(Value: Integer);
+    procedure SetColor(Value: TColor);
+    procedure SetStyle(Value: TFontStyles);
+    function GetHeight: Integer;
+    procedure SetHeight(Value: Integer);
+  public
+    constructor Create;
+    procedure Assign(Source: TPersistent); override;
+    property Name: TFontName read FName write SetName;
+    property Size: Integer read FSize write SetSize;
+    { pixels, negative as Delphi's (96 dots an inch) }
+    property Height: Integer read GetHeight write SetHeight;
+    property Color: TColor read FColor write SetColor;
+    property Style: TFontStyles read FStyle write SetStyle;
+  end;
+
+  TPen = class(TGraphicsObject)
+  private
+    FColor: TColor;
+    FWidth: Integer;
+    FStyle: TPenStyle;
+    FMode: TPenMode;
+    procedure SetColor(Value: TColor);
+    procedure SetWidth(Value: Integer);
+    procedure SetStyle(Value: TPenStyle);
+  public
+    constructor Create;
+    procedure Assign(Source: TPersistent); override;
+    property Color: TColor read FColor write SetColor;
+    property Width: Integer read FWidth write SetWidth;
+    property Style: TPenStyle read FStyle write SetStyle;
+    property Mode: TPenMode read FMode write FMode;
+  end;
+
+  TBrush = class(TGraphicsObject)
+  private
+    FColor: TColor;
+    FStyle: TBrushStyle;
+    procedure SetColor(Value: TColor);
+    procedure SetStyle(Value: TBrushStyle);
+  public
+    constructor Create;
+    procedure Assign(Source: TPersistent); override;
+    property Color: TColor read FColor write SetColor;
+    property Style: TBrushStyle read FStyle write SetStyle;
+  end;
+
+  TGraphic = class;
+
+  TCanvas = class(TPersistent)
+  private
+    FHandle: Pointer;
+    FOwnsHandle: Boolean;
+    FFont: TFont;
+    FPen: TPen;
+    FBrush: TBrush;
+    FPenPos: TPoint;
+    FCopyMode: TCopyMode;
+    FClip: TRect;
+    FHasClip: Boolean;
+    FSavedPen: TPen;
+    FSavedBrush: TBrush;
+    FSavedFont: TFont;
+    FSavedPos: TPoint;
+    FSavedCopyMode: TCopyMode;
+    FOnChange: TNotifyEvent;
+    procedure Sync;
+    procedure SetFont(Value: TFont);
+    procedure SetPen(Value: TPen);
+    procedure SetBrush(Value: TBrush);
+    function GetPixel(X, Y: Integer): TColor;
+    procedure SetPixel(X, Y: Integer; Value: TColor);
+    function GetClipRect: TRect;
+  protected
+    procedure Changed; virtual;
+  public
+    constructor Create;
+    destructor Destroy; override;
+    procedure MoveTo(X, Y: Integer);
+    procedure LineTo(X, Y: Integer);
+    procedure Rectangle(X1, Y1, X2, Y2: Integer); overload;
+    procedure Rectangle(const R: TRect); overload;
+    procedure Ellipse(X1, Y1, X2, Y2: Integer); overload;
+    procedure Ellipse(const R: TRect); overload;
+    procedure RoundRect(X1, Y1, X2, Y2, X3, Y3: Integer);
+    procedure FillRect(const R: TRect);
+    procedure FrameRect(const R: TRect);
+    procedure Polygon(const Points: array of TPoint);
+    procedure Polyline(const Points: array of TPoint);
+    procedure Arc(X1, Y1, X2, Y2, X3, Y3, X4, Y4: Integer);
+    procedure Pie(X1, Y1, X2, Y2, X3, Y3, X4, Y4: Integer);
+    procedure Chord(X1, Y1, X2, Y2, X3, Y3, X4, Y4: Integer);
+    procedure TextOut(X, Y: Integer; const Text: string);
+    procedure TextRect(const R: TRect; X, Y: Integer; const Text: string);
+    function TextExtent(const Text: string): TSize;
+    function TextWidth(const Text: string): Integer;
+    function TextHeight(const Text: string): Integer;
+    procedure Draw(X, Y: Integer; Graphic: TGraphic);
+    procedure StretchDraw(const R: TRect; Graphic: TGraphic);
+    { a part of another canvas's picture (a bitmap's, this one's), stretched, by CopyMode }
+    procedure CopyRect(const Dest: TRect; Canvas: TCanvas; const Source: TRect);
+    { Delphi's, for a canvas several threads draw on: nothing to do here }
+    procedure Lock;
+    procedure Unlock;
+    procedure Refresh;
+    { a control's, while it paints: ClipRect is this (a draw grid's cell) }
+    procedure NPSetClip(const R: TRect; On: Boolean);
+    { a control's paint (OnPaint) between these leaves Pen, Brush, Font, PenPos and CopyMode
+      as they were: it runs far more often than Delphi's (after each drawing outside it) }
+    procedure NPSave;
+    procedure NPRestore;
+    { npcanvas.c's canvas }
+    property Handle: Pointer read FHandle;
+    property Font: TFont read FFont write SetFont;
+    property Pen: TPen read FPen write SetPen;
+    property Brush: TBrush read FBrush write SetBrush;
+    property PenPos: TPoint read FPenPos write FPenPos;
+    property Pixels[X, Y: Integer]: TColor read GetPixel write SetPixel;
+    property ClipRect: TRect read GetClipRect;
+    { Draw, StretchDraw and CopyRect's raster operation (Pen.Mode is lines' and shapes') }
+    property CopyMode: TCopyMode read FCopyMode write FCopyMode;
+    property OnChange: TNotifyEvent read FOnChange write FOnChange;
+  end;
+
+  TGraphic = class(TPersistent)
+  protected
+    function GetWidth: Integer; virtual; abstract;
+    function GetHeight: Integer; virtual; abstract;
+    procedure SetWidth(Value: Integer); virtual; abstract;
+    procedure SetHeight(Value: Integer); virtual; abstract;
+    function GetEmpty: Boolean; virtual;
+  public
+    procedure LoadFromFile(const FileName: string); virtual; abstract;
+    procedure SaveToFile(const FileName: string); virtual; abstract;
+    property Width: Integer read GetWidth write SetWidth;
+    property Height: Integer read GetHeight write SetHeight;
+    property Empty: Boolean read GetEmpty;
+  end;
+
+  TGraphicClass = class of TGraphic;
+
+  TBitmap = class(TGraphic)
+  private
+    FCanvas: TCanvas;
+    FPixelFormat: TPixelFormat;
+    FOnChange: TNotifyEvent;
+    procedure CanvasChanged(Sender: TObject);
+  protected
+    function GetWidth: Integer; override;
+    function GetHeight: Integer; override;
+    procedure SetWidth(Value: Integer); override;
+    procedure SetHeight(Value: Integer); override;
+  public
+    constructor Create;
+    destructor Destroy; override;
+    procedure Assign(Source: TPersistent); override;
+    procedure SetSize(AWidth, AHeight: Integer);
+    procedure LoadFromFile(const FileName: string); override;
+    procedure SaveToFile(const FileName: string); override;
+    property Canvas: TCanvas read FCanvas;
+    property PixelFormat: TPixelFormat read FPixelFormat write FPixelFormat;
+    property OnChange: TNotifyEvent read FOnChange write FOnChange;
+  end;
+
+  { Graphics' picture files: a bitmap of their pixels }
+  TPngImage = class(TBitmap);
+  TJPEGImage = class(TBitmap);
+
+  TPicture = class(TPersistent)
+  private
+    FBitmap: TBitmap;
+    FOnChange: TNotifyEvent;
+    function GetWidth: Integer;
+    function GetHeight: Integer;
+    function GetGraphic: TGraphic;
+    procedure SetGraphic(Value: TGraphic);
+    procedure SetBitmap(Value: TBitmap);
+    procedure BitmapChanged(Sender: TObject);
+  public
+    constructor Create;
+    destructor Destroy; override;
+    procedure Assign(Source: TPersistent); override;
+    procedure LoadFromFile(const FileName: string);
+    procedure SaveToFile(const FileName: string);
+    property Bitmap: TBitmap read FBitmap write SetBitmap;
+    property Graphic: TGraphic read GetGraphic write SetGraphic;
+    property Width: Integer read GetWidth;
+    property Height: Integer read GetHeight;
+    property OnChange: TNotifyEvent read FOnChange write FOnChange;
+  end;
+
+  EInvalidGraphic = class(Exception);
+
+function RGB(R, G, B: Byte): TColor;
+function GetRValue(Color: TColor): Byte;
+function GetGValue(Color: TColor): Byte;
+function GetBValue(Color: TColor): Byte;
+function ColorToRGB(Color: TColor): Longint;
+
+{ npgui's canvases }
+function npc_new: Pointer; external;
+procedure npc_free(C: Pointer); external;
+procedure npc_state(C: Pointer; PenColor, PenWidth, PenStyle, BrushColor, BrushStyle: Integer; const FontName: string; FontSize: Double; FontStyle, FontColor: Integer); external;
+procedure npc_size(C: Pointer; W, H: Integer); external;
+function npc_width(C: Pointer): Integer; external;
+function npc_height(C: Pointer): Integer; external;
+procedure npc_line(C: Pointer; X1, Y1, X2, Y2: Integer); external;
+procedure npc_shape(C: Pointer; Shape, X1, Y1, X2, Y2, RX, RY, Fill, Frame: Integer); external;
+procedure npc_poly(C: Pointer; XY: Pointer; N, Closed: Integer); external;
+procedure npc_arc(C: Pointer; Kind, X1, Y1, X2, Y2, X3, Y3, X4, Y4: Integer); external;
+procedure npc_text(C: Pointer; X, Y: Integer; const Text: string); external;
+procedure npc_extent(C: Pointer; const Text: string; var W, H: Integer); external;
+procedure npc_draw(C: Pointer; X, Y, W, H: Integer; Source: Pointer); external;
+function npc_pixel(C: Pointer; X, Y: Integer): Integer; external;
+procedure npc_set_pixel(C: Pointer; X, Y, Color: Integer); external;
+function npc_load(C: Pointer; const Path: string): Integer; external;
+function npc_save(C: Pointer; const Path: string): Integer; external;
+procedure npc_assign(C, Source: Pointer); external;
+procedure npc_modes(C: Pointer; PenMode, CopyMode: Integer); external;
+procedure npc_copy(C: Pointer; DX1, DY1, DX2, DY2: Integer; Source: Pointer; SX1, SY1, SX2, SY2: Integer); external;
+
+implementation
+
+function RGB(R, G, B: Byte): TColor;
+begin
+  Result := R or (G shl 8) or (B shl 16);
+end;
+
+function GetRValue(Color: TColor): Byte;
+begin
+  Result := Color and $FF;
+end;
+
+function GetGValue(Color: TColor): Byte;
+begin
+  Result := (Color shr 8) and $FF;
+end;
+
+function GetBValue(Color: TColor): Byte;
+begin
+  Result := (Color shr 16) and $FF;
+end;
+
+function ColorToRGB(Color: TColor): Longint;
+begin
+  if (Color and $FF000000) = $FF000000 then
+    case Color and $FF of
+      5, 14, 20: Result := $FFFFFF;
+      8, 18: Result := $000000;
+      13: Result := $D77800;
+      16: Result := $A0A0A0;
+      17: Result := $6D6D6D;
+    else
+      Result := $F0F0F0;
+    end
+  else
+    Result := Color and $FFFFFF;
+end;
+
+{ TGraphicsObject }
+
+procedure TGraphicsObject.Changed;
+begin
+  if Assigned(FOnChange) then
+    FOnChange(Self);
+end;
+
+{ TFont }
+
+constructor TFont.Create;
+begin
+  inherited Create;
+  FName := 'default';
+  FSize := 9;
+  FColor := clWindowText;
+end;
+
+procedure TFont.Assign(Source: TPersistent);
+begin
+  if Source is TFont then
+  begin
+    FName := TFont(Source).FName;
+    FSize := TFont(Source).FSize;
+    FColor := TFont(Source).FColor;
+    FStyle := TFont(Source).FStyle;
+    Changed;
+  end
+  else
+    inherited Assign(Source);
+end;
+
+procedure TFont.SetName(const Value: TFontName);
+begin
+  FName := Value;
+  Changed;
+end;
+
+procedure TFont.SetSize(Value: Integer);
+begin
+  FSize := Value;
+  Changed;
+end;
+
+procedure TFont.SetColor(Value: TColor);
+begin
+  FColor := Value;
+  Changed;
+end;
+
+procedure TFont.SetStyle(Value: TFontStyles);
+begin
+  FStyle := Value;
+  Changed;
+end;
+
+function TFont.GetHeight: Integer;
+begin
+  Result := -(FSize * 96 + 36) div 72;
+end;
+
+procedure TFont.SetHeight(Value: Integer);
+begin
+  if Value < 0 then
+    Value := -Value;
+  FSize := (Value * 72 + 48) div 96;
+  Changed;
+end;
+
+{ TPen }
+
+constructor TPen.Create;
+begin
+  inherited Create;
+  FColor := clBlack;
+  FWidth := 1;
+  FMode := pmCopy;
+end;
+
+procedure TPen.Assign(Source: TPersistent);
+begin
+  if Source is TPen then
+  begin
+    FColor := TPen(Source).FColor;
+    FWidth := TPen(Source).FWidth;
+    FStyle := TPen(Source).FStyle;
+    FMode := TPen(Source).FMode;
+    Changed;
+  end
+  else
+    inherited Assign(Source);
+end;
+
+procedure TPen.SetColor(Value: TColor);
+begin
+  FColor := Value;
+  Changed;
+end;
+
+procedure TPen.SetWidth(Value: Integer);
+begin
+  FWidth := Value;
+  Changed;
+end;
+
+procedure TPen.SetStyle(Value: TPenStyle);
+begin
+  FStyle := Value;
+  Changed;
+end;
+
+{ TBrush }
+
+constructor TBrush.Create;
+begin
+  inherited Create;
+  FColor := clWhite;
+end;
+
+procedure TBrush.Assign(Source: TPersistent);
+begin
+  if Source is TBrush then
+  begin
+    FColor := TBrush(Source).FColor;
+    FStyle := TBrush(Source).FStyle;
+    Changed;
+  end
+  else
+    inherited Assign(Source);
+end;
+
+procedure TBrush.SetColor(Value: TColor);
+begin
+  FColor := Value;
+  if FStyle = bsClear then
+    FStyle := bsSolid;
+  Changed;
+end;
+
+procedure TBrush.SetStyle(Value: TBrushStyle);
+begin
+  FStyle := Value;
+  Changed;
+end;
+
+{ TCanvas }
+
+constructor TCanvas.Create;
+begin
+  inherited Create;
+  FHandle := npc_new;
+  FOwnsHandle := True;
+  FCopyMode := cmSrcCopy;
+  FFont := TFont.Create;
+  FPen := TPen.Create;
+  FBrush := TBrush.Create;
+end;
+
+destructor TCanvas.Destroy;
+begin
+  FFont.Free;
+  FPen.Free;
+  FBrush.Free;
+  FSavedPen.Free;
+  FSavedBrush.Free;
+  FSavedFont.Free;
+  if FOwnsHandle then
+    npc_free(FHandle);
+  inherited Destroy;
+end;
+
+procedure TCanvas.Changed;
+begin
+  if Assigned(FOnChange) then
+    FOnChange(Self);
+end;
+
+{ Pen, Brush and Font to npgui's canvas, before each drawing }
+procedure TCanvas.Sync;
+var
+  FS, PS, BS: Integer;
+begin
+  FS := 0;
+  if fsBold in FFont.Style then FS := FS or 1;
+  if fsItalic in FFont.Style then FS := FS or 2;
+  if fsUnderline in FFont.Style then FS := FS or 4;
+  if fsStrikeOut in FFont.Style then FS := FS or 8;
+  case FPen.Style of
+    psDash: PS := 1;
+    psDot: PS := 2;
+    psDashDot: PS := 3;
+    psDashDotDot: PS := 4;
+    psClear: PS := 5;
+  else
+    PS := 0;
+  end;
+  if FBrush.Style = bsClear then
+    BS := 1
+  else
+    BS := 0;
+  npc_state(FHandle, FPen.Color, FPen.Width, PS, FBrush.Color, BS, FFont.Name, FFont.Size, FS, FFont.Color);
+  npc_modes(FHandle, Ord(FPen.Mode), FCopyMode);
+end;
+
+procedure TCanvas.SetFont(Value: TFont);
+begin
+  FFont.Assign(Value);
+end;
+
+procedure TCanvas.SetPen(Value: TPen);
+begin
+  FPen.Assign(Value);
+end;
+
+procedure TCanvas.SetBrush(Value: TBrush);
+begin
+  FBrush.Assign(Value);
+end;
+
+procedure TCanvas.MoveTo(X, Y: Integer);
+begin
+  FPenPos := Point(X, Y);
+end;
+
+procedure TCanvas.LineTo(X, Y: Integer);
+begin
+  Sync;
+  npc_line(FHandle, FPenPos.X, FPenPos.Y, X, Y);
+  FPenPos := Point(X, Y);
+  Changed;
+end;
+
+procedure TCanvas.Rectangle(X1, Y1, X2, Y2: Integer);
+begin
+  Sync;
+  npc_shape(FHandle, 0, X1, Y1, X2, Y2, 0, 0, 1, 1);
+  Changed;
+end;
+
+procedure TCanvas.Rectangle(const R: TRect);
+begin
+  Rectangle(R.Left, R.Top, R.Right, R.Bottom);
+end;
+
+procedure TCanvas.Ellipse(X1, Y1, X2, Y2: Integer);
+begin
+  Sync;
+  npc_shape(FHandle, 1, X1, Y1, X2, Y2, 0, 0, 1, 1);
+  Changed;
+end;
+
+procedure TCanvas.Ellipse(const R: TRect);
+begin
+  Ellipse(R.Left, R.Top, R.Right, R.Bottom);
+end;
+
+procedure TCanvas.RoundRect(X1, Y1, X2, Y2, X3, Y3: Integer);
+begin
+  Sync;
+  npc_shape(FHandle, 2, X1, Y1, X2, Y2, X3, Y3, 1, 1);
+  Changed;
+end;
+
+procedure TCanvas.FillRect(const R: TRect);
+begin
+  Sync;
+  npc_shape(FHandle, 0, R.Left, R.Top, R.Right, R.Bottom, 0, 0, 1, 0);
+  Changed;
+end;
+
+{ a frame of Brush's colour, one pixel wide }
+procedure TCanvas.FrameRect(const R: TRect);
+var
+  P: TPen;
+begin
+  P := TPen.Create;
+  try
+    P.Assign(FPen);
+    FPen.Color := FBrush.Color;
+    FPen.Width := 1;
+    FPen.Style := psSolid;
+    Sync;
+    npc_shape(FHandle, 0, R.Left, R.Top, R.Right, R.Bottom, 0, 0, 0, 1);
+    FPen.Assign(P);
+  finally
+    P.Free;
+  end;
+  Changed;
+end;
+
+procedure TCanvas.Polygon(const Points: array of TPoint);
+begin
+  if Length(Points) = 0 then
+    Exit;
+  Sync;
+  npc_poly(FHandle, @Points[0], Length(Points), 1);
+  Changed;
+end;
+
+procedure TCanvas.Polyline(const Points: array of TPoint);
+begin
+  if Length(Points) = 0 then
+    Exit;
+  Sync;
+  npc_poly(FHandle, @Points[0], Length(Points), 0);
+  FPenPos := Points[High(Points)];
+  Changed;
+end;
+
+procedure TCanvas.Arc(X1, Y1, X2, Y2, X3, Y3, X4, Y4: Integer);
+begin
+  Sync;
+  npc_arc(FHandle, 0, X1, Y1, X2, Y2, X3, Y3, X4, Y4);
+  Changed;
+end;
+
+procedure TCanvas.Pie(X1, Y1, X2, Y2, X3, Y3, X4, Y4: Integer);
+begin
+  Sync;
+  npc_arc(FHandle, 1, X1, Y1, X2, Y2, X3, Y3, X4, Y4);
+  Changed;
+end;
+
+procedure TCanvas.Chord(X1, Y1, X2, Y2, X3, Y3, X4, Y4: Integer);
+begin
+  Sync;
+  npc_arc(FHandle, 2, X1, Y1, X2, Y2, X3, Y3, X4, Y4);
+  Changed;
+end;
+
+procedure TCanvas.TextOut(X, Y: Integer; const Text: string);
+var
+  W, H: Integer;
+begin
+  Sync;
+  npc_text(FHandle, X, Y, Text);
+  npc_extent(FHandle, Text, W, H);
+  FPenPos := Point(X + W, Y);
+  Changed;
+end;
+
+{ the text in R only as far as it fits: what is drawn of it is clipped by R's width }
+procedure TCanvas.TextRect(const R: TRect; X, Y: Integer; const Text: string);
+var
+  S: string;
+begin
+  if FBrush.Style <> bsClear then
+    FillRect(R);
+  S := Text;
+  while (Length(S) > 0) and (X + TextWidth(S) > R.Right) do
+    SetLength(S, Length(S) - 1);
+  Sync;
+  npc_text(FHandle, X, Y, S);
+  Changed;
+end;
+
+function TCanvas.TextExtent(const Text: string): TSize;
+var
+  W, H: Integer;
+begin
+  Sync;
+  npc_extent(FHandle, Text, W, H);
+  Result.cx := W;
+  Result.cy := H;
+end;
+
+function TCanvas.TextWidth(const Text: string): Integer;
+begin
+  Result := TextExtent(Text).cx;
+end;
+
+function TCanvas.TextHeight(const Text: string): Integer;
+begin
+  Result := TextExtent(Text).cy;
+end;
+
+procedure TCanvas.Draw(X, Y: Integer; Graphic: TGraphic);
+begin
+  if (Graphic is TBitmap) and not Graphic.Empty then
+  begin
+    Sync;
+    npc_draw(FHandle, X, Y, 0, 0, TBitmap(Graphic).Canvas.Handle);
+    Changed;
+  end;
+end;
+
+procedure TCanvas.StretchDraw(const R: TRect; Graphic: TGraphic);
+begin
+  if (Graphic is TBitmap) and not Graphic.Empty and (R.Right > R.Left) and (R.Bottom > R.Top) then
+  begin
+    Sync;
+    npc_draw(FHandle, R.Left, R.Top, R.Right - R.Left, R.Bottom - R.Top, TBitmap(Graphic).Canvas.Handle);
+    Changed;
+  end;
+end;
+
+function TCanvas.GetPixel(X, Y: Integer): TColor;
+begin
+  Result := npc_pixel(FHandle, X, Y);
+end;
+
+procedure TCanvas.SetPixel(X, Y: Integer; Value: TColor);
+begin
+  npc_set_pixel(FHandle, X, Y, Value);
+  Changed;
+end;
+
+procedure TCanvas.CopyRect(const Dest: TRect; Canvas: TCanvas; const Source: TRect);
+begin
+  if Canvas = nil then
+    Exit;
+  Sync;
+  npc_copy(FHandle, Dest.Left, Dest.Top, Dest.Right, Dest.Bottom, Canvas.Handle, Source.Left, Source.Top, Source.Right, Source.Bottom);
+  Changed;
+end;
+
+procedure TCanvas.Lock;
+begin
+end;
+
+procedure TCanvas.Unlock;
+begin
+end;
+
+procedure TCanvas.Refresh;
+begin
+end;
+
+procedure TCanvas.NPSave;
+begin
+  if FSavedPen = nil then
+  begin
+    FSavedPen := TPen.Create;
+    FSavedBrush := TBrush.Create;
+    FSavedFont := TFont.Create;
+  end;
+  FSavedPen.Assign(FPen);
+  FSavedBrush.Assign(FBrush);
+  FSavedFont.Assign(FFont);
+  FSavedPos := FPenPos;
+  FSavedCopyMode := FCopyMode;
+end;
+
+procedure TCanvas.NPRestore;
+begin
+  if FSavedPen = nil then
+    Exit;
+  FPen.Assign(FSavedPen);
+  FBrush.Assign(FSavedBrush);
+  FFont.Assign(FSavedFont);
+  FPenPos := FSavedPos;
+  FCopyMode := FSavedCopyMode;
+end;
+
+procedure TCanvas.NPSetClip(const R: TRect; On: Boolean);
+begin
+  FClip := R;
+  FHasClip := On;
+end;
+
+function TCanvas.GetClipRect: TRect;
+begin
+  if FHasClip then
+  begin
+    Result := FClip;
+    Exit;
+  end;
+  Result := Rect(0, 0, npc_width(FHandle), npc_height(FHandle));
+end;
+
+{ TGraphic }
+
+function TGraphic.GetEmpty: Boolean;
+begin
+  Result := (Width = 0) or (Height = 0);
+end;
+
+{ TBitmap }
+
+constructor TBitmap.Create;
+begin
+  inherited Create;
+  FCanvas := TCanvas.Create;
+  FCanvas.OnChange := CanvasChanged;
+  FPixelFormat := pf32bit;
+end;
+
+destructor TBitmap.Destroy;
+begin
+  FCanvas.Free;
+  inherited Destroy;
+end;
+
+procedure TBitmap.CanvasChanged(Sender: TObject);
+begin
+  if Assigned(FOnChange) then
+    FOnChange(Self);
+end;
+
+function TBitmap.GetWidth: Integer;
+begin
+  Result := npc_width(FCanvas.Handle);
+end;
+
+function TBitmap.GetHeight: Integer;
+begin
+  Result := npc_height(FCanvas.Handle);
+end;
+
+procedure TBitmap.SetWidth(Value: Integer);
+begin
+  SetSize(Value, Height);
+end;
+
+procedure TBitmap.SetHeight(Value: Integer);
+begin
+  SetSize(Width, Value);
+end;
+
+procedure TBitmap.SetSize(AWidth, AHeight: Integer);
+begin
+  npc_size(FCanvas.Handle, AWidth, AHeight);
+  CanvasChanged(Self);
+end;
+
+procedure TBitmap.Assign(Source: TPersistent);
+begin
+  if Source is TBitmap then
+  begin
+    npc_assign(FCanvas.Handle, TBitmap(Source).Canvas.Handle);
+    CanvasChanged(Self);
+  end
+  else if Source = nil then
+    SetSize(0, 0)
+  else
+    inherited Assign(Source);
+end;
+
+procedure TBitmap.LoadFromFile(const FileName: string);
+begin
+  if npc_load(FCanvas.Handle, FileName) = 0 then
+    raise EInvalidGraphic.CreateFmt('Cannot load the picture %s', [FileName]);
+  CanvasChanged(Self);
+end;
+
+procedure TBitmap.SaveToFile(const FileName: string);
+begin
+  if npc_save(FCanvas.Handle, FileName) = 0 then
+    raise EInvalidGraphic.CreateFmt('Cannot save the picture %s', [FileName]);
+end;
+
+{ TPicture }
+
+constructor TPicture.Create;
+begin
+  inherited Create;
+  FBitmap := TBitmap.Create;
+  FBitmap.OnChange := BitmapChanged;
+end;
+
+destructor TPicture.Destroy;
+begin
+  FBitmap.Free;
+  inherited Destroy;
+end;
+
+procedure TPicture.BitmapChanged(Sender: TObject);
+begin
+  if Assigned(FOnChange) then
+    FOnChange(Self);
+end;
+
+function TPicture.GetWidth: Integer;
+begin
+  Result := FBitmap.Width;
+end;
+
+function TPicture.GetHeight: Integer;
+begin
+  Result := FBitmap.Height;
+end;
+
+function TPicture.GetGraphic: TGraphic;
+begin
+  if FBitmap.Empty then
+    Result := nil
+  else
+    Result := FBitmap;
+end;
+
+procedure TPicture.SetGraphic(Value: TGraphic);
+begin
+  if Value is TBitmap then
+    FBitmap.Assign(Value)
+  else if Value = nil then
+    FBitmap.Assign(nil);
+end;
+
+procedure TPicture.SetBitmap(Value: TBitmap);
+begin
+  FBitmap.Assign(Value);
+end;
+
+procedure TPicture.Assign(Source: TPersistent);
+begin
+  if Source is TPicture then
+    FBitmap.Assign(TPicture(Source).Bitmap)
+  else if (Source is TBitmap) or (Source = nil) then
+    FBitmap.Assign(Source)
+  else
+    inherited Assign(Source);
+end;
+
+procedure TPicture.LoadFromFile(const FileName: string);
+begin
+  FBitmap.LoadFromFile(FileName);
+end;
+
+procedure TPicture.SaveToFile(const FileName: string);
+begin
+  FBitmap.SaveToFile(FileName);
+end;
+
+end.

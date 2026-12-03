@@ -1,0 +1,31 @@
+# fpcref corpus: <name> | <source> | <arguments> | <input>   (see tests\fpcref.py)
+
+# The Computer Language Benchmarks Game's Free Pascal programs (BSD 3-clause),
+# with small sizes. Programs using threads (PasMP, MTProcs, cthreads) are listed too:
+# they show what gxPascal lacks.
+fannkuchredux    | $BG/fannkuchredux/fannkuchredux.fpascal        | 7
+fasta-5          | $BG/fasta/fasta.fpascal-5.fpascal              | 1000
+fasta-6          | $BG/fasta/fasta.fpascal-6.fpascal              | 1000
+mandelbrot       | $BG/mandelbrot/mandelbrot.fpascal              | 200
+mandelbrot-2     | $BG/mandelbrot/mandelbrot.fpascal-2.fpascal    | 200
+mandelbrot-3     | $BG/mandelbrot/mandelbrot.fpascal-3.fpascal    | 200
+mandelbrot-5     | $BG/mandelbrot/mandelbrot.fpascal-5.fpascal    | 200
+nbody            | $BG/nbody/nbody.fpascal                        | 1000
+nbody-2          | $BG/nbody/nbody.fpascal-2.fpascal              | 1000
+nbody-3          | $BG/nbody/nbody.fpascal-3.fpascal              | 1000
+spectralnorm     | $BG/spectralnorm/spectralnorm.fpascal          | 100
+spectralnorm-3   | $BG/spectralnorm/spectralnorm.fpascal-3.fpascal | 100
+binarytrees-5    | $BG/binarytrees/binarytrees.fpascal-5.fpascal  | 10
+pidigits         | $BG/pidigits/pidigits.fpascal                  | 30
+pidigits-2       | $BG/pidigits/pidigits.fpascal-2.fpascal        | 30
+pidigits-3       | $BG/pidigits/pidigits.fpascal-3.fpascal        | 30
+revcomp-2        | $BG/revcomp/revcomp.fpascal-2.fpascal          |      | fasta-5.out
+regexredux       | $BG/regexredux/regexredux.fpascal              |      | fasta-5.out
+
+# Free Pascal's own benchmarks (tests/bench) that print the same every run
+pi               | $FPC/tests/bench/pi.pp
+bmd5             | $FPC/tests/bench/bmd5.pp
+
+# Free Pascal's test suite: programs that end with 0 when they work
+suite $FPC/tests/test
+suite $FPC/tests/tbs

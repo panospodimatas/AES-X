@@ -1,0 +1,11 @@
+no error
+start ok finally
+start finally my(my error)
+start finally any(EOther: other error)
+finally of EarlyExit(1)
+1 finally of EarlyExit(0)
+2
+again: other error
+outer: EOther
+count 32
+caught without on

@@ -1,0 +1,7 @@
+project clicker {
+    target x64
+    config release
+    file "clicker.dpr"
+    file "mainform.pas"
+    file "mainform.nform"
+}

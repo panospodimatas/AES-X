@@ -1,0 +1,8 @@
+load 3  0  2 Large 1
+resize
+click 1 Medium
+change xyz
+TrueFalse 0 opt
+ 3  1 Arrays and events
+True
+Text (*.txt)|*.txt|All|*.*  2 a.txtTrue 4100 True
