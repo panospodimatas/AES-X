@@ -246,7 +246,7 @@ static void free_one(AxControl *c)
         ax_nonvisual_fini(c);
     ax_menu_free(c);
     ax_kept_free(c);
-    ax_cv_free(c->canvas);
+    ax_cv_release(c->canvas);              /* (freed as its paint ends if it paints now) */
     free(c->hint);
     free(c->hint_text);
     free(c->shortcut);

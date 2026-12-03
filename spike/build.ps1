@@ -71,7 +71,7 @@ $p = Join-Path $aes 'objc.c'
 #  - A6b: an object's own font and colours (aesx\aes_obfont.h: AESXCL's controls' Font and Color), asked for as
 #    each object is drawn: its text in that font and ink, its ground (a label's, a panel's) in that colour
 Patch $p "static short vh;`n" ("static short vh;`n#include `"aes_obfont.h`"`nint (*aes_obfont_hook)(void *tree, short obj, struct aes_obfont *f);`n" +
-    "static struct aes_obfont own = { NULL, 0, 0, 0, 0, -1, -1, -1 };   /* the object being drawn's (A6b) */`n")
+    "static struct aes_obfont own = AES_OBFONT_NONE;   /* the object being drawn's (A6b) */`n")
 Patch $p "static void text_font(int kind)`n{`n" ("static void text_font(int kind)`n{`n" +
     "    if (own.font > 0 && kind != TEXT_GLYPH) {        /* the object's own font (A6b) */`n" +
     "        short cw_, ch_, bw_, bh_, ha_, va_;`n        vst_font(vh, own.font);`n" +
@@ -81,7 +81,7 @@ Patch $p "static void text_at(short x, short y, const char *s, short pen, int re
     "    vst_color(vh, own.ink >= 0 ? own.ink : pen);")
 Patch $p "static void draw_one(OBJECT *t, short i, short x, short y)`n{`n" ("static void draw_one_(OBJECT *t, short i, short x, short y);`n" +
     "static void draw_one(OBJECT *t, short i, short x, short y)`n{`n" +
-    "    static const struct aes_obfont none = { NULL, 0, 0, 0, 0, -1, -1, -1 };`n    own = none;`n" +
+    "    static const struct aes_obfont none = AES_OBFONT_NONE;`n    own = none;`n" +
     "    if (aes_obfont_hook && !aes_obfont_hook(t, i, &own))`n        own = none;`n    draw_one_(t, i, x, y);`n    own = none;`n}`n`n" +
     "static void draw_one_(OBJECT *t, short i, short x, short y)`n{`n")
 Patch $p "    int sel_done = sbg >= 0;" ("    if (own.back >= 0 && sbg < 0 && !sel)        /* the object's own ground (A6b) */`n        sbg = own.back;`n" +

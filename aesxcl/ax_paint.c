@@ -38,11 +38,11 @@ static void pb_draw(AxControl *c, short x, short y, short w, short h)
         return;
     AxCanvas *cv = ax_canvas(c);
     ax_cv_paint_begin(cv, c->width, c->height, AX_CLNONE);
-    ax_fire(c, EV_PAINT);
+    ax_fire(c, EV_PAINT);                   /* (it may free the paint box: c is not used after it) */
     int pw, ph;
     uint32_t *px = ax_cv_paint_end(cv, &pw, &ph);
     if (px) {
-        ax_clip_push(x, y, (short)c->width, (short)c->height);
+        ax_clip_push(x, y, (short)pw, (short)ph);
         ax_look_image(px, pw, ph, x, y, 0);
         ax_clip_pop();
         free(px);

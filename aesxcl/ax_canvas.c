@@ -38,6 +38,7 @@ struct AxCanvas {
     int mx, my;                             /* the pen's place */
     void (*changed)(void *data);
     void *data;
+    int orphan;                             /* its control freed while it painted: freed as the paint ends */
 };
 
 /* ---- colours ------------------------------------------------------------------------------------------------- */
@@ -50,6 +51,8 @@ static uint32_t rgb(uint32_t c)
                                   TC_MENU_DISABLED };
         static const uint32_t light[] = { 0xFFFFFF, 0x000000, 0xF0F0F0, 0x0078D7, 0x0078D7, 0xA0A0A0, 0xFFFFFF,
                                           0x6D6D6D };
+        if (c & 0x80)                       /* (Windows's COLOR_ number: the system's own, A6b) */
+            return ax_sys_color((int)(c & 0x7F));
         unsigned i = c & 0xFF;
         if (i >= sizeof(tc) / sizeof(tc[0]))
             i = 2;
@@ -1044,7 +1047,18 @@ uint32_t *ax_cv_paint_end(AxCanvas *cv, int *w, int *h)
     *w = cv->lw, *h = cv->lh;
     cv->live = NULL;
     cv->ox = cv->oy = 0;
+    if (cv->orphan)                         /* (its control went during the paint: the canvas goes now) */
+        ax_cv_free(cv);
     return p;
+}
+
+/* a control freed: its canvas, or, while it paints (its OnPaint freed it), as the paint ends */
+void ax_cv_release(AxCanvas *cv)
+{
+    if (cv && cv->live)
+        cv->orphan = 1;
+    else
+        ax_cv_free(cv);
 }
 
 /* a control's paint of part of it (a cell: x, y, w x h in its coordinates); the canvas's own picture not under it */

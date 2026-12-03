@@ -163,7 +163,15 @@ static int obfont(void *tree, short obj, struct aes_obfont *f)
     }
     if (c->own_back && c->back_color != AX_CLNONE) {
         f->back = ax_rgb_pen(c->back_color);
+        f->back_rgb = (long)ax_rgb(c->back_color);
         any = 1;
+    } else if (c->kind == AX_GROUPBOX) {    /* (its title on the ground it stands on: a parent's own colour) */
+        for (const AxControl *p = c->parent; p; p = p->parent)
+            if (p->own_back && p->back_color != AX_CLNONE) {
+                f->back_rgb = (long)ax_rgb(p->back_color);
+                any = 1;
+                break;
+            }
     }
     return any;
 }

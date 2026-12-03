@@ -132,7 +132,7 @@ Invoke-Case 'canvas' 'wait:1500;wshot:t-canvas.png;clickw:530,374;wait:500' @(
 # (sizes measured in them), colours, an edit's TextHint and Alignment, a label's WordWrap, the members read back,
 # and hints: the mouse resting on the button, then on the memo, shows their tool tips
 Invoke-Case 'fonts' 'wait:1200;wshot:t-fonts.png;movew:80,120;wait:1400;movew:300,250;wait:1400;clickw:300,335;wait:300;clickw:460,336;wait:400' @(
-    'label sized by its font: ok', 'parent font: ok', 'own font: ok', 'own colour: ok', "group's font to its label: ok", 'word wrap: ok',
+    'label sized by its font: ok', 'parent font: ok', 'own font: ok', 'own colour: ok', "group's font to its label: ok", 'word wrap: ok', 'check box font: ok', 'form colour: ok',
     'member Color: ok', 'member Font: ok', 'member TextHint, Alignment: ok', 'member Hint: ok', 'member Font.Style: ok',
     'tip: Button1 "A button in a font of its own|its long hint"', "tip: Memo1 ""The memo's hint""", 'deep: clicked', 'ended') 'fonts.exe' $null @('FAIL')
 # A3e: tools.exe -- the tool bar (a button; Bold, a check button, down and up; Center of a group of three),

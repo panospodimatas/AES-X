@@ -231,15 +231,19 @@ static void focus_rect(HDC dc, RECT r)
 }
 
 /* an object's own font and ink (A6b: AESXCL's controls' Font), selected on dc; the last font made kept */
+static long g_own_back = -1;                /* the last object's ground (0xRRGGBB), -1 none (A6b) */
+
 static void own_font(HDC dc, void *tree, short obj, int *has_ink, COLORREF *ink)
 {
     static HFONT f;
     static char fam[64];
     static int pts = -1, sty = -1;
-    struct aes_obfont o = { NULL, 0, 0, 0, 0, -1, -1, -1 };
+    struct aes_obfont o = AES_OBFONT_NONE;
     *has_ink = 0;
+    g_own_back = -1;
     if (!aes_obfont_hook || !aes_obfont_hook(tree, obj, &o))
         return;
+    g_own_back = o.back_rgb;
     if (o.ink_rgb >= 0)
         *has_ink = 1, *ink = RGB((o.ink_rgb >> 16) & 255, (o.ink_rgb >> 8) & 255, o.ink_rgb & 255);
     if (!o.family)
@@ -296,8 +300,11 @@ int aes_native_draw(void *tree, short obj, unsigned type, unsigned flags, unsign
         int st = dis ? GBS_DISABLED : GBS_NORMAL;
         DrawThemeBackground(th_button, dc, BP_GROUPBOX, st, &fr, NULL);
         RECT tr = { x + 6, y, x + 6 + sz.cx + 4, y + ui_height };
-        HBRUSH b = GetSysColorBrush(COLOR_BTNFACE);
+        HBRUSH b = g_own_back >= 0 ? CreateSolidBrush(RGB((g_own_back >> 16) & 255, (g_own_back >> 8) & 255, g_own_back & 255))
+                                   : GetSysColorBrush(COLOR_BTNFACE);    /* (the ground it stands on, A6b) */
         FillRect(dc, &tr, b);
+        if (g_own_back >= 0)
+            DeleteObject(b);
         tr.left += 2;
         theme_text(dc, BP_GROUPBOX, st, wt, DT_LEFT | DT_TOP | DT_SINGLELINE, &tr, has_ink && !dis, ink);
         end(dc, &mark);

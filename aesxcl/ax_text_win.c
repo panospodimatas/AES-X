@@ -109,3 +109,11 @@ unsigned char *ax_text_coverage(const char *font, double points, int style, cons
     DeleteObject(bmp);
     return cov;
 }
+
+/* (A6b) one of Windows's system colours (GetSysColor's COLOR_ number) as 0xRRGGBB: those AESXCL has no name of
+ * its own for (clInfoBk, clMenu, clAppWorkSpace ...) */
+uint32_t ax_sys_color(int index)
+{
+    COLORREF c = GetSysColor(index);
+    return (uint32_t)GetRValue(c) << 16 | (uint32_t)GetGValue(c) << 8 | GetBValue(c);
+}

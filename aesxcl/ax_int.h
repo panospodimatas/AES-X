@@ -310,6 +310,7 @@ int ax_shortcut_matches(const AxControl *c, uint16_t key, int ks);
 void ax_images_init(AxControl *c);
 uint32_t *ax_load_argb(const char *path, int *w, int *h);      /* a picture file's pixels, malloc'd; NULL none */
 void ax_cv_paint_part(AxCanvas *cv, int x, int y, int w, int h, uint32_t back);   /* a cell's paint (ax_canvas.c) */
+void ax_cv_release(AxCanvas *cv);           /* a control's canvas freed (after its paint, if it paints) */
 uint32_t *ax_scale_argb(const uint32_t *src, int sw, int sh, int w, int h);
 extern const struct ax_class ax_toolbar_class, ax_toolbutton_class, ax_speed_class, ax_bitbtn_class, ax_image_class;
 void ax_toolbar_layout(AxControl *bar);     /* its children in a row */

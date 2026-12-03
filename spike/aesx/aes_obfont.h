@@ -15,7 +15,9 @@ struct aes_obfont {
     short ink;              /* the text's VDI pen; -1 the AES's */
     long ink_rgb;           /* the text's 0xRRGGBB; -1 the AES's */
     short back;             /* the ground's VDI pen; -1 the AES's */
+    long back_rgb;          /* the ground's 0xRRGGBB, its own or what it stands on (a group's title); -1 the AES's */
 };
+#define AES_OBFONT_NONE { NULL, 0, 0, 0, 0, -1, -1, -1, -1 }
 
 /* 1: the object has a font or colour of its own (in *f) */
 extern int (*aes_obfont_hook)(void *tree, short obj, struct aes_obfont *f);

@@ -100,6 +100,10 @@ int main(int argc, char **argv)
     ax_set_bounds(Check1, 170, 110, 160, 22);
     ax_set_caption(Check1, "Italic check box");
     ax_set_font(Check1, NULL, 0, AX_FSITALIC);
+    set(Check1, "Font.Name", (AxValue){ AXV_STR, 0, 0, "Consolas" });      /* (AESBuilder's report: a check box's Font.Name) */
+    check("check box font", !strcmp(ax_font_name(Check1), "Consolas"));
+    set(Form1, "Color", (AxValue){ AXV_STR, 0, 0, "clInfoBk" });           /* a form's own ground, a system colour */
+    check("form colour", ax_color(Form1) != AX_CLBTNFACE);
     Group1 = ax_create(AX_GROUPBOX, Form1, "Group1");
     ax_set_bounds(Group1, 356, 8, 156, 140);
     ax_set_caption(Group1, "A group's title");
@@ -121,6 +125,7 @@ int main(int argc, char **argv)
     ax_set_caption(Panel1, "A panel's Color");
     set(Panel1, "Color", (AxValue){ AXV_STR, 0, 0, "#D0E8D0" });
     set(Panel1, "Font.Color", (AxValue){ AXV_STR, 0, 0, "clNavy" });
+    set(Panel1, "BevelOuter", (AxValue){ AXV_STR, 0, 0, "bvNone" });     /* (AESBuilder's surface: a panel without one) */
     check("member Color", !strcmp(get_str(Panel1, "Color"), "#D0E8D0"));
     Edit1 = ax_create(AX_EDIT, Form1, "Edit1");
     ax_set_bounds(Edit1, 270, 154, 240, 26);
