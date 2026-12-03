@@ -245,7 +245,7 @@ static const char *base_of(const NComp *c)
 
 int main(int argc, char **argv)
 {
-    o = argc > 1 ? fopen(argv[1], "wb") : stdout;
+    o = argc > 1 ? fopen(argv[1], "w") : stdout;   /* (text: the system's line ends, as the checkout's) */
     if (!o)
         return 1;
     fprintf(o, "/* AESXCL for C++: the components' classes -- written by tools/axgen.c from NappBuilder's descriptors\n"
