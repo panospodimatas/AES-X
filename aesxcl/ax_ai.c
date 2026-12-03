@@ -116,6 +116,18 @@ static const char *vcl_class(AxKind k)
     case AX_TREEVIEW: return "TTreeView";
     case AX_STRINGGRID: return "TStringGrid";
     case AX_DRAWGRID: return "TDrawGrid";
+    case AX_MONTHCALENDAR: return "TMonthCalendar";
+    case AX_DATETIMEPICKER: return "TDateTimePicker";
+    case AX_COLORBOX: return "TColorBox";
+    case AX_OPENDIALOG: return "TOpenDialog";
+    case AX_SAVEDIALOG: return "TSaveDialog";
+    case AX_COLORDIALOG: return "TColorDialog";
+    case AX_FONTDIALOG: return "TFontDialog";
+    case AX_FINDDIALOG: return "TFindDialog";
+    case AX_REPLACEDIALOG: return "TReplaceDialog";
+    case AX_IMAGELIST: return "TImageList";
+    case AX_ACTIONLIST: return "TActionList";
+    case AX_ACTION: return "TAction";
     case AX_TIMER: return "TTimer";
     case AX_MAINMENU: return "TMainMenu";
     case AX_POPUPMENU: return "TPopupMenu";
@@ -197,7 +209,9 @@ static void describe(struct buf *b, const AxControl *c)
                c->kind != AX_TRACKBAR && c->kind != AX_PROGRESSBAR && c->kind != AX_UPDOWN && c->kind != AX_TABCONTROL &&
                c->kind != AX_PAGECONTROL && c->kind != AX_STATUSBAR && c->kind != AX_SPLITTER && c->kind != AX_BEVEL &&
                c->kind != AX_HEADERCONTROL && c->kind != AX_LISTVIEW && c->kind != AX_TREEVIEW &&
-               c->kind != AX_STRINGGRID && c->kind != AX_DRAWGRID) {
+               c->kind != AX_STRINGGRID && c->kind != AX_DRAWGRID && c->kind != AX_MONTHCALENDAR &&
+               c->kind != AX_DATETIMEPICKER && c->kind != AX_COLORBOX && !(c->kind >= AX_OPENDIALOG && c->kind <= AX_IMAGELIST) &&
+               c->kind != AX_ACTIONLIST) {
         kstr(b, "caption", c->kind == AX_FORM ? c->caption : c->shown);
         if (c->accel)
             kstr(b, "accelerator", (char[]){ (char)c->accel, 0 });
@@ -315,6 +329,47 @@ static void describe(struct buf *b, const AxControl *c)
     case AX_HEADERCONTROL:
         strings_array(b, "sections", c, ax_sections_count(c), ax_section_text);
         break;
+    case AX_MONTHCALENDAR:
+    case AX_DATETIMEPICKER: {
+        int y, m, d, hh, mi, ss;
+        char t[32];
+        ax_date(c, &y, &m, &d);
+        ax_time(c, &hh, &mi, &ss);
+        snprintf(t, sizeof(t), "%04d-%02d-%02d", y, m, d);
+        kstr(b, "date", t);
+        if (c->kind == AX_DATETIMEPICKER) {
+            snprintf(t, sizeof(t), "%02d:%02d:%02d", hh, mi, ss);
+            kstr(b, "time", t);
+        }
+        break;
+    }
+    case AX_COLORBOX: {
+        char t[16];
+        snprintf(t, sizeof(t), "#%06X", (unsigned)ax_selected_color(c));
+        kstr(b, "selected", t);
+        kstr(b, "name", ax_text(c));
+        strings_array(b, "colors", c, ax_items_count(c), ax_item);
+        break;
+    }
+    case AX_OPENDIALOG:
+    case AX_SAVEDIALOG:
+        kstr(b, "fileName", ax_file_name(c));
+        break;
+    case AX_FINDDIALOG:
+    case AX_REPLACEDIALOG:
+        kstr(b, "findText", ax_find_text(c));
+        if (c->kind == AX_REPLACEDIALOG)
+            kstr(b, "replaceText", ax_replace_text(c));
+        break;
+    case AX_IMAGELIST:
+        kint(b, "count", ax_images_count(c));
+        break;
+    case AX_ACTION:
+        if (c->shortcut && *c->shortcut)
+            kstr(b, "shortCut", c->shortcut);
+        if (c->checked)
+            kbool(b, "checked", 1);
+        break;
     case AX_LISTVIEW: {
         strings_array(b, "columns", c, ax_sections_count(c), ax_section_text);
         int n = ax_items_count(c), shown = n < 500 ? n : 500;
@@ -406,6 +461,8 @@ static void describe(struct buf *b, const AxControl *c)
     }
     if (c->popup)
         kstr(b, "popupMenu", c->popup->name);
+    if (c->action)
+        kstr(b, "action", c->action->name);
     if (c->kind != AX_FORM && !AX_NONVISUAL(c->kind)) {
         key(b, "bounds");
         put(b, "[", 1);
@@ -539,6 +596,30 @@ int ax_act(const char *path, const char *action, const char *value)
             if (ax_forms[i] != c->form && ax_forms[i]->f->modal && ax_forms[i]->f->whandle && c->kind != AX_MENUITEM)
                 return AX_ACT_REFUSED;
     }
+    if (!strcmp(action, "click") && c->kind == AX_ACTION) {      /* an action: executed */
+        ax_execute_action(c);
+        return AX_ACT_OK;
+    }
+    if (!strcmp(action, "set_date") || !strcmp(action, "set_time")) {   /* "2026-12-03", "14:30:00" */
+        if (c->kind != AX_MONTHCALENDAR && c->kind != AX_DATETIMEPICKER)
+            return AX_ACT_BADACTION;
+        int a = 0, m = 0, d = 0;
+        if (action[4] == 'd') {
+            if (sscanf(value, "%d-%d-%d", &a, &m, &d) != 3)
+                return AX_ACT_BADVALUE;
+            int y1, m1, d1;
+            ax_set_date(c, a, m, d);
+            ax_date(c, &y1, &m1, &d1);
+            if (y1 != a || m1 != m || d1 != d)  /* (no such day: the date as it was) */
+                return AX_ACT_BADVALUE;
+        } else {
+            if (sscanf(value, "%d:%d:%d", &a, &m, &d) < 2)
+                return AX_ACT_BADVALUE;
+            ax_set_time(c, a, m, d);
+        }
+        ax_fire(c, EV_CHANGE);
+        return AX_ACT_OK;
+    }
     if (!strcmp(action, "click")) {
         if (c->kind == AX_MENUITEM) {
             if (c->nkids || !strcmp(c->caption, "-"))
@@ -620,7 +701,8 @@ int ax_act(const char *path, const char *action, const char *value)
             ax_node_select(c, n);
             return AX_ACT_OK;
         }
-        if (c->kind != AX_LISTBOX && c->kind != AX_CHECKLISTBOX && c->kind != AX_COMBOBOX && c->kind != AX_LISTVIEW)
+        if (c->kind != AX_LISTBOX && c->kind != AX_CHECKLISTBOX && c->kind != AX_COMBOBOX && c->kind != AX_LISTVIEW &&
+            c->kind != AX_COLORBOX)
             return AX_ACT_BADACTION;
         int i = isdigit((unsigned char)value[0]) ? atoi(value) : ax_items_index_of(c, value);
         if (i < 0 || i >= ax_items_count(c))
@@ -628,7 +710,7 @@ int ax_act(const char *path, const char *action, const char *value)
         if (i == ax_item_index(c))
             return AX_ACT_OK;
         ax_set_item_index(c, i);            /* (no events there: the user's choice's events next) */
-        if (c->kind == AX_COMBOBOX) {
+        if (c->kind == AX_COMBOBOX || c->kind == AX_COLORBOX) {
             ax_fire(c, EV_CHANGE);
             ax_fire(c, EV_SELECT);
         } else if (c->kind == AX_LISTVIEW) {

@@ -458,6 +458,44 @@ int ax_look_part(int part, int state, short x, short y, short w, short h)
     return 1;
 }
 
+/* a picture (0xAARRGGBB, w by h) at (x, y), its transparency kept, through the AES's clip: an image list's;
+ * disabled: drawn grey and faint, as Windows's disabled pictures */
+int ax_look_image(const uint32_t *argb, int w, int h, short x, short y, int disabled)
+{
+    if (!argb || w <= 0 || h <= 0)
+        return 0;
+    RECT mark;
+    HDC dc = begin(x, y, (short)w, (short)h, &mark);
+    if (!dc)
+        return 1;
+    BITMAPINFO bi;
+    memset(&bi, 0, sizeof(bi));
+    bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
+    bi.bmiHeader.biWidth = w, bi.bmiHeader.biHeight = -h, bi.bmiHeader.biPlanes = 1, bi.bmiHeader.biBitCount = 32;
+    void *bits = NULL;
+    HBITMAP bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
+    if (bmp) {
+        uint32_t *d = bits;
+        for (int i = 0; i < w * h; i++) {   /* premultiplied, as AlphaBlend wants */
+            uint32_t p = argb[i], a = p >> 24, r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
+            if (disabled) {
+                uint32_t l = (r * 30 + g * 59 + b * 11) / 100;
+                r = g = b = l, a = a / 2;
+            }
+            d[i] = a << 24 | (r * a / 255) << 16 | (g * a / 255) << 8 | (b * a / 255);
+        }
+        HDC mdc = CreateCompatibleDC(dc);
+        HGDIOBJ o = SelectObject(mdc, bmp);
+        BLENDFUNCTION bf = { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
+        AlphaBlend(dc, x, y, w, h, mdc, 0, 0, w, h, bf);
+        SelectObject(mdc, o);
+        DeleteDC(mdc);
+        DeleteObject(bmp);
+    }
+    end(dc, &mark);
+    return 1;
+}
+
 int ax_look_size(int part, int state, short *w, short *h)
 {
     if (part == AXP_SCROLL_ARROW || part == AXP_SCROLL_THUMB || part == AXP_SCROLL_TRACK) {

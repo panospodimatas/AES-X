@@ -78,13 +78,13 @@ Invoke-Case 'ai-view' '' @(
     '~"aes":{"object":13,"type":"G_BUTTON"}', 'ended: Edit1 "Mentor"') 'form1.exe' '-ai' @('secret')
 # A3b: bars.exe -- the track bar (its channel, Right), the up-down (its halves, Up in its edit field), the progress
 # bar (Step), Ctrl+Tab to the second page, the tab control (Right twice), the splitter dragged 60 pixels
-Invoke-Case 'bars-tabs' 'wait:1200;clickw:370,56;key:4D00;clickw:250,135;wait:150;clickw:250,148;wait:150;clickw:200,141;key:4800;clickw:330,142;key:0F09,4;wait:300;shot:t-bars2.png;clickw:193,54;key:4D00;key:4D00;downw:161,200;wait:100;movew:221,200;wait:300;upw:221,200;wait:300;close' @(
+Invoke-Case 'bars-tabs' 'wait:1200;clickw:370,56;key:4D00;clickw:250,135;wait:150;clickw:250,148;wait:150;clickw:200,141;key:4800;clickw:330,142;key:0F09,4;wait:300;shot:t-bars2.png;clickw:193,54;key:4D00;key:4D00;downw:161,200;wait:250;movew:191,200;wait:250;movew:221,200;wait:400;upw:221,200;wait:300;close' @(
     'track: 2', 'progress: 10', 'track: 3', 'updown: 1', 'updown: 0', 'progress: 25', 'page: 1 SheetTabs', 'tab: 1',
     'tab: 2', 'splitter: 220', 'ended: track 3, progress 25, updown 1, page 1, tab 2, left 220') 'bars.exe'
 # A3c: views.exe -- the tree (its button, a row, Right twice, Left twice), the list view (a row, Down, Space on its
 # check box, a column's header), the grid (a cell, typed into, Return), the header control (a section, its edge
 # dragged 40 pixels)
-Invoke-Case 'views' 'wait:1200;clickw:17,21;wait:200;clickw:60,43;key:4D00;key:4D00;key:4B00;key:4B00;clickw:316,88;key:5000;key:3920;clickw:418,20;wait:200;clickw:366,256;type:42;key:1C0D;clickw:150,360;wait:200;downw:107,360;wait:100;movew:147,360;wait:300;upw:147,360;wait:300;close' @(
+Invoke-Case 'views' 'wait:1200;clickw:17,21;wait:200;clickw:60,43;key:4D00;key:4D00;key:4B00;key:4B00;clickw:316,88;key:5000;key:3920;clickw:418,20;wait:200;clickw:366,256;type:42;key:1C0D;clickw:150,360;wait:200;downw:107,360;wait:250;movew:127,360;wait:250;movew:147,360;wait:400;upw:147,360;wait:300;close' @(
     'expanded: Documents', 'tree: Letters', 'expanded: Letters', 'tree: a.txt', 'collapsed: Letters',
     'list: index 2 "song.mp3" 111 KB', 'list: index 3 "report.odt" 148 KB', 'check: 3 1', 'column: 1', 'cell: 2,2',
     'set: 2,2 "42"', 'section: 1', 'resize: 0 140',
@@ -102,6 +102,15 @@ Invoke-Case 'code-edit' 'wait:1200;nclickw:200,8;wait:300;ntype:// hi;nkey:0D,0,
     'status: 2:1 modified', 'menu: Save', 'saved: t-code.c', 'find: 1 at 3:9', 'status: 4:1', 'menu: Exit',
     'ended: 4 lines, 2 changes, modified 0, first line "int x;// hi"') 'code.exe' 't-code.c'
 if ((Get-Content "$out\t-code.c" -TotalCount 1) -eq 'int x;// hi') { Write-Host 'PASS code-saved' } else { Write-Host 'FAIL code-saved'; $failed++ }
+# A3d: dates.exe -- the calendar (a day, Right, PgDn), the date picker (Up on the year, the month typed "05"), the
+# time picker (Down), the colour box (dropped, Down, Return), Windows's Open, Colour and message dialogs
+# (answered by file:, dlg:), the find dialog (typed, Return, Escape), the input query, the action (Ctrl+S while
+# disabled does nothing; enabled by its OnUpdate once the box is ticked: Ctrl+S, then its button)
+Invoke-Case 'dates-dialogs' 'wait:1200;clickw:158,65;key:4D00;key:5100;clickw:275,19;key:4800;key:4D00;type:05;clickw:275,51;key:5000;clickw:330,83;wait:400;key:5000;key:1C0D;wait:300;file:win.ini;clickw:295,121;wait:2500;dlg:1;clickw:375,121;wait:1500;dlg:6;clickw:375,153;wait:1500;clickw:295,153;wait:600;type:needle;key:1C0D;wait:300;key:011B;wait:300;clickw:295,185;wait:600;type:Mentor;key:1C0D;wait:400;key:1F13,4;clickw:432,182;wait:400;key:1F13,4;clickw:464,153;wait:300;close' @(
+    'calendar: 2026-12-04', 'calendar: 2026-12-05', 'calendar: 2027-01-05', 'picker: 2027-12-03', 'picker: 2027-05-03',
+    'time: 13:30:00', 'color: #800000 Maroon', 'open: C:\Windows\win.ini (filter 1)', 'colordlg: 1 #FF0000',
+    'message: 6', 'find: needle 1', 'input: 1 "Mentor"', 'action: save 1', 'action: save 2',
+    'ended: calendar 2027-01-05, time 13:30, colour Maroon, saves 2') 'dates.exe' $null @('action: save 3')
 $clip = $clip2
 if ($clip -eq 'AESXCL two') { Write-Host 'PASS edit-to-clipboard' } else { Write-Host "FAIL edit-to-clipboard: [$clip]"; $failed++ }
 if ($null -ne $saved) { Set-Clipboard -Value $saved }

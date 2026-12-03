@@ -450,6 +450,11 @@ static int matches(const AxControl *c, uint16_t key, int ks)
     return tolower(a) == letter;
 }
 
+int ax_shortcut_matches(const AxControl *c, uint16_t key, int ks)
+{
+    return matches(c, key, ks);
+}
+
 static AxControl *find_key(AxControl *p, uint16_t key, int ks)
 {
     for (int i = 0; i < p->nkids; i++) {

@@ -1,0 +1,365 @@
+/* AESXCL (A3d): the dialogs -- TOpenDialog, TSaveDialog, TColorDialog and TFontDialog as the system's own (Windows:
+ * spike\dialogs_win.c; elsewhere the AES's file selector until each system's shell has its own); TFindDialog and
+ * TReplaceDialog as AESXCL forms, modeless as the VCL's are; ShowMessage and MessageDlg as the system's message
+ * box (the AES's alert where there is none); InputQuery as an AESXCL form.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "ax_int.h"
+#include "look.h"
+
+#ifdef AESXCL_GDI
+int aesw_file_dialog(int save, const char *title, const char *filter, int *filter_index, const char *initial_dir,
+                     const char *def_ext, int options, char *path, int room);
+int aesw_color_dialog(uint32_t *rgb);
+int aesw_font_dialog(char *name, int room, int *size, int *style);
+int aesw_message_box(const char *text, const char *caption, int type, int buttons);
+#endif
+
+struct dlgdata {
+    char *file_name, *filter, *initial_dir, *def_ext, *title;
+    int filter_index, options;
+    uint32_t color;
+    char font_name[64];
+    int font_size, font_style;
+    char *find_text, *replace_text;
+    int find_options;
+    AxControl *form;                        /* a find or replace dialog's */
+};
+
+static int is_dialog(const AxControl *c)
+{
+    return c && c->kind >= AX_OPENDIALOG && c->kind <= AX_REPLACEDIALOG;
+}
+
+static struct dlgdata *dlg(const AxControl *c)
+{
+    return is_dialog(c) ? c->ud : NULL;
+}
+
+static void set_str(char **p, const char *s)
+{
+    free(*p);
+    *p = ax_strdup(s ? s : "");
+}
+
+void ax_nonvisual_init(AxControl *c)
+{
+    if (is_dialog(c)) {
+        struct dlgdata *d = calloc(1, sizeof(*d));
+        d->file_name = ax_strdup(""), d->filter = ax_strdup(""), d->initial_dir = ax_strdup("");
+        d->def_ext = ax_strdup(""), d->title = ax_strdup(""), d->find_text = ax_strdup(""), d->replace_text = ax_strdup("");
+        d->filter_index = 1, d->find_options = AX_FRDOWN;
+        short pts;
+        ax_ui_font(&pts);
+        snprintf(d->font_name, sizeof(d->font_name), "%s", look()->font[TF_UI].family);
+        d->font_size = pts;
+        if (c->kind == AX_OPENDIALOG)
+            d->options = AX_OFFILEMUSTEXIST | AX_OFPATHMUSTEXIST;
+        c->ud = d;
+    } else if (c->kind == AX_IMAGELIST) {
+        ax_images_init(c);
+    }
+    c->image_index = -1;
+}
+
+void ax_nonvisual_fini(AxControl *c)
+{
+    struct dlgdata *d = dlg(c);
+    if (d) {
+        free(d->file_name), free(d->filter), free(d->initial_dir), free(d->def_ext), free(d->title);
+        free(d->find_text), free(d->replace_text);
+        /* (a find dialog's form goes with the forms, ax_done) */
+        free(d);
+        c->ud = NULL;
+    } else if (c->kind == AX_IMAGELIST) {
+        ax_images_fini(c);
+    }
+}
+
+/* ---- find and replace: AESXCL forms --------------------------------------------------------------------- */
+
+static void fd_take(AxControl *c)            /* the form's fields into the dialog's properties */
+{
+    struct dlgdata *d = c->ud;
+    AxControl *f = d->form;
+    set_str(&d->find_text, ax_text(ax_find(f, "FindEdit")));
+    AxControl *re = ax_find(f, "ReplaceEdit");
+    if (re)
+        set_str(&d->replace_text, ax_text(re));
+    int o = 0;
+    if (ax_checked(ax_find(f, "WholeWord")))
+        o |= AX_FRWHOLEWORD;
+    if (ax_checked(ax_find(f, "MatchCase")))
+        o |= AX_FRMATCHCASE;
+    AxControl *down = ax_find(f, "Down");
+    if (!down || ax_checked(down))
+        o |= AX_FRDOWN;
+    d->find_options = o;
+}
+
+static void FindNextClick(AxControl *s, void *data)
+{
+    AxControl *c = data;
+    (void)s;
+    fd_take(c);
+    ax_fire(c, EV_FIND);
+}
+
+static void ReplaceClick(AxControl *s, void *data)
+{
+    AxControl *c = data;
+    struct dlgdata *d = c->ud;
+    fd_take(c);
+    d->find_options |= !strcmp(ax_name(s), "ReplaceAllButton") ? AX_FRREPLACEALL : AX_FRREPLACE;
+    ax_fire(c, EV_REPLACE);
+}
+
+static void CancelClick(AxControl *s, void *data)
+{
+    (void)s;
+    ax_close_dialog(data);
+}
+
+static AxControl *put(AxKind k, AxControl *p, const char *name, const char *caption, int l, int t, int w, int h)
+{
+    AxControl *c = ax_create(k, p, name);
+    if (caption)
+        ax_set_caption(c, caption);
+    ax_set_bounds(c, l, t, w < 0 ? ax_width(c) : w, h < 0 ? ax_height(c) : h);
+    return c;
+}
+
+static void fd_make(AxControl *c)
+{
+    struct dlgdata *d = c->ud;
+    int rep = c->kind == AX_REPLACEDIALOG;
+    AxControl *f = ax_create(AX_FORM, NULL, rep ? "ReplaceDialog" : "FindDialog");
+    d->form = f;
+    ax_set_caption(f, rep ? "Replace" : "Find");
+    ax_set_border_style(f, AX_BSDIALOG);
+    ax_set_form_position(f, AX_POMAINFORMCENTER);
+    ax_set_client_size(f, 400, rep ? 150 : 120);
+    AxControl *l = put(AX_LABEL, f, "FindLabel", "Fi&nd what:", 10, 14, -1, -1);
+    AxControl *e = put(AX_EDIT, f, "FindEdit", NULL, 100, 10, 186, 23);
+    ax_set_focus_control(l, e);
+    int y = 44;
+    if (rep) {
+        l = put(AX_LABEL, f, "ReplaceLabel", "Re&place with:", 10, 48, -1, -1);
+        e = put(AX_EDIT, f, "ReplaceEdit", NULL, 100, 44, 186, 23);
+        ax_set_focus_control(l, e);
+        y = 80;
+    }
+    put(AX_CHECKBOX, f, "WholeWord", "Match &whole word only", 10, y, 170, 20);
+    put(AX_CHECKBOX, f, "MatchCase", "Match &case", 10, y + 24, 170, 20);
+    if (!rep) {
+        AxControl *g = put(AX_GROUPBOX, f, "Direction", "Direction", 186, 40, 100, 66);
+        put(AX_RADIOBUTTON, g, "Up", "&Up", 10, 20, 80, 20);
+        put(AX_RADIOBUTTON, g, "Down", "&Down", 10, 40, 80, 20);
+    }
+    AxControl *b = put(AX_BUTTON, f, "FindNextButton", "&Find Next", 300, 10, 90, 26);
+    ax_set_default(b, 1);
+    ax_on_click(b, FindNextClick, c);
+    int by = 42;
+    if (rep) {
+        b = put(AX_BUTTON, f, "ReplaceButton", "&Replace", 300, by, 90, 26);
+        ax_on_click(b, ReplaceClick, c);
+        b = put(AX_BUTTON, f, "ReplaceAllButton", "Replace &All", 300, by + 32, 90, 26);
+        ax_on_click(b, ReplaceClick, c);
+        by += 64;
+    }
+    b = put(AX_BUTTON, f, "CancelButton", "Cancel", 300, by, 90, 26);
+    ax_set_cancel(b, 1);
+    ax_on_click(b, CancelClick, c);
+}
+
+static void fd_show(AxControl *c)
+{
+    struct dlgdata *d = c->ud;
+    if (!d->form)
+        fd_make(c);
+    AxControl *f = d->form;
+    ax_set_text(ax_find(f, "FindEdit"), d->find_text);
+    AxControl *re = ax_find(f, "ReplaceEdit");
+    if (re)
+        ax_set_text(re, d->replace_text);
+    ax_set_checked(ax_find(f, "WholeWord"), (d->find_options & AX_FRWHOLEWORD) != 0);
+    ax_set_checked(ax_find(f, "MatchCase"), (d->find_options & AX_FRMATCHCASE) != 0);
+    AxControl *down = ax_find(f, "Down");
+    if (down)
+        ax_set_checked((d->find_options & AX_FRDOWN) ? down : ax_find(f, "Up"), 1);
+    ax_show(f);
+    ax_set_focus(ax_find(f, "FindEdit"));
+}
+
+void ax_close_dialog(AxControl *c)
+{
+    struct dlgdata *d = dlg(c);
+    if (d && d->form)
+        ax_hide(d->form);
+}
+
+/* ---- Execute ---------------------------------------------------------------------------------------------- */
+
+#ifndef AESXCL_GDI
+/* the AES's file selector (GEM's path: a folder and a pattern) */
+static int fsel_dialog(struct dlgdata *d)
+{
+    char path[256], file[128] = "";
+    snprintf(path, sizeof(path), "%s%s*.*", d->initial_dir, d->initial_dir[0] ? "\\" : "");
+    const char *slash = strrchr(d->file_name, '\\');
+    snprintf(file, sizeof(file), "%s", slash ? slash + 1 : d->file_name);
+    short button = 0;
+    fsel_exinput(path, file, &button, d->title[0] ? d->title : NULL);
+    if (!button)
+        return 0;
+    char *star = strrchr(path, '\\');
+    if (star)
+        star[1] = 0;
+    char full[400];
+    snprintf(full, sizeof(full), "%s%s", path, file);
+    set_str(&d->file_name, full);
+    return 1;
+}
+#endif
+
+int ax_execute(AxControl *c)
+{
+    struct dlgdata *d = dlg(c);
+    if (!d)
+        return 0;
+    switch (c->kind) {
+    case AX_OPENDIALOG:
+    case AX_SAVEDIALOG: {
+#ifdef AESXCL_GDI
+        char path[4096];
+        snprintf(path, sizeof(path), "%s", d->file_name);
+        if (!aesw_file_dialog(c->kind == AX_SAVEDIALOG, d->title, d->filter, &d->filter_index, d->initial_dir,
+                              d->def_ext, d->options, path, sizeof(path)))
+            return 0;
+        set_str(&d->file_name, path);
+        return 1;
+#else
+        return fsel_dialog(d);
+#endif
+    }
+    case AX_COLORDIALOG:
+#ifdef AESXCL_GDI
+        return aesw_color_dialog(&d->color);
+#else
+        return 0;
+#endif
+    case AX_FONTDIALOG:
+#ifdef AESXCL_GDI
+        return aesw_font_dialog(d->font_name, sizeof(d->font_name), &d->font_size, &d->font_style);
+#else
+        return 0;
+#endif
+    case AX_FINDDIALOG:
+    case AX_REPLACEDIALOG:
+        fd_show(c);
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+void ax_set_file_name(AxControl *c, const char *s) { struct dlgdata *d = dlg(c); if (d) set_str(&d->file_name, s); }
+const char *ax_file_name(const AxControl *c) { struct dlgdata *d = dlg(c); return d ? d->file_name : ""; }
+void ax_set_filter(AxControl *c, const char *s) { struct dlgdata *d = dlg(c); if (d) set_str(&d->filter, s); }
+void ax_set_filter_index(AxControl *c, int i) { struct dlgdata *d = dlg(c); if (d) d->filter_index = i; }
+int ax_filter_index(const AxControl *c) { struct dlgdata *d = dlg(c); return d ? d->filter_index : 0; }
+void ax_set_initial_dir(AxControl *c, const char *s) { struct dlgdata *d = dlg(c); if (d) set_str(&d->initial_dir, s); }
+void ax_set_default_ext(AxControl *c, const char *s) { struct dlgdata *d = dlg(c); if (d) set_str(&d->def_ext, s); }
+void ax_set_title(AxControl *c, const char *s) { struct dlgdata *d = dlg(c); if (d) set_str(&d->title, s); }
+void ax_set_options(AxControl *c, int o) { struct dlgdata *d = dlg(c); if (d) d->options = o; }
+void ax_set_color(AxControl *c, uint32_t rgb) { struct dlgdata *d = dlg(c); if (d) d->color = rgb & 0xFFFFFF; }
+uint32_t ax_color(const AxControl *c) { struct dlgdata *d = dlg(c); return d ? d->color : 0; }
+
+void ax_set_font(AxControl *c, const char *name, int size, int style)
+{
+    struct dlgdata *d = dlg(c);
+    if (!d)
+        return;
+    if (name)
+        snprintf(d->font_name, sizeof(d->font_name), "%s", name);
+    if (size > 0)
+        d->font_size = size;
+    d->font_style = style;
+}
+
+const char *ax_font_name(const AxControl *c) { struct dlgdata *d = dlg(c); return d ? d->font_name : ""; }
+int ax_font_size(const AxControl *c) { struct dlgdata *d = dlg(c); return d ? d->font_size : 0; }
+int ax_font_style(const AxControl *c) { struct dlgdata *d = dlg(c); return d ? d->font_style : 0; }
+void ax_set_find_text(AxControl *c, const char *s) { struct dlgdata *d = dlg(c); if (d) set_str(&d->find_text, s); }
+const char *ax_find_text(const AxControl *c) { struct dlgdata *d = dlg(c); return d ? d->find_text : ""; }
+void ax_set_replace_text(AxControl *c, const char *s) { struct dlgdata *d = dlg(c); if (d) set_str(&d->replace_text, s); }
+const char *ax_replace_text(const AxControl *c) { struct dlgdata *d = dlg(c); return d ? d->replace_text : ""; }
+void ax_set_find_options(AxControl *c, int o) { struct dlgdata *d = dlg(c); if (d) d->find_options = o; }
+int ax_find_options(const AxControl *c) { struct dlgdata *d = dlg(c); return d ? d->find_options : 0; }
+
+/* ---- messages ------------------------------------------------------------------------------------------------ */
+
+static const char *app_title(void)
+{
+    AxControl *m = ax_main_form();
+    return m ? ax_caption(m) : "";
+}
+
+int ax_message_dlg(const char *text, int type, int buttons)
+{
+#ifdef AESXCL_GDI
+    return aesw_message_box(text, app_title(), type, buttons ? buttons : AX_MBOK);
+#else
+    /* the AES's alert: [icon][text|lines][buttons] */
+    static const struct { int bit, mr; const char *word; } b[] = {
+        { AX_MBYES, AX_MRYES, "Yes" }, { AX_MBNO, AX_MRNO, "No" }, { AX_MBOK, AX_MROK, "OK" },
+        { AX_MBCANCEL, AX_MRCANCEL, "Cancel" }, { AX_MBABORT, AX_MRABORT, "Abort" }, { AX_MBRETRY, AX_MRRETRY, "Retry" },
+        { AX_MBIGNORE, AX_MRIGNORE, "Ignore" } };
+    char alert[1024], words[128] = "";
+    int mr[8], n = 0;
+    for (size_t k = 0; k < sizeof(b) / sizeof(b[0]) && n < 3; k++)
+        if ((buttons ? buttons : AX_MBOK) & b[k].bit) {
+            snprintf(words + strlen(words), sizeof(words) - strlen(words), "%s%s", n ? "|" : "", b[k].word);
+            mr[n++] = b[k].mr;
+        }
+    char body[700];
+    snprintf(body, sizeof(body), "%s", text);
+    for (char *p = body; *p; p++)
+        if (*p == '\n')
+            *p = '|';
+    snprintf(alert, sizeof(alert), "[%d][%s][%s]", type == AX_MTERROR ? 3 : type == AX_MTWARNING ? 1 : 2, body, words);
+    int r = form_alert(1, alert);
+    return r >= 1 && r <= n ? mr[r - 1] : AX_MRCANCEL;
+#endif
+}
+
+void ax_show_message(const char *text)
+{
+    ax_message_dlg(text, AX_MTCUSTOM, AX_MBOK);
+}
+
+int ax_input_query(const char *caption, const char *prompt, char *value, int room)
+{
+    AxControl *f = ax_create(AX_FORM, NULL, "InputQuery");
+    ax_set_caption(f, caption ? caption : "");
+    ax_set_border_style(f, AX_BSDIALOG);
+    ax_set_form_position(f, AX_POMAINFORMCENTER);
+    ax_set_client_size(f, 320, 110);
+    put(AX_LABEL, f, "Prompt", prompt ? prompt : "", 10, 12, -1, -1);
+    AxControl *e = put(AX_EDIT, f, "Value", NULL, 10, 34, 300, 23);
+    ax_set_text(e, value ? value : "");
+    AxControl *b = put(AX_BUTTON, f, "OKButton", "OK", 140, 72, 80, 28);
+    ax_set_default(b, 1);
+    ax_set_modal_result(b, AX_MROK);
+    b = put(AX_BUTTON, f, "CancelButton", "Cancel", 230, 72, 80, 28);
+    ax_set_cancel(b, 1);
+    ax_set_modal_result(b, AX_MRCANCEL);
+    int r = ax_show_modal(f) == AX_MROK;
+    if (r && value && room > 0)
+        snprintf(value, (size_t)room, "%s", ax_text(e));
+    ax_free(f);
+    return r;
+}

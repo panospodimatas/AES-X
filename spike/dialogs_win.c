@@ -1,0 +1,154 @@
+/* AESXCL (A3d): the standard dialogs as Windows's own -- open and save (GetOpenFileName, GetSaveFileName),
+ * colour (ChooseColor), font (ChooseFont), the message box (MessageBox).  AESXCL's dialogs (ax_dialogs.c) call
+ * these on Windows; each system has its own (macOS: NSOpenPanel...; GemX: the AES's file selector).
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <commdlg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+void *aesw_owner(void);                     /* the top AES window's (aes_win.c) */
+
+static void wide(const char *s, wchar_t *out, int n)
+{
+    if (!MultiByteToWideChar(CP_UTF8, 0, s ? s : "", -1, out, n))
+        out[0] = 0;
+}
+
+static void utf8(const wchar_t *w, char *out, int n)
+{
+    if (!WideCharToMultiByte(CP_UTF8, 0, w, -1, out, n, NULL, NULL))
+        out[0] = 0;
+}
+
+/* the VCL's filter ("Text (*.txt)|*.txt|All|*.*") as Windows's (pairs ended by NULs) */
+static void filter_of(const char *f, wchar_t *out, int n)
+{
+    wide(f && *f ? f : "All files (*.*)|*.*", out, n - 2);
+    int len = (int)wcslen(out);
+    for (int i = 0; i < len; i++)
+        if (out[i] == L'|')
+            out[i] = 0;
+    out[len] = 0, out[len + 1] = 0;
+}
+
+/* 1 chosen: path the file (in: the name to begin with), *filter_index the filter chosen (1 the first) */
+int aesw_file_dialog(int save, const char *title, const char *filter, int *filter_index, const char *initial_dir,
+                     const char *def_ext, int options, char *path, int room)
+{
+    wchar_t wfilter[1024], wfile[4096], wdir[MAX_PATH], wtitle[256], wext[32];
+    filter_of(filter, wfilter, 1024);
+    wide(path, wfile, 4096);
+    wide(initial_dir, wdir, MAX_PATH);
+    wide(title, wtitle, 256);
+    wide(def_ext, wext, 32);
+    OPENFILENAMEW ofn;
+    memset(&ofn, 0, sizeof(ofn));
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = aesw_owner();
+    ofn.lpstrFilter = wfilter;
+    ofn.nFilterIndex = filter_index && *filter_index > 0 ? (DWORD)*filter_index : 1;
+    ofn.lpstrFile = wfile;
+    ofn.nMaxFile = 4096;
+    ofn.lpstrInitialDir = wdir[0] ? wdir : NULL;
+    ofn.lpstrTitle = wtitle[0] ? wtitle : NULL;
+    ofn.lpstrDefExt = wext[0] ? wext : NULL;
+    ofn.Flags = OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_HIDEREADONLY;
+    if (options & 1)
+        ofn.Flags |= OFN_OVERWRITEPROMPT;
+    if (options & 2)
+        ofn.Flags |= OFN_FILEMUSTEXIST;
+    if (options & 4)
+        ofn.Flags |= OFN_PATHMUSTEXIST;
+    BOOL ok = save ? GetSaveFileNameW(&ofn) : GetOpenFileNameW(&ofn);
+    if (!ok)
+        return 0;
+    utf8(wfile, path, room);
+    if (filter_index)
+        *filter_index = (int)ofn.nFilterIndex;
+    return 1;
+}
+
+int aesw_color_dialog(uint32_t *rgb)
+{
+    static COLORREF custom[16];
+    CHOOSECOLORW cc;
+    memset(&cc, 0, sizeof(cc));
+    cc.lStructSize = sizeof(cc);
+    cc.hwndOwner = aesw_owner();
+    cc.rgbResult = RGB((*rgb >> 16) & 255, (*rgb >> 8) & 255, *rgb & 255);
+    cc.lpCustColors = custom;
+    cc.Flags = CC_RGBINIT | CC_FULLOPEN;
+    if (!ChooseColorW(&cc))
+        return 0;
+    *rgb = (uint32_t)GetRValue(cc.rgbResult) << 16 | (uint32_t)GetGValue(cc.rgbResult) << 8 | GetBValue(cc.rgbResult);
+    return 1;
+}
+
+/* name in and out, *size in points, *style AX_FS* (1 bold, 2 italic, 4 underline, 8 strike out) */
+int aesw_font_dialog(char *name, int room, int *size, int *style)
+{
+    LOGFONTW lf;
+    memset(&lf, 0, sizeof(lf));
+    wide(name, lf.lfFaceName, LF_FACESIZE);
+    HDC dc = GetDC(NULL);
+    lf.lfHeight = -MulDiv(*size > 0 ? *size : 9, GetDeviceCaps(dc, LOGPIXELSY), 72);
+    ReleaseDC(NULL, dc);
+    lf.lfWeight = (*style & 1) ? FW_BOLD : FW_NORMAL;
+    lf.lfItalic = (BYTE)((*style & 2) != 0);
+    lf.lfUnderline = (BYTE)((*style & 4) != 0);
+    lf.lfStrikeOut = (BYTE)((*style & 8) != 0);
+    CHOOSEFONTW cf;
+    memset(&cf, 0, sizeof(cf));
+    cf.lStructSize = sizeof(cf);
+    cf.hwndOwner = aesw_owner();
+    cf.lpLogFont = &lf;
+    cf.Flags = CF_INITTOLOGFONTSTRUCT | CF_SCREENFONTS | CF_EFFECTS;
+    if (!ChooseFontW(&cf))
+        return 0;
+    utf8(lf.lfFaceName, name, room);
+    *size = cf.iPointSize / 10;
+    *style = (lf.lfWeight >= FW_BOLD ? 1 : 0) | (lf.lfItalic ? 2 : 0) | (lf.lfUnderline ? 4 : 0) | (lf.lfStrikeOut ? 8 : 0);
+    return 1;
+}
+
+/* type: 0 warning, 1 error, 2 information, 3 confirmation, 4 none; buttons AX_MB* (yes 1, no 2, ok 4, cancel 8,
+ * abort 16, retry 32, ignore 64); the AX_MR* of the button (1 OK, 2 Cancel, 3 Abort, 4 Retry, 5 Ignore, 6 Yes,
+ * 7 No) */
+int aesw_message_box(const char *text, const char *caption, int type, int buttons)
+{
+    wchar_t wtext[4096], wcap[256];
+    wide(text, wtext, 4096);
+    wide(caption, wcap, 256);
+    UINT f = MB_TASKMODAL;
+    switch (type) {
+    case 0: f |= MB_ICONWARNING; break;
+    case 1: f |= MB_ICONERROR; break;
+    case 2: f |= MB_ICONINFORMATION; break;
+    case 3: f |= MB_ICONQUESTION; break;
+    }
+    if ((buttons & 3) == 3)
+        f |= (buttons & 8) ? MB_YESNOCANCEL : MB_YESNO;
+    else if ((buttons & 0x70) == 0x70)
+        f |= MB_ABORTRETRYIGNORE;
+    else if ((buttons & 0x28) == 0x28)
+        f |= MB_RETRYCANCEL;
+    else if ((buttons & 0x0C) == 0x0C)
+        f |= MB_OKCANCEL;
+    else
+        f |= MB_OK;
+    int r = MessageBoxW(aesw_owner(), wtext, wcap, f);
+    switch (r) {
+    case IDOK: return 1;
+    case IDCANCEL: return 2;
+    case IDABORT: return 3;
+    case IDRETRY: return 4;
+    case IDIGNORE: return 5;
+    case IDYES: return 6;
+    case IDNO: return 7;
+    }
+    return 0;
+}

@@ -17,7 +17,8 @@
 
 enum { EV_CLICK, EV_DBLCLICK, EV_CHANGE, EV_ENTER, EV_EXIT, EV_KEYPRESS, EV_KEYDOWN, EV_RESIZE, EV_SHOW, EV_HIDE,
        EV_CLOSE, EV_CLOSEQUERY, EV_TIMER, EV_SELECT, EV_DROPDOWN, EV_CLOSEUP, EV_CLICKCHECK, EV_SCROLL, EV_POPUP, EV_MOVED,
-       EV_COLUMNCLICK, EV_SECTIONRESIZE, EV_EXPANDED, EV_COLLAPSED, EV_STATUS, EV_COUNT };
+       EV_COLUMNCLICK, EV_SECTIONRESIZE, EV_EXPANDED, EV_COLLAPSED, EV_STATUS, EV_FIND, EV_REPLACE, EV_EXECUTE,
+       EV_UPDATE, EV_COUNT };
 
 struct ax_handler {
     void (*fn)(void);
@@ -115,6 +116,9 @@ struct AxControl {
     USERBLK ub;
     AxControl *popup;               /* PopupMenu */
     AxControl *buddy;               /* an edit field's up-down (Associate) */
+    AxControl *action;              /* its TAction (A3d) */
+    AxControl *images;              /* its TImageList */
+    int image_index;                /* a menu item's, an action's ImageIndex; -1 none */
     /* A3: a timer */
     int interval;
     long long due;                  /* its next tick, ms */
@@ -240,7 +244,7 @@ struct listdata {
     struct ax_sb sb;
     int sb_on, sb_drag;
     /* a combo box */
-    int style, dropcount;
+    int style, dropcount, colors;           /* colors: a colour box (each item's object its 0xRRGGBB | 1 << 24) */
     OBJECT pt[1];                           /* the editable part's own tree */
     XEDITINFO *xe;
     char *buf;
@@ -248,6 +252,20 @@ struct listdata {
     long changes;
 };
 int ax_list_choose(AxControl *c, struct listdata *d, int i, int ks, int toggle);   /* the user's: 1 changed */
+
+/* ax_dates.c, ax_dialogs.c, ax_actions.c (A3d) */
+extern const struct ax_class ax_calendar_class, ax_picker_class;
+void ax_nonvisual_init(AxControl *c);       /* a dialog's, an image list's, an action's own state */
+void ax_nonvisual_fini(AxControl *c);
+void ax_images_draw(AxControl *list, int i, short x, short y, int disabled);   /* nothing for no list or picture */
+void ax_images_size(const AxControl *list, int *w, int *h);
+void ax_actions_idle(void);                 /* the actions' OnUpdate, and their state into their controls */
+void ax_action_click(AxControl *c);         /* a control's or a menu item's click: its action's Execute */
+void ax_action_changed(AxControl *a);       /* its properties into the controls linked to it */
+int ax_actions_key(AxControl *form, uint16_t key, int ks);      /* an action's shortcut: 1 executed */
+int ax_shortcut_matches(const AxControl *c, uint16_t key, int ks);
+void ax_images_init(AxControl *c);
+void ax_images_fini(AxControl *c);
 
 /* ax_views.c, ax_grid.c */
 extern const struct ax_class ax_header_class, ax_listview_class, ax_treeview_class, ax_grid_class;
