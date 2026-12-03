@@ -1469,9 +1469,36 @@ static char inj[8192];
 static char *inj_at;
 static ULONGLONG inj_next;
 
-static void inject_tick(void)
+/* the window a test's native key goes to: the one with the keys; when this program is not the active one (a
+ * program it started is), the keys' window is none: then the top window's native child that last had them, else
+ * its first visible one */
+static HWND g_inj_last;
+static BOOL CALLBACK inj_child(HWND hw, LPARAM lp)
 {
-    if (!inj_at) {
+    if (IsWindowVisible(hw) && GetWindow(hw, GW_CHILD) == NULL) {
+        *(HWND *)lp = hw;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+static HWND inj_focus(void)
+{
+    HWND f = GetFocus();
+    if (f && GetAncestor(f, GA_ROOT) != f)
+        g_inj_last = f;
+    if (f)
+        return f;
+    if (g_inj_last && IsWindow(g_inj_last) && IsWindowVisible(g_inj_last))
+        return g_inj_last;
+    HWND c = NULL;
+    if (norder)
+        EnumChildWindows(W[order[0]].hwnd, inj_child, (LPARAM)&c);
+    return c;
+}
+
+static void inject_tick(void)
+{    if (!inj_at) {
         const char *e = getenv("AESW_INJECT");
         if (!e || !*e)
             return;
@@ -1571,7 +1598,7 @@ static void inject_tick(void)
     } else if (!strncmp(step, "ntype:", 6)) {  /* ntype:TEXT -- typed into the window with the keys (native) */
         wchar_t wt[256];
         int n = MultiByteToWideChar(CP_UTF8, 0, step + 6, -1, wt, 256);
-        HWND f = GetFocus();
+        HWND f = inj_focus();
         for (int k = 0; f && k < n - 1; k++)
             SendMessageW(f, WM_CHAR, wt[k], 1);
     } else if (!strncmp(step, "nkey:", 5)) {
@@ -1580,7 +1607,7 @@ static void inject_tick(void)
         unsigned vk = 0, word = 0;
         int ks = 0;
         sscanf(step + 5, "%x,%d,%x", &vk, &ks, &word);
-        HWND f = GetFocus();
+        HWND f = inj_focus();
         if (f && aesw_child_keys && GetAncestor(f, GA_ROOT) != f && aesw_child_keys(f, vk, ks)) {
             g_inj_ks = (short)ks;
             post_key((uint16_t)word, word & 0xFF);
