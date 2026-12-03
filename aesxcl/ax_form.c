@@ -312,6 +312,8 @@ void ax_do_click(AxControl *c)
     case AX_BUTTON:
         if (c->modal_result)                /* TButton.Click: the form's ModalResult first */
             c->form->modal_result = c->modal_result;
+        if (c->modal_result && c->rsc_obj >= 0)     /* a resource's EXIT button: which (ax_rsc_exit_object) */
+            c->form->f->exit_obj = c->rsc_obj;
         ax_fire(c, EV_CLICK);
         break;
     default:
@@ -1083,6 +1085,7 @@ int ax_show_modal(AxControl *form)
         return AX_MRNONE;
     struct ax_form *f = form->f;
     form->modal_result = AX_MRNONE;
+    f->exit_obj = -1;
     f->modal = 1;
     g_modal[g_nmodal++] = form;
     if (!f->placed && (f->position == AX_PODEFAULT || f->position == AX_PODEFAULTPOSONLY))

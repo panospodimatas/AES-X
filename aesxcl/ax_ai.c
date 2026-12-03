@@ -516,6 +516,8 @@ static void describe(struct buf *b, const AxControl *c)
         kstr(b, "type", aes_type(c->form->f->tree[c->obj].ob_type));
         put(b, "}", 1);
     }
+    if (c->rsc_obj >= 0 && c->kind != AX_FORM)
+        kint(b, "rscObject", c->rsc_obj);   /* its object in the GEM resource it came from (A3r) */
     if (c->nkids) {
         key(b, "controls");
         put(b, "[", 1);

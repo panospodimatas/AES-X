@@ -659,6 +659,35 @@ int ax_member_get(AxControl *c, const char *name, const AxValue *args, int nargs
 int ax_member_set(AxControl *c, const char *name, const AxValue *args, int nargs, const AxValue *value);
 int ax_member_call(AxControl *c, const char *name, const AxValue *args, int nargs, AxValue *out);
 
+/* ---- GEM resources (A3r): a .RSC made in a GEM resource editor, its dialogs as forms and its menus as main menus
+ * ax_rsc_load reads the resource with the AES's rsrc_load (it is the program's, as GEM's: rsrc_gaddr reaches its
+ * free strings and alerts) and the editor's names from the file beside it: .RSO (ORCS), .HRD (Interface,
+ * ResourceMaster, ORCS), .DFN (RCS 1), .DEF or .RSD (RCS 2, K-Resource), else a C header (.H).  Each object is
+ * a component (buttons, check boxes and radios by their flags; edit fields from editable texts, their template's
+ * prompt a label; boxes panels; MagiC's frames group boxes; images and icons images), named by the editor's
+ * name ("OK_BUTTON"; "Obj7" when it has none), so ax_find(form, "OK_BUTTON") and handlers by name work; by its
+ * object number too (ax_rsc_control).  An EXIT button closes the form: DEFAULT mrOK, a Cancel mrCancel, any other
+ * 100 + its object; ax_rsc_exit_object says which closed it. */
+
+enum { AX_RTUNKNOWN, AX_RTFREE, AX_RTMENU, AX_RTDIALOG, AX_RTALERT, AX_RTFRSTR, AX_RTFRIMG };   /* the editors' kinds */
+int ax_rsc_load(const char *path);          /* 1 read */
+const char *ax_rsc_names_file(void);        /* the names file found; "" none */
+int ax_rsc_tree_count(void);
+const char *ax_rsc_tree_name(int tree);     /* "" none */
+int ax_rsc_tree_type(int tree);             /* AX_RT*: the editor's, else a menu when it has titles, else a dialog */
+int ax_rsc_tree_index(const char *name);    /* by name, or a number as text; -1 none */
+const char *ax_rsc_object_name(int tree, int obj);
+AxControl *ax_form_from_rsc(int tree);      /* a dialog tree as a form (not shown) */
+AxControl *ax_form_load_rsc(const char *path, const char *tree);   /* ax_rsc_load, then the tree by name */
+AxControl *ax_menu_from_rsc(AxControl *form, int tree);           /* a menu tree as the form's main menu */
+AxControl *ax_form_from_tree(void *tree, const char *name, const char *const *names, int nnames);   /* a program's
+                                                                   * own OBJECT array, names by object number */
+AxControl *ax_menu_from_tree(AxControl *form, void *tree, const char *const *names, int nnames);
+AxControl *ax_rsc_control(const AxControl *form, int obj);        /* the component of a dialog's object */
+AxControl *ax_rsc_menu_item(const AxControl *form, int obj);      /* the menu item of a menu tree's object */
+int ax_rsc_object(const AxControl *c);      /* its object; -1 none */
+int ax_rsc_exit_object(const AxControl *form);
+
 /* ---- the AI view: the application as a tree an assistant reads, and acts on by names ------------------------
  * ax_describe writes a form (NULL: every form) as JSON: each control's name, VCL class, caption or text, state
  * (enabled, visible, focused, checked...), items, bounds, its AES object (number and type), and its children; a

@@ -52,6 +52,8 @@ GEMSUBS/AUXSUBS and ObjectGEM (an object-oriented GEM framework).
 - A3 done (branch `a3`): the complex components, menus, dialogs, actions, the AI view, and NappBuilder's
   descriptor table running on AESXCL: all 62 components made by class name, their 675 members reached by
   name (`doc/a3-descriptors.md`).
+- A3r done: GEM resources (`.RSC`) as AESXCL forms and menus, named by the resource editor's names file
+  (`.RSO`, `.HRD`, `.DEF`, `.DFN`, `.H`) (`doc/a3r-report.md`).
 - The plan: `doc/proposal.md`.
 
 ## Related

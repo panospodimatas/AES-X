@@ -124,6 +124,48 @@ Invoke-Case 'tools' 'wait:1200;clickw:13,14;clickw:90,14;wait:150;clickw:90,14;w
 Invoke-Case 'descriptors' 'wait:2500;wshot:t-desc.png;close' @(
     '~total: 62 components (0 not made), 675 members:', '~missing 0, bad 0, readonly 0, differs 0',
     '~TRadioGroup            TRadioGroup    11 members: ok 11', '~TSelectDirectoryDialog TSelectDirectoryDialog  5 members: ok 4') 'desc.exe'
+# A3r: GEM resources as forms (testdata\rsc: CF-Lib's, WinDom's and FlyDials' demos as GemX carries them, ORCS's
+# fo_al from rscview), named by the editor's names file: a C header, ORCS's .RSO, none
+$rsc = '..\testdata\rsc'
+Invoke-Case 'rsc-list' '' @('rsc: 8 trees, names from cfdemo.h', 'tree 0 MENUTREE menu', 'tree 2 OBJDIAL dialog',
+    'tree 7 PDLGICON dialog') 'rsc.exe' @("$rsc\cfdemo.rsc", '-list')
+Invoke-Case 'rsc-rso' '' @('rsc: 3 trees, names from fo_al.rso', 'tree 0 F_ALERT dialog', 'tree 2 ICONS2 dialog') 'rsc.exe' @("$rsc\fo_al.rsc", '-list')
+Invoke-Case 'rsc-windom' '' @('rsc: 22 trees, names from wddemo.h', 'tree 0 MENU1 menu', 'tree 8 CONFIGURE dialog') 'rsc.exe' @("$rsc\wddemo.rsc", '-list')
+Invoke-Case 'rsc-noname' '' @('rsc: 2 trees, names from (none)', 'tree 0 - dialog') 'rsc.exe' @("$rsc\flytest.rsc", '-list')
+# a dialog run by the editor's names (the AI view's acts), its menu tree its menu bar; how it closed
+Invoke-Case 'rsc-dialog' 'wait:1500;wshot:t-rsc.png' @('click CHECKBUT (obj 7)', 'click RADIO2 (obj 5)', 'click EXITBUT (obj 8)',
+    'closed: modal result 108, exit object 8 EXITBUT', 'state RADIO1 checked 0', 'state RADIO2 checked 1', 'state CHECKBUT checked 1',
+    'state EDIT1 text "Hello" max 8', '~"name":"CHECKBUT","class":"TCheckBox"', '~"rscObject":7') 'rsc.exe' @("$rsc\cfdemo.rsc", 'OBJDIAL',
+    '-menu', 'MENUTREE', '-ai', '-act', 'CHECKBUT:click', '-act', 'RADIO2:click', '-act', 'EDIT1:set_text:Hello', '-act', 'EXITBUT:click')
+# the binary names files, made here as their editors write them (ORCS's readers' layouts): .HRD, .DEF, .DFN
+function Get-Bytes8([string]$s) { $b = [byte[]]::new(8); $a = [Text.Encoding]::ASCII.GetBytes($s); [Array]::Copy($a, $b, [Math]::Min(8, $a.Length)); $b }
+$names = @(@(0, -1, 2, 'MENUTREE'), @(1, -1, 3, 'ABOUT'), @(2, -1, 3, 'OBJDIAL'), @(2, 4, 0, 'RADIO1'), @(2, 5, 0, 'RADIO2'),
+           @(2, 7, 0, 'CHECKBUT'), @(2, 8, 0, 'EXITBUT'), @(2, 14, 0, 'EDIT1'))
+foreach ($fmt in 'hrd', 'def', 'dfn') {
+    $dir = Join-Path $out "rscnames\$fmt"
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    Copy-Item "$rsc\cfdemo.rsc" "$dir\names.rsc" -Force
+    $ms = [IO.MemoryStream]::new()
+    if ($fmt -eq 'hrd') {
+        $ms.Write([byte[]](0, 1, 0, 1, 0, 1, 0, 0), 0, 8)
+        foreach ($n in $names) {
+            $kind = if ($n[1] -ge 0) { 5 } elseif ($n[2] -eq 2) { 1 } else { 0 }
+            $ob = [Math]::Max($n[1], 0)
+            $ms.Write([byte[]]($kind, 0, 0, $n[0], 0, $ob), 0, 6); $a = [Text.Encoding]::ASCII.GetBytes($n[3] + "`0"); $ms.Write($a, 0, $a.Length)
+        }
+        $ms.Write([byte[]](6, 0, 0, 0, 0, 0, 0), 0, 7)
+    } else {
+        foreach ($n in $names) {
+            $tree = $n[1] -lt 0
+            if ($fmt -eq 'def') { $r = [byte[]](0, $names.Count, 0, 0, $(if ($tree) { 0 } else { $n[0] }), $(if ($tree) { $n[0] } else { $n[1] }), $(if ($tree) { 0 } else { 1 }), $(if ($tree) { $n[2] } else { 0 })) }
+            else { $r = [byte[]]($names.Count, 0, $(if ($tree) { $n[0] } else { $n[1] }), $(if ($tree) { 0 } else { $n[0] }), $(if ($tree) { $n[2] } else { 0 }), $(if ($tree) { 0 } else { 1 })) }
+            $ms.Write($r, 0, $r.Length); $ms.Write((Get-Bytes8 $n[3]), 0, 8)
+        }
+    }
+    [IO.File]::WriteAllBytes("$dir\names.$fmt", $ms.ToArray())
+    Invoke-Case "rsc-$fmt" '' @("rsc: 8 trees, names from names.$fmt", 'tree 2 OBJDIAL dialog', 'click CHECKBUT (obj 7)',
+        'closed: modal result 108, exit object 8 EXITBUT') 'rsc.exe' @("rscnames\$fmt\names.rsc", '-list', 'OBJDIAL', '-act', 'CHECKBUT:click', '-act', 'EXITBUT:click')
+}
 $clip = $clip2
 if ($clip -eq 'AESXCL two') { Write-Host 'PASS edit-to-clipboard' } else { Write-Host "FAIL edit-to-clipboard: [$clip]"; $failed++ }
 if ($null -ne $saved) { Set-Clipboard -Value $saved }

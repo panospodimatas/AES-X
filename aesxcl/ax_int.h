@@ -124,6 +124,7 @@ struct AxControl {
     int variant;                    /* VAR_*: what of its kind it is */
     struct ax_kept *kept;           /* members kept for later (a hint, a font, a colour: AX_MEMBER_KEPT) */
     AxControl *buddy_label;         /* a labelled edit's label */
+    short rsc_obj;                  /* its object in the GEM resource it was made from (ax_rsc.c); -1 none */
     /* A3: a timer */
     int interval;
     long long due;                  /* its next tick, ms */
@@ -151,6 +152,7 @@ struct ax_form {
     int placed;                     /* its place chosen once */
     AxControl *menu;                /* its TMainMenu */
     int locked, pending;            /* ax_begin_update's count; a paint held */
+    short exit_obj;                 /* a resource's form: the EXIT button's object it closed with; -1 */
 };
 
 /* the application's */

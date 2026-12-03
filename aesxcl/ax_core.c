@@ -163,6 +163,7 @@ AxControl *ax_create(AxKind kind, AxControl *parent, const char *name)
     c->form = parent ? parent->form : c;
     c->enabled = c->visible = 1;
     c->obj = -1;
+    c->rsc_obj = -1;
     c->base_w = c->base_h = -1;
     c->anchors = AX_AKLEFT | AX_AKTOP;
     c->caption = str_dup("");
@@ -172,6 +173,7 @@ AxControl *ax_create(AxKind kind, AxControl *parent, const char *name)
         c->width = 640, c->height = 480;
         c->visible = 0;
         c->f = calloc(1, sizeof(*c->f));
+        c->f->exit_obj = -1;
         c->f->border_style = AX_BSSIZEABLE;
         c->f->position = AX_PODEFAULTPOSONLY;
         ax_forms[ax_nforms++] = c;
