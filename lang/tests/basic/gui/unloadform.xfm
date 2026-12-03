@@ -1,0 +1,5 @@
+object UnloadForm: TForm
+  Caption = 'Unload'
+  ClientWidth = 200
+  ClientHeight = 100
+end

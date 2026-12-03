@@ -2,7 +2,10 @@
 
 gxBasic is the BASIC side of AESBuilder: the language of Visual Basic 6,
 compiled to C and then to a native Windows program by the llvm-mingw that comes
-with AESBuilder. Forms are NAppGUI forms, drawn in AESBuilder's designer.
+with AESBuilder. Forms are AESXCL forms (`.xfm` files, Delphi's text form
+format), drawn in AESBuilder's designer. Windows x64 builds today; the web and
+GemX sections below are NappBuilder's targets, which come back with AES
+Everywhere's shells.
 There is no COM, now or later: no OCX controls, no `CreateObject`, no type
 libraries.
 
@@ -13,7 +16,8 @@ projects, for x64, x86 and arm64.
 
 **File > New BASIC project** makes a project with one form, `Form1`:
 
-- `Form1.nform`, the form's layout. The designer edits it.
+- `Form1.xfm`, the form: its controls, where they are, their properties. The
+  designer edits it.
 - `Form1.frm`, the form's code: its event handlers, its procedures.
 
 **Project > Run** builds and starts it. The first form of the project starts
@@ -65,9 +69,10 @@ gxBasic compiles VB6 code as it is. Among what it has:
 
 ## Forms
 
-The designer lays a form out in rows and columns (NAppGUI's layouts): controls
-have no Left, Top, Width or Height. The **Events** page of the inspector writes
-a handler into the `.frm`:
+The designer places controls as VB6's does (Left, Top, Width, Height, in
+pixels) and keeps the form in the `.xfm`. A control array's elements are
+objects `opt_0`, `opt_1` ... with `Index = 0`, `1` ... (`opt(0)` in the code).
+The **Events** page of the inspector writes a handler into the `.frm`:
 
 ```vb
 Private Sub cmdOK_Click()
@@ -386,8 +391,8 @@ the debugger. What it does there, where it differs from Windows:
 **File > Import VB6 project** (or `vbimport` from the command line) reads a
 `.vbp` and writes a gxBasic project next to it, in a `gxbasic` folder:
 
-- each `.frm` becomes a `.nform` (its controls laid out in rows and columns
-  from their twips) and a `.frm` with its code;
+- each `.frm` becomes a `.xfm` (its controls where VB6 had them, twips as
+  pixels) and a `.frm` with its code;
 - modules and classes are copied as they are;
 - menus, timers, control arrays and CommonDialogs come over, and PictureBoxes,
   Images, Shapes, DriveListBoxes, DirListBoxes and FileListBoxes with their
@@ -404,11 +409,9 @@ vbimport -o converted MyApp.vbp
 ## The command line
 
 ```
-nbuild project.nproj                 build a project (C or BASIC)
-nbuild -target web -run p.nproj      ... for the web, and open it in the browser
-nbuild -target gemx-x64 -run p.nproj ... for GemX, and run it on the GemX machine
-gxbasic -o out [-D Win64] *.bas    a program's C, as nbuild makes it
-vbimport -o dir project.vbp          a VB6 project to a gxBasic one
+gxbasic.cmd [options] *.bas *.frm *.cls   a program (the SDK's bin\; doc\sdk.md)
+gxbasic -o out *.bas *.frm *.cls          only its C (the compiler itself)
+vbimport -o dir project.vbp               a VB6 project to a gxBasic one
 ```
 
 ## Debugging

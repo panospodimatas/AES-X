@@ -71,6 +71,31 @@ $log = & $clang @flags -mconsole "$here\tests\compsc.c" @libs -o "$out\compsc.ex
 if ($LASTEXITCODE) { Write-Host $log; throw 'compsc: not built' }
 if ($log.Trim()) { Write-Host $log }
 Copy-Item "$repo\spike\out\fonts" $out -Recurse -Force
+# the SDK's compilers (A5e): lang's tools and run times, gx's libraries, the headers their C includes, gxPascal's units
+# and Free Pascal's Objects/Free Vision, and bin\gxbasic.cmd, bin\gxpascal.cmd (doc\sdk.md)
+$langout = "$repo\spike\out\lang"
+if (Test-Path "$langout\bin\gxpascal.exe") {
+    New-Item -ItemType Directory -Force "$sdk\include\gxrt", "$sdk\include\nprt", "$sdk\include\osapp", "$sdk\include\ncomp", "$sdk\pascal\fpc" | Out-Null
+    Copy-Item "$langout\bin\gxbasic.exe", "$langout\bin\gxpascal.exe", "$langout\bin\vbimport.exe", "$langout\bin\dfmimport.exe", "$langout\bin\chimport.exe" "$sdk\bin" -Force
+    Copy-Item "$langout\lib\libgxrt.a", "$langout\lib\libnprt.a", "$langout\lib\libbgi.a", "$out\libgx.a", "$out\libgxbasic.a", "$out\libgxpgui.a" "$sdk\lib" -Force
+    Copy-Item "$lang\src\gxrt\gxrt.h", "$lang\src\gxrt\gxrt.inl" "$sdk\include\gxrt" -Force
+    Copy-Item "$lang\src\nprt\nprt.h" "$sdk\include\nprt" -Force
+    Copy-Item "$lang\src\bgi\graphics.h" "$sdk\include" -Force
+    Copy-Item "$inc\osapp\osmain.h" "$sdk\include\osapp" -Force
+    Copy-Item "$inc\ncomp\*.h" "$sdk\include\ncomp" -Force
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "$sdk\pascal\rtl"
+    Copy-Item "$lang\rtl" "$sdk\pascal\rtl" -Recurse -Force
+    foreach ($d in 'objects', 'fv', 'rtl-console') {
+        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "$sdk\pascal\fpc\$d"
+        Copy-Item "$lang\third_party\fpc\$d" "$sdk\pascal\fpc\$d" -Recurse -Force
+    }
+    foreach ($c in 'gxbasic', 'gxpascal') {
+        $cmd = (Get-Content "$repo\sdk\$c.cmd" -Raw).Replace('@LLVM@', $Llvm).Replace("`r`n", "`n").Replace("`n", "`r`n")   # cmd.exe's labels want CRLF
+        Set-Content "$sdk\bin\$c.cmd" $cmd -NoNewline -Encoding ascii
+    }
+    Write-Host "SDK: gxbasic.cmd, gxpascal.cmd and their libraries in $sdk"
+}
+else { Write-Host "SDK: no compilers (lang\build.ps1 first)" -ForegroundColor Yellow }
 Write-Host "built $out\libgx.a, libgxbasic.a, libgxpgui.a and compsc"
 if ($Run) {
     Push-Location "$lang\tests\basic\gui"                   # (its pictures)

@@ -1,4 +1,4 @@
-# The AESXCL SDK (Windows, A2)
+# The AESXCL SDK (Windows, A2; Basic and Pascal A5)
 
 AESXCL programs are written in any editor and built from the command line. AESBuilder, an IDE like
 NappBuilder, comes later on the same SDK.
@@ -9,10 +9,13 @@ NappBuilder, comes later on the same SDK.
 
 | Folder | What |
 |--------|------|
-| `include\` | `aesxcl.h` (the components); `aesxcl.hpp`, `aesxcl_comp.hpp`, `vcl.h` (C++, C++Builder's classes); `aes.h`, `vdi.h`, `aesx_edit.h` (plain AES programs) |
-| `lib\` | `libaesxcl.a`: the VDI (on GDI), the AES, the Windows shell and AESXCL |
-| `bin\` | `aesxcl-cc.cmd`: clang with the SDK's folders, the system libraries and a static link; `aesxcl-c++.cmd`: the same for C++ |
-| `fonts\` | `UNIFONT.OTF`, the AES's glyph font; `aesxcl-cc` puts it beside each program |
+| `include\` | `aesxcl.h` (the components); `aesxcl.hpp`, `aesxcl_comp.hpp`, `vcl.h` (C++, C++Builder's classes); `aes.h`, `vdi.h`, `aesx_edit.h` (plain AES programs); `gxrt\`, `nprt\`, `osapp\`, `ncomp\`, `graphics.h` (what gxBasic's and gxPascal's C includes; `graphics.h` the BGI for C) |
+| `lib\` | `libaesxcl.a`: the VDI (on GDI), the AES, the Windows shell and AESXCL; `libgxrt.a`, `libnprt.a`, `libbgi.a` (gxBasic's and gxPascal's run times, the BGI), `libgx.a`, `libgxbasic.a`, `libgxpgui.a` (their forms on AESXCL) |
+| `bin\` | `aesxcl-cc.cmd`: clang with the SDK's folders, the system libraries and a static link; `aesxcl-c++.cmd`: the same for C++; `gxbasic.cmd`, `gxpascal.cmd`: Basic and Pascal programs; the compilers `gxbasic.exe`, `gxpascal.exe` and the importers `vbimport.exe` (VB6), `dfmimport.exe` (Delphi), `chimport.exe` (C headers as Pascal units) |
+| `pascal\` | `rtl\`: gxPascal's units (System, SysUtils, Classes, Forms, StdCtrls ...); `fpc\`: Free Pascal's Objects and Free Vision (Turbo Pascal's world) |
+| `fonts\` | `UNIFONT.OTF`, the AES's glyph font; the commands put it beside each program with forms |
+
+`gx\build.ps1` adds the compilers' part (after `lang\build.ps1`); `gx\sdktest.ps1` tests the commands.
 
 ## Building a program
 
@@ -27,6 +30,38 @@ needs only Windows's own DLLs. llvm-mingw's folder is the one the SDK was built 
 
 Programs are Windows programs (`-mwindows`: no console window opens with them); `-mconsole` after it makes a
 console program.
+
+## Basic and Pascal: gxbasic, gxpascal (A5)
+
+```
+gxpascal [options] program.dpr [C files, objects, libraries] [-o program.exe]
+gxbasic  [options] module.bas form.frm class.cls ... [C files, objects, libraries] [-o program.exe]
+```
+
+Each runs its compiler into a folder of C (`gen\<name>` beside the program, or `-gen dir`), then clang over it
+with the SDK's libraries: one `.exe` that needs only Windows's DLLs. A program with forms gets
+`fonts\UNIFONT.OTF` beside it. Messages are `file:line:col: error: ...` (the `.pas`, `.frm` or `.xfm` line), and
+the exit code is 1 when something is wrong.
+
+| Option | |
+|--------|--|
+| `-o file.exe` | the program (default: `<name>.exe` beside the program, or beside the first module) |
+| `-g` | debug information for lldb / lldb-dap (Pascal's or Basic's lines and variables), no optimisation |
+| `-console`, `-windows` | the kind of program (default: `-windows` when it has forms, else `-console`) |
+| `-gen dir` | where its C goes |
+| `-D sym`, `-U sym` | gxpascal: `{$IFDEF}` symbols (x64's are there: `WINDOWS MSWINDOWS WIN64 CPUX64 CPU64 ...`) |
+| `-I dir` | gxpascal: a folder of units (the program's own and `pascal\rtl` are searched anyway) |
+| `-F dir` | gxpascal: Turbo Pascal's world (`pascal\fpc`'s Objects and Free Vision are searched anyway) |
+| `-M mode` | gxpascal: `delphi` (default), `fpc`, `tp`, `purepascal`, `stpascal`, `personal` |
+
+A Pascal unit's form is its `.xfm` beside it (`{$R *.xfm}`; its class is the `.xfm`'s, `object Form1: TForm1`).
+A Basic form is `name.frm` (its code) and `name.xfm` (the form). A VB6 project goes through `vbimport` first, a
+Delphi one through `dfmimport`:
+
+```
+vbimport -o converted MyApp.vbp
+dfmimport -o converted Project1.dpr
+```
 
 ## C++: C++Builder's classes (A4)
 

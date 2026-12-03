@@ -48,6 +48,8 @@ struct _ext_t
     int32_t nbinds;
     GxStr caption;
     int hiding;         /* the program hides it: its window's close is ours */
+    int loading;        /* made, not shown yet: its Form_Load may have run */
+    int unloaded;       /* Unload Me in its Form_Load: the Show that loaded it shows nothing (VB6's) */
 };
 
 /* A control as an object */
@@ -333,6 +335,7 @@ void gx_form_init(GxForm *f, const GxFormDef *def)
     i_Ext *x = calloc(1, sizeof(i_Ext));
     AxControl *form;
     int32_t i;
+    x->loading = 1;
     f->def = def;
     f->binds = x;
     form = def->layout(f);                  /* the form its .xfm makes (gx_form_xfm) */
@@ -423,8 +426,19 @@ void gx_form_fini(GxForm *f)
 /* Show; modal: vbModal (the code waits until the form goes) */
 void gx_form_show(GxForm *f, int32_t modal)
 {
+    i_Ext *x = i_ext(f);
     if (f->shown)
         return;
+    if (x != NULL && x->loading)
+    {
+        int gone = x->unloaded;
+        x->loading = 0, x->unloaded = 0;
+        if (gone)
+        {
+            i_check_end();                  /* (the startup form: the program ends) */
+            return;
+        }
+    }
     f->shown = 1;
     i_SHOWN++;
     i_shown(f, 1);
@@ -454,7 +468,12 @@ void gx_form_unload(GxObj *o)
     if (f->def == NULL)
         gx_err(13);
     if (i_unload(f))
+    {
+        i_Ext *x = i_ext(f);
+        if (!f->shown && x != NULL && x->loading)
+            x->unloaded = 1;
         i_hide(f);
+    }
 }
 
 /* A form's own members: Show [modal], Hide, Controls, Caption, Visible */
