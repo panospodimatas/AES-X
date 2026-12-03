@@ -1,4 +1,4 @@
-# The spike: GemX's libvdi and libaes on Windows (A0, A1)
+# The spike: GemX's libvdi and libaes on Windows (A0, A1, A2)
 
 `build.ps1` copies the sources of `libvdi`, `libaes` and the theme engine from the GemX worktree
 (`D:\claudelocal\wt\GemX\gem\lib`), patches them (see `..\doc\a1-report.md`), and builds them with
@@ -8,6 +8,7 @@ llvm-mingw (clang 23, x86_64) into `out\hello.exe`. GemX's files are not changed
   Windows's and llvm-mingw's `libwinpthread-1.dll`.
 - `build.ps1 -Gfx cairo`: the A0 build, the VDI on cairo and FreeType, into `out-cairo\` (the reference).
 - `test.ps1`: the tests, on `out\`.
+- The build also makes `out\libaesxcl.a` (with AESXCL, `..\aesxcl\`), the demos (`form1.exe`) and the SDK, `out\sdk\` (`..\doc\sdk.md`).
 
 | `gdi\` | What |
 |--------|------|
@@ -28,6 +29,8 @@ What is in this folder:
 | `aes_win.c` | A1a: the AES's server for one program on Windows (S2, native frames): `appl_*`, `evnt_multi`, `wind_*` on native windows, the native menu bar, overlays for dialogs/alerts/pop-ups (ops 150/151), the Windows file selector, the scrap as the Windows clipboard, `shel_write`/`shel_find`/`shel_envrn`, the AES's mouse forms as cursors, the `AESW_INJECT` test script |
 | `hello.c` | a plain AES program (no Windows headers): a window with a dialog, a menu bar, alerts, `form_do`, `menu_popup`, `fsel_exinput`, the scrap |
 | `shot.c` | `aesw_png`: a picture of the AES screen |
+| `look_win.c` | A2: Windows's current look: the theme from Windows's colours and fonts; push buttons, check boxes, radios, group frames and edit borders by the visual styles |
+| `aesx\` | A2: AESXCL's additions to GemX's AES, put over its files by the build: the editor object's (`edit.c`, `editdraw.c`, `editint.h`, `aesx_edit.h`) and the native pop-up menu (`menu_native.inc`, into `menu.c`) |
 | `test.ps1` | the tests: `hello.exe` driven by `AESW_INJECT` scripts, its output checked |
 
 For `-Gfx cairo` only, dependencies are in `D:\claudelocal\aesvcl-deps` (backup: `D:\claudelocal\backup\aesvcl-deps-2026-12-02.zip`):

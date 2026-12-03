@@ -189,10 +189,10 @@ int main(int argc, char **argv)
                     printf("alert: %d\n", form_alert(2, "[2][Save the changes?][ Yes | No | Cancel ]"));
                 else if (msg[4] == MN_DIALOG)
                     run_dialog();
-                else if (msg[4] == MN_POPUP) {
-                    short wk[4];
-                    wind_get(h, WF_WORKXYWH, &wk[0], &wk[1], &wk[2], &wk[3]);
-                    run_popup((short)(wk[0] + 40), (short)(wk[1] + 40));
+                else if (msg[4] == MN_POPUP) {      /* where the mouse chose the item: beside its label */
+                    short px, py, pb, pk;
+                    graf_mkstate(&px, &py, &pb, &pk);
+                    run_popup(px, py);
                 }
                 else if (msg[4] == MN_OPEN) {
                     char path[128] = "C:\\Windows\\*.ini", file[64] = "", b = 0;

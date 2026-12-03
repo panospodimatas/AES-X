@@ -532,6 +532,11 @@ int aesw_menu_popup(const struct aesw_mitem *it, int n, short x, short y)
 static void menu_chosen(int item)
 {
     int title = item >= 0 && item < 4096 ? g_item_title[item] : 0;
+    POINT cp;                               /* the mouse where the item was chosen (over the native menu, not ours) */
+    if (GetCursorPos(&cp)) {
+        g_mx = (short)(cp.x - g_ox), g_my = (short)(cp.y - g_oy);
+        if (G) { G->mx = g_mx; G->my = g_my; }
+    }
     post_msg(10, norder ? order[0] : 0, (struct rect){ (short)item, 0, 0, 0 });   /* MN_SELECTED */
     short *m = mq[(mq_head + mq_len - 1) % MQ].w;
     m[3] = (short)title;

@@ -160,4 +160,15 @@ if ($Gfx -eq 'cairo') {
 }
 New-Item -ItemType Directory -Force "$out\fonts" | Out-Null
 Copy-Item "$GemX\fonts\unifont\unifont-18.0.01.otf" "$out\fonts\UNIFONT.OTF" -Force
+# the SDK (A2): out\sdk\ -- include\ (aesxcl.h; aes.h, vdi.h, aesx_edit.h for plain AES programs), lib\libaesxcl.a,
+# bin\aesxcl-cc.cmd (clang with them), fonts\UNIFONT.OTF; for the command line and any editor (doc\sdk.md)
+if ($Gfx -eq 'gdi') {
+    $sdk = Join-Path $out 'sdk'
+    New-Item -ItemType Directory -Force "$sdk\include", "$sdk\lib", "$sdk\bin", "$sdk\fonts" | Out-Null
+    Copy-Item "$avc\aesxcl.h", "$aes\aes.h", "$vdi\vdi.h", "$aes\aesx_edit.h" "$sdk\include" -Force
+    Copy-Item $lib "$sdk\lib" -Force
+    Copy-Item "$out\fonts\UNIFONT.OTF" "$sdk\fonts" -Force
+    $cmd = (Get-Content "$repo\sdk\aesxcl-cc.cmd" -Raw).Replace('@LLVM@', $Llvm)
+    Set-Content "$sdk\bin\aesxcl-cc.cmd" $cmd -NoNewline -Encoding ascii
+}
 Write-Host "built $lib and $($progs.name -join ', ')"
