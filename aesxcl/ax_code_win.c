@@ -96,6 +96,9 @@ static LRESULT CALLBACK box_proc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
         case SCN_CALLTIPCLICK:
             axc_notify(n->c, SCN_CALLTIPCLICK, s->position, 0);
             break;
+        case SCN_MARGINCLICK:
+            axc_notify(n->c, SCN_MARGINCLICK, s->position, s->margin);
+            break;
         }
         return 0;
     }

@@ -66,7 +66,9 @@ void ax_on_status_change(AxControl *c, AxNotifyEvent fn, void *data);
 /* Scintilla's notifications (Scintilla.h's SCN_...), given after Scintilla's own call returns, in their order:
  *   SCN_CHARADDED a: the character        SCN_DWELLSTART a: the position (-1 none), b: x << 16 | y (the window's)
  *   SCN_DWELLEND                          SCN_AUTOCCOMPLETED, SCN_AUTOCCANCELLED, SCN_CALLTIPCLICK a: where
- * (AESBuilder's code intelligence: completions after a word's letters, a diagnostic's message on the mouse) */
+ *   SCN_MARGINCLICK a: the line's start, b: the margin (a margin made sensitive: SCI_SETMARGINSENSITIVEN)
+ * (AESBuilder's code intelligence: completions after a word's letters, a diagnostic's message on the mouse; its
+ * debugger: a breakpoint set by a click in the margin) */
 typedef void (*AxCodeNotify)(AxControl *c, int code, intptr_t a, intptr_t b, void *data);
 void ax_code_on_notify(AxControl *c, AxCodeNotify fn, void *data);
 
