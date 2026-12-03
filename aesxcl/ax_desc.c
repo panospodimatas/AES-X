@@ -1,0 +1,2461 @@
+/* AESXCL: the components' descriptors on AESXCL -- NappBuilder's table (desc/ncdesc.c, the one source of truth
+ * for the designer, nform, NappBasic and NappPascal) made real: every component of it made by its class name
+ * (Delphi's, VB6's or the .nform word), and its members reached by name, as NappPascal's and NappBasic's programs
+ * reach them.
+ *
+ * Most classes are AESXCL's own kinds.  The others are made of them (a variant, AxControl.variant):
+ *   TDropDownList          a combo box, csDropDownList
+ *   TCheckBox3             a check box with AllowGrayed
+ *   TMaskEdit              an edit field and its mask (ClipText, IsComplete)
+ *   TRichEdit              a memo (its styles kept: A6's rich text)
+ *   TStaticText            a panel, sunken, its caption on the left
+ *   THLine, TVLine         a bevel's line
+ *   TWebBrowser            a sunken panel that names its URL (a web view: A6)
+ *   TLayout, TScrollBox    panels (the scroll box sunken)
+ *   TPictureBox            a paint box that keeps what the program draws on it (VB6's PSet, Line, Circle, Print)
+ *   TShape                 AESXCL's own (ax_shape_class, here)
+ *   TRadioGroup            a group box and a radio button for each of its items
+ *   TLabeledEdit           an edit field and its label above it
+ *   TValueListEditor       a string grid of two columns, Key and Value
+ *   TDriveComboBox, TDirectoryListBox, TFileListBox   a combo box and list boxes the file system fills (ax_fs.c)
+ *   TSelectDirectoryDialog an open dialog that chooses a folder (the system's own)
+ *
+ * A member's value is an AxValue: text, a Boolean, an integer or a real.  Colours are TColor integers (0x00BBGGRR,
+ * Delphi's and VB6's), or "#RRGGBB"; lists are their lines, '\n' between them; an enumeration is its index in the
+ * table's words, or a word (the table's, or Delphi's: taCenter, stCircle, bsRaised...).
+ *
+ * A member the table has that nothing shows yet (a hint, a font, a colour of a panel: A6) is kept and given back:
+ * AX_MEMBER_KEPT says so, and the coverage report counts it apart.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "ax_int.h"
+#include "look.h"
+#include "desc/ncomp.h"
+
+int ax_fs_match(const char *mask, const char *name);
+char *ax_fs_list(const char *dir, int dirs, const char *mask, int hidden, int system);
+char *ax_fs_drives(void);
+void ax_fs_cwd(char *out, int room);
+int ax_fs_is_dir(const char *path);
+
+#ifdef _WIN32
+#define SEP '\\'
+#else
+#define SEP '/'
+#endif
+
+static int ieq(const char *a, const char *b)
+{
+    if (!a || !b)
+        return 0;
+    for (; *a && tolower((unsigned char)*a) == tolower((unsigned char)*b); a++, b++)
+        ;
+    return tolower((unsigned char)*a) == tolower((unsigned char)*b);
+}
+
+/* ---- the kept values ---------------------------------------------------------------------------------------- */
+
+static struct ax_kept *kept_find(const AxControl *c, const char *name)
+{
+    for (struct ax_kept *k = c->kept; k; k = k->next)
+        if (ieq(k->name, name))
+            return k;
+    return NULL;
+}
+
+static void kept_set(AxControl *c, const char *name, const char *value)
+{
+    struct ax_kept *k = kept_find(c, name);
+    if (!k) {
+        k = calloc(1, sizeof(*k));
+        k->name = ax_strdup(name);
+        k->next = c->kept;
+        c->kept = k;
+    }
+    free(k->value);
+    k->value = ax_strdup(value ? value : "");
+}
+
+static const char *kept_get(const AxControl *c, const char *name)
+{
+    struct ax_kept *k = kept_find(c, name);
+    return k ? k->value : NULL;
+}
+
+static const char *kept_or(const AxControl *c, const char *name, const char *dflt)
+{
+    const char *v = kept_get(c, name);
+    return v ? v : dflt;
+}
+
+void ax_kept_free(AxControl *c)
+{
+    for (struct ax_kept *k = c->kept, *n; k; k = n) {
+        n = k->next;
+        free(k->name), free(k->value), free(k);
+    }
+    c->kept = NULL;
+}
+
+/* ---- values ------------------------------------------------------------------------------------------------- */
+
+static char g_tmp[64];
+
+static long long v_int(const AxValue *v)
+{
+    switch (v->type) {
+    case AXV_REAL: return (long long)(v->r < 0 ? v->r - 0.5 : v->r + 0.5);
+    case AXV_STR:
+        if (!v->s)
+            return 0;
+        if (ieq(v->s, "true"))
+            return 1;
+        if (v->s[0] == '#')
+            return strtoll(v->s + 1, NULL, 16);
+        return strtoll(v->s, NULL, 0);
+    default: return v->i;
+    }
+}
+
+static double v_real(const AxValue *v)
+{
+    return v->type == AXV_REAL ? v->r : v->type == AXV_STR && v->s ? strtod(v->s, NULL) : (double)v->i;
+}
+
+static int v_bool(const AxValue *v)
+{
+    if (v->type == AXV_STR)
+        return v->s && (ieq(v->s, "true") || ieq(v->s, "yes") || ieq(v->s, "1") || ieq(v->s, "-1"));
+    return v_int(v) != 0;
+}
+
+static const char *v_str(const AxValue *v)
+{
+    switch (v->type) {
+    case AXV_STR: return v->s ? v->s : "";
+    case AXV_BOOL: return v->i ? "True" : "False";
+    case AXV_REAL: snprintf(g_tmp, sizeof(g_tmp), "%g", v->r); return g_tmp;
+    case AXV_INT: snprintf(g_tmp, sizeof(g_tmp), "%lld", v->i); return g_tmp;
+    default: return "";
+    }
+}
+
+static uint32_t swap_rb(uint32_t x)
+{
+    return (x & 0xFF00) | (x & 0xFF) << 16 | (x >> 16 & 0xFF);
+}
+
+/* a colour: 0xRRGGBB, or a system colour (AX_CLSYSTEM) */
+static uint32_t v_color(const AxValue *v)
+{
+    if (v->type == AXV_STR && v->s && v->s[0] == '#')
+        return (uint32_t)strtoul(v->s + 1, NULL, 16) & 0xFFFFFF;
+    long long t = v_int(v);
+    if (t < 0 || (t & 0xFF000000))            /* VB6's system colours (&H800000xx) and Delphi's (clBtnFace...) */
+        return AX_CLSYSTEM | (uint32_t)(t & 0xFF);
+    return swap_rb((uint32_t)t);
+}
+
+/* an enumeration's index: a number, or a word of values, or Delphi's (taCenter: "center") */
+static int v_enum(const AxValue *v, const char *values)
+{
+    if (v->type != AXV_STR)
+        return (int)v_int(v);
+    const char *s = v->s ? v->s : "";
+    int i = ncomp_enum_index(values, s);
+    if (i >= 0)
+        return i;
+    const char *p = s;                      /* Delphi's prefix: lower case letters before the first capital */
+    while (*p && islower((unsigned char)*p))
+        p++;
+    if (!*p || p == s)
+        p = s;
+    char w[64];
+    int n = 0;
+    for (; *p && n < 63; p++)
+        w[n++] = (char)tolower((unsigned char)*p);
+    w[n] = 0;
+    if (!strcmp(w, "ellipse"))
+        snprintf(w, sizeof(w), "oval");
+    int k = 0;
+    for (const char *a = values; *a; k++) {
+        size_t len = strcspn(a, "|");
+        if (len && !strncmp(w, a, len))     /* "leftjustify" is "left" */
+            return k;
+        a += len;
+        if (*a)
+            a++;
+    }
+    return isdigit((unsigned char)*s) || *s == '-' ? atoi(s) : -1;
+}
+
+/* what is given back: a string stays good until the next member call */
+static char *g_ret;
+
+static void out_str(AxValue *out, const char *s)
+{
+    if (!out)
+        return;
+    char *n = ax_strdup(s ? s : "");
+    free(g_ret);
+    g_ret = n;
+    out->type = AXV_STR, out->s = g_ret, out->i = 0, out->r = 0;
+}
+
+static void out_take(AxValue *out, char *s)  /* a malloc'd string, given */
+{
+    if (!out) {
+        free(s);
+        return;
+    }
+    free(g_ret);
+    g_ret = s;
+    out->type = AXV_STR, out->s = g_ret, out->i = 0, out->r = 0;
+}
+
+static void out_int(AxValue *out, long long i)
+{
+    if (out)
+        out->type = AXV_INT, out->i = i, out->r = (double)i, out->s = NULL;
+}
+
+static void out_bool(AxValue *out, int b)
+{
+    if (out)
+        out->type = AXV_BOOL, out->i = b != 0, out->r = b != 0, out->s = NULL;
+}
+
+static void out_real(AxValue *out, double r)
+{
+    if (out)
+        out->type = AXV_REAL, out->r = r, out->i = (long long)r, out->s = NULL;
+}
+
+static void out_color(AxValue *out, uint32_t rgb)
+{
+    if (!out)
+        return;
+    if (rgb & AX_CLSYSTEM) {
+        out_int(out, (long long)(0x80000000u | (rgb & 0xFF)) - 0x100000000LL);
+        return;
+    }
+    char hex[8];
+    snprintf(hex, sizeof(hex), "#%06X", rgb & 0xFFFFFF);
+    out_str(out, hex);
+    out->type = AXV_INT, out->i = swap_rb(rgb & 0xFFFFFF);
+}
+
+static void out_enum(AxValue *out, int i, const char *values)
+{
+    if (!out)
+        return;
+    const char *a = values;
+    for (int k = 0; k < i && a; k++) {
+        a = strchr(a, '|');
+        if (a)
+            a++;
+    }
+    char w[64] = "";
+    if (a && i >= 0)
+        snprintf(w, sizeof(w), "%.*s", (int)strcspn(a, "|"), a);
+    out_str(out, w);
+    out->type = AXV_INT, out->i = i;
+}
+
+/* lines: a list's text, joined (malloc'd) */
+static char *join_items(const AxControl *c)
+{
+    int n = ax_items_count(c);
+    size_t room = 1;
+    for (int i = 0; i < n; i++)
+        room += strlen(ax_item(c, i)) + 1;
+    char *s = malloc(room), *w = s;
+    for (int i = 0; i < n; i++) {
+        size_t k = strlen(ax_item(c, i));
+        memcpy(w, ax_item(c, i), k);
+        w += k;
+        if (i + 1 < n)
+            *w++ = '\n';
+    }
+    *w = 0;
+    return s;
+}
+
+/* each line of text, in turn: *line its start, returns its length; -1 at the end */
+static int next_line(const char **p, const char **line)
+{
+    if (!*p || !**p)
+        return -1;
+    *line = *p;
+    size_t k = strcspn(*p, "\n");
+    int n = (int)k;
+    if (n && (*p)[n - 1] == '\r')
+        n--;
+    *p += k + ((*p)[k] == '\n');
+    return n;
+}
+
+/* ---- drawing in a colour (a shape's, a picture box's) --------------------------------------------------------- */
+
+#define PEN_FIRST 200
+#define PEN_COUNT 16
+static uint32_t pen_rgb[PEN_COUNT];
+static int pen_set[PEN_COUNT], pen_next;
+
+static short pen_of(uint32_t color)
+{
+    if (color & AX_CLSYSTEM) {
+        static const int tc[] = { TC_WINDOW, TC_INK, TC_PAPER, TC_SELECTED, TC_ACCENT, TC_DARK, TC_LIGHT,
+                                  TC_MENU_DISABLED };
+        unsigned i = color & 0xFF;
+        /* VB6's and Delphi's numbers (COLOR_*): window 5, window text 8, button face 15, highlight 13, gray text 17 */
+        switch (i) {
+        case 5: i = 0; break;
+        case 8: i = 1; break;
+        case 15: i = 2; break;
+        case 13: i = 3; break;
+        case 16: i = 5; break;
+        case 20: i = 6; break;
+        case 17: i = 7; break;
+        }
+        return ax_pen(tc[i < sizeof(tc) / sizeof(tc[0]) ? i : 0]);
+    }
+    color &= 0xFFFFFF;
+    for (int i = 0; i < PEN_COUNT; i++)
+        if (pen_set[i] && pen_rgb[i] == color)
+            return (short)(PEN_FIRST + i);
+    int i = pen_next;
+    pen_next = (pen_next + 1) % PEN_COUNT;
+    short rgb[3] = { (short)(((color >> 16) & 255) * 1000 / 255), (short)(((color >> 8) & 255) * 1000 / 255),
+                     (short)((color & 255) * 1000 / 255) };
+    vs_color(ax_vh(), (short)(PEN_FIRST + i), rgb);
+    pen_rgb[i] = color, pen_set[i] = 1;
+    return (short)(PEN_FIRST + i);
+}
+
+static void fill_style(short vh, short pen)
+{
+    vswr_mode(vh, MD_REPLACE);
+    vsf_interior(vh, FIS_SOLID);
+    vsf_color(vh, pen);
+    vsf_perimeter(vh, 0);
+}
+
+static void line_style(short vh, short pen, int width)
+{
+    vswr_mode(vh, MD_REPLACE);
+    vsl_color(vh, pen);
+    vsl_type(vh, 1);
+    vsl_width(vh, (short)(width < 1 ? 1 : width | 1));
+}
+
+/* the mouse of a shape and a picture box: the paint box's (their data starts as its does: the mouse's last place) */
+static void view_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
+{
+    ax_paintbox_class.mouse(c, ev, x, y, clicks, ks);
+}
+
+/* ---- TShape ---------------------------------------------------------------------------------------------------- */
+
+enum { SH_RECT, SH_SQUARE, SH_OVAL, SH_CIRCLE, SH_ROUNDRECT, SH_ROUNDSQUARE };
+#define SHAPES "rectangle|square|oval|circle|roundrect|roundsquare"
+
+struct shapedata {
+    int lx, ly;                             /* (the paint box's) */
+    int shape, pen_w, fill_style, back_style;   /* fill_style: VB6's FillStyle (0 solid, 1 none); back_style 1 opaque */
+    uint32_t pen, brush, back;
+};
+
+static void shape_init(AxControl *c)
+{
+    struct shapedata *d = calloc(1, sizeof(*d));
+    d->pen = 0, d->brush = 0xFFFFFF, d->back = AX_CLSYSTEM | 15, d->pen_w = 1;   /* (15: COLOR_BTNFACE) */
+    c->ud = d;
+    c->width = 65, c->height = 65;
+}
+
+static void shape_fini(AxControl *c)
+{
+    free(c->ud);
+    c->ud = NULL;
+}
+
+static void shape_draw(AxControl *c, short x, short y, short w, short h)
+{
+    struct shapedata *d = c->ud;
+    short vh = ax_vh();
+    if (d->back_style)
+        ax_fill(x, y, w, h, pen_of(d->back));
+    int sx = x, sy = y, sw = w, sh = h;
+    if (d->shape == SH_SQUARE || d->shape == SH_CIRCLE || d->shape == SH_ROUNDSQUARE) {
+        int m = w < h ? w : h;
+        sx = x + (w - m) / 2, sy = y + (h - m) / 2, sw = sh = m;
+    }
+    int solid = d->fill_style == 0, pw = d->pen_w < 0 ? 0 : d->pen_w;
+    short brush = pen_of(d->brush), pen = pen_of(d->pen);
+    switch (d->shape) {
+    case SH_RECT:
+    case SH_SQUARE:
+        if (solid)
+            ax_fill((short)sx, (short)sy, (short)sw, (short)sh, brush);
+        for (int k = 0; k < pw && 2 * k < sw && 2 * k < sh; k++)
+            ax_frame((short)(sx + k), (short)(sy + k), (short)(sw - 2 * k), (short)(sh - 2 * k), pen);
+        break;
+    case SH_ROUNDRECT:
+    case SH_ROUNDSQUARE: {
+        short p[4] = { (short)sx, (short)sy, (short)(sx + sw - 1), (short)(sy + sh - 1) };
+        if (solid) {
+            fill_style(vh, brush);
+            v_rfbox(vh, p);
+        }
+        line_style(vh, pen, 1);
+        for (int k = 0; k < pw && 2 * k < sw && 2 * k < sh; k++) {
+            short q[4] = { (short)(p[0] + k), (short)(p[1] + k), (short)(p[2] - k), (short)(p[3] - k) };
+            v_rbox(vh, q);
+        }
+        break;
+    }
+    default: {                              /* an oval, a circle */
+        short cx = (short)(sx + sw / 2), cy = (short)(sy + sh / 2), rx = (short)(sw / 2), ry = (short)(sh / 2);
+        if (solid) {
+            fill_style(vh, brush);
+            v_ellipse(vh, cx, cy, rx, ry);
+        }
+        line_style(vh, pen, 1);
+        for (int k = 0; k < pw && k < rx && k < ry; k++)
+            v_ellarc(vh, cx, cy, (short)(rx - k), (short)(ry - k), 0, 3600);
+        break;
+    }
+    }
+}
+
+const struct ax_class ax_shape_class = { shape_init, shape_fini, shape_draw, view_mouse, NULL, NULL, NULL, 0 };
+
+/* ---- TPictureBox: a paint box that keeps what is drawn on it ------------------------------------------------- */
+
+enum { OP_PSET, OP_LINE, OP_CIRCLE, OP_TEXT };
+struct op {
+    int type, x1, y1, x2, y2, r, width, fill;
+    uint32_t color, fill_color;
+    char *text;
+};
+
+struct pbxdata {
+    int lx, ly;                             /* (the paint box's) */
+    uint32_t back, fore, fill;
+    int fill_style, draw_width, auto_redraw;
+    double cx, cy;
+    uint32_t *pic;
+    int pw, ph;
+    struct op *ops;
+    int nops, capops;
+};
+
+static void pbx_init(AxControl *c)
+{
+    struct pbxdata *d = calloc(1, sizeof(*d));
+    d->back = AX_CLSYSTEM | 15, d->fore = 0, d->fill = 0, d->fill_style = 1, d->draw_width = 1;
+    c->ud = d;
+    c->width = 105, c->height = 105;
+}
+
+static void pbx_cls(struct pbxdata *d)
+{
+    for (int i = 0; i < d->nops; i++)
+        free(d->ops[i].text);
+    d->nops = 0;
+    d->cx = d->cy = 0;
+}
+
+static void pbx_fini(AxControl *c)
+{
+    struct pbxdata *d = c->ud;
+    if (!d)
+        return;
+    pbx_cls(d);
+    free(d->ops), free(d->pic), free(d);
+    c->ud = NULL;
+}
+
+static struct op *pbx_op(AxControl *c, int type)
+{
+    struct pbxdata *d = c->ud;
+    if (d->nops == d->capops) {
+        d->capops = d->capops ? d->capops * 2 : 32;
+        d->ops = realloc(d->ops, (size_t)d->capops * sizeof(*d->ops));
+    }
+    struct op *o = &d->ops[d->nops++];
+    memset(o, 0, sizeof(*o));
+    o->type = type, o->width = d->draw_width, o->color = d->fore, o->fill = d->fill_style == 0, o->fill_color = d->fill;
+    ax_invalidate(c);
+    return o;
+}
+
+static void pbx_draw(AxControl *c, short x, short y, short w, short h)
+{
+    struct pbxdata *d = c->ud;
+    short vh = ax_vh();
+    ax_clip_push(x, y, w, h);
+    ax_fill(x, y, w, h, pen_of(d->back));
+    if (d->pic)
+        ax_look_image(d->pic, d->pw, d->ph, x, y, 0);
+    for (int i = 0; i < d->nops; i++) {
+        struct op *o = &d->ops[i];
+        short pen = pen_of(o->color);
+        switch (o->type) {
+        case OP_PSET: {
+            int s = o->width < 1 ? 1 : o->width;
+            ax_fill((short)(x + o->x1 - s / 2), (short)(y + o->y1 - s / 2), (short)s, (short)s, pen);
+            break;
+        }
+        case OP_LINE: {
+            short p[4] = { (short)(x + o->x1), (short)(y + o->y1), (short)(x + o->x2), (short)(y + o->y2) };
+            line_style(vh, pen, o->width);
+            v_pline(vh, 2, p);
+            break;
+        }
+        case OP_CIRCLE:
+            if (o->fill) {
+                fill_style(vh, pen_of(o->fill_color));
+                v_circle(vh, (short)(x + o->x1), (short)(y + o->y1), (short)o->r);
+            }
+            line_style(vh, pen, o->width);
+            v_arc(vh, (short)(x + o->x1), (short)(y + o->y1), (short)o->r, 0, 3600);
+            break;
+        case OP_TEXT:
+            ax_draw_text((short)(x + o->x1), (short)(y + o->y1), o->text, pen);
+            break;
+        }
+    }
+    ax_clip_pop();
+    ax_paintbox_class.draw(c, x, y, w, h);  /* its OnPaint (VB6's Paint), on its Canvas */
+}
+
+static const struct ax_class ax_picturebox_class = { pbx_init, pbx_fini, pbx_draw, view_mouse, NULL, NULL, NULL, 0 };
+
+/* ---- the composites ------------------------------------------------------------------------------------------ */
+
+/* a radio group's radios: one for each line of its items, in a column */
+static void rg_click(AxControl *s, void *data)
+{
+    (void)s;
+    ax_fire((AxControl *)data, EV_CLICK);
+}
+
+static void rg_layout(AxControl *g)
+{
+    int lh = ax_line_height() + 6;
+    int w = g->width - 20, top = ax_line_height() + 2;     /* (below its caption) */
+    for (int i = 0; i < g->nkids; i++)
+        ax_set_bounds(g->kids[i], 8, top + i * lh, w < 20 ? 20 : w, lh - 4);
+}
+
+static void rg_items(AxControl *g, const char *text)
+{
+    while (g->nkids)
+        ax_free(g->kids[g->nkids - 1]);
+    const char *p = text, *line;
+    int n, i = 0;
+    while ((n = next_line(&p, &line)) >= 0) {
+        char name[80], cap[512];
+        snprintf(name, sizeof(name), "%s_%d", g->name, i++);
+        snprintf(cap, sizeof(cap), "%.*s", n, line);
+        AxControl *r = ax_create(AX_RADIOBUTTON, g, name);
+        if (!r)
+            break;
+        ax_set_caption(r, cap);
+        ax_on_click(r, rg_click, g);
+    }
+    rg_layout(g);
+    ax_changed(g);
+}
+
+static int rg_index(const AxControl *g)
+{
+    for (int i = 0; i < g->nkids; i++)
+        if (g->kids[i]->checked == AX_CBCHECKED)
+            return i;
+    return -1;
+}
+
+/* a labelled edit's label: above it, as Delphi's lpAbove */
+static void le_place(AxControl *e)
+{
+    AxControl *l = e->buddy_label;
+    if (l)
+        ax_set_bounds(l, e->left, e->top - ax_line_height() - 3, l->width, l->height);
+}
+
+/* a value list's two columns: half each */
+static void vl_layout(AxControl *c)
+{
+    int w = (c->width - ax_sb_size() - 4) / 2;
+    if (w > 20)
+        ax_set_col_width(c, 0, w), ax_set_col_width(c, 1, w);
+}
+
+void ax_desc_moved(AxControl *c)
+{
+    switch (c->variant) {
+    case VAR_LABELEDEDIT: le_place(c); break;
+    case VAR_RADIOGROUP: rg_layout(c); break;
+    case VAR_VALUELIST: vl_layout(c); break;
+    }
+}
+
+/* ---- the file system's lists --------------------------------------------------------------------------------- */
+
+static const char *fs_dir(AxControl *c)
+{
+    const char *d = kept_get(c, "Directory");
+    if (!d) {
+        char cwd[1024];
+        ax_fs_cwd(cwd, sizeof(cwd));
+        kept_set(c, "Directory", cwd);
+        d = kept_get(c, "Directory");
+    }
+    return d;
+}
+
+static void fill_lines(AxControl *c, const char *lines)
+{
+    ax_set_items_text(c, lines);            /* (at once: each item added would paint the list again) */
+}
+
+/* a folder's parts: the root ("C:\", "/") and each folder down; count of them in *n */
+static int dir_parts(const char *dir, char parts[][260], int max)
+{
+    int n = 0;
+    const char *p = dir;
+#ifdef _WIN32
+    if (p[0] && p[1] == ':') {
+        snprintf(parts[n++], 260, "%c:\\", p[0]);
+        p += 2;
+    }
+#else
+    if (*p == '/')
+        snprintf(parts[n++], 260, "/");
+#endif
+    while (*p && n < max) {
+        while (*p == '\\' || *p == '/')
+            p++;
+        size_t k = strcspn(p, "\\/");
+        if (k)
+            snprintf(parts[n++], 260, "%.*s", (int)k, p);
+        p += k;
+    }
+    return n;
+}
+
+static void fs_refresh(AxControl *c)
+{
+    const char *dir = fs_dir(c);
+    switch (c->variant) {
+    case VAR_DRIVELIST: {
+        char *d = ax_fs_drives();
+        fill_lines(c, d);
+        free(d);
+        char want[3] = { (char)toupper((unsigned char)dir[0]), ':', 0 };
+        ax_set_item_index(c, ax_items_index_of(c, want));
+        break;
+    }
+    case VAR_DIRLIST: {
+        static char parts[64][260];
+        int n = dir_parts(dir, parts, 64);
+        char *subs = ax_fs_list(dir, 1, NULL, 0, 0), buf[300];
+        size_t room = strlen(subs) + 2, k = 0;
+        for (int i = 0; i < n; i++)
+            room += strlen(parts[i]) + 1;
+        char *all = malloc(room);
+        for (int i = 0; i < n; i++)
+            k += (size_t)sprintf(all + k, "%s\n", parts[i]);
+        snprintf(all + k, room - k, "%s", subs);
+        if (k && !*subs)
+            all[k - 1] = 0;
+        fill_lines(c, all);
+        free(all), free(subs);
+        kept_set(c, "parts", (snprintf(buf, sizeof(buf), "%d", n), buf));
+        ax_set_item_index(c, n - 1);
+        break;
+    }
+    case VAR_FILELIST: {
+        char *files = ax_fs_list(dir, 0, kept_or(c, "Mask", "*.*"), atoi(kept_or(c, "Hidden", "0")),
+                                 atoi(kept_or(c, "System", "0")));
+        fill_lines(c, files);
+        free(files);
+        break;
+    }
+    }
+}
+
+static void fs_set_dir(AxControl *c, const char *dir)
+{
+    char d[1024];
+    snprintf(d, sizeof(d), "%s", dir);
+    size_t n = strlen(d);
+    while (n > 1 && (d[n - 1] == '\\' || d[n - 1] == '/') && !(n == 3 && d[1] == ':'))
+        d[--n] = 0;
+#ifdef _WIN32
+    if (n == 2 && d[1] == ':')
+        d[2] = '\\', d[3] = 0;
+#endif
+    kept_set(c, "Directory", d);
+    fs_refresh(c);
+}
+
+/* a folder's name added to a path, a separator between them */
+static void path_add(char *d, size_t room, const char *name)
+{
+    size_t k = strlen(d);
+    if (k && d[k - 1] != '\\' && d[k - 1] != '/' && k + 1 < room)
+        d[k++] = SEP, d[k] = 0;
+    snprintf(d + k, room - k, "%s", name);
+}
+
+/* a folder list's item, double-clicked: that folder */
+static void dir_open(AxControl *c, void *data)
+{
+    (void)data;
+    int i = ax_item_index(c), parts = atoi(kept_or(c, "parts", "0"));
+    if (i < 0)
+        return;
+    static char p[64][260];
+    int n = dir_parts(fs_dir(c), p, 64);
+    char d[1024] = "";
+    int upto = i < parts ? i : n - 1;
+    for (int j = 0; j <= upto && j < n; j++)
+        path_add(d, sizeof(d), p[j]);
+    if (i >= parts)
+        path_add(d, sizeof(d), ax_item(c, i));
+    fs_set_dir(c, d);
+    ax_fire(c, EV_CHANGE);
+}
+
+/* ---- making them ---------------------------------------------------------------------------------------------- */
+
+static const struct { const char *cls; AxKind kind; int variant; } g_map[] = {
+    { "TForm", AX_FORM, 0 }, { "TLabel", AX_LABEL, 0 }, { "TButton", AX_BUTTON, 0 }, { "TEdit", AX_EDIT, 0 },
+    { "TCheckBox", AX_CHECKBOX, 0 }, { "TCheckBox3", AX_CHECKBOX, 0 }, { "TRadioButton", AX_RADIOBUTTON, 0 },
+    { "TPanel", AX_PANEL, 0 }, { "TGroupBox", AX_GROUPBOX, 0 }, { "TTabSheet", AX_TABSHEET, 0 },
+    { "TListBox", AX_LISTBOX, 0 }, { "TCheckListBox", AX_CHECKLISTBOX, 0 }, { "TComboBox", AX_COMBOBOX, 0 },
+    { "TMemo", AX_MEMO, 0 }, { "TScrollBar", AX_SCROLLBAR, 0 }, { "TTrackBar", AX_TRACKBAR, 0 },
+    { "TProgressBar", AX_PROGRESSBAR, 0 }, { "TUpDown", AX_UPDOWN, 0 }, { "TTabControl", AX_TABCONTROL, 0 },
+    { "TPageControl", AX_PAGECONTROL, 0 }, { "TStatusBar", AX_STATUSBAR, 0 }, { "TSplitter", AX_SPLITTER, 0 },
+    { "TBevel", AX_BEVEL, 0 }, { "THeaderControl", AX_HEADERCONTROL, 0 }, { "TListView", AX_LISTVIEW, 0 },
+    { "TTreeView", AX_TREEVIEW, 0 }, { "TStringGrid", AX_STRINGGRID, 0 }, { "TDrawGrid", AX_DRAWGRID, 0 },
+    { "TMonthCalendar", AX_MONTHCALENDAR, 0 }, { "TDateTimePicker", AX_DATETIMEPICKER, 0 },
+    { "TColorBox", AX_COLORBOX, 0 }, { "TToolBar", AX_TOOLBAR, 0 }, { "TToolButton", AX_TOOLBUTTON, 0 },
+    { "TSpeedButton", AX_SPEEDBUTTON, 0 }, { "TPaintBox", AX_PAINTBOX, 0 }, { "TBitBtn", AX_BITBTN, 0 },
+    { "TImage", AX_IMAGE, 0 }, { "TShape", AX_SHAPE, 0 }, { "TTimer", AX_TIMER, 0 }, { "TMainMenu", AX_MAINMENU, 0 },
+    { "TPopupMenu", AX_POPUPMENU, 0 }, { "TMenuItem", AX_MENUITEM, 0 }, { "TOpenDialog", AX_OPENDIALOG, 0 },
+    { "TSaveDialog", AX_SAVEDIALOG, 0 }, { "TColorDialog", AX_COLORDIALOG, 0 }, { "TFontDialog", AX_FONTDIALOG, 0 },
+    { "TFindDialog", AX_FINDDIALOG, 0 }, { "TReplaceDialog", AX_REPLACEDIALOG, 0 }, { "TImageList", AX_IMAGELIST, 0 },
+    { "TActionList", AX_ACTIONLIST, 0 }, { "TAction", AX_ACTION, 0 },
+    /* made of the others */
+    { "TDropDownList", AX_COMBOBOX, VAR_DROPDOWNLIST }, { "TMaskEdit", AX_EDIT, VAR_MASKEDIT },
+    { "TRichEdit", AX_MEMO, VAR_RICHEDIT }, { "TStaticText", AX_PANEL, VAR_STATICTEXT },
+    { "THLine", AX_BEVEL, VAR_HLINE }, { "TVLine", AX_BEVEL, VAR_VLINE }, { "TWebBrowser", AX_PANEL, VAR_WEBBROWSER },
+    { "TLayout", AX_PANEL, VAR_LAYOUT }, { "TScrollBox", AX_PANEL, VAR_SCROLLBOX },
+    { "TPictureBox", AX_PAINTBOX, VAR_PICTUREBOX }, { "TRadioGroup", AX_GROUPBOX, VAR_RADIOGROUP },
+    { "TLabeledEdit", AX_EDIT, VAR_LABELEDEDIT }, { "TValueListEditor", AX_STRINGGRID, VAR_VALUELIST },
+    { "TDriveComboBox", AX_COMBOBOX, VAR_DRIVELIST }, { "TDirectoryListBox", AX_LISTBOX, VAR_DIRLIST },
+    { "TFileListBox", AX_LISTBOX, VAR_FILELIST }, { "TSelectDirectoryDialog", AX_OPENDIALOG, VAR_FOLDERDIALOG },
+};
+
+/* the variants' class names (others: their kind's) */
+static const char *g_vcl[] = { NULL, "TRadioGroup", "TLabeledEdit", "TValueListEditor", NULL, "THLine", "TVLine",
+                               "TStaticText", "TPictureBox", "TMaskEdit", "TRichEdit", "TWebBrowser", "TLayout",
+                               "TScrollBox", "TDriveComboBox", "TDirectoryListBox", "TFileListBox",
+                               "TSelectDirectoryDialog" };
+
+AxControl *ax_create_component(const char *class_name, AxControl *parent, const char *name)
+{
+    if (!class_name)
+        return NULL;
+    const char *cls = class_name;
+    const NComp *comp = ncomp_find(class_name);     /* the .nform word, or Delphi's name */
+    if (!comp)
+        for (uint32_t i = 0; i < ncomp_count() && !comp; i++)
+            if (ieq(ncomp_at(i)->basic, class_name))     /* VB6's */
+                comp = ncomp_at(i);
+    if (comp)
+        cls = comp->name;
+    int m = -1;
+    for (int i = 0; i < (int)(sizeof(g_map) / sizeof(g_map[0])); i++)
+        if (ieq(g_map[i].cls, cls))
+            m = i;
+    if (m < 0)
+        return NULL;
+    AxKind kind = g_map[m].kind;
+    int variant = g_map[m].variant;
+    if (kind != AX_FORM && !parent)
+        return NULL;
+    if (kind == AX_MENUITEM && parent && parent->kind != AX_MAINMENU && parent->kind != AX_POPUPMENU &&
+        parent->kind != AX_MENUITEM) {      /* the form's menu bar (.nform's items) */
+        AxControl *form = ax_form_of(parent);
+        AxControl *menu = form->f->menu;
+        if (!menu) {
+            menu = ax_create(AX_MAINMENU, form, "MainMenu1");
+            ax_set_menu(form, menu);
+        }
+        parent = menu;
+    }
+    if (kind == AX_ACTION && parent && parent->kind != AX_ACTIONLIST)
+        return NULL;
+    AxControl *c = ax_create(kind, kind == AX_FORM ? NULL : parent, name);
+    if (!c)
+        return NULL;
+    c->variant = variant;
+    c->vcl = variant < (int)(sizeof(g_vcl) / sizeof(g_vcl[0])) ? g_vcl[variant] : NULL;
+    if (ieq(cls, "TCheckBox3"))
+        ax_set_allow_grayed(c, 1);
+    if (kind == AX_TRACKBAR)                /* the table's range when none is said: 0 to 100 */
+        ax_set_max(c, 100);
+    switch (variant) {
+    case VAR_DROPDOWNLIST:
+        ax_set_style(c, AX_CSDROPDOWNLIST);
+        break;
+    case VAR_STATICTEXT:
+        ax_set_bevel_outer(c, AX_BVLOWERED);
+        ax_set_alignment(c, AX_TALEFTJUSTIFY);
+        ax_set_bounds(c, c->left, c->top, 65, ax_line_height() + 6);
+        break;
+    case VAR_HLINE:
+        ax_set_shape(c, AX_SHTOPLINE);
+        ax_set_bounds(c, c->left, c->top, 100, 2);
+        break;
+    case VAR_VLINE:
+        ax_set_shape(c, AX_SHLEFTLINE);
+        ax_set_bounds(c, c->left, c->top, 2, 100);
+        break;
+    case VAR_WEBBROWSER:
+        ax_set_bevel_outer(c, AX_BVLOWERED);
+        ax_set_bounds(c, c->left, c->top, 300, 150);
+        break;
+    case VAR_LAYOUT:
+        ax_set_bevel_outer(c, AX_BVNONE);
+        break;
+    case VAR_SCROLLBOX:
+        ax_set_bevel_outer(c, AX_BVLOWERED);
+        break;
+    case VAR_PICTUREBOX:
+        if (c->cls && c->cls->fini)
+            c->cls->fini(c);
+        c->cls = &ax_picturebox_class;
+        c->cls->init(c);
+        break;
+    case VAR_RADIOGROUP:
+        rg_layout(c);
+        break;
+    case VAR_LABELEDEDIT: {
+        char ln[80];
+        snprintf(ln, sizeof(ln), "%s_Label", c->name);
+        c->buddy_label = ax_create(AX_LABEL, parent, ln);
+        if (c->buddy_label) {
+            ax_set_caption(c->buddy_label, c->name);
+            ax_set_focus_control(c->buddy_label, c);
+        }
+        ax_set_bounds(c, c->left, ax_line_height() + 3, c->width, c->height);
+        break;
+    }
+    case VAR_VALUELIST:
+        ax_set_col_count(c, 2), ax_set_row_count(c, 2);
+        ax_set_fixed_cols(c, 0), ax_set_fixed_rows(c, 1);
+        ax_set_cell(c, 0, 0, "Key"), ax_set_cell(c, 1, 0, "Value");
+        ax_set_grid_options(c, ax_grid_options(c) | AX_GOEDITING | AX_GOCOLSIZING | AX_GOTABS);
+        ax_set_bounds(c, c->left, c->top, 306, 300);
+        break;
+    case VAR_DRIVELIST:
+        ax_set_style(c, AX_CSDROPDOWNLIST);
+        ax_set_bounds(c, c->left, c->top, 145, c->height);
+        fs_refresh(c);
+        break;
+    case VAR_DIRLIST:
+        ax_on_dbl_click(c, dir_open, NULL);
+        fs_refresh(c);
+        break;
+    case VAR_FILELIST:
+        fs_refresh(c);
+        break;
+    }
+    return c;
+}
+
+/* ---- the members ---------------------------------------------------------------------------------------------- */
+
+static const NComp *comp_of(const AxControl *c)
+{
+    if (c->kind == AX_COMBOBOX && c->variant == VAR_DROPDOWNLIST)
+        return ncomp_find("TDropDownList");
+    return ncomp_find(ax_class_name(c));
+}
+
+/* a member by its name in either language; with arguments, the one that takes them (VB6's List and List(i)) */
+static const NCMember *find_member(const NComp *comp, const char *name, int nargs)
+{
+    if (!comp)
+        return NULL;
+    const NCMember *best = NULL;
+    for (int pass = 0; pass < 2; pass++) {
+        uint32_t n = 0;
+        const NCMember *m = pass ? ncomp_common(comp, &n) : comp->members;
+        if (!pass)
+            n = comp->nmembers;
+        for (uint32_t i = 0; i < n; i++)
+            if (ieq(m[i].name, name) || ieq(m[i].basic, name)) {
+                int takes = m[i].params && *m[i].params;
+                if (takes == (nargs > 0))
+                    return &m[i];
+                if (!best)
+                    best = &m[i];
+            }
+    }
+    return best;
+}
+
+/* a member kept: its value given back as its type says */
+static int kept_member(AxControl *c, const char *name, const NCMember *m, const AxValue *in, AxValue *out)
+{
+    if (in) {
+        if (m && m->type == NCT_COLOR) {
+            char s[16];
+            snprintf(s, sizeof(s), "%u", v_color(in));
+            kept_set(c, name, s);
+        } else if (m && m->type == NCT_BOOL)
+            kept_set(c, name, v_bool(in) ? "1" : "0");
+        else
+            kept_set(c, name, v_str(in));
+        return AX_MEMBER_KEPT;
+    }
+    const char *v = kept_get(c, name);
+    switch (m ? m->type : NCT_STR) {
+    case NCT_BOOL: out_bool(out, v && atoi(v)); break;
+    case NCT_INT: out_int(out, v ? strtoll(v, NULL, 0) : 0); break;
+    case NCT_REAL: out_real(out, v ? strtod(v, NULL) : 0); break;
+    case NCT_COLOR: out_color(out, v ? (uint32_t)strtoul(v, NULL, 0) : 0); break;
+    case NCT_ENUM: out_enum(out, v ? atoi(v) : 0, m->values ? m->values : ""); break;
+    default: out_str(out, v ? v : ""); break;
+    }
+    return AX_MEMBER_KEPT;
+}
+
+/* TAlignment in the table's order (left, center, right) and AESXCL's (left, right, center) */
+static int align_to_ax(int i) { return i == 1 ? AX_TACENTER : i == 2 ? AX_TARIGHTJUSTIFY : AX_TALEFTJUSTIFY; }
+static int align_of_ax(int a) { return a == AX_TACENTER ? 1 : a == AX_TARIGHTJUSTIFY ? 2 : 0; }
+
+static int is_list(const AxControl *c)
+{
+    return c->kind == AX_LISTBOX || c->kind == AX_CHECKLISTBOX || c->kind == AX_COMBOBOX || c->kind == AX_COLORBOX ||
+           c->kind == AX_LISTVIEW || c->kind == AX_TABCONTROL;
+}
+
+static int is_range(const AxControl *c)
+{
+    return c->kind == AX_TRACKBAR || c->kind == AX_PROGRESSBAR || c->kind == AX_UPDOWN || c->kind == AX_SCROLLBAR;
+}
+
+static int is_dialog(const AxControl *c)
+{
+    return c->kind >= AX_OPENDIALOG && c->kind <= AX_REPLACEDIALOG;
+}
+
+/* a date's day of the week: 1 Sunday ... 7 Saturday (Delphi's DayOfWeek, VB6's Weekday) */
+static int day_of_week(int y, int m, int d)
+{
+    static const int t[] = { 0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4 };
+    if (m < 3)
+        y--;
+    return (y + y / 4 - y / 100 + y / 400 + t[(m + 11) % 12] + d) % 7 + 1;
+}
+
+static int days_in(int y, int m)
+{
+    static const int n[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+    return m == 2 && ((y % 4 == 0 && y % 100) || y % 400 == 0) ? 29 : n[(m + 11) % 12];
+}
+
+/* a tree's node's path: "A/B/C" */
+static void node_path(const AxControl *c, AxNode n, char *out, size_t room)
+{
+    AxNode chain[64];
+    int k = 0;
+    for (; n >= 0 && k < 64; n = ax_node_parent(c, n))
+        chain[k++] = n;
+    size_t w = 0;
+    out[0] = 0;
+    while (k-- > 0 && w < room)
+        w += (size_t)snprintf(out + w, room - w, "%s%s", w ? "/" : "", ax_node_text(c, chain[k]));
+}
+
+static void tree_walk(const AxControl *c, AxNode n, int *count, char **text, size_t *len)
+{
+    int kids = ax_node_count(c, n);
+    for (int i = 0; i < kids; i++) {
+        AxNode k = ax_node_child(c, n, i);
+        (*count)++;
+        if (text) {
+            char path[1024];
+            node_path(c, k, path, sizeof(path));
+            size_t add = strlen(path) + 1;
+            *text = realloc(*text, *len + add + 1);
+            if (*len)
+                (*text)[(*len)++] = '\n';
+            memcpy(*text + *len, path, add);
+            *len += add - 1;
+        }
+        tree_walk(c, k, count, text, len);
+    }
+}
+
+static AxNode tree_add_path(AxControl *c, const char *path, int n)
+{
+    AxNode at = -1;
+    const char *p = path, *end = path + n;
+    while (p < end) {
+        const char *s = memchr(p, '/', (size_t)(end - p));
+        if (!s)
+            s = end;
+        char part[256];
+        snprintf(part, sizeof(part), "%.*s", (int)(s - p), p);
+        AxNode found = -1;
+        for (int i = 0, k = ax_node_count(c, at); i < k && found < 0; i++)
+            if (!strcmp(ax_node_text(c, ax_node_child(c, at, i)), part))
+                found = ax_node_child(c, at, i);
+        at = found >= 0 ? found : ax_node_add(c, at, part);
+        p = s + 1;
+    }
+    return at;
+}
+
+/* a value list's row for a key; -1 none */
+static int vl_row(const AxControl *c, const char *key)
+{
+    for (int r = 1; r < ax_row_count(c); r++)
+        if (!strcmp(ax_cell(c, 0, r), key))
+            return r;
+    return -1;
+}
+
+static int vl_count(const AxControl *c)
+{
+    int rows = ax_row_count(c) - 1;
+    return rows == 1 && !*ax_cell(c, 0, 1) && !*ax_cell(c, 1, 1) ? 0 : rows;
+}
+
+static void vl_put(AxControl *c, const char *key, const char *value, int insert)
+{
+    int r = insert ? -1 : vl_row(c, key);
+    if (r < 0) {
+        int n = vl_count(c);
+        r = n + 1;
+        if (r >= ax_row_count(c))
+            ax_set_row_count(c, r + 1);
+        ax_set_cell(c, 0, r, key);
+    }
+    ax_set_cell(c, 1, r, value);
+}
+
+/* a mask edit's mask: its input characters (Delphi's: 0 9 # L l A a C c), '\' before a literal, ";" its fields */
+static int mask_input(char ch) { return strchr("09#LlAaCc", ch) != NULL; }
+
+static void mask_check(const AxControl *c, char *clip, size_t room, int *complete)
+{
+    const char *mask = kept_or(c, "EditMask", ""), *t = ax_text(c);
+    size_t w = 0;
+    *complete = 1;
+    for (const char *m = mask; *m && *m != ';'; m++) {
+        if (*m == '\\' && m[1]) {
+            m++;
+            if (*t)
+                t++;
+            continue;
+        }
+        if (*m == '!' || *m == '>' || *m == '<')
+            continue;
+        if (!mask_input(*m)) {              /* a literal: in the text, not in ClipText */
+            if (*t)
+                t++;
+            continue;
+        }
+        char ch = *t ? *t++ : 0;
+        int blank = !ch || ch == ' ' || ch == '_';
+        if (blank && strchr("0LAC", *m))
+            *complete = 0;
+        if (!blank && w + 1 < room)
+            clip[w++] = ch;
+    }
+    if (!*mask) {                           /* no mask: the text as it is */
+        snprintf(clip, room, "%s", ax_text(c));
+        return;
+    }
+    clip[w] = 0;
+}
+
+static int arg_int(const AxValue *args, int nargs, int i, int dflt) { return i < nargs ? (int)v_int(&args[i]) : dflt; }
+static const char *arg_str(const AxValue *args, int nargs, int i) { return i < nargs ? v_str(&args[i]) : ""; }
+
+/* a property: got (in NULL) or set */
+static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue *args, int nargs, const AxValue *in,
+                AxValue *out)
+{
+#define IS(n) ieq(m, n)
+    AxKind k = c->kind;
+    int v = c->variant;
+
+    /* every control's */
+    if (IS("Name")) {
+        if (in)
+            return AX_MEMBER_READONLY;
+        out_str(out, c->name);
+        return AX_MEMBER_OK;
+    }
+    if (IS("Enabled")) {
+        if (in) {
+            ax_set_enabled(c, v_bool(in));
+            if (c->buddy_label)
+                ax_set_enabled(c->buddy_label, v_bool(in));
+        } else
+            out_bool(out, ax_enabled(c));
+        return AX_MEMBER_OK;
+    }
+    if (IS("Visible")) {
+        if (in) {
+            ax_set_visible(c, v_bool(in));
+            if (c->buddy_label)
+                ax_set_visible(c->buddy_label, v_bool(in));
+        } else
+            out_bool(out, ax_visible(c));
+        return AX_MEMBER_OK;
+    }
+    if (IS("Index")) {                      /* VB6's: a control array's index (none here: 0) */
+        if (in)
+            return AX_MEMBER_READONLY;
+        out_int(out, 0);
+        return AX_MEMBER_OK;
+    }
+    if (IS("Tag")) {
+        if (in)
+            ax_set_tag(c, (intptr_t)v_int(in));
+        else
+            out_int(out, ax_tag(c));
+        return AX_MEMBER_OK;
+    }
+    if (IS("Left") || IS("Top") || IS("Width") || IS("Height") || IS("Length")) {
+        if (AX_NONVISUAL(k))
+            return AX_MEMBER_NONE;
+        int len = IS("Length"), w = IS("Width") || (len && v == VAR_HLINE), h = IS("Height") || (len && v == VAR_VLINE);
+        if (in) {
+            int n = (int)v_int(in);
+            if (IS("Left"))
+                ax_set_left(c, n);
+            else if (IS("Top"))
+                ax_set_top(c, n);
+            else if (w)
+                ax_set_width(c, n);
+            else if (h)
+                ax_set_height(c, n);
+        } else
+            out_int(out, IS("Left") ? ax_left(c) : IS("Top") ? ax_top(c) : w ? ax_width(c) : ax_height(c));
+        return AX_MEMBER_OK;
+    }
+    if (IS("TabOrder") || IS("TabStop")) {
+        if (in)
+            IS("TabOrder") ? ax_set_tab_order(c, (int)v_int(in)) : ax_set_tab_stop(c, v_bool(in));
+        else
+            out_int(out, IS("TabOrder") ? ax_tab_order(c) : ax_tab_stop(c));
+        return AX_MEMBER_OK;
+    }
+
+    /* text */
+    if (IS("Caption") || IS("Text")) {
+        if (k == AX_LISTBOX || k == AX_CHECKLISTBOX) {          /* the chosen item's */
+            if (in)
+                return AX_MEMBER_READONLY;
+            int i = ax_item_index(c);
+            out_str(out, i >= 0 ? ax_item(c, i) : "");
+            return AX_MEMBER_OK;
+        }
+        if (k == AX_STATUSBAR)
+            goto simple;
+        if (v == VAR_WEBBROWSER)
+            return AX_MEMBER_NONE;
+        if (in)
+            ax_set_text(c, v_str(in));
+        else
+            out_str(out, ax_text(c));
+        return AX_MEMBER_OK;
+    }
+    if (IS("EditLabel.Caption")) {
+        if (!c->buddy_label)
+            return AX_MEMBER_NONE;
+        if (in) {
+            ax_set_caption(c->buddy_label, v_str(in));
+            le_place(c);
+        } else
+            out_str(out, ax_caption(c->buddy_label));
+        return AX_MEMBER_OK;
+    }
+    if (IS("Alignment")) {
+        if (k == AX_LABEL || k == AX_PANEL) {
+            if (in)
+                ax_set_alignment(c, align_to_ax(v_enum(in, "left|center|right")));
+            else
+                out_enum(out, align_of_ax(ax_alignment(c)), "left|center|right");
+            return AX_MEMBER_OK;
+        }
+        return kept_member(c, m, mem, in ? &(AxValue){ AXV_INT, v_enum(in, "left|center|right"), 0, NULL } : NULL, out);
+    }
+
+    /* a button, a check box, a radio button */
+    if (IS("Checked")) {
+        if (k == AX_RADIOBUTTON || k == AX_CHECKBOX || k == AX_MENUITEM || k == AX_ACTION) {
+            if (in)
+                ax_set_checked(c, v_bool(in));
+            else
+                out_bool(out, ax_checked(c));
+            return AX_MEMBER_OK;
+        }
+        return AX_MEMBER_NONE;
+    }
+    if (IS("Value")) {
+        if (k == AX_CHECKBOX) {             /* VB6's: 0 unchecked, 1 checked, 2 grayed */
+            if (in)
+                ax_set_state(c, (int)v_int(in));
+            else
+                out_int(out, ax_state(c));
+            return AX_MEMBER_OK;
+        }
+        if (k == AX_RADIOBUTTON) {
+            if (in)
+                ax_set_checked(c, v_bool(in));
+            else
+                out_bool(out, ax_checked(c));
+            return AX_MEMBER_OK;
+        }
+        if (k == AX_BUTTON || k == AX_BITBTN) {   /* VB6's: True clicks it */
+            if (in) {
+                if (v_bool(in))
+                    ax_click(c);
+            } else
+                out_bool(out, 0);
+            return AX_MEMBER_OK;
+        }
+        if (k == AX_SPEEDBUTTON || k == AX_TOOLBUTTON) {
+            if (in)
+                ax_set_down(c, v_bool(in));
+            else
+                out_bool(out, ax_down(c));
+            return AX_MEMBER_OK;
+        }
+        return AX_MEMBER_NONE;
+    }
+
+    /* an edit field */
+    if (IS("ReadOnly") || IS("Locked")) {
+        if (in)
+            ax_set_read_only(c, v_bool(in));
+        else
+            out_bool(out, ax_read_only(c));
+        return AX_MEMBER_OK;
+    }
+    if (IS("Password")) {
+        if (in)
+            ax_set_password_char(c, v_bool(in) ? '*' : 0);
+        else
+            out_bool(out, ax_password_char(c) != 0);
+        return AX_MEMBER_OK;
+    }
+    if (IS("MaxLength")) {
+        if (in)
+            ax_set_max_length(c, (int)v_int(in));
+        else
+            out_int(out, ax_max_length(c));
+        return AX_MEMBER_OK;
+    }
+    if (IS("EditMask")) {
+        if (in) {
+            kept_set(c, "EditMask", v_str(in));
+            int n = 0;                      /* (its room: the mask's characters, literals and all) */
+            for (const char *p = v_str(in); *p && *p != ';'; p++)
+                if (*p != '\\' && *p != '!' && *p != '<' && *p != '>')
+                    n++;
+            ax_set_max_length(c, n);
+        } else
+            out_str(out, kept_or(c, "EditMask", ""));
+        return AX_MEMBER_OK;
+    }
+    if (IS("ClipText") || IS("IsComplete")) {
+        if (in)
+            return AX_MEMBER_READONLY;
+        char clip[1024];
+        int complete;
+        mask_check(c, clip, sizeof(clip), &complete);
+        if (IS("ClipText"))
+            out_str(out, clip);
+        else
+            out_bool(out, complete);
+        return AX_MEMBER_OK;
+    }
+    if (IS("SelText")) {
+        if (in)
+            ax_set_sel_text(c, v_str(in));
+        else
+            out_str(out, ax_sel_text(c));
+        return AX_MEMBER_OK;
+    }
+    if (IS("SelStart") || IS("SelLength")) {
+        if (in)
+            IS("SelStart") ? ax_set_sel_start(c, (int)v_int(in)) : ax_set_sel_length(c, (int)v_int(in));
+        else
+            out_int(out, IS("SelStart") ? ax_sel_start(c) : ax_sel_length(c));
+        return AX_MEMBER_OK;
+    }
+
+    /* lists */
+    if (IS("Items") || IS("Tabs")) {
+        if (v == VAR_RADIOGROUP) {
+            if (in) {
+                kept_set(c, "Items", v_str(in));
+                rg_items(c, v_str(in));
+            } else
+                out_str(out, kept_or(c, "Items", ""));
+            return AX_MEMBER_OK;
+        }
+        if (k == AX_TREEVIEW) {
+            if (in) {
+                ax_nodes_clear(c);
+                const char *p = v_str(in), *line;
+                int n;
+                while ((n = next_line(&p, &line)) >= 0)
+                    if (n)
+                        tree_add_path(c, line, n);
+            } else {
+                char *t = NULL;
+                size_t len = 0;
+                int count = 0;
+                tree_walk(c, -1, &count, &t, &len);
+                out_take(out, t ? t : ax_strdup(""));
+            }
+            return AX_MEMBER_OK;
+        }
+        if (!is_list(c))
+            return AX_MEMBER_NONE;
+        if (in)
+            ax_set_items_text(c, v_str(in));
+        else
+            out_take(out, join_items(c));
+        return AX_MEMBER_OK;
+    }
+    if (IS("ItemIndex") || IS("TabIndex") || IS("ActivePageIndex")) {
+        if (v == VAR_RADIOGROUP) {
+            if (in) {
+                int i = (int)v_int(in);
+                for (int j = 0; j < c->nkids; j++)
+                    if (j != i)
+                        ax_set_state(c->kids[j], AX_CBUNCHECKED);
+                if (i >= 0 && i < c->nkids)
+                    ax_set_checked(c->kids[i], 1);
+            } else
+                out_int(out, rg_index(c));
+            return AX_MEMBER_OK;
+        }
+        if (k == AX_TABCONTROL || k == AX_PAGECONTROL) {
+            if (in)
+                ax_set_tab_index(c, (int)v_int(in));
+            else
+                out_int(out, ax_tab_index(c));
+            return AX_MEMBER_OK;
+        }
+        if (!is_list(c))
+            return AX_MEMBER_NONE;
+        if (in)
+            ax_set_item_index(c, (int)v_int(in));
+        else
+            out_int(out, ax_item_index(c));
+        return AX_MEMBER_OK;
+    }
+    if (IS("ListCount") || IS("Count") || IS("TabCount") || IS("PageCount") || IS("SectionCount")) {
+        if (in)
+            return AX_MEMBER_READONLY;
+        int n = -1;
+        if (v == VAR_RADIOGROUP)
+            n = c->nkids;
+        else if (k == AX_PAGECONTROL)
+            n = ax_page_count(c);
+        else if (k == AX_HEADERCONTROL || IS("SectionCount"))
+            n = ax_sections_count(c);
+        else if (k == AX_TREEVIEW) {
+            n = 0;
+            tree_walk(c, -1, &n, NULL, NULL);
+        } else if (v == VAR_VALUELIST)
+            n = vl_count(c);
+        else if (k == AX_IMAGELIST)
+            n = ax_images_count(c);
+        else if (k == AX_ACTIONLIST || k == AX_POPUPMENU || k == AX_MAINMENU)
+            n = ax_count(c);
+        else if (is_list(c))
+            n = ax_items_count(c);
+        if (n < 0)
+            return AX_MEMBER_NONE;
+        out_int(out, n);
+        return AX_MEMBER_OK;
+    }
+    if (IS("List") || IS("TabText") || IS("ColorNames")) {  /* (i) */
+        if (in)
+            return AX_MEMBER_READONLY;
+        int i = arg_int(args, nargs, 0, -1);
+        if (v == VAR_RADIOGROUP)
+            out_str(out, i >= 0 && i < c->nkids ? ax_caption(c->kids[i]) : "");
+        else if (is_list(c))
+            out_str(out, i >= 0 && i < ax_items_count(c) ? ax_item(c, i) : "");
+        else
+            return AX_MEMBER_NONE;
+        return AX_MEMBER_OK;
+    }
+    if (IS("MultiSelect")) {
+        if (k == AX_LISTBOX || k == AX_CHECKLISTBOX || k == AX_LISTVIEW) {
+            if (in) {
+                ax_set_multi_select(c, v_bool(in));
+                kept_set(c, "MultiSelect", v_bool(in) ? "1" : "0");
+            } else
+                out_bool(out, atoi(kept_or(c, "MultiSelect", "0")));
+            return AX_MEMBER_OK;
+        }
+        return AX_MEMBER_NONE;
+    }
+    if (IS("CheckBoxes")) {                 /* a list box with check boxes: a check list box (the same class) */
+        if (k == AX_LISTBOX || k == AX_CHECKLISTBOX) {
+            if (in) {
+                c->kind = v_bool(in) ? AX_CHECKLISTBOX : AX_LISTBOX;
+                if (!c->vcl)
+                    c->vcl = "TListBox";
+                ax_invalidate(c);
+            } else
+                out_bool(out, k == AX_CHECKLISTBOX);
+            return AX_MEMBER_OK;
+        }
+        if (k == AX_LISTVIEW) {
+            if (in) {
+                ax_set_check_boxes(c, v_bool(in));
+                kept_set(c, "CheckBoxes", v_bool(in) ? "1" : "0");
+            } else
+                out_bool(out, atoi(kept_or(c, "CheckBoxes", "0")));
+            return AX_MEMBER_OK;
+        }
+        return AX_MEMBER_NONE;
+    }
+
+    /* the file system's lists */
+    if (IS("Drive") && v == VAR_DRIVELIST) {
+        if (in) {
+            char d[4] = { (char)toupper((unsigned char)v_str(in)[0]), ':', SEP, 0 };
+            kept_set(c, "Directory", d);
+            fs_refresh(c);
+            ax_fire(c, EV_CHANGE);
+        } else {
+            int i = ax_item_index(c);
+            char d[2] = { i >= 0 ? ax_item(c, i)[0] : 0, 0 };
+            out_str(out, d);
+        }
+        return AX_MEMBER_OK;
+    }
+    if (IS("Directory") && (v == VAR_DIRLIST || v == VAR_FILELIST)) {
+        if (in) {
+            fs_set_dir(c, v_str(in));
+            if (v == VAR_DIRLIST)
+                ax_fire(c, EV_CHANGE);
+        } else
+            out_str(out, fs_dir(c));
+        return AX_MEMBER_OK;
+    }
+    if ((IS("Mask") || IS("Hidden") || IS("System")) && v == VAR_FILELIST) {
+        if (in) {
+            kept_set(c, m, IS("Mask") ? v_str(in) : v_bool(in) ? "1" : "0");
+            fs_refresh(c);
+        } else if (IS("Mask"))
+            out_str(out, kept_or(c, "Mask", "*.*"));
+        else
+            out_bool(out, atoi(kept_or(c, m, "0")));
+        return AX_MEMBER_OK;
+    }
+    if (IS("FileName") && v == VAR_FILELIST) {
+        if (in) {
+            const char *s = v_str(in), *slash = strrchr(s, SEP);
+            if (!slash)
+                slash = strrchr(s, '/');
+            if (slash) {
+                char d[1024];
+                snprintf(d, sizeof(d), "%.*s", (int)(slash - s), s);
+                fs_set_dir(c, d);
+                s = slash + 1;
+            }
+            ax_set_item_index(c, ax_items_index_of(c, s));
+        } else {
+            int i = ax_item_index(c);
+            const char *d = fs_dir(c);
+            char full[1300] = "";
+            if (i >= 0)
+                snprintf(full, sizeof(full), "%s%s%s", d, d[0] && d[strlen(d) - 1] != SEP ? (char[]){ SEP, 0 } : "",
+                         ax_item(c, i));
+            out_str(out, full);
+        }
+        return AX_MEMBER_OK;
+    }
+    if (IS("Selected") && v == VAR_FILELIST) {  /* VB6's: the current item chosen */
+        int i = ax_item_index(c);
+        if (in) {
+            if (i >= 0)
+                ax_set_selected(c, i, v_bool(in));
+        } else
+            out_bool(out, i >= 0 && ax_selected(c, i));
+        return AX_MEMBER_OK;
+    }
+
+    /* numbers: a track bar, a progress bar, an up-down, a scroll bar */
+    if (IS("Position") || IS("Min") || IS("Max")) {
+        if (k == AX_SPLITTER && IS("Position")) {
+            AxControl *t = ax_splitter_target(c);
+            int horz = c->align == AX_ALLEFT || c->align == AX_ALRIGHT;
+            if (!t)                         /* nothing beside it to resize */
+                return kept_member(c, m, mem, in, out);
+            if (in) {
+                if (horz)
+                    ax_set_width(t, (int)v_int(in));
+                else
+                    ax_set_height(t, (int)v_int(in));
+                ax_changed(c->parent);
+            } else
+                out_int(out, horz ? ax_width(t) : ax_height(t));
+            return AX_MEMBER_OK;
+        }
+        if (!is_range(c))
+            return AX_MEMBER_NONE;
+        if (in) {
+            int n = (int)v_int(in);
+            IS("Position") ? ax_set_position(c, n) : IS("Min") ? ax_set_min(c, n) : ax_set_max(c, n);
+            if (!IS("Position") && kept_get(c, "Steps"))   /* the ticks again */
+                ax_set_frequency(c, (ax_max(c) - ax_min(c)) / (atoi(kept_get(c, "Steps")) > 0 ? atoi(kept_get(c, "Steps")) : 1));
+        } else
+            out_int(out, IS("Position") ? ax_position(c) : IS("Min") ? ax_min(c) : ax_max(c));
+        return AX_MEMBER_OK;
+    }
+    if (IS("Steps") && k == AX_TRACKBAR) {  /* NAppGUI's: its positions; here its ticks */
+        if (in) {
+            int n = (int)v_int(in);
+            char s[16];
+            snprintf(s, sizeof(s), "%d", n);
+            kept_set(c, "Steps", s);
+            ax_set_frequency(c, n > 0 ? (ax_max(c) - ax_min(c)) / n : 0);
+        } else
+            out_int(out, atoi(kept_or(c, "Steps", "0")));
+        return AX_MEMBER_OK;
+    }
+    if (IS("Vertical") || IS("Orientation")) {
+        if (!is_range(c))
+            return AX_MEMBER_NONE;
+        if (in)
+            ax_set_orientation(c, v_bool(in) ? AX_VERTICAL : AX_HORIZONTAL);
+        else
+            out_bool(out, ax_orientation(c) == AX_VERTICAL);
+        return AX_MEMBER_OK;
+    }
+
+    /* a status bar */
+    if (IS("SimpleText")) {
+    simple:
+        if (k != AX_STATUSBAR)
+            return AX_MEMBER_NONE;
+        if (in) {
+            ax_set_simple_panel(c, 1);
+            ax_set_simple_text(c, v_str(in));
+        } else
+            out_str(out, ax_simple_text(c));
+        return AX_MEMBER_OK;
+    }
+
+    /* pictures */
+    if (IS("Picture") || IS("Glyph")) {
+        if (in) {
+            const char *path = v_str(in);
+            int ok = 0;
+            if (k == AX_IMAGE)
+                ok = ax_load_picture(c, path);
+            else if (k == AX_SPEEDBUTTON || k == AX_BITBTN || k == AX_TOOLBUTTON)
+                ok = ax_set_glyph(c, path);
+            else if (v == VAR_PICTUREBOX) {
+                struct pbxdata *d = c->ud;
+                int w, h;
+                uint32_t *px = *path ? ax_load_argb(path, &w, &h) : NULL;
+                ok = px != NULL || !*path;
+                if (ok) {
+                    free(d->pic);
+                    d->pic = px, d->pw = px ? w : 0, d->ph = px ? h : 0;
+                    ax_invalidate(c);
+                }
+            } else
+                return AX_MEMBER_NONE;
+            if (!ok)
+                return AX_MEMBER_BADVALUE;
+            kept_set(c, "Picture", path);
+        } else
+            out_str(out, kept_or(c, "Picture", ""));
+        return AX_MEMBER_OK;
+    }
+    if (IS("Stretch") || IS("Proportional") || IS("Center")) {
+        if (k != AX_IMAGE)
+            return AX_MEMBER_NONE;
+        if (in) {
+            int on = v_bool(in);
+            IS("Stretch") ? ax_set_stretch(c, on) : IS("Center") ? ax_set_center(c, on) : ax_set_proportional(c, on);
+            kept_set(c, m, on ? "1" : "0");
+        } else
+            out_bool(out, atoi(kept_or(c, m, "0")));
+        return AX_MEMBER_OK;
+    }
+
+    /* a shape */
+    if (k == AX_SHAPE) {
+        struct shapedata *d = c->ud;
+        if (IS("Shape")) {
+            if (in) {
+                int i = v_enum(in, SHAPES);
+                if (i < 0 || i > SH_ROUNDSQUARE)
+                    return AX_MEMBER_BADVALUE;
+                d->shape = i;
+            } else
+                out_enum(out, d->shape, SHAPES);
+        } else if (IS("Pen.Color") || IS("Brush.Color") || IS("BackColor")) {
+            uint32_t *p = IS("Pen.Color") ? &d->pen : IS("Brush.Color") ? &d->brush : &d->back;
+            if (in)
+                *p = v_color(in);
+            else
+                out_color(out, *p);
+        } else if (IS("Pen.Width") || IS("FillStyle") || IS("BackStyle")) {
+            int *p = IS("Pen.Width") ? &d->pen_w : IS("FillStyle") ? &d->fill_style : &d->back_style;
+            if (in)
+                *p = (int)v_int(in);
+            else if (IS("Pen.Width"))
+                out_real(out, *p);
+            else
+                out_int(out, *p);
+        } else
+            return AX_MEMBER_NONE;
+        ax_invalidate(c);
+        return AX_MEMBER_OK;
+    }
+
+    /* a picture box */
+    if (v == VAR_PICTUREBOX) {
+        struct pbxdata *d = c->ud;
+        if (IS("Font.Color") || IS("ForeColor") || IS("Color") || IS("BackColor") || IS("FillColor")) {
+            uint32_t *p = IS("Font.Color") || IS("ForeColor") ? &d->fore : IS("FillColor") ? &d->fill : &d->back;
+            if (in) {
+                *p = v_color(in);
+                ax_invalidate(c);
+            } else
+                out_color(out, *p);
+            return AX_MEMBER_OK;
+        }
+        if (IS("FillStyle") || IS("DrawWidth") || IS("AutoRedraw")) {
+            int *p = IS("FillStyle") ? &d->fill_style : IS("DrawWidth") ? &d->draw_width : &d->auto_redraw;
+            if (in)
+                *p = IS("AutoRedraw") ? v_bool(in) : (int)v_int(in);
+            else if (IS("AutoRedraw"))
+                out_bool(out, *p);
+            else
+                out_int(out, *p);
+            return AX_MEMBER_OK;
+        }
+        if (IS("CurrentX") || IS("CurrentY")) {
+            double *p = IS("CurrentX") ? &d->cx : &d->cy;
+            if (in)
+                *p = v_real(in);
+            else
+                out_real(out, *p);
+            return AX_MEMBER_OK;
+        }
+        if (IS("ScaleWidth") || IS("ScaleHeight")) {
+            if (in)
+                return AX_MEMBER_READONLY;
+            out_real(out, IS("ScaleWidth") ? c->width : c->height);
+            return AX_MEMBER_OK;
+        }
+    }
+
+    /* a bevel */
+    if (k == AX_BEVEL && (IS("Shape") || IS("Style"))) {
+        static const char *shapes = "box|frame|topline|bottomline|leftline|rightline|spacer", *styles = "lowered|raised";
+        if (in) {
+            int i = v_enum(in, IS("Shape") ? shapes : styles);
+            if (i < 0 || i > (IS("Shape") ? AX_SHSPACER : 1))
+                return AX_MEMBER_BADVALUE;
+            IS("Shape") ? ax_set_shape(c, i) : ax_set_bevel_style(c, i + AX_BVLOWERED);
+            char s[8];
+            snprintf(s, sizeof(s), "%d", i);
+            kept_set(c, m, s);
+        } else
+            out_enum(out, atoi(kept_or(c, m, IS("Shape") ? "0" : "0")), IS("Shape") ? shapes : styles);
+        return AX_MEMBER_OK;
+    }
+
+    /* sections, columns */
+    if (IS("Sections") || IS("Columns")) {
+        if (k != AX_HEADERCONTROL && k != AX_LISTVIEW)
+            return AX_MEMBER_NONE;
+        if (in) {
+            ax_sections_clear(c);
+            const char *p = v_str(in), *line;
+            int n;
+            char buf[256];
+            while ((n = next_line(&p, &line)) >= 0) {
+                snprintf(buf, sizeof(buf), "%.*s", n, line);
+                ax_sections_add(c, buf, k == AX_LISTVIEW ? 100 : 80);
+            }
+        } else {
+            size_t room = 1;
+            int n = ax_sections_count(c);
+            for (int i = 0; i < n; i++)
+                room += strlen(ax_section_text(c, i)) + 1;
+            char *s = malloc(room), *w = s;
+            for (int i = 0; i < n; i++)
+                w += sprintf(w, "%s%s", i ? "\n" : "", ax_section_text(c, i));
+            *w = 0;
+            out_take(out, s);
+        }
+        return AX_MEMBER_OK;
+    }
+    if (IS("SectionText")) {
+        if (in)
+            return AX_MEMBER_READONLY;
+        out_str(out, ax_section_text(c, arg_int(args, nargs, 0, -1)));
+        return AX_MEMBER_OK;
+    }
+    if (IS("ClickedSection")) {
+        if (in)
+            return AX_MEMBER_READONLY;
+        out_int(out, ax_clicked_section(c));
+        return AX_MEMBER_OK;
+    }
+
+    /* grids */
+    if (k == AX_STRINGGRID || k == AX_DRAWGRID) {
+        int fc, fr, dw, dh;
+        ax_grid_info(c, &fc, &fr, &dw, &dh);
+        struct { const char *n; int val; void (*set)(AxControl *, int); } g[] = {
+            { "ColCount", ax_col_count(c), ax_set_col_count }, { "RowCount", ax_row_count(c), ax_set_row_count },
+            { "FixedCols", fc, ax_set_fixed_cols }, { "FixedRows", fr, ax_set_fixed_rows },
+            { "DefaultColWidth", dw, ax_set_default_col_width }, { "DefaultRowHeight", dh, ax_set_default_row_height },
+            { "Col", ax_col(c), ax_set_col }, { "Row", ax_row(c), ax_set_row } };
+        for (int i = 0; i < (int)(sizeof(g) / sizeof(g[0])); i++)
+            if (IS(g[i].n)) {
+                if (in) {
+                    g[i].set(c, (int)v_int(in));
+                    if (v == VAR_VALUELIST && i == 4)
+                        vl_layout(c);
+                } else
+                    out_int(out, g[i].val);
+                return AX_MEMBER_OK;
+            }
+        if (IS("Cells")) {
+            if (in)
+                ax_set_cell(c, arg_int(args, nargs, 0, 0), arg_int(args, nargs, 1, 0), v_str(in));
+            else
+                out_str(out, ax_cell(c, arg_int(args, nargs, 0, 0), arg_int(args, nargs, 1, 0)));
+            return AX_MEMBER_OK;
+        }
+        if (IS("Strings") && v == VAR_VALUELIST) {
+            if (in) {
+                ax_set_row_count(c, 2);
+                ax_set_cell(c, 0, 1, ""), ax_set_cell(c, 1, 1, "");
+                const char *p = v_str(in), *line;
+                int n;
+                while ((n = next_line(&p, &line)) >= 0) {
+                    char key[512], *eq;
+                    snprintf(key, sizeof(key), "%.*s", n, line);
+                    eq = strchr(key, '=');
+                    if (eq)
+                        *eq++ = 0;
+                    vl_put(c, key, eq ? eq : "", 1);
+                }
+            } else {
+                int n = vl_count(c);
+                size_t room = 1;
+                for (int r = 1; r <= n; r++)
+                    room += strlen(ax_cell(c, 0, r)) + strlen(ax_cell(c, 1, r)) + 2;
+                char *s = malloc(room), *w = s;
+                for (int r = 1; r <= n; r++)
+                    w += sprintf(w, "%s%s=%s", r > 1 ? "\n" : "", ax_cell(c, 0, r), ax_cell(c, 1, r));
+                *w = 0;
+                out_take(out, s);
+            }
+            return AX_MEMBER_OK;
+        }
+        if (v == VAR_VALUELIST && (IS("Keys") || IS("Values"))) {
+            if (IS("Keys")) {
+                int i = arg_int(args, nargs, 0, -1);
+                if (in)
+                    ax_set_cell(c, 0, i + 1, v_str(in));
+                else
+                    out_str(out, i >= 0 && i < vl_count(c) ? ax_cell(c, 0, i + 1) : "");
+            } else {
+                const char *key = arg_str(args, nargs, 0);
+                if (in)
+                    vl_put(c, key, v_str(in), 0);
+                else {
+                    int r = vl_row(c, key);
+                    out_str(out, r > 0 ? ax_cell(c, 1, r) : "");
+                }
+            }
+            return AX_MEMBER_OK;
+        }
+        if (k == AX_DRAWGRID && (IS("DrawCol") || IS("DrawRow") || IS("CellWidth") || IS("CellHeight") ||
+                                 IS("Canvas.Font.Color"))) /* OnDrawCell's: A6's canvas */
+            return kept_member(c, m, mem, in, out);
+    }
+
+    /* a tree */
+    if (k == AX_TREEVIEW) {
+        if (IS("ItemText") || IS("ParentIndex")) {
+            int i = arg_int(args, nargs, 0, -1);
+            if (in) {
+                if (IS("ParentIndex"))
+                    return AX_MEMBER_READONLY;
+                ax_node_set_text(c, i, v_str(in));
+            } else if (IS("ItemText"))
+                out_str(out, ax_node_text(c, i));
+            else
+                out_int(out, ax_node_parent(c, i));
+            return AX_MEMBER_OK;
+        }
+        if (IS("Selected")) {
+            if (in)
+                ax_node_select(c, (AxNode)v_int(in));
+            else
+                out_int(out, ax_selected_node(c));
+            return AX_MEMBER_OK;
+        }
+        if (IS("SelectedPath")) {
+            if (in)
+                return AX_MEMBER_READONLY;
+            char path[1024] = "";
+            if (ax_selected_node(c) >= 0)
+                node_path(c, ax_selected_node(c), path, sizeof(path));
+            out_str(out, path);
+            return AX_MEMBER_OK;
+        }
+    }
+
+    /* dates and times */
+    if (k == AX_MONTHCALENDAR || k == AX_DATETIMEPICKER) {
+        int y, mo, d, h = 0, mi = 0, s = 0;
+        ax_date(c, &y, &mo, &d);
+        if (k == AX_DATETIMEPICKER)
+            ax_time(c, &h, &mi, &s);
+        if (IS("Date") || IS("Time")) {
+            if (in) {
+                int a = 0, b = 0, e = 0;
+                if (sscanf(v_str(in), IS("Date") ? "%d-%d-%d" : "%d:%d:%d", &a, &b, &e) < (IS("Date") ? 3 : 2))
+                    return AX_MEMBER_BADVALUE;
+                if (IS("Date"))
+                    ax_set_date(c, a, b, e);
+                else if (k == AX_DATETIMEPICKER)
+                    ax_set_time(c, a, b, e);
+                else
+                    return AX_MEMBER_NONE;
+            } else {
+                char t[16];
+                if (IS("Date"))
+                    snprintf(t, sizeof(t), "%04d-%02d-%02d", y, mo, d);
+                else
+                    snprintf(t, sizeof(t), "%02d:%02d:%02d", h, mi, s);
+                out_str(out, t);
+            }
+            return AX_MEMBER_OK;
+        }
+        static const char *parts[] = { "Year", "Month", "Day", "Hour", "Minute", "Second" };
+        int *val[] = { &y, &mo, &d, &h, &mi, &s };
+        for (int i = 0; i < 6; i++)
+            if (IS(parts[i])) {
+                if (i >= 3 && k != AX_DATETIMEPICKER)
+                    return AX_MEMBER_NONE;
+                if (!in) {
+                    out_int(out, *val[i]);
+                    return AX_MEMBER_OK;
+                }
+                *val[i] = (int)v_int(in);
+                if (i < 3) {
+                    if (mo < 1 || mo > 12)
+                        return AX_MEMBER_BADVALUE;
+                    if (d > days_in(y, mo))
+                        d = days_in(y, mo);
+                    ax_set_date(c, y, mo, d);
+                } else
+                    ax_set_time(c, h, mi, s);
+                return AX_MEMBER_OK;
+            }
+        if (IS("DayOfWeek")) {
+            if (in)
+                return AX_MEMBER_READONLY;
+            out_int(out, day_of_week(y, mo, d));
+            return AX_MEMBER_OK;
+        }
+        if (IS("Kind") && k == AX_DATETIMEPICKER) {
+            if (in) {
+                int i = v_enum(in, "date|time");
+                if (i < 0 || i > 1)
+                    return AX_MEMBER_BADVALUE;
+                ax_set_date_kind(c, i);
+                kept_set(c, "Kind", i ? "1" : "0");
+            } else
+                out_enum(out, atoi(kept_or(c, "Kind", "0")), "date|time");
+            return AX_MEMBER_OK;
+        }
+        if (IS("FirstDayOfWeek")) {
+            static const char *days = "monday|tuesday|wednesday|thursday|friday|saturday|sunday";
+            if (in) {
+                int i = v_enum(in, days);
+                if (i < 0 || i > 6)
+                    return AX_MEMBER_BADVALUE;
+                ax_set_first_day_of_week(c, i);
+                char t[4];
+                snprintf(t, sizeof(t), "%d", i);
+                kept_set(c, m, t);
+            } else
+                out_enum(out, atoi(kept_or(c, m, "0")), days);
+            return AX_MEMBER_OK;
+        }
+    }
+
+    /* a colour box */
+    if (k == AX_COLORBOX) {
+        if (IS("Selected")) {
+            if (in)
+                ax_set_selected_color(c, v_color(in) & 0xFFFFFF);
+            else
+                out_color(out, ax_selected_color(c));
+            return AX_MEMBER_OK;
+        }
+        if (IS("Colors")) {
+            if (in)
+                return AX_MEMBER_READONLY;
+            out_color(out, ax_color_at(c, arg_int(args, nargs, 0, -1)));
+            return AX_MEMBER_OK;
+        }
+        if (IS("CustomColors")) {
+            if (in) {
+                const char *p = v_str(in), *line;
+                int n;
+                while ((n = next_line(&p, &line)) >= 0) {
+                    char one[256], *eq;
+                    snprintf(one, sizeof(one), "%.*s", n, line);
+                    eq = strchr(one, '=');
+                    const char *name = eq ? one : NULL, *col = eq ? eq + 1 : one;
+                    if (eq)
+                        *eq = 0;
+                    uint32_t rgb = v_color(&(AxValue){ AXV_STR, 0, 0, col });
+                    ax_colors_add(c, name ? name : col, rgb);
+                }
+                kept_set(c, m, v_str(in));
+            } else
+                out_str(out, kept_or(c, m, ""));
+            return AX_MEMBER_OK;
+        }
+    }
+
+    /* tabs, pages */
+    if (IS("Pages") && k == AX_PAGECONTROL) {
+        if (in) {
+            const char *p = v_str(in), *line;
+            int n, i = 0;
+            while ((n = next_line(&p, &line)) >= 0) {
+                char cap[256];
+                snprintf(cap, sizeof(cap), "%.*s", n, line);
+                AxControl *s = i < ax_page_count(c) ? ax_page(c, i) : NULL;
+                if (!s) {
+                    char name[80];
+                    snprintf(name, sizeof(name), "%s_Page%d", c->name, i + 1);
+                    s = ax_create(AX_TABSHEET, c, name);
+                }
+                if (s)
+                    ax_set_caption(s, cap);
+                i++;
+            }
+            while (ax_page_count(c) > i)
+                ax_free(ax_page(c, ax_page_count(c) - 1));
+        } else {
+            size_t room = 1;
+            int n = ax_page_count(c);
+            for (int i = 0; i < n; i++)
+                room += strlen(ax_caption(ax_page(c, i))) + 1;
+            char *s = malloc(room), *w = s;
+            for (int i = 0; i < n; i++)
+                w += sprintf(w, "%s%s", i ? "\n" : "", ax_caption(ax_page(c, i)));
+            *w = 0;
+            out_take(out, s);
+        }
+        return AX_MEMBER_OK;
+    }
+
+    /* a timer */
+    if (IS("Interval") && k == AX_TIMER) {
+        if (in)
+            ax_set_interval(c, (int)v_int(in));
+        else
+            out_int(out, ax_interval(c));
+        return AX_MEMBER_OK;
+    }
+
+    /* dialogs */
+    if (is_dialog(c)) {
+        struct { const char *n; void (*set)(AxControl *, const char *); } s[] = {
+            { "Title", ax_set_title }, { "Filter", ax_set_filter }, { "InitialDir", ax_set_initial_dir },
+            { "DefaultExt", ax_set_default_ext } };
+        for (int i = 0; i < 4; i++)
+            if (IS(s[i].n)) {
+                if (in) {
+                    s[i].set(c, v_str(in));
+                    kept_set(c, m, v_str(in));
+                } else
+                    out_str(out, kept_or(c, m, ""));
+                return AX_MEMBER_OK;
+            }
+        if (IS("FileName")) {
+            if (in)
+                ax_set_file_name(c, v_str(in));
+            else
+                out_str(out, ax_file_name(c));
+            return AX_MEMBER_OK;
+        }
+        if (IS("FileTitle")) {
+            if (in)
+                return AX_MEMBER_READONLY;
+            const char *f = ax_file_name(c), *a = strrchr(f, '\\'), *b = strrchr(f, '/');
+            out_str(out, a > b ? a + 1 : b ? b + 1 : f);
+            return AX_MEMBER_OK;
+        }
+        if (IS("FilterIndex")) {
+            if (in)
+                ax_set_filter_index(c, (int)v_int(in));
+            else
+                out_int(out, ax_filter_index(c));
+            return AX_MEMBER_OK;
+        }
+        if (IS("Color") && k == AX_COLORDIALOG) {
+            if (in)
+                ax_set_color(c, v_color(in));
+            else
+                out_color(out, ax_color(c));
+            return AX_MEMBER_OK;
+        }
+        if (k == AX_FONTDIALOG) {
+            int st = ax_font_style(c);
+            if (IS("Font.Name")) {
+                if (in)
+                    ax_set_font(c, v_str(in), 0, st);
+                else
+                    out_str(out, ax_font_name(c));
+                return AX_MEMBER_OK;
+            }
+            if (IS("Font.Size")) {
+                if (in)
+                    ax_set_font(c, NULL, (int)v_int(in), st);
+                else
+                    out_real(out, ax_font_size(c));
+                return AX_MEMBER_OK;
+            }
+            int bit = IS("Font.Bold") ? AX_FSBOLD : IS("Font.Italic") ? AX_FSITALIC : IS("Font.Underline") ? AX_FSUNDERLINE
+                    : IS("Font.StrikeOut") ? AX_FSSTRIKEOUT : 0;
+            if (bit) {
+                if (in)
+                    ax_set_font(c, NULL, 0, v_bool(in) ? st | bit : st & ~bit);
+                else
+                    out_bool(out, (st & bit) != 0);
+                return AX_MEMBER_OK;
+            }
+        }
+        if (k == AX_FINDDIALOG || k == AX_REPLACEDIALOG) {
+            if (IS("FindText") || IS("ReplaceText")) {
+                if (in)
+                    IS("FindText") ? ax_set_find_text(c, v_str(in)) : ax_set_replace_text(c, v_str(in));
+                else
+                    out_str(out, IS("FindText") ? ax_find_text(c) : ax_replace_text(c));
+                return AX_MEMBER_OK;
+            }
+            int o = ax_find_options(c);
+            int bit = IS("MatchCase") ? AX_FRMATCHCASE : IS("WholeWord") ? AX_FRWHOLEWORD : IS("Up") ? AX_FRDOWN
+                    : IS("ReplaceAll") ? AX_FRREPLACEALL : 0;
+            if (bit) {
+                int inv = bit == AX_FRDOWN;     /* Up: not frDown */
+                if (in) {
+                    if (bit == AX_FRREPLACEALL)
+                        return AX_MEMBER_READONLY;
+                    ax_set_find_options(c, (v_bool(in) != inv) ? o | bit : o & ~bit);
+                } else
+                    out_bool(out, ((o & bit) != 0) != inv);
+                return AX_MEMBER_OK;
+            }
+        }
+    }
+
+    /* an image list */
+    if (k == AX_IMAGELIST) {
+        if (IS("Images")) {
+            if (in) {
+                ax_images_clear(c);
+                const char *p = v_str(in), *line;
+                int n, bad = 0;
+                while ((n = next_line(&p, &line)) >= 0) {
+                    char f[1024];
+                    snprintf(f, sizeof(f), "%.*s", n, line);
+                    if (*f && ax_images_add_file(c, f) < 0)
+                        bad = 1;
+                }
+                return bad ? AX_MEMBER_BADVALUE : AX_MEMBER_OK;
+            }
+            int n = ax_images_count(c);
+            size_t room = 1;
+            const char *f;
+            for (int i = 0; i < n; i++)
+                ax_images_file(c, i, &f), room += strlen(f) + 1;
+            char *s = malloc(room), *w = s;
+            for (int i = 0; i < n; i++)
+                ax_images_file(c, i, &f), w += sprintf(w, "%s%s", i ? "\n" : "", f);
+            *w = 0;
+            out_take(out, s);
+            return AX_MEMBER_OK;
+        }
+        if (IS("FileNames")) {
+            if (in)
+                return AX_MEMBER_READONLY;
+            const char *f;
+            ax_images_file(c, arg_int(args, nargs, 0, -1), &f);
+            out_str(out, f);
+            return AX_MEMBER_OK;
+        }
+    }
+
+    /* an action list */
+    if (k == AX_ACTIONLIST) {
+        if (IS("Actions")) {
+            if (in) {
+                const char *p = v_str(in), *line;
+                int n;
+                while ((n = next_line(&p, &line)) >= 0) {
+                    char name[64];
+                    snprintf(name, sizeof(name), "%.*s", n, line);
+                    int have = 0;
+                    for (int i = 0; i < c->nkids; i++)
+                        have |= !strcmp(c->kids[i]->name, name);
+                    if (*name && !have) {
+                        AxControl *a = ax_create(AX_ACTION, c, name);
+                        if (a)
+                            ax_set_caption(a, name);
+                    }
+                }
+            } else {
+                size_t room = 1;
+                for (int i = 0; i < c->nkids; i++)
+                    room += strlen(c->kids[i]->name) + 1;
+                char *s = malloc(room), *w = s;
+                for (int i = 0; i < c->nkids; i++)
+                    w += sprintf(w, "%s%s", i ? "\n" : "", c->kids[i]->name);
+                *w = 0;
+                out_take(out, s);
+            }
+            return AX_MEMBER_OK;
+        }
+        if (IS("ActionNames")) {
+            if (in)
+                return AX_MEMBER_READONLY;
+            int i = arg_int(args, nargs, 0, -1);
+            out_str(out, i >= 0 && i < c->nkids ? c->kids[i]->name : "");
+            return AX_MEMBER_OK;
+        }
+        if (IS("ActionName")) {
+            if (in)
+                return AX_MEMBER_READONLY;
+            out_str(out, kept_or(c, "ActionName", ""));
+            return AX_MEMBER_OK;
+        }
+    }
+
+    /* a web browser: its page is A6's */
+    if (v == VAR_WEBBROWSER && IS("URL")) {
+        if (in) {
+            ax_set_caption(c, v_str(in));
+            kept_set(c, "URL", v_str(in));
+            return AX_MEMBER_KEPT;
+        }
+        out_str(out, kept_or(c, "URL", ""));
+        return AX_MEMBER_KEPT;
+    }
+
+    /* kept: what nothing shows yet (A6: fonts, colours, hints...) */
+    if (IS("Hint") || IS("Color") ||
+        (mem && (IS("TextHint") || IS("FontSize") || IS("FontBold") || IS("MultiLine") || IS("WordWrap") || IS("Scrollbars") || IS("Style") ||
+                 !strncmp(m, "Font.", 5) || !strncmp(m, "SelAttributes.", 14))))
+        return kept_member(c, m, mem, in, out);
+    return AX_MEMBER_NONE;
+#undef IS
+}
+
+/* a method */
+static int call(AxControl *c, const char *m, const AxValue *a, int na, AxValue *out)
+{
+#define IS(n) ieq(m, n)
+    AxKind k = c->kind;
+    int v = c->variant;
+    if (out)
+        out->type = AXV_NONE;
+    if (IS("SetFocus")) {
+        ax_set_focus(c);
+        return AX_MEMBER_OK;
+    }
+    if (IS("Refresh") || IS("Repaint")) {
+        if (v == VAR_DRIVELIST || v == VAR_DIRLIST || v == VAR_FILELIST)
+            fs_refresh(c);
+        ax_repaint(c);
+        return AX_MEMBER_OK;
+    }
+    if (IS("Clear")) {
+        if (k == AX_TREEVIEW)
+            ax_nodes_clear(c);
+        else if (k == AX_IMAGELIST)
+            ax_images_clear(c);
+        else if (is_list(c))
+            ax_items_clear(c);
+        else if (k == AX_EDIT || k == AX_MEMO)
+            ax_clear(c);
+        else
+            return AX_MEMBER_NONE;
+        return AX_MEMBER_OK;
+    }
+    if (IS("AddItem")) {
+        if (!is_list(c))
+            return AX_MEMBER_NONE;
+        int at = na > 1 ? (int)v_int(&a[1]) : -1;
+        if (at >= 0)
+            ax_items_insert(c, at, arg_str(a, na, 0));
+        else
+            ax_items_add(c, arg_str(a, na, 0));
+        return AX_MEMBER_OK;
+    }
+    if (IS("RemoveItem")) {
+        if (!is_list(c))
+            return AX_MEMBER_NONE;
+        ax_items_delete(c, arg_int(a, na, 0, -1));
+        return AX_MEMBER_OK;
+    }
+    /* a rich edit's */
+    if (IS("Append")) {
+        ax_append_text(c, arg_str(a, na, 0));
+        return AX_MEMBER_OK;
+    }
+    if (IS("Select") && (k == AX_MEMO || k == AX_EDIT)) {
+        ax_set_sel_start(c, arg_int(a, na, 0, 0));
+        ax_set_sel_length(c, arg_int(a, na, 1, 0));
+        return AX_MEMBER_OK;
+    }
+    if (IS("ApplyToSelection"))
+        return AX_MEMBER_KEPT;              /* (the styles: A6's rich text) */
+    /* a web browser's: A6 */
+    if (IS("Navigate") && v == VAR_WEBBROWSER) {
+        kept_set(c, "URL", arg_str(a, na, 0));
+        ax_set_caption(c, arg_str(a, na, 0));
+        return AX_MEMBER_KEPT;
+    }
+    /* a picture box's drawing */
+    if (v == VAR_PICTUREBOX) {
+        struct pbxdata *d = c->ud;
+        uint32_t col = d->fore;
+        if (IS("Cls")) {
+            pbx_cls(d);
+            ax_invalidate(c);
+            return AX_MEMBER_OK;
+        }
+        if (IS("PSet") || IS("Line") || IS("Circle")) {
+            int nc = IS("PSet") ? 2 : IS("Line") ? 4 : 3;
+            if (na > nc && v_int(&a[nc]) != -1)
+                col = v_color(&a[nc]);
+            struct op *o = pbx_op(c, IS("PSet") ? OP_PSET : IS("Line") ? OP_LINE : OP_CIRCLE);
+            o->color = col;
+            o->x1 = na > 0 ? (int)v_real(&a[0]) : 0, o->y1 = na > 1 ? (int)v_real(&a[1]) : 0;
+            if (IS("Line")) {
+                o->x2 = na > 2 ? (int)v_real(&a[2]) : 0, o->y2 = na > 3 ? (int)v_real(&a[3]) : 0;
+                d->cx = o->x2, d->cy = o->y2;
+            } else if (IS("Circle"))
+                o->r = na > 2 ? (int)v_real(&a[2]) : 0;
+            else
+                d->cx = o->x1, d->cy = o->y1;
+            return AX_MEMBER_OK;
+        }
+        if (IS("Print")) {
+            struct op *o = pbx_op(c, OP_TEXT);
+            o->x1 = (int)d->cx, o->y1 = (int)d->cy, o->text = ax_strdup(arg_str(a, na, 0));
+            d->cx = 0, d->cy += ax_line_height();
+            return AX_MEMBER_OK;
+        }
+    }
+    /* a header's */
+    if (IS("AddSection")) {
+        if (k != AX_HEADERCONTROL)
+            return AX_MEMBER_NONE;
+        ax_sections_add(c, arg_str(a, na, 0), 80);
+        return AX_MEMBER_OK;
+    }
+    if (IS("ClearSections")) {
+        ax_sections_clear(c);
+        return AX_MEMBER_OK;
+    }
+    /* grids */
+    if (IS("SetCell") && (k == AX_STRINGGRID || k == AX_DRAWGRID)) {
+        ax_set_cell(c, arg_int(a, na, 0, 0), arg_int(a, na, 1, 0), arg_str(a, na, 2));
+        return AX_MEMBER_OK;
+    }
+    if ((IS("FillCell") || IS("TextOut") || IS("Line")) && k == AX_DRAWGRID)
+        return AX_MEMBER_KEPT;              /* (OnDrawCell's canvas: A6) */
+    if ((IS("SetValue") || IS("InsertRow")) && v == VAR_VALUELIST) {
+        vl_put(c, arg_str(a, na, 0), na > 1 ? v_str(&a[1]) : "", IS("InsertRow"));
+        return AX_MEMBER_OK;
+    }
+    /* a tree's */
+    if (k == AX_TREEVIEW) {
+        if (IS("AddChild")) {
+            out_int(out, ax_node_add(c, arg_int(a, na, 0, -1), arg_str(a, na, 1)));
+            return AX_MEMBER_OK;
+        }
+        if (IS("Expand") || IS("Collapse")) {
+            ax_node_expand(c, arg_int(a, na, 0, -1), IS("Expand"));
+            return AX_MEMBER_OK;
+        }
+    }
+    /* a colour box's */
+    if (IS("AddColor") && k == AX_COLORBOX) {
+        ax_colors_add(c, arg_str(a, na, 1), na > 0 ? v_color(&a[0]) & 0xFFFFFF : 0);
+        return AX_MEMBER_OK;
+    }
+    /* dialogs */
+    if (IS("Execute") && is_dialog(c)) {
+        out_bool(out, ax_execute(c));
+        return AX_MEMBER_OK;
+    }
+    if (IS("CloseDialog") && (k == AX_FINDDIALOG || k == AX_REPLACEDIALOG)) {
+        ax_close_dialog(c);
+        return AX_MEMBER_OK;
+    }
+    /* an image list's */
+    if (k == AX_IMAGELIST) {
+        if (IS("Add")) {
+            int i = ax_images_add_file(c, arg_str(a, na, 0));
+            out_int(out, i);
+            return i < 0 ? AX_MEMBER_BADVALUE : AX_MEMBER_OK;
+        }
+        if (IS("Delete")) {
+            ax_images_delete(c, arg_int(a, na, 0, -1));
+            return AX_MEMBER_OK;
+        }
+    }
+    /* an action list's: actions by name */
+    if (k == AX_ACTIONLIST) {
+        AxControl *act = NULL;
+        for (int i = 0; i < c->nkids; i++)
+            if (!strcmp(c->kids[i]->name, arg_str(a, na, 0)))
+                act = c->kids[i];
+        if (IS("Add")) {
+            if (!act && *arg_str(a, na, 0)) {
+                act = ax_create(AX_ACTION, c, arg_str(a, na, 0));
+                if (act)
+                    ax_set_caption(act, act->name);
+            }
+            return AX_MEMBER_OK;
+        }
+        if (IS("Execute") || IS("IsEnabled") || IS("SetEnabled")) {
+            if (!act)
+                return AX_MEMBER_BADVALUE;
+            if (IS("SetEnabled")) {
+                ax_set_enabled(act, na > 1 && v_bool(&a[1]));
+                return AX_MEMBER_OK;
+            }
+            if (IS("IsEnabled")) {
+                out_bool(out, ax_enabled(act));
+                return AX_MEMBER_OK;
+            }
+            if (!ax_enabled(act)) {
+                out_bool(out, 0);
+                return AX_MEMBER_OK;
+            }
+            kept_set(c, "ActionName", act->name);
+            if (act->ev[EV_EXECUTE].fn)
+                ax_execute_action(act);
+            else
+                ax_fire(c, EV_EXECUTE);     /* the list's OnExecute: ActionName says which */
+            out_bool(out, 1);
+            return AX_MEMBER_OK;
+        }
+    }
+    /* a pop-up menu's */
+    if (k == AX_POPUPMENU) {
+        if (IS("Popup")) {
+            ax_popup(c, arg_int(a, na, 0, 0), arg_int(a, na, 1, 0));
+            return AX_MEMBER_OK;
+        }
+        if (IS("PopupAtCursor")) {
+            short mx, my, mb, ks;
+            graf_mkstate(&mx, &my, &mb, &ks);
+            ax_popup(c, mx, my);
+            return AX_MEMBER_OK;
+        }
+    }
+    if (IS("Click")) {
+        ax_click(c);
+        return AX_MEMBER_OK;
+    }
+    return AX_MEMBER_NONE;
+#undef IS
+}
+
+static const char *canonical(AxControl *c, const char *name, int nargs, const NCMember **mem)
+{
+    *mem = find_member(comp_of(c), name, nargs);
+    return *mem ? ((*mem)->name ? (*mem)->name : (*mem)->basic) : name;
+}
+
+int ax_member_get(AxControl *c, const char *name, const AxValue *args, int nargs, AxValue *out)
+{
+    if (!c || !name)
+        return AX_MEMBER_NONE;
+    const NCMember *mem;
+    const char *m = canonical(c, name, nargs, &mem);
+    if (mem && (mem->flags & NCM_METHOD))
+        return AX_MEMBER_NONE;
+    AxValue dummy;
+    return prop(c, m, mem, args, nargs < 0 ? 0 : nargs, NULL, out ? out : &dummy);
+}
+
+int ax_member_set(AxControl *c, const char *name, const AxValue *args, int nargs, const AxValue *value)
+{
+    if (!c || !name || !value)
+        return AX_MEMBER_NONE;
+    const NCMember *mem;
+    const char *m = canonical(c, name, nargs, &mem);
+    if (mem && (mem->flags & NCM_METHOD))
+        return AX_MEMBER_NONE;
+    if (mem && !(mem->flags & (NCM_SET | NCM_DESIGN)))
+        return AX_MEMBER_READONLY;
+    return prop(c, m, mem, args, nargs < 0 ? 0 : nargs, value, NULL);
+}
+
+int ax_member_call(AxControl *c, const char *name, const AxValue *args, int nargs, AxValue *out)
+{
+    if (!c || !name)
+        return AX_MEMBER_NONE;
+    const NCMember *mem;
+    const char *m = canonical(c, name, nargs, &mem);
+    if (mem && !(mem->flags & NCM_METHOD))
+        return AX_MEMBER_NONE;
+    return call(c, m, args, nargs < 0 ? 0 : nargs, out);
+}

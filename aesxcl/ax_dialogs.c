@@ -14,6 +14,7 @@
 int aesw_file_dialog(int save, const char *title, const char *filter, int *filter_index, const char *initial_dir,
                      const char *def_ext, int options, char *path, int room);
 int aesw_color_dialog(uint32_t *rgb);
+int aesw_folder_dialog(const char *title, const char *initial_dir, char *path, int room);
 int aesw_font_dialog(char *name, int room, int *size, int *style);
 int aesw_message_box(const char *text, const char *caption, int type, int buttons);
 #endif
@@ -236,6 +237,12 @@ int ax_execute(AxControl *c)
 #ifdef AESXCL_GDI
         char path[4096];
         snprintf(path, sizeof(path), "%s", d->file_name);
+        if (c->variant == VAR_FOLDERDIALOG) {   /* TSelectDirectoryDialog (ax_desc.c): a folder */
+            if (!aesw_folder_dialog(d->title, d->initial_dir, path, sizeof(path)))
+                return 0;
+            set_str(&d->file_name, path);
+            return 1;
+        }
         if (!aesw_file_dialog(c->kind == AX_SAVEDIALOG, d->title, d->filter, &d->filter_index, d->initial_dir,
                               d->def_ext, d->options, path, sizeof(path)))
             return 0;

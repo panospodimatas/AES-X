@@ -467,6 +467,18 @@ int ax_sections_add(AxControl *c, const char *text, int width)
 }
 
 int ax_columns_add(AxControl *c, const char *caption, int width) { return ax_sections_add(c, caption, width); }
+
+void ax_sections_clear(AxControl *c)
+{
+    struct sections *s = sections_of(c);
+    if (!s)
+        return;
+    sections_free(s);
+    memset(&s->text, 0, sizeof(s->text));
+    s->width = NULL;
+    s->clicked = -1;
+    ax_invalidate(c);
+}
 int ax_sections_count(const AxControl *c) { struct sections *s = sections_of(c); return s ? s->text.n : 0; }
 
 const char *ax_section_text(const AxControl *c, int i)

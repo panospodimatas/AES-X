@@ -119,6 +119,11 @@ struct AxControl {
     AxControl *action;              /* its TAction (A3d) */
     AxControl *images;              /* its TImageList */
     int image_index;                /* a menu item's, an action's ImageIndex; -1 none */
+    /* the descriptors' classes (ax_desc.c) */
+    const char *vcl;                /* its VCL class when the kind alone does not say it ("TRadioGroup"); NULL */
+    int variant;                    /* VAR_*: what of its kind it is */
+    struct ax_kept *kept;           /* members kept for later (a hint, a font, a colour: AX_MEMBER_KEPT) */
+    AxControl *buddy_label;         /* a labelled edit's label */
     /* A3: a timer */
     int interval;
     long long due;                  /* its next tick, ms */
@@ -145,6 +150,7 @@ struct ax_form {
     AxControl *active, *hot;
     int placed;                     /* its place chosen once */
     AxControl *menu;                /* its TMainMenu */
+    int locked, pending;            /* ax_begin_update's count; a paint held */
 };
 
 /* the application's */
@@ -272,6 +278,23 @@ void ax_toolbar_layout(AxControl *bar);     /* its children in a row */
 int ax_tool_click(AxControl *c);            /* a tool, speed or bitmap button's own part of a click: 1 handled */
 void ax_images_fini(AxControl *c);
 
+/* ax_desc.c: the descriptors' classes */
+enum { VAR_NONE, VAR_RADIOGROUP, VAR_LABELEDEDIT, VAR_VALUELIST, VAR_DROPDOWNLIST, VAR_HLINE, VAR_VLINE, VAR_STATICTEXT,
+       VAR_PICTUREBOX, VAR_MASKEDIT, VAR_RICHEDIT, VAR_WEBBROWSER, VAR_LAYOUT, VAR_SCROLLBOX, VAR_DRIVELIST, VAR_DIRLIST,
+       VAR_FILELIST, VAR_FOLDERDIALOG };
+struct ax_kept {
+    char *name, *value;
+    struct ax_kept *next;
+};
+void ax_kept_free(AxControl *c);
+extern const struct ax_class ax_shape_class;
+int ax_images_file(const AxControl *list, int i, const char **path);   /* the file a picture came from */
+void ax_desc_moved(AxControl *c);           /* a composite moved or resized: its parts with it */
+void ax_grid_info(const AxControl *c, int *fcols, int *frows, int *defw, int *defh);
+void ax_sections_clear(AxControl *c);
+const char *ax_simple_text(const AxControl *c);
+AxControl *ax_splitter_target(AxControl *c);   /* the control a splitter resizes; NULL none */
+
 /* ax_views.c, ax_grid.c */
 extern const struct ax_class ax_header_class, ax_listview_class, ax_treeview_class, ax_grid_class;
 
@@ -293,5 +316,6 @@ void ax_menu_selected(short title, short item);
 const char *ax_combo_text(AxControl *c);
 void ax_combo_set_text(AxControl *c, const char *s);
 void ax_memo_set_text(AxControl *c, const char *s);
+OBJECT *ax_memo_tree(AxControl *c);         /* its editor's tree, object 0; NULL not yet */
 
 #endif

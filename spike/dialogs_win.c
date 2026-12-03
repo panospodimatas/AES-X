@@ -4,8 +4,10 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #define WIN32_LEAN_AND_MEAN
+#define COBJMACROS
 #include <windows.h>
 #include <commdlg.h>
+#include <shobjidl.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -70,6 +72,43 @@ int aesw_file_dialog(int save, const char *title, const char *filter, int *filte
     if (filter_index)
         *filter_index = (int)ofn.nFilterIndex;
     return 1;
+}
+
+/* a folder: the file dialog choosing folders (IFileOpenDialog, FOS_PICKFOLDERS) -- TSelectDirectoryDialog */
+int aesw_folder_dialog(const char *title, const char *initial_dir, char *path, int room)
+{
+    wchar_t wtitle[256], wdir[MAX_PATH];
+    wide(title, wtitle, 256);
+    wide(initial_dir && initial_dir[0] ? initial_dir : path, wdir, MAX_PATH);
+    HRESULT com = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    IFileOpenDialog *d = NULL;
+    int ok = 0;
+    if (SUCCEEDED(CoCreateInstance(&CLSID_FileOpenDialog, NULL, CLSCTX_INPROC_SERVER, &IID_IFileOpenDialog, (void **)&d))) {
+        DWORD o = 0;
+        IFileOpenDialog_GetOptions(d, &o);
+        IFileOpenDialog_SetOptions(d, o | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+        if (wtitle[0])
+            IFileOpenDialog_SetTitle(d, wtitle);
+        IShellItem *start = NULL;
+        if (wdir[0] && SUCCEEDED(SHCreateItemFromParsingName(wdir, NULL, &IID_IShellItem, (void **)&start))) {
+            IFileOpenDialog_SetFolder(d, start);
+            IShellItem_Release(start);
+        }
+        IShellItem *got = NULL;
+        if (SUCCEEDED(IFileOpenDialog_Show(d, (HWND)aesw_owner())) && SUCCEEDED(IFileOpenDialog_GetResult(d, &got))) {
+            wchar_t *w = NULL;
+            if (SUCCEEDED(IShellItem_GetDisplayName(got, SIGDN_FILESYSPATH, &w))) {
+                utf8(w, path, room);
+                CoTaskMemFree(w);
+                ok = 1;
+            }
+            IShellItem_Release(got);
+        }
+        IFileOpenDialog_Release(d);
+    }
+    if (SUCCEEDED(com))
+        CoUninitialize();
+    return ok;
 }
 
 int aesw_color_dialog(uint32_t *rgb)

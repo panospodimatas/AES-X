@@ -60,6 +60,8 @@ const struct ax_class *ax_class_of(AxKind kind)
         return &ax_bitbtn_class;
     case AX_IMAGE:
         return &ax_image_class;
+    case AX_SHAPE:
+        return &ax_shape_class;
     default:
         if (kind >= AX_EXTRA_FIRST && kind < AX_EXTRA_FIRST + AX_EXTRA_COUNT)
             return ax_extra_class[kind - AX_EXTRA_FIRST];

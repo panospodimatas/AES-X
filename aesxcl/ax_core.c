@@ -236,6 +236,7 @@ static void free_one(AxControl *c)
     if (c->kind >= AX_OPENDIALOG)
         ax_nonvisual_fini(c);
     ax_menu_free(c);
+    ax_kept_free(c);
     free(c->shortcut);
     free(c->kids);
     if (c->xe)
@@ -252,6 +253,11 @@ void ax_free(AxControl *c)
     if (!c)
         return;
     AxControl *form = c->form;
+    if (c->buddy_label) {                   /* a labelled edit's label goes with it */
+        AxControl *l = c->buddy_label;
+        c->buddy_label = NULL;
+        ax_free(l);
+    }
     if (c->kind == AX_FORM) {
         ax_form_free(c);
         for (int i = 0; i < ax_nforms; i++)
@@ -675,7 +681,8 @@ void ax_obj_sync(AxControl *c)
     case AX_TOOLBUTTON:
     case AX_SPEEDBUTTON:
     case AX_BITBTN:
-    case AX_IMAGE:                          /* self-drawn: its class draws it (ax_ud.c) */
+    case AX_IMAGE:
+    case AX_SHAPE:                          /* self-drawn: its class draws it (ax_ud.c) */
         o->ob_type = G_USERDEF;
         c->ub.ub_code = ax_ud_draw;
         c->ub.ub_parm = (intptr_t)c;
@@ -785,6 +792,8 @@ void ax_set_bounds(AxControl *c, int l, int t, int w, int h)
         wind_set(c->f->whandle, WF_CURRXYWH, (short)l, (short)t, (short)c->width, (short)c->height);
         ax_form_place_root(c);
     }
+    if (c->variant)
+        ax_desc_moved(c);                   /* a composite's parts with it (ax_desc.c) */
     ax_changed(c);
 }
 
@@ -995,8 +1004,14 @@ void ax_set_allow_grayed(AxControl *c, int on) { c->allow_grayed = on != 0; }
 
 /* ---- an edit field -------------------------------------------------------------------------------------------- */
 
-static OBJECT *edit_tree(AxControl *c)
+/* the editor object of an edit field (its object in the form's tree) or a memo (its own tree's object 0) */
+static OBJECT *edit_tree(AxControl *c, short *obj)
 {
+    if (c->kind == AX_MEMO) {
+        *obj = 0;
+        return ax_memo_tree(c);
+    }
+    *obj = c->obj;
     OBJECT *t = c->kind == AX_EDIT ? c->form->f->tree : NULL;
     return t && c->xe_ready ? t : NULL;
 }
@@ -1028,64 +1043,64 @@ static int to_chars(const char *s, long bytes)
 
 void ax_set_sel_start(AxControl *c, int n)
 {
-    OBJECT *t = edit_tree(c);
+    short o; OBJECT *t = edit_tree(c, &o);
     if (!t)
         return;
     long b = to_byte(c->ebuf, n);
-    edit_x_select(t, c->obj, b, b);
+    edit_x_select(t, o, b, b);
     ax_invalidate(c);
 }
 
 int ax_sel_start(const AxControl *c)
 {
-    OBJECT *t = edit_tree((AxControl *)c);
+    short o; OBJECT *t = edit_tree((AxControl *)c, &o);
     if (!t)
         return 0;
     long bs, es, cur;
-    edit_x_get_select(t, c->obj, &bs, &es, &cur);
+    edit_x_get_select(t, o, &bs, &es, &cur);
     return to_chars(c->ebuf, bs);
 }
 
 void ax_set_sel_length(AxControl *c, int n)
 {
-    OBJECT *t = edit_tree(c);
+    short o; OBJECT *t = edit_tree(c, &o);
     if (!t)
         return;
     long bs, es, cur;
-    edit_x_get_select(t, c->obj, &bs, &es, &cur);
+    edit_x_get_select(t, o, &bs, &es, &cur);
     long start = bs, end = to_byte(c->ebuf, to_chars(c->ebuf, bs) + n);
-    edit_x_select(t, c->obj, start, end);
+    edit_x_select(t, o, start, end);
     ax_invalidate(c);
 }
 
 int ax_sel_length(const AxControl *c)
 {
-    OBJECT *t = edit_tree((AxControl *)c);
+    short o; OBJECT *t = edit_tree((AxControl *)c, &o);
     if (!t)
         return 0;
     long bs, es, cur;
-    edit_x_get_select(t, c->obj, &bs, &es, &cur);
+    edit_x_get_select(t, o, &bs, &es, &cur);
     return to_chars(c->ebuf, es) - to_chars(c->ebuf, bs);
 }
 
 void ax_select_all(AxControl *c)
 {
-    OBJECT *t = edit_tree(c);
+    short o; OBJECT *t = edit_tree(c, &o);
     if (!t)
         return;
-    edit_x_select(t, c->obj, 0, (long)strlen(c->ebuf));
+    edit_x_select(t, o, 0, (long)strlen(c->ebuf));
     ax_invalidate(c);
 }
 
 const char *ax_sel_text(AxControl *c)
 {
-    OBJECT *t = edit_tree(c);
+    short o; OBJECT *t = edit_tree(c, &o);
     free(c->seltext);
     c->seltext = NULL;
     if (!t)
         return "";
     long bs, es, cur;
-    edit_x_get_select(t, c->obj, &bs, &es, &cur);
+    edit_x_get_select(t, o, &bs, &es, &cur);
     c->seltext = malloc((size_t)(es - bs + 1));
     memcpy(c->seltext, c->ebuf + bs, (size_t)(es - bs));
     c->seltext[es - bs] = 0;
@@ -1094,10 +1109,10 @@ const char *ax_sel_text(AxControl *c)
 
 static void after_edit(AxControl *c)
 {
-    OBJECT *t = edit_tree(c);
+    short o; OBJECT *t = edit_tree(c, &o);
     if (!t)
         return;
-    long n = edit_x_changes(t, c->obj);
+    long n = edit_x_changes(t, o);
     if (n != c->changes) {
         c->changes = n;
         ax_fire(c, EV_CHANGE);
@@ -1106,10 +1121,10 @@ static void after_edit(AxControl *c)
 
 void ax_set_sel_text(AxControl *c, const char *s)
 {
-    OBJECT *t = edit_tree(c);
+    short o; OBJECT *t = edit_tree(c, &o);
     if (!t)
         return;
-    edit_x_insert(t, c->obj, c->form->f->whandle, s ? s : "");
+    edit_x_insert(t, o, c->form->f->whandle, s ? s : "");
     after_edit(c);
 }
 
@@ -1117,25 +1132,25 @@ void ax_clear(AxControl *c) { ax_set_text(c, ""); }
 
 void ax_copy_to_clipboard(AxControl *c)
 {
-    OBJECT *t = edit_tree(c);
+    short o; OBJECT *t = edit_tree(c, &o);
     if (t)
-        edit_x_copy(t, c->obj);
+        edit_x_copy(t, o);
 }
 
 void ax_cut_to_clipboard(AxControl *c)
 {
-    OBJECT *t = edit_tree(c);
+    short o; OBJECT *t = edit_tree(c, &o);
     if (t) {
-        edit_x_cut(t, c->obj, c->form->f->whandle);
+        edit_x_cut(t, o, c->form->f->whandle);
         after_edit(c);
     }
 }
 
 void ax_paste_from_clipboard(AxControl *c)
 {
-    OBJECT *t = edit_tree(c);
+    short o; OBJECT *t = edit_tree(c, &o);
     if (t) {
-        edit_x_paste(t, c->obj, c->form->f->whandle);
+        edit_x_paste(t, o, c->form->f->whandle);
         after_edit(c);
     }
 }

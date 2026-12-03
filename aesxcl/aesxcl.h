@@ -68,6 +68,7 @@ typedef enum AxKind {
     AX_PAINTBOX = 56,       /* TPaintBox: the program draws it (OnPaint) and has its mouse (AESBuilder's designer) */
     AX_BITBTN = 57,         /* TBitBtn: a push button with a picture (56 is TPaintBox's, AESBuilder's) */
     AX_IMAGE,               /* TImage: a picture */
+    AX_SHAPE,               /* TShape (the descriptors' table) */
     /* units of their own (their header and their library) */
     AX_CODEEDIT = 60,       /* TCodeEdit: Scintilla (axcode.h) */
     /* A3: no object of their own */
@@ -219,6 +220,8 @@ int ax_focused(const AxControl *c);         /* Focused */
 int ax_can_focus(const AxControl *c);       /* CanFocus */
 AxControl *ax_active_control(const AxControl *form);
 void ax_repaint(AxControl *c);
+void ax_begin_update(AxControl *c);         /* its form's painting held (counted)... */
+void ax_end_update(AxControl *c);           /* ...and done once, when the last ends */
 
 /* ---- a button -------------------------------------------------------------------------------------------- */
 
@@ -633,6 +636,28 @@ short ax_object(const AxControl *c);        /* the control's object in it; -1 no
 short ax_window(const AxControl *form);     /* the form's AES window; 0 not open */
 AxControl *ax_control_of(const AxControl *form, short obj);
 AxControl *ax_form_of_window(short handle);
+
+/* ---- the components' descriptors (desc\ncomp.h: NappBuilder's table, the one source of truth) ------------------
+ * A component made by its class name -- Delphi's ("TButton"), VB6's ("CommandButton") or the .nform word
+ * ("button") -- and its members reached by name (Delphi's or VB6's), as NappPascal and NappBasic reach them.
+ * Some classes are made of others: a radio group (a group box and its radios), a labelled edit (an edit and its
+ * label), a value list editor (a two-column grid), the drive, folder and file lists. */
+
+typedef struct AxValue {
+    int type;                               /* AXV_* */
+    long long i;
+    double r;
+    const char *s;                          /* (a string given back stays good until the next member call) */
+} AxValue;
+enum { AXV_NONE, AXV_STR, AXV_BOOL, AXV_INT, AXV_REAL };
+enum { AX_MEMBER_OK = 0, AX_MEMBER_KEPT = 1, AX_MEMBER_NONE = -1, AX_MEMBER_BADVALUE = -2, AX_MEMBER_READONLY = -3 };
+/* AX_MEMBER_KEPT: the value is kept and given back, but nothing shows it yet (a hint, a font, a colour: A6) */
+
+AxControl *ax_create_component(const char *class_name, AxControl *parent, const char *name);   /* NULL: unknown */
+const char *ax_class_name(const AxControl *c);      /* its VCL class ("TRadioGroup" for a radio group) */
+int ax_member_get(AxControl *c, const char *name, const AxValue *args, int nargs, AxValue *out);
+int ax_member_set(AxControl *c, const char *name, const AxValue *args, int nargs, const AxValue *value);
+int ax_member_call(AxControl *c, const char *name, const AxValue *args, int nargs, AxValue *out);
 
 /* ---- the AI view: the application as a tree an assistant reads, and acts on by names ------------------------
  * ax_describe writes a form (NULL: every form) as JSON: each control's name, VCL class, caption or text, state

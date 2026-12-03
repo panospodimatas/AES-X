@@ -1,7 +1,7 @@
 # AES Everywhere: proposal (2026-12-02, revised the same day)
 
-One widget library on the AES. It holds the VCL toolkit's widgets, in C first, then for NappPascal
-and NappBasic. It starts on Windows and moves to GemX when it is mature. NAppGUI is dropped at
+One widget library on the AES. It holds the VCL toolkit's widgets, in C first, then for gxPascal
+and gxBasic (NappPascal and NappBasic carried over). It starts on Windows and moves to GemX when it is mature. NAppGUI is dropped at
 the end.
 
 ## Decisions so far (the user, 2026-12-02)
@@ -31,6 +31,8 @@ Later decisions (the user, 2026-12-03):
   what a user would by a control's name, through the same code as the mouse and keys. A password's text
   is never described; disabled, hidden or modal-blocked controls refuse. Mentor uses it first; on GemX it
   can be served over X21's MCP link.
+- **The compilers' names (the user, 2026-12-03): gxBasic and gxPascal.** They are NappBasic and
+  NappPascal carried over onto AESXCL (A5); NappBuilder keeps its own names while it is on NAppGUI.
 - **The AES programming model stays open.** AESXCL's model is the VCL's (components, properties,
   handlers), but an AES programmer can keep their own `evnt_multi` loop and hand each answer to
   `ax_evnt` (as MagiC's `wdlg_evnt`), read a form's object tree, and (A3r) load dialogs from `.RSC`
@@ -216,7 +218,7 @@ they build unchanged:
 | A3 | The complex widgets: lists, combo, grids, tree view, tabs, splitter, calendar, date picker, colour box, rich edit, tool bar, status bar, menus, timers, dialogs, image list, action list | `ncdesc.c`'s whole table runs; the form designer paints with the same code |
 | A3r | GEM resource files as forms (the user, 2026-12-03): `ax_form_load_rsc` loads an `.RSC` (`rsrc_load`) and makes each dialog tree an AESXCL form, its objects components by their type and flags (`G_BUTTON`: a button, or a check box or radio by `SELECTABLE`/`RBUTTON` without `EXIT`; `G_FTEXT`/`G_FBOXTEXT`: an edit field, the template's length as `MaxLength`; `G_STRING`/`G_TEXT`/`G_BOXTEXT`: a label; a `G_BOX`/`G_IBOX` with children: a panel; MagiC's frames: group boxes; anything else kept as a plain object); the names from the resource editor's `.H`/`.HRD`/`.DEF`/`.DFN` files, so `ax_find(form, "OK_BUTTON")` and handlers by name or by object number work; `ax_form_from_tree` does the same for a program's own `OBJECT` array. Classic `form_do` code keeps working beside it | a dialog made in a GEM resource editor (Interface, ResourceMaster, ORCS) runs as an AESXCL form on Windows, its handlers attached by the editor's names |
 | A4 | The C++ layer: `ncompgen -cpp` writes `aesxcl.hpp` (C++Builder's classes, properties, events); the form designer writes a C++ form class and its handler stubs | a C++ form runs on Windows as C++Builder's would |
-| A5 | The `NCtl` run time on the library; NappBasic and NappPascal run on it | the existing Pascal (80), Basic and `compsc` tests pass on Windows without NAppGUI |
+| A5 | The `NCtl` run time on the library (`ax_member_get`/`set`/`call`, A3's descriptors); gxBasic and gxPascal (NappBasic and NappPascal carried over) run on it | the existing Pascal (80), Basic and `compsc` tests pass on Windows without NAppGUI |
 | A6 | Canvas, UTF-8 text and fonts, clipboard, printing, languages (the `.msg` packs) | the apps' needs are covered |
 | A7 | GemX: link the real `libaes` and `libvdi`; QEMU gates; GemX's C++ runtime | the same tests pass on GemX |
 | A8 | Linux and BSD: one shell (X11, Wayland later) on cairo's `libvdi`; QEMU for the BSDs | the same tests pass on Linux and on FreeBSD |

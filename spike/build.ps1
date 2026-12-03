@@ -136,6 +136,7 @@ $repo = Split-Path -Parent $here
 $avc = Join-Path $repo 'aesxcl'
 $flags += @("-I$avc", "-I$Sci\include")
 foreach ($f in Get-ChildItem "$avc\*.c") { Compile $f.FullName ("ax_" + $f.BaseName) }
+foreach ($f in Get-ChildItem "$avc\desc\*.c") { Compile $f.FullName ("axd_" + $f.BaseName) }   # NappBuilder's descriptors
 if ($failed.Count) { throw "compile failed: $($failed -join ', ')" }
 # the library: libaesxcl.a (the VDI, the AES, the shell, AESXCL), and its header beside it
 $ar = Join-Path $Llvm 'bin\llvm-ar.exe'
@@ -146,7 +147,7 @@ if ($LASTEXITCODE) { throw 'llvm-ar failed' }
 # the programs: hello (a plain AES program) and the AESXCL demos
 # (Scintilla and Lexilla: only a program with a TCodeEdit takes them)
 $libs = @("-L$Sci\lib", '-llexilla', '-lscintilla', '-lc++', '-static', '-limm32', '-lole32', '-loleaut32', '-luuid', '-lmsimg32',
-          '-lpthread', '-lgdi32', '-luser32', '-lcomdlg32', '-luxtheme', '-ldwmapi')
+          '-lpthread', '-lgdi32', '-luser32', '-lcomdlg32', '-luxtheme', '-ldwmapi', '-lshell32')
 if ($Gfx -eq 'cairo') { $libs = @("$Deps\bin\libcairo-2.dll", "$Deps\bin\libfreetype-6.dll", "$Deps\bin\libfribidi-0.dll") + $libs }
 $progs = @(@{ name = 'hello'; src = "$here\hello.c" })
 foreach ($f in Get-ChildItem "$avc\demo\*.c") { $progs += @{ name = $f.BaseName; src = $f.FullName } }

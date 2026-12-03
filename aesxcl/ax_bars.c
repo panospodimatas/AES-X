@@ -435,6 +435,12 @@ void ax_set_simple_panel(AxControl *c, int on)
     }
 }
 
+const char *ax_simple_text(const AxControl *c)
+{
+    struct statusdata *d = c && c->kind == AX_STATUSBAR ? c->ud : NULL;
+    return d ? d->simple_text : "";
+}
+
 void ax_set_simple_text(AxControl *c, const char *s)
 {
     struct statusdata *d = sd(c);
@@ -482,7 +488,7 @@ static void sp_draw(AxControl *c, short x, short y, short w, short h)
 }
 
 /* the control it resizes: the one aligned the same way whose edge touches it (the VCL's FindControl) */
-static AxControl *sp_target(AxControl *c)
+AxControl *ax_splitter_target(AxControl *c)
 {
     AxControl *p = c->parent;
     for (int i = 0; i < p->nkids; i++) {
@@ -508,7 +514,7 @@ static void sp_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
     ax_abs_xy(c, &ax, &ay);
     int at = horz ? ax + x : ay + y;          /* the screen's: the splitter moves under the mouse */
     if (ev == AXM_DOWN) {
-        d->target = sp_target(c);
+        d->target = ax_splitter_target(c);
         d->grab_at = at, d->moved = 0;
         if (d->target)
             d->size0 = horz ? d->target->width : d->target->height;

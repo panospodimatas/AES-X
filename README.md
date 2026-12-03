@@ -15,6 +15,8 @@ BSDs, and on GemX, in each system's own current look.
   Pascal modes; ObjectGEM or the VCL toolkit.
 - Visual Basic 6 (the base, as NappBasic has it now: forms, events, control arrays, the VB6
   project importer), with HiSoft BASIC and GFA BASIC modes.
+- The suite's two compilers are **gxBasic** and **gxPascal** (the user, 2026-12-03): NappBasic and
+  NappPascal carried over onto AESXCL.
 - All the language capabilities NappBuilder has today, without NAppGUI.
 
 ## The idea
@@ -34,8 +36,8 @@ BSDs, and on GemX, in each system's own current look.
 | Language | Base | Atari dialects |
 |----------|------|----------------|
 | C | NappBuilder's C (llvm-mingw) | Pure C |
-| BASIC | NappBasic (Visual Basic 6, BASIC to C, no COM) | HiSoft BASIC, GFA BASIC |
-| Pascal | NappPascal (Delphi-style Object Pascal to C) | Pure Pascal, ST Pascal Plus, Personal Pascal (and Turbo Pascal as `{$MODE TP}`) |
+| BASIC | **gxBasic**, from NappBasic (Visual Basic 6, BASIC to C, no COM) | HiSoft BASIC, GFA BASIC |
+| Pascal | **gxPascal**, from NappPascal (Delphi-style Object Pascal to C) | Pure Pascal, ST Pascal Plus, Personal Pascal (and Turbo Pascal as `{$MODE TP}`) |
 
 Atari libraries come with the dialects and work on top of them: for Pascal, the GEM units,
 GEMSUBS/AUXSUBS and ObjectGEM (an object-oriented GEM framework).
@@ -45,12 +47,16 @@ GEMSUBS/AUXSUBS and ObjectGEM (an object-oriented GEM framework).
 - A0 done: the spike, the audits and the report (`doc/a0-report.md`, `spike/`); branch `a0`.
 - A1 done: the AES's server for Windows with native frames, the VDI on GDI (`doc/a1-report.md`);
   branch `a1`.
-- A2 in progress (branch `a2`): AESXCL's core and simple components (`aesxcl/`), Windows's current
-  look (`spike/look_win.c`), the editor object's additions (`spike/aesx/`).
+- A2 done: AESXCL's core and simple components (`aesxcl/`), Windows's current look
+  (`spike/look_win.c`), the editor object's additions (`spike/aesx/`), the SDK (`doc/sdk.md`).
+- A3 done (branch `a3`): the complex components, menus, dialogs, actions, the AI view, and NappBuilder's
+  descriptor table running on AESXCL: all 62 components made by class name, their 675 members reached by
+  name (`doc/a3-descriptors.md`).
 - The plan: `doc/proposal.md`.
 
 ## Related
 
 - GemX: the operating system.
-- NappBuilder, NappBasic, NappPascal: the IDE and the two compilers.
+- NappBuilder, NappBasic, NappPascal: the IDE and the two compilers that AESBuilder, gxBasic and
+  gxPascal come from.
 - NAppGUI: the toolkit AESXCL replaces.

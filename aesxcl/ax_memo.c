@@ -184,6 +184,13 @@ static void memo_focus(AxControl *c, int on)
 const struct ax_class ax_memo_class = { memo_init, memo_fini, memo_draw, memo_mouse, memo_key, memo_wheel,
                                         memo_focus, 1 };
 
+/* its editor's tree (object 0), once it has one: the selection calls (ax_core.c) */
+OBJECT *ax_memo_tree(AxControl *c)
+{
+    struct memodata *d = md(c);
+    return d && d->ready ? d->pt : NULL;
+}
+
 /* ---- its text and Lines ---------------------------------------------------------------------------------- */
 
 void ax_memo_set_text(AxControl *c, const char *s)

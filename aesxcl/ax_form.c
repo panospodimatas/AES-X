@@ -124,6 +124,10 @@ void ax_form_paint(AxControl *form, const GRECT *clip)
     struct ax_form *f = form->f;
     if (!f->whandle)
         return;
+    if (f->locked) {                        /* ax_begin_update: painted once, at ax_end_update */
+        f->pending = 1;
+        return;
+    }
     if (f->dirty || !f->tree) {
         ax_tree_build(form);
         ax_hints_again(form);
@@ -144,6 +148,24 @@ void ax_form_paint(AxControl *form, const GRECT *clip)
         wind_get(f->whandle, WF_NEXTXYWH, &r.g_x, &r.g_y, &r.g_w, &r.g_h);
     }
     wind_update(END_UPDATE);
+}
+
+/* BeginUpdate, EndUpdate (as the VCL's WM_SETREDRAW): a form's changes painted once, at the end */
+void ax_begin_update(AxControl *c)
+{
+    if (c && c->form)
+        c->form->f->locked++;
+}
+
+void ax_end_update(AxControl *c)
+{
+    if (!c || !c->form || c->form->f->locked <= 0)
+        return;
+    struct ax_form *f = c->form->f;
+    if (--f->locked == 0 && f->pending) {
+        f->pending = 0;
+        ax_form_paint(c->form, NULL);
+    }
 }
 
 void ax_invalidate(AxControl *c)

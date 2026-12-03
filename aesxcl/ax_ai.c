@@ -126,6 +126,7 @@ static const char *vcl_class(AxKind k)
     case AX_SPEEDBUTTON: return "TSpeedButton";
     case AX_BITBTN: return "TBitBtn";
     case AX_IMAGE: return "TImage";
+    case AX_SHAPE: return "TShape";
     case AX_OPENDIALOG: return "TOpenDialog";
     case AX_SAVEDIALOG: return "TSaveDialog";
     case AX_COLORDIALOG: return "TColorDialog";
@@ -141,6 +142,11 @@ static const char *vcl_class(AxKind k)
     case AX_MENUITEM: return "TMenuItem";
     }
     return "TControl";
+}
+
+const char *ax_class_name(const AxControl *c)
+{
+    return !c ? "" : c->vcl ? c->vcl : vcl_class(c->kind);
 }
 
 static const char *aes_type(unsigned t)
@@ -205,7 +211,7 @@ static void describe(struct buf *b, const AxControl *c)
 {
     put(b, "{", 1);
     kstr(b, "name", c->name);
-    kstr(b, "class", vcl_class(c->kind));
+    kstr(b, "class", ax_class_name(c));
     int text_kind = c->kind == AX_EDIT || c->kind == AX_MEMO || c->kind == AX_COMBOBOX;
     if (c->kind == AX_EDIT && c->password_char) {
         kint(b, "textLength", (long long)strlen(c->ebuf));

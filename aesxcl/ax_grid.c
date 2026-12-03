@@ -553,6 +553,13 @@ const char *ax_cell(const AxControl *c, int col, int row)
     return d ? cell(d, col, row) : "";
 }
 
+/* its fixed columns and rows, default sizes (ax_desc.c) */
+void ax_grid_info(const AxControl *c, int *fcols, int *frows, int *defw, int *defh)
+{
+    struct griddata *d = gd(c);
+    *fcols = d ? d->fcols : 0, *frows = d ? d->frows : 0, *defw = d ? d->defw : 0, *defh = d ? d->defh : 0;
+}
+
 void ax_set_col(AxControl *c, int col) { struct griddata *d = gd(c); if (d) go(c, d, col, d->row); }
 void ax_set_row(AxControl *c, int row) { struct griddata *d = gd(c); if (d) go(c, d, d->col, row); }
 int ax_col(const AxControl *c) { struct griddata *d = gd(c); return d ? d->col : -1; }

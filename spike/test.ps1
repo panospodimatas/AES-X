@@ -119,6 +119,11 @@ Invoke-Case 'dates-dialogs' 'wait:1200;clickw:158,65;key:4D00;key:5100;clickw:27
 Invoke-Case 'tools' 'wait:1200;clickw:13,14;clickw:90,14;wait:150;clickw:90,14;wait:150;clickw:167,14;wait:150;clickw:60,73;wait:150;clickw:150,73;wait:150;clickw:60,114;wait:150;key:1C0D;wait:200;clickw:150,114;wait:300' @(
     'tool: New', 'tool: Bold down 1', 'tool: Bold down 0', 'align: Center 1', 'speed: Speed 1', 'speed: Two 1',
     'bitbtn: OK', 'ended: bold 0, left 0, center 1, speed 0 1, image 64x48') 'tools.exe'
+# the descriptors: every component of NappBuilder's table made by its class name, every member set, read back
+# and called by name (desc.c prints the coverage; kept: nothing shows it yet, A6)
+Invoke-Case 'descriptors' 'wait:2500;wshot:t-desc.png;close' @(
+    '~total: 62 components (0 not made), 675 members:', '~missing 0, bad 0, readonly 0, differs 0',
+    '~TRadioGroup            TRadioGroup    11 members: ok 11', '~TSelectDirectoryDialog TSelectDirectoryDialog  5 members: ok 4') 'desc.exe'
 $clip = $clip2
 if ($clip -eq 'AESXCL two') { Write-Host 'PASS edit-to-clipboard' } else { Write-Host "FAIL edit-to-clipboard: [$clip]"; $failed++ }
 if ($null -ne $saved) { Set-Clipboard -Value $saved }

@@ -15,6 +15,7 @@
 struct imgdata {
     int w, h, n, cap;
     uint32_t **px;                          /* each picture, w by h, 0xAARRGGBB */
+    char **file;                            /* the file each came from; NULL made in code */
 };
 
 static struct imgdata *idt(const AxControl *c)
@@ -35,8 +36,8 @@ void ax_images_fini(AxControl *c)
     if (!d)
         return;
     for (int i = 0; i < d->n; i++)
-        free(d->px[i]);
-    free(d->px);
+        free(d->px[i]), free(d->file[i]);
+    free(d->px), free(d->file);
     free(d);
     c->ud = NULL;
 }
@@ -72,8 +73,10 @@ int ax_images_add_rgba(AxControl *c, const uint32_t *px, int w, int h)
     if (d->n == d->cap) {
         d->cap = d->cap ? d->cap * 2 : 16;
         d->px = realloc(d->px, (size_t)d->cap * sizeof(*d->px));
+        d->file = realloc(d->file, (size_t)d->cap * sizeof(*d->file));
     }
     d->px[d->n] = ax_scale_argb(px, w, h, d->w, d->h);
+    d->file[d->n] = NULL;
     return d->n++;
 }
 
@@ -99,6 +102,8 @@ int ax_images_add_file(AxControl *c, const char *path)
         return -1;
     int k = ax_images_add_rgba(c, px, w, h);
     free(px);
+    if (k >= 0)
+        ((struct imgdata *)c->ud)->file[k] = ax_strdup(path);
     return k;
 }
 
@@ -113,8 +118,9 @@ void ax_images_delete(AxControl *c, int i)
     struct imgdata *d = idt(c);
     if (!d || i < 0 || i >= d->n)
         return;
-    free(d->px[i]);
+    free(d->px[i]), free(d->file[i]);
     memmove(&d->px[i], &d->px[i + 1], (size_t)(d->n - i - 1) * sizeof(*d->px));
+    memmove(&d->file[i], &d->file[i + 1], (size_t)(d->n - i - 1) * sizeof(*d->file));
     d->n--;
 }
 
@@ -159,4 +165,11 @@ void ax_set_image_index(AxControl *c, int i)
         c->image_index = i;
         ax_changed(c);
     }
+}
+
+int ax_images_file(const AxControl *c, int i, const char **path)
+{
+    struct imgdata *d = idt(c);
+    *path = d && i >= 0 && i < d->n && d->file[i] ? d->file[i] : "";
+    return d && i >= 0 && i < d->n;
 }
