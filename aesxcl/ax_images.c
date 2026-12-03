@@ -43,7 +43,7 @@ void ax_images_fini(AxControl *c)
 
 /* a picture scaled to the list's size: each pixel the average of the source's under it (smaller), or the
  * nearest (larger) */
-static uint32_t *scaled(const uint32_t *src, int sw, int sh, int w, int h)
+uint32_t *ax_scale_argb(const uint32_t *src, int sw, int sh, int w, int h)
 {
     uint32_t *out = malloc((size_t)w * h * sizeof(uint32_t));
     for (int y = 0; y < h; y++)
@@ -73,20 +73,30 @@ int ax_images_add_rgba(AxControl *c, const uint32_t *px, int w, int h)
         d->cap = d->cap ? d->cap * 2 : 16;
         d->px = realloc(d->px, (size_t)d->cap * sizeof(*d->px));
     }
-    d->px[d->n] = scaled(px, w, h, d->w, d->h);
+    d->px[d->n] = ax_scale_argb(px, w, h, d->w, d->h);
     return d->n++;
+}
+
+/* a picture file read as 0xAARRGGBB pixels (malloc'd), NULL when it cannot be */
+uint32_t *ax_load_argb(const char *path, int *w, int *h)
+{
+    int n;
+    unsigned char *rgba = path ? stbi_load(path, w, h, &n, 4) : NULL;
+    if (!rgba)
+        return NULL;
+    uint32_t *px = malloc((size_t)*w * *h * sizeof(uint32_t));
+    for (int i = 0; i < *w * *h; i++)
+        px[i] = (uint32_t)rgba[i * 4 + 3] << 24 | (uint32_t)rgba[i * 4] << 16 | (uint32_t)rgba[i * 4 + 1] << 8 | rgba[i * 4 + 2];
+    stbi_image_free(rgba);
+    return px;
 }
 
 int ax_images_add_file(AxControl *c, const char *path)
 {
-    int w, h, n;
-    unsigned char *rgba = path ? stbi_load(path, &w, &h, &n, 4) : NULL;
-    if (!rgba)
+    int w, h;
+    uint32_t *px = ax_load_argb(path, &w, &h);
+    if (!px)
         return -1;
-    uint32_t *px = malloc((size_t)w * h * sizeof(uint32_t));
-    for (int i = 0; i < w * h; i++)
-        px[i] = (uint32_t)rgba[i * 4 + 3] << 24 | (uint32_t)rgba[i * 4] << 16 | (uint32_t)rgba[i * 4 + 1] << 8 | rgba[i * 4 + 2];
-    stbi_image_free(rgba);
     int k = ax_images_add_rgba(c, px, w, h);
     free(px);
     return k;

@@ -119,6 +119,11 @@ static const char *vcl_class(AxKind k)
     case AX_MONTHCALENDAR: return "TMonthCalendar";
     case AX_DATETIMEPICKER: return "TDateTimePicker";
     case AX_COLORBOX: return "TColorBox";
+    case AX_TOOLBAR: return "TToolBar";
+    case AX_TOOLBUTTON: return "TToolButton";
+    case AX_SPEEDBUTTON: return "TSpeedButton";
+    case AX_BITBTN: return "TBitBtn";
+    case AX_IMAGE: return "TImage";
     case AX_OPENDIALOG: return "TOpenDialog";
     case AX_SAVEDIALOG: return "TSaveDialog";
     case AX_COLORDIALOG: return "TColorDialog";
@@ -364,6 +369,30 @@ static void describe(struct buf *b, const AxControl *c)
     case AX_IMAGELIST:
         kint(b, "count", ax_images_count(c));
         break;
+    case AX_TOOLBUTTON:
+    case AX_SPEEDBUTTON:
+        if (ax_down(c))
+            kbool(b, "down", 1);
+        if (c->image_index >= 0)
+            kint(b, "imageIndex", c->image_index);
+        break;
+    case AX_BITBTN:
+        if (c->is_default)
+            kbool(b, "default", 1);
+        if (c->is_cancel)
+            kbool(b, "cancel", 1);
+        if (c->modal_result)
+            kint(b, "modalResult", c->modal_result);
+        break;
+    case AX_IMAGE: {
+        int pw, ph;
+        ax_picture_size(c, &pw, &ph);
+        key(b, "picture");
+        put(b, "[", 1);
+        putf(b, "%lld", pw), put(b, ",", 1), putf(b, "%lld", ph);
+        put(b, "]", 1);
+        break;
+    }
     case AX_ACTION:
         if (c->shortcut && *c->shortcut)
             kstr(b, "shortCut", c->shortcut);

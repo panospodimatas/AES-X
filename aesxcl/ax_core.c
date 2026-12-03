@@ -144,11 +144,14 @@ AxControl *ax_create(AxKind kind, AxControl *parent, const char *name)
             return NULL;
     } else if (AX_NONVISUAL(kind)) {        /* a timer, a menu: the form's */
         parent = parent->form;
+    } else if (kind == AX_TOOLBUTTON) {     /* a tool bar's */
+        if (parent->kind != AX_TOOLBAR)
+            return NULL;
     } else if (kind == AX_TABSHEET) {       /* a page control's page, and nothing else's */
         if (parent->kind != AX_PAGECONTROL)
             return NULL;
     } else if (parent && parent->kind != AX_FORM && parent->kind != AX_PANEL && parent->kind != AX_GROUPBOX &&
-               parent->kind != AX_TABSHEET && parent->kind != AX_TABCONTROL) {
+               parent->kind != AX_TABSHEET && parent->kind != AX_TABCONTROL && parent->kind != AX_TOOLBAR) {
         return NULL;                        /* only these hold controls (a page control holds pages) */
     }
     if (kind == AX_FORM && ax_nforms >= 64)
@@ -415,10 +418,15 @@ void ax_realign(AxControl *p)
     int cw = w, ch = h;                     /* the children's coordinates are the control's, not its client's */
     if (p->kind == AX_PAGECONTROL)          /* its pages: its client, the active one alone shown */
         ax_pages_layout(p);
+    for (int i = 0; i < p->nkids; i++)      /* a tool bar's height comes from its buttons, before it is aligned */
+        if (p->kids[i]->kind == AX_TOOLBAR)
+            ax_toolbar_layout(p->kids[i]);
+    if (p->kind == AX_TOOLBAR)
+        ax_toolbar_layout(p);
     /* Anchors: what the client grew or shrank by since each was placed */
     for (int i = 0; i < p->nkids; i++) {
         AxControl *k = p->kids[i];
-        if (k->align != AX_ALNONE || AX_NONVISUAL(k->kind) || k->kind == AX_TABSHEET)
+        if (k->align != AX_ALNONE || AX_NONVISUAL(k->kind) || k->kind == AX_TABSHEET || p->kind == AX_TOOLBAR)
             continue;
         if (k->base_w >= 0) {
             int dw = cw - k->base_w, dh = ch - k->base_h;
@@ -613,7 +621,7 @@ void ax_obj_sync(AxControl *c)
         flags |= OF_SELECTABLE | OF_EXIT;
         AxControl *a = f->active;
         /* the default button's ring, unless another button has the focus (Windows's rule) */
-        if ((c->is_default && !(a && a->kind == AX_BUTTON && a != c)) || (a == c))
+        if ((c->is_default && !(a && (a->kind == AX_BUTTON || a->kind == AX_BITBTN) && a != c)) || (a == c))
             flags |= OF_DEFAULT;
         if (c->ul >= 0 && c->ul < 0x80)
             state |= styled((unsigned)c->ul);
@@ -660,7 +668,12 @@ void ax_obj_sync(AxControl *c)
     case AX_DRAWGRID:
     case AX_MONTHCALENDAR:
     case AX_DATETIMEPICKER:
-    case AX_COLORBOX:                       /* self-drawn: its class draws it (ax_ud.c) */
+    case AX_COLORBOX:
+    case AX_TOOLBAR:
+    case AX_TOOLBUTTON:
+    case AX_SPEEDBUTTON:
+    case AX_BITBTN:
+    case AX_IMAGE:                          /* self-drawn: its class draws it (ax_ud.c) */
         o->ob_type = G_USERDEF;
         c->ub.ub_code = ax_ud_draw;
         c->ub.ub_parm = (intptr_t)c;

@@ -293,7 +293,8 @@ void ax_do_click(AxControl *c)
         ax_fire(c, EV_CLICK);
         break;
     default:
-        ax_fire(c, EV_CLICK);
+        if (!ax_tool_click(c))              /* a tool, speed or bitmap button's Down, group, ModalResult */
+            ax_fire(c, EV_CLICK);
         break;
     }
 }
@@ -534,7 +535,7 @@ static AxControl *find_flag(AxControl *p, int cancel)
         AxControl *c = p->kids[i];
         if (!c->visible || !c->enabled)
             continue;
-        if (c->kind == AX_BUTTON && (cancel ? c->is_cancel : c->is_default))
+        if ((c->kind == AX_BUTTON || c->kind == AX_BITBTN) && (cancel ? c->is_cancel : c->is_default))
             return c;
         AxControl *in = c->nkids ? find_flag(c, cancel) : NULL;
         if (in)
@@ -592,8 +593,12 @@ static void keyboard(short key, short ks)
             c = first_focus(c);
         if (c && ax_can_focus(c)) {
             ax_focus_to(form, c, 1);
-            if (c->kind == AX_BUTTON || c->kind == AX_CHECKBOX || c->kind == AX_RADIOBUTTON)
+            if (c->kind == AX_BUTTON || c->kind == AX_CHECKBOX || c->kind == AX_RADIOBUTTON || c->kind == AX_BITBTN)
                 ax_do_click(c);
+            return;
+        }
+        if (c && (c->kind == AX_SPEEDBUTTON || c->kind == AX_TOOLBUTTON) && ax_effectively_enabled(c)) {
+            ax_do_click(c);                 /* (they take no focus: clicked alone) */
             return;
         }
         if (!(a && a->cls && a->cls->key))
@@ -632,7 +637,7 @@ static void keyboard(short key, short ks)
         }
     }
     if (scan == 0x1C || scan == 0x72) {     /* Return: the focused button, else the default one */
-        AxControl *b = a && a->kind == AX_BUTTON ? a : find_flag(form, 0);
+        AxControl *b = a && (a->kind == AX_BUTTON || a->kind == AX_BITBTN) ? a : find_flag(form, 0);
         if (b)
             ax_do_click(b);
         return;

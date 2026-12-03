@@ -335,7 +335,7 @@ static HTHEME part_theme(int part)
     case AXP_STATUS: case AXP_STATUS_PANE: case AXP_STATUS_GRIPPER: k = 9; break;
     case AXP_TOOL_BUTTON: k = 10; break;
     case AXP_LIST_ITEM: k = 11; break;
-    case AXP_CHECKBOX: k = 12; break;
+    case AXP_CHECKBOX: case AXP_PUSHBUTTON: k = 12; break;
     default: return NULL;
     }
     if (!styles())
@@ -429,6 +429,9 @@ static int part_of(int part, int s, int *ps)
     case AXP_CHECKBOX:
         *ps = (sel ? CBS_CHECKEDNORMAL : CBS_UNCHECKEDNORMAL) + (dis ? 3 : prs ? 2 : hot ? 1 : 0);
         return BP_CHECKBOX;
+    case AXP_PUSHBUTTON:
+        *ps = dis ? PBS_DISABLED : prs ? PBS_PRESSED : hot ? PBS_HOT : sel ? PBS_DEFAULTED : PBS_NORMAL;
+        return BP_PUSHBUTTON;
     }
     return -1;
 }

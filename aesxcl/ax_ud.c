@@ -48,6 +48,16 @@ const struct ax_class *ax_class_of(AxKind kind)
         return &ax_picker_class;
     case AX_COLORBOX:
         return &ax_combobox_class;
+    case AX_TOOLBAR:
+        return &ax_toolbar_class;
+    case AX_TOOLBUTTON:
+        return &ax_toolbutton_class;
+    case AX_SPEEDBUTTON:
+        return &ax_speed_class;
+    case AX_BITBTN:
+        return &ax_bitbtn_class;
+    case AX_IMAGE:
+        return &ax_image_class;
     default:
         if (kind >= AX_EXTRA_FIRST && kind < AX_EXTRA_FIRST + AX_EXTRA_COUNT)
             return ax_extra_class[kind - AX_EXTRA_FIRST];

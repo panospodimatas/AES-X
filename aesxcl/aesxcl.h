@@ -62,6 +62,11 @@ typedef enum AxKind {
     AX_MONTHCALENDAR,       /* TMonthCalendar (A3d) */
     AX_DATETIMEPICKER,      /* TDateTimePicker */
     AX_COLORBOX,            /* TColorBox: a drop-down list of colours */
+    AX_TOOLBAR,             /* TToolBar (A3e): its TToolButtons in a row */
+    AX_TOOLBUTTON,          /* TToolButton */
+    AX_SPEEDBUTTON,         /* TSpeedButton */
+    AX_BITBTN = 57,         /* TBitBtn: a push button with a picture (56 is TPaintBox's, AESBuilder's) */
+    AX_IMAGE,               /* TImage: a picture */
     /* units of their own (their header and their library) */
     AX_CODEEDIT = 60,       /* TCodeEdit: Scintilla (axcode.h) */
     /* A3: no object of their own */
@@ -541,6 +546,34 @@ void ax_set_item_image(AxControl *c, int item, int image);   /* a list view row'
 void ax_set_action(AxControl *c, AxControl *action);
 AxControl *ax_action(const AxControl *c);
 void ax_execute_action(AxControl *action);  /* Execute: OnExecute */
+
+/* ---- a tool bar and its tool buttons, a speed button, a bitmap button, an image (A3e) --------------------------
+ * A tool bar (Align alTop) lays its children out in a row; a tool button shows its tool bar's Images[ImageIndex]
+ * (and its Caption with ShowCaptions); a check-style button stays down, a Grouped one lets go of the others of its
+ * group; a speed button with a GroupIndex the same.  An action gives them its caption, picture and state. */
+
+enum { AX_TBSBUTTON, AX_TBSCHECK, AX_TBSDROPDOWN, AX_TBSSEPARATOR, AX_TBSDIVIDER };     /* TToolButtonStyle */
+void ax_set_button_style(AxControl *c, int style);
+void ax_set_down(AxControl *c, int on);     /* Down: a tool button's, a speed button's */
+int ax_down(const AxControl *c);
+void ax_set_grouped(AxControl *c, int on);  /* a check-style tool button's */
+void ax_set_group_index(AxControl *c, int n);   /* a speed button's; 0 none */
+void ax_set_allow_all_up(AxControl *c, int on);
+void ax_set_flat(AxControl *c, int on);     /* a speed button's */
+void ax_set_button_size(AxControl *toolbar, int width, int height);    /* ButtonWidth, ButtonHeight */
+void ax_set_show_captions(AxControl *toolbar, int on);
+int ax_set_glyph(AxControl *c, const char *path);   /* a speed or bitmap button's Glyph, from a file: 1 read */
+void ax_set_glyph_rgba(AxControl *c, const uint32_t *pixels, int width, int height);  /* 0xAARRGGBB */
+enum { AX_BKCUSTOM, AX_BKOK, AX_BKCANCEL, AX_BKHELP, AX_BKYES, AX_BKNO, AX_BKCLOSE, AX_BKABORT, AX_BKRETRY,
+       AX_BKIGNORE, AX_BKALL };             /* TBitBtnKind: its caption and ModalResult (bkOK: Default; bkCancel:
+                                             * Cancel; bkClose closes the form) */
+void ax_set_bitbtn_kind(AxControl *c, int kind);
+int ax_load_picture(AxControl *image, const char *path);  /* an image's Picture, from a file: 1 read */
+void ax_set_picture_rgba(AxControl *image, const uint32_t *pixels, int width, int height);
+void ax_set_stretch(AxControl *image, int on);
+void ax_set_proportional(AxControl *image, int on);
+void ax_set_center(AxControl *image, int on);
+void ax_picture_size(const AxControl *image, int *width, int *height);
 
 /* ---- a timer ------------------------------------------------------------------------------------------ */
 

@@ -237,6 +237,11 @@ void ax_part(int part, int st, short x, short y, short w, short h)
         else if (hot)
             ax_fill(x, y, w, h, ax_pen(TC_BUTTON_SELECTED));
         break;
+    case AXP_PUSHBUTTON:
+        ax_fill(x, y, w, h, ax_pen(prs ? TC_BUTTON_SELECTED : TC_BUTTON));
+        ax_frame(x, y, w, h, ax_pen((st & AXS_SELECTED) ? TC_BUTTON_DEFAULT_FRAME : TC_BUTTON_FRAME));
+        edges((short)(x + 1), (short)(y + 1), (short)(w - 2), (short)(h - 2), prs);
+        break;
     case AXP_CHECKBOX:
         ax_fill(x, y, w, h, ax_pen(TC_WINDOW));
         ax_frame(x, y, w, h, ax_pen(TC_SCROLL_LINE));

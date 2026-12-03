@@ -35,6 +35,7 @@ enum {
     AXP_TOOL_BUTTON,        /* a tool bar's button (AXS_SELECTED: down) */
     AXP_LIST_ITEM,          /* a list's or a tree's row, selected or hot (the system's selection) */
     AXP_CHECKBOX,           /* a check box's box alone (AXS_SELECTED ticked): a check list's, a tree's */
+    AXP_PUSHBUTTON,         /* a push button's face (AXS_SELECTED: the default's ring): a bitmap button's */
     AXP_COUNT
 };
 

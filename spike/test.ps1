@@ -111,6 +111,11 @@ Invoke-Case 'dates-dialogs' 'wait:1200;clickw:158,65;key:4D00;key:5100;clickw:27
     'time: 13:30:00', 'color: #800000 Maroon', 'open: C:\Windows\win.ini (filter 1)', 'colordlg: 1 #FF0000',
     'message: 6', 'find: needle 1', 'input: 1 "Mentor"', 'action: save 1', 'action: save 2',
     'ended: calendar 2027-01-05, time 13:30, colour Maroon, saves 2') 'dates.exe' $null @('action: save 3')
+# A3e: tools.exe -- the tool bar (a button; Bold, a check button, down and up; Center of a group of three),
+# speed buttons in a group, the bitmap buttons (OK by a click and by Return as the default; Close closes)
+Invoke-Case 'tools' 'wait:1200;clickw:13,14;clickw:90,14;wait:150;clickw:90,14;wait:150;clickw:167,14;wait:150;clickw:60,73;wait:150;clickw:150,73;wait:150;clickw:60,114;wait:150;key:1C0D;wait:200;clickw:150,114;wait:300' @(
+    'tool: New', 'tool: Bold down 1', 'tool: Bold down 0', 'align: Center 1', 'speed: Speed 1', 'speed: Two 1',
+    'bitbtn: OK', 'ended: bold 0, left 0, center 1, speed 0 1, image 64x48') 'tools.exe'
 $clip = $clip2
 if ($clip -eq 'AESXCL two') { Write-Host 'PASS edit-to-clipboard' } else { Write-Host "FAIL edit-to-clipboard: [$clip]"; $failed++ }
 if ($null -ne $saved) { Set-Clipboard -Value $saved }

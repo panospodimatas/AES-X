@@ -265,6 +265,11 @@ void ax_action_changed(AxControl *a);       /* its properties into the controls 
 int ax_actions_key(AxControl *form, uint16_t key, int ks);      /* an action's shortcut: 1 executed */
 int ax_shortcut_matches(const AxControl *c, uint16_t key, int ks);
 void ax_images_init(AxControl *c);
+uint32_t *ax_load_argb(const char *path, int *w, int *h);      /* a picture file's pixels, malloc'd; NULL none */
+uint32_t *ax_scale_argb(const uint32_t *src, int sw, int sh, int w, int h);
+extern const struct ax_class ax_toolbar_class, ax_toolbutton_class, ax_speed_class, ax_bitbtn_class, ax_image_class;
+void ax_toolbar_layout(AxControl *bar);     /* its children in a row */
+int ax_tool_click(AxControl *c);            /* a tool, speed or bitmap button's own part of a click: 1 handled */
 void ax_images_fini(AxControl *c);
 
 /* ax_views.c, ax_grid.c */
