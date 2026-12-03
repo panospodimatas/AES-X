@@ -25,6 +25,10 @@ Later decisions (the user, 2026-12-03):
 - **Programs without an IDE first.** AESXCL is an SDK used from the command line and any editor
   (Geany, for example): its headers, its library and a build command. AESBuilder, an IDE like
   NappBuilder, comes later on top of it.
+- **The AES programming model stays open.** AESXCL's model is the VCL's (components, properties,
+  handlers), but an AES programmer can keep their own `evnt_multi` loop and hand each answer to
+  `ax_evnt` (as MagiC's `wdlg_evnt`), read a form's object tree, and (A3r) load dialogs from `.RSC`
+  files made in a GEM resource editor.
 
 ## What exists today
 
@@ -204,6 +208,7 @@ they build unchanged:
 | A1b | `libvdi-win`: the VDI on GDI, GDI+ for the canvas; no cairo, FreeType or fontconfig; the system font choice (GEM's Unifont or the Windows UI font) | A0's spike and A1a's demos give the same pictures on `libvdi-win` |
 | A2 | Widget core and the simple widgets as objects (form, label, button, edit, check box, radio button, panel, group box); Windows's current look; the SDK's build command | a C form runs on Windows, built from the command line |
 | A3 | The complex widgets: lists, combo, grids, tree view, tabs, splitter, calendar, date picker, colour box, rich edit, tool bar, status bar, menus, timers, dialogs, image list, action list | `ncdesc.c`'s whole table runs; the form designer paints with the same code |
+| A3r | GEM resource files as forms (the user, 2026-12-03): `ax_form_load_rsc` loads an `.RSC` (`rsrc_load`) and makes each dialog tree an AESXCL form, its objects components by their type and flags (`G_BUTTON`: a button, or a check box or radio by `SELECTABLE`/`RBUTTON` without `EXIT`; `G_FTEXT`/`G_FBOXTEXT`: an edit field, the template's length as `MaxLength`; `G_STRING`/`G_TEXT`/`G_BOXTEXT`: a label; a `G_BOX`/`G_IBOX` with children: a panel; MagiC's frames: group boxes; anything else kept as a plain object); the names from the resource editor's `.H`/`.HRD`/`.DEF`/`.DFN` files, so `ax_find(form, "OK_BUTTON")` and handlers by name or by object number work; `ax_form_from_tree` does the same for a program's own `OBJECT` array. Classic `form_do` code keeps working beside it | a dialog made in a GEM resource editor (Interface, ResourceMaster, ORCS) runs as an AESXCL form on Windows, its handlers attached by the editor's names |
 | A4 | The C++ layer: `ncompgen -cpp` writes `aesxcl.hpp` (C++Builder's classes, properties, events); the form designer writes a C++ form class and its handler stubs | a C++ form runs on Windows as C++Builder's would |
 | A5 | The `NCtl` run time on the library; NappBasic and NappPascal run on it | the existing Pascal (80), Basic and `compsc` tests pass on Windows without NAppGUI |
 | A6 | Canvas, UTF-8 text and fonts, clipboard, printing, languages (the `.msg` packs) | the apps' needs are covered |
