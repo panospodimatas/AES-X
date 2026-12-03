@@ -477,6 +477,8 @@ void ax_set_selected_color(AxControl *c, uint32_t rgb);   /* Selected: a colour 
 uint32_t ax_selected_color(const AxControl *c);
 int ax_colors_add(AxControl *c, const char *name, uint32_t rgb);
 uint32_t ax_color_at(const AxControl *c, int i);           /* Colors[i] */
+void ax_set_color_style(AxControl *c, int extended);       /* Style: the standard colours, 1 the extended ones too */
+int ax_color_style(const AxControl *c);
 
 /* ---- dialogs: Execute shows one, modal; 1 the user said OK ---------------------------------------------- */
 
@@ -536,6 +538,7 @@ int ax_input_query(const char *caption, const char *prompt, char *value, int roo
 void ax_set_image_size(AxControl *c, int width, int height);  /* Width, Height (16 by default): each added picture
                                                                * is scaled to it */
 int ax_images_add_file(AxControl *c, const char *path);   /* a PNG, a BMP, a JPEG...: its index, -1 not read */
+int ax_images_add_name(AxControl *c, const char *path);   /* the same, a file not read kept by its name (clear) */
 int ax_images_add_rgba(AxControl *c, const uint32_t *pixels, int width, int height);  /* 0xAARRGGBB */
 int ax_images_count(const AxControl *c);
 void ax_images_delete(AxControl *c, int i);
@@ -652,7 +655,10 @@ typedef struct AxValue {
     const char *s;                          /* (a string given back stays good until the next member call) */
 } AxValue;
 enum { AXV_NONE, AXV_STR, AXV_BOOL, AXV_INT, AXV_REAL };
-enum { AX_MEMBER_OK = 0, AX_MEMBER_KEPT = 1, AX_MEMBER_NONE = -1, AX_MEMBER_BADVALUE = -2, AX_MEMBER_READONLY = -3 };
+enum { AX_MEMBER_OK = 0, AX_MEMBER_KEPT = 1, AX_MEMBER_NONE = -1, AX_MEMBER_BADVALUE = -2, AX_MEMBER_READONLY = -3,
+       AX_MEMBER_BADINDEX = -4, AX_MEMBER_NOTNOW = -5 };
+/* AX_MEMBER_BADINDEX: an index it has not (a cell, a node); AX_MEMBER_NOTNOW: not at this time (a draw grid's drawing
+ * outside OnDrawCell) */
 /* AX_MEMBER_KEPT: the value is kept and given back, but nothing shows it yet (a hint, a font, a colour: A6) */
 
 AxControl *ax_create_component(const char *class_name, AxControl *parent, const char *name);   /* NULL: unknown */

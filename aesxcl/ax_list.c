@@ -1117,15 +1117,48 @@ uint32_t ax_color_at(const AxControl *c, int i)
     return d && d->colors && i >= 0 && i < d->it.n ? (uint32_t)(uintptr_t)d->it.obj[i] & 0xFFFFFF : 0;
 }
 
+#define COLOR_ADDED 0x2000000u              /* (an item's object: the colour, 0x1000000, and this when it was added) */
+
 int ax_colors_add(AxControl *c, const char *name, uint32_t rgb)
 {
     struct listdata *d = ld(c);
     if (!d || !d->colors)
         return -1;
     int k = ax_strings_insert(&d->it, d->it.n, name ? name : "");
-    d->it.obj[k] = (void *)(uintptr_t)((rgb & 0xFFFFFF) | 0x1000000u);
+    d->it.obj[k] = (void *)(uintptr_t)((rgb & 0xFFFFFF) | 0x1000000u | COLOR_ADDED);
     ax_invalidate(c);
     return k;
+}
+
+/* Style: the VCL's standard colours (0), with its extended ones after them (1); the added ones stay after those, and
+ * the chosen colour stays chosen */
+void ax_set_color_style(AxControl *c, int extended)
+{
+    static const struct { const char *name; uint32_t rgb; } ext[4] = {
+        { "Money Green", 0xC0DCC0 }, { "Sky Blue", 0xA6CAF0 }, { "Cream", 0xFFFBF0 }, { "Medium Gray", 0xA0A0A4 } };
+    struct listdata *d = ld(c);
+    if (!d || !d->colors || (extended != 0) == (d->color_ext != 0))
+        return;
+    int had = ax_item_index(c);
+    uint32_t sel = had >= 0 ? ax_color_at(c, had) : 0;
+    if (extended)                           /* after the 16 standard ones */
+        for (int i = 0; i < 4; i++) {
+            int k = ax_strings_insert(&d->it, 16 + i, ext[i].name);
+            d->it.obj[k] = (void *)(uintptr_t)(ext[i].rgb | 0x1000000u);
+        }
+    else
+        for (int i = 0; i < 4 && d->it.n > 16; i++)
+            ax_strings_delete(&d->it, 16);
+    d->color_ext = extended != 0;
+    if (had >= 0)
+        ax_set_selected_color(c, sel);
+    ax_invalidate(c);
+}
+
+int ax_color_style(const AxControl *c)
+{
+    struct listdata *d = ld(c);
+    return d && d->color_ext;
 }
 
 uint32_t ax_selected_color(const AxControl *c)

@@ -6,7 +6,8 @@
  *   none    no such member here
  *   bad     a value refused; readonly: set refused
  *   differs set, but read back otherwise
- * Dialogs that wait for the user (Execute) and pop-up menus (Popup) are not called: "interactive". */
+ * Dialogs that wait for the user (Execute) and pop-up menus (Popup) are not called, and what works only in an event
+ * (a draw grid's drawing, in OnDrawCell) says "not now": "interactive". */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -165,6 +166,7 @@ static const char *code(int r)
     case AX_MEMBER_NONE: return "none";
     case AX_MEMBER_BADVALUE: return "bad";
     case AX_MEMBER_READONLY: return "readonly";
+    case AX_MEMBER_NOTNOW: return "notnow";
     }
     return "?";
 }
@@ -237,6 +239,7 @@ static void run_one(const NComp *comp, AxControl *c)
             case AX_MEMBER_KEPT: kept++; break;
             case AX_MEMBER_NONE: none++; break;
             case AX_MEMBER_BADVALUE: bad++; break;
+            case AX_MEMBER_NOTNOW: inter++; continue;   /* (only in its event: a draw grid's drawing in OnDrawCell) */
             default: ro++; break;
             }
             diff += differs;

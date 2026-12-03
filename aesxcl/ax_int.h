@@ -254,6 +254,7 @@ struct listdata {
     int sb_on, sb_drag;
     /* a combo box */
     int style, dropcount, colors;           /* colors: a colour box (each item's object its 0xRRGGBB | 1 << 24) */
+    int color_ext;                          /* a colour box's extended colours shown (Style) */
     OBJECT pt[1];                           /* the editable part's own tree */
     XEDITINFO *xe;
     char *buf;

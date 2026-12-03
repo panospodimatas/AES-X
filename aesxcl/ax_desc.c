@@ -161,6 +161,16 @@ static uint32_t v_color(const AxValue *v)
     return swap_rb((uint32_t)t);
 }
 
+/* not a colour: a number past 0xFFFFFF that is no system colour (VB6's &H800000xx, Delphi's negative clBtnFace...) */
+static int bad_color(const AxValue *v)
+{
+    if (v->type == AXV_STR && v->s && v->s[0] == '#')
+        return 0;
+    long long t = v_int(v);
+    long long sys = t < 0 ? t + 0x100000000LL : t;
+    return t > 0xFFFFFF && !(sys >= 0x80000000LL && sys <= 0x800000FFLL);
+}
+
 /* an enumeration's index: a number, or a word of values, or Delphi's (taCenter: "center") */
 static int v_enum(const AxValue *v, const char *values)
 {
@@ -1102,6 +1112,25 @@ static void mask_check(const AxControl *c, char *clip, size_t room, int *complet
     clip[w] = 0;
 }
 
+/* text through the mask: its characters into the input places, the literals between them ("5551234" with
+ * "000-0000": "555-1234"); a literal the text has already is taken as it is */
+static void mask_format(const char *mask, const char *t, char *out, size_t room)
+{
+    size_t w = 0;
+    for (const char *m = mask; *m && *m != ';' && *t && w + 1 < room; m++) {
+        if (*m == '!' || *m == '>' || *m == '<')
+            continue;
+        int lit = *m == '\\' && m[1] ? (m++, 1) : !mask_input(*m);
+        if (lit) {
+            out[w++] = *m;
+            if (*t == *m)
+                t++;
+        } else
+            out[w++] = *t++;
+    }
+    out[w] = 0;
+}
+
 static int arg_int(const AxValue *args, int nargs, int i, int dflt) { return i < nargs ? (int)v_int(&args[i]) : dflt; }
 static const char *arg_str(const AxValue *args, int nargs, int i) { return i < nargs ? v_str(&args[i]) : ""; }
 
@@ -1401,7 +1430,11 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
             goto simple;
         if (v == VAR_WEBBROWSER)
             return AX_MEMBER_NONE;
-        if (in)
+        if (in && *kept_or(c, "EditMask", "")) {    /* a mask edit's: through its mask */
+            char t[1024];
+            mask_format(kept_or(c, "EditMask", ""), v_str(in), t, sizeof(t));
+            ax_set_text(c, t);
+        } else if (in)
             ax_set_text(c, v_str(in));
         else
             out_str(out, ax_text(c));
@@ -1501,6 +1534,11 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
             for (const char *p = v_str(in); *p && *p != ';'; p++)
                 if (*p != '\\' && *p != '!' && *p != '<' && *p != '>')
                     n++;
+            if (*ax_text(c)) {              /* the text it has, through the mask */
+                char t[1024];
+                mask_format(v_str(in), ax_text(c), t, sizeof(t));
+                ax_set_text(c, t);
+            }
             ax_set_max_length(c, n);
         } else
             out_str(out, kept_or(c, "EditMask", ""));
@@ -1582,17 +1620,23 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
             return AX_MEMBER_OK;
         }
         if (k == AX_TABCONTROL || k == AX_PAGECONTROL) {
-            if (in)
-                ax_set_tab_index(c, (int)v_int(in));
-            else
+            if (in) {
+                int i = (int)v_int(in), n = k == AX_PAGECONTROL ? ax_page_count(c) : ax_items_count(c);
+                if (i < -1 || i >= n)       /* (a page or tab it has not) */
+                    return AX_MEMBER_BADVALUE;
+                ax_set_tab_index(c, i);
+            } else
                 out_int(out, ax_tab_index(c));
             return AX_MEMBER_OK;
         }
         if (!is_list(c))
             return AX_MEMBER_NONE;
-        if (in)
-            ax_set_item_index(c, (int)v_int(in));
-        else
+        if (in) {
+            int i = (int)v_int(in);
+            if (i < -1 || i >= ax_items_count(c))   /* (an item it has not: Delphi's list index error) */
+                return AX_MEMBER_BADVALUE;
+            ax_set_item_index(c, i);
+        } else
             out_int(out, ax_item_index(c));
         return AX_MEMBER_OK;
     }
@@ -1740,6 +1784,8 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
         if (k == AX_SPLITTER && IS("Position")) {
             AxControl *t = ax_splitter_target(c);
             int horz = c->align == AX_ALLEFT || c->align == AX_ALRIGHT;
+            if (in && v_int(in) < 0)        /* (no size) */
+                return AX_MEMBER_BADVALUE;
             if (!t)                         /* nothing beside it to resize */
                 return kept_member(c, m, mem, in, out);
             if (in) {
@@ -1755,10 +1801,23 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
         if (!is_range(c))
             return AX_MEMBER_NONE;
         if (in) {
-            int n = (int)v_int(in);
+            double r = in->type == AXV_REAL ? in->r : (double)v_int(in);
+            int n = (int)(r < 0 ? r - 0.5 : r + 0.5);
+            if (IS("Position")) {           /* a fraction kept beside the whole position (NAppGUI's sliders have one) */
+                char s[40] = "";
+                if (r != (double)n)
+                    snprintf(s, sizeof(s), "%.17g", r);
+                kept_set(c, "Position.Exact", s[0] ? s : NULL);
+            }
             IS("Position") ? ax_set_position(c, n) : IS("Min") ? ax_set_min(c, n) : ax_set_max(c, n);
             if (!IS("Position") && kept_get(c, "Steps"))   /* the ticks again */
                 ax_set_frequency(c, (ax_max(c) - ax_min(c)) / (atoi(kept_get(c, "Steps")) > 0 ? atoi(kept_get(c, "Steps")) : 1));
+        } else if (IS("Position") && *kept_or(c, "Position.Exact", "")) {
+            double r = strtod(kept_get(c, "Position.Exact"), NULL);
+            if ((int)(r < 0 ? r - 0.5 : r + 0.5) == ax_position(c))     /* (the user has not moved it since) */
+                out_real(out, r);
+            else
+                out_int(out, ax_position(c));
         } else
             out_int(out, IS("Position") ? ax_position(c) : IS("Min") ? ax_min(c) : ax_max(c));
         return AX_MEMBER_OK;
@@ -1973,7 +2032,13 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
         for (int i = 0; i < (int)(sizeof(g) / sizeof(g[0])); i++)
             if (IS(g[i].n)) {
                 if (in) {
-                    g[i].set(c, (int)v_int(in));
+                    int n = (int)v_int(in);
+                    if ((i == 0 && n < fc + 1) || (i == 1 && n < fr + 1) ||         /* a row and column past the fixed */
+                        (i == 2 && (n < 0 || n >= ax_col_count(c))) || (i == 3 && (n < 0 || n >= ax_row_count(c))) ||
+                        (i >= 4 && i < 6 && n < 0) ||
+                        (i == 6 && (n < fc || n >= ax_col_count(c))) || (i == 7 && (n < fr || n >= ax_row_count(c))))
+                        return AX_MEMBER_BADVALUE;          /* (Delphi's grid index out of range) */
+                    g[i].set(c, n);
                     if (v == VAR_VALUELIST && i == 4)
                         vl_layout(c);
                 } else
@@ -1981,8 +2046,11 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
                 return AX_MEMBER_OK;
             }
         if (IS("Cells")) {
+            int cx = arg_int(args, nargs, 0, 0), cy = arg_int(args, nargs, 1, 0);
+            if (cx < 0 || cy < 0 || cx >= ax_col_count(c) || cy >= ax_row_count(c))
+                return AX_MEMBER_BADINDEX;
             if (in)
-                ax_set_cell(c, arg_int(args, nargs, 0, 0), arg_int(args, nargs, 1, 0), v_str(in));
+                ax_set_cell(c, cx, cy, v_str(in));
             else
                 out_str(out, ax_cell(c, arg_int(args, nargs, 0, 0), arg_int(args, nargs, 1, 0)));
             return AX_MEMBER_OK;
@@ -2032,8 +2100,17 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
             }
             return AX_MEMBER_OK;
         }
-        if (k == AX_DRAWGRID && (IS("DrawCol") || IS("DrawRow") || IS("CellWidth") || IS("CellHeight") ||
-                                 IS("Canvas.Font.Color"))) /* OnDrawCell's: A6's canvas */
+        /* OnDrawCell's (the canvas: A5d): the cell drawn, else none (-1) and the grid's default cell size */
+        if (k == AX_DRAWGRID && (IS("DrawCol") || IS("DrawRow") || IS("CellWidth") || IS("CellHeight"))) {
+            if (in)
+                return AX_MEMBER_READONLY;
+            if (IS("DrawCol") || IS("DrawRow"))
+                out_int(out, atoi(kept_or(c, m, "-1")));
+            else
+                out_real(out, IS("CellWidth") ? dw : dh);
+            return AX_MEMBER_OK;
+        }
+        if (k == AX_DRAWGRID && IS("Canvas.Font.Color"))
             return kept_member(c, m, mem, in, out);
     }
 
@@ -2052,9 +2129,13 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
             return AX_MEMBER_OK;
         }
         if (IS("Selected")) {
-            if (in)
-                ax_node_select(c, (AxNode)v_int(in));
-            else
+            if (in) {
+                int n = 0, i = (int)v_int(in);
+                tree_walk(c, -1, &n, NULL, NULL);
+                if (i < -1 || i >= n)       /* (a node it has not) */
+                    return AX_MEMBER_BADVALUE;
+                ax_node_select(c, (AxNode)i);
+            } else
                 out_int(out, ax_selected_node(c));
             return AX_MEMBER_OK;
         }
@@ -2079,6 +2160,9 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
             if (in) {
                 int a = 0, b = 0, e = 0;
                 if (sscanf(v_str(in), IS("Date") ? "%d-%d-%d" : "%d:%d:%d", &a, &b, &e) < (IS("Date") ? 3 : 2))
+                    return AX_MEMBER_BADVALUE;
+                if (IS("Date") ? b < 1 || b > 12 || e < 1 || e > days_in(a, b)       /* a day the calendar has not */
+                               : a < 0 || a > 23 || b < 0 || b > 59 || e < 0 || e > 59)
                     return AX_MEMBER_BADVALUE;
                 if (IS("Date"))
                     ax_set_date(c, a, b, e);
@@ -2107,10 +2191,14 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
                     return AX_MEMBER_OK;
                 }
                 *val[i] = (int)v_int(in);
+                if (i == 2 && (d < 1 || d > days_in(y, mo)))   /* a day its month has not */
+                    return AX_MEMBER_BADVALUE;
+                if (i >= 3 && (h < 0 || h > 23 || mi < 0 || mi > 59 || s < 0 || s > 59))
+                    return AX_MEMBER_BADVALUE;
                 if (i < 3) {
                     if (mo < 1 || mo > 12)
                         return AX_MEMBER_BADVALUE;
-                    if (d > days_in(y, mo))
+                    if (d > days_in(y, mo))     /* (a year or month past its day: its last day) */
                         d = days_in(y, mo);
                     ax_set_date(c, y, mo, d);
                 } else
@@ -2152,7 +2240,19 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
 
     /* a colour box */
     if (k == AX_COLORBOX) {
+        if (IS("Style")) {
+            if (in) {
+                int i = v_enum(in, "standard|extended");
+                if (i < 0 || i > 1)
+                    return AX_MEMBER_BADVALUE;
+                ax_set_color_style(c, i);
+            } else
+                out_enum(out, ax_color_style(c), "standard|extended");
+            return AX_MEMBER_OK;
+        }
         if (IS("Selected")) {
+            if (in && bad_color(in))
+                return AX_MEMBER_BADVALUE;
             if (in)
                 ax_set_selected_color(c, v_color(in) & 0xFFFFFF);
             else
@@ -2170,12 +2270,15 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
                 const char *p = v_str(in), *line;
                 int n;
                 while ((n = next_line(&p, &line)) >= 0) {
-                    char one[256], *eq;
+                    char one[256], *eq, *sp;
                     snprintf(one, sizeof(one), "%.*s", n, line);
                     eq = strchr(one, '=');
-                    const char *name = eq ? one : NULL, *col = eq ? eq + 1 : one;
+                    sp = !eq && one[0] == '#' ? strchr(one, ' ') : NULL;    /* the .nform's "#RRGGBB Name" */
+                    const char *name = eq ? one : sp ? sp + 1 : NULL, *col = eq ? eq + 1 : one;
                     if (eq)
                         *eq = 0;
+                    if (sp)
+                        *sp = 0;
                     uint32_t rgb = v_color(&(AxValue){ AXV_STR, 0, 0, col });
                     ax_colors_add(c, name ? name : col, rgb);
                 }
@@ -2258,13 +2361,20 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
             return AX_MEMBER_OK;
         }
         if (IS("FilterIndex")) {
-            if (in)
-                ax_set_filter_index(c, (int)v_int(in));
-            else
+            if (in) {
+                int i = (int)v_int(in), n = 1;              /* 1 the first; as many as the filter's pairs */
+                for (const char *p = kept_or(c, "Filter", ""); *p; p++)
+                    n += *p == '|';
+                if (i < 1 || i > (n + 1) / 2)
+                    return AX_MEMBER_BADVALUE;
+                ax_set_filter_index(c, i);
+            } else
                 out_int(out, ax_filter_index(c));
             return AX_MEMBER_OK;
         }
         if (IS("Color") && k == AX_COLORDIALOG) {
+            if (in && bad_color(in))
+                return AX_MEMBER_BADVALUE;
             if (in)
                 ax_set_color(c, v_color(in));
             else
@@ -2331,7 +2441,7 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
                 while ((n = next_line(&p, &line)) >= 0) {
                     char f[1024];
                     snprintf(f, sizeof(f), "%.*s", n, line);
-                    if (*f && ax_images_add_file(c, f) < 0)
+                    if (*f && ax_images_add_name(c, f) < 0)     /* (a file not there: kept by its name) */
                         bad = 1;
                 }
                 return bad ? AX_MEMBER_BADVALUE : AX_MEMBER_OK;
@@ -2539,11 +2649,14 @@ static int call(AxControl *c, const char *m, const AxValue *a, int na, AxValue *
     }
     /* grids */
     if (IS("SetCell") && (k == AX_STRINGGRID || k == AX_DRAWGRID)) {
-        ax_set_cell(c, arg_int(a, na, 0, 0), arg_int(a, na, 1, 0), arg_str(a, na, 2));
+        int cx = arg_int(a, na, 0, 0), cy = arg_int(a, na, 1, 0);
+        if (cx < 0 || cy < 0 || cx >= ax_col_count(c) || cy >= ax_row_count(c))
+            return AX_MEMBER_BADINDEX;
+        ax_set_cell(c, cx, cy, arg_str(a, na, 2));
         return AX_MEMBER_OK;
     }
-    if ((IS("FillCell") || IS("TextOut") || IS("Line")) && k == AX_DRAWGRID)
-        return AX_MEMBER_KEPT;              /* (OnDrawCell's canvas: A6) */
+    if ((IS("FillCell") || IS("TextOut") || IS("Line")) && k == AX_DRAWGRID)   /* only while a cell is drawn */
+        return atoi(kept_or(c, "DrawCol", "-1")) < 0 ? AX_MEMBER_NOTNOW : AX_MEMBER_KEPT;  /* (the canvas: A5d) */
     if ((IS("SetValue") || IS("InsertRow")) && v == VAR_VALUELIST) {
         vl_put(c, arg_str(a, na, 0), na > 1 ? v_str(&a[1]) : "", IS("InsertRow"));
         return AX_MEMBER_OK;
@@ -2576,12 +2689,15 @@ static int call(AxControl *c, const char *m, const AxValue *a, int na, AxValue *
     /* an image list's */
     if (k == AX_IMAGELIST) {
         if (IS("Add")) {
-            int i = ax_images_add_file(c, arg_str(a, na, 0));
+            int i = ax_images_add_name(c, arg_str(a, na, 0));
             out_int(out, i);
             return i < 0 ? AX_MEMBER_BADVALUE : AX_MEMBER_OK;
         }
         if (IS("Delete")) {
-            ax_images_delete(c, arg_int(a, na, 0, -1));
+            int i = arg_int(a, na, 0, -1);
+            if (i < 0 || i >= ax_images_count(c))
+                return AX_MEMBER_BADVALUE;
+            ax_images_delete(c, i);
             return AX_MEMBER_OK;
         }
     }
@@ -2592,11 +2708,11 @@ static int call(AxControl *c, const char *m, const AxValue *a, int na, AxValue *
             if (!strcmp(c->kids[i]->name, arg_str(a, na, 0)))
                 act = c->kids[i];
         if (IS("Add")) {
-            if (!act && *arg_str(a, na, 0)) {
-                act = ax_create(AX_ACTION, c, arg_str(a, na, 0));
-                if (act)
-                    ax_set_caption(act, act->name);
-            }
+            if (act || !*arg_str(a, na, 0))     /* (one it has: a name is one action's) */
+                return AX_MEMBER_BADVALUE;
+            act = ax_create(AX_ACTION, c, arg_str(a, na, 0));
+            if (act)
+                ax_set_caption(act, act->name);
             return AX_MEMBER_OK;
         }
         if (IS("Execute") || IS("IsEnabled") || IS("SetEnabled")) {
@@ -2626,10 +2742,14 @@ static int call(AxControl *c, const char *m, const AxValue *a, int na, AxValue *
     /* a pop-up menu's */
     if (k == AX_POPUPMENU) {
         if (IS("Popup")) {
+            if (!ax_window(ax_form_of(c)))  /* (its form's window not open: nothing to show it over) */
+                return AX_MEMBER_NOTNOW;
             ax_popup(c, arg_int(a, na, 0, 0), arg_int(a, na, 1, 0));
             return AX_MEMBER_OK;
         }
         if (IS("PopupAtCursor")) {
+            if (!ax_window(ax_form_of(c)))
+                return AX_MEMBER_NOTNOW;
             short mx, my, mb, ks;
             graf_mkstate(&mx, &my, &mb, &ks);
             ax_popup(c, mx, my);

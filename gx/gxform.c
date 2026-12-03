@@ -52,7 +52,8 @@ static void forget(AxControl *c)            /* (the core frees a control: its en
 
 static int nc_of(int r)
 {
-    return r == AX_MEMBER_OK || r == AX_MEMBER_KEPT ? 0 : r == AX_MEMBER_BADVALUE ? 380 : r == AX_MEMBER_READONLY ? 5 : 438;
+    return r == AX_MEMBER_OK || r == AX_MEMBER_KEPT ? 0 : r == AX_MEMBER_BADVALUE ? 380 : r == AX_MEMBER_BADINDEX ? 381
+         : r == AX_MEMBER_READONLY || r == AX_MEMBER_NOTNOW ? 5 : 438;
 }
 
 int gx_design(AxControl *c, const NComp *comp, const char *word, const char *value)
@@ -62,6 +63,11 @@ int gx_design(AxControl *c, const NComp *comp, const char *word, const char *val
     if (!comp)
         comp = gx_comp_of(c);
     const NCMember *m = comp ? ncomp_design(comp, word) : NULL;
+    if (!m && comp) {                       /* a property the .nform writes by its own name: a timer's interval */
+        m = ncomp_member(comp, word, NCL_PASCAL);
+        if (m && !(m->flags & NCM_SET))
+            m = NULL;
+    }
     AxValue v = { AXV_STR, 0, 0, value ? value : "" };
     if (!m) {                               /* the words every control has, the descriptors or not */
         if (!strcmp(word, "disabled")) {
@@ -106,13 +112,24 @@ static int align_of(int nf)                 /* .nform's 1 left/top, 2 centre, 3 
 
 /* the properties of a cell or a container, in two passes: lists and the rest, then what depends on them (a list's
  * selection, a slider's value, which the .nform has from 0 to 1); sizes the cell's own */
+static int is_list_word(const NComp *comp, const char *w)   /* a word the .nform repeats, one line each */
+{
+    const NCMember *m = comp ? ncomp_design(comp, w) : NULL;
+    return !strcmp(w, "item") || !strcmp(w, "column") || (m && m->type == NCT_LIST);
+}
+
 static void apply(AxControl *c, const NComp *comp, const char *const *props, int start, int n, int *fw, int *fh)
 {
-    char *items = NULL, *columns = NULL;
+    enum { NLISTS = 4 };
+    struct { const char *word; char *text; } lists[NLISTS] = { { 0 } };
     const char *select = NULL, *value = NULL;
     for (int i = start; i < start + n; i++) {
         const char *w = props[2 * i], *v = props[2 * i + 1];
-        char **list = !strcmp(w, "item") ? &items : !strcmp(w, "column") ? &columns : NULL;
+        char **list = NULL;
+        if (is_list_word(comp, w))
+            for (int k = 0; k < NLISTS && !list; k++)
+                if (!lists[k].word || !strcmp(lists[k].word, w))
+                    lists[k].word = w, list = &lists[k].text;
         if (list) {
             size_t a = *list ? strlen(*list) : 0, b = strlen(v);
             *list = realloc(*list, a + b + 2);
@@ -139,13 +156,9 @@ static void apply(AxControl *c, const NComp *comp, const char *const *props, int
         } else
             gx_design(c, comp, w, v);
     }
-    if (items) {
-        gx_design(c, comp, "item", items);
-        free(items);
-    }
-    if (columns) {
-        gx_design(c, comp, "column", columns);
-        free(columns);
+    for (int k = 0; k < NLISTS && lists[k].word; k++) {
+        gx_design(c, comp, lists[k].word, lists[k].text);
+        free(lists[k].text);
     }
     if (select)
         gx_design(c, comp, "select", select);
@@ -230,6 +243,7 @@ static void build_layout(const GxForm *f, int i, struct built *all, AxControl *f
         return;
     const NComp *comp = ncomp_find(L->word);
     const char *name = L->name;
+    AxControl *self = NULL;                 /* the component the layout is, if not its outer control (a splitter's) */
     b->ngrids = 1;
     b->grids = calloc((size_t)(L->ncols > 2 ? L->ncols : 2), sizeof(AxControl *));
     if (!strcmp(L->word, "pagecontrol")) {
@@ -258,7 +272,9 @@ static void build_layout(const GxForm *f, int i, struct built *all, AxControl *f
         dims(f, L, b->grids[0], -1);
     } else if (!strcmp(L->word, "splitter")) {
         int horz = L->ncols == 2;
-        AxControl *box = ax_create(AX_PANEL, parent, name);
+        char bn[80];                        /* (the .nform's name is the splitter's; the panel holding it all its own) */
+        snprintf(bn, sizeof(bn), "%s_box", name ? name : "split");
+        AxControl *box = ax_create(AX_PANEL, parent, bn);
         ax_set_caption(box, "");
         ax_set_bevel_outer(box, AX_BVNONE);
         b->outer = box, b->kind = 2, b->ngrids = 2;
@@ -269,7 +285,8 @@ static void build_layout(const GxForm *f, int i, struct built *all, AxControl *f
             dims(f, L, b->grids[k], -1);
             if (k == 0) {
                 ax_set_align(b->grids[0], horz ? AX_ALLEFT : AX_ALTOP);
-                AxControl *sp = ax_create(AX_SPLITTER, box, NULL);
+                AxControl *sp = ax_create(AX_SPLITTER, box, name);
+                self = sp;
                 ax_set_align(sp, horz ? AX_ALLEFT : AX_ALTOP);
                 if (horz)
                     ax_set_left(sp, 5000);  /* (after the first half: aligned ones in their places' order) */
@@ -287,18 +304,20 @@ static void build_layout(const GxForm *f, int i, struct built *all, AxControl *f
         b->outer = b->grids[0] = g;
         dims(f, L, g, -1);
     }
-    if (b->outer && comp && L->nprops) {    /* a container's own properties (a panel's colour...) */
+    if (!self)
+        self = b->outer;
+    if (self && comp && L->nprops) {        /* a container's own properties (a panel's colour, a splitter's position) */
         int fw = 0, fh = 0;
         for (int p = L->props; p < L->props + L->nprops; p++) {
             const char *w = f->props[2 * p];
             if (strcmp(w, "page") && strcmp(w, "tab") && strcmp(w, "group"))
-                apply(b->outer, comp, f->props, p, 1, &fw, &fh);
+                apply(self, comp, f->props, p, 1, &fw, &fh);
         }
         if (pgrid && (fw || fh))
             ax_layout_cell(pgrid, pc, pr, align_of(L->halign), align_of(L->valign), fw, fh);
     }
-    if (b->outer && comp)
-        remember(b->outer, comp);
+    if (self && comp)
+        remember(self, comp);
     if (L->parent < 0) {
         ax_set_align(b->outer, AX_ALCLIENT);
     } else if (pgrid && b->outer) {

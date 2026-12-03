@@ -62,9 +62,9 @@ static NCVal from_ax(const AxValue *a, nctype_t t)
             v.s = b;
         }
         break;
-    case NCT_ENUM:                          /* the word, and its index */
-        v.s = a->type == AXV_STR && a->s ? a->s : "";
-        v.i = a->i;
+    case NCT_ENUM:                          /* the word (AESXCL gives it with its index), and its index */
+        v.s = a->s ? a->s : "";
+        v.i = a->type == AXV_STR ? -1 : a->i;
         break;
     case NCT_REAL:
         v.r = a->type == AXV_REAL ? a->r : a->type == AXV_STR && a->s ? strtod(a->s, NULL) : (double)a->i;
@@ -81,7 +81,9 @@ static NCVal from_ax(const AxValue *a, nctype_t t)
 static int nc_of(int r)
 {
     return r == AX_MEMBER_OK || r == AX_MEMBER_KEPT ? NC_OK : r == AX_MEMBER_BADVALUE ? NC_ERR_VALUE
-         : r == AX_MEMBER_READONLY ? NC_ERR_CALL : NC_ERR_MEMBER;
+         : r == AX_MEMBER_BADINDEX ? NC_ERR_INDEX : r == AX_MEMBER_READONLY || r == AX_MEMBER_NOTNOW ? NC_ERR_CALL
+         : r == AX_MEMBER_NONE ? NC_NONE    /* (not one AESXCL has: the run time's own, or VB6's 438) */
+         : NC_ERR_MEMBER;
 }
 
 static const char *name_of(const NCMember *m) { return m->name ? m->name : m->basic; }

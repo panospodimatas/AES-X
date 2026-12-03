@@ -80,8 +80,9 @@ static void i_test(Comps *form)
     i_check(ncomp_edit_readonly(note, TRUE) == NC_OK && ncomp_edit_get_readonly(note) == TRUE, "its ReadOnly");
     i_check(ncomp_edit_enabled(note, FALSE) == NC_OK && ncomp_edit_get_enabled(note) == FALSE, "Enabled");
 
-    /* Containers: a panel, a group box's caption, a control in a scroll box */
-    i_check(str_equ_c(form->nc_top.comp->name, "TPanel") && str_equ_c(form->nc_more.comp->name, "TScrollBox") && nctl_control(&form->nc_opts) == NULL, "the containers");
+    /* Containers: a panel, a group box's caption, a control in a scroll box (a group box: AESXCL's TGroupBox, where
+     * NAppGUI has a framed layout and no control) */
+    i_check(str_equ_c(form->nc_top.comp->name, "TPanel") && str_equ_c(form->nc_more.comp->name, "TScrollBox") && ax_kind(nctl_control(&form->nc_opts)) == AX_GROUPBOX, "the containers");
     i_check(str_equ_c(ncomp_groupbox_get_caption(&form->nc_opts), "Options") && ncomp_groupbox_caption(&form->nc_opts, "Choices") == NC_OK && str_equ_c(ncomp_groupbox_get_caption(&form->nc_opts), "Choices"), "the group box's Caption");
     i_check(ncomp_panel_get_visible(&form->nc_top) == TRUE && ncomp_panel_visible(&form->nc_top, FALSE) == NC_OK && ncomp_panel_get_visible(&form->nc_top) == FALSE, "the panel's Visible");
     i_check(str_equ_c(ncomp_edit_get_text(&form->nc_deep), "inside") && ncomp_scrollbox_enabled(&form->nc_more, FALSE) == NC_OK, "in the scroll box");
@@ -165,8 +166,13 @@ static void i_test(Comps *form)
     i_check(form->split_half[0] != NULL && form->split_half[1] != NULL && str_equ_c(ncomp_edit_get_text(&form->nc_righty), "R") && nctl_control(&form->nc_lefty) == form->lefty, "the splitter's halves");
     i_check(ncomp_splitter_get_position(&form->nc_split) == 80 && ncomp_splitter_position(&form->nc_split, 120) == NC_OK && ncomp_splitter_get_position(&form->nc_split) == 120 && ncomp_splitter_position(&form->nc_split, -1) == NC_ERR_VALUE, "the splitter's Position");
 
-    /* What the run time does not have: said so, nothing breaks */
-    i_check(ncomp_listbox_items(plain, "x") == NC_NONE, "a member the run time does not have yet");
+    /* What the run time does not have: said so, nothing breaks (NAppGUI's lacked a list box's Items; AESXCL has them) */
+    {
+        static const NCMember none = { "NoSuchMember", "NoSuchMember", NULL, NCT_INT, NCM_RW };
+        NCVal v = ncval_int(1);
+        i_check(nctl_set(plain, &none, &v, NULL) == NC_NONE && nctl_get(plain, &none, NULL, 0, &v) == NC_NONE, "a member the run time does not have yet");
+        i_check(ncomp_listbox_items(plain, "x") == NC_OK && ncomp_listbox_get_listcount(plain) == 1, "a list box's Items");
+    }
 }
 
 /*---------------------------------------------------------------------------*/

@@ -121,6 +121,21 @@ int ax_images_add_file(AxControl *c, const char *path)
     return k;
 }
 
+int ax_images_add_name(AxControl *c, const char *path)
+{
+    int k = ax_images_add_file(c, path);
+    struct imgdata *d = idt(c);
+    if (k >= 0 || !d)
+        return k;
+    int w = d->w > 0 ? d->w : 16, h = d->h > 0 ? d->h : 16;
+    uint32_t *px = calloc((size_t)w * h, sizeof(*px));    /* (clear: nothing drawn) */
+    k = px ? ax_images_add_rgba(c, px, w, h) : -1;
+    free(px);
+    if (k >= 0)
+        d->file[k] = ax_strdup(path);
+    return k;
+}
+
 int ax_images_count(const AxControl *c)
 {
     struct imgdata *d = idt(c);
