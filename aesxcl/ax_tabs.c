@@ -63,7 +63,7 @@ static void tabs_fini(AxControl *c)
 {
     struct tabsdata *d = c->ud;
     ax_strings_clear(&d->tabs);
-    free(d->tabs.s), free(d->tabs.fl);
+    free(d->tabs.s), free(d->tabs.fl), free(d->tabs.obj);
     free(d);
 }
 

@@ -111,6 +111,11 @@ static const char *vcl_class(AxKind k)
     case AX_STATUSBAR: return "TStatusBar";
     case AX_SPLITTER: return "TSplitter";
     case AX_BEVEL: return "TBevel";
+    case AX_HEADERCONTROL: return "THeaderControl";
+    case AX_LISTVIEW: return "TListView";
+    case AX_TREEVIEW: return "TTreeView";
+    case AX_STRINGGRID: return "TStringGrid";
+    case AX_DRAWGRID: return "TDrawGrid";
     case AX_TIMER: return "TTimer";
     case AX_MAINMENU: return "TMainMenu";
     case AX_POPUPMENU: return "TPopupMenu";
@@ -141,6 +146,40 @@ static const char *aes_type(unsigned t)
     return "?";
 }
 
+/* a tree view's nodes from n's children, nested; at most *budget of them */
+static void nodes(struct buf *b, const AxControl *c, AxNode n, int *budget)
+{
+    put(b, "[", 1);
+    for (int i = 0, k = ax_node_count(c, n); i < k && *budget > 0; i++, (*budget)--) {
+        AxNode m = ax_node_child(c, n, i);
+        if (i)
+            put(b, ",", 1);
+        put(b, "{", 1);
+        kstr(b, "text", ax_node_text(c, m));
+        if (m == ax_selected_node(c))
+            kbool(b, "selected", 1);
+        if (ax_node_count(c, m)) {
+            kbool(b, "expanded", ax_node_expanded(c, m));
+            key(b, "nodes");
+            nodes(b, c, m, budget);
+        }
+        put(b, "}", 1);
+    }
+    put(b, "]", 1);
+}
+
+static void strings_array(struct buf *b, const char *k, const AxControl *c, int n, const char *(*get)(const AxControl *, int))
+{
+    key(b, k);
+    put(b, "[", 1);
+    for (int i = 0; i < n; i++) {
+        if (i)
+            put(b, ",", 1);
+        jstr(b, get(c, i));
+    }
+    put(b, "]", 1);
+}
+
 /* ---- ax_describe ---------------------------------------------------------------------------------------------- */
 
 static void describe(struct buf *b, const AxControl *c)
@@ -156,7 +195,9 @@ static void describe(struct buf *b, const AxControl *c)
         kstr(b, "text", ax_text(c));
     } else if (c->kind != AX_TIMER && c->kind != AX_MAINMENU && c->kind != AX_POPUPMENU && c->kind != AX_SCROLLBAR &&
                c->kind != AX_TRACKBAR && c->kind != AX_PROGRESSBAR && c->kind != AX_UPDOWN && c->kind != AX_TABCONTROL &&
-               c->kind != AX_PAGECONTROL && c->kind != AX_STATUSBAR && c->kind != AX_SPLITTER && c->kind != AX_BEVEL) {
+               c->kind != AX_PAGECONTROL && c->kind != AX_STATUSBAR && c->kind != AX_SPLITTER && c->kind != AX_BEVEL &&
+               c->kind != AX_HEADERCONTROL && c->kind != AX_LISTVIEW && c->kind != AX_TREEVIEW &&
+               c->kind != AX_STRINGGRID && c->kind != AX_DRAWGRID) {
         kstr(b, "caption", c->kind == AX_FORM ? c->caption : c->shown);
         if (c->accel)
             kstr(b, "accelerator", (char[]){ (char)c->accel, 0 });
@@ -271,6 +312,75 @@ static void describe(struct buf *b, const AxControl *c)
     case AX_TABSHEET:
         kbool(b, "active", c->visible);
         break;
+    case AX_HEADERCONTROL:
+        strings_array(b, "sections", c, ax_sections_count(c), ax_section_text);
+        break;
+    case AX_LISTVIEW: {
+        strings_array(b, "columns", c, ax_sections_count(c), ax_section_text);
+        int n = ax_items_count(c), shown = n < 500 ? n : 500;
+        kint(b, "itemCount", n);
+        kint(b, "itemIndex", ax_item_index(c));
+        key(b, "items");
+        put(b, "[", 1);
+        for (int i = 0; i < shown; i++) {
+            if (i)
+                put(b, ",", 1);
+            put(b, "{", 1);
+            kstr(b, "caption", ax_item(c, i));
+            int subs = ax_sections_count(c) - 1;
+            if (subs > 0) {
+                key(b, "subItems");
+                put(b, "[", 1);
+                for (int k = 0; k < subs; k++) {
+                    if (k)
+                        put(b, ",", 1);
+                    jstr(b, ax_sub_item(c, i, k));
+                }
+                put(b, "]", 1);
+            }
+            if (ax_selected(c, i))
+                kbool(b, "selected", 1);
+            if (ax_item_checked(c, i))
+                kbool(b, "checked", 1);
+            put(b, "}", 1);
+        }
+        put(b, "]", 1);
+        break;
+    }
+    case AX_TREEVIEW: {
+        int budget = 1000;
+        if (ax_selected_node(c) >= 0)
+            kstr(b, "selected", ax_node_text(c, ax_selected_node(c)));
+        key(b, "nodes");
+        nodes(b, c, -1, &budget);
+        break;
+    }
+    case AX_STRINGGRID:
+    case AX_DRAWGRID: {
+        int cols = ax_col_count(c), rows = ax_row_count(c);
+        kint(b, "colCount", cols);
+        kint(b, "rowCount", rows);
+        kint(b, "col", ax_col(c));
+        kint(b, "row", ax_row(c));
+        kbool(b, "editing", (ax_grid_options(c) & AX_GOEDITING) != 0);
+        if (c->kind == AX_STRINGGRID) {
+            key(b, "cells");                /* rows of cells, at most 100 by 50 */
+            put(b, "[", 1);
+            for (int r = 0; r < rows && r < 100; r++) {
+                if (r)
+                    put(b, ",", 1);
+                put(b, "[", 1);
+                for (int k = 0; k < cols && k < 50; k++) {
+                    if (k)
+                        put(b, ",", 1);
+                    jstr(b, ax_cell(c, k, r));
+                }
+                put(b, "]", 1);
+            }
+            put(b, "]", 1);
+        }
+        break;
+    }
     case AX_STATUSBAR: {
         int n = ax_panels_count(c);
         key(b, "panels");
@@ -378,6 +488,42 @@ static int usable(const AxControl *c)
     return ax_effectively_enabled(c) && ax_effectively_visible(c) && c->form->f->whandle;
 }
 
+/* a tree view's node by its path ("A/B/C") or, failing that, the first node of that text */
+static AxNode node_text_walk(const AxControl *c, AxNode n, const char *text)
+{
+    for (int i = 0, k = ax_node_count(c, n); i < k; i++) {
+        AxNode m = ax_node_child(c, n, i);
+        if (!strcmp(ax_node_text(c, m), text))
+            return m;
+        AxNode f = node_text_walk(c, m, text);
+        if (f >= 0)
+            return f;
+    }
+    return -1;
+}
+
+static AxNode find_node(const AxControl *c, const char *path)
+{
+    AxNode at = -1;
+    const char *p = path;
+    while (*p) {
+        const char *e = strchr(p, '/');
+        size_t n = e ? (size_t)(e - p) : strlen(p);
+        AxNode found = -1;
+        for (int i = 0, k = ax_node_count(c, at); i < k && found < 0; i++) {
+            AxNode m = ax_node_child(c, at, i);
+            const char *t = ax_node_text(c, m);
+            if (strlen(t) == n && !strncmp(t, p, n))
+                found = m;
+        }
+        if (found < 0)
+            return strchr(path, '/') ? -1 : node_text_walk(c, -1, path);
+        at = found;
+        p = e ? e + 1 : p + n;
+    }
+    return at;
+}
+
 int ax_act(const char *path, const char *action, const char *value)
 {
     AxControl *c = ax_find_path(path);
@@ -467,7 +613,14 @@ int ax_act(const char *path, const char *action, const char *value)
             }
             return AX_ACT_OK;
         }
-        if (c->kind != AX_LISTBOX && c->kind != AX_CHECKLISTBOX && c->kind != AX_COMBOBOX)
+        if (c->kind == AX_TREEVIEW) {       /* a node: its path ("Parent/Child") or its text */
+            AxNode n = find_node(c, value);
+            if (n < 0)
+                return AX_ACT_BADVALUE;
+            ax_node_select(c, n);
+            return AX_ACT_OK;
+        }
+        if (c->kind != AX_LISTBOX && c->kind != AX_CHECKLISTBOX && c->kind != AX_COMBOBOX && c->kind != AX_LISTVIEW)
             return AX_ACT_BADACTION;
         int i = isdigit((unsigned char)value[0]) ? atoi(value) : ax_items_index_of(c, value);
         if (i < 0 || i >= ax_items_count(c))
@@ -478,9 +631,40 @@ int ax_act(const char *path, const char *action, const char *value)
         if (c->kind == AX_COMBOBOX) {
             ax_fire(c, EV_CHANGE);
             ax_fire(c, EV_SELECT);
+        } else if (c->kind == AX_LISTVIEW) {
+            ax_fire(c, EV_SELECT);
         } else {
             ax_fire(c, EV_CLICK);
         }
+        return AX_ACT_OK;
+    }
+    if (!strcmp(action, "expand") || !strcmp(action, "collapse")) {
+        if (c->kind != AX_TREEVIEW)
+            return AX_ACT_BADACTION;
+        AxNode n = find_node(c, value);
+        if (n < 0 || !ax_node_count(c, n))
+            return AX_ACT_BADVALUE;
+        ax_node_expand(c, n, action[0] == 'e');
+        return AX_ACT_OK;
+    }
+    if (!strcmp(action, "select_cell") || !strcmp(action, "set_cell")) {   /* "col,row" and, to set, ",text" */
+        if (c->kind != AX_STRINGGRID && c->kind != AX_DRAWGRID)
+            return AX_ACT_BADACTION;
+        int col = -1, row = -1, used = 0;
+        if (sscanf(value, "%d,%d%n", &col, &row, &used) < 2 || col < 0 || row < 0 || col >= ax_col_count(c) ||
+            row >= ax_row_count(c))
+            return AX_ACT_BADVALUE;
+        if (action[1] == 'e') {           /* set_cell: typed in, as a user would (goEditing) */
+            if (c->kind != AX_STRINGGRID || !(ax_grid_options(c) & AX_GOEDITING) || value[used] != ',')
+                return value[used] != ',' ? AX_ACT_BADVALUE : AX_ACT_REFUSED;
+            ax_set_col(c, col), ax_set_row(c, row);
+            if (strcmp(ax_cell(c, col, row), value + used + 1)) {
+                ax_set_cell(c, col, row, value + used + 1);
+                ax_fire(c, EV_CHANGE);
+            }
+            return AX_ACT_OK;
+        }
+        ax_set_col(c, col), ax_set_row(c, row);
         return AX_ACT_OK;
     }
     if (!strcmp(action, "set_position")) {

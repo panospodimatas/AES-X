@@ -354,6 +354,10 @@ void ax_on_click_check(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, E
 void ax_on_scroll(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_SCROLL, (void (*)(void))fn, d); }
 void ax_on_popup(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_POPUP, (void (*)(void))fn, d); }
 void ax_on_moved(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_MOVED, (void (*)(void))fn, d); }
+void ax_on_column_click(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_COLUMNCLICK, (void (*)(void))fn, d); }
+void ax_on_section_resize(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_SECTIONRESIZE, (void (*)(void))fn, d); }
+void ax_on_expanded(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_EXPANDED, (void (*)(void))fn, d); }
+void ax_on_collapsed(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_COLLAPSED, (void (*)(void))fn, d); }
 void ax_fire(AxControl *c, int ev)
 {
     if (c && c->ev[ev].fn)
@@ -633,7 +637,12 @@ void ax_obj_sync(AxControl *c)
     case AX_PAGECONTROL:
     case AX_STATUSBAR:
     case AX_SPLITTER:
-    case AX_BEVEL:                          /* self-drawn: its class draws it (ax_ud.c) */
+    case AX_BEVEL:
+    case AX_HEADERCONTROL:
+    case AX_LISTVIEW:
+    case AX_TREEVIEW:
+    case AX_STRINGGRID:
+    case AX_DRAWGRID:                       /* self-drawn: its class draws it (ax_ud.c) */
         o->ob_type = G_USERDEF;
         c->ub.ub_code = ax_ud_draw;
         c->ub.ub_parm = (intptr_t)c;

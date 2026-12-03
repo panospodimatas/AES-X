@@ -33,6 +33,15 @@ const struct ax_class *ax_class_of(AxKind kind)
         return &ax_splitter_class;
     case AX_BEVEL:
         return &ax_bevel_class;
+    case AX_HEADERCONTROL:
+        return &ax_header_class;
+    case AX_LISTVIEW:
+        return &ax_listview_class;
+    case AX_TREEVIEW:
+        return &ax_treeview_class;
+    case AX_STRINGGRID:
+    case AX_DRAWGRID:
+        return &ax_grid_class;
     default:
         return NULL;
     }
@@ -370,8 +379,11 @@ void ax_set_position(AxControl *c, int v)
 
 void ax_strings_clear(struct ax_strings *l)
 {
-    for (int i = 0; i < l->n; i++)
+    for (int i = 0; i < l->n; i++) {
         free(l->s[i]);
+        if (l->obj && l->obj[i] && l->free_obj)
+            l->free_obj(l->obj[i]);
+    }
     l->n = 0;
 }
 
@@ -381,13 +393,16 @@ int ax_strings_insert(struct ax_strings *l, int i, const char *s)
         l->cap = l->cap ? l->cap * 2 : 16;
         l->s = realloc(l->s, (size_t)l->cap * sizeof(*l->s));
         l->fl = realloc(l->fl, (size_t)l->cap);
+        l->obj = realloc(l->obj, (size_t)l->cap * sizeof(*l->obj));
     }
     if (i < 0 || i > l->n)
         i = l->n;
     memmove(&l->s[i + 1], &l->s[i], (size_t)(l->n - i) * sizeof(*l->s));
     memmove(&l->fl[i + 1], &l->fl[i], (size_t)(l->n - i));
+    memmove(&l->obj[i + 1], &l->obj[i], (size_t)(l->n - i) * sizeof(*l->obj));
     l->s[i] = ax_strdup(s);
     l->fl[i] = 0;
+    l->obj[i] = NULL;
     l->n++;
     return i;
 }
@@ -397,8 +412,11 @@ void ax_strings_delete(struct ax_strings *l, int i)
     if (i < 0 || i >= l->n)
         return;
     free(l->s[i]);
+    if (l->obj[i] && l->free_obj)
+        l->free_obj(l->obj[i]);
     memmove(&l->s[i], &l->s[i + 1], (size_t)(l->n - i - 1) * sizeof(*l->s));
     memmove(&l->fl[i], &l->fl[i + 1], (size_t)(l->n - i - 1));
+    memmove(&l->obj[i], &l->obj[i + 1], (size_t)(l->n - i - 1) * sizeof(*l->obj));
     l->n--;
 }
 

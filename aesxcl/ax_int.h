@@ -16,7 +16,7 @@
 #define WM_WHEEL        345         /* GemX's (XaAES's number): the mouse's wheel (the shell, A3) */
 
 enum { EV_CLICK, EV_DBLCLICK, EV_CHANGE, EV_ENTER, EV_EXIT, EV_KEYPRESS, EV_KEYDOWN, EV_RESIZE, EV_SHOW, EV_HIDE,
-       EV_CLOSE, EV_CLOSEQUERY, EV_TIMER, EV_SELECT, EV_DROPDOWN, EV_CLOSEUP, EV_CLICKCHECK, EV_SCROLL, EV_POPUP, EV_MOVED,
+       EV_CLOSE, EV_CLOSEQUERY, EV_TIMER, EV_SELECT, EV_DROPDOWN, EV_CLOSEUP, EV_CLICKCHECK, EV_SCROLL, EV_POPUP, EV_MOVED, EV_COLUMNCLICK, EV_SECTIONRESIZE, EV_EXPANDED, EV_COLLAPSED,
        EV_COUNT };
 
 struct ax_handler {
@@ -48,7 +48,9 @@ struct ax_class {
 struct ax_strings {
     char **s;
     unsigned char *fl;              /* AXI_ */
+    void **obj;                     /* each item's object (TStrings.Objects): a list view's sub-items */
     int n, cap;
+    void (*free_obj)(void *);       /* how an object goes with its item; NULL: it stays */
 };
 #define AXI_SELECTED    1
 #define AXI_CHECKED     2
@@ -216,6 +218,25 @@ void ax_pages_layout(AxControl *pages);     /* its sheets: the client's size, th
 int ax_pages_key(AxControl *form, AxControl *active, int back);   /* Ctrl+Tab: 1 a page changed */
 struct ax_strings *ax_tabs_items(const AxControl *c);
 struct ax_strings *ax_status_items(const AxControl *c);
+
+/* a list box's, a check list box's, a combo box's and a list view's rows (a list view's data starts with it) */
+struct listdata {
+    struct ax_strings it;
+    int index, top, item_h, multi, sorted, anchor;
+    struct ax_sb sb;
+    int sb_on, sb_drag;
+    /* a combo box */
+    int style, dropcount;
+    OBJECT pt[1];                           /* the editable part's own tree */
+    XEDITINFO *xe;
+    char *buf;
+    int pt_ready;
+    long changes;
+};
+int ax_list_choose(AxControl *c, struct listdata *d, int i, int ks, int toggle);   /* the user's: 1 changed */
+
+/* ax_views.c, ax_grid.c */
+extern const struct ax_class ax_header_class, ax_listview_class, ax_treeview_class, ax_grid_class;
 
 /* ax_list.c, ax_memo.c, ax_menu.c */
 extern const struct ax_class ax_listbox_class, ax_combobox_class, ax_memo_class, ax_scrollbar_class;

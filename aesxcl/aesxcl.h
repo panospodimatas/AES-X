@@ -54,6 +54,11 @@ typedef enum AxKind {
     AX_STATUSBAR,           /* TStatusBar */
     AX_SPLITTER,            /* TSplitter */
     AX_BEVEL,               /* TBevel */
+    AX_HEADERCONTROL,       /* THeaderControl (A3c) */
+    AX_LISTVIEW,            /* TListView */
+    AX_TREEVIEW,            /* TTreeView */
+    AX_STRINGGRID,          /* TStringGrid */
+    AX_DRAWGRID,            /* TDrawGrid (its cells drawn by the program: A6's canvas) */
     /* A3: no object of their own */
     AX_TIMER = 64,          /* TTimer */
     AX_MAINMENU,            /* TMainMenu: a form's menu bar */
@@ -125,6 +130,11 @@ void ax_on_click_check(AxControl *c, AxNotifyEvent fn, void *data);     /* a che
 void ax_on_scroll(AxControl *c, AxNotifyEvent fn, void *data);          /* a scroll bar's, as it moves */
 void ax_on_popup(AxControl *c, AxNotifyEvent fn, void *data);           /* a pop-up menu's, before it shows */
 void ax_on_moved(AxControl *c, AxNotifyEvent fn, void *data);           /* a splitter's, once moved */
+void ax_on_column_click(AxControl *c, AxNotifyEvent fn, void *data);    /* a list view's column, a header's
+                                                                         * section (ax_clicked_section) */
+void ax_on_section_resize(AxControl *c, AxNotifyEvent fn, void *data);  /* a header's, a list view's, a grid's */
+void ax_on_expanded(AxControl *c, AxNotifyEvent fn, void *data);        /* a tree view's node (ax_event_node) */
+void ax_on_collapsed(AxControl *c, AxNotifyEvent fn, void *data);
 
 /* ---- the application ------------------------------------------------------------------------------------- */
 
@@ -349,6 +359,79 @@ enum { AX_SHBOX, AX_SHFRAME, AX_SHTOPLINE, AX_SHBOTTOMLINE, AX_SHLEFTLINE, AX_SH
 void ax_set_shape(AxControl *c, int shape);
 void ax_set_bevel_style(AxControl *c, int style);   /* AX_BVLOWERED, AX_BVRAISED */
 
+/* ---- a header control's Sections; a list view's Columns ------------------------------------------------ */
+
+int ax_sections_add(AxControl *c, const char *text, int width);    /* its index */
+int ax_sections_count(const AxControl *c);
+const char *ax_section_text(const AxControl *c, int i);
+void ax_set_section_width(AxControl *c, int i, int width);
+int ax_section_width(const AxControl *c, int i);
+int ax_clicked_section(const AxControl *c);         /* OnColumnClick's, OnSectionResize's: which; -1 none */
+
+/* ---- a list view: Items are its rows (ax_items_*: their captions; ax_item_index, ax_selected, checked) ---- */
+
+enum { AX_VSICON, AX_VSSMALLICON, AX_VSLIST, AX_VSREPORT };    /* TViewStyle (icons: as a list until A6) */
+void ax_set_view_style(AxControl *c, int style);
+int ax_columns_add(AxControl *c, const char *caption, int width);  /* (= ax_sections_add) */
+void ax_set_sub_item(AxControl *c, int item, int sub, const char *s);   /* SubItems[sub]: column sub + 1 */
+const char *ax_sub_item(const AxControl *c, int item, int sub);
+void ax_set_check_boxes(AxControl *c, int on);
+void ax_set_row_select(AxControl *c, int on);       /* (True: the whole row is the selection) */
+void ax_set_grid_lines(AxControl *c, int on);
+
+/* ---- a tree view: its nodes by number (TTreeNode); -1 none, or the top as a parent ------------------------- */
+
+typedef int AxNode;
+AxNode ax_node_add(AxControl *c, AxNode parent, const char *text);     /* the last child of parent */
+void ax_node_delete(AxControl *c, AxNode n);        /* and its children */
+void ax_nodes_clear(AxControl *c);
+const char *ax_node_text(const AxControl *c, AxNode n);
+void ax_node_set_text(AxControl *c, AxNode n, const char *s);
+AxNode ax_node_parent(const AxControl *c, AxNode n);
+int ax_node_count(const AxControl *c, AxNode n);    /* its children; -1: the top nodes */
+AxNode ax_node_child(const AxControl *c, AxNode n, int i);
+void ax_node_expand(AxControl *c, AxNode n, int on);
+int ax_node_expanded(const AxControl *c, AxNode n);
+void ax_node_select(AxControl *c, AxNode n);        /* Selected: the tree shown so it is */
+AxNode ax_selected_node(const AxControl *c);
+void ax_node_set_data(AxControl *c, AxNode n, intptr_t data);
+intptr_t ax_node_data(const AxControl *c, AxNode n);
+AxNode ax_event_node(const AxControl *c);           /* OnExpanded's, OnCollapsed's */
+/* OnChange: the selection changed (the user's or the program's) */
+
+/* ---- a string grid, a draw grid ------------------------------------------------------------------------- */
+
+#define AX_GOFIXEDVERTLINE  0x0001  /* TGridOptions */
+#define AX_GOFIXEDHORZLINE  0x0002
+#define AX_GOVERTLINE       0x0004
+#define AX_GOHORZLINE       0x0008
+#define AX_GORANGESELECT    0x0010
+#define AX_GODRAWFOCUSSELECTED 0x0020
+#define AX_GOCOLSIZING      0x0080
+#define AX_GOEDITING        0x0200
+#define AX_GOTABS           0x0400
+#define AX_GOROWSELECT      0x0800
+#define AX_GOALWAYSSHOWEDITOR 0x1000
+void ax_set_grid_options(AxControl *c, int options);    /* (the VCL's default: the four lines and range select) */
+int ax_grid_options(const AxControl *c);
+void ax_set_col_count(AxControl *c, int n);
+void ax_set_row_count(AxControl *c, int n);
+int ax_col_count(const AxControl *c);
+int ax_row_count(const AxControl *c);
+void ax_set_fixed_cols(AxControl *c, int n);
+void ax_set_fixed_rows(AxControl *c, int n);
+void ax_set_default_col_width(AxControl *c, int w);
+void ax_set_default_row_height(AxControl *c, int h);
+void ax_set_col_width(AxControl *c, int col, int w);    /* ColWidths[col] */
+int ax_col_width(const AxControl *c, int col);
+void ax_set_cell(AxControl *c, int col, int row, const char *s);   /* a string grid's Cells[col, row] */
+const char *ax_cell(const AxControl *c, int col, int row);
+void ax_set_col(AxControl *c, int col);             /* the current cell: Col, Row */
+void ax_set_row(AxControl *c, int row);
+int ax_col(const AxControl *c);
+int ax_row(const AxControl *c);
+/* OnSelectCell (ax_on_select): the current cell moved; OnSetEditText (ax_on_change): a cell's text typed in */
+
 /* ---- a timer ------------------------------------------------------------------------------------------ */
 
 void ax_set_interval(AxControl *c, int ms);         /* 1000 by default; Enabled starts and stops it */
@@ -392,7 +475,10 @@ AxControl *ax_form_of_window(short handle);
  *   focus        any control that takes the focus
  *   set_text     an edit field, a memo, an editable combo box (value: the text)
  *   check        a check box ("1", "0", "grayed"), a radio button, a menu item ("1", "0")
- *   select       a list's or a combo box's item, a tab (value: its index or its text)
+ *   select       a list's, a combo box's or a list view's item, a tab (value: its index or its text), a tree
+ *                view's node (value: its path "A/B/C", or its text)
+ *   expand, collapse  a tree view's node (as select)
+ *   select_cell  a grid's cell (value: "col,row"); set_cell: typed into it ("col,row,text"; goEditing)
  *   check_item, uncheck_item   a check list box's item (value: its index or its text)
  *   set_position a scroll bar, a track bar, an up-down (value: the number)
  *   close        a form */

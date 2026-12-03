@@ -15,23 +15,10 @@
 #include "aes_int.h"
 #include "look.h"
 
-struct listdata {
-    struct ax_strings it;
-    int index, top, item_h, multi, sorted, anchor;
-    struct ax_sb sb;
-    int sb_on, sb_drag;
-    /* a combo box */
-    int style, dropcount;
-    OBJECT pt[1];                           /* the editable part's own tree */
-    XEDITINFO *xe;
-    char *buf;
-    int pt_ready;
-    long changes;
-};
-
 static struct listdata *ld(const AxControl *c)
 {
-    return c && (c->kind == AX_LISTBOX || c->kind == AX_CHECKLISTBOX || c->kind == AX_COMBOBOX) ? c->ud : NULL;
+    return c && (c->kind == AX_LISTBOX || c->kind == AX_CHECKLISTBOX || c->kind == AX_COMBOBOX || c->kind == AX_LISTVIEW)
+               ? c->ud : NULL;
 }
 
 struct ax_strings *ax_items_of(const AxControl *c)
@@ -76,6 +63,7 @@ static void list_fini(AxControl *c)
     ax_strings_clear(&d->it);
     free(d->it.s);
     free(d->it.fl);
+    free(d->it.obj);
     if (d->xe)
         edit_delete(d->xe);
     free(d->buf);
@@ -176,6 +164,15 @@ static void show_row(AxControl *c, struct listdata *d, int i)
 /* the user chose row i (ks: Shift a range, Ctrl one more): 1 the selection changed */
 static int choose(AxControl *c, struct listdata *d, int i, int ks, int toggle)
 {
+    int r = ax_list_choose(c, d, i, ks, toggle);
+    if (i >= 0 && i < d->it.n)
+        show_row(c, d, i);
+    return r;
+}
+
+int ax_list_choose(AxControl *c, struct listdata *d, int i, int ks, int toggle)
+{
+    (void)c;
     if (i < 0 || i >= d->it.n)
         return 0;
     int was = d->index;
@@ -200,7 +197,6 @@ static int choose(AxControl *c, struct listdata *d, int i, int ks, int toggle)
     d->index = i;
     int changed = was != i || memcmp(before, d->it.fl, (size_t)d->it.n);
     free(before);
-    show_row(c, d, i);
     return changed;
 }
 
@@ -789,7 +785,7 @@ void ax_items_insert(AxControl *c, int i, const char *s)
         ax_strings_insert(&l, i, s ? s : "");
         ax_memo_set_lines(c, &l);
         ax_strings_clear(&l);
-        free(l.s), free(l.fl);
+        free(l.s), free(l.fl), free(l.obj);
         return;
     }
     struct listdata *d = ld(c);
@@ -828,7 +824,7 @@ void ax_items_delete(AxControl *c, int i)
         ax_strings_delete(&l, i);
         ax_memo_set_lines(c, &l);
         ax_strings_clear(&l);
-        free(l.s), free(l.fl);
+        free(l.s), free(l.fl), free(l.obj);
         return;
     }
     struct listdata *d = ld(c);
@@ -882,7 +878,7 @@ void ax_set_item(AxControl *c, int i, const char *s)
         }
         ax_memo_set_lines(c, &l);
         ax_strings_clear(&l);
-        free(l.s), free(l.fl);
+        free(l.s), free(l.fl), free(l.obj);
         return;
     }
     struct listdata *d = ld(c);

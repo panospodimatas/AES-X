@@ -77,6 +77,19 @@ Invoke-Case 'ai-view' '' @(
 Invoke-Case 'bars-tabs' 'wait:1200;clickw:370,56;key:4D00;clickw:250,135;wait:150;clickw:250,148;wait:150;clickw:200,141;key:4800;clickw:330,142;key:0F09,4;wait:300;shot:t-bars2.png;clickw:193,54;key:4D00;key:4D00;downw:161,200;wait:100;movew:221,200;wait:300;upw:221,200;wait:300;close' @(
     'track: 2', 'progress: 10', 'track: 3', 'updown: 1', 'updown: 0', 'progress: 25', 'page: 1 SheetTabs', 'tab: 1',
     'tab: 2', 'splitter: 220', 'ended: track 3, progress 25, updown 1, page 1, tab 2, left 220') 'bars.exe'
+# A3c: views.exe -- the tree (its button, a row, Right twice, Left twice), the list view (a row, Down, Space on its
+# check box, a column's header), the grid (a cell, typed into, Return), the header control (a section, its edge
+# dragged 40 pixels)
+Invoke-Case 'views' 'wait:1200;clickw:17,21;wait:200;clickw:60,43;key:4D00;key:4D00;key:4B00;key:4B00;clickw:316,88;key:5000;key:3920;clickw:418,20;wait:200;clickw:366,256;type:42;key:1C0D;clickw:150,360;wait:200;downw:107,360;wait:100;movew:147,360;wait:300;upw:147,360;wait:300;close' @(
+    'expanded: Documents', 'tree: Letters', 'expanded: Letters', 'tree: a.txt', 'collapsed: Letters',
+    'list: index 2 "song.mp3" 111 KB', 'list: index 3 "report.odt" 148 KB', 'check: 3 1', 'column: 1', 'cell: 2,2',
+    'set: 2,2 "42"', 'section: 1', 'resize: 0 140',
+    'ended: node "Letters", item 3, cell 2,2 "42", section 0 width 140') 'views.exe'
+# ... and by the AI view: a node by its path, a node collapsed, a list view's row by its caption, a cell typed into
+Invoke-Case 'views-ai' '' @(
+    'tree: Holiday', 'collapsed: Pictures', 'tree: Pictures', 'list: index 4 "data.csv" 185 KB', 'set: 2,3 "from the AI"',
+    'act 4: {"ok":false,"error":"no such value"}', '~"selected":"Pictures"', '~{"caption":"data.csv","subItems":["185 KB","Table"],"selected":true}',
+    '~["3","","from the AI"', '~"class":"TTreeView"') 'views.exe' '-ai'
 $clip = $clip2
 if ($clip -eq 'AESXCL two') { Write-Host 'PASS edit-to-clipboard' } else { Write-Host "FAIL edit-to-clipboard: [$clip]"; $failed++ }
 if ($null -ne $saved) { Set-Clipboard -Value $saved }

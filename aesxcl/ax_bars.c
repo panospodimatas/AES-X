@@ -342,7 +342,7 @@ static void sb_fini(AxControl *c)
 {
     struct statusdata *d = c->ud;
     ax_strings_clear(&d->panels);
-    free(d->panels.s), free(d->panels.fl), free(d->width), free(d->simple_text);
+    free(d->panels.s), free(d->panels.fl), free(d->panels.obj), free(d->width), free(d->simple_text);
     free(d);
 }
 
