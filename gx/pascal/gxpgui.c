@@ -513,7 +513,7 @@ void npg_canvas_attach(void *bind, void *canvas)
     if (p == NULL || canvas == NULL)
         return;
     p->canvas = canvas;
-    if (c == NULL)
+    if (c == NULL || ax_kind(c) == AX_DRAWGRID)     /* (a draw grid's: its cells', npg_canvas_begin) */
         return;
     if (p->b.kind == NPG_K_VIEW || p->b.kind == NPG_K_PICTURE)
     {
@@ -541,17 +541,32 @@ void npg_canvas_attach(void *bind, void *canvas)
     }
 }
 
-/* the canvas draws on the paint's picture while its paint runs (a draw grid's cells: not yet) */
+/* the canvas draws on the paint's picture while its paint runs; a draw grid's on the grid's canvas, in the cell
+ * OnDrawCell draws (its column, row and rectangle: left, top, right, bottom) */
 int32_t npg_canvas_begin(void *bind, int32_t *col, int32_t *row, int32_t *rect)
 {
     i_PBind *p = bind;
-    (void)col, (void)row, (void)rect;
-    return p != NULL && p->canvas != NULL && p->painting;
+    AxControl *c = p != NULL ? nctl_control(&p->b.nc) : NULL;
+    int k, r, x1, y1, x2, y2;
+    if (p == NULL || p->canvas == NULL)
+        return 0;
+    if (c != NULL && ax_kind(c) == AX_DRAWGRID)
+    {
+        if (!ax_drawing_cell(c, &k, &r, &x1, &y1, &x2, &y2))
+            return 0;
+        *col = k, *row = r;
+        rect[0] = x1, rect[1] = y1, rect[2] = x2, rect[3] = y2;
+        gx_canvas_lend(p->canvas, ax_canvas(c));
+        return 1;
+    }
+    return p->painting;
 }
 
 void npg_canvas_end(void *bind)
 {
-    (void)bind;
+    i_PBind *p = bind;
+    if (p != NULL && p->canvas != NULL)
+        gx_canvas_lend(p->canvas, NULL);
 }
 
 void npg_mouse(void *bind, int32_t *button, int32_t *shift, int32_t *x, int32_t *y)

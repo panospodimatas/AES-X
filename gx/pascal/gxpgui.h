@@ -107,6 +107,7 @@ void npc_changed(void *canvas, void (*fn)(void *data), void *data);
 const uint32_t *gx_canvas_pixels(void *canvas, int *w, int *h);
 void gx_canvas_live(void *canvas, int w, int h);
 uint32_t *gx_canvas_unlive(void *canvas, int *w, int *h);
+void gx_canvas_lend(void *canvas, AxCanvas *cv);    /* it draws on cv (a control's while it paints); NULL its own */
 
 void npg_mouse(void *bind, int32_t *button, int32_t *shift, int32_t *x, int32_t *y);
 void npg_invalidate(void *bind);

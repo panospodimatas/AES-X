@@ -1002,8 +1002,6 @@ public:
     __declspec(property(get = _get_CellWidth)) double CellWidth;
     double _get_CellHeight() { return GetReal("CellHeight"); }
     __declspec(property(get = _get_CellHeight)) double CellHeight;
-    TSubObject *_sub_Canvas() { return Sub("Canvas"); }
-    __declspec(property(get = _sub_Canvas)) TSubObject *Canvas;
     void FillCell(int p0)
     {
         AxValue a_[] = { V(p0) };

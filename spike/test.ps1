@@ -1,6 +1,8 @@
 # AESXCL tests: hello.exe (a plain AES program) and form1.exe (an AESXCL form) driven by AESW_INJECT scripts,
 # their output checked line by line.
 # Run after build.ps1. The clipboard test puts text on the Windows clipboard; the text there before is put back.
+#   .\test.ps1 [-Only name,...]          (only those cases)
+param([string[]]$Only = @())
 $ErrorActionPreference = 'Continue'
 $out = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'out'
 Set-Location $out
@@ -8,6 +10,7 @@ $failed = 0
 
 function Invoke-Case($name, $script, [string[]]$expect, $exe = 'hello.exe', $arg = $null, [string[]]$absent = @())
 {
+    if ($Only.Count -and $Only -notcontains $name) { return }
     $env:AESW_INJECT = $script
     $more = @{}; if ($arg) { $more.ArgumentList = $arg }
     $p = Start-Process ".\$exe" @more -PassThru -RedirectStandardError "$name.err" -RedirectStandardOutput "$name.out"
@@ -115,6 +118,14 @@ Invoke-Case 'dates-dialogs' 'wait:1200;clickw:158,65;key:4D00;key:5100;clickw:27
     'time: 13:30:00', 'color: #800000 Maroon', 'open: C:\Windows\win.ini (filter 1)', 'colordlg: 1 #FF0000',
     'message: 6', 'find: needle 1', 'input: 1 "Mentor"', 'action: save 1', 'action: save 2',
     'ended: calendar 2027-01-05, time 13:30, colour Maroon, saves 2') 'dates.exe' $null @('action: save 3')
+# A6a: canvas.exe -- a bitmap's pixels by TCanvas's rules (lines, shapes, pen and copy modes, alpha, a gradient, a
+# clip, a PNG saved and read, text measured, wrapped and clipped), an image's canvas, a paint box and a draw grid's
+# cells painted (Done prints whether they were)
+Invoke-Case 'canvas' 'wait:1500;wshot:t-canvas.png;clickw:530,374;wait:500' @(
+    'new white: ok', 'outside: ok', 'line last pixel out: ok', 'rectangle: ok', 'pen mode xor: ok', 'dotted: ok',
+    'ellipse: ok', 'polygon: ok', 'alpha: ok', 'gradient: ok', 'clip: ok', 'copy mode invert: ok', 'stretch draw: ok',
+    'png saved and read: ok', 'text measured: ok', 'text drawn: ok', 'text wrapped: ok', 'text clipped: ok',
+    'image picture: ok', 'painted: yes; cells: yes, fixed yes, selected yes', 'ended') 'canvas.exe' $null @('FAIL')
 # A3e: tools.exe -- the tool bar (a button; Bold, a check button, down and up; Center of a group of three),
 # speed buttons in a group, the bitmap buttons (OK by a click and by Return as the default; Close closes)
 Invoke-Case 'tools' 'wait:1200;clickw:13,14;clickw:90,14;wait:150;clickw:90,14;wait:150;clickw:167,14;wait:150;clickw:60,73;wait:150;clickw:150,73;wait:150;clickw:60,114;wait:150;key:1C0D;wait:200;clickw:150,114;wait:300' @(
@@ -170,7 +181,7 @@ foreach ($fmt in 'hrd', 'def', 'dfn') {
 # A4: a C++Builder project (demo\cpp: Project1.cpp, Unit1.cpp/.h/.dfm) -- its form file loaded, its fields and
 # handlers bound by name, a component made in code, closures, String, TStrings, the close event
 Invoke-Case 'cpp-form' 'wait:1500;clickw:300,23;wait:300;clickw:40,56;wait:200;clickw:300,23;wait:300;clickw:380,320;wait:200;wshot:t-cpp.png;clickw:470,320' @(
-    'created: 27 components, list 4, combo "Hello", memo "Greetings appear here."', 'greeted: Hello, World! x1 (from Button1)',
+    'bitmap: 0000FF FFFFFF FF0000 000000', 'created: 28 components, list 4, combo "Hello", memo "Greetings appear here."', 'greeted: Hello, World! x1 (from Button1)',
     'upper case: 1', 'greeted: HELLO, WORLD! x1 (from Button1)', 'cleared: 0 lines', 'closed: 2 greetings, memo 0 lines, repeat Once') 'cppdemo.exe'
 # A5a: a grid layout (a .nform's): natural sizes, margins, the expanding column and row, alignments, a nested
 # layout and a framed group, at the natural size and grown

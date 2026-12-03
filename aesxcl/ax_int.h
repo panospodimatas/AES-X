@@ -18,7 +18,7 @@
 enum { EV_CLICK, EV_DBLCLICK, EV_CHANGE, EV_ENTER, EV_EXIT, EV_KEYPRESS, EV_KEYDOWN, EV_RESIZE, EV_SHOW, EV_HIDE,
        EV_CLOSE, EV_CLOSEQUERY, EV_TIMER, EV_SELECT, EV_DROPDOWN, EV_CLOSEUP, EV_CLICKCHECK, EV_SCROLL, EV_POPUP, EV_MOVED,
        EV_COLUMNCLICK, EV_SECTIONRESIZE, EV_EXPANDED, EV_COLLAPSED, EV_STATUS, EV_FIND, EV_REPLACE, EV_EXECUTE,
-       EV_UPDATE, EV_PAINT, EV_MOUSEDOWN, EV_MOUSEMOVE, EV_MOUSEUP, EV_COUNT };
+       EV_UPDATE, EV_PAINT, EV_MOUSEDOWN, EV_MOUSEMOVE, EV_MOUSEUP, EV_DRAWCELL, EV_COUNT };
 
 struct ax_handler {
     void (*fn)(void);
@@ -113,6 +113,7 @@ struct AxControl {
     /* A3: a self-drawn component */
     const struct ax_class *cls;
     void *ud;                       /* its own state */
+    AxCanvas *canvas;               /* its Canvas (A6a: ax_canvas), made when asked for */
     USERBLK ub;
     AxControl *popup;               /* PopupMenu */
     AxControl *buddy;               /* an edit field's up-down (Associate) */
@@ -276,6 +277,7 @@ int ax_actions_key(AxControl *form, uint16_t key, int ks);      /* an action's s
 int ax_shortcut_matches(const AxControl *c, uint16_t key, int ks);
 void ax_images_init(AxControl *c);
 uint32_t *ax_load_argb(const char *path, int *w, int *h);      /* a picture file's pixels, malloc'd; NULL none */
+void ax_cv_paint_part(AxCanvas *cv, int x, int y, int w, int h, uint32_t back);   /* a cell's paint (ax_canvas.c) */
 uint32_t *ax_scale_argb(const uint32_t *src, int sw, int sh, int w, int h);
 extern const struct ax_class ax_toolbar_class, ax_toolbutton_class, ax_speed_class, ax_bitbtn_class, ax_image_class;
 void ax_toolbar_layout(AxControl *bar);     /* its children in a row */

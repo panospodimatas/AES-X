@@ -458,6 +458,15 @@ void ax_set_row(AxControl *c, int row);
 int ax_col(const AxControl *c);
 int ax_row(const AxControl *c);
 /* OnSelectCell (ax_on_select): the current cell moved; OnSetEditText (ax_on_change): a cell's text typed in */
+/* OnDrawCell (A6a): each cell that shows, after the grid has drawn it (DefaultDrawing; a draw grid's cells blank),
+ * on the grid's Canvas (ax_canvas), in the grid's coordinates, within the cell */
+#define AX_GDSELECTED   1                   /* TGridDrawState */
+#define AX_GDFOCUSED    2
+#define AX_GDFIXED      4
+typedef void (*AxDrawCellEvent)(AxControl *sender, int col, int row, int x1, int y1, int x2, int y2, int state,
+                                void *data);
+void ax_on_draw_cell(AxControl *c, AxDrawCellEvent fn, void *data);
+int ax_drawing_cell(const AxControl *c, int *col, int *row, int *x1, int *y1, int *x2, int *y2);  /* 1 while one draws */
 
 /* ---- dates: a month calendar, a date-time picker (A3d) ---------------------------------------------------- */
 
@@ -579,6 +588,89 @@ void ax_canvas_text_out(AxControl *c, int x, int y, const char *s, uint32_t colo
 int ax_canvas_text_width(const char *s);
 int ax_canvas_text_height(void);
 void ax_canvas_image(AxControl *c, int x, int y, const uint32_t *argb, int w, int h);  /* 0xAARRGGBB pixels */
+
+/* ---- canvases (A6a): pictures of 0xAARRGGBB pixels drawn by the VCL's TCanvas rules (GDI's) ----------------
+ * Coordinates are whole pixels, no smoothing; a rectangle's right and bottom are outside it; a line leaves its last
+ * pixel out.  The Pen draws lines and outlines (AX_PSCLEAR none), the Brush fills (AX_BSCLEAR none) and is the
+ * text's background; the Font draws text (smoothed).  Pen modes (GDI's binary raster operations) act on lines and
+ * shapes, copy modes (the ternary ones) on pictures drawn.  A bitmap's canvas keeps its picture; a control's
+ * (ax_canvas: a paint box's, an image's, a draw grid's cell's) draws while the control paints (OnPaint,
+ * OnDrawCell), in the control's coordinates -- an image's keeps its picture. */
+typedef struct AxCanvas AxCanvas;
+AxCanvas *ax_cv_new(int width, int height);         /* a bitmap's: white */
+void ax_cv_free(AxCanvas *cv);
+AxCanvas *ax_canvas(AxControl *c);                  /* a control's Canvas (the control frees it); NULL: none */
+int ax_cv_width(const AxCanvas *cv);
+int ax_cv_height(const AxCanvas *cv);
+void ax_cv_set_size(AxCanvas *cv, int width, int height);  /* what it has stays at the top left, the rest white */
+enum { AX_PSSOLID, AX_PSDASH, AX_PSDOT, AX_PSDASHDOT, AX_PSDASHDOTDOT, AX_PSCLEAR };   /* TPenStyle */
+enum { AX_PMBLACK, AX_PMWHITE, AX_PMNOP, AX_PMNOT, AX_PMCOPY, AX_PMNOTCOPY, AX_PMMERGEPENNOT, AX_PMMASKPENNOT,
+       AX_PMMERGENOTPEN, AX_PMMASKNOTPEN, AX_PMMERGE, AX_PMNOTMERGE, AX_PMMASK, AX_PMNOTMASK, AX_PMXOR,
+       AX_PMNOTXOR };                                                                     /* TPenMode */
+enum { AX_BSSOLID, AX_BSCLEAR };                                                          /* TBrushStyle */
+#define AX_CMSRCCOPY    0x00CC0020u         /* TCopyMode: GDI's ROP3 codes */
+#define AX_CMSRCPAINT   0x00EE0086u
+#define AX_CMSRCAND     0x008800C6u
+#define AX_CMSRCINVERT  0x00660046u
+#define AX_CMDSTINVERT  0x00550009u
+#define AX_CMBLACKNESS  0x00000042u
+#define AX_CMWHITENESS  0x00FF0062u
+void ax_cv_pen(AxCanvas *cv, uint32_t color, int width, int style);
+void ax_cv_pen_mode(AxCanvas *cv, int mode);
+void ax_cv_brush(AxCanvas *cv, uint32_t color, int style);
+void ax_cv_font(AxCanvas *cv, const char *name, double points, int style, uint32_t color);  /* name "": the system's */
+void ax_cv_copy_mode(AxCanvas *cv, uint32_t rop3);
+void ax_cv_clip(AxCanvas *cv, int x1, int y1, int x2, int y2);     /* only there from now on (ClipRect) */
+void ax_cv_unclip(AxCanvas *cv);
+void ax_cv_move_to(AxCanvas *cv, int x, int y);
+void ax_cv_line_to(AxCanvas *cv, int x, int y);
+void ax_cv_line(AxCanvas *cv, int x1, int y1, int x2, int y2);
+void ax_cv_rectangle(AxCanvas *cv, int x1, int y1, int x2, int y2);    /* Brush inside, Pen around */
+void ax_cv_ellipse(AxCanvas *cv, int x1, int y1, int x2, int y2);
+void ax_cv_round_rect(AxCanvas *cv, int x1, int y1, int x2, int y2, int rx, int ry);
+void ax_cv_fill_rect(AxCanvas *cv, int x1, int y1, int x2, int y2);    /* Brush only */
+void ax_cv_frame_rect(AxCanvas *cv, int x1, int y1, int x2, int y2);   /* a pixel's frame in Brush's colour */
+void ax_cv_focus_rect(AxCanvas *cv, int x1, int y1, int x2, int y2);   /* DrawFocusRect: dotted, inverting */
+void ax_cv_polygon(AxCanvas *cv, const int *xy, int n);                /* x, y, x, y ...: Brush inside, Pen around */
+void ax_cv_polyline(AxCanvas *cv, const int *xy, int n);
+void ax_cv_arc(AxCanvas *cv, int x1, int y1, int x2, int y2, int x3, int y3, int x4, int y4);  /* counterclockwise */
+void ax_cv_pie(AxCanvas *cv, int x1, int y1, int x2, int y2, int x3, int y3, int x4, int y4);
+void ax_cv_chord(AxCanvas *cv, int x1, int y1, int x2, int y2, int x3, int y3, int x4, int y4);
+void ax_cv_text_out(AxCanvas *cv, int x, int y, const char *s);         /* x, y: its top left */
+void ax_cv_text_size(AxCanvas *cv, const char *s, int *width, int *height);
+int ax_cv_text_width(AxCanvas *cv, const char *s);
+int ax_cv_text_height(AxCanvas *cv, const char *s);
+#define AX_TFLEFT       0x00                /* TTextFormat (TextRect) */
+#define AX_TFCENTER     0x01
+#define AX_TFRIGHT      0x02
+#define AX_TFVCENTER    0x04
+#define AX_TFBOTTOM     0x08
+#define AX_TFWORDBREAK  0x10                /* lines wrapped at the rectangle's width */
+#define AX_TFENDELLIPSIS 0x20               /* a line too long ends with "..." */
+#define AX_TFSINGLELINE 0x40                /* line ends are not new lines */
+#define AX_TFNOCLIP     0x80
+void ax_cv_text_rect(AxCanvas *cv, int x1, int y1, int x2, int y2, const char *s, int format);
+void ax_cv_draw(AxCanvas *cv, int x, int y, const AxCanvas *src);       /* by CopyMode */
+void ax_cv_stretch_draw(AxCanvas *cv, int x1, int y1, int x2, int y2, const AxCanvas *src);
+void ax_cv_copy_rect(AxCanvas *cv, int dx1, int dy1, int dx2, int dy2, const AxCanvas *src, int sx1, int sy1, int sx2, int sy2);
+void ax_cv_image(AxCanvas *cv, int x1, int y1, int x2, int y2, const uint32_t *argb, int w, int h);  /* blended, scaled */
+void ax_cv_fill_alpha(AxCanvas *cv, int x1, int y1, int x2, int y2, uint32_t argb);   /* 0xAARRGGBB over it */
+void ax_cv_gradient(AxCanvas *cv, int x1, int y1, int x2, int y2, uint32_t from, uint32_t to, int vertical);
+uint32_t ax_cv_pixel(const AxCanvas *cv, int x, int y);   /* 0xRRGGBB; AX_CLNONE outside or while a control paints */
+void ax_cv_set_pixel(AxCanvas *cv, int x, int y, uint32_t color);
+#define AX_CLNONE       0xFFFFFFFFu
+int ax_cv_load(AxCanvas *cv, const char *path);     /* PNG, JPEG, GIF, BMP: the picture, its size; 0 not read */
+int ax_cv_save(const AxCanvas *cv, const char *path);   /* PNG, or BMP by the name's extension; 0 not written */
+void ax_cv_assign(AxCanvas *cv, const AxCanvas *src);   /* the same picture */
+uint32_t *ax_cv_pixels(AxCanvas *cv, int *w, int *h);    /* the picture itself (an engine that draws its own) */
+void ax_cv_changed(AxCanvas *cv);                   /* after the pixels were written: the control shows them */
+/* for the languages' run times: a canvas of their own lent to a control's paint, and its picture after it */
+void ax_cv_on_change(AxCanvas *cv, void (*fn)(void *data), void *data);
+void ax_cv_paint_begin(AxCanvas *cv, int w, int h, uint32_t back);  /* the paint's picture: back, its picture over */
+uint32_t *ax_cv_paint_end(AxCanvas *cv, int *w, int *h);            /* the paint's picture (malloc'd) */
+void ax_cv_control(AxCanvas *cv, uint32_t back);    /* a control's picture: clear where nothing is drawn, back under */
+/* a shape (0 rectangle, 1 ellipse, 2 rounded rectangle), its inside by the Brush (fill), its outline by the Pen (frame) */
+void ax_cv_shape(AxCanvas *cv, int kind, int x1, int y1, int x2, int y2, int rx, int ry, int fill, int frame);
 
 /* ---- a tool bar and its tool buttons, a speed button, a bitmap button, an image (A3e) --------------------------
  * A tool bar (Align alTop) lays its children out in a row; a tool button shows its tool bar's Images[ImageIndex]

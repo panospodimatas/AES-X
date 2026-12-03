@@ -2207,18 +2207,25 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
             }
             return AX_MEMBER_OK;
         }
-        /* OnDrawCell's (the canvas: A5d): the cell drawn, else none (-1) and the grid's default cell size */
+        /* OnDrawCell's (A6a): the cell drawn, else none (-1) and the grid's default cell size */
         if (k == AX_DRAWGRID && (IS("DrawCol") || IS("DrawRow") || IS("CellWidth") || IS("CellHeight"))) {
+            int col = -1, row = -1, x1, y1, x2, y2;
             if (in)
                 return AX_MEMBER_READONLY;
-            if (IS("DrawCol") || IS("DrawRow"))
-                out_int(out, atoi(kept_or(c, m, "-1")));
+            if (IS("DrawCol") || IS("DrawRow")) {
+                ax_drawing_cell(c, &col, &row, &x1, &y1, &x2, &y2);
+                out_int(out, IS("DrawCol") ? col : row);
+            }
             else
                 out_real(out, IS("CellWidth") ? dw : dh);
             return AX_MEMBER_OK;
         }
-        if (k == AX_DRAWGRID && IS("Canvas.Font.Color"))
-            return kept_member(c, m, mem, in, out);
+        if (k == AX_DRAWGRID && IS("Canvas.Font.Color")) {
+            int r = kept_member(c, m, mem, in, out);
+            if (in)
+                ax_cv_font(ax_canvas(c), "", 0, 0, v_color(in));
+            return r == AX_MEMBER_KEPT ? AX_MEMBER_OK : r;
+        }
     }
 
     /* a tree */
@@ -2792,8 +2799,27 @@ static int call(AxControl *c, const char *m, const AxValue *a, int na, AxValue *
         ax_set_cell(c, cx, cy, arg_str(a, na, 2));
         return AX_MEMBER_OK;
     }
-    if ((IS("FillCell") || IS("TextOut") || IS("Line")) && k == AX_DRAWGRID)   /* only while a cell is drawn */
-        return atoi(kept_or(c, "DrawCol", "-1")) < 0 ? AX_MEMBER_NOTNOW : AX_MEMBER_KEPT;  /* (the canvas: A5d) */
+    if ((IS("FillCell") || IS("TextOut") || IS("Line")) && k == AX_DRAWGRID) {  /* only while a cell is drawn (A6a) */
+        int col, row, x1, y1, x2, y2;
+        AxCanvas *cv = ax_canvas(c);
+        if (!ax_drawing_cell(c, &col, &row, &x1, &y1, &x2, &y2))
+            return AX_MEMBER_NOTNOW;
+        if (IS("FillCell")) {                   /* FillCell color */
+            ax_cv_brush(cv, na > 0 ? v_color(&a[0]) : AX_CLWINDOW, AX_BSSOLID);
+            ax_cv_fill_rect(cv, x1, y1, x2, y2);
+        }
+        else if (IS("TextOut")) {               /* TextOut x, y, text: in the cell */
+            ax_cv_brush(cv, AX_CLWINDOW, AX_BSCLEAR);
+            ax_cv_text_out(cv, x1 + (int)(na > 0 ? v_real(&a[0]) : 0), y1 + (int)(na > 1 ? v_real(&a[1]) : 0),
+                           arg_str(a, na, 2));
+        }
+        else {                                  /* Line x1, y1, x2, y2, color: in the cell */
+            ax_cv_pen(cv, na > 4 ? v_color(&a[4]) : AX_CLWINDOWTEXT, 1, AX_PSSOLID);
+            ax_cv_line(cv, x1 + (int)(na > 0 ? v_real(&a[0]) : 0), y1 + (int)(na > 1 ? v_real(&a[1]) : 0),
+                       x1 + (int)(na > 2 ? v_real(&a[2]) : 0), y1 + (int)(na > 3 ? v_real(&a[3]) : 0));
+        }
+        return AX_MEMBER_OK;
+    }
     if ((IS("SetValue") || IS("InsertRow")) && v == VAR_VALUELIST) {
         vl_put(c, arg_str(a, na, 0), na > 1 ? v_str(&a[1]) : "", IS("InsertRow"));
         return AX_MEMBER_OK;

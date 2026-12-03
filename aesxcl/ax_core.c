@@ -245,6 +245,7 @@ static void free_one(AxControl *c)
         ax_nonvisual_fini(c);
     ax_menu_free(c);
     ax_kept_free(c);
+    ax_cv_free(c->canvas);
     free(c->shortcut);
     free(c->kids);
     if (c->xe)

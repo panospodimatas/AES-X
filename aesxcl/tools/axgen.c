@@ -38,7 +38,7 @@ static int in_base(const char *name, const char *base)
 {
     static const char *control[] = { "Name", "Enabled", "Visible", "SetFocus", "Width", "Height", "Left", "Top",
                                      "Caption", "Text", "Hint", "Tag", "Align", "Anchors", "Color", "PopupMenu",
-                                     "TabOrder", "TabStop", "ClientWidth", "ClientHeight", "Font", NULL };
+                                     "TabOrder", "TabStop", "ClientWidth", "ClientHeight", "Font", "Canvas", NULL };
     if (!strcmp(name, "Name") || !strcmp(name, "Tag"))
         return 1;
     if (!strcmp(base, "TComponent"))

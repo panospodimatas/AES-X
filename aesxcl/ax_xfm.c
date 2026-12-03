@@ -39,7 +39,7 @@ static const struct { const char *name; int ev; } g_events[] = {
     { "OnSectionResize", EV_SECTIONRESIZE }, { "OnExpanded", EV_EXPANDED }, { "OnCollapsed", EV_COLLAPSED },
     { "OnFind", EV_FIND }, { "OnReplace", EV_REPLACE }, { "OnExecute", EV_EXECUTE }, { "OnUpdate", EV_UPDATE },
     { "OnPaint", EV_PAINT }, { "OnMouseDown", EV_MOUSEDOWN }, { "OnMouseMove", EV_MOUSEMOVE }, { "OnMouseUp", EV_MOUSEUP },
-    { "OnSetEditText", EV_CHANGE },
+    { "OnSetEditText", EV_CHANGE }, { "OnDrawCell", EV_DRAWCELL },
 };
 
 /* an event's handler by the event's name ("OnClick"): the function's type is the event's (AxNotifyEvent,

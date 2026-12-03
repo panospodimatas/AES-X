@@ -479,6 +479,12 @@ static void t_key(AxControl *, uint16_t *key, unsigned shift, void *d)
     s->self->FireEvent(s->name, &a);
 }
 static void t_close(AxControl *, int *v, void *d) { auto *s = (SlotRef *)d; s->self->FireEvent(s->name, v); }
+static void t_drawcell(AxControl *, int col, int row, int x1, int y1, int x2, int y2, int state, void *d)
+{
+    auto *s = (SlotRef *)d;
+    int a[7] = { col, row, x1, y1, x2, y2, state };
+    s->self->FireEvent(s->name, a);
+}
 static void t_mouse(AxControl *, int button, unsigned shift, int x, int y, void *d)
 {
     auto *s = (SlotRef *)d;
@@ -500,6 +506,7 @@ bool TComponent::SetEvent(const char *name, const AxAnyEvent &e)
     case 2: fn = (void (*)(void))t_key; break;
     case 3: case 4: fn = (void (*)(void))t_mouse; break;
     case 5: case 6: fn = (void (*)(void))t_close; break;
+    case 7: fn = (void (*)(void))t_drawcell; break;
     }
     return FAx && ax_on_event(FAx, name, fn, &r);    // (OnCreate: none of the C API's; the form fires it)
 }
@@ -554,6 +561,17 @@ void TComponent::FireEvent(const char *name, void *args)
             bool b = *(int *)args != 0;
             e.closequery(this, b);
             *(int *)args = b;
+        }
+        break;
+    case 7:
+        if (e.drawcell && args) {
+            int *a = (int *)args;
+            TRect r(a[2], a[3], a[4], a[5]);
+            TGridDrawState st;
+            if (a[6] & AX_GDSELECTED) st << gdSelected;
+            if (a[6] & AX_GDFOCUSED) st << gdFocused;
+            if (a[6] & AX_GDFIXED) st << gdFixed;
+            e.drawcell(this, a[0], a[1], r, st);
         }
         break;
     }

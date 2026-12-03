@@ -27,6 +27,25 @@ void __fastcall TForm1::FormCreate(TObject *Sender)
         Memo1->Lines->Clear();
         std::printf("cleared: %d lines\n", Memo1->Lines->Count);
     };
+    // A6a: a bitmap drawn through its Canvas (Pen, Brush, MoveTo/LineTo, Rectangle) and read by Pixels
+    TBitmap *bmp = new TBitmap;
+    bmp->SetSize(20, 20);
+    bmp->Canvas->Pen->Color = clRed;
+    bmp->Canvas->MoveTo(0, 0);
+    bmp->Canvas->LineTo(10, 0);
+    bmp->Canvas->Pen->Color = clBlack;
+    bmp->Canvas->Brush->Color = clBlue;
+    bmp->Canvas->Rectangle(2, 2, 8, 8);
+    std::printf("bitmap: %06X %06X %06X %06X\n", (unsigned)bmp->Canvas->Pixels[9][0], (unsigned)bmp->Canvas->Pixels[10][0],
+                (unsigned)bmp->Canvas->Pixels[4][4], (unsigned)bmp->Canvas->Pixels[2][2]);
+    delete bmp;
+    TDrawGrid *grid = new TDrawGrid(this);  // (OnDrawCell as C++Builder's: the cell's Rect, its State)
+    grid->Visible = false;
+    grid->OnDrawCell = [](TObject *Sender, int ACol, int ARow, TRect &Rect, TGridDrawState State) {
+        TCanvas *c = ((TDrawGrid *)Sender)->Canvas;
+        c->Brush->Color = State.Contains(gdSelected) ? clHighlight : clWindow;
+        c->FillRect(Rect);
+    };
     ListBox1->Items->Add("Margaret");
     ComboBox1->Items->Add("Greetings");
     std::printf("created: %d components, list %d, combo \"%s\", memo \"%s\"\n", ComponentCount,

@@ -1,7 +1,8 @@
 /* AESXCL (A3c): TStringGrid and TDrawGrid -- self-drawn (G_USERDEF): fixed rows and columns drawn as header
  * sections, the cells scrolled under them (only those that show drawn), the current cell, columns sized with
  * the mouse (goColSizing), and the cells typed into (goEditing) by the AES's editor object in a tree of its own,
- * over the cell.  A draw grid's cells are the program's to draw (A6: the canvas); until then they are blank.
+ * over the cell.  A draw grid's cells are the program's to draw: OnDrawCell on the grid's Canvas (A6a), each cell
+ * a paint of its own put on the window over what the grid drew there.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include <stdio.h>
@@ -22,6 +23,7 @@ struct griddata {
     XEDITINFO *xe;
     char *buf;
     int pt_ready, editing;
+    int dcol, drow, dx1, dy1, dx2, dy2;     /* the cell OnDrawCell draws; dcol -1 none */
 };
 
 static struct griddata *gd(const AxControl *c)
@@ -66,6 +68,7 @@ static void grid_init(AxControl *c)
     d->options = AX_GOFIXEDVERTLINE | AX_GOFIXEDHORZLINE | AX_GOVERTLINE | AX_GOHORZLINE | AX_GORANGESELECT;
     resize_cells(d, 5, 5);
     d->col = d->row = 1, d->top = 1, d->left = 1;
+    d->dcol = -1;
     d->vsb.vert = 1, d->vsb.small = 1, d->hsb.small = 1;
     d->buf = calloc(1, AX_EDIT_ROOM);
     c->ud = d;
@@ -226,6 +229,41 @@ static void editor_end(AxControl *c, struct griddata *d, int keep)
 
 /* ---- drawing -------------------------------------------------------------------------------------------------- */
 
+/* OnDrawCell for a cell at cx, ry in the grid (sx, sy on the screen): its paint, then on the window */
+static void draw_cell(AxControl *c, struct griddata *d, int k, int r, int cx, int ry, int cw, int ch, short sx,
+                      short sy, int fixed, int foc)
+{
+    AxCanvas *cv = ax_canvas(c);
+    int state = (fixed ? AX_GDFIXED : 0) | (r == d->row && k == d->col ? AX_GDSELECTED | (foc ? AX_GDFOCUSED : 0) : 0);
+    ax_cv_paint_part(cv, cx, ry, cw, ch, AX_CLNONE);
+    d->dcol = k, d->drow = r, d->dx1 = cx, d->dy1 = ry, d->dx2 = cx + cw, d->dy2 = ry + ch;
+    ((AxDrawCellEvent)c->ev[EV_DRAWCELL].fn)(c, k, r, cx, ry, cx + cw, ry + ch, state, c->ev[EV_DRAWCELL].data);
+    d->dcol = -1;
+    int w, h;
+    uint32_t *px = ax_cv_paint_end(cv, &w, &h);
+    if (px) {
+        ax_look_image(px, w, h, sx, sy, 0);
+        free(px);
+    }
+}
+
+void ax_on_draw_cell(AxControl *c, AxDrawCellEvent fn, void *data)
+{
+    if (gd(c)) {
+        ax_set_ev(c, EV_DRAWCELL, (void (*)(void))fn, data);
+        ax_invalidate(c);
+    }
+}
+
+int ax_drawing_cell(const AxControl *c, int *col, int *row, int *x1, int *y1, int *x2, int *y2)
+{
+    const struct griddata *d = gd(c);
+    if (!d || d->dcol < 0)
+        return 0;
+    *col = d->dcol, *row = d->drow, *x1 = d->dx1, *y1 = d->dy1, *x2 = d->dx2, *y2 = d->dy2;
+    return 1;
+}
+
 static void grid_draw(AxControl *c, short x, short y, short w, short h)
 {
     struct griddata *d = c->ud;
@@ -268,6 +306,8 @@ static void grid_draw(AxControl *c, short x, short y, short w, short h)
                 ax_draw_text_in((short)(sx + 3), sy, (short)(cw - 6), ch, cell(d, k, r), pen, AX_TALEFTJUSTIFY);
                 ax_clip_pop();
             }
+            if (c->ev[EV_DRAWCELL].fn && !(d->editing && k == d->col && r == d->row))
+                draw_cell(c, d, k, r, cx, ry, cw, ch, sx, sy, fixed, foc);
             if (!fixed && foc && r == d->row && k == d->col && !d->editing && !(d->options & AX_GOROWSELECT))
                 ax_focus_rect(sx, sy, (short)(cw - 1), (short)(ch - 1));
         }

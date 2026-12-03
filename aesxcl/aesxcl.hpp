@@ -156,6 +156,53 @@ const TColor clBlack = 0x000000, clMaroon = 0x000080, clGreen = 0x008000, clOliv
              clLime = 0x00FF00, clYellow = 0x00FFFF, clBlue = 0xFF0000, clFuchsia = 0xFF00FF, clAqua = 0xFFFF00,
              clWhite = 0xFFFFFF, clBtnFace = (TColor)0xFF00000F, clWindow = (TColor)0xFF000005,
              clWindowText = (TColor)0xFF000008, clHighlight = (TColor)0xFF00000D, clGrayText = (TColor)0xFF000011;
+const TColor clBtnShadow = (TColor)0xFF000010, clBtnHighlight = (TColor)0xFF000014, clBtnText = (TColor)0xFF000012,
+             clHighlightText = (TColor)0xFF00000E, clHotLight = (TColor)0xFF00001A, clNone = (TColor)0x1FFFFFFF;
+
+/* a TColor as AESXCL's colour (0xRRGGBB; the system's AX_CL*) */
+inline uint32_t AxColorOf(TColor c)
+{
+    if ((uint32_t)c & 0xFF000000u) {
+        switch (c & 0xFF) {
+        case 5: case 14: return AX_CLWINDOW;
+        case 8: case 18: return AX_CLWINDOWTEXT;
+        case 13: return AX_CLHIGHLIGHT;
+        case 16: return AX_CLBTNSHADOW;
+        case 20: return AX_CLBTNHIGHLIGHT;
+        case 17: return AX_CLGRAYTEXT;
+        case 26: return AX_CLHOTLIGHT;
+        default: return AX_CLBTNFACE;
+        }
+    }
+    return (uint32_t)(c & 0xFF) << 16 | (uint32_t)(c & 0xFF00) | (uint32_t)((c >> 16) & 0xFF);
+}
+inline TColor TColorOf(uint32_t rgb) { return (TColor)(((rgb >> 16) & 0xFF) | (rgb & 0xFF00) | ((rgb & 0xFF) << 16)); }
+
+/* places: TPoint and TRect (a rectangle's right and bottom outside it) */
+struct TPoint {
+    int x, y;
+    TPoint(int ax = 0, int ay = 0) : x(ax), y(ay) {}
+};
+struct TRect {
+    int Left, Top, Right, Bottom;
+    TRect(int l = 0, int t = 0, int r = 0, int b = 0) : Left(l), Top(t), Right(r), Bottom(b) {}
+    TRect(const TPoint &a, const TPoint &b) : Left(a.x), Top(a.y), Right(b.x), Bottom(b.y) {}
+    int Width() const { return Right - Left; }
+    int Height() const { return Bottom - Top; }
+    bool Contains(const TPoint &p) const { return p.x >= Left && p.x < Right && p.y >= Top && p.y < Bottom; }
+};
+inline TPoint Point(int x, int y) { return TPoint(x, y); }
+inline TRect Rect(int l, int t, int r, int b) { return TRect(l, t, r, b); }
+
+enum TPenStyle { psSolid, psDash, psDot, psDashDot, psDashDotDot, psClear };
+enum TPenMode { pmBlack, pmWhite, pmNop, pmNot, pmCopy, pmNotCopy, pmMergePenNot, pmMaskPenNot, pmMergeNotPen,
+                pmMaskNotPen, pmMerge, pmNotMerge, pmMask, pmNotMask, pmXor, pmNotXor };
+enum TBrushStyle { bsSolid, bsClear };
+typedef int TCopyMode;
+const TCopyMode cmSrcCopy = (TCopyMode)AX_CMSRCCOPY, cmSrcPaint = (TCopyMode)AX_CMSRCPAINT, cmSrcAnd = (TCopyMode)AX_CMSRCAND,
+                cmSrcInvert = (TCopyMode)AX_CMSRCINVERT, cmDstInvert = (TCopyMode)AX_CMDSTINVERT,
+                cmBlackness = (TCopyMode)AX_CMBLACKNESS, cmWhiteness = (TCopyMode)AX_CMWHITENESS;
+enum TGridDrawStateEnum { gdSelected, gdFocused, gdFixed };
 
 class TObject;
 class TComponent;
@@ -172,6 +219,8 @@ typedef std::function<void(TObject *Sender, TMouseButton Button, TShiftState Shi
 typedef std::function<void(TObject *Sender, TShiftState Shift, int X, int Y)> TMouseMoveEvent;
 typedef std::function<void(TObject *Sender, TCloseAction &Action)> TCloseEvent;
 typedef std::function<void(TObject *Sender, bool &CanClose)> TCloseQueryEvent;
+typedef Set<TGridDrawStateEnum> TGridDrawState;
+typedef std::function<void(TObject *Sender, int ACol, int ARow, TRect &Rect, TGridDrawState State)> TDrawCellEvent;
 
 /* ---- the objects ----------------------------------------------------------------------------------------------- */
 
@@ -182,6 +231,220 @@ public:
 };
 
 class TPersistent : public TObject {};
+
+/* ---- canvases (A6a): TCanvas, its Pen, Brush and Font, and TBitmap, on AESXCL's (ax_cv_*) ------------------------ */
+
+class TCanvas;
+class TBitmap;
+class TCanvasPart {
+protected:
+    TCanvas *c;
+public:
+    explicit TCanvasPart(TCanvas *cv) : c(cv) {}
+};
+class TPen : public TCanvasPart {
+public:
+    using TCanvasPart::TCanvasPart;
+    TColor GetColor() const;
+    void SetColor(TColor v);
+    int GetWidth() const;
+    void SetWidth(int v);
+    TPenStyle GetStyle() const;
+    void SetStyle(TPenStyle v);
+    TPenMode GetMode() const;
+    void SetMode(TPenMode v);
+    __declspec(property(get = GetColor, put = SetColor)) TColor Color;
+    __declspec(property(get = GetWidth, put = SetWidth)) int Width;
+    __declspec(property(get = GetStyle, put = SetStyle)) TPenStyle Style;
+    __declspec(property(get = GetMode, put = SetMode)) TPenMode Mode;
+};
+class TBrush : public TCanvasPart {
+public:
+    using TCanvasPart::TCanvasPart;
+    TColor GetColor() const;
+    void SetColor(TColor v);
+    TBrushStyle GetStyle() const;
+    void SetStyle(TBrushStyle v);
+    __declspec(property(get = GetColor, put = SetColor)) TColor Color;
+    __declspec(property(get = GetStyle, put = SetStyle)) TBrushStyle Style;
+};
+class TCanvasFont : public TCanvasPart {
+public:
+    using TCanvasPart::TCanvasPart;
+    String GetName() const;
+    void SetName(const String &v);
+    int GetSize() const;
+    void SetSize(int v);
+    TColor GetColor() const;
+    void SetColor(TColor v);
+    TFontStyles GetStyle() const;
+    void SetStyle(TFontStyles v);
+    __declspec(property(get = GetName, put = SetName)) String Name;
+    __declspec(property(get = GetSize, put = SetSize)) int Size;
+    __declspec(property(get = GetColor, put = SetColor)) TColor Color;
+    __declspec(property(get = GetStyle, put = SetStyle)) TFontStyles Style;
+};
+
+class TCanvas : public TPersistent {
+    friend class TPen;
+    friend class TBrush;
+    friend class TCanvasFont;
+    AxCanvas *cv;
+    TColor pc = clBlack, bc = clWhite, fc = clBlack;
+    int pw = 1, fs = 0;
+    TPenStyle ps = psSolid;
+    TPenMode pm = pmCopy;
+    TBrushStyle bs = bsSolid;
+    String fn;
+    TFontStyles fst;
+    TCopyMode cm = cmSrcCopy;
+    TPoint pos;
+    TPen FPen{ this };
+    TBrush FBrush{ this };
+    TCanvasFont FFont{ this };
+    void Sync()
+    {
+        ax_cv_pen(cv, AxColorOf(pc), pw, ps);
+        ax_cv_pen_mode(cv, pm);
+        ax_cv_brush(cv, AxColorOf(bc), bs);
+        ax_cv_font(cv, fn.c_str(), fs, (int)fst.Bits(), AxColorOf(fc));
+        ax_cv_copy_mode(cv, (uint32_t)cm);
+    }
+public:
+    explicit TCanvas(AxCanvas *canvas) : cv(canvas) { Sync(); }
+    AxCanvas *Handle() const { return cv; }
+    TPen *GetPen() { return &FPen; }
+    TBrush *GetBrush() { return &FBrush; }
+    TCanvasFont *GetFont() { return &FFont; }
+    TCopyMode GetCopyMode() const { return cm; }
+    void SetCopyMode(TCopyMode v) { cm = v; Sync(); }
+    TPoint GetPenPos() const { return pos; }
+    void SetPenPos(const TPoint &p) { MoveTo(p.x, p.y); }
+    TColor GetPixel(int X, int Y) { uint32_t v = ax_cv_pixel(cv, X, Y); return v == AX_CLNONE ? clNone : TColorOf(v); }
+    void SetPixel(int X, int Y, TColor c) { ax_cv_set_pixel(cv, X, Y, AxColorOf(c)); }
+    __declspec(property(get = GetPen)) TPen *Pen;
+    __declspec(property(get = GetBrush)) TBrush *Brush;
+    __declspec(property(get = GetFont)) TCanvasFont *Font;
+    __declspec(property(get = GetCopyMode, put = SetCopyMode)) TCopyMode CopyMode;
+    __declspec(property(get = GetPenPos, put = SetPenPos)) TPoint PenPos;
+    __declspec(property(get = GetPixel, put = SetPixel)) TColor Pixels[][];
+
+    void MoveTo(int X, int Y) { pos = TPoint(X, Y); ax_cv_move_to(cv, X, Y); }
+    void LineTo(int X, int Y) { ax_cv_line_to(cv, X, Y); pos = TPoint(X, Y); }
+    void Rectangle(int X1, int Y1, int X2, int Y2) { ax_cv_rectangle(cv, X1, Y1, X2, Y2); }
+    void Rectangle(const TRect &r) { Rectangle(r.Left, r.Top, r.Right, r.Bottom); }
+    void Ellipse(int X1, int Y1, int X2, int Y2) { ax_cv_ellipse(cv, X1, Y1, X2, Y2); }
+    void Ellipse(const TRect &r) { Ellipse(r.Left, r.Top, r.Right, r.Bottom); }
+    void RoundRect(int X1, int Y1, int X2, int Y2, int X3, int Y3) { ax_cv_round_rect(cv, X1, Y1, X2, Y2, X3, Y3); }
+    void FillRect(const TRect &r) { ax_cv_fill_rect(cv, r.Left, r.Top, r.Right, r.Bottom); }
+    void FrameRect(const TRect &r) { ax_cv_frame_rect(cv, r.Left, r.Top, r.Right, r.Bottom); }
+    void DrawFocusRect(const TRect &r) { ax_cv_focus_rect(cv, r.Left, r.Top, r.Right, r.Bottom); }
+    /* Polygon and Polyline: points[0..last], as C++Builder's (its last index) */
+    void Polygon(const TPoint *points, int last) { Poly(points, last, true); }
+    void Polyline(const TPoint *points, int last) { Poly(points, last, false); }
+    void Arc(int X1, int Y1, int X2, int Y2, int X3, int Y3, int X4, int Y4) { ax_cv_arc(cv, X1, Y1, X2, Y2, X3, Y3, X4, Y4); }
+    void Pie(int X1, int Y1, int X2, int Y2, int X3, int Y3, int X4, int Y4) { ax_cv_pie(cv, X1, Y1, X2, Y2, X3, Y3, X4, Y4); }
+    void Chord(int X1, int Y1, int X2, int Y2, int X3, int Y3, int X4, int Y4) { ax_cv_chord(cv, X1, Y1, X2, Y2, X3, Y3, X4, Y4); }
+    void TextOut(int X, int Y, const String &s) { ax_cv_text_out(cv, X, Y, s.c_str()); }
+    /* TextRect(Rect, X, Y, Text): the text at X, Y, clipped to Rect */
+    void TextRect(const TRect &r, int X, int Y, const String &s)
+    {
+        ax_cv_clip(cv, r.Left, r.Top, r.Right, r.Bottom);
+        if (bs != bsClear)
+            ax_cv_fill_rect(cv, r.Left, r.Top, r.Right, r.Bottom);
+        ax_cv_text_out(cv, X, Y, s.c_str());
+        ax_cv_unclip(cv);
+    }
+    /* TextRect(Rect, Text, Format): aligned, wrapped, trimmed in it (AX_TF*: tfCenter, tfWordBreak...) */
+    void TextRect(TRect &r, String &s, int format) { ax_cv_text_rect(cv, r.Left, r.Top, r.Right, r.Bottom, s.c_str(), format); }
+    int TextWidth(const String &s) { return ax_cv_text_width(cv, s.c_str()); }
+    int TextHeight(const String &s) { return ax_cv_text_height(cv, s.c_str()); }
+    TPoint TextExtent(const String &s) { int w, h; ax_cv_text_size(cv, s.c_str(), &w, &h); return TPoint(w, h); }
+    void Draw(int X, int Y, TBitmap *b);
+    void StretchDraw(const TRect &r, TBitmap *b);
+    void CopyRect(const TRect &dest, TCanvas *src, const TRect &source)
+    {
+        if (src)
+            ax_cv_copy_rect(cv, dest.Left, dest.Top, dest.Right, dest.Bottom, src->cv, source.Left, source.Top, source.Right,
+                            source.Bottom);
+    }
+    /* beyond the VCL (the apps'): a picture's 0xAARRGGBB pixels blended in, an alpha rectangle, a gradient */
+    void DrawPixels(const TRect &r, const uint32_t *argb, int w, int h) { ax_cv_image(cv, r.Left, r.Top, r.Right, r.Bottom, argb, w, h); }
+    void FillAlpha(const TRect &r, TColor c, int alpha)
+    {
+        uint32_t v = AxColorOf(c);
+        ax_cv_fill_alpha(cv, r.Left, r.Top, r.Right, r.Bottom, (uint32_t)(alpha & 255) << 24 | (v & 0xFFFFFF));
+    }
+    void GradientFill(const TRect &r, TColor from, TColor to, bool vertical)
+    {
+        ax_cv_gradient(cv, r.Left, r.Top, r.Right, r.Bottom, AxColorOf(from), AxColorOf(to), vertical);
+    }
+private:
+    void Poly(const TPoint *points, int last, bool closed)
+    {
+        if (!points || last < 0)
+            return;
+        std::vector<int> xy;
+        for (int i = 0; i <= last; i++)
+            xy.push_back(points[i].x), xy.push_back(points[i].y);
+        if (closed)
+            ax_cv_polygon(cv, xy.data(), last + 1);
+        else
+            ax_cv_polyline(cv, xy.data(), last + 1);
+    }
+};
+
+inline TColor TPen::GetColor() const { return c->pc; }
+inline void TPen::SetColor(TColor v) { c->pc = v; c->Sync(); }
+inline int TPen::GetWidth() const { return c->pw; }
+inline void TPen::SetWidth(int v) { c->pw = v; c->Sync(); }
+inline TPenStyle TPen::GetStyle() const { return c->ps; }
+inline void TPen::SetStyle(TPenStyle v) { c->ps = v; c->Sync(); }
+inline TPenMode TPen::GetMode() const { return c->pm; }
+inline void TPen::SetMode(TPenMode v) { c->pm = v; c->Sync(); }
+inline TColor TBrush::GetColor() const { return c->bc; }
+inline void TBrush::SetColor(TColor v) { c->bc = v; c->Sync(); }
+inline TBrushStyle TBrush::GetStyle() const { return c->bs; }
+inline void TBrush::SetStyle(TBrushStyle v) { c->bs = v; c->Sync(); }
+inline String TCanvasFont::GetName() const { return c->fn; }
+inline void TCanvasFont::SetName(const String &v) { c->fn = v; c->Sync(); }
+inline int TCanvasFont::GetSize() const { return c->fs ? c->fs : 9; }
+inline void TCanvasFont::SetSize(int v) { c->fs = v; c->Sync(); }
+inline TColor TCanvasFont::GetColor() const { return c->fc; }
+inline void TCanvasFont::SetColor(TColor v) { c->fc = v; c->Sync(); }
+inline TFontStyles TCanvasFont::GetStyle() const { return c->fst; }
+inline void TCanvasFont::SetStyle(TFontStyles v) { c->fst = v; c->Sync(); }
+
+/* a picture of its own, drawn on through its Canvas; a new one white */
+class TBitmap : public TPersistent {
+    AxCanvas *cv;
+    TCanvas FCanvas;
+public:
+    TBitmap() : cv(ax_cv_new(0, 0)), FCanvas(cv) {}
+    ~TBitmap() override { ax_cv_free(cv); }
+    TBitmap(const TBitmap &) = delete;
+    TBitmap &operator=(const TBitmap &) = delete;
+    TCanvas *GetCanvas() { return &FCanvas; }
+    int GetWidth() const { return ax_cv_width(cv); }
+    void SetWidth(int v) { ax_cv_set_size(cv, v, ax_cv_height(cv)); }
+    int GetHeight() const { return ax_cv_height(cv); }
+    void SetHeight(int v) { ax_cv_set_size(cv, ax_cv_width(cv), v); }
+    void SetSize(int w, int h) { ax_cv_set_size(cv, w, h); }
+    bool LoadFromFile(const String &path) { return ax_cv_load(cv, path.c_str()) != 0; }
+    bool SaveToFile(const String &path) const { return ax_cv_save(cv, path.c_str()) != 0; }
+    void Assign(const TBitmap *src) { ax_cv_assign(cv, src ? src->cv : nullptr); }
+    AxCanvas *Handle() const { return cv; }
+    __declspec(property(get = GetCanvas)) TCanvas *Canvas;
+    __declspec(property(get = GetWidth, put = SetWidth)) int Width;
+    __declspec(property(get = GetHeight, put = SetHeight)) int Height;
+};
+
+inline void TCanvas::Draw(int X, int Y, TBitmap *b) { if (b) ax_cv_draw(cv, X, Y, b->Handle()); }
+inline void TCanvas::StretchDraw(const TRect &r, TBitmap *b)
+{
+    if (b)
+        ax_cv_stretch_draw(cv, r.Left, r.Top, r.Right, r.Bottom, b->Handle());
+}
 
 class TComponent;
 
@@ -228,7 +491,7 @@ public:
     __declspec(property(get = GetWidth, put = SetWidth)) double Width;
     __declspec(property(get = GetFont)) TSubObject *Font;
 };
-typedef TSubObject TFont, TPen, TBrush, TTextAttributes, TBoundLabel, TCanvas;
+typedef TSubObject TFont, TTextAttributes, TBoundLabel;   /* (a canvas's: TCanvas, TPen, TBrush above) */
 
 /* a list of strings of a component: Items, Lines, Tabs... */
 class TStrings : public TPersistent {
@@ -258,7 +521,7 @@ typedef TStrings TStringList;
 
 /* an event of any of the kinds, a form's handler bound to it by name */
 struct AxAnyEvent {
-    int kind = 0;                           /* 0 notify, 1 key press, 2 key, 3 mouse, 4 mouse move, 5 close, 6 close query */
+    int kind = 0;                           /* 0 notify, 1 key press, 2 key, 3 mouse, 4 mouse move, 5 close, 6 close query, 7 draw cell */
     TNotifyEvent notify;
     TKeyPressEvent keypress;
     TKeyEvent key;
@@ -266,6 +529,7 @@ struct AxAnyEvent {
     TMouseMoveEvent mousemove;
     TCloseEvent close;
     TCloseQueryEvent closequery;
+    TDrawCellEvent drawcell;                /* 7 */
 };
 
 #define AX_EVENT_PROP(Name, Type)                                                                     \
@@ -288,6 +552,7 @@ class TComponent : public TPersistent {
         TMouseMoveEvent TMouseMoveEvent_slot() { return e.mousemove; }
         TCloseEvent TCloseEvent_slot() { return e.close; }
         TCloseQueryEvent TCloseQueryEvent_slot() { return e.closequery; }
+        TDrawCellEvent TDrawCellEvent_slot() { return e.drawcell; }
     };
     std::map<std::string, Slot> FEvents;
     std::map<std::string, std::unique_ptr<TSubObject>> FSubs;
@@ -335,6 +600,7 @@ public:
     void SetEvent(const char *name, const TMouseMoveEvent &e) { AxAnyEvent a; a.kind = 4; a.mousemove = e; SetEvent(name, a); }
     void SetEvent(const char *name, const TCloseEvent &e) { AxAnyEvent a; a.kind = 5; a.close = e; SetEvent(name, a); }
     void SetEvent(const char *name, const TCloseQueryEvent &e) { AxAnyEvent a; a.kind = 6; a.closequery = e; SetEvent(name, a); }
+    void SetEvent(const char *name, const TDrawCellEvent &e) { AxAnyEvent a; a.kind = 7; a.drawcell = e; SetEvent(name, a); }
     void FireEvent(const char *name, void *args);           /* (the trampolines') */
 
     String GetName() { return FAx ? ax_name(FAx) : ""; }
@@ -361,8 +627,12 @@ public:
 };
 
 class TControl : public TComponent {
+    std::unique_ptr<TCanvas> FCanvas;
 public:
     using TComponent::TComponent;
+    /* its Canvas (A6a: a paint box's, an image's, a draw grid's, while it paints; an image's keeps what it draws) */
+    TCanvas *GetCanvas() { if (!FCanvas && FAx) FCanvas.reset(new TCanvas(ax_canvas(FAx))); return FCanvas.get(); }
+    __declspec(property(get = GetCanvas)) TCanvas *Canvas;
     int GetLeft() { return ax_left(FAx); }
     void SetLeft(int v) { ax_set_left(FAx, v); }
     int GetTop() { return ax_top(FAx); }
@@ -427,6 +697,7 @@ public:
     AX_EVENT_PROP(OnMouseDown, TMouseEvent)
     AX_EVENT_PROP(OnMouseUp, TMouseEvent)
     AX_EVENT_PROP(OnMouseMove, TMouseMoveEvent)
+    AX_EVENT_PROP(OnDrawCell, TDrawCellEvent)
 };
 
 class TGraphicControl : public TControl {
@@ -494,6 +765,12 @@ public:
     template <class F> void Handler(const char *name, F *self, void (__fastcall F::*m)(TObject *, bool &))
     {
         AxAnyEvent e; e.kind = 6; e.closequery = [self, m](TObject *s, bool &c) { (self->*m)(s, c); }; handlers[name] = e;
+    }
+    template <class F> void Handler(const char *name, F *self, void (__fastcall F::*m)(TObject *, int, int, TRect &, TGridDrawState))
+    {
+        AxAnyEvent e; e.kind = 7;
+        e.drawcell = [self, m](TObject *s, int c, int r, TRect &rc, TGridDrawState st) { (self->*m)(s, c, r, rc, st); };
+        handlers[name] = e;
     }
 };
 

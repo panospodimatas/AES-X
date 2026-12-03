@@ -297,6 +297,11 @@ static void on_keypress(AxControl *s, uint32_t *key, void *d) { (void)s, (void)k
 static void on_mdown(AxControl *s, int b, unsigned sh, int x, int y, void *d) { (void)s, (void)b, (void)sh, (void)x, (void)y; ev(d, NC_EV_MOUSEDOWN); }
 static void on_mmove(AxControl *s, int b, unsigned sh, int x, int y, void *d) { (void)s, (void)b, (void)sh, (void)x, (void)y; ev(d, NC_EV_MOUSEMOVE); }
 static void on_mup(AxControl *s, int b, unsigned sh, int x, int y, void *d) { (void)s, (void)b, (void)sh, (void)x, (void)y; ev(d, NC_EV_MOUSEUP); }
+static void on_drawcell(AxControl *s, int col, int row, int x1, int y1, int x2, int y2, int state, void *d)
+{
+    (void)s, (void)col, (void)row, (void)x1, (void)y1, (void)x2, (void)y2, (void)state;
+    ev(d, NC_EV_DRAWCELL);                  /* (the cell: ax_drawing_cell, DrawCol and DrawRow) */
+}
 
 void nctl_listen(NCtl *ctl, void (*fn)(void *data, uint32_t event), void *data)
 {
@@ -312,6 +317,7 @@ void nctl_listen(NCtl *ctl, void (*fn)(void *data, uint32_t event), void *data)
         { "OnReplace", (void (*)(void))on_replace }, { "OnExecute", (void (*)(void))on_execute },
         { "OnKeyPress", (void (*)(void))on_keypress }, { "OnMouseDown", (void (*)(void))on_mdown },
         { "OnMouseMove", (void (*)(void))on_mmove }, { "OnMouseUp", (void (*)(void))on_mup },
+        { "OnDrawCell", (void (*)(void))on_drawcell },
     };
     for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
         ax_on_event(ctl->ax, map[i].name, map[i].fn, ctl);
