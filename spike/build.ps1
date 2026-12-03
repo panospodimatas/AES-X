@@ -189,7 +189,8 @@ foreach ($p in $progs) {
     $log = & $clang @flags -c $p.src -o $o 2>&1 | Out-String
     if ($LASTEXITCODE) { Write-Host $log; throw "compile failed: $($p.name)" }
     $exe = Join-Path $out ($p.name + '.exe')
-    $ld = & $clang --target=x86_64-w64-mingw32 $o $lib @libs -o $exe 2>&1 | Out-String
+    # a Windows program, not a console one: no console window opens with it (its output still goes where it is sent)
+    $ld = & $clang --target=x86_64-w64-mingw32 -mwindows $o $lib @libs -o $exe 2>&1 | Out-String
     if ($LASTEXITCODE) { Write-Host $ld; throw "link failed: $($p.name)" }
 }# the runtime DLLs beside the program: llvm-mingw's thread library; cairo's whole stack for -Gfx cairo
 Copy-Item "$Llvm\x86_64-w64-mingw32\bin\libwinpthread-1.dll" $out -Force

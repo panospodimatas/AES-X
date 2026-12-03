@@ -33,13 +33,22 @@ from the editor's file beside it, tried in ORCS's order:
 
 With no names file, a tree is a menu when it has titles, otherwise a dialog, and its objects are named `Obj<n>`.
 
+## The layout
+
+GEM lays a dialog out on its 8x16 font's cells: every button, check box and field is one 16-pixel row, too low for
+the system's own controls. So a row is made as high as a system control needs (the UI font's line + 9: 25 pixels
+with Windows's 9-point Segoe UI) and positions and containers grow down with it. A one-row control gets its native
+height (a button 23 to 25, a field 23), centred in its row. Across, GEM's 8 pixels a character stay. The form is as
+large as all its objects (some reach past the root's box), with a small margin. When a menu bar wraps onto more lines
+than a window's size allowed for, the shell grows the window to keep its work area.
+
 ## Objects to components
 
 | GEM | AESXCL |
 |-----|--------|
 | `G_BUTTON`: EXIT, TOUCHEXIT or plain | TButton. DEFAULT is Default and mrOK. A Cancel (by its text, in several languages) is Cancel and mrCancel. Any other EXIT is ModalResult 100 + its object |
 | `G_BUTTON`: SELECTABLE alone; with RBUTTON | TCheckBox; TRadioButton (SELECTED: Checked) |
-| MagiC's group frame (`G_BUTTON`, WHITEBAK, high byte 0xFE) | TGroupBox |
+| MagiC's group frame (`G_BUTTON`, WHITEBAK, high byte 0xFE); a `G_BUTTON` not clicked and higher than a row (WinDom's and FlyDials' frames) | TGroupBox, its text the title |
 | `G_STRING`, `G_TEXT`, `G_FTEXT` not editable | TLabel (its justification) |
 | `G_BOXTEXT`, `G_FBOXTEXT` not editable | TPanel with its text |
 | `G_FTEXT`, `G_FBOXTEXT` EDITABLE | TEdit: the template's `_`s are its MaxLength, the text before them a label; RCS's `@` an empty text |
@@ -69,9 +78,8 @@ All 26 checks pass. `dates-dialogs`, which waits for Windows's own file dialog, 
 
 ## Not yet
 
-- Extended object types (a library's own kinds in `ob_type`'s high byte: WinDom's frame titles, FlyDials' and
-  CF-Lib's special objects) are made as their base type, so WinDom's frame titles sit inside their boxes, not on the
-  frame line.
+- Extended object types (a library's own kinds in `ob_type`'s high byte) are made as their base type; frames are
+  recognised (above), the rest (CF-Lib's and FlyDials' pop-up buttons, for one) are not.
 - Windows's proportional font is wider than GEM's 8-pixel cells, so a long label set close to its neighbour may
   touch it.
 - An edit's template literals inside the field (`__.__.__`) and its validation string (`te_pvalid`) are not applied.
