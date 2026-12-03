@@ -296,6 +296,18 @@ typedef enum _tkind_t
 
 typedef struct _param_t Param;
 
+/* An attribute ([Name(args)] before a declaration, Delphi's): its class (a TCustomAttribute's
+ * descendant), its constructor's arguments as written, and the hidden routine that makes it
+ * (np_rtti_ext's, when the program uses Rtti) */
+typedef struct _attr_t Attr;
+struct _attr_t
+{
+    Type *cls;
+    const char *args;   /* "(1, 'x')", "" none */
+    struct _proc_t *make;
+    Attr *next;
+};
+
 struct _type_t
 {
     TKind k;
@@ -342,7 +354,29 @@ struct _type_t
     int rttiid;         /* its run-time type information's number (np_RTTI_<n>, emit.c), 0 none yet */
     int winbool;        /* T_BOOL: ByteBool, WordBool, LongBool, QWordBool (any value not 0 is True) */
     int infields;       /* a record whose fields are being read (it cannot hold itself) */
+    /* the Rtti unit's extended information ({$RTTI}): which members' (methods, properties,
+       fields: bits 1 private, 2 protected, 4 public, 8 published), and what the hidden routines
+       and tables say (np_rtti_ext, emit.c's i_rttix) */
+    int rttivis[3];
+    int rttivisset;
+    struct _rttix_t *rx;
+    Attr *attrs;        /* its attributes ([Name] before its declaration) */
 };
+
+/* A type's extended run-time type information (the Rtti unit's): its members and the hidden
+ * routines that reach them -- a method's call, a property's reader and writer (Proc *, NULL
+ * none), a managed value's release and reference */
+typedef struct _rttix_t
+{
+    Vec fields;   /* Sym * */
+    Vec meths;    /* Sym * (each overload its own) */
+    Vec minv;     /* Proc * */
+    Vec props;    /* Sym * */
+    Vec pget;     /* Proc * */
+    Vec pset;     /* Proc * */
+    Proc *fini, *ref;
+    int emitted;
+} RttiX;
 
 typedef enum _pmode_t
 {
@@ -358,6 +392,7 @@ struct _param_t
     Type *ty;
     PMode mode;
     Node *def; /* default value */
+    Attr *attrs;
 };
 
 /*---------------------------------------------------------------------------*/
@@ -439,6 +474,7 @@ struct _sym_t
     int visibility;    /* 0 public, 1 private, 2 protected, 3 published */
     int threadvar;     /* a threadvar: each thread's own (C's _Thread_local) */
     int classvar;
+    Attr *attrs;       /* a member's attributes */
 };
 
 struct _scope_t
@@ -781,6 +817,8 @@ struct _unit_t
     int pushed[16][5];  /* {$PUSH}'s saved switches ({$H} {$I} {$B} {$R} {$Z}), {$POP} takes them back */
     int npushed;
     int enumsize;       /* {$Z4}, {$PACKENUM 4}: an enumeration's least size in bytes (0: as small as it fits) */
+    int rttivis[3];     /* {$RTTI EXPLICIT METHODS([...]) PROPERTIES([...]) FIELDS([...])}: the types after it */
+    int rttivisset;
     Proc *initproc;     /* pseudo-routine for the init part's temporaries */
     const char *nform;  /* {$R name.nform}: the form's file, as written ('*' its own name) */
     Pos nformpos;
@@ -826,6 +864,8 @@ struct _npascal_t
     int typeid;
     int globalops;      /* a unit has Free Pascal's global operators (operator + (A, B: T) R: T) */
     int rttithunks;      /* published properties' hidden readers and writers made (p_rtti_thunks) */
+    int rttiext;         /* the program uses Rtti: the types' extended information (np_rtti_ext) */
+    Vec rttixtypes;      /* Type *: those whose tables (np_RTTIX_<id>) the units have */
     int inthreadvar;     /* reading a threadvar section */
     Vec rttis;          /* Type *: the types whose run-time type information nprtti.c holds, by rttiid */
     int nanon;          /* numbers the anonymous methods */
@@ -906,6 +946,7 @@ struct _generic_t
     GenText rbody;    /* its implementation: header and body */
     int hasbody;
     Type *ofclass;
+    int classmethod;  /* a class's (record's) generic class method: no object's Self */
     Vec rinsts;       /* Proc *: its instances */
     GenCons **cons;   /* nparams: each parameter's constraints (NULL none), or NULL */
     /* a routine's header read once with placeholders (ph): what a call's arguments are matched
@@ -918,6 +959,9 @@ struct _generic_t
 
 /* Read the instances' methods' bodies not read yet: 1 if there were */
 int np_generic_bodies(NPascal *np);
+
+/* The program uses Rtti: the hidden routines of every unit's types' extended information */
+void np_rtti_ext(NPascal *np);
 
 /* Give the program the instances' routines, types and variables (after all is read) */
 void np_generic_merge(NPascal *np);

@@ -1,0 +1,60 @@
+-- values
+42: kind tkInteger, 42, empty FALSE, ordinal TRUE, object FALSE, class FALSE, array FALSE
+as integer 42, as int64 42, as ordinal 42, as extended 42.00
+is LongInt TRUE, as type 7
+pear: kind tkAString, pear, empty FALSE, ordinal FALSE, object FALSE, class FALSE, array FALSE
+as string pear, type AnsiString
+True: kind tkBool, True, empty FALSE, ordinal TRUE, object FALSE, class FALSE, array FALSE
+as boolean TRUE
+2.5: kind tkFloat, -, empty FALSE, ordinal FALSE, object FALSE, class FALSE, array FALSE
+fCherry: kind tkEnumeration, fCherry, empty FALSE, ordinal TRUE, object FALSE, class FALSE, array FALSE
+ordinal 2, back fCherry
+from ordinal 1: kind tkEnumeration, fBanana, empty FALSE, ordinal TRUE, object FALSE, class FALSE, array FALSE
+empty: kind tkUnknown, -, empty TRUE, ordinal TRUE, object TRUE, class TRUE, array FALSE
+object: kind tkClass, -, empty FALSE, ordinal FALSE, object TRUE, class FALSE, array FALSE
+as object TBigBasket, same TRUE
+class: kind tkClassRef, -, empty FALSE, ordinal FALSE, object FALSE, class TRUE, array FALSE
+as class TBigBasket
+nil object: empty TRUE, object TRUE
+dynamic array: kind tkDynArray, -, empty FALSE, ordinal FALSE, object FALSE, class FALSE, array TRUE
+length 3, [1] 20
+set [2]: 33
+made from ints[0]: 10
+extracted 1234
+set kind tkSet
+as integer of a string: EInvalidCast
+-- types
+LongInt: tkInteger instance FALSE managed FALSE record FALSE range -2147483648..2147483647 otSLong
+Byte: tkInteger instance FALSE managed FALSE record FALSE range 0..255 otUByte
+TSmall: tkInteger instance FALSE managed FALSE record FALSE range 1..9 otSByte
+Int64: tkInt64 instance FALSE managed FALSE record FALSE range -9223372036854775808..9223372036854775807 unsigned FALSE
+QWord: tkQWord instance FALSE managed FALSE record FALSE range 0..-1 unsigned TRUE
+Char: tkChar instance FALSE managed FALSE record FALSE range 0..255 otUByte
+Double: tkFloat instance FALSE managed FALSE record FALSE float ftDouble
+Single: tkFloat instance FALSE managed FALSE record FALSE float ftSingle
+AnsiString: tkAString instance FALSE managed TRUE record FALSE string skAnsiString
+ShortString: tkSString instance FALSE managed FALSE record FALSE string skShortString
+TFruit: tkEnumeration instance FALSE managed FALSE record FALSE
+TFruits: tkSet instance FALSE managed FALSE record FALSE
+TInts: tkDynArray instance FALSE managed TRUE record FALSE
+Pointer: tkPointer instance FALSE managed FALSE record FALSE
+same object twice: TRUE
+-- classes
+TBigBasket instance TRUE kind tkClass
+base TBasket, its base TObject
+metaclass TBigBasket
+same as by type info: TRUE
+9 properties: Caption Count Extra Fresh Kind Name Owner Size Weight
+-- property values
+Caption: AnsiString readable TRUE writable FALSE = mine x3
+Count: LongInt readable TRUE writable TRUE = 3
+Extra: LongInt readable TRUE writable TRUE = 99
+Fresh: Boolean readable TRUE writable TRUE = True
+Kind: TFruit readable TRUE writable TRUE = fBanana
+Name: AnsiString readable TRUE writable TRUE = mine
+Owner: TObject readable TRUE writable TRUE = TBigBasket
+Size: TSmall readable TRUE writable TRUE = 7
+Weight: Double readable TRUE writable TRUE = 1.25
+set: yours x5 fApple FALSE 3.50 1 TRUE
+caption by its getter: yours x5
+read-only property written: an exception

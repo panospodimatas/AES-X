@@ -1202,6 +1202,12 @@ static char *i_method_callc(E *e, Node *n)
         const char *self;
         if (obj->lvalue || obj->k == E_VAR || obj->k == E_FIELD || obj->k == E_INDEX || obj->k == E_DEREF || obj->k == E_WITHREF)
             self = i_addr(e, obj);
+        else if (i_owned(obj))
+        {
+            /* (a managed one the temporary owns: its last one released first, as i_hold does) */
+            const char *t = i_temp(e, obj->ty);
+            self = i_fmt(e, "(%s__fini(&%s), %s = %s, &%s)", ctype(e, obj->ty), t, t, ex(e, obj), t);
+        }
         else
         {
             const char *t = i_temp(e, obj->ty);
@@ -1259,7 +1265,7 @@ static char *i_method_callc(E *e, Node *n)
 
 static char *i_call(E *e, Node *n)
 {
-    if (n->sym != NULL && n->sym->proc != NULL && n->sym->proc->isinst && n->sym->proc->ofclass == NULL)
+    if (n->sym != NULL && n->sym->proc != NULL && n->sym->proc->isinst && (n->sym->proc->ofclass == NULL || n->sym->proc->ofgen != NULL))
     {
         /* a generic routine's instance: the program defines it, this unit says what it is (once) */
         Proc *pr = n->sym->proc;
@@ -4666,6 +4672,158 @@ static void i_rtti_one(E *e, Buf *defs, Buf *ext, Type *t)
     buf_free(&r.init);
 }
 
+/*---------------------------------------------------------------------------*/
+/* The Rtti unit's extended information: a type's fields, methods and properties, as lists of
+   pointers (rtl/rtti.pas reads them: TNPXType, TNPXField ...) -- np_RTTIX_<id> */
+
+/* Delphi's TMemberVisibility (mvPrivate, mvProtected, mvPublic, mvPublished) of a member's */
+static int i_rttix_vis(const Sym *s)
+{
+    return s->visibility == 1 ? 0 : s->visibility == 2 ? 1 : s->visibility == 3 ? 3 : 2;
+}
+
+/* A list of attributes: each one's class's information and the routine that makes it; the count
+ * and the list as two words ("0, 0" none) */
+static const char *i_rttix_attrs(E *e, Buf *b, const char *name, Attr *list)
+{
+    Attr *a;
+    int n = 0;
+    for (a = list; a != NULL; a = a->next)
+        n += a->make != NULL;
+    if (n == 0)
+        return "0, 0";
+    buf_printf(b, "static const void *const %s[] = {", name);
+    for (a = list; a != NULL; a = a->next)
+    {
+        if (a->make != NULL)
+            buf_printf(b, "%s, (const void *)%s, ", i_rtti(e, a->cls), a->make->cname);
+    }
+    buf_add(b, "};\n");
+    return i_fmt(e, "(const void *)%d, %s", n, name);
+}
+
+/* The two words of a list i_rttix_attrs wrote already */
+static const char *i_rttix_attrs_ref(E *e, const char *name, Attr *list)
+{
+    Attr *a;
+    int n = 0;
+    for (a = list; a != NULL; a = a->next)
+        n += a->make != NULL;
+    return n == 0 ? "0, 0" : i_fmt(e, "(const void *)%d, %s", n, name);
+}
+
+/* Parameters: name, type, flags (TParamFlags: var 1, const 2, an open array 4, out 32), attributes */
+static const char *i_rttix_params(E *e, Buf *b, const char *name, Param *params, int nparams)
+{
+    int i;
+    if (nparams == 0)
+        return "0";
+    for (i = 0; i < nparams; i++)
+        (void)i_rttix_attrs(e, b, i_fmt(e, "%s_a%d", name, i), params[i].attrs);
+    buf_printf(b, "static const void *const %s[] = {\n", name);
+    for (i = 0; i < nparams; i++)
+    {
+        Param *pa = &params[i];
+        Type *t = pa->ty;
+        int fl = pa->mode == PM_VAR ? 1 : pa->mode == PM_CONST ? 2 : pa->mode == PM_OUT ? 32 : 0;
+        if (t != NULL && t->k == T_OPEN)
+        {
+            fl |= 4;
+            t = t->base;
+        }
+        const char *at = i_rttix_attrs_ref(e, i_fmt(e, "%s_a%d", name, i), pa->attrs);
+        buf_printf(b, "    \"%s\", %s, (const void *)%d, %s,\n", pa->name != NULL ? pa->name : "",
+                   t != NULL && t->k != T_UNTYPED ? i_rtti(e, t) : "0", fl, at);
+    }
+    buf_add(b, "};\n");
+    return name;
+}
+
+static void i_rttix(E *e, Buf *b, Type *t)
+{
+    RttiX *x = t->rx;
+    int id, i;
+    const char *c, *fields = "0", *meths = "0", *props = "0", *size;
+    if (x == NULL || x->emitted)
+        return;
+    x->emitted = 1;
+    (void)i_rtti(e, t);
+    id = t->rttiid;
+    c = ctype(e, t);
+    size = t->k == T_CLASS ? i_fmt(e, "sizeof(struct %s_s)", t->cname) : i_fmt(e, "sizeof(%s)", c);
+    /* fields: name, type, offset, visibility, attributes (count, list) */
+    if (x->fields.n > 0)
+    {
+        fields = i_fmt(e, "np_RTTIXF_%d", id);
+        for (i = 0; i < x->fields.n; i++)
+            (void)i_rttix_attrs(e, b, i_fmt(e, "%s_a%d", fields, i), ((Sym *)x->fields.p[i])->attrs);
+        buf_printf(b, "static const void *const %s[] = {\n", fields);
+        for (i = 0; i < x->fields.n; i++)
+        {
+            Sym *f = x->fields.p[i];
+            const char *off = t->k == T_CLASS ? i_fmt(e, "__builtin_offsetof(struct %s_s, %s)", t->cname, i_fieldname(e, f))
+                                              : i_fmt(e, "__builtin_offsetof(%s, %s)", c, i_fieldname(e, f));
+            buf_printf(b, "    \"%s\", %s, (const void *)(intptr_t)%s, (const void *)%d, %s,\n", f->name, i_rtti(e, f->ty), off, i_rttix_vis(f),
+                       i_rttix_attrs_ref(e, i_fmt(e, "%s_a%d", fields, i), f->attrs));
+        }
+        buf_add(b, "};\n");
+    }
+    /* methods: name, code, call, kind (TMethodKind), visibility, flags (static 1, virtual 2,
+       abstract 4, a class method 8, a record's constructor 16), virtual slot, result type,
+       parameters (count, list), attributes */
+    if (x->meths.n > 0)
+    {
+        Buf m = {0};
+        for (i = 0; i < x->meths.n; i++)
+        {
+            Sym *s = x->meths.p[i];
+            Proc *pr = s->proc, *inv = i < x->minv.n ? x->minv.p[i] : NULL;
+            int kind = pr->isctor || pr->isrecctor ? 2 : pr->isdtor ? 3 : pr->isclassmethod ? (pr->result != NULL ? 5 : 4) : (pr->result != NULL ? 1 : 0);
+            int fl = (pr->isstaticclass || (t->k == T_RECORD && pr->isclassmethod) ? 1 : 0) | (pr->vslot >= 0 ? 2 : 0) | (pr->isabstract ? 4 : 0) |
+                     (pr->isclassmethod ? 8 : 0) | (pr->isrecctor ? 16 : 0);
+            const char *ps = i_rttix_params(e, b, i_fmt(e, "np_RTTIXA_%d_%d", id, i), pr->params, pr->nparams);
+            const char *at = i_rttix_attrs(e, b, i_fmt(e, "np_RTTIXM_%d_a%d", id, i), s->attrs);
+            buf_printf(&m, "    \"%s\", %s, %s, (const void *)%d, (const void *)%d, (const void *)%d, (const void *)(intptr_t)%d, %s, (const void *)%d, %s, %s,\n",
+                       s->name, pr->defined && !pr->isabstract && !pr->external ? i_fmt(e, "(const void *)%s", pr->cname) : "0",
+                       inv != NULL ? i_fmt(e, "(const void *)%s", inv->cname) : "0", kind, i_rttix_vis(s), fl, pr->vslot,
+                       pr->result != NULL ? i_rtti(e, pr->result) : "0", pr->nparams, ps, at);
+        }
+        meths = i_fmt(e, "np_RTTIXM_%d", id);
+        buf_printf(b, "static const void *const %s[] = {\n%s};\n", meths, m.p);
+        buf_free(&m);
+    }
+    /* properties: name, type, reader, writer, visibility, flags (a class property 1, the default
+       array property 2, an index 4), index, parameters (count, list), attributes */
+    if (x->props.n > 0)
+    {
+        Buf m = {0};
+        for (i = 0; i < x->props.n; i++)
+        {
+            Sym *s = x->props.p[i];
+            Prop *pr = s->prop;
+            Proc *g = i < x->pget.n ? x->pget.p[i] : NULL, *w = i < x->pset.n ? x->pset.p[i] : NULL;
+            const char *ps = i_rttix_params(e, b, i_fmt(e, "np_RTTIXQ_%d_%d", id, i), pr->params, pr->nparams);
+            const char *at = i_rttix_attrs(e, b, i_fmt(e, "np_RTTIXP_%d_a%d", id, i), s->attrs);
+            buf_printf(&m, "    \"%s\", %s, %s, %s, (const void *)%d, (const void *)%d, (const void *)(intptr_t)%lld, (const void *)%d, %s, %s,\n",
+                       s->name, i_rtti(e, s->ty), g != NULL ? i_fmt(e, "(const void *)%s", g->cname) : "0",
+                       w != NULL ? i_fmt(e, "(const void *)%s", w->cname) : "0", i_rttix_vis(s),
+                       (s->classvar ? 1 : 0) | (pr->isdefault ? 2 : 0) | (pr->hasindex ? 4 : 0), (long long)(pr->hasindex ? pr->index : 0), pr->nparams, ps, at);
+        }
+        props = i_fmt(e, "np_RTTIXP_%d", id);
+        buf_printf(b, "static const void *const %s[] = {\n%s};\n", props, m.p);
+        buf_free(&m);
+    }
+    /* the type: its information, a managed one's release and reference, size, members, attributes */
+    {
+        const char *at = i_rttix_attrs(e, b, i_fmt(e, "np_RTTIX_%d_a", id), t->attrs);
+        buf_printf(b, "const void *const np_RTTIX_%d[] = {%s, %s, %s, (const void *)%s, (const void *)%d, %s, (const void *)%d, %s, (const void *)%d, %s, %s};\n\n",
+                   id, i_rtti(e, t), x->fini != NULL ? i_fmt(e, "(const void *)%s", x->fini->cname) : "0",
+                   x->ref != NULL ? i_fmt(e, "(const void *)%s", x->ref->cname) : "0", size, x->fields.n, fields, x->meths.n, meths, x->props.n, props, at);
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
 /* nprtti.c: every type's that a unit names, and the types theirs name in turn */
 static void i_rtti_file(NPascal *np)
 {
@@ -4690,6 +4848,21 @@ static void i_rtti_file(NPascal *np)
     }
     if (defs.p != NULL)
         buf_add(&o->text, defs.p);
+    /* the types with extended information (the Rtti unit's list) */
+    for (i = 0; i < np->rttixtypes.n; i++)
+    {
+        Type *t = np->rttixtypes.p[i];
+        if (t->rx != NULL && t->rx->emitted)
+            buf_printf(&o->text, "extern const void *const np_RTTIX_%d[];\n", t->rttiid);
+    }
+    buf_add(&o->text, "static const void *const np_rttix_list[] = {");
+    for (i = 0; i < np->rttixtypes.n; i++)
+    {
+        Type *t = np->rttixtypes.p[i];
+        if (t->rx != NULL && t->rx->emitted)
+            buf_printf(&o->text, "np_RTTIX_%d, ", t->rttiid);
+    }
+    buf_add(&o->text, "0};\nconst void *const *np_rttix(void) { return np_rttix_list; }\n");
     buf_free(&defs);
     buf_free(&ext);
 }
@@ -4849,6 +5022,9 @@ static void i_unit(NPascal *np, Unit *u)
             buf_printf(&code, "const NPIntfInfo %s__info = {\"%s\", %s};\n\n", i_classname(e, t), t->tsym != NULL ? t->tsym->name : "",
                        t->parent != NULL ? i_fmt(e, "&%s__info", i_classname(e, t->parent)) : "NULL");
     }
+    /* the Rtti unit's tables of the unit's types */
+    for (i = 0; i < u->types.n; i++)
+        i_rttix(e, &code, u->types.p[i]);
 
     /* the init part, or the program's body; then the fini part, which also releases the globals */
     {

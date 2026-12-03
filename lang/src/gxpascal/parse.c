@@ -448,16 +448,98 @@ static int i_type_managed(Type *t)
 
 /*---------------------------------------------------------------------------*/
 
+/*
+ * Attributes: [Name], [Name(args)], [A, B(1)], one group after another, before a type, a
+ * member, a parameter. Name is NameAttribute's, else Name's class; one that names no attribute
+ * class is left out (as Delphi does, which warns).
+ */
+Attr *p_attributes(P *p)
+{
+    Attr *first = NULL, *last = NULL;
+    Sym *base = NULL;
+    while (TOK.k == TK_LBRACK)
+    {
+        p_next(p);
+        for (;;)
+        {
+            const char *name, *args = "";
+            Sym *s;
+            Type *cls = NULL;
+            if (TOK.k != TK_ID)
+            {
+                np_error(p->np, TOK.pos, "an attribute's name expected, not %s", tok_name(TOK.k));
+                break;
+            }
+            name = p_ident(p);
+            while (TOK.k == TK_DOT && lex_peek(p->lx)->k == TK_ID)
+            {
+                p_next(p);
+                name = p_ident(p);
+            }
+            s = p_lookup(p, np_lower(p->np, ar_printf(p->np, "%sattribute", name)), NULL);
+            if (s == NULL || s->k != SK_TYPE || s->ty == NULL || s->ty->k != T_CLASS)
+                s = p_lookup(p, np_lower(p->np, name), NULL);
+            if (base == NULL)
+                base = p_lookup(p, "tcustomattribute", NULL);
+            if (s != NULL && s->k == SK_TYPE && s->ty != NULL && s->ty->k == T_CLASS && base != NULL && base->ty != NULL && class_descends(s->ty, base->ty))
+                cls = s->ty;
+            if (TOK.k == TK_LPAREN)
+            {
+                /* its arguments: their text, read again in the routine that makes it */
+                const char *start = TOK.at;
+                int depth = 0;
+                do
+                {
+                    if (TOK.k == TK_LPAREN)
+                        depth++;
+                    else if (TOK.k == TK_RPAREN)
+                        depth--;
+                    p_next(p);
+                } while (depth > 0 && TOK.k != TK_EOF);
+                if (start != NULL && TOK.at != NULL && TOK.at > start)
+                {
+                    const char *end = TOK.at;
+                    while (end > start && end[-1] != ')')
+                        end--;
+                    args = ar_strndup(p->np, start, (size_t)(end - start));
+                }
+            }
+            if (cls != NULL)
+            {
+                Attr *a = ar_alloc(p->np, sizeof(Attr));
+                a->cls = cls;
+                a->args = args;
+                if (last != NULL)
+                    last->next = a;
+                else
+                    first = a;
+                last = a;
+            }
+            if (!p_accept(p, TK_COMMA))
+                break;
+        }
+        p_expect(p, TK_RBRACK);
+    }
+    return first;
+}
+
 /* Field lists: a; b, c: T; case [tag:] T of v: (fields); ... */
 static void i_fields(P *p, Type *rec, Vec *fields, Scope *fs, int variant)
 {
     /* a record's methods, properties ... (advanced records) end the fields here */
-    while (TOK.k == TK_ID && (variant != 0 || !p_record_word(p)))
+    for (;;)
     {
         Vec names = {0};
         Vec poss = {0};
         Type *ft;
         int i;
+        Attr *attrs = p_attributes(p);
+        if (!(TOK.k == TK_ID && (variant != 0 || !p_record_word(p))))
+        {
+            /* (a method's, a property's: i_member gives them) */
+            p->pendattrs = attrs;
+            break;
+        }
         do
         {
             Pos *pos = ar_alloc(p->np, sizeof(Pos));
@@ -480,6 +562,7 @@ static void i_fields(P *p, Type *rec, Vec *fields, Scope *fs, int variant)
             f->unit = p->u;
             f->pos = *(Pos *)poss.p[i];
             f->typedconst = variant; /* which variant part it is in (0 none) */
+            f->attrs = attrs;
             f->next = fs->first;
             fs->first = f;
             vec_push(p->np, fields, f);
@@ -552,6 +635,11 @@ static void i_fields(P *p, Type *rec, Vec *fields, Scope *fs, int variant)
  */
 static Type *i_record_into(P *p, Type *t)
 {
+    if (p->u->rttivisset && !t->rttivisset)
+    {
+        memcpy(t->rttivis, p->u->rttivis, sizeof(t->rttivis));
+        t->rttivisset = 1;
+    }
     Vec fields = {0};
     Scope *outer = p->scope;
     Scope *fs = ar_alloc(p->np, sizeof(Scope));
@@ -575,6 +663,7 @@ static Type *i_record_into(P *p, Type *t)
         }
         if (!p_record_member(p, t, &vis))
             break;
+        p->pendattrs = NULL;
     }
     if (TOK.k == KW_CASE)
     {
@@ -1817,6 +1906,8 @@ static void i_generic_routine(P *p, Pos pos, Tok kind, const char *name, Vec *na
     }
     if (g->cons == NULL)
         g->cons = cons;
+    if (cls != NULL)
+        g->classmethod = classmethod;
     /* its header with placeholders: a call's arguments infer its types from it */
     if (g->tparams == NULL && g->ph == NULL)
     {
@@ -1990,6 +2081,11 @@ static Proc *i_rinstantiate(P *p, Generic *g, Type **args, int n, Pos pos)
     pr->cname = ar_strdup(np, cn.p);
     pr->ofgen = g;
     pr->isinst = 1;
+    if (g->ofclass != NULL)
+    {
+        pr->ofclass = g->ofclass;
+        pr->isclassmethod = g->classmethod;
+    }
     pr->genargs = ar_alloc(np, sizeof(Type *) * (size_t)(n ? n : 1));
     memcpy(pr->genargs, args, sizeof(Type *) * (size_t)n);
     pr->ngenargs = n;
@@ -2033,7 +2129,14 @@ static void i_rinst_body(NPascal *np, Proc *pr)
     memset(&q, 0, sizeof(q));
     q.np = np;
     q.u = u;
-    q.scope = i_rscope(np, g, u, pr->genargs, pr->ngenargs);
+    {
+        /* (the body's names: its unit's implementation's, where it is written) */
+        Scope *keep = g->scope;
+        if (g->rbody.scope != NULL)
+            g->scope = g->rbody.scope;
+        q.scope = i_rscope(np, g, u, pr->genargs, pr->ngenargs);
+        g->scope = keep;
+    }
     lex_open_range(&lx, np, u, g->rbody.path, g->rbody.start, g->rbody.end, g->rbody.line, g->rbody.linestart);
     q.lx = &lx;
     np->quiet = 0;
@@ -2245,12 +2348,30 @@ Node *p_generic_call(P *p)
         i_skip_args(p);
         return p_int_node(p, 0, p->np->t_int32, pos);
     }
-    return p_args_call(p, chain, NULL, pos);
+    return p_generic_invoke(p, NULL, chain, pos);
 }
 
 /*---------------------------------------------------------------------------*/
 
-Node *p_generic_member_call(P *p, Type *cls, const char *name, Pos pos)
+/* A call of a generic routine's instances (chain), its arguments still to read: a method's
+ * through obj, or Self when obj is NULL (Name<T>(...) in a method of its class) */
+Node *p_generic_invoke(P *p, Node *obj, Sym *chain, Pos pos)
+{
+    Proc *pr = chain->proc;
+    if (pr->ofclass == NULL || (pr->isclassmethod && pr->ofclass->k == T_RECORD && obj == NULL))
+        return p_args_call(p, chain, NULL, pos);
+    if (obj == NULL && (obj = p_self_node(p, pos)) == NULL)
+    {
+        np_error(p->np, pos, "'%s' needs an object", chain->name);
+        i_skip_args(p);
+        return p_int_node(p, 0, pr->result, pos);
+    }
+    return p_method_call(p, obj, chain, pos);
+}
+
+/*---------------------------------------------------------------------------*/
+
+Node *p_generic_member_call(P *p, Node *obj, Type *cls, const char *name, Pos pos)
 {
     Type *args[8];
     int n;
@@ -2269,7 +2390,9 @@ Node *p_generic_member_call(P *p, Type *cls, const char *name, Pos pos)
         i_skip_args(p);
         return p_int_node(p, 0, p->np->t_int32, pos);
     }
-    return p_args_call(p, chain, NULL, pos);
+    if (obj == NULL)
+        return p_args_call(p, chain, NULL, pos);
+    return p_generic_invoke(p, obj, chain, pos);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2515,13 +2638,26 @@ static void i_type_section(P *p)
     Vec fwds = {0};
     Vec *saved = i_fwds;
     int i;
+    Attr *pend = NULL;
+    const char *pendname = NULL;
     i_fwds = &fwds;
     p_next(p);
-    while (TOK.k == TK_ID && !i_section_word(p) &&
-           !(np_eq(TOK.text, "generic") && (lex_peek(p->lx)->k == KW_FUNCTION || lex_peek(p->lx)->k == KW_PROCEDURE)))
+    for (;;)
     {
         Pos pos;
         const char *name;
+        /* attributes: the type declared after them has them (its own name's, not an alias's) */
+        if (pend != NULL && pendname != NULL)
+        {
+            Sym *ts = scope_find(p->scope, np_lower(p->np, pendname));
+            if (ts != NULL && ts->k == SK_TYPE && ts->ty != NULL && ts->ty->tsym == ts)
+                ts->ty->attrs = pend;
+        }
+        pend = p_attributes(p);
+        pendname = TOK.k == TK_ID ? TOK.text : NULL;
+        if (!(TOK.k == TK_ID && !i_section_word(p) &&
+              !(np_eq(TOK.text, "generic") && (lex_peek(p->lx)->k == KW_FUNCTION || lex_peek(p->lx)->k == KW_PROCEDURE))))
+            break;
         /* Free Pascal's generic TList<T> = ... (objfpc's word for a generic type) */
         if (np_eq(TOK.text, "generic") && lex_peek(p->lx)->k == TK_ID)
             p_next(p);
@@ -2763,6 +2899,7 @@ void p_routine_params(P *p, Param **params, int *nparams, Type **result, int isf
                 Vec names = {0};
                 Type *ty = NULL;
                 Node *def = NULL;
+                Attr *attrs = p_attributes(p);
                 if (p_accept(p, KW_VAR))
                     mode = PM_VAR;
                 else if (p_accept(p, KW_CONST))
@@ -2823,6 +2960,7 @@ void p_routine_params(P *p, Param **params, int *nparams, Type **result, int isf
                     pa->ty = ty;
                     pa->mode = mode;
                     pa->def = def;
+                    pa->attrs = attrs;
                     vec_push(p->np, &ps, pa);
                 }
             } while (p_accept(p, TK_SEMI));
@@ -5187,6 +5325,363 @@ void p_rtti_thunks(P *p)
         s->prop->rset = w != NULL ? p_lookup(p, w, NULL) : NULL;
     }
     buf_free(&b);
+}
+
+
+/*---------------------------------------------------------------------------*/
+/* The Rtti unit's extended information: the hidden routines that reach a type's members */
+
+/* The bit of a member's visibility in {$RTTI}'s sets (private 1, protected 2, public 4, published 8) */
+static int i_visbit(int vis)
+{
+    return vis == 1 ? 1 : vis == 2 ? 2 : vis == 3 ? 8 : 4;
+}
+
+static int i_rttivis(Type *t, int section)
+{
+    static const int defaults[3] = {12, 12, 15};
+    return t->rttivisset ? t->rttivis[section] : defaults[section];
+}
+
+/* A name the hidden routines can write t by (a cast's: T(P^)), declaring one in types when it
+ * has none (String[20], ^Integer, array of string ...); NULL when it cannot be written */
+static const char *i_rtti_xname(P *p, Type *t, Buf *types, int depth)
+{
+    NPascal *np = p->np;
+    const char *n, *b;
+    if (t == NULL || depth > 8)
+        return NULL;
+    if ((n = i_rtti_tname(p, t)) != NULL && !(t->k == T_STR && np_eq(n, "string")))
+        return n;
+    if (t->isinst || t->ofgen != NULL || t->isgenparam)
+        return NULL;
+    switch (t->k)
+    {
+    case T_STR:
+        return "AnsiString";
+    case T_SSTR:
+        n = ar_printf(np, "NPRttiT%d", ++np->rttithunks);
+        buf_printf(types, "  %s = String[%d];\n", n, t->sslen);
+        return n;
+    case T_PTR:
+        if (t->base == NULL)
+            return "Pointer";
+        /* fall through */
+    case T_DYN:
+    case T_SET:
+    case T_CLASSREF:
+        if ((b = i_rtti_xname(p, t->base, types, depth + 1)) == NULL)
+            return NULL;
+        n = ar_printf(np, "NPRttiT%d", ++np->rttithunks);
+        buf_printf(types, "  %s = %s%s;\n", n, t->k == T_PTR ? "^" : t->k == T_DYN ? "array of " : t->k == T_SET ? "set of " : "class of ", b);
+        return n;
+    case T_ARRAY:
+        if ((b = i_rtti_xname(p, t->base, types, depth + 1)) == NULL || t->index == NULL || type_integer(t->index) == 0)
+            return NULL;
+        n = ar_printf(np, "NPRttiT%d", ++np->rttithunks);
+        buf_printf(types, "  %s = array[%lld..%lld] of %s;\n", n, (long long)t->lo, (long long)t->hi, b);
+        return n;
+    default:
+        return NULL;
+    }
+}
+
+/* The members of t its {$RTTI} shows, in their order: methods (k SK_PROC), properties, fields */
+static void i_rtti_members(Type *t, SKind k, int section, Vec *out, NPascal *np)
+{
+    Sym *s;
+    int i, j, mask = i_rttivis(t, section);
+    if (t->members == NULL)
+        return;
+    for (s = t->members->first; s != NULL; s = s->next)
+    {
+        Sym *o;
+        if (s->k != k)
+            continue;
+        for (o = s; o != NULL; o = k == SK_PROC ? o->overload : NULL)
+        {
+            if (o->k != k || (mask & i_visbit(o->visibility)) == 0)
+                continue;
+            if (k == SK_PROC && (o->proc == NULL || o->proc->ofclass != t || o->proc->isoperator || o->proc->ofgen != NULL))
+                continue;
+            if (k == SK_FIELD && o->classvar)
+                continue;
+            for (j = 0; j < out->n && out->p[j] != o; j++)
+                ;
+            if (j == out->n)
+                vec_push(np, out, o);
+        }
+    }
+    /* by their place in the text */
+    for (i = 1; i < out->n; i++)
+    {
+        for (j = i; j > 0; j--)
+        {
+            Sym *a = out->p[j - 1], *b = out->p[j];
+            if (a->pos.line < b->pos.line || (a->pos.line == b->pos.line && a->pos.col <= b->pos.col))
+                break;
+            out->p[j - 1] = b;
+            out->p[j] = a;
+        }
+    }
+}
+
+/* The arguments of a call from the list A: T(A^[i]^) each, from first; 0 when one cannot be written */
+static int i_rtti_args(P *p, Buf *b, Param *params, int nparams, int first, Buf *types)
+{
+    int i;
+    for (i = 0; i < nparams; i++)
+    {
+        Type *t = params[i].ty;
+        const char *n;
+        if (i > 0)
+            buf_add(b, ", ");
+        if (t == NULL || t->k == T_UNTYPED)
+        {
+            buf_printf(b, "PByte(A^[%d])^", first + i);
+            continue;
+        }
+        if (t->k == T_OPEN || (n = i_rtti_xname(p, t, types, 0)) == NULL)
+            return 0;
+        buf_printf(b, "%s(A^[%d]^)", n, first + i);
+    }
+    return 1;
+}
+
+/* The routines that make a list's attributes: function: TObject (TFooAttribute.Create(args)) */
+static void i_rtti_attrs(P *p, Attr *a, Buf *code, Vec *names)
+{
+    NPascal *np = p->np;
+    for (; a != NULL; a = a->next)
+    {
+        const char *cn;
+        int no;
+        if (a->make != NULL || (cn = i_rtti_tname(p, a->cls)) == NULL)
+            continue;
+        no = ++np->rttithunks;
+        buf_printf(code, "function NPRttiA%d: TObject; begin NPRttiA%d := %s.Create%s; end;\n", no, no, cn, a->args);
+        vec_push(np, names, &a->make);
+        vec_push(np, names, ar_printf(np, "nprttia%d", no));
+    }
+}
+
+static void i_rtti_param_attrs(P *p, Param *params, int n, Buf *code, Vec *names)
+{
+    int i;
+    for (i = 0; i < n; i++)
+        i_rtti_attrs(p, params[i].attrs, code, names);
+}
+
+/* The hidden routines of one type of the unit: each method's call, each property's reader and
+ * writer, a managed value's release and reference (names kept in x, found when read) */
+static void i_rtti_ext_type(P *p, Type *t, Buf *types, Buf *code, Vec *names)
+{
+    NPascal *np = p->np;
+    RttiX *x = ar_alloc(np, sizeof(RttiX));
+    const char *tn = i_rtti_tname(p, t), *kn = NULL, *obj;
+    int isrec = t->k == T_RECORD, i;
+    t->rx = x;
+    i_rtti_attrs(p, t->attrs, code, names);
+    /* a managed record's or array's: its release, its reference (a copy dropped without its release) */
+    if (t->managed && (t->k == T_RECORD || t->k == T_ARRAY) && tn != NULL)
+    {
+        int no = ++np->rttithunks;
+        buf_printf(code, "procedure NPRttiZ%d(P: Pointer); var E: %s; begin %s(P^) := E; end;\n", no, tn, tn);
+        buf_printf(code, "procedure NPRttiR%d(P: Pointer); var Q: ^%s; begin GetMem(Q, SizeOf(%s)); FillChar(Q^, SizeOf(%s), 0); Q^ := %s(P^); FreeMem(Q); end;\n",
+                   no, tn, tn, tn, tn);
+        vec_push(np, names, &x->fini);
+        vec_push(np, names, ar_printf(np, "nprttiz%d", no));
+        vec_push(np, names, &x->ref);
+        vec_push(np, names, ar_printf(np, "nprttir%d", no));
+    }
+    if (t->k != T_CLASS && t->k != T_RECORD)
+        return;
+    if (isrec && t->members == NULL)
+    {
+        for (i = 0; i < t->nfields; i++)
+        {
+            vec_push(np, &x->fields, t->fields[i]);
+            i_rtti_attrs(p, t->fields[i]->attrs, code, names);
+        }
+        return;
+    }
+    if (isrec)
+    {
+        int mask = i_rttivis(t, 2);
+        for (i = 0; i < t->nfields; i++)
+        {
+            if (mask & i_visbit(t->fields[i]->visibility))
+                vec_push(np, &x->fields, t->fields[i]);
+        }
+    }
+    else
+        i_rtti_members(t, SK_FIELD, 2, &x->fields, np);
+    i_rtti_members(t, SK_PROC, 0, &x->meths, np);
+    i_rtti_members(t, SK_PROPERTY, 1, &x->props, np);
+    for (i = 0; i < x->fields.n; i++)
+        i_rtti_attrs(p, ((Sym *)x->fields.p[i])->attrs, code, names);
+    for (i = 0; i < x->meths.n; i++)
+    {
+        Sym *s = x->meths.p[i];
+        i_rtti_attrs(p, s->attrs, code, names);
+        i_rtti_param_attrs(p, s->proc->params, s->proc->nparams, code, names);
+    }
+    for (i = 0; i < x->props.n; i++)
+    {
+        Sym *s = x->props.p[i];
+        i_rtti_attrs(p, s->attrs, code, names);
+        if (s->prop != NULL)
+            i_rtti_param_attrs(p, s->prop->params, s->prop->nparams, code, names);
+    }
+    if (tn == NULL)
+        return;
+    if (!isrec)
+    {
+        kn = ar_printf(np, "NPRttiK%d", ++np->rttithunks);
+        buf_printf(types, "  %s = class of %s;\n", kn, tn);
+    }
+    obj = isrec ? ar_printf(np, "%s(I^)", tn) : ar_printf(np, "%s(I)", tn);
+    /* (their slots first: the names list keeps their addresses) */
+    for (i = 0; i < x->meths.n; i++)
+        vec_push(np, &x->minv, NULL);
+    for (i = 0; i < x->props.n; i++)
+    {
+        vec_push(np, &x->pget, NULL);
+        vec_push(np, &x->pset, NULL);
+    }
+    /* the methods' calls: procedure (I: the object, the class or the record's address; A: the
+       arguments' addresses; R: the result's) */
+    for (i = 0; i < x->meths.n; i++)
+    {
+        Sym *s = x->meths.p[i];
+        Proc *pr = s->proc;
+        Buf call = {0}, args = {0};
+        const char *rn = NULL;
+        int no = ++np->rttithunks;
+        if (pr->result != NULL && (rn = i_rtti_xname(p, pr->result, types, 0)) == NULL)
+            continue;
+        if (!i_rtti_args(p, &args, pr->params, pr->nparams, 0, types))
+        {
+            buf_free(&args);
+            continue;
+        }
+        if (pr->isctor && !isrec)
+            buf_printf(&call, "TObject(R^) := %s(I).%s(%s)", kn, s->name, args.p != NULL ? args.p : "");
+        else if (pr->isrecctor)
+            buf_printf(&call, "%s(R^) := %s.%s(%s)", tn, tn, s->name, args.p != NULL ? args.p : "");
+        else
+        {
+            const char *self = pr->isclassmethod ? (isrec || pr->isstaticclass ? tn : ar_printf(np, "%s(I)", kn)) : obj;
+            if (rn != NULL)
+                buf_printf(&call, "%s(R^) := ", rn);
+            buf_printf(&call, "%s.%s(%s)", self, s->name, args.p != NULL ? args.p : "");
+        }
+        buf_printf(code, "procedure NPRttiI%d(I: Pointer; A: PNPRttiArgs; R: Pointer); begin %s; end;\n", no, call.p);
+        vec_push(np, names, &x->minv.p[i]);
+        vec_push(np, names, ar_printf(np, "nprttii%d", no));
+        buf_free(&call);
+        buf_free(&args);
+    }
+    /* the properties' readers (I, A: the index arguments, R) and writers (I, A, V: the value's address) */
+    for (i = 0; i < x->props.n; i++)
+    {
+        Sym *s = x->props.p[i];
+        Prop *pr = s->prop;
+        Buf args = {0};
+        const char *vn = i_rtti_xname(p, s->ty, types, 0), *o = s->classvar ? (isrec ? tn : ar_printf(np, "%s(I)", kn)) : obj;
+        int no = ++np->rttithunks;
+        if (vn == NULL || pr == NULL || !i_rtti_args(p, &args, pr->params, pr->nparams, 0, types))
+        {
+            buf_free(&args);
+            continue;
+        }
+        if (pr->read != NULL)
+        {
+            buf_printf(code, "procedure NPRttiG%d(I: Pointer; A: PNPRttiArgs; R: Pointer); begin %s(R^) := %s.%s%s%s%s; end;\n", no, vn, o, s->name,
+                       pr->nparams > 0 ? "[" : "", args.p != NULL ? args.p : "", pr->nparams > 0 ? "]" : "");
+            vec_push(np, names, &x->pget.p[i]);
+            vec_push(np, names, ar_printf(np, "nprttig%d", no));
+        }
+        if (pr->write != NULL)
+        {
+            buf_printf(code, "procedure NPRttiS%d(I: Pointer; A: PNPRttiArgs; V: Pointer); begin %s.%s%s%s%s := %s(V^); end;\n", no, o, s->name,
+                       pr->nparams > 0 ? "[" : "", args.p != NULL ? args.p : "", pr->nparams > 0 ? "]" : "", vn);
+            vec_push(np, names, &x->pset.p[i]);
+            vec_push(np, names, ar_printf(np, "nprttis%d", no));
+        }
+        buf_free(&args);
+    }
+}
+
+/* One unit's (or the program's) types: their hidden routines, read in the unit's scope */
+static void i_rtti_ext_unit(NPascal *np, Unit *u)
+{
+    P pp, *p = &pp;
+    Buf types = {0}, code = {0}, all = {0};
+    Vec names = {0};
+    int i, saved[3];
+    memset(p, 0, sizeof(*p));
+    p->np = np;
+    p->u = u;
+    p->scope = u->impl != NULL ? u->impl : u->iface;
+    if (p->scope == NULL)
+        return;
+    for (i = 0; i < u->types.n; i++)
+    {
+        Type *t = u->types.p[i];
+        if (t->rx != NULL || t->isinst || t->ofgen != NULL || t->isgenparam || t->tsym == NULL || t->tsym->owner != NULL)
+            continue;
+        if (t->k != T_CLASS && t->k != T_RECORD && !(t->managed && t->k == T_ARRAY) && t->attrs == NULL)
+            continue;
+        if (t->k == T_RECORD && t->helperfor != NULL)
+            continue;
+        i_rtti_ext_type(p, t, &types, &code, &names);
+        vec_push(np, &np->rttixtypes, t);
+    }
+    if (code.p == NULL)
+    {
+        buf_free(&types);
+        return;
+    }
+    if (types.p != NULL)
+        buf_printf(&all, "type\n%s", types.p);
+    buf_add(&all, code.p);
+    saved[0] = u->rangecheck;
+    saved[1] = u->completebool;
+    saved[2] = u->iocheck;
+    u->rangecheck = 0;
+    u->completebool = 0;
+    u->iocheck = 0;
+    {
+        Lexer lx;
+        char *text = ar_strdup(np, all.p);
+        lex_open(&lx, np, u, ar_printf(np, "%s (extended run-time type information)", u->path != NULL ? u->path : u->name), text, strlen(text));
+        p->lx = &lx;
+        i_declarations(p, 0);
+        if (p->lx->tok.k != TK_EOF)
+            np_error(np, p->lx->tok.pos, "the extended run-time type information's hidden routines: %s unexpected", tok_name(p->lx->tok.k));
+    }
+    u->rangecheck = saved[0];
+    u->completebool = saved[1];
+    u->iocheck = saved[2];
+    /* each hidden routine where its type's tables want it */
+    for (i = 0; i + 1 < names.n; i += 2)
+    {
+        Sym *s = p_lookup(p, names.p[i + 1], NULL);
+        *(Proc **)names.p[i] = s != NULL && s->k == SK_PROC ? s->proc : NULL;
+    }
+    buf_free(&types);
+    buf_free(&code);
+    buf_free(&all);
+}
+
+void np_rtti_ext(NPascal *np)
+{
+    int i;
+    for (i = 0; i < np->units.n; i++)
+        i_rtti_ext_unit(np, np->units.p[i]);
+    if (np->program != NULL)
+        i_rtti_ext_unit(np, np->program);
 }
 
 /*---------------------------------------------------------------------------*/

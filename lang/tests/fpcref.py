@@ -177,7 +177,7 @@ def np_build(it, d):
     cfiles = [os.path.join(gen, f) for f in os.listdir(gen) if f.endswith('.c')]
     exe = os.path.join(d, 'prog.exe')
     cmd = [CC] + CFLAGS + ['-I' + os.path.join(ROOT, 'src'), '-I' + gen] + cfiles + \
-          ['-L' + os.path.join(NPOUT, 'lib'), '-lnprt', '-lgxrt'] + SYSLIBS + ['-lm', '-o', exe]
+          ['-L' + os.path.join(NPOUT, 'lib'), '-lnprt', '-lgxrt', '-lbgi'] + SYSLIBS + ['-lm', '-o', exe]
     code, out, err = run(cmd, d, timeout=180)
     if code != 0:
         return None, 'clang', (out + err).decode('utf-8', 'replace')

@@ -195,6 +195,21 @@ uint32_t npascal_compile(NPascal *np)
         if (done && np_generic_bodies(np))
             done = 0;
     } while (!done);
+    /* the program uses Rtti: its types' extended information (more routines, maybe more instances) */
+    if (np->nerrors == 0)
+    {
+        for (i = 0; i < np->units.n && !np->rttiext; i++)
+        {
+            if (np_eq(((Unit *)np->units.p[i])->name, "Rtti"))
+                np->rttiext = 1;
+        }
+        if (np->rttiext)
+        {
+            np_rtti_ext(np);
+            while (np->nerrors == 0 && np_generic_bodies(np))
+                ;
+        }
+    }
     np_generic_merge(np);
     if (np->nerrors > 0)
         return (uint32_t)np->nerrors;

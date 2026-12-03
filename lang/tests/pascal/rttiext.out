@@ -1,0 +1,63 @@
+-- fields
+TSpecialItem.Note: string public
+TItem.FId: Integer private
+TItem.FTitle: string private
+TItem.FTags: TTags private
+TItem.FShape: TShape private
+TItem.FHidden: Boolean protected
+TItem.Size: TSize public
+Note = fragile
+FTitle = lamp
+FId now 8
+Size 3x3 cm, area 9
+-- methods
+function Describe(Verbose: Boolean): string
+constructor Create(AId: Integer; const ATitle: string) [public]
+destructor Destroy [public]
+function Describe(Verbose: Boolean): string [public]
+procedure Swap(var A: Integer; var B: Integer) [public]
+procedure Retitle(const ATitle: string) [public]
+class function Count: Integer [public]
+special #8 lamp (shSquare)
+special #8 lamp
+swapped 2 1
+retitled desk lamp
+count 1
+made TSpecialItem special #9 chair, count 2
+destroyed, count 1
+virtual TRUE, class method FALSE, kind mkFunction
+Count: class method TRUE, returns Integer
+-- properties
+Id: Integer public read TRUE write FALSE = 8
+Title: string public read TRUE write TRUE = desk lamp
+TagCount: Integer public read TRUE write FALSE = 0
+Shape: TShape published read TRUE write TRUE = shSquare
+special #8 table (shTriangle)
+property Tags[Index: Integer]: string default TRUE
+tags 2: wood, oak
+-- records
+TSize record TRUE size 16 managed TRUE
+  Width @0: Integer
+  Height @4: Integer
+  Units @8: string
+area 16
+scaled 8
+square 5
+units mm, the copy cm
+-- attributes
+TItem: TableAttribute(items)
+FId: KeyAttribute
+FTitle: LengthAttribute(1..30)
+Retitle:
+ATitle: LengthAttribute(0..20)
+has Table TRUE, subclass has FALSE
+-- RTTI directive
+TQuiet: Visible Shown, properties 0
+-- types by name
+RttiExt.TItem
+TRUE
+-- values
+abc1 abc1 TRUE FALSE
+TRUE 3.0 FALSE
+shSquare shCircle 2
+(empty) True -5

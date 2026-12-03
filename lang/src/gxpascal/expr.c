@@ -1453,6 +1453,45 @@ Type *p_arg_type(P *p, Node *e)
 /*---------------------------------------------------------------------------*/
 
 static Node *i_call_with(P *p, Sym *proc, Node *procvar, Node **args, int nargs, int parens, Pos pos);
+static Node *i_method_call_args(P *p, Node *obj, Sym *msym, Node **args, int nargs, int parens, Pos pos, int nodispatch);
+static Node *i_self(P *p, Pos pos, int report);
+
+/* Free Pascal's TValue.specialize From<Integer>: the word before a generic method's name */
+static void i_skip_specialize(P *p)
+{
+    if (TOK.k == TK_ID && np_eq(TOK.text, "specialize") && lex_peek(p->lx)->k == TK_ID)
+        p_next(p);
+}
+
+/* name<...> after a class's or record's member name: one of its generic methods (an overload of
+ * the name that is not generic does not hide it: GetAttribute<T> beside GetAttribute(C)) */
+static int i_generic_member(P *p, Type *t, const char *name)
+{
+    int n;
+    if (TOK.k != TK_LT)
+        return 0;
+    for (n = 1; n <= 6; n++)
+    {
+        Sym *gs = class_find(t, ar_printf(p->np, "%s`%d", np_lower(p->np, name), n));
+        if (gs != NULL && gs->gen != NULL)
+            return 1;
+    }
+    return 0;
+}
+
+/* A generic routine's instances' call, its arguments read: a method's through obj or Self */
+static Node *i_generic_args_call(P *p, Node *obj, Sym *gs, Node **args, int nargs, int parens, Pos pos)
+{
+    Proc *pr = gs->proc;
+    if (pr->ofclass == NULL || (pr->isclassmethod && pr->ofclass->k == T_RECORD && obj == NULL))
+        return i_call_with(p, gs, NULL, args, nargs, parens, pos);
+    if (obj == NULL && (obj = i_self(p, pos, 0)) == NULL)
+    {
+        np_error(p->np, pos, "'%s' needs an object", gs->name);
+        return i_int_node(p, 0, pr->result, pos);
+    }
+    return i_method_call_args(p, obj, gs, args, nargs, parens, pos, 0);
+}
 
 Node *p_args_call(P *p, Sym *proc, Node *procvar, Pos pos)
 {
@@ -1501,7 +1540,7 @@ static Node *i_call_with(P *p, Sym *proc, Node *procvar, Node **args, int nargs,
             /* Max(a, b) with a generic Max<T> among its overloads */
             Sym *gs = p_generic_infer(p, proc->key, NULL, args, nargs, pos, 0);
             if (gs != NULL)
-                return i_call_with(p, gs, NULL, args, nargs, parens, pos);
+                return i_generic_args_call(p, NULL, gs, args, nargs, parens, pos);
         }
         if (best == NULL || bestscore < 0)
         {
@@ -1579,15 +1618,28 @@ static Node *i_classconst(P *p, Type *cls, Pos pos)
 /*---------------------------------------------------------------------------*/
 
 /* A call of method msym (and its overloads) through obj: an object, or a class for constructors and class methods */
+static Node *i_method_call_args(P *p, Node *obj, Sym *msym, Node **args, int nargs, int parens, Pos pos, int nodispatch);
+
+Node *p_method_call(P *p, Node *obj, Sym *m, Pos pos)
+{
+    return i_method_call(p, obj, m, pos, 0);
+}
+
+Node *p_method_call_args(P *p, Node *obj, Sym *m, Node **args, int nargs, int parens, Pos pos)
+{
+    return i_method_call_args(p, obj, m, args, nargs, parens, pos, 0);
+}
+
+Node *p_self_node(P *p, Pos pos)
+{
+    return i_self(p, pos, 0);
+}
+
 static Node *i_method_call(P *p, Node *obj, Sym *msym, Pos pos, int nodispatch)
 {
     Node *n = node_new(p, E_CALL, pos);
     int nargs, parens = TOK.k == TK_LPAREN;
     Node **args;
-    Sym *best = NULL, *s;
-    int bestscore = -1, ties = 0, score;
-    Proc *pr;
-    Type *ot = obj->ty;
     if (!parens && msym->k == SK_PROC && !msym->proc->isctor)
     {
         /* obj.Method without arguments it needs: the method as a value (an event's) */
@@ -1609,6 +1661,16 @@ static Node *i_method_call(P *p, Node *obj, Sym *msym, Pos pos, int nodispatch)
         }
     }
     args = i_parse_args(p, &nargs);
+    return i_method_call_args(p, obj, msym, args, nargs, parens, pos, nodispatch);
+}
+
+static Node *i_method_call_args(P *p, Node *obj, Sym *msym, Node **args, int nargs, int parens, Pos pos, int nodispatch)
+{
+    Node *n = node_new(p, E_CALL, pos);
+    Sym *best = NULL, *s;
+    int bestscore = -1, ties = 0, score;
+    Proc *pr;
+    Type *ot = obj->ty;
     {
         Sym *chain = msym;
         while (chain != NULL)
@@ -2097,9 +2159,15 @@ static Node *i_name(P *p, Sym *s, Pos pos, int withno, int statement)
             Sym *m;
             Pos mpos;
             p_next(p);
+            i_skip_specialize(p);
             mpos = TOK.pos;
             mname = p_ident(p);
             m = class_find(rt, np_lower(p->np, mname));
+            if ((m == NULL || m->k == SK_PROC) && TOK.k == TK_LT && i_generic_member(p, rt, mname))
+            {
+                /* TRec.From<Integer>(...): a generic class method's instance */
+                return p_generic_member_call(p, p_const_node(p, rt, mpos), rt, mname, mpos);
+            }
             if (m == NULL)
             {
                 np_error(p->np, mpos, "the record %s has no member '%s'", s->name, mname);
@@ -2243,6 +2311,7 @@ static Node *i_selectors(P *p, Node *e)
             Type *t = e->ty;
             int i;
             p_next(p);
+            i_skip_specialize(p);
             name = p_ident(p);
             /* a helper's member first, as Delphi's */
             {
@@ -2267,10 +2336,10 @@ static Node *i_selectors(P *p, Node *e)
             {
                 Type *ct = t->k == T_CLASSREF ? t->base : t;
                 Sym *m = class_find(ct, np_lower(p->np, name));
-                if (m == NULL && TOK.k == TK_LT)
+                if ((m == NULL || m->k == SK_PROC) && TOK.k == TK_LT && i_generic_member(p, ct, name))
                 {
                     /* TArray.Sort<Integer>(...): a generic method's instance */
-                    e = p_generic_member_call(p, ct, name, pos);
+                    e = p_generic_member_call(p, e, ct, name, pos);
                     continue;
                 }
                 if (m == NULL && TOK.k == TK_LPAREN)
@@ -2288,7 +2357,7 @@ static Node *i_selectors(P *p, Node *e)
                     {
                         args = i_parse_args(p, &nargs);
                         gs = p_generic_infer(p, np_lower(p->np, name), ct, args, nargs, pos, 1);
-                        e = gs != NULL ? i_call_with(p, gs, NULL, args, nargs, 1, pos) : i_int_node(p, 0, NULL, pos);
+                        e = gs != NULL ? i_generic_args_call(p, e, gs, args, nargs, 1, pos) : i_int_node(p, 0, NULL, pos);
                         continue;
                     }
                 }
@@ -2329,6 +2398,12 @@ static Node *i_selectors(P *p, Node *e)
             {
                 /* fields, methods, properties, constants */
                 Sym *m = class_find(t, np_lower(p->np, name));
+                if ((m == NULL || m->k == SK_PROC) && TOK.k == TK_LT && i_generic_member(p, t, name))
+                {
+                    /* R.AsType<Integer>: a generic method's instance */
+                    e = p_generic_member_call(p, e, t, name, pos);
+                    continue;
+                }
                 if (m == NULL)
                 {
                     np_error(p->np, pos, "the record has no member '%s'", name);

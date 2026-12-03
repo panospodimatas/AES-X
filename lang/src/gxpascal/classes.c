@@ -96,6 +96,7 @@ static Sym *i_member(P *p, Type *cls, SKind k, const char *name, Pos pos, int vi
     s->unit = p->u;
     s->pos = pos;
     s->visibility = vis;
+    s->attrs = p->pendattrs;
     if (old != NULL && k == SK_PROC)
     {
         /* an overload: on the chain of the first */
@@ -596,6 +597,11 @@ void p_nest_end(P *p, Scope *outer)
 void p_class_body(P *p, Type *t)
 {
     Scope *outer = p->scope;
+    if (p->u->rttivisset && !t->rttivisset)
+    {
+        memcpy(t->rttivis, p->u->rttivis, sizeof(t->rttivis));
+        t->rttivisset = 1;
+    }
     int isobject = t->k == T_OBJECT;
     int isintf = t->k == T_INTF;
     int vis = isobject || isintf ? 0 : 3;
@@ -665,6 +671,8 @@ void p_class_body(P *p, Type *t)
     for (;;)
     {
         int classmember = 0;
+        /* [Attr]: the member after them has them */
+        p->pendattrs = isintf ? NULL : p_attributes(p);
         if (TOK.k == KW_END || TOK.k == TK_EOF)
             break;
         if (i_visibility_word(p, &vis) != NULL)
@@ -702,6 +710,7 @@ void p_class_body(P *p, Type *t)
             continue;
         case KW_TYPE:
             /* nested types (Delphi's): TOuter.TInner */
+            p->pendattrs = NULL;
             i_nested_types(p, t, vis);
             continue;
         case TK_ID:
@@ -718,6 +727,7 @@ void p_class_body(P *p, Type *t)
             continue;
         }
     }
+    p->pendattrs = NULL;
     p_expect(p, KW_END);
     p_nest_end(p, outer);
     t->size = isintf ? p->np->t_ptr->size * 2 : p->np->t_ptr->size;

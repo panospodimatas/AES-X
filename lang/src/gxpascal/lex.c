@@ -527,6 +527,69 @@ static Mode i_modename(const char *s, int *ok)
 
 /*---------------------------------------------------------------------------*/
 
+/* {$RTTI INHERIT|EXPLICIT METHODS([vcPublic, ...]) PROPERTIES([...]) FIELDS([...])}: whose
+   members the Rtti unit sees in the types after it (Delphi's; the sections not named keep theirs) */
+static void i_rtti_directive(Unit *u, const char *arg)
+{
+    static const char *const sections[3] = {"methods", "properties", "fields"};
+    const char *s = arg;
+    int k;
+    if (!u->rttivisset)
+    {
+        u->rttivis[0] = 12;
+        u->rttivis[1] = 12;
+        u->rttivis[2] = 15;
+        u->rttivisset = 1;
+    }
+    while (*s)
+    {
+        char w[32];
+        size_t n = 0;
+        while (*s && !isalpha((unsigned char)*s))
+            s++;
+        while (*s && (isalnum((unsigned char)*s) || *s == '_') && n < sizeof(w) - 1)
+            w[n++] = (char)tolower((unsigned char)*s++);
+        w[n] = '\0';
+        for (k = 0; k < 3 && strcmp(w, sections[k]) != 0; k++)
+            ;
+        if (k == 3)
+            continue;
+        /* (...[vcPrivate, vcProtected, vcPublic, vcPublished]) or a constant's name */
+        {
+            int mask = 0, depth = 0;
+            while (*s && *s != '(')
+                s++;
+            do
+            {
+                if (*s == '(')
+                    depth++;
+                else if (*s == ')')
+                    depth--;
+                else if (isalpha((unsigned char)*s))
+                {
+                    char v[40];
+                    size_t m = 0;
+                    while (*s && (isalnum((unsigned char)*s) || *s == '_') && m < sizeof(v) - 1)
+                        v[m++] = (char)tolower((unsigned char)*s++);
+                    v[m] = '\0';
+                    if (strcmp(v, "vcprivate") == 0)
+                        mask |= 1;
+                    else if (strcmp(v, "vcprotected") == 0)
+                        mask |= 2;
+                    else if (strcmp(v, "vcpublic") == 0)
+                        mask |= 4;
+                    else if (strcmp(v, "vcpublished") == 0)
+                        mask |= 8;
+                    continue;
+                }
+                if (*s)
+                    s++;
+            } while (*s && depth > 0);
+            u->rttivis[k] = mask;
+        }
+    }
+}
+
 /* A directive's text, without {$ and }: name and argument */
 static void i_directive(Lexer *lx, const char *text, size_t len, Pos pos)
 {
@@ -693,6 +756,8 @@ static void i_directive(Lexer *lx, const char *text, size_t len, Pos pos)
         if (*a)
             i_include(lx, a, pos);
     }
+    else if (strcmp(name, "rtti") == 0 && lx->unit != NULL)
+        i_rtti_directive(lx->unit, arg);
     else if (strcmp(name, "mode") == 0)
     {
         int ok;

@@ -25,7 +25,11 @@ struct _parser_t
     int anon;      /* the body being read is an anonymous method's: no ';' after it */
     int inaddr;    /* reading @'s operand: TObj.Method is the method's code */
     struct _gencons_t **gcons; /* the constraints of the generic parameters read last (NULL none) */
+    Attr *pendattrs; /* the attributes before the member being read (i_member gives them to it) */
 };
+
+/* [Name(args), ...] [...]: the attributes before a declaration (NULL none) */
+Attr *p_attributes(P *p);
 
 #define TOK (p->lx->tok)
 
@@ -130,7 +134,19 @@ int p_generic_kind(P *p, const char *key);
 Node *p_generic_call(P *p);
 
 /* cls.Name<Args>(...), TOK at '<': a class's generic method's instance called; NULL if it has none */
-Node *p_generic_member_call(P *p, Type *cls, const char *name, Pos pos);
+Node *p_generic_member_call(P *p, Node *obj, Type *cls, const char *name, Pos pos);
+
+/* A call of a generic routine's instances, its arguments still to read: a method's through obj
+ * (NULL: Self) */
+Node *p_generic_invoke(P *p, Node *obj, Sym *chain, Pos pos);
+
+/* (expr.c) A method's call through obj (an object, a class, a record), its arguments still to
+ * read; Self of the method being read (NULL outside one) */
+Node *p_method_call(P *p, Node *obj, Sym *m, Pos pos);
+Node *p_self_node(P *p, Pos pos);
+
+/* (expr.c) A method's call through obj with its arguments read */
+Node *p_method_call_args(P *p, Node *obj, Sym *m, Node **args, int nargs, int parens, Pos pos);
 
 /* A class's generic method's header (TOK at '<' after its name): kept for its instances */
 void p_generic_method_decl(P *p, Type *cls, Tok kind, int classmethod, const char *name, const char *start, Pos spos, int vis);
