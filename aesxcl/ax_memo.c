@@ -52,13 +52,14 @@ static void place(AxControl *c, struct memodata *d)
         d->pt[0].ob_flags = OF_LASTOB;
         d->pt[0].ob_spec.indirect = c->xe;
         edit_set_buf(d->pt, 0, c->ebuf, AX_MEMO_ROOM);
-        short pts, id = ax_ui_font(&pts);
-        edit_set_font(d->pt, 0, id, pts, (short)ax_line_height(), 0);
+        ax_edit_font(d->pt, 0, c);
         edit_x_set_text(d->pt, 0, NULL);
         edit_x_select(d->pt, 0, 0, 0);
         c->changes = edit_x_changes(d->pt, 0);
         d->ready = 1;
-    }
+    } else
+        ax_edit_font(d->pt, 0, c);          /* (A6b: its Font, Color as they are now) */
+    edit_x_hint(d->pt, 0, c->hint_text);    /* (A6b: TextHint) */
     short ax, ay;
     ax_abs_xy(c, &ax, &ay);
     d->sb_on = d->ss == AX_SSVERTICAL || d->ss == AX_SSBOTH;

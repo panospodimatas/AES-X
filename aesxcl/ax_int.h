@@ -114,6 +114,15 @@ struct AxControl {
     const struct ax_class *cls;
     void *ud;                       /* its own state */
     AxCanvas *canvas;               /* its Canvas (A6a: ax_canvas), made when asked for */
+    /* A6b: its Font and Color -- its own (own_font, own_back), else its parent's font (ParentFont); its Hint */
+    char font_name[64];
+    short font_size, font_style;    /* points (0: the system's); AX_FS* */
+    uint32_t font_color;            /* AX_CLNONE: the theme's ink */
+    uint32_t back_color;            /* AX_CLNONE: the theme's ground */
+    unsigned char own_font, own_back;
+    char *hint;
+    char *hint_text;                /* an edit's, a memo's TextHint: shown while it is empty */
+    int word_wrap;                  /* a label's WordWrap: its lines wrapped at its width (self-drawn) */
     USERBLK ub;
     AxControl *popup;               /* PopupMenu */
     AxControl *buddy;               /* an edit field's up-down (Associate) */
@@ -175,6 +184,26 @@ int ax_text_width(const char *s);
 short ax_ui_font(short *points);            /* the UI font's id on the AES's workstation, and its points */
 void ax_changed(AxControl *c);              /* a property changed: the form laid out and drawn again */
 void ax_edit_setup(AxControl *c);
+/* A6b: a control's font (ax_font.c): its own or a parent's; the theme's when none (0) */
+int ax_font_spec(const AxControl *c, const char **family, short *points, short *style);
+short ax_font_id(const char *family);       /* a family's VDI font id; the UI font's if none */
+void ax_font_on(const AxControl *c);        /* the VDI's text font: the control's */
+int ax_text_width_of(const AxControl *c, const char *s);
+int ax_line_height_of(const AxControl *c);
+short ax_rgb_pen(uint32_t color);           /* a colour's VDI pen (a pool of 32) */
+uint32_t ax_rgb(uint32_t color);            /* a colour as 0xRRGGBB, the system's the theme's (ax_canvas.c) */
+void ax_font_init(void);
+void ax_font_applied(AxControl *c);         /* (ax_core.c: labels sized again) */
+void ax_hint_forget(AxControl *c);          /* (ax_form.c: c going, its tool tip with it) */
+void ax_label_wrap_draw(AxControl *c, short x, short y);   /* a WordWrap label (ax_canvas.c) */
+int ax_label_wrap_height(AxControl *c);     /* its lines' height at its width */
+void ax_edit_font(void *tree, short obj, const AxControl *c);
+void ax_ctl_set_font(AxControl *c, const char *name, int size, int style);
+const char *ax_ctl_font_name(const AxControl *c);
+int ax_ctl_font_size(const AxControl *c);
+int ax_ctl_font_style(const AxControl *c);
+void ax_ctl_set_color(AxControl *c, uint32_t color);
+uint32_t ax_ctl_color(const AxControl *c);
 int ax_effectively_enabled(const AxControl *c);
 int ax_effectively_visible(const AxControl *c);
 void ax_fire(AxControl *c, int ev);         /* a notify event */

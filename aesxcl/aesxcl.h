@@ -505,9 +505,11 @@ void ax_set_title(AxControl *d, const char *title);
 #define AX_OFPATHMUSTEXIST    0x0004
 #define AX_OFALLOWMULTISELECT 0x0008
 void ax_set_options(AxControl *d, int options);
-void ax_set_color(AxControl *d, uint32_t rgb);            /* a colour dialog's Color (in and out) */
+void ax_set_color(AxControl *d, uint32_t rgb);            /* a colour dialog's Color (in and out); another
+                                                           * control's Color (A6b: its ground; AX_CLNONE the theme's) */
 uint32_t ax_color(const AxControl *d);
-void ax_set_font(AxControl *d, const char *name, int size, int style);  /* a font dialog's Font (in and out) */
+void ax_set_font(AxControl *d, const char *name, int size, int style);  /* a font dialog's Font (in and out); another
+    * control's Font (A6b): name NULL, size 0 or style -1 keep what it has; its children take it (ParentFont) */
 #define AX_FSBOLD       1                   /* TFontStyles */
 #define AX_FSITALIC     2
 #define AX_FSUNDERLINE  4
@@ -515,6 +517,18 @@ void ax_set_font(AxControl *d, const char *name, int size, int style);  /* a fon
 const char *ax_font_name(const AxControl *d);
 int ax_font_size(const AxControl *d);
 int ax_font_style(const AxControl *d);
+void ax_set_font_color(AxControl *c, uint32_t color);     /* Font.Color (A6b); AX_CLNONE the theme's */
+uint32_t ax_font_color(const AxControl *c);
+void ax_set_parent_font(AxControl *c, int on);            /* ParentFont: its parent's font (on), or its own */
+int ax_parent_font(const AxControl *c);
+void ax_set_hint(AxControl *c, const char *s);            /* Hint (A6b): shown as a tool tip, the mouse resting on it */
+const char *ax_hint(const AxControl *c);
+AxControl *ax_hint_shown(void);                           /* the control whose tool tip shows; NULL none */
+void ax_set_text_hint(AxControl *c, const char *s);       /* an edit's, a memo's TextHint: grey while it is empty */
+void ax_set_word_wrap(AxControl *c, int on);              /* a label's WordWrap: its lines at its width (AutoSize: its
+                                                           * height grows, its width stays) */
+int ax_word_wrap(const AxControl *c);
+const char *ax_text_hint(const AxControl *c);             /* (an edit's Alignment: ax_set_alignment) */
 /* a find or replace dialog: modeless, OnFind and OnReplace while it shows; FindText, ReplaceText, Options */
 void ax_set_find_text(AxControl *d, const char *s);
 const char *ax_find_text(const AxControl *d);

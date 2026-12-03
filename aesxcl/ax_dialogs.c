@@ -282,14 +282,18 @@ void ax_set_initial_dir(AxControl *c, const char *s) { struct dlgdata *d = dlg(c
 void ax_set_default_ext(AxControl *c, const char *s) { struct dlgdata *d = dlg(c); if (d) set_str(&d->def_ext, s); }
 void ax_set_title(AxControl *c, const char *s) { struct dlgdata *d = dlg(c); if (d) set_str(&d->title, s); }
 void ax_set_options(AxControl *c, int o) { struct dlgdata *d = dlg(c); if (d) d->options = o; }
-void ax_set_color(AxControl *c, uint32_t rgb) { struct dlgdata *d = dlg(c); if (d) d->color = rgb & 0xFFFFFF; }
-uint32_t ax_color(const AxControl *c) { struct dlgdata *d = dlg(c); return d ? d->color : 0; }
+/* a colour dialog's Color; another control's (A6b: ax_font.c) */
+void ax_set_color(AxControl *c, uint32_t rgb) { struct dlgdata *d = dlg(c); if (d) d->color = rgb & 0xFFFFFF; else ax_ctl_set_color(c, rgb); }
+uint32_t ax_color(const AxControl *c) { struct dlgdata *d = dlg(c); return d ? d->color : ax_ctl_color(c); }
 
+/* a font dialog's Font; another control's (A6b: ax_font.c) */
 void ax_set_font(AxControl *c, const char *name, int size, int style)
 {
     struct dlgdata *d = dlg(c);
-    if (!d)
+    if (!d) {
+        ax_ctl_set_font(c, name, size, style);
         return;
+    }
     if (name)
         snprintf(d->font_name, sizeof(d->font_name), "%s", name);
     if (size > 0)
@@ -297,9 +301,9 @@ void ax_set_font(AxControl *c, const char *name, int size, int style)
     d->font_style = style;
 }
 
-const char *ax_font_name(const AxControl *c) { struct dlgdata *d = dlg(c); return d ? d->font_name : ""; }
-int ax_font_size(const AxControl *c) { struct dlgdata *d = dlg(c); return d ? d->font_size : 0; }
-int ax_font_style(const AxControl *c) { struct dlgdata *d = dlg(c); return d ? d->font_style : 0; }
+const char *ax_font_name(const AxControl *c) { struct dlgdata *d = dlg(c); return d ? d->font_name : ax_ctl_font_name(c); }
+int ax_font_size(const AxControl *c) { struct dlgdata *d = dlg(c); return d ? d->font_size : ax_ctl_font_size(c); }
+int ax_font_style(const AxControl *c) { struct dlgdata *d = dlg(c); return d ? d->font_style : ax_ctl_font_style(c); }
 void ax_set_find_text(AxControl *c, const char *s) { struct dlgdata *d = dlg(c); if (d) set_str(&d->find_text, s); }
 const char *ax_find_text(const AxControl *c) { struct dlgdata *d = dlg(c); return d ? d->find_text : ""; }
 void ax_set_replace_text(AxControl *c, const char *s) { struct dlgdata *d = dlg(c); if (d) set_str(&d->replace_text, s); }

@@ -16,6 +16,7 @@
 #include "aes_int.h"
 #include "look.h"
 #include "ax_text.h"
+#include "axlook.h"
 
 struct AxCanvas {
     uint32_t pencolor;
@@ -58,6 +59,11 @@ static uint32_t rgb(uint32_t c)
         return (uint32_t)v.r << 16 | (uint32_t)v.g << 8 | v.b;
     }
     return c & 0xFFFFFF;
+}
+
+uint32_t ax_rgb(uint32_t c)
+{
+    return rgb(c);
 }
 
 /* a truth table's result, bit by bit: the table's bit (p << 2 | s << 1 | d) of each bit's p, s, d */
@@ -1169,4 +1175,50 @@ void ax_canvas_image(AxControl *c, int x, int y, const uint32_t *argb, int w, in
     AxCanvas *cv = painting(c);
     if (cv)
         ax_cv_image(cv, x, y, x + w, y + h, argb, w, h);
+}
+
+/* ---- a WordWrap label (A6b): its text in lines at its width, in its font, on its ground ------------------------ */
+
+static int label_format(const AxControl *c)
+{
+    return AX_TFWORDBREAK | (c->alignment == AX_TACENTER ? AX_TFCENTER : c->alignment == AX_TARIGHTJUSTIFY ? AX_TFRIGHT : 0);
+}
+
+static void label_font(AxCanvas *cv, const AxControl *c)
+{
+    const char *fam;
+    short pts, sty;
+    ax_font_spec(c, &fam, &pts, &sty);
+    uint32_t ink = !ax_effectively_enabled(c) ? AX_CLGRAYTEXT
+                 : ax_font_color(c) != AX_CLNONE ? ax_font_color(c) : AX_CLWINDOWTEXT;
+    ax_cv_font(cv, fam, pts, sty, ink);
+    ax_cv_brush(cv, 0, AX_BSCLEAR);
+}
+
+int ax_label_wrap_height(AxControl *c)
+{
+    AxCanvas *cv = ax_canvas(c);
+    char **lines;
+    label_font(cv, c);
+    int n = text_lines(cv, c->shown ? c->shown : "", c->width, label_format(c), &lines);
+    for (int i = 0; i < n; i++)
+        free(lines[i]);
+    free(lines);
+    return (n > 0 ? n : 1) * ax_cv_text_height(cv, "");
+}
+
+void ax_label_wrap_draw(AxControl *c, short x, short y)
+{
+    AxCanvas *cv = ax_canvas(c);
+    if (c->width <= 0 || c->height <= 0)
+        return;
+    ax_cv_paint_begin(cv, c->width, c->height, c->own_back ? c->back_color : AX_CLNONE);
+    label_font(cv, c);
+    ax_cv_text_rect(cv, 0, 0, c->width, c->height, c->shown ? c->shown : "", label_format(c));
+    int w, h;
+    uint32_t *px = ax_cv_paint_end(cv, &w, &h);
+    if (px) {
+        ax_look_image(px, w, h, x, y, 0);
+        free(px);
+    }
 }

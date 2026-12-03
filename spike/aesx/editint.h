@@ -36,6 +36,9 @@ struct _xeditinfo {
     short xpix;                             /* one line: the first pixel shown */
     long changes;                           /* the text changed so many times */
     long maxlen;                            /* characters at most, 0 the buffer's room */
+    /* AESXCL (A6b) */
+    char *hint;                             /* shown, grey, while it is empty and closed (TextHint); NULL none */
+    short align;                            /* one line's text: 0 left, 1 centred, 2 right (Alignment), when it fits */
 };
 
 static inline XEDITINFO *info_of(OBJECT *t, short obj)
@@ -153,6 +156,17 @@ static inline short width_to(const XEDITINFO *e, short vh, long s, long p)
     char buf[1024];
     line_text(e, s, p, buf, sizeof(buf));
     return text_width(vh, buf);
+}
+
+/* one line's text: how far in it starts (its Alignment), when it fits in w (A6b) */
+static inline short align_dx(const XEDITINFO *e, short vh, short w)
+{
+    if (!(e->mode & EDIT_X_SINGLE) || !e->align || e->xpix > 0)
+        return 0;
+    short tw = width_to(e, vh, 0, e->txtlen), room = (short)(w - 3);
+    if (tw >= room)
+        return 0;
+    return e->align == 2 ? (short)(room - tw) : (short)((room - tw) / 2);
 }
 
 #endif

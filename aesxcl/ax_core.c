@@ -166,6 +166,7 @@ AxControl *ax_create(AxKind kind, AxControl *parent, const char *name)
     c->rsc_obj = -1;
     c->base_w = c->base_h = -1;
     c->anchors = AX_AKLEFT | AX_AKTOP;
+    c->font_color = c->back_color = AX_CLNONE;  /* (A6b: the theme's) */
     c->caption = str_dup("");
     parse_caption(c);
     switch (kind) {
@@ -246,6 +247,8 @@ static void free_one(AxControl *c)
     ax_menu_free(c);
     ax_kept_free(c);
     ax_cv_free(c->canvas);
+    free(c->hint);
+    free(c->hint_text);
     free(c->shortcut);
     free(c->kids);
     if (c->xe)
@@ -289,6 +292,7 @@ void ax_free(AxControl *c)
                 break;
             }
     }
+    ax_hint_forget(c);                      /* (A6b: its tool tip) */
     if (form->f->hot)
         for (AxControl *a = form->f->hot; a; a = a->parent)
             if (a == c) {
@@ -684,7 +688,12 @@ void ax_obj_sync(AxControl *c)
         flags &= (unsigned short)~OF_HIDETREE;
         break;
     case AX_LABEL:
-        if (c->ul >= 0 && c->ul < 16 && c->alignment == AX_TALEFTJUSTIFY) {
+        if (c->word_wrap) {                 /* (A6b: its lines wrapped, drawn by ax_canvas.c) */
+            o->ob_type = G_USERDEF;
+            c->ub.ub_code = ax_ud_draw;
+            c->ub.ub_parm = (intptr_t)c;
+            o->ob_spec.userblk = &c->ub;
+        } else if (c->ul >= 0 && c->ul < 16 && c->alignment == AX_TALEFTJUSTIFY) {
             o->ob_type = G_STRING;
             o->ob_spec.free_string = c->shown;
             state |= styled((unsigned)c->ul);
@@ -802,13 +811,14 @@ void ax_edit_setup(AxControl *c)
         return;
     if (!c->xe_ready) {
         edit_set_buf(t, c->obj, c->ebuf, AX_EDIT_ROOM);
-        short pts, id = ax_ui_font(&pts);
-        int line = ax_line_height();
-        edit_set_font(t, c->obj, id, pts, (short)line, 0);
+        ax_edit_font(t, c->obj, c);
         edit_x_set_text(t, c->obj, NULL);
         c->changes = edit_x_changes(t, c->obj);
         c->xe_ready = 1;
-    }
+    } else
+        ax_edit_font(t, c->obj, c);         /* (A6b: its Font, Color as they are now) */
+    edit_x_hint(t, c->obj, c->hint_text);   /* A6b: TextHint, Alignment */
+    edit_x_align(t, c->obj, (short)(c->alignment == AX_TACENTER ? 1 : c->alignment == AX_TARIGHTJUSTIFY ? 2 : 0));
     short mode = EDIT_X_SINGLE | EDIT_X_FRAME;
     if (c->read_only)
         mode |= EDIT_X_READONLY;
@@ -821,10 +831,21 @@ void ax_edit_setup(AxControl *c)
 
 static void auto_size(AxControl *c)
 {
-    if (c->kind == AX_LABEL && c->auto_size) {
-        c->width = ax_text_width(c->shown);
-        c->height = ax_line_height();
+    if (c->kind == AX_LABEL && c->auto_size && c->word_wrap)   /* (the VCL's: its width kept, its height its lines') */
+        c->height = ax_label_wrap_height(c);
+    else if (c->kind == AX_LABEL && c->auto_size) {
+        c->width = ax_text_width_of(c, c->shown);
+        c->height = ax_line_height_of(c);
     }
+}
+
+/* a font changed (A6b): the labels that use it sized again (the control's, its children's with ParentFont) */
+void ax_font_applied(AxControl *c)
+{
+    auto_size(c);
+    for (int i = 0; i < c->nkids; i++)
+        if (!c->kids[i]->own_font)
+            ax_font_applied(c->kids[i]);
 }
 
 void ax_changed(AxControl *c)
@@ -1238,6 +1259,16 @@ void ax_paste_from_clipboard(AxControl *c)
 void ax_set_alignment(AxControl *c, int a) { c->alignment = a; ax_changed(c); }
 int ax_alignment(const AxControl *c) { return c->alignment; }
 void ax_set_auto_size(AxControl *c, int on) { c->auto_size = on != 0; ax_changed(c); }
+void ax_set_word_wrap(AxControl *c, int on)
+{
+    if (c->kind != AX_LABEL || (on != 0) == c->word_wrap)
+        return;
+    c->word_wrap = on != 0;
+    if (c->form->f)
+        c->form->f->dirty = 1;              /* (its object another kind: the tree again) */
+    ax_changed(c);
+}
+int ax_word_wrap(const AxControl *c) { return c->word_wrap; }
 int ax_auto_size(const AxControl *c) { return c->auto_size; }
 void ax_set_focus_control(AxControl *label, AxControl *c) { label->focus_control = c; }
 void ax_set_bevel_outer(AxControl *c, int b) { c->bevel_outer = b; ax_changed(c); }

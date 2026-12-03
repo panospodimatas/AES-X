@@ -80,6 +80,10 @@ short ax_ud_draw(PARMBLK *pb)
         ax_clip_push(pb->pb_x, pb->pb_y, pb->pb_w, pb->pb_h);
         c->cls->draw(c, pb->pb_x, pb->pb_y, pb->pb_w, pb->pb_h);
         ax_clip_pop();
+    } else if (c && c->kind == AX_LABEL && c->word_wrap) {
+        ax_clip_push(pb->pb_x, pb->pb_y, pb->pb_w, pb->pb_h);
+        ax_label_wrap_draw(c, pb->pb_x, pb->pb_y);
+        ax_clip_pop();
     }
     return 0;
 }

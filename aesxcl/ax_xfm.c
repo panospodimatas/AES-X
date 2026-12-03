@@ -204,8 +204,7 @@ static int is_late(const char *n)
 static int designers(const char *n)
 {
     static const char *names[] = { "PixelsPerInch", "TextHeight", "OldCreateOrder", "DesignSize", "ExplicitLeft",
-                                   "ExplicitTop", "ExplicitWidth", "ExplicitHeight", "Font.Charset", "Font.Height",
-                                   "Font.Name", "Font.Style", "ParentFont", "ParentColor", "ParentShowHint",
+                                   "ExplicitTop", "ExplicitWidth", "ExplicitHeight", "Font.Charset", "ParentShowHint",
                                    "ParentBiDiMode", "Ctl3D", "ParentCtl3D", "ShowHint", "StyleElements",
                                    "AlignWithMargins", "Version", "TabOrder" , NULL };
     for (int i = 0; names[i]; i++)
@@ -229,6 +228,27 @@ static int is_ref(const char *n)
         if (!strcmp(n, names[i]))
             return 1;
     return 0;
+}
+
+/* A6b: a form's Font that is the designer's stock one (Delphi writes it always: MS Sans Serif or Tahoma 8pt,
+ * Segoe UI 9pt, the window text's colour, no style) stays the system's, so a form looks as the system does */
+static int stock_font(const XfmObj *o, const char *name)
+{
+    if (strncmp(name, "Font.", 5))
+        return 0;
+    char *fam = xfm_string(o, "Font.Name");
+    int h = xfm_int(o, "Font.Height", 0), sz = xfm_int(o, "Font.Size", 0);
+    int stock = (!fam || !strcmp(fam, "MS Sans Serif") || !strcmp(fam, "Tahoma") || !strcmp(fam, "Segoe UI")) &&
+                (h == 0 || h == -11 || h == -12) && (sz == 0 || sz == 8 || sz == 9);
+    free(fam);
+    if (!stock)
+        return 0;
+    const char *v = xfm_get(o, name);
+    if (!strcmp(name, "Font.Style"))
+        return v && !strcmp(v, "[]");
+    if (!strcmp(name, "Font.Color"))
+        return v && (!strcmp(v, "clWindowText") || !strcmp(v, "clBlack"));
+    return 1;
 }
 
 static void apply(AxControl *c, const XfmObj *o, AxXfmBinder bind, void *data)
@@ -263,8 +283,10 @@ static void apply(AxControl *c, const XfmObj *o, AxXfmBinder bind, void *data)
         const char *v = p->value;
         while (*v == ' ')
             v++;
-        if (*v == '(' || (designers(p->name) && !(c->kind == AX_FONTDIALOG && !strncmp(p->name, "Font.", 5))))
-            continue;                       /* (a font dialog's Font is its value, not the designer's) */
+        if (*v == '(' || designers(p->name))
+            continue;
+        if (c->kind == AX_FORM && stock_font(o, p->name))
+            continue;                       /* (A6b: the system's font) */
         if (AX_NONVISUAL(c->kind) && (!strcmp(p->name, "Left") || !strcmp(p->name, "Top")))
             continue;                       /* (where the designer shows a timer, a menu, a dialog) */
         if (!strncmp(p->name, "On", 2) && isupper((unsigned char)p->name[2])) {
@@ -299,8 +321,8 @@ static void apply(AxControl *c, const XfmObj *o, AxXfmBinder bind, void *data)
             continue;
         }
         int r = ax_member_set(c, p->name, NULL, 0, &val);
-        if (r == AX_MEMBER_NONE && !strcmp(p->name, "Font.Style")) /* (fsBold, fsItalic: kept) */
-            r = AX_MEMBER_KEPT;
+        if (r == AX_MEMBER_NONE && (!strncmp(p->name, "Font.", 5) || !strncmp(p->name, "Parent", 6)))
+            r = AX_MEMBER_KEPT;             /* (a component with no font, no colour: nothing to set) */
         if (r < 0)
             skip_note(o, p->name);
         free(owned);

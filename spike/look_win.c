@@ -22,6 +22,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "theme.h"
+#include "aesx/aes_obfont.h"
 
 /* GEM's numbers (aes.h is not included beside windows.h) */
 #define G_BUTTON        26
@@ -229,6 +230,46 @@ static void focus_rect(HDC dc, RECT r)
     DrawFocusRect(dc, &r);
 }
 
+/* an object's own font and ink (A6b: AESXCL's controls' Font), selected on dc; the last font made kept */
+static void own_font(HDC dc, void *tree, short obj, int *has_ink, COLORREF *ink)
+{
+    static HFONT f;
+    static char fam[64];
+    static int pts = -1, sty = -1;
+    struct aes_obfont o = { NULL, 0, 0, 0, 0, -1, -1, -1 };
+    *has_ink = 0;
+    if (!aes_obfont_hook || !aes_obfont_hook(tree, obj, &o))
+        return;
+    if (o.ink_rgb >= 0)
+        *has_ink = 1, *ink = RGB((o.ink_rgb >> 16) & 255, (o.ink_rgb >> 8) & 255, o.ink_rgb & 255);
+    if (!o.family)
+        return;
+    if (!f || o.points != pts || o.style != sty || strcmp(o.family, fam)) {
+        if (f)
+            DeleteObject(f);
+        wchar_t face[64];
+        MultiByteToWideChar(CP_UTF8, 0, o.family, -1, face, 64);
+        f = CreateFontW(-((o.points > 0 ? o.points : 9) * 96 + 36) / 72, 0, 0, 0, (o.style & 1) ? FW_BOLD : FW_NORMAL,
+                        (o.style & 2) != 0, (o.style & 4) != 0, (o.style & 8) != 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                        CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, face);
+        snprintf(fam, sizeof(fam), "%s", o.family);
+        pts = o.points, sty = o.style;
+    }
+    SelectObject(dc, f);
+}
+
+/* the theme's text, in the object's own ink when it has one */
+static void theme_text(HDC dc, int part, int st, const wchar_t *wt, DWORD flags, RECT *r, int has_ink, COLORREF ink)
+{
+    if (has_ink) {
+        DTTOPTS o;
+        memset(&o, 0, sizeof(o));
+        o.dwSize = sizeof(o), o.dwFlags = DTT_TEXTCOLOR, o.crText = ink;
+        DrawThemeTextEx(th_button, dc, part, st, wt, -1, flags, r, &o);
+    } else
+        DrawThemeText(th_button, dc, part, st, wt, -1, flags, 0, r);
+}
+
 /* objc.c's draw_one: 1 drawn here */
 int aes_native_draw(void *tree, short obj, unsigned type, unsigned flags, unsigned state, const char *text,
                     short x, short y, short w, short h)
@@ -241,10 +282,13 @@ int aes_native_draw(void *tree, short obj, unsigned type, unsigned flags, unsign
     int hot = tree == hot_tree && obj == hot_obj, foc = tree == focus_tree && obj == focus_obj;
     RECT mark, r = { x, y, x + w, y + h };
     wchar_t wt[512];
+    int has_ink = 0;
+    COLORREF ink = 0;
     if (styled && us == 0xFE) {                     /* a group's frame, its title over the top line */
         HDC dc = begin(x, y, w, h, &mark);
         if (!dc)
             return 1;
+        own_font(dc, tree, obj, &has_ink, &ink);
         caption(text, -1, wt, 512);
         SIZE sz = { 0, 0 };
         GetTextExtentPoint32W(dc, wt, (int)wcslen(wt), &sz);
@@ -255,7 +299,7 @@ int aes_native_draw(void *tree, short obj, unsigned type, unsigned flags, unsign
         HBRUSH b = GetSysColorBrush(COLOR_BTNFACE);
         FillRect(dc, &tr, b);
         tr.left += 2;
-        DrawThemeText(th_button, dc, BP_GROUPBOX, st, wt, -1, DT_LEFT | DT_TOP | DT_SINGLELINE, 0, &tr);
+        theme_text(dc, BP_GROUPBOX, st, wt, DT_LEFT | DT_TOP | DT_SINGLELINE, &tr, has_ink && !dis, ink);
         end(dc, &mark);
         return 1;
     }
@@ -263,6 +307,7 @@ int aes_native_draw(void *tree, short obj, unsigned type, unsigned flags, unsign
         HDC dc = begin(x, y, w, h, &mark);
         if (!dc)
             return 1;
+        own_font(dc, tree, obj, &has_ink, &ink);
         int radio = (flags & OF_RBUTTON) != 0, mixed = sel && (state & OS_CROSSED);
         int part = radio ? BP_RADIOBUTTON : BP_CHECKBOX, st;
         int v = hot ? 1 : 0;                        /* 0 normal, 1 hot, (2 pressed), 3 disabled */
@@ -278,7 +323,7 @@ int aes_native_draw(void *tree, short obj, unsigned type, unsigned flags, unsign
         DrawThemeBackground(th_button, dc, part, st, &br, NULL);
         caption(text, us == 0xFF ? -1 : (int)(us & 0x7F), wt, 512);
         RECT tr = { br.right + 4, y, x + w, y + h };
-        DrawThemeText(th_button, dc, part, st, wt, -1, DT_LEFT | DT_VCENTER | DT_SINGLELINE, 0, &tr);
+        theme_text(dc, part, st, wt, DT_LEFT | DT_VCENTER | DT_SINGLELINE, &tr, has_ink && !dis, ink);
         if (foc) {
             RECT ext;
             GetThemeTextExtent(th_button, dc, part, st, wt, -1, DT_LEFT | DT_SINGLELINE, &tr, &ext);
@@ -295,13 +340,14 @@ int aes_native_draw(void *tree, short obj, unsigned type, unsigned flags, unsign
     HDC dc = begin(x, y, w, h, &mark);
     if (!dc)
         return 1;
+    own_font(dc, tree, obj, &has_ink, &ink);
     int st = dis ? PBS_DISABLED : sel ? PBS_PRESSED : hot ? PBS_HOT : (flags & OF_DEFAULT) || foc ? PBS_DEFAULTED
            : PBS_NORMAL;
     DrawThemeBackground(th_button, dc, BP_PUSHBUTTON, st, &r, NULL);
     caption(text, styled && us < 0x80 ? (int)us : -1, wt, 512);
     RECT cr;
     GetThemeBackgroundContentRect(th_button, dc, BP_PUSHBUTTON, st, &r, &cr);
-    DrawThemeText(th_button, dc, BP_PUSHBUTTON, st, wt, -1, DT_CENTER | DT_VCENTER | DT_SINGLELINE, 0, &cr);
+    theme_text(dc, BP_PUSHBUTTON, st, wt, DT_CENTER | DT_VCENTER | DT_SINGLELINE, &cr, has_ink && !dis, ink);
     if (foc) {
         RECT fr = { r.left + 3, r.top + 3, r.right - 3, r.bottom - 3 };
         focus_rect(dc, fr);

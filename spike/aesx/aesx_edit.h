@@ -20,6 +20,11 @@
 /* the mode (EDIT_X_), the password character (Unicode; 0 none), characters at most (0: the buffer's room) */
 void edit_x_mode(OBJECT *tree, short obj, short mode, long passchar, long maxlen);
 
+/* A6b: the text shown, grey, while it is empty and closed (TextHint; NULL none); one line's alignment (0 left, 1
+ * centred, 2 right: Alignment) */
+void edit_x_hint(OBJECT *tree, short obj, const char *hint);
+void edit_x_align(OBJECT *tree, short obj, short align);
+
 /* the selection, as byte offsets: from anchor to cursor (the cursor where the second is) */
 void edit_x_select(OBJECT *tree, short obj, long anchor, long cursor);
 void edit_x_get_select(OBJECT *tree, short obj, long *bsel, long *esel, long *cursor);

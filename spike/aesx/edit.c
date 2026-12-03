@@ -54,6 +54,7 @@ void aes_edit_delete(XEDITINFO *e)
     if (!e)
         return;
     free(e->own);
+    free(e->hint);
     free(e);
 }
 
@@ -441,7 +442,7 @@ static long place_point(OBJECT *t, short obj, XEDITINFO *e, short mx, short my)
     set_font(e, vh);
     long p;
     if (e->mode & EDIT_X_SINGLE) {
-        p = place_at(e, vh, 0, (short)(mx - in[0] - 1 + e->xpix));
+        p = place_at(e, vh, 0, (short)(mx - in[0] - 1 + e->xpix - align_dx(e, vh, in[2])));
     } else {
         long l = e->first + (my - in[1]) / cell_h(e), n = count_lines(e);
         if (l >= n)
@@ -493,6 +494,22 @@ short aes_edit_evnt(OBJECT *t, short obj, short whdl, EVNT *ev, long *errc)
 }
 
 /* ---- AESXCL's calls (aesx_edit.h) ------------------------------------------------------------ */
+
+void edit_x_hint(OBJECT *t, short obj, const char *hint)
+{
+    XEDITINFO *e = info_of(t, obj);
+    if (!e)
+        return;
+    free(e->hint);
+    e->hint = hint && *hint ? strdup(hint) : NULL;
+}
+
+void edit_x_align(OBJECT *t, short obj, short align)
+{
+    XEDITINFO *e = info_of(t, obj);
+    if (e)
+        e->align = align;
+}
 
 void edit_x_mode(OBJECT *t, short obj, short mode, long passchar, long maxlen)
 {

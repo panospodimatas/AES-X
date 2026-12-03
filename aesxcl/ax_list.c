@@ -379,12 +379,14 @@ static void combo_edit_place(AxControl *c, struct listdata *d)
         d->pt[0].ob_flags = OF_LASTOB;
         d->pt[0].ob_spec.indirect = d->xe;
         edit_set_buf(d->pt, 0, d->buf, AX_EDIT_ROOM);
-        short pts, id = ax_ui_font(&pts);
-        edit_set_font(d->pt, 0, id, pts, (short)ax_line_height(), 0);
+        ax_edit_font(d->pt, 0, c);
         edit_x_set_text(d->pt, 0, NULL);
         d->changes = edit_x_changes(d->pt, 0);
         d->pt_ready = 1;
-    }
+    } else
+        ax_edit_font(d->pt, 0, c);          /* (A6b: its Font, Color, TextHint, Alignment as they are now) */
+    edit_x_hint(d->pt, 0, c->hint_text);
+    edit_x_align(d->pt, 0, (short)(c->alignment == AX_TACENTER ? 1 : c->alignment == AX_TARIGHTJUSTIFY ? 2 : 0));
     short ax, ay;
     ax_abs_xy(c, &ax, &ay);
     short bw = ax_sb_size();

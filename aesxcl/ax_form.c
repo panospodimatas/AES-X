@@ -16,6 +16,7 @@ static int g_terminate, g_ready;
 static AxControl *g_modal[16];
 static int g_nmodal;
 static AxControl *g_focus, *g_hot;          /* the look's hints */
+static void tip_hide(int done);             /* (A6b: a Hint's tool tip, below) */
 static AxControl *g_free[16];               /* forms to free once their events are done */
 static int g_nfree;
 
@@ -483,6 +484,7 @@ static void context_menu(AxControl *c, short mx, short my)
 
 static void click(short mx, short my, short mb, short clicks, short ks)
 {
+    tip_hide(1);
     AxControl *form = form_at(mx, my);
     if (!form || (g_nmodal && form != modal_top()))
         return;
@@ -531,11 +533,101 @@ static void click(short mx, short my, short mb, short clicks, short ks)
         ax_fire(c, EV_DBLCLICK);
 }
 
+/* ---- hints (A6b): a tool tip, the mouse resting on a control with a Hint (or a parent's, as the VCL's) -------- */
+
+void aesw_tooltip(const char *s, short x, short y);     /* (the shell's: tip_win.c) */
+long long ax_now_ms(void);
+static AxControl *g_tipc;                   /* the control whose hint the mouse is on */
+static long long g_tip_since;               /* since when (shown: since then) */
+static int g_tip_state;                     /* 0 waiting, 1 shown, 2 done (a click, a key, its time over) */
+
+static AxControl *hinted(AxControl *c)
+{
+    for (; c; c = c->kind == AX_FORM ? NULL : c->parent)
+        if (c->hint && *c->hint)
+            return c;
+    return NULL;
+}
+
+static void tip_hide(int done)
+{
+    if (g_tip_state == 1)
+        aesw_tooltip(NULL, 0, 0);
+    g_tip_state = done ? 2 : 0;
+}
+
+static void tip_at(AxControl *form, short mx, short my)
+{
+    AxControl *c = form && form->f->tree && (!g_nmodal || form == modal_top()) ? hinted(control_at(form, mx, my)) : NULL;
+    if (c == g_tipc)
+        return;
+    tip_hide(0);
+    g_tipc = c;
+    g_tip_since = ax_now_ms();
+}
+
+/* shown after 0.6 s at rest, gone after 5 s; a Hint's short part (before a '|') */
+static void tip_tick(void)
+{
+    if (!g_tipc || g_tip_state == 2)
+        return;
+    long long now = ax_now_ms();
+    if (g_tip_state == 0 && now - g_tip_since >= 600) {
+        char t[512];
+        snprintf(t, sizeof(t), "%s", g_tipc->hint);
+        char *bar = strchr(t, '|');
+        if (bar)
+            *bar = '\0';
+        short mx, my, mb, mk;
+        graf_mkstate(&mx, &my, &mb, &mk);
+        aesw_tooltip(t, mx, (short)(my + 22));
+        g_tip_state = 1, g_tip_since = now;
+    } else if (g_tip_state == 1 && now - g_tip_since >= 5000)
+        tip_hide(1);
+}
+
+/* c goes (freed, hidden): its tip, or one of its controls', with it */
+void ax_hint_forget(AxControl *c)
+{
+    for (AxControl *a = g_tipc; a; a = a->parent)
+        if (a == c) {
+            tip_hide(0);
+            g_tipc = NULL;
+            return;
+        }
+}
+
+void ax_set_hint(AxControl *c, const char *s)
+{
+    if (!c)
+        return;
+    free(c->hint);
+    c->hint = s && *s ? strdup(s) : NULL;
+    if (c == g_tipc && !c->hint)
+        ax_hint_forget(c);
+}
+
+const char *ax_hint(const AxControl *c) { return c && c->hint ? c->hint : ""; }
+
+AxControl *ax_hint_shown(void) { return g_tip_state == 1 ? g_tipc : NULL; }
+
+void ax_set_text_hint(AxControl *c, const char *s)
+{
+    if (!c)
+        return;
+    free(c->hint_text);
+    c->hint_text = s && *s ? strdup(s) : NULL;
+    ax_changed(c);
+}
+
+const char *ax_text_hint(const AxControl *c) { return c && c->hint_text ? c->hint_text : ""; }
+
 /* ---- the control under the mouse ------------------------------------------------------------------------ */
 
 static void hot_at(short mx, short my)
 {
     AxControl *form = form_at(mx, my), *c = NULL;
+    tip_at(form, mx, my);
     if (form && form->f->tree && (!g_nmodal || form == modal_top())) {
         c = control_at(form, mx, my);
         if (c && (!(c->kind == AX_BUTTON || c->kind == AX_CHECKBOX || c->kind == AX_RADIOBUTTON || c->cls) ||
@@ -624,6 +716,7 @@ static AxControl *radio_step(AxControl *a, int back)
 
 static void keyboard(short key, short ks)
 {
+    tip_hide(1);
     short top, d1, d2, d3;
     wind_get(0, WF_TOP, &top, &d1, &d2, &d3);
     AxControl *form = form_of_handle(top);
@@ -909,6 +1002,7 @@ int ax_evnt(void *evnt)
     }
     hot_at(e->mx, e->my);
     run_timers(1);
+    tip_tick();
     ax_actions_idle();                      /* the actions' OnUpdate */
     while (g_nfree)
         ax_free(g_free[--g_nfree]);
@@ -945,6 +1039,7 @@ int ax_init(int argc, char **argv)
     objc_sysvar(SV_SET, ACTBUTCOL, LOOK_PEN(TC_PAPER), 0, &d1, &d2);
     objc_sysvar(SV_SET, INDBUTCOL, LOOK_PEN(TC_PAPER), 0, &d1, &d2);
     graf_mouse(ARROW, NULL);
+    ax_font_init();                         /* (A6b: the controls' Font and Color, asked for by the AES) */
     g_ready = 1;
     return 0;
 }
@@ -1065,6 +1160,7 @@ void ax_hide(AxControl *c)
     if (!f->whandle)
         return;
     ax_fire(c, EV_HIDE);
+    ax_hint_forget(c);
     if (g_hot && g_hot->form == c)
         ax_look_hot(NULL);
     if (g_focus && g_focus->form == c)

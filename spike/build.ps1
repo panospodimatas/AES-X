@@ -67,6 +67,25 @@ if ($Gfx -eq 'gdi') {
     Patch $p "static struct theme the;" "void aes_native_theme(struct theme *t);`nstatic struct theme the;"
     Patch $p "    loaded = 1;" "    aes_native_theme(&the);`n    loaded = 1;"
 }
+$p = Join-Path $aes 'objc.c'
+#  - A6b: an object's own font and colours (aesx\aes_obfont.h: AESXCL's controls' Font and Color), asked for as
+#    each object is drawn: its text in that font and ink, its ground (a label's, a panel's) in that colour
+Patch $p "static short vh;`n" ("static short vh;`n#include `"aes_obfont.h`"`nint (*aes_obfont_hook)(void *tree, short obj, struct aes_obfont *f);`n" +
+    "static struct aes_obfont own = { NULL, 0, 0, 0, 0, -1, -1, -1 };   /* the object being drawn's (A6b) */`n")
+Patch $p "static void text_font(int kind)`n{`n" ("static void text_font(int kind)`n{`n" +
+    "    if (own.font > 0 && kind != TEXT_GLYPH) {        /* the object's own font (A6b) */`n" +
+    "        short cw_, ch_, bw_, bh_, ha_, va_;`n        vst_font(vh, own.font);`n" +
+    "        vst_point(vh, own.points > 0 ? own.points : 10, &cw_, &ch_, &bw_, &bh_);`n" +
+    "        vst_effects(vh, own.effects);`n        vst_alignment(vh, 0, 5, &ha_, &va_);`n        return;`n    }`n")
+Patch $p "static void text_at(short x, short y, const char *s, short pen, int replace)`n{`n    vst_color(vh, pen);" ("static void text_at(short x, short y, const char *s, short pen, int replace)`n{`n" +
+    "    vst_color(vh, own.ink >= 0 ? own.ink : pen);")
+Patch $p "static void draw_one(OBJECT *t, short i, short x, short y)`n{`n" ("static void draw_one_(OBJECT *t, short i, short x, short y);`n" +
+    "static void draw_one(OBJECT *t, short i, short x, short y)`n{`n" +
+    "    static const struct aes_obfont none = { NULL, 0, 0, 0, 0, -1, -1, -1 };`n    own = none;`n" +
+    "    if (aes_obfont_hook && !aes_obfont_hook(t, i, &own))`n        own = none;`n    draw_one_(t, i, x, y);`n    own = none;`n}`n`n" +
+    "static void draw_one_(OBJECT *t, short i, short x, short y)`n{`n")
+Patch $p "    int sel_done = sbg >= 0;" ("    if (own.back >= 0 && sbg < 0 && !sel)        /* the object's own ground (A6b) */`n        sbg = own.back;`n" +
+    "    int sel_done = sbg >= 0;")
 #  - A3 (AESBuilder's designer, the descriptors' runner): an object's children are drawn within its box, as
 #    objc_find finds them only there; a panel's or a page's controls never paint past it (back into GemX at A7)
 $p = Join-Path $aes 'objc.c'
@@ -169,6 +188,7 @@ if ($Gfx -eq 'gdi') {
     foreach ($n in 'cairo_gdi', 'gdi_text') { Compile "$here\gdi\$n.c" $n }
     Compile "$here\look_win.c" "look_win" "-I$(Join-Path (Split-Path -Parent $here) 'aesxcl')"
     Compile "$here\dialogs_win.c" "dialogs_win"
+    Compile "$here\tip_win.c" "tip_win"            # (A6b: a Hint's tool tip)
 }
 # AESXCL (A2): the components, in the same library
 $repo = Split-Path -Parent $here

@@ -126,6 +126,13 @@ Invoke-Case 'canvas' 'wait:1500;wshot:t-canvas.png;clickw:530,374;wait:500' @(
     'ellipse: ok', 'polygon: ok', 'alpha: ok', 'gradient: ok', 'clip: ok', 'copy mode invert: ok', 'stretch draw: ok',
     'png saved and read: ok', 'text measured: ok', 'text drawn: ok', 'text wrapped: ok', 'text clipped: ok',
     'image picture: ok', 'painted: yes; cells: yes, fixed yes, selected yes', 'ended') 'canvas.exe' $null @('FAIL')
+# A6b: fonts.exe -- a form's Font its controls take, labels, a button, a check box, a group box in fonts of their own
+# (sizes measured in them), colours, an edit's TextHint and Alignment, a label's WordWrap, the members read back,
+# and hints: the mouse resting on the button, then on the memo, shows their tool tips
+Invoke-Case 'fonts' 'wait:1200;wshot:t-fonts.png;movew:80,120;wait:1400;movew:300,250;wait:1400;clickw:460,336;wait:400' @(
+    'label sized by its font: ok', 'parent font: ok', 'own font: ok', 'own colour: ok', "group's font to its label: ok", 'word wrap: ok',
+    'member Color: ok', 'member Font: ok', 'member TextHint, Alignment: ok', 'member Hint: ok', 'member Font.Style: ok',
+    'tip: Button1 "A button in a font of its own|its long hint"', "tip: Memo1 ""The memo's hint""", 'ended') 'fonts.exe' $null @('FAIL')
 # A3e: tools.exe -- the tool bar (a button; Bold, a check button, down and up; Center of a group of three),
 # speed buttons in a group, the bitmap buttons (OK by a click and by Return as the default; Close closes)
 Invoke-Case 'tools' 'wait:1200;clickw:13,14;clickw:90,14;wait:150;clickw:90,14;wait:150;clickw:167,14;wait:150;clickw:60,73;wait:150;clickw:150,73;wait:150;clickw:60,114;wait:150;key:1C0D;wait:200;clickw:150,114;wait:300' @(

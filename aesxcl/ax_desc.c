@@ -179,8 +179,19 @@ static uint32_t v_color(const AxValue *v)
     if (v->type == AXV_STR && v->s && v->s[0] == '#')
         return (uint32_t)strtoul(v->s + 1, NULL, 16) & 0xFFFFFF;
     long long t = v->type == AXV_STR && v->s && !strncmp(v->s, "cl", 2) && cl_name(v->s) != -1 ? cl_name(v->s) : v_int(v);
-    if (t < 0 || (t & 0xFF000000))            /* VB6's system colours (&H800000xx) and Delphi's (clBtnFace...) */
-        return AX_CLSYSTEM | (uint32_t)(t & 0xFF);
+    if (t < 0 || (t & 0xFF000000)) {          /* VB6's system colours (&H800000xx) and Delphi's (clBtnFace...): */
+        switch (t & 0xFF) {                   /* Windows's COLOR_ numbers as AESXCL's (A6b); the others kept */
+        case 5: return AX_CLWINDOW;
+        case 8: return AX_CLWINDOWTEXT;
+        case 15: return AX_CLBTNFACE;
+        case 13: return AX_CLHIGHLIGHT;
+        case 26: return AX_CLHOTLIGHT;
+        case 16: return AX_CLBTNSHADOW;
+        case 20: return AX_CLBTNHIGHLIGHT;
+        case 17: return AX_CLGRAYTEXT;
+        default: return AX_CLSYSTEM | 0x80 | (uint32_t)(t & 0x7F);    /* (drawn as the button face) */
+        }
+    }
     return swap_rb((uint32_t)t);
 }
 
@@ -278,8 +289,10 @@ static void out_color(AxValue *out, uint32_t rgb)
 {
     if (!out)
         return;
-    if (rgb & AX_CLSYSTEM) {
-        out_int(out, (long long)(0x80000000u | (rgb & 0xFF)) - 0x100000000LL);
+    if (rgb & AX_CLSYSTEM) {                /* (Windows's COLOR_ number again, as v_color took it) */
+        static const unsigned char win[] = { 5, 8, 15, 13, 26, 16, 20, 17 };
+        unsigned n = (rgb & 0x80) ? (rgb & 0x7F) : (rgb & 0xFF) < 8 ? win[rgb & 0xFF] : 15;
+        out_int(out, (long long)(0x80000000u | n) - 0x100000000LL);
         return;
     }
     char hex[8];
@@ -1546,8 +1559,15 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
             out_str(out, ax_caption(c->buddy_label));
         return AX_MEMBER_OK;
     }
+    if (IS("TextHint") && (k == AX_EDIT || k == AX_MEMO || k == AX_COMBOBOX)) {   /* (A6b) */
+        if (in)
+            ax_set_text_hint(c, v_str(in));
+        else
+            out_str(out, ax_text_hint(c));
+        return AX_MEMBER_OK;
+    }
     if (IS("Alignment")) {
-        if (k == AX_LABEL || k == AX_PANEL) {
+        if (k == AX_LABEL || k == AX_PANEL || k == AX_EDIT || k == AX_COMBOBOX) {   /* (an edit's, a combo's: A6b) */
             if (in)
                 ax_set_alignment(c, align_to_ax(v_enum(in, "left|center|right")));
             else
@@ -2644,10 +2664,113 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
         return AX_MEMBER_KEPT;
     }
 
-    /* kept: what nothing shows yet (A6: fonts, colours, hints...) */
-    if (IS("Hint") || IS("Color") || !strncmp(m, "Font.", 5) ||
-        (mem && (IS("TextHint") || IS("FontSize") || IS("FontBold") || IS("MultiLine") || IS("WordWrap") || IS("Scrollbars") || IS("Style") ||
-                 !strncmp(m, "Font.", 5) || !strncmp(m, "SelAttributes.", 14))))
+    /* A6b: Hint (VB6's ToolTipText), Font (VB6's FontName, FontSize, FontBold..., ForeColor), Color (BackColor),
+     * ParentFont, ParentColor */
+    if (IS("Hint") || IS("ToolTipText")) {
+        if (in)
+            ax_set_hint(c, v_str(in));
+        else
+            out_str(out, ax_hint(c));
+        return AX_MEMBER_OK;
+    }
+    if ((!AX_NONVISUAL(k) || k == AX_FONTDIALOG) &&    /* (a font dialog's Font.Color: here, the rest above) */
+        (!strncmp(m, "Font.", 5) || IS("FontName") || IS("FontSize") || IS("FontBold") || IS("FontItalic") ||
+         IS("FontUnderline") || IS("FontStrikethru") || IS("ForeColor"))) {
+        int st = ax_font_style(c);
+        if (IS("Font.Name") || IS("FontName")) {
+            if (in)
+                ax_set_font(c, v_str(in), 0, st);
+            else
+                out_str(out, ax_font_name(c));
+            return AX_MEMBER_OK;
+        }
+        if (IS("Font.Size") || IS("FontSize")) {
+            if (in && v_real(in) <= 0)
+                return AX_MEMBER_BADVALUE;
+            if (in)
+                ax_set_font(c, NULL, (int)(v_real(in) + .5), st);
+            else
+                out_real(out, ax_font_size(c));
+            return AX_MEMBER_OK;
+        }
+        if (IS("Font.Height")) {            /* Delphi's: pixels at 96 dpi, negative the character's own */
+            if (in && v_int(in) != 0)
+                ax_set_font(c, NULL, (int)((v_int(in) < 0 ? -v_int(in) : v_int(in) * 3 / 4) * 72 + 48) / 96, st);
+            else if (!in)
+                out_int(out, -((ax_font_size(c) * 96 + 36) / 72));
+            return AX_MEMBER_OK;
+        }
+        if (IS("Font.Color") || IS("ForeColor")) {
+            if (in && bad_color(in))
+                return AX_MEMBER_BADVALUE;
+            if (in)
+                ax_set_font_color(c, v_color(in));
+            else
+                out_color(out, ax_font_color(c) == AX_CLNONE ? AX_CLWINDOWTEXT : ax_font_color(c));
+            return AX_MEMBER_OK;
+        }
+        if (IS("Font.Style")) {             /* a set: [fsBold, fsItalic] */
+            if (in) {
+                const char *s = v_str(in);
+                ax_set_font(c, NULL, 0, (strstr(s, "fsBold") ? AX_FSBOLD : 0) | (strstr(s, "fsItalic") ? AX_FSITALIC : 0) |
+                            (strstr(s, "fsUnderline") ? AX_FSUNDERLINE : 0) | (strstr(s, "fsStrikeOut") ? AX_FSSTRIKEOUT : 0));
+            } else {
+                char t[64];
+                snprintf(t, sizeof(t), "[%s%s%s%s]", st & AX_FSBOLD ? "fsBold," : "", st & AX_FSITALIC ? "fsItalic," : "",
+                         st & AX_FSUNDERLINE ? "fsUnderline," : "", st & AX_FSSTRIKEOUT ? "fsStrikeOut," : "");
+                size_t n = strlen(t);
+                if (n > 2 && t[n - 2] == ',')
+                    t[n - 2] = ']', t[n - 1] = '\0';
+                out_str(out, t);
+            }
+            return AX_MEMBER_OK;
+        }
+        int bit = IS("Font.Bold") || IS("FontBold") ? AX_FSBOLD : IS("Font.Italic") || IS("FontItalic") ? AX_FSITALIC
+                : IS("Font.Underline") || IS("FontUnderline") ? AX_FSUNDERLINE
+                : IS("Font.StrikeOut") || IS("FontStrikethru") ? AX_FSSTRIKEOUT : 0;
+        if (bit) {
+            if (in)
+                ax_set_font(c, NULL, 0, v_bool(in) ? st | bit : st & ~bit);
+            else
+                out_bool(out, (st & bit) != 0);
+            return AX_MEMBER_OK;
+        }
+        if (in)                             /* (Font.Charset, Font.Pitch, Font.Quality: the system's) */
+            return AX_MEMBER_OK;
+        out_int(out, 0);
+        return AX_MEMBER_OK;
+    }
+    if (!AX_NONVISUAL(k) && (IS("Color") || IS("BackColor"))) {
+        if (in && bad_color(in))
+            return AX_MEMBER_BADVALUE;
+        if (in)
+            ax_set_color(c, v_color(in));
+        else
+            out_color(out, ax_color(c));
+        return AX_MEMBER_OK;
+    }
+    if (!AX_NONVISUAL(k) && (IS("ParentFont") || IS("ParentColor"))) {
+        if (in) {
+            if (IS("ParentFont"))
+                ax_set_parent_font(c, v_bool(in));
+            else if (v_bool(in))
+                ax_set_color(c, AX_CLNONE);
+        } else
+            out_bool(out, IS("ParentFont") ? ax_parent_font(c) : !c->own_back);
+        return AX_MEMBER_OK;
+    }
+
+    if (IS("WordWrap") && k == AX_LABEL) {  /* (A6b; a memo's: kept, the editor's wrapping waits) */
+        if (in)
+            ax_set_word_wrap(c, v_bool(in));
+        else
+            out_bool(out, ax_word_wrap(c));
+        return AX_MEMBER_OK;
+    }
+
+    /* kept: what nothing shows yet (A6g: a rich edit's styles; a paint box's scroll bars) */
+    if (mem && (IS("TextHint") || IS("MultiLine") || IS("WordWrap") || IS("Scrollbars") || IS("Style") ||
+                !strncmp(m, "SelAttributes.", 14)))
         return kept_member(c, m, mem, in, out);
     return AX_MEMBER_NONE;
 #undef IS

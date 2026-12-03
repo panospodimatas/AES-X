@@ -92,11 +92,20 @@ void aes_edit_draw(OBJECT *t, short obj, short x, short y, short w, short h)
     set_font(e, vh);
     sel_of((XEDITINFO *)e);
     int framed = (e->mode & EDIT_X_FRAME) != 0;
-    short ink = framed ? LOOK_PEN((e->mode & EDIT_X_DISABLED) ? TC_MENU_DISABLED : TC_INK) : e->tcolour;
+    short ink = framed ? ((e->mode & EDIT_X_DISABLED) ? LOOK_PEN(TC_MENU_DISABLED) : e->tcolour != BLACK ? e->tcolour
+                                                                      : LOOK_PEN(TC_INK)) : e->tcolour;
+    if (framed && e->bcolour != WHITE && !(e->mode & EDIT_X_DISABLED))  /* its own ground (A6b) */
+        fill(vh, in[0], in[1], in[2], in[3], e->bcolour);
+    if (e->txtlen == 0 && !e->open && e->hint && *e->hint) {      /* its TextHint (A6b) */
+        short ty = (e->mode & EDIT_X_SINGLE) ? (short)(in[1] + (in[3] - cell_h(e)) / 2) : in[1];
+        vst_color(vh, LOOK_PEN(TC_MENU_DISABLED));
+        vswr_mode(vh, MD_TRANS);
+        v_gtext(vh, (short)(in[0] + ((e->mode & EDIT_X_SINGLE) ? 1 : 2)), ty, e->hint);
+    }
     short ch = cell_h(e);
     int caret = e->open && e->shown && !(e->mode & (EDIT_X_DISABLED));
     if (e->mode & EDIT_X_SINGLE) {
-        short tx = (short)(in[0] + 1 - e->xpix), ty = (short)(in[1] + (in[3] - ch) / 2);
+        short tx = (short)(in[0] + 1 - e->xpix + align_dx(e, vh, in[2])), ty = (short)(in[1] + (in[3] - ch) / 2);
         line_out(vh, e, 0, e->txtlen, tx, ty, ch, ink, in);
         if (caret) {
             short px = (short)(tx + width_to(e, vh, 0, e->cursor));
