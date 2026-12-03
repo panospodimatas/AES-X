@@ -54,6 +54,8 @@ typedef enum AxKind {
     AX_STATUSBAR,           /* TStatusBar */
     AX_SPLITTER,            /* TSplitter */
     AX_BEVEL,               /* TBevel */
+    /* units of their own (their header and their library) */
+    AX_CODEEDIT = 60,       /* TCodeEdit: Scintilla (axcode.h) */
     /* A3: no object of their own */
     AX_TIMER = 64,          /* TTimer */
     AX_MAINMENU,            /* TMainMenu: a form's menu bar */

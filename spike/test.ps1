@@ -77,6 +77,14 @@ Invoke-Case 'ai-view' '' @(
 Invoke-Case 'bars-tabs' 'wait:1200;clickw:370,56;key:4D00;clickw:250,135;wait:150;clickw:250,148;wait:150;clickw:200,141;key:4800;clickw:330,142;key:0F09,4;wait:300;shot:t-bars2.png;clickw:193,54;key:4D00;key:4D00;downw:161,200;wait:100;movew:221,200;wait:300;upw:221,200;wait:300;close' @(
     'track: 2', 'progress: 10', 'track: 3', 'updown: 1', 'updown: 0', 'progress: 25', 'page: 1 SheetTabs', 'tab: 1',
     'tab: 2', 'splitter: 220', 'ended: track 3, progress 25, updown 1, page 1, tab 2, left 220') 'bars.exe'
+# B1: code.exe -- TCodeEdit (Scintilla in the AES window): a click into it (its focus), typing, Return (Scintilla's
+# own keys), Ctrl+S, F3, Ctrl+G and Ctrl+Q from inside it (the AES's: the menu's shortcuts), the file saved
+[IO.File]::WriteAllText("$out\t-code.c", "int x;`nint main(void) { return x; }`n")
+Invoke-Case 'code-edit' 'wait:1200;nclickw:200,8;wait:300;ntype:// hi;nkey:0D,0,1C0D;wait:300;nkey:53,4,1F13;wait:400;nkey:72,0,3D00;wait:300;nkey:47,4,2207;wait:300;wshot:t-code.png;nkey:51,4,1011' @(
+    'loaded: 3 lines, language 1', 'enter: Code1', 'change: 3 lines', 'status: 1:12 modified', 'change: 4 lines',
+    'status: 2:1 modified', 'menu: Save', 'saved: t-code.c', 'find: 1 at 3:9', 'status: 4:1', 'menu: Exit',
+    'ended: 4 lines, 2 changes, modified 0, first line "int x;// hi"') 'code.exe' 't-code.c'
+if ((Get-Content "$out\t-code.c" -TotalCount 1) -eq 'int x;// hi') { Write-Host 'PASS code-saved' } else { Write-Host 'FAIL code-saved'; $failed++ }
 $clip = $clip2
 if ($clip -eq 'AESXCL two') { Write-Host 'PASS edit-to-clipboard' } else { Write-Host "FAIL edit-to-clipboard: [$clip]"; $failed++ }
 if ($null -ne $saved) { Set-Clipboard -Value $saved }

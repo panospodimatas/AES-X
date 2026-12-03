@@ -60,6 +60,27 @@ The names are the VCL's: `ax_set_caption` is `Caption`, `AX_ALCLIENT` is `alClie
 `ax_on_click` is `OnClick`. `aesxcl\demo\form1.c` is a larger form (labels, edit fields, a password
 field, a group of radio buttons, check boxes, a panel, anchored buttons, a modal form).
 
+## A code editor: TCodeEdit (B1, for AESBuilder)
+
+`axcode.h` adds `AX_CODEEDIT`, a source-code editor as Delphi's `TSynEdit`: Scintilla, with Lexilla's
+colouring for C, C++, Pascal, Basic and `.dfm` forms, line numbers, margin marks, find and replace, and the
+system's colours and fixed-pitch font. On Windows it is Scintilla's own Win32 window inside the AES window
+(kept at its control's place by AESXCL); on GemX, Linux and the BSDs it will be GemX's Scintilla on cairo, on
+macOS Scintilla's Cocoa view. The keys are Scintilla's, except the ones the AES should have: a menu's
+shortcut (Ctrl and a key Scintilla does not edit with, Alt and a letter), F-keys, Escape.
+
+```c
+#include "axcode.h"
+
+Code1 = ax_create(AX_CODEEDIT, Form1, "Code1");
+ax_set_align(Code1, AX_ALCLIENT);
+ax_code_load_file(Code1, "main.c");             /* the language from the extension */
+ax_on_change(Code1, CodeChange, NULL);
+ax_on_status_change(Code1, CodeStatus, NULL);   /* the caret, the selection, the modified state */
+```
+
+Only a program that includes `axcode.h` links Scintilla and Lexilla (about 5 MB, all of Lexilla's lexers
+for now); `aesxcl-cc` names them, so nothing else changes. `aesxcl\demo\code.c` is the example.
 ## Geany
 
 Build > Set Build Commands:

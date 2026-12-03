@@ -34,9 +34,14 @@ const struct ax_class *ax_class_of(AxKind kind)
     case AX_BEVEL:
         return &ax_bevel_class;
     default:
+        if (kind >= AX_EXTRA_FIRST && kind < AX_EXTRA_FIRST + AX_EXTRA_COUNT)
+            return ax_extra_class[kind - AX_EXTRA_FIRST];
         return NULL;
     }
 }
+
+const struct ax_class *ax_extra_class[AX_EXTRA_COUNT];
+void (*ax_native_msg)(short *m);
 
 /* the AES's call: the object drawn by its class */
 short ax_ud_draw(PARMBLK *pb)

@@ -99,6 +99,26 @@ static int inter(const GRECT *a, const GRECT *b, GRECT *r)
     return r->g_w > 0 && r->g_h > 0;
 }
 
+/* the components with a window of the system's own: shown at their control's place, or hidden (open 0: the form's
+ * window goes) */
+static void native_sync(AxControl *p, int open)
+{
+    for (int i = 0; i < p->nkids; i++) {
+        AxControl *c = p->kids[i];
+        if (AX_NONVISUAL(c->kind))
+            continue;
+        if (c->cls && c->cls->sync) {
+            short x = 0, y = 0;
+            int shown = !open ? -1 : ax_effectively_visible(c);     /* -1: the window goes */
+            if (shown > 0)
+                ax_abs_xy(c, &x, &y);
+            c->cls->sync(c, shown, x, y);
+        }
+        if (c->nkids)
+            native_sync(c, open);
+    }
+}
+
 void ax_form_paint(AxControl *form, const GRECT *clip)
 {
     struct ax_form *f = form->f;
@@ -109,6 +129,7 @@ void ax_form_paint(AxControl *form, const GRECT *clip)
         ax_hints_again(form);
     }
     ax_form_place_root(form);
+    native_sync(form, 1);
     GRECT work, area, r, part;
     wind_get(f->whandle, WF_WORKXYWH, &work.g_x, &work.g_y, &work.g_w, &work.g_h);
     if (!clip)
@@ -666,6 +687,11 @@ static int message(short *m)
             ax_menu_selected(m[3], m[4]);
         return 1;
     }
+    if (m[0] == AX_WM_NATIVE) {             /* a native component's news (TCodeEdit: changed, the caret moved) */
+        if (ax_native_msg)
+            ax_native_msg(m);
+        return 1;
+    }
     AxControl *form = form_of_handle(m[3]);
     if (!form)
         return 0;
@@ -968,6 +994,7 @@ void ax_hide(AxControl *c)
         ax_look_hot(NULL);
     if (g_focus && g_focus->form == c)
         ax_look_focus(NULL);
+    native_sync(c, 0);
     wind_close(f->whandle);
     wind_delete(f->whandle);
     f->whandle = 0;
