@@ -72,6 +72,11 @@ Invoke-Case 'ai-view' '' @(
     '~"name":"Edit1","class":"TEdit","text":"Mentor"', '~"name":"Edit2","class":"TEdit","textLength":6,"password":true',
     '~"name":"RadioButton1","class":"TRadioButton","caption":"Small","accelerator":"s","checked":true',
     '~"aes":{"object":13,"type":"G_BUTTON"}', 'ended: Edit1 "Mentor"') 'form1.exe' '-ai' @('secret')
+# A3b: bars.exe -- the track bar (its channel, Right), the up-down (its halves, Up in its edit field), the progress
+# bar (Step), Ctrl+Tab to the second page, the tab control (Right twice), the splitter dragged 60 pixels
+Invoke-Case 'bars-tabs' 'wait:1200;clickw:370,56;key:4D00;clickw:250,135;wait:150;clickw:250,148;wait:150;clickw:200,141;key:4800;clickw:330,142;key:0F09,4;wait:300;shot:t-bars2.png;clickw:193,54;key:4D00;key:4D00;downw:161,200;wait:100;movew:221,200;wait:300;upw:221,200;wait:300;close' @(
+    'track: 2', 'progress: 10', 'track: 3', 'updown: 1', 'updown: 0', 'progress: 25', 'page: 1 SheetTabs', 'tab: 1',
+    'tab: 2', 'splitter: 220', 'ended: track 3, progress 25, updown 1, page 1, tab 2, left 220') 'bars.exe'
 $clip = $clip2
 if ($clip -eq 'AESXCL two') { Write-Host 'PASS edit-to-clipboard' } else { Write-Host "FAIL edit-to-clipboard: [$clip]"; $failed++ }
 if ($null -ne $saved) { Set-Clipboard -Value $saved }

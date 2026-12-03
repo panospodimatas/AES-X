@@ -1497,6 +1497,17 @@ static void inject_tick(void)
                 post_button(0, 1);
             }
         }
+    } else if (!strncmp(step, "downw:", 6) || !strncmp(step, "upw:", 4)) {
+        /* downw:X,Y the left button pressed there, upw:X,Y let go there (a drag, with movew: between) */
+        int down = step[0] == 'd', x = 0, y = 0;
+        sscanf(step + (down ? 6 : 4), "%d,%d", &x, &y);
+        if (norder) {
+            int h = order[0];
+            g_mx = (short)(x + W[h].work.x), g_my = (short)(y + W[h].work.y);
+            if (G) { G->mx = g_mx; G->my = g_my; }
+            g_mb = down ? 1 : 0;
+            post_button(g_mb, 1);
+        }
     } else if (!strncmp(step, "pick:", 5)) {   /* the next pop-up menu's item, by its place in the list */
         g_pick = atoi(step + 5);
     } else if (!strncmp(step, "grow:", 5)) {   /* the top window made wider and taller (its native frame's sizing) */

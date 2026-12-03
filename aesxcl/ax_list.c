@@ -746,6 +746,9 @@ static void memo_lines(AxControl *c, struct ax_strings *l)
 
 int ax_items_count(const AxControl *c)
 {
+    struct ax_strings *tl = ax_tabs_items(c);
+    if (tl)
+        return tl->n;
     if (c && c->kind == AX_MEMO)
         return ax_memo_line_count((AxControl *)c);
     struct listdata *d = ld(c);
@@ -754,6 +757,9 @@ int ax_items_count(const AxControl *c)
 
 const char *ax_item(const AxControl *c, int i)
 {
+    struct ax_strings *tl = ax_tabs_items(c);
+    if (tl)
+        return i >= 0 && i < tl->n ? tl->s[i] : "";
     if (c && c->kind == AX_MEMO)
         return ax_memo_line((AxControl *)c, i);
     struct listdata *d = ld(c);
@@ -771,6 +777,12 @@ static int cmp_text(const char *a, const char *b)
 
 void ax_items_insert(AxControl *c, int i, const char *s)
 {
+    struct ax_strings *tl = ax_tabs_items(c);
+    if (tl) {                               /* a tab control's tabs */
+        ax_strings_insert(tl, i, s ? s : "");
+        ax_invalidate(c);
+        return;
+    }
     if (c && c->kind == AX_MEMO) {
         struct ax_strings l = { 0 };
         memo_lines(c, &l);
@@ -802,6 +814,14 @@ int ax_items_add(AxControl *c, const char *s)
 
 void ax_items_delete(AxControl *c, int i)
 {
+    struct ax_strings *tl = ax_tabs_items(c);
+    if (tl) {
+        ax_strings_delete(tl, i);
+        if (ax_tab_index(c) >= tl->n)
+            ax_set_tab_index(c, tl->n - 1);
+        ax_invalidate(c);
+        return;
+    }
     if (c && c->kind == AX_MEMO) {
         struct ax_strings l = { 0 };
         memo_lines(c, &l);
@@ -824,6 +844,12 @@ void ax_items_delete(AxControl *c, int i)
 
 void ax_items_clear(AxControl *c)
 {
+    struct ax_strings *tl = ax_tabs_items(c);
+    if (tl) {
+        ax_strings_clear(tl);
+        ax_invalidate(c);
+        return;
+    }
     if (c && c->kind == AX_MEMO) {
         ax_set_text(c, "");
         return;
@@ -838,6 +864,15 @@ void ax_items_clear(AxControl *c)
 
 void ax_set_item(AxControl *c, int i, const char *s)
 {
+    struct ax_strings *tl = ax_tabs_items(c);
+    if (tl) {
+        if (i >= 0 && i < tl->n) {
+            free(tl->s[i]);
+            tl->s[i] = ax_strdup(s);
+            ax_invalidate(c);
+        }
+        return;
+    }
     if (c && c->kind == AX_MEMO) {
         struct ax_strings l = { 0 };
         memo_lines(c, &l);
@@ -869,6 +904,12 @@ int ax_items_index_of(const AxControl *c, const char *s)
 
 void ax_set_items_text(AxControl *c, const char *lines)
 {
+    struct ax_strings *tl = ax_tabs_items(c);
+    if (tl) {
+        ax_strings_set_text(tl, lines);
+        ax_invalidate(c);
+        return;
+    }
     if (c && c->kind == AX_MEMO) {
         ax_set_text(c, lines);
         return;
@@ -885,6 +926,10 @@ void ax_set_items_text(AxControl *c, const char *lines)
 
 void ax_set_item_index(AxControl *c, int i)
 {
+    if (c && (c->kind == AX_TABCONTROL || c->kind == AX_PAGECONTROL)) {
+        ax_set_tab_index(c, i);
+        return;
+    }
     struct listdata *d = ld(c);
     if (!d)
         return;
@@ -905,6 +950,8 @@ void ax_set_item_index(AxControl *c, int i)
 
 int ax_item_index(const AxControl *c)
 {
+    if (c && (c->kind == AX_TABCONTROL || c->kind == AX_PAGECONTROL))
+        return ax_tab_index(c);
     struct listdata *d = ld(c);
     return d ? d->index : -1;
 }

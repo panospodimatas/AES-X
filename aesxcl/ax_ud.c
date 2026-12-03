@@ -18,6 +18,21 @@ const struct ax_class *ax_class_of(AxKind kind)
         return &ax_memo_class;
     case AX_SCROLLBAR:
         return &ax_scrollbar_class;
+    case AX_TRACKBAR:
+        return &ax_trackbar_class;
+    case AX_PROGRESSBAR:
+        return &ax_progress_class;
+    case AX_UPDOWN:
+        return &ax_updown_class;
+    case AX_TABCONTROL:
+    case AX_PAGECONTROL:
+        return &ax_tabs_class;
+    case AX_STATUSBAR:
+        return &ax_statusbar_class;
+    case AX_SPLITTER:
+        return &ax_splitter_class;
+    case AX_BEVEL:
+        return &ax_bevel_class;
     default:
         return NULL;
     }
@@ -272,18 +287,75 @@ void ax_set_sb_kind(AxControl *c, int kind)
     ax_changed(c);
 }
 
-void ax_set_min(AxControl *c, int v) { struct ax_sb *s = sb_of(c); if (s) { ax_sb_set(s, v, s->max, s->page, s->pos); ax_invalidate(c); } }
-void ax_set_max(AxControl *c, int v) { struct ax_sb *s = sb_of(c); if (s) { ax_sb_set(s, s->min, v, s->page, s->pos); ax_invalidate(c); } }
-void ax_set_page_size(AxControl *c, int v) { struct ax_sb *s = sb_of(c); if (s) { ax_sb_set(s, s->min, s->max, v, s->pos); ax_invalidate(c); } }
+/* (a track bar's, a progress bar's and an up-down's numbers: ax_bars.c's struct ax_range) */
+static void range_set(AxControl *c, int min, int max, int pos)
+{
+    struct ax_range *r = ax_range_of(c);
+    r->min = min, r->max = max < min ? min : max;
+    int was = r->pos;
+    r->pos = pos < r->min ? r->min : pos > r->max ? r->max : pos;
+    if (r->pos != was)
+        ax_range_moved(c);
+    else
+        ax_invalidate(c);
+}
+
+void ax_set_min(AxControl *c, int v)
+{
+    struct ax_sb *s = sb_of(c);
+    struct ax_range *r = ax_range_of(c);
+    if (s) { ax_sb_set(s, v, s->max, s->page, s->pos); ax_invalidate(c); }
+    else if (r) range_set(c, v, r->max, r->pos);
+}
+
+void ax_set_max(AxControl *c, int v)
+{
+    struct ax_sb *s = sb_of(c);
+    struct ax_range *r = ax_range_of(c);
+    if (s) { ax_sb_set(s, s->min, v, s->page, s->pos); ax_invalidate(c); }
+    else if (r) range_set(c, r->min, v, r->pos);
+}
+
+void ax_set_page_size(AxControl *c, int v)
+{
+    struct ax_sb *s = sb_of(c);
+    struct ax_range *r = ax_range_of(c);
+    if (s) { ax_sb_set(s, s->min, s->max, v, s->pos); ax_invalidate(c); }
+    else if (r) r->page = v;
+}
+
 void ax_set_small_change(AxControl *c, int v) { struct ax_sb *s = sb_of(c); if (s) s->small = v; }
 void ax_set_large_change(AxControl *c, int v) { struct ax_sb *s = sb_of(c); if (s) s->large = v; }
-int ax_min(const AxControl *c) { struct ax_sb *s = sb_of(c); return s ? s->min : 0; }
-int ax_max(const AxControl *c) { struct ax_sb *s = sb_of(c); return s ? s->max : 0; }
-int ax_position(const AxControl *c) { struct ax_sb *s = sb_of(c); return s ? s->pos : 0; }
+
+int ax_min(const AxControl *c)
+{
+    struct ax_sb *s = sb_of(c);
+    struct ax_range *r = ax_range_of(c);
+    return s ? s->min : r ? r->min : 0;
+}
+
+int ax_max(const AxControl *c)
+{
+    struct ax_sb *s = sb_of(c);
+    struct ax_range *r = ax_range_of(c);
+    return s ? s->max : r ? r->max : 0;
+}
+
+int ax_position(const AxControl *c)
+{
+    struct ax_sb *s = sb_of(c);
+    struct ax_range *r = ax_range_of(c);
+    return s ? s->pos : r ? r->pos : 0;
+}
 
 void ax_set_position(AxControl *c, int v)
 {
     struct ax_sb *s = sb_of(c);
+    struct ax_range *r = ax_range_of(c);
+    if (r) {
+        range_set(c, r->min, r->max, v);
+        return;
+    }
     if (!s)
         return;
     int was = s->pos;

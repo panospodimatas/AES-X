@@ -141,8 +141,12 @@ AxControl *ax_create(AxKind kind, AxControl *parent, const char *name)
             return NULL;
     } else if (AX_NONVISUAL(kind)) {        /* a timer, a menu: the form's */
         parent = parent->form;
-    } else if (parent && parent->kind != AX_FORM && parent->kind != AX_PANEL && parent->kind != AX_GROUPBOX) {
-        return NULL;                        /* only these hold controls */
+    } else if (kind == AX_TABSHEET) {       /* a page control's page, and nothing else's */
+        if (parent->kind != AX_PAGECONTROL)
+            return NULL;
+    } else if (parent && parent->kind != AX_FORM && parent->kind != AX_PANEL && parent->kind != AX_GROUPBOX &&
+               parent->kind != AX_TABSHEET && parent->kind != AX_TABCONTROL) {
+        return NULL;                        /* only these hold controls (a page control holds pages) */
     }
     if (kind == AX_FORM && ax_nforms >= 64)
         return NULL;
@@ -349,6 +353,7 @@ void ax_on_close_up(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_C
 void ax_on_click_check(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_CLICKCHECK, (void (*)(void))fn, d); }
 void ax_on_scroll(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_SCROLL, (void (*)(void))fn, d); }
 void ax_on_popup(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_POPUP, (void (*)(void))fn, d); }
+void ax_on_moved(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_MOVED, (void (*)(void))fn, d); }
 void ax_fire(AxControl *c, int ev)
 {
     if (c && c->ev[ev].fn)
@@ -365,6 +370,8 @@ void ax_client_area(const AxControl *c, int *x, int *y, int *w, int *h)
         l = t = r = b = 1;
     else if (c->kind == AX_GROUPBOX)
         l = r = b = 2, t = ax_line_height();
+    else if (c->kind == AX_TABCONTROL || c->kind == AX_PAGECONTROL)
+        l = r = 3, b = 3, t = ax_tab_height() + 2;
     *x = l, *y = t;
     *w = c->width - l - r;
     *h = c->height - t - b;
@@ -387,10 +394,12 @@ void ax_realign(AxControl *p)
     int x, y, w, h;
     ax_client_area(p, &x, &y, &w, &h);
     int cw = w, ch = h;                     /* the children's coordinates are the control's, not its client's */
+    if (p->kind == AX_PAGECONTROL)          /* its pages: its client, the active one alone shown */
+        ax_pages_layout(p);
     /* Anchors: what the client grew or shrank by since each was placed */
     for (int i = 0; i < p->nkids; i++) {
         AxControl *k = p->kids[i];
-        if (k->align != AX_ALNONE || AX_NONVISUAL(k->kind))
+        if (k->align != AX_ALNONE || AX_NONVISUAL(k->kind) || k->kind == AX_TABSHEET)
             continue;
         if (k->base_w >= 0) {
             int dw = cw - k->base_w, dh = ch - k->base_h;
@@ -608,11 +617,23 @@ void ax_obj_sync(AxControl *c)
         o->ob_spec.free_string = c->shown;
         state |= styled(0xFE);
         break;
+    case AX_TABSHEET:                       /* transparent over its page control's pane */
+        o->ob_type = G_IBOX;
+        o->ob_spec.index = 0;
+        break;
     case AX_LISTBOX:
     case AX_CHECKLISTBOX:
     case AX_COMBOBOX:
     case AX_MEMO:
-    case AX_SCROLLBAR:                      /* self-drawn: its class draws it (ax_ud.c) */
+    case AX_SCROLLBAR:
+    case AX_TRACKBAR:
+    case AX_PROGRESSBAR:
+    case AX_UPDOWN:
+    case AX_TABCONTROL:
+    case AX_PAGECONTROL:
+    case AX_STATUSBAR:
+    case AX_SPLITTER:
+    case AX_BEVEL:                          /* self-drawn: its class draws it (ax_ud.c) */
         o->ob_type = G_USERDEF;
         c->ub.ub_code = ax_ud_draw;
         c->ub.ub_parm = (intptr_t)c;

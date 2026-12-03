@@ -39,12 +39,21 @@ typedef enum AxKind {
     AX_RADIOBUTTON,         /* TRadioButton */
     AX_PANEL,               /* TPanel */
     AX_GROUPBOX,            /* TGroupBox */
+    AX_TABSHEET = 16,       /* TTabSheet: a page control's page (A3b) */
     /* A3: drawn by AESXCL (G_USERDEF objects) */
     AX_LISTBOX = 32,        /* TListBox */
     AX_CHECKLISTBOX,        /* TCheckListBox */
     AX_COMBOBOX,            /* TComboBox */
     AX_MEMO,                /* TMemo */
     AX_SCROLLBAR,           /* TScrollBar */
+    AX_TRACKBAR,            /* TTrackBar (A3b) */
+    AX_PROGRESSBAR,         /* TProgressBar */
+    AX_UPDOWN,              /* TUpDown */
+    AX_TABCONTROL,          /* TTabControl: tabs over a pane that holds controls */
+    AX_PAGECONTROL,         /* TPageControl: its children are TTabSheets */
+    AX_STATUSBAR,           /* TStatusBar */
+    AX_SPLITTER,            /* TSplitter */
+    AX_BEVEL,               /* TBevel */
     /* A3: no object of their own */
     AX_TIMER = 64,          /* TTimer */
     AX_MAINMENU,            /* TMainMenu: a form's menu bar */
@@ -115,6 +124,7 @@ void ax_on_close_up(AxControl *c, AxNotifyEvent fn, void *data);
 void ax_on_click_check(AxControl *c, AxNotifyEvent fn, void *data);     /* a check list box's */
 void ax_on_scroll(AxControl *c, AxNotifyEvent fn, void *data);          /* a scroll bar's, as it moves */
 void ax_on_popup(AxControl *c, AxNotifyEvent fn, void *data);           /* a pop-up menu's, before it shows */
+void ax_on_moved(AxControl *c, AxNotifyEvent fn, void *data);           /* a splitter's, once moved */
 
 /* ---- the application ------------------------------------------------------------------------------------- */
 
@@ -294,6 +304,51 @@ void ax_set_page_size(AxControl *c, int v);
 void ax_set_small_change(AxControl *c, int v);
 void ax_set_large_change(AxControl *c, int v);
 
+/* (Min, Max, Position, PageSize: a scroll bar's, and a track bar's, a progress bar's, an up-down's) */
+
+/* ---- a track bar, a progress bar, an up-down (A3b) ---------------------------------------------------- */
+
+enum { AX_HORIZONTAL, AX_VERTICAL };                /* TTrackBarOrientation, TProgressBarOrientation, TUDOrientation */
+void ax_set_orientation(AxControl *c, int o);       /* (an up-down is vertical by default) */
+int ax_orientation(const AxControl *c);
+void ax_set_frequency(AxControl *c, int n);         /* a track bar's ticks: one every n (0 none) */
+void ax_set_line_size(AxControl *c, int n);         /* a track bar's arrow keys' step */
+void ax_set_step(AxControl *c, int n);              /* a progress bar's StepIt */
+void ax_step_it(AxControl *c);
+void ax_step_by(AxControl *c, int n);
+void ax_set_increment(AxControl *c, int n);         /* an up-down's */
+void ax_set_wrap(AxControl *c, int on);
+void ax_set_associate(AxControl *updown, AxControl *edit);  /* Associate: the edit field shows the position, its
+                                                             * Up and Down keys move it; the up-down beside it */
+
+/* ---- tabs: a tab control's Tabs are its items (ax_items_*); a page control's pages are its TTabSheets ------- */
+
+void ax_set_tab_index(AxControl *c, int i);         /* a tab control's TabIndex; a page control's ActivePageIndex */
+int ax_tab_index(const AxControl *c);
+void ax_set_active_page(AxControl *pages, AxControl *sheet);
+AxControl *ax_active_page(const AxControl *pages);
+int ax_page_count(const AxControl *pages);
+AxControl *ax_page(const AxControl *pages, int i);
+/* Ctrl+Tab and Ctrl+Shift+Tab: the next and the previous page of the page control the focus is in */
+
+/* ---- a status bar ------------------------------------------------------------------------------------- */
+
+int ax_panels_add(AxControl *c, int width);         /* a TStatusPanel: its index; the last one takes what is left */
+int ax_panels_count(const AxControl *c);
+void ax_set_panel_text(AxControl *c, int i, const char *s);
+const char *ax_panel_text(const AxControl *c, int i);
+void ax_set_panel_width(AxControl *c, int i, int width);
+void ax_set_simple_panel(AxControl *c, int on);     /* SimplePanel: SimpleText across the whole bar */
+void ax_set_simple_text(AxControl *c, const char *s);
+void ax_set_size_grip(AxControl *c, int on);
+
+/* ---- a splitter, a bevel ------------------------------------------------------------------------------- */
+
+void ax_set_min_size(AxControl *c, int n);          /* the splitter's neighbour is never smaller (30) */
+enum { AX_SHBOX, AX_SHFRAME, AX_SHTOPLINE, AX_SHBOTTOMLINE, AX_SHLEFTLINE, AX_SHRIGHTLINE, AX_SHSPACER };   /* TBevelShape */
+void ax_set_shape(AxControl *c, int shape);
+void ax_set_bevel_style(AxControl *c, int style);   /* AX_BVLOWERED, AX_BVRAISED */
+
 /* ---- a timer ------------------------------------------------------------------------------------------ */
 
 void ax_set_interval(AxControl *c, int ms);         /* 1000 by default; Enabled starts and stops it */
@@ -337,9 +392,9 @@ AxControl *ax_form_of_window(short handle);
  *   focus        any control that takes the focus
  *   set_text     an edit field, a memo, an editable combo box (value: the text)
  *   check        a check box ("1", "0", "grayed"), a radio button, a menu item ("1", "0")
- *   select       a list's or a combo box's item (value: its index or its text)
+ *   select       a list's or a combo box's item, a tab (value: its index or its text)
  *   check_item, uncheck_item   a check list box's item (value: its index or its text)
- *   set_position a scroll bar (value: the number)
+ *   set_position a scroll bar, a track bar, an up-down (value: the number)
  *   close        a form */
 
 enum { AX_ACT_OK = 0, AX_ACT_NOTFOUND = -1, AX_ACT_REFUSED = -2, AX_ACT_BADACTION = -3, AX_ACT_BADVALUE = -4 };

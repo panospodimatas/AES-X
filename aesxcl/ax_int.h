@@ -16,7 +16,7 @@
 #define WM_WHEEL        345         /* GemX's (XaAES's number): the mouse's wheel (the shell, A3) */
 
 enum { EV_CLICK, EV_DBLCLICK, EV_CHANGE, EV_ENTER, EV_EXIT, EV_KEYPRESS, EV_KEYDOWN, EV_RESIZE, EV_SHOW, EV_HIDE,
-       EV_CLOSE, EV_CLOSEQUERY, EV_TIMER, EV_SELECT, EV_DROPDOWN, EV_CLOSEUP, EV_CLICKCHECK, EV_SCROLL, EV_POPUP,
+       EV_CLOSE, EV_CLOSEQUERY, EV_TIMER, EV_SELECT, EV_DROPDOWN, EV_CLOSEUP, EV_CLICKCHECK, EV_SCROLL, EV_POPUP, EV_MOVED,
        EV_COUNT };
 
 struct ax_handler {
@@ -98,6 +98,7 @@ struct AxControl {
     void *ud;                       /* its own state */
     USERBLK ub;
     AxControl *popup;               /* PopupMenu */
+    AxControl *buddy;               /* an edit field's up-down (Associate) */
     /* A3: a timer */
     int interval;
     long long due;                  /* its next tick, ms */
@@ -196,6 +197,25 @@ int ax_strings_insert(struct ax_strings *l, int i, const char *s);
 void ax_strings_delete(struct ax_strings *l, int i);
 void ax_strings_set_text(struct ax_strings *l, const char *text);
 struct ax_strings *ax_items_of(const AxControl *c);             /* NULL: none */
+
+/* a track bar's, a progress bar's, an up-down's numbers (ax_bars.c) */
+struct ax_range {
+    int min, max, pos, page, line, step, freq, vert, wrap, inc;
+    AxControl *associate;
+    int grab, grab_pos, pressed;    /* the mouse: the thumb dragged, a button held (1 up/right, -1 down/left) */
+};
+struct ax_range *ax_range_of(const AxControl *c);   /* NULL: not one of those */
+void ax_range_moved(AxControl *c);  /* drawn again, the associate's text, OnChange */
+int ax_updown_key(AxControl *edit, uint16_t key);   /* an associate's Up and Down: 1 taken */
+
+/* ax_tabs.c */
+extern const struct ax_class ax_trackbar_class, ax_progress_class, ax_updown_class, ax_statusbar_class,
+    ax_splitter_class, ax_bevel_class, ax_tabs_class;
+int ax_tab_height(void);
+void ax_pages_layout(AxControl *pages);     /* its sheets: the client's size, the active one alone shown */
+int ax_pages_key(AxControl *form, AxControl *active, int back);   /* Ctrl+Tab: 1 a page changed */
+struct ax_strings *ax_tabs_items(const AxControl *c);
+struct ax_strings *ax_status_items(const AxControl *c);
 
 /* ax_list.c, ax_memo.c, ax_menu.c */
 extern const struct ax_class ax_listbox_class, ax_combobox_class, ax_memo_class, ax_scrollbar_class;

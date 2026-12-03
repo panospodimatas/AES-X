@@ -102,6 +102,15 @@ static const char *vcl_class(AxKind k)
     case AX_COMBOBOX: return "TComboBox";
     case AX_MEMO: return "TMemo";
     case AX_SCROLLBAR: return "TScrollBar";
+    case AX_TRACKBAR: return "TTrackBar";
+    case AX_PROGRESSBAR: return "TProgressBar";
+    case AX_UPDOWN: return "TUpDown";
+    case AX_TABCONTROL: return "TTabControl";
+    case AX_PAGECONTROL: return "TPageControl";
+    case AX_TABSHEET: return "TTabSheet";
+    case AX_STATUSBAR: return "TStatusBar";
+    case AX_SPLITTER: return "TSplitter";
+    case AX_BEVEL: return "TBevel";
     case AX_TIMER: return "TTimer";
     case AX_MAINMENU: return "TMainMenu";
     case AX_POPUPMENU: return "TPopupMenu";
@@ -145,14 +154,16 @@ static void describe(struct buf *b, const AxControl *c)
         kbool(b, "password", 1);
     } else if (text_kind) {
         kstr(b, "text", ax_text(c));
-    } else if (c->kind != AX_TIMER && c->kind != AX_MAINMENU && c->kind != AX_POPUPMENU && c->kind != AX_SCROLLBAR) {
+    } else if (c->kind != AX_TIMER && c->kind != AX_MAINMENU && c->kind != AX_POPUPMENU && c->kind != AX_SCROLLBAR &&
+               c->kind != AX_TRACKBAR && c->kind != AX_PROGRESSBAR && c->kind != AX_UPDOWN && c->kind != AX_TABCONTROL &&
+               c->kind != AX_PAGECONTROL && c->kind != AX_STATUSBAR && c->kind != AX_SPLITTER && c->kind != AX_BEVEL) {
         kstr(b, "caption", c->kind == AX_FORM ? c->caption : c->shown);
         if (c->accel)
             kstr(b, "accelerator", (char[]){ (char)c->accel, 0 });
     }
     if (!c->enabled)
         kbool(b, "enabled", 0);
-    if (!c->visible && c->kind != AX_FORM)
+    if (!c->visible && c->kind != AX_FORM && c->kind != AX_TABSHEET)
         kbool(b, "visible", 0);
     switch (c->kind) {
     case AX_FORM:
@@ -228,6 +239,9 @@ static void describe(struct buf *b, const AxControl *c)
             kstr(b, "style", ax_style(c) == AX_CSDROPDOWNLIST ? "csDropDownList" : "csDropDown");
         break;
     }
+    case AX_TRACKBAR:
+    case AX_PROGRESSBAR:
+    case AX_UPDOWN:
     case AX_SCROLLBAR:
         kint(b, "position", ax_position(c));
         kint(b, "min", ax_min(c));
@@ -236,6 +250,39 @@ static void describe(struct buf *b, const AxControl *c)
     case AX_TIMER:
         kint(b, "interval", c->interval);
         break;
+    case AX_TABCONTROL: {
+        int n = ax_items_count(c);
+        key(b, "tabs");
+        put(b, "[", 1);
+        for (int i = 0; i < n; i++) {
+            if (i)
+                put(b, ",", 1);
+            jstr(b, ax_item(c, i));
+        }
+        put(b, "]", 1);
+        kint(b, "tabIndex", ax_tab_index(c));
+        break;
+    }
+    case AX_PAGECONTROL:
+        if (ax_active_page(c))
+            kstr(b, "activePage", ax_active_page(c)->name);
+        kint(b, "tabIndex", ax_tab_index(c));
+        break;
+    case AX_TABSHEET:
+        kbool(b, "active", c->visible);
+        break;
+    case AX_STATUSBAR: {
+        int n = ax_panels_count(c);
+        key(b, "panels");
+        put(b, "[", 1);
+        for (int i = 0; i < n; i++) {
+            if (i)
+                put(b, ",", 1);
+            jstr(b, ax_panel_text(c, i));
+        }
+        put(b, "]", 1);
+        break;
+    }
     case AX_MENUITEM:
         if (c->shortcut && *c->shortcut)
             kstr(b, "shortCut", c->shortcut);
@@ -404,6 +451,22 @@ int ax_act(const char *path, const char *action, const char *value)
         return AX_ACT_OK;
     }
     if (!strcmp(action, "select")) {        /* a list's or a combo box's item, by index or text */
+        if (c->kind == AX_TABCONTROL || c->kind == AX_PAGECONTROL) {     /* a tab: by index or caption */
+            int n = c->kind == AX_PAGECONTROL ? ax_page_count(c) : ax_items_count(c), i = -1;
+            if (isdigit((unsigned char)value[0]))
+                i = atoi(value);
+            else
+                for (int k = 0; k < n; k++)
+                    if (!strcmp(c->kind == AX_PAGECONTROL ? ax_page(c, k)->shown : ax_item(c, k), value))
+                        i = k;
+            if (i < 0 || i >= n)
+                return AX_ACT_BADVALUE;
+            if (i != ax_tab_index(c)) {
+                ax_set_tab_index(c, i);
+                ax_fire(c, EV_CHANGE);
+            }
+            return AX_ACT_OK;
+        }
         if (c->kind != AX_LISTBOX && c->kind != AX_CHECKLISTBOX && c->kind != AX_COMBOBOX)
             return AX_ACT_BADACTION;
         int i = isdigit((unsigned char)value[0]) ? atoi(value) : ax_items_index_of(c, value);
@@ -421,8 +484,8 @@ int ax_act(const char *path, const char *action, const char *value)
         return AX_ACT_OK;
     }
     if (!strcmp(action, "set_position")) {
-        if (c->kind != AX_SCROLLBAR)
-            return AX_ACT_BADACTION;
+        if (c->kind != AX_SCROLLBAR && c->kind != AX_TRACKBAR && c->kind != AX_UPDOWN)
+            return AX_ACT_BADACTION;        /* (a progress bar is the program's to move) */
         ax_set_position(c, atoi(value));
         ax_fire(c, EV_SCROLL);
         return AX_ACT_OK;

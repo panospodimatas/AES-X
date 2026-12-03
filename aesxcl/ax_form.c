@@ -582,10 +582,16 @@ static void keyboard(short key, short ks)
         if ((f->key_preview && !key_press(form, &ch)) || (a && !key_press(a, &ch)))
             return;
     }
+    if (scan == 0x0F && (ks & AX_SSCTRL)) { /* Ctrl+Tab: the page control's next page (Shift: the previous) */
+        ax_pages_key(form, a, (ks & AX_SSSHIFT) != 0);
+        return;
+    }
     if (a && a->cls && a->cls->key && a->cls->key(a, k, ks, ch))
         return;                             /* a self-drawn component's own keys */
     if (ks & AX_SSALT)
         return;
+    if (a && a->kind == AX_EDIT && ax_updown_key(a, k))
+        return;                             /* an up-down's associate: Up and Down move its number */
     if (scan == 0x0F) {                     /* Tab */
         tab(form, (ks & AX_SSSHIFT) != 0);
         return;
