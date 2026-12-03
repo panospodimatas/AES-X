@@ -52,7 +52,7 @@ static void line_out(short vh, const XEDITINFO *e, long s, long end, short tx, s
     v_gtext(vh, tx, ty, text);
     long b = e->bsel > s ? e->bsel : s, f = e->esel < end ? e->esel : end;
     int nl = e->esel > end && e->bsel <= end && end < e->txtlen;     /* the line's end selected too */
-    if (b < f || nl) {
+    if ((b < f || nl) && e->open) {         /* (the selection shown while it has the cursor, as the system's edits) */
         short x0 = (short)(tx + width_to(e, vh, s, b)), x1 = (short)(tx + width_to(e, vh, s, f));
         if (nl)
             x1 = (short)(x1 + 6);

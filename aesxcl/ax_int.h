@@ -151,7 +151,8 @@ struct ax_form {
     AxControl *active, *hot;
     int placed;                     /* its place chosen once */
     AxControl *menu;                /* its TMainMenu */
-    int locked, pending;            /* ax_begin_update's count; a paint held */
+    int locked, pending;            /* ax_begin_update's count; a paint held (pending 2: the whole form's) */
+    GRECT pend;                     /* the held paints' area (pending 1) */
     short exit_obj;                 /* a resource's form: the EXIT button's object it closed with; -1 */
 };
 

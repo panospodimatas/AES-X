@@ -119,15 +119,32 @@ static void native_sync(AxControl *p, int open)
     }
 }
 
+long ax_nfull, ax_npart;                    /* (AXSTATS: whole forms painted, parts) */
+
 void ax_form_paint(AxControl *form, const GRECT *clip)
 {
     struct ax_form *f = form->f;
     if (!f->whandle)
         return;
-    if (f->locked) {                        /* ax_begin_update: painted once, at ax_end_update */
-        f->pending = 1;
+    if (f->locked) {                        /* ax_begin_update: painted once, at ax_end_update -- the areas held */
+        if (!clip)
+            f->pending = 2;
+        else if (f->pending == 0)
+            f->pending = 1, f->pend = *clip;
+        else if (f->pending == 1) {
+            short x1 = f->pend.g_x + f->pend.g_w, y1 = f->pend.g_y + f->pend.g_h;
+            short cx1 = clip->g_x + clip->g_w, cy1 = clip->g_y + clip->g_h;
+            f->pend.g_x = f->pend.g_x < clip->g_x ? f->pend.g_x : clip->g_x;
+            f->pend.g_y = f->pend.g_y < clip->g_y ? f->pend.g_y : clip->g_y;
+            f->pend.g_w = (short)((x1 > cx1 ? x1 : cx1) - f->pend.g_x);
+            f->pend.g_h = (short)((y1 > cy1 ? y1 : cy1) - f->pend.g_y);
+        }
         return;
     }
+    if (clip)
+        ax_npart++;
+    else
+        ax_nfull++;
     if (f->dirty || !f->tree) {
         ax_tree_build(form);
         ax_hints_again(form);
@@ -163,8 +180,10 @@ void ax_end_update(AxControl *c)
         return;
     struct ax_form *f = c->form->f;
     if (--f->locked == 0 && f->pending) {
+        int whole = f->pending == 2;
+        GRECT r = f->pend;
         f->pending = 0;
-        ax_form_paint(c->form, NULL);
+        ax_form_paint(c->form, whole ? NULL : &r);
     }
 }
 
@@ -203,6 +222,18 @@ int ax_can_focus(const AxControl *c)
            (c->form->visible || c->form->f->whandle);
 }
 
+/* the default buttons: their ring shows where the focus is not on another button */
+static void invalidate_defaults(AxControl *p)
+{
+    for (int i = 0; i < p->nkids; i++) {
+        AxControl *k = p->kids[i];
+        if ((k->kind == AX_BUTTON || k->kind == AX_BITBTN) && k->is_default)
+            ax_invalidate(k);
+        if (k->nkids && !AX_NONVISUAL(k->kind))
+            invalidate_defaults(k);
+    }
+}
+
 void ax_focus_to(AxControl *form, AxControl *c, int by_key)
 {
     struct ax_form *f = form->f;
@@ -226,8 +257,15 @@ void ax_focus_to(AxControl *form, AxControl *c, int by_key)
         old->cls->focus(old, 0);
     if (c && c->cls && c->cls->focus && f->whandle)
         c->cls->focus(c, 1);
-    if (f->whandle)
-        ax_form_paint(form, NULL);
+    if (f->whandle) {                       /* what shows the focus: the two controls, the default buttons' rings */
+        ax_begin_update(form);
+        if (old)
+            ax_invalidate(old);
+        if (c)
+            ax_invalidate(c);
+        invalidate_defaults(form);
+        ax_end_update(form);
+    }
     if (old)
         ax_fire(old, EV_EXIT);
     if (c)
@@ -983,6 +1021,13 @@ void ax_show(AxControl *c)
         return;
     }
     c->visible = 1;
+    if (f->menu && ax_menu_bar_form() != c) {   /* its menu bar first, so the window is sized with it (the bar the
+                                                 * system's, of every window: wind_calc counts it once it is there) */
+        int cx, cy, cw, ch;
+        ax_client_area(c, &cx, &cy, &cw, &ch);
+        ax_menu_bar_show(c);
+        ax_set_client_size(c, cw, ch);
+    }
     place(c);
     short kind = ax_wkind(f->border_style), dx, dy, dw, dh;
     wind_get(0, WF_WORKXYWH, &dx, &dy, &dw, &dh);
@@ -1140,6 +1185,8 @@ void ax_terminate(void)
 
 void ax_done(void)
 {
+    if (getenv("AXSTATS"))
+        fprintf(stderr, "AXSTATS: %ld whole forms painted, %ld parts\n", ax_nfull, ax_npart);
     while (ax_nforms)
         ax_free(ax_forms[ax_nforms - 1]);
     if (g_ready)

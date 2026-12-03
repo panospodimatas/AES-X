@@ -168,6 +168,8 @@ struct win {
     struct rect cur, work, prev, full;
     char name[128], info[128];
     int hsl, vsl, hsz, vsz;
+    int extra;                              /* the real frame's height beyond wind_calc's (a menu bar that wraps:
+                                             * its more lines); the AES is told its window without it */
 };
 static struct win W[WMAX];
 static short order[WMAX];                   /* the open windows' handles, the top one first */
@@ -240,9 +242,17 @@ static void sync_rects(int h)
     GetClientRect(w->hwnd, &c);
     POINT p = { 0, 0 };
     ClientToScreen(w->hwnd, &p);
-    w->cur = (struct rect){ (short)(r.left - g_ox), (short)(r.top - g_oy), (short)(r.right - r.left), (short)(r.bottom - r.top) };
     w->work = (struct rect){ (short)(p.x - g_ox), (short)(p.y - g_oy), (short)(c.right - c.left), (short)(c.bottom - c.top) };
+    /* the outer size as wind_calc makes it of this work area: the AES's sums hold, whatever the bar takes */
+    struct rect calc = aesw_calc(0, w->kind, (struct rect){ 0, 0, 0, 0 });
+    w->extra = (int)(r.bottom - r.top) - w->work.h - calc.h;
+    w->cur = (struct rect){ (short)(r.left - g_ox), (short)(r.top - g_oy), (short)(r.right - r.left),
+                            (short)(r.bottom - r.top - w->extra) };
 }
+
+/* the program's own wind_set and wind_open move and size its windows: as GEM's, no WM_SIZED or WM_MOVED comes of
+ * that (they are the user's), or a program that answers them with wind_set goes round for ever */
+static int g_quiet;
 
 static void order_remove(int h)
 {
@@ -454,15 +464,8 @@ static void menu_attach_all(void)
             continue;
         HMENU old = GetMenu(W[h].hwnd), m = g_menu_on ? build_bar() : NULL;
         struct rect was = W[h].work;
-        RECT c0, c1, wr;
-        GetClientRect(W[h].hwnd, &c0);
-        SetMenu(W[h].hwnd, m);
-        GetClientRect(W[h].hwnd, &c1);
-        if (m && c1.bottom < c0.bottom) {   /* the bar takes its height (more when it wraps): the window grows */
-            GetWindowRect(W[h].hwnd, &wr);
-            SetWindowPos(W[h].hwnd, NULL, 0, 0, wr.right - wr.left, wr.bottom - wr.top + (c0.bottom - c1.bottom),
-                         SWP_NOZORDER | SWP_NOMOVE);
-        }
+        SetMenu(W[h].hwnd, m);             /* (its work area smaller: AM_SIZED below; a program that sizes its
+                                             * window for the bar installs the bar first, as AESXCL's forms do) */
         if (old)
             DestroyMenu(old);
         sync_rects(h);
@@ -677,7 +680,8 @@ static LRESULT CALLBACK wproc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
             struct rect was = W[h].work;
             sync_rects(h);
             if (was.w != W[h].work.w || was.h != W[h].work.h) {
-                post_msg(AM_SIZED, h, W[h].cur);
+                if (!g_quiet)
+                    post_msg(AM_SIZED, h, W[h].cur);
                 post_redraw(h, W[h].work);
             }
         }
@@ -689,7 +693,8 @@ static LRESULT CALLBACK wproc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
             if (was.x != W[h].work.x || was.y != W[h].work.y) {
                 /* the pixels go with the window: copied across the framebuffer, then the program is told */
                 BitBlt(g_dc, W[h].work.x, W[h].work.y, was.w, was.h, g_dc, was.x, was.y, SRCCOPY);
-                post_msg(AM_MOVED, h, W[h].cur);
+                if (!g_quiet)
+                    post_msg(AM_MOVED, h, W[h].cur);
                 InvalidateRect(hw, NULL, FALSE);
             }
         }
@@ -811,9 +816,14 @@ static void to_wide(const char *s, wchar_t *out, int n)
 /* ---- the message loop ---- */
 static int g_quit;
 
+/* wind_update's BEG_UPDATE..END_UPDATE: a program draws a window's rectangles; what it drew goes to the windows
+ * when the last END_UPDATE comes, never halfway (a form's background filled, its controls not yet: a flicker) */
+static int g_upd;
+static long g_nflush;                       /* (AESW_STATS: how many times the windows were given what was drawn) */
+
 static void flush_dirty(void)
 {
-    if (!g_dirty)
+    if (!g_dirty || g_upd > 0)
         return;
     /* the drawn tiles' bounding box */
     int x0 = 1 << 30, y0 = 1 << 30, x1 = -1, y1 = -1;
@@ -840,6 +850,7 @@ static void flush_dirty(void)
         RECT rc = { i.x - src.x, i.y - src.y, i.x - src.x + i.w, i.y - src.y + i.h };
         InvalidateRect(hw, &rc, FALSE);
         UpdateWindow(hw);
+        g_nflush++;
     }
 }
 
@@ -1082,7 +1093,11 @@ static void do_wind_set(struct gem_slot *s)
     case AWF_CURRXYWH:
         w->prev = w->cur;
         if (w->hwnd && w->open)
-            SetWindowPos(w->hwnd, NULL, in[2] + g_ox, in[3] + g_oy, in[4], in[5], SWP_NOZORDER | SWP_NOACTIVATE);
+        {
+            g_quiet++;
+            SetWindowPos(w->hwnd, NULL, in[2] + g_ox, in[3] + g_oy, in[4], in[5] + w->extra, SWP_NOZORDER | SWP_NOACTIVATE);
+            g_quiet--;
+        }
         else
             w->cur = (struct rect){ in[2], in[3], in[4], in[5] };
         if (w->open)
@@ -1138,16 +1153,21 @@ static void open_win(int h, struct rect outer)
     order_top(h);
     if (g_menu_on && (style_of(w->kind) & WS_CAPTION)) {
         /* the menu bar takes height from the window, as wind_calc counted it: the window grows to keep its work area */
+        g_quiet++;                          /* (wind_open's own: no WM_SIZED) */
         SetMenu(w->hwnd, build_bar());
         SetWindowPos(w->hwnd, NULL, outer.x + g_ox, outer.y + g_oy, outer.w, outer.h, SWP_NOZORDER | SWP_FRAMECHANGED);
+        g_quiet--;
         /* wind_calc counted a bar of one line: one that wraps (a narrow window, many titles) takes more, and the
          * window grows by that too */
         RECT fr = { 0, 0, 0, 0 }, cr;
         AdjustWindowRectEx(&fr, style_of(w->kind), TRUE, 0);
         GetClientRect(w->hwnd, &cr);
         int want = outer.h - (fr.bottom - fr.top);
-        if (cr.bottom < want)
+        if (cr.bottom < want) {
+            g_quiet++;
             SetWindowPos(w->hwnd, NULL, 0, 0, outer.w, outer.h + (want - cr.bottom), SWP_NOZORDER | SWP_NOMOVE);
+            g_quiet--;
+        }
         sync_rects(h);
     }
     ShowWindow(w->hwnd, SW_SHOW);
@@ -1170,6 +1190,8 @@ int gemsys_ask(void)
         screen_init();
         break;
     case 19:                                    /* appl_exit */
+        if (getenv("AESW_STATS"))
+            fprintf(stderr, "AESW: %ld window updates\n", g_nflush);
         scrap_to_clip();                        /* a scrap written last, still onto the clipboard */
         for (int h = 1; h < WMAX; h++)
             if (W[h].used) {
@@ -1255,7 +1277,11 @@ int gemsys_ask(void)
             }
         }
         break;
-    case 107:                                   /* wind_update */
+    case 107:                                   /* wind_update: BEG_UPDATE (1) and END_UPDATE (0) counted */
+        if ((in[0] & 0xFF) == 1)
+            g_upd++;
+        else if ((in[0] & 0xFF) == 0 && g_upd > 0 && --g_upd == 0)
+            flush_dirty();
         s->intout[0] = 1;
         break;
     case 109:                                   /* wind_new */
