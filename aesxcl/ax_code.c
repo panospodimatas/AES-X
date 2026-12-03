@@ -281,9 +281,18 @@ static void code_draw(AxControl *c, short x, short y, short w, short h)
 static void code_sync(AxControl *c, int shown, short x, short y)
 {
     struct codedata *d = c->ud;
-    if (d && d->nh)
-        axc_place(d->nh, shown < 0 ? 0 : c->form->f->whandle, shown > 0, (short)(x + 1), (short)(y + 1), (short)(c->width - 2),
-                  (short)(c->height - 2));
+    if (!d || !d->nh)
+        return;
+    axc_place(d->nh, shown < 0 ? 0 : c->form->f->whandle, shown > 0, (short)(x + 1), (short)(y + 1),
+              (short)(c->width - 2), (short)(c->height - 2));
+    /* the form's focus given before the window showed (a page just opened): the keys go to it now, when its form
+     * is the top window */
+    short top = 0, d1, d2, d3;
+    if (shown > 0 && c->form->f->active == c && !d->focused) {
+        wind_get(0, WF_TOP, &top, &d1, &d2, &d3);
+        if (top == c->form->f->whandle)
+            axc_focus(d->nh, 1);
+    }
 }
 
 static void code_focus(AxControl *c, int on)
