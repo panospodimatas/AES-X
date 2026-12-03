@@ -1,0 +1,518 @@
+/* AESXCL: the AI view -- an application's forms as a tree an assistant can read (ax_describe: JSON) and act on
+ * (ax_act: what a user does, by a control's name).
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * The AES's object tree says what each object is (its type, text, state, place); AESXCL's component tree says
+ * more -- each control's name, its VCL class, its properties, a list's items, a memo's lines, a menu's items
+ * and shortcuts, which control has the focus.  ax_describe writes that tree, with each control's AES object
+ * (its number and type) beside it.  ax_act does what a user would -- click, type a text, choose an item, tick,
+ * choose a menu item, close a form -- through the same code the mouse and the keys go through, so the
+ * program's handlers run as they would.  A disabled or hidden control refuses, as it would a user.
+ *
+ * A password field's text is never described (its length only).
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include "ax_int.h"
+
+/* ---- a growing string ---------------------------------------------------------------------------------------- */
+
+struct buf {
+    char *s;
+    size_t n, cap;
+};
+
+static void put(struct buf *b, const char *s, size_t n)
+{
+    if (b->n + n + 1 > b->cap) {
+        b->cap = (b->n + n + 1) * 2;
+        b->s = realloc(b->s, b->cap);
+    }
+    memcpy(b->s + b->n, s, n);
+    b->n += n;
+    b->s[b->n] = 0;
+}
+
+static void puts_(struct buf *b, const char *s)
+{
+    put(b, s, strlen(s));
+}
+
+static void putf(struct buf *b, const char *fmt, long long v)
+{
+    char t[64];
+    snprintf(t, sizeof(t), fmt, v);
+    puts_(b, t);
+}
+
+static void jstr(struct buf *b, const char *s)
+{
+    put(b, "\"", 1);
+    for (; s && *s; s++) {
+        unsigned char c = (unsigned char)*s;
+        char e[8];
+        if (c == '"' || c == '\\') {
+            e[0] = '\\', e[1] = (char)c;
+            put(b, e, 2);
+        } else if (c == '\n') {
+            put(b, "\\n", 2);
+        } else if (c == '\r') {
+            put(b, "\\r", 2);
+        } else if (c == '\t') {
+            put(b, "\\t", 2);
+        } else if (c < 0x20) {
+            snprintf(e, sizeof(e), "\\u%04x", c);
+            put(b, e, 6);
+        } else {
+            put(b, (const char *)s, 1);
+        }
+    }
+    put(b, "\"", 1);
+}
+
+static void key(struct buf *b, const char *k)
+{
+    if (b->n && b->s[b->n - 1] != '{' && b->s[b->n - 1] != '[')
+        put(b, ",", 1);
+    jstr(b, k);
+    put(b, ":", 1);
+}
+
+static void kstr(struct buf *b, const char *k, const char *v) { key(b, k); jstr(b, v); }
+static void kint(struct buf *b, const char *k, long long v) { key(b, k); putf(b, "%lld", v); }
+static void kbool(struct buf *b, const char *k, int v) { key(b, k); puts_(b, v ? "true" : "false"); }
+
+/* ---- the classes' names ---------------------------------------------------------------------------------------- */
+
+static const char *vcl_class(AxKind k)
+{
+    switch (k) {
+    case AX_FORM: return "TForm";
+    case AX_LABEL: return "TLabel";
+    case AX_BUTTON: return "TButton";
+    case AX_EDIT: return "TEdit";
+    case AX_CHECKBOX: return "TCheckBox";
+    case AX_RADIOBUTTON: return "TRadioButton";
+    case AX_PANEL: return "TPanel";
+    case AX_GROUPBOX: return "TGroupBox";
+    case AX_LISTBOX: return "TListBox";
+    case AX_CHECKLISTBOX: return "TCheckListBox";
+    case AX_COMBOBOX: return "TComboBox";
+    case AX_MEMO: return "TMemo";
+    case AX_SCROLLBAR: return "TScrollBar";
+    case AX_TIMER: return "TTimer";
+    case AX_MAINMENU: return "TMainMenu";
+    case AX_POPUPMENU: return "TPopupMenu";
+    case AX_MENUITEM: return "TMenuItem";
+    }
+    return "TControl";
+}
+
+static const char *aes_type(unsigned t)
+{
+    switch (t & 0xFF) {
+    case G_BOX: return "G_BOX";
+    case G_TEXT: return "G_TEXT";
+    case G_BOXTEXT: return "G_BOXTEXT";
+    case G_IMAGE: return "G_IMAGE";
+    case G_USERDEF: return "G_USERDEF";
+    case G_IBOX: return "G_IBOX";
+    case G_BUTTON: return "G_BUTTON";
+    case G_BOXCHAR: return "G_BOXCHAR";
+    case G_STRING: return "G_STRING";
+    case G_FTEXT: return "G_FTEXT";
+    case G_FBOXTEXT: return "G_FBOXTEXT";
+    case G_ICON: return "G_ICON";
+    case G_TITLE: return "G_TITLE";
+    case G_CICON: return "G_CICON";
+    case G_EDIT: return "G_EDIT";
+    }
+    return "?";
+}
+
+/* ---- ax_describe ---------------------------------------------------------------------------------------------- */
+
+static void describe(struct buf *b, const AxControl *c)
+{
+    put(b, "{", 1);
+    kstr(b, "name", c->name);
+    kstr(b, "class", vcl_class(c->kind));
+    int text_kind = c->kind == AX_EDIT || c->kind == AX_MEMO || c->kind == AX_COMBOBOX;
+    if (c->kind == AX_EDIT && c->password_char) {
+        kint(b, "textLength", (long long)strlen(c->ebuf));
+        kbool(b, "password", 1);
+    } else if (text_kind) {
+        kstr(b, "text", ax_text(c));
+    } else if (c->kind != AX_TIMER && c->kind != AX_MAINMENU && c->kind != AX_POPUPMENU && c->kind != AX_SCROLLBAR) {
+        kstr(b, "caption", c->kind == AX_FORM ? c->caption : c->shown);
+        if (c->accel)
+            kstr(b, "accelerator", (char[]){ (char)c->accel, 0 });
+    }
+    if (!c->enabled)
+        kbool(b, "enabled", 0);
+    if (!c->visible && c->kind != AX_FORM)
+        kbool(b, "visible", 0);
+    switch (c->kind) {
+    case AX_FORM:
+        kbool(b, "shown", c->f->whandle != 0);
+        if (c->f->active)
+            kstr(b, "activeControl", c->f->active->name);
+        if (c->f->modal)
+            kbool(b, "modal", 1);
+        if (c->f->menu)
+            kstr(b, "menu", c->f->menu->name);
+        if (c->f->whandle)
+            kint(b, "window", c->f->whandle);
+        break;
+    case AX_BUTTON:
+        if (c->is_default)
+            kbool(b, "default", 1);
+        if (c->is_cancel)
+            kbool(b, "cancel", 1);
+        if (c->modal_result)
+            kint(b, "modalResult", c->modal_result);
+        break;
+    case AX_CHECKBOX:
+        kstr(b, "state", c->checked == AX_CBCHECKED ? "checked" : c->checked == AX_CBGRAYED ? "grayed" : "unchecked");
+        break;
+    case AX_RADIOBUTTON:
+        kbool(b, "checked", c->checked == AX_CBCHECKED);
+        break;
+    case AX_EDIT:
+    case AX_MEMO:
+        if (c->read_only)
+            kbool(b, "readOnly", 1);
+        if (c->max_length)
+            kint(b, "maxLength", c->max_length);
+        break;
+    case AX_LISTBOX:
+    case AX_CHECKLISTBOX:
+    case AX_COMBOBOX: {
+        int n = ax_items_count(c);
+        key(b, "items");
+        put(b, "[", 1);
+        for (int i = 0; i < n; i++) {
+            if (i)
+                put(b, ",", 1);
+            jstr(b, ax_item(c, i));
+        }
+        put(b, "]", 1);
+        kint(b, "itemIndex", ax_item_index(c));
+        if (c->kind == AX_CHECKLISTBOX) {
+            key(b, "checked");
+            put(b, "[", 1);
+            for (int i = 0, first = 1; i < n; i++)
+                if (ax_item_checked(c, i)) {
+                    if (!first)
+                        put(b, ",", 1);
+                    putf(b, "%lld", i);
+                    first = 0;
+                }
+            put(b, "]", 1);
+        }
+        if (c->kind != AX_COMBOBOX && ax_sel_count(c) > 1) {
+            key(b, "selected");
+            put(b, "[", 1);
+            for (int i = 0, first = 1; i < n; i++)
+                if (ax_selected(c, i)) {
+                    if (!first)
+                        put(b, ",", 1);
+                    putf(b, "%lld", i);
+                    first = 0;
+                }
+            put(b, "]", 1);
+        }
+        if (c->kind == AX_COMBOBOX)
+            kstr(b, "style", ax_style(c) == AX_CSDROPDOWNLIST ? "csDropDownList" : "csDropDown");
+        break;
+    }
+    case AX_SCROLLBAR:
+        kint(b, "position", ax_position(c));
+        kint(b, "min", ax_min(c));
+        kint(b, "max", ax_max(c));
+        break;
+    case AX_TIMER:
+        kint(b, "interval", c->interval);
+        break;
+    case AX_MENUITEM:
+        if (c->shortcut && *c->shortcut)
+            kstr(b, "shortCut", c->shortcut);
+        if (c->checked)
+            kbool(b, "checked", 1);
+        if (!strcmp(c->caption, "-"))
+            kbool(b, "separator", 1);
+        break;
+    default:
+        break;
+    }
+    if (c->popup)
+        kstr(b, "popupMenu", c->popup->name);
+    if (c->kind != AX_FORM && !AX_NONVISUAL(c->kind)) {
+        key(b, "bounds");
+        put(b, "[", 1);
+        putf(b, "%lld", c->left), put(b, ",", 1), putf(b, "%lld", c->top), put(b, ",", 1);
+        putf(b, "%lld", c->width), put(b, ",", 1), putf(b, "%lld", c->height);
+        put(b, "]", 1);
+    }
+    if (c->form->f->active == c)
+        kbool(b, "focused", 1);
+    if (c->form->f->tree && c->obj >= 0 && !AX_NONVISUAL(c->kind) && c->obj < c->form->f->nobj) {
+        key(b, "aes");                      /* the AES object it is */
+        put(b, "{", 1);
+        kint(b, "object", c->obj);
+        kstr(b, "type", aes_type(c->form->f->tree[c->obj].ob_type));
+        put(b, "}", 1);
+    }
+    if (c->nkids) {
+        key(b, "controls");
+        put(b, "[", 1);
+        for (int i = 0; i < c->nkids; i++) {
+            if (i)
+                put(b, ",", 1);
+            describe(b, c->kids[i]);
+        }
+        put(b, "]", 1);
+    }
+    put(b, "}", 1);
+}
+
+char *ax_describe(const AxControl *c)
+{
+    struct buf b = { 0 };
+    if (c) {
+        describe(&b, c);
+        return b.s;
+    }
+    puts_(&b, "{\"forms\":[");
+    for (int i = 0; i < ax_nforms; i++) {
+        if (i)
+            put(&b, ",", 1);
+        describe(&b, ax_forms[i]);
+    }
+    puts_(&b, "]}");
+    return b.s;
+}
+
+/* ---- ax_act --------------------------------------------------------------------------------------------------- */
+
+/* "Form1.Button1", or "Button1" in any form */
+AxControl *ax_find_path(const char *path)
+{
+    if (!path || !*path)
+        return NULL;
+    const char *dot = strchr(path, '.');
+    for (int i = 0; i < ax_nforms; i++) {
+        AxControl *f = ax_forms[i];
+        if (dot) {
+            size_t n = (size_t)(dot - path);
+            if (strlen(f->name) == n && !strncmp(f->name, path, n))
+                return ax_find(f, dot + 1);
+        } else {
+            AxControl *c = ax_find(f, path);
+            if (c)
+                return c;
+        }
+    }
+    return NULL;
+}
+
+static int usable(const AxControl *c)
+{
+    if (c->kind == AX_MENUITEM) {
+        for (const AxControl *p = c; p && p->kind == AX_MENUITEM; p = p->parent)
+            if (!p->enabled || !p->visible)
+                return 0;
+        return 1;
+    }
+    if (c->kind == AX_FORM)
+        return 1;
+    return ax_effectively_enabled(c) && ax_effectively_visible(c) && c->form->f->whandle;
+}
+
+int ax_act(const char *path, const char *action, const char *value)
+{
+    AxControl *c = ax_find_path(path);
+    if (!c)
+        return AX_ACT_NOTFOUND;
+    if (!action)
+        return AX_ACT_BADACTION;
+    value = value ? value : "";
+    if (!usable(c))
+        return AX_ACT_REFUSED;
+    if (c->form->f->modal == 0) {           /* a modal form's turn: the others wait, as for a user */
+        for (int i = 0; i < ax_nforms; i++)
+            if (ax_forms[i] != c->form && ax_forms[i]->f->modal && ax_forms[i]->f->whandle && c->kind != AX_MENUITEM)
+                return AX_ACT_REFUSED;
+    }
+    if (!strcmp(action, "click")) {
+        if (c->kind == AX_MENUITEM) {
+            if (c->nkids || !strcmp(c->caption, "-"))
+                return AX_ACT_BADACTION;
+            ax_fire(c, EV_CLICK);
+            return AX_ACT_OK;
+        }
+        if (c->kind == AX_FORM)
+            return AX_ACT_BADACTION;
+        if (c->form->f->whandle && ax_can_focus(c))
+            ax_focus_to(c->form, c, 0);
+        ax_do_click(c);
+        return AX_ACT_OK;
+    }
+    if (!strcmp(action, "focus")) {
+        if (!ax_can_focus(c))
+            return AX_ACT_REFUSED;
+        ax_focus_to(c->form, c, 1);
+        return AX_ACT_OK;
+    }
+    if (!strcmp(action, "set_text")) {      /* typed into an edit field, a memo, an editable combo box */
+        if ((c->kind != AX_EDIT && c->kind != AX_MEMO && c->kind != AX_COMBOBOX) || c->read_only)
+            return AX_ACT_BADACTION;
+        if (c->kind == AX_COMBOBOX && ax_style(c) == AX_CSDROPDOWNLIST)
+            return AX_ACT_BADACTION;
+        ax_set_text(c, value);
+        return AX_ACT_OK;
+    }
+    if (!strcmp(action, "check")) {         /* "1", "0", "grayed" */
+        if (c->kind == AX_CHECKBOX) {
+            int st = !strcmp(value, "grayed") ? AX_CBGRAYED : atoi(value) ? AX_CBCHECKED : AX_CBUNCHECKED;
+            if (st == AX_CBGRAYED && !c->allow_grayed)
+                return AX_ACT_BADVALUE;
+            ax_set_state(c, st);
+            return AX_ACT_OK;
+        }
+        if (c->kind == AX_RADIOBUTTON) {
+            ax_do_click(c);
+            return AX_ACT_OK;
+        }
+        if (c->kind == AX_MENUITEM) {
+            ax_set_checked(c, atoi(value) != 0);
+            return AX_ACT_OK;
+        }
+        return AX_ACT_BADACTION;
+    }
+    if (!strcmp(action, "check_item") || !strcmp(action, "uncheck_item")) {   /* a check list's item, by index or text */
+        if (c->kind != AX_CHECKLISTBOX)
+            return AX_ACT_BADACTION;
+        int i = isdigit((unsigned char)value[0]) ? atoi(value) : ax_items_index_of(c, value);
+        if (i < 0 || i >= ax_items_count(c))
+            return AX_ACT_BADVALUE;
+        ax_set_item_checked(c, i, action[0] == 'c');
+        ax_set_item_index(c, i);
+        ax_fire(c, EV_CLICKCHECK);
+        return AX_ACT_OK;
+    }
+    if (!strcmp(action, "select")) {        /* a list's or a combo box's item, by index or text */
+        if (c->kind != AX_LISTBOX && c->kind != AX_CHECKLISTBOX && c->kind != AX_COMBOBOX)
+            return AX_ACT_BADACTION;
+        int i = isdigit((unsigned char)value[0]) ? atoi(value) : ax_items_index_of(c, value);
+        if (i < 0 || i >= ax_items_count(c))
+            return AX_ACT_BADVALUE;
+        if (i == ax_item_index(c))
+            return AX_ACT_OK;
+        ax_set_item_index(c, i);            /* (no events there: the user's choice's events next) */
+        if (c->kind == AX_COMBOBOX) {
+            ax_fire(c, EV_CHANGE);
+            ax_fire(c, EV_SELECT);
+        } else {
+            ax_fire(c, EV_CLICK);
+        }
+        return AX_ACT_OK;
+    }
+    if (!strcmp(action, "set_position")) {
+        if (c->kind != AX_SCROLLBAR)
+            return AX_ACT_BADACTION;
+        ax_set_position(c, atoi(value));
+        ax_fire(c, EV_SCROLL);
+        return AX_ACT_OK;
+    }
+    if (!strcmp(action, "close")) {
+        if (c->kind != AX_FORM)
+            return AX_ACT_BADACTION;
+        ax_close(c);
+        return AX_ACT_OK;
+    }
+    return AX_ACT_BADACTION;
+}
+
+const char *ax_act_error(int r)
+{
+    switch (r) {
+    case AX_ACT_OK: return "ok";
+    case AX_ACT_NOTFOUND: return "no such control";
+    case AX_ACT_REFUSED: return "the control takes nothing now (disabled, hidden, or another form is modal)";
+    case AX_ACT_BADACTION: return "the control does not do that";
+    case AX_ACT_BADVALUE: return "no such value";
+    }
+    return "?";
+}
+
+/* ---- the same as JSON: {"control": "Form1.Button1", "action": "click", "value": "..."} ---------------------- */
+
+/* a string member's value of a flat JSON object (escapes undone); 0 none */
+static int member(const char *json, const char *name, char *out, size_t room)
+{
+    char pat[80];
+    snprintf(pat, sizeof(pat), "\"%s\"", name);
+    const char *p = strstr(json, pat);
+    if (!p)
+        return 0;
+    p += strlen(pat);
+    while (*p == ' ' || *p == ':' || *p == '\t' || *p == '\n' || *p == '\r')
+        p++;
+    size_t k = 0;
+    if (*p != '"') {                        /* a number, true, false */
+        while (*p && *p != ',' && *p != '}' && *p != ' ' && k + 1 < room)
+            out[k++] = *p++;
+        out[k] = 0;
+        return 1;
+    }
+    for (p++; *p && *p != '"' && k + 1 < room; p++) {
+        if (*p == '\\' && p[1]) {
+            p++;
+            char c = *p == 'n' ? '\n' : *p == 't' ? '\t' : *p == 'r' ? '\r' : *p;
+            if (*p == 'u' && p[1] && p[2] && p[3] && p[4]) {        /* \uXXXX as UTF-8 */
+                unsigned u = (unsigned)strtoul((char[]){ p[1], p[2], p[3], p[4], 0 }, NULL, 16);
+                p += 4;
+                if (u < 0x80)
+                    out[k++] = (char)u;
+                else if (u < 0x800 && k + 2 < room)
+                    out[k++] = (char)(0xC0 | u >> 6), out[k++] = (char)(0x80 | (u & 0x3F));
+                else if (k + 3 < room)
+                    out[k++] = (char)(0xE0 | u >> 12), out[k++] = (char)(0x80 | (u >> 6 & 0x3F)),
+                    out[k++] = (char)(0x80 | (u & 0x3F));
+                continue;
+            }
+            out[k++] = c;
+        } else {
+            out[k++] = *p;
+        }
+    }
+    out[k] = 0;
+    return 1;
+}
+
+char *ax_act_json(const char *json)
+{
+    struct buf b = { 0 };
+    char control[256], action[64];
+    size_t room = json ? strlen(json) + 1 : 1;
+    char *value = malloc(room);
+    value[0] = 0;
+    control[0] = action[0] = 0;
+    if (!json || !member(json, "control", control, sizeof(control)) || !member(json, "action", action, sizeof(action))) {
+        puts_(&b, "{\"ok\":false,\"error\":\"control and action are wanted\"}");
+        free(value);
+        return b.s;
+    }
+    member(json, "value", value, room);
+    int r = ax_act(control, action, value);
+    free(value);
+    put(&b, "{", 1);
+    kbool(&b, "ok", r == AX_ACT_OK);
+    if (r != AX_ACT_OK)
+        kstr(&b, "error", ax_act_error(r));
+    put(&b, "}", 1);
+    return b.s;
+}

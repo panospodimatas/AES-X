@@ -6,15 +6,17 @@ $out = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'out'
 Set-Location $out
 $failed = 0
 
-function Invoke-Case($name, $script, [string[]]$expect, $exe = 'hello.exe')
+function Invoke-Case($name, $script, [string[]]$expect, $exe = 'hello.exe', $arg = $null, [string[]]$absent = @())
 {
     $env:AESW_INJECT = $script
-    $p = Start-Process ".\$exe" -PassThru -RedirectStandardError "$name.err" -RedirectStandardOutput "$name.out"
+    $more = @{}; if ($arg) { $more.ArgumentList = $arg }
+    $p = Start-Process ".\$exe" @more -PassThru -RedirectStandardError "$name.err" -RedirectStandardOutput "$name.out"
     $done = $p.WaitForExit(30000)
     if (-not $done) { $p.Kill() }
-    Remove-Item Env:AESW_INJECT
+    Remove-Item Env:AESW_INJECT -ErrorAction SilentlyContinue
     $got = @(Get-Content "$name.out")
-    $missing = @($expect | Where-Object { $got -notcontains $_ })
+    $missing = @($expect | Where-Object { $e = $_; -not ($got | Where-Object { $_ -eq $e -or ($e.StartsWith('~') -and $_.Contains($e.Substring(1))) }) })
+    $missing += @($absent | Where-Object { $a = $_; $got | Where-Object { $_.Contains($a) } } | ForEach-Object { "(must not appear) $_" })
     if ($done -and $missing.Count -eq 0) {
         Write-Host "PASS $name"
     } else {
@@ -62,6 +64,14 @@ Invoke-Case 'lists-menus' 'wait:1300;shot:t-lists.png;clickw:60,22;key:5000;key:
     'memo: 20 lines', 'memo: 21 lines', 'popup: Sort', 'menu: New', 'menu: One', 'menu: About', 'menu: Exit',
     'ended: 10 items, memo 21 lines') 'lists.exe'
 
+# The AI view: form1.exe -ai drives the form by names alone (ax_act_json) and describes it (ax_describe); a
+# password's text never appears; a disabled group's radio refuses; an unknown control is an error
+Invoke-Case 'ai-view' '' @(
+    'change: Edit1 "Mentor"', 'click: CheckBox1 state 2', 'click: ButtonHello -> "Hello, Mentor (small, maybe bold)"',
+    'act 5: {"ok":false,"error":"no such control"}', '~act 7: {"ok":false,"error":"the control takes nothing now',
+    '~"name":"Edit1","class":"TEdit","text":"Mentor"', '~"name":"Edit2","class":"TEdit","textLength":6,"password":true',
+    '~"name":"RadioButton1","class":"TRadioButton","caption":"Small","accelerator":"s","checked":true',
+    '~"aes":{"object":13,"type":"G_BUTTON"}', 'ended: Edit1 "Mentor"') 'form1.exe' '-ai' @('secret')
 $clip = $clip2
 if ($clip -eq 'AESXCL two') { Write-Host 'PASS edit-to-clipboard' } else { Write-Host "FAIL edit-to-clipboard: [$clip]"; $failed++ }
 if ($null -ne $saved) { Set-Clipboard -Value $saved }

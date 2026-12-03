@@ -25,7 +25,13 @@ Later decisions (the user, 2026-12-03):
 - **Programs without an IDE first.** AESXCL is an SDK used from the command line and any editor
   (Geany, for example): its headers, its library and a build command. AESBuilder, an IDE like
   NappBuilder, comes later on top of it.
-- **The AES programming model stays open.** AESXCL's model is the VCL's (components, properties,
+- **The AI view (the user, 2026-12-03, for Mentor):** the AES object tree is good for an AI, and AESXCL's
+  component tree says more. `ax_describe` writes an application's forms as JSON (names, VCL classes,
+  captions and texts, states, items, bounds, and each control's AES object); `ax_act`/`ax_act_json` do
+  what a user would by a control's name, through the same code as the mouse and keys. A password's text
+  is never described; disabled, hidden or modal-blocked controls refuse. Mentor uses it first; on GemX it
+  can be served over X21's MCP link.
+- **The AES programming model stays open.**  AESXCL's model is the VCL's (components, properties,
   handlers), but an AES programmer can keep their own `evnt_multi` loop and hand each answer to
   `ax_evnt` (as MagiC's `wdlg_evnt`), read a form's object tree, and (A3r) load dialogs from `.RSC`
   files made in a GEM resource editor.

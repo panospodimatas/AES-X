@@ -3,6 +3,7 @@
  *
  * form1.exe prints what happens (the tests read it); -modal opens the second form at once. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "aesxcl.h"
 
@@ -187,6 +188,30 @@ int main(int argc, char **argv)
     if (argc > 1 && !strcmp(argv[1], "-modal")) {
         ax_show(Form1);
         ButtonAboutClick(NULL, NULL);
+    }
+    if (argc > 1 && !strcmp(argv[1], "-ai")) {     /* the AI view: the form read and driven by names alone */
+        ax_show(Form1);
+        for (int i = 0; i < 3; i++)
+            ax_process_messages();
+        static const char *acts[] = {
+            "{\"control\":\"Form1.Edit1\",\"action\":\"set_text\",\"value\":\"Mentor\"}",
+            "{\"control\":\"CheckBox1\",\"action\":\"check\",\"value\":\"grayed\"}",
+            "{\"control\":\"RadioButton1\",\"action\":\"check\"}",
+            "{\"control\":\"ButtonHello\",\"action\":\"click\"}",
+            "{\"control\":\"Edit2\",\"action\":\"set_text\",\"value\":\"secret\"}",
+            "{\"control\":\"Nope\",\"action\":\"click\"}",
+            "{\"control\":\"CheckBox2\",\"action\":\"check\",\"value\":\"1\"}",
+            "{\"control\":\"RadioButton3\",\"action\":\"click\"}",
+        };
+        for (size_t i = 0; i < sizeof(acts) / sizeof(acts[0]); i++) {
+            char *r = ax_act_json(acts[i]);
+            printf("act %d: %s\n", (int)i, r);
+            free(r);
+        }
+        char *d = ax_describe(Form1);
+        printf("describe: %s\n", d);
+        free(d);
+        ax_close(Form1);
     }
     ax_run();
     printf("ended: Edit1 \"%s\"\n", ax_text(Edit1));

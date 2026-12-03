@@ -326,6 +326,29 @@ short ax_window(const AxControl *form);     /* the form's AES window; 0 not open
 AxControl *ax_control_of(const AxControl *form, short obj);
 AxControl *ax_form_of_window(short handle);
 
+/* ---- the AI view: the application as a tree an assistant reads, and acts on by names ------------------------
+ * ax_describe writes a form (NULL: every form) as JSON: each control's name, VCL class, caption or text, state
+ * (enabled, visible, focused, checked...), items, bounds, its AES object (number and type), and its children; a
+ * password field's text is never written (its length only).  ax_act does what a user would, through the same
+ * code as the mouse and the keys, so the program's handlers run: a disabled or hidden control, or one under
+ * another modal form, refuses.  Controls by name: "Form1.Button1", or "Button1" in any form.
+ *   click        a button, a check box, a radio button, a menu item, a label, a panel
+ *   focus        any control that takes the focus
+ *   set_text     an edit field, a memo, an editable combo box (value: the text)
+ *   check        a check box ("1", "0", "grayed"), a radio button, a menu item ("1", "0")
+ *   select       a list's or a combo box's item (value: its index or its text)
+ *   check_item, uncheck_item   a check list box's item (value: its index or its text)
+ *   set_position a scroll bar (value: the number)
+ *   close        a form */
+
+enum { AX_ACT_OK = 0, AX_ACT_NOTFOUND = -1, AX_ACT_REFUSED = -2, AX_ACT_BADACTION = -3, AX_ACT_BADVALUE = -4 };
+
+char *ax_describe(const AxControl *c);      /* JSON, malloc'd: free() it */
+int ax_act(const char *control, const char *action, const char *value);    /* AX_ACT_* */
+const char *ax_act_error(int result);
+char *ax_act_json(const char *request);     /* {"control","action","value"} -> {"ok":...,"error":...}, malloc'd */
+AxControl *ax_find_path(const char *control);
+
 /* ---- tests: where a control is in its form's client area, and its object -------------------------------- */
 
 void ax_client_rect(const AxControl *c, int *x, int *y, int *w, int *h);
