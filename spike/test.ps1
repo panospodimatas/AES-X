@@ -27,7 +27,8 @@ function Invoke-Case($name, $script, [string[]]$expect, $exe = 'hello.exe', $arg
 }
 
 # the menu bar, form_alert, a form_do dialog, an alert with three buttons, Quit
-Invoke-Case 'menus' 'wait:900;menu:7;wait:700;shot:t-alert.png;key:1C0D;wait:500;menu:12;wait:700;shot:t-dialog.png;key:1C0D;wait:500;menu:11;wait:600;key:1C0D;wait:400;menu:15' @(
+# (form_alert is the system's message box: dlg: presses its button -- 1 the first of one or two, 7 the second of three)
+Invoke-Case 'menus' 'wait:900;dlg:1;menu:7;wait:1200;menu:12;wait:700;shot:t-dialog.png;key:1C0D;wait:500;dlg:7;menu:11;wait:1200;menu:15' @(
     'menu_bar: 1', 'alert: 1', 'dialog: exit object 5, text "AESXCL"', 'alert: 2', 'ended')
 
 # menu_popup (Windows's own pop-up menu: its third item picked), the Open dialog, the scrap to the clipboard

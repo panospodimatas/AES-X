@@ -57,6 +57,12 @@ if ($Gfx -eq 'gdi') {
     Patch $p "short aes_menu_popup(MENU *in, short x, short y, MENU *out)`n{`n    if (!in || !in->mn_tree || !out)`n        return 0;" ($mninc +
         "short aes_menu_popup(MENU *in, short x, short y, MENU *out)`n{`n    if (!in || !in->mn_tree || !out)`n        return 0;`n" +
         "    {`n        int nr = native_popup(in, x, y, out);`n        if (nr >= 0) {`n            if (!nr)`n                memset(out, 0, sizeof(*out));`n            return (short)nr;`n        }`n    }")
+    #    form_alert is the system's message box, its buttons the alert's texts (dialogs_win.c's aesw_alert)
+    $p = Join-Path $aes 'form.c'
+    Patch $p "short aes_form_alert(short defbut, const char *text)`n{" ("int aesw_alert(int def, int icon, const char *lines, int nl, int line_room, const char *buttons, int nb, int button_room);`n" +
+        "short aes_form_alert(short defbut, const char *text)`n{")
+    Patch $p "    if (!parse_alert(text, &icon, lines, &nl, buttons, &nb))`n        return 0;`n    make_icons();" ("    if (!parse_alert(text, &icon, lines, &nl, buttons, &nb))`n        return 0;`n" +
+        "    {`n        int nr = aesw_alert(defbut, icon, &lines[0][0], nl, ALERT_LINE_B, &buttons[0][0], nb, ALERT_BUTTON_B);`n        if (nr > 0)`n            return (short)nr;`n    }`n    make_icons();")
     $p = Join-Path $aes 'look.c'
     Patch $p "static struct theme the;" "void aes_native_theme(struct theme *t);`nstatic struct theme the;"
     Patch $p "    loaded = 1;" "    aes_native_theme(&the);`n    loaded = 1;"

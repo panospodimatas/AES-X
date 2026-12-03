@@ -172,6 +172,7 @@ struct win {
                                              * its more lines); the AES is told its window without it */
 };
 static struct win W[WMAX];
+static char g_dlgshot[260];                 /* dlgshot:FILE -- the next native dialog dlg: answers, saved first */
 static short order[WMAX];                   /* the open windows' handles, the top one first */
 static int norder;
 static const wchar_t *CLASS = L"AESXCLWindow";
@@ -1700,6 +1701,8 @@ static void inject_tick(void)
         start_file_answer(step + 5);
     } else if (!strncmp(step, "dlg:", 4)) {
         start_dlg_answer(atoi(step + 4));
+    } else if (!strncmp(step, "dlgshot:", 8)) {
+        snprintf(g_dlgshot, sizeof(g_dlgshot), "%s", step + 8);
     } else if (!strncmp(step, "wshot:", 6) && norder) {
         /* wshot:FILE -- the top window as Windows shows it, frame, menu and native children too (PrintWindow) */
         extern int aesw_png_bgrx(const char *path, const unsigned char *fb, unsigned w, unsigned h);
@@ -1962,6 +1965,30 @@ short aes_shel_envrn(char **value, const char *name)
 /* ---- test steps for the Open dialog (a modal loop of Windows's own): a thread fills it in ---- */
 static wchar_t g_answer[MAX_PATH];
 
+/* a window as Windows shows it, to a PNG (PrintWindow): wshot's, and dlgshot's for a native dialog */
+static void save_window(HWND hw, const char *path)
+{
+    extern int aesw_png_bgrx(const char *path, const unsigned char *fb, unsigned w, unsigned h);
+    RECT r;
+    GetWindowRect(hw, &r);
+    int w = r.right - r.left, h = r.bottom - r.top;
+    BITMAPINFO bi;
+    memset(&bi, 0, sizeof(bi));
+    bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
+    bi.bmiHeader.biWidth = w, bi.bmiHeader.biHeight = -h;
+    bi.bmiHeader.biPlanes = 1, bi.bmiHeader.biBitCount = 32;
+    void *bits = NULL;
+    HDC dc = CreateCompatibleDC(NULL);
+    HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
+    HGDIOBJ old = SelectObject(dc, bm);
+    PrintWindow(hw, dc, 2);                 /* PW_RENDERFULLCONTENT */
+    GdiFlush();
+    aesw_png_bgrx(path, bits, (unsigned)w, (unsigned)h);
+    SelectObject(dc, old);
+    DeleteObject(bm);
+    DeleteDC(dc);
+}
+
 static BOOL CALLBACK find_dialog(HWND h, LPARAM lp)
 {
     wchar_t cls[32];
@@ -2014,7 +2041,13 @@ static DWORD WINAPI dlg_answer(LPVOID p)
         if (!dlg)
             continue;
         Sleep(300);
+        if (g_dlgshot[0]) {
+            save_window(dlg, g_dlgshot);
+            g_dlgshot[0] = 0;
+        }
         HWND b = GetDlgItem(dlg, id);
+        if (!b && id == IDOK)               /* (a message box with OK alone: its button is IDCANCEL) */
+            b = GetDlgItem(dlg, IDCANCEL);
         if (b)
             PostMessageW(b, BM_CLICK, 0, 0);
         else

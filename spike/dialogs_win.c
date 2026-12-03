@@ -157,6 +157,84 @@ int aesw_font_dialog(char *name, int room, int *size, int *style)
 /* type: 0 warning, 1 error, 2 information, 3 confirmation, 4 none; buttons AX_MB* (yes 1, no 2, ok 4, cancel 8,
  * abort 16, retry 32, ignore 64); the AX_MR* of the button (1 OK, 2 Cancel, 3 Abort, 4 Retry, 5 Ignore, 6 Yes,
  * 7 No) */
+/* form_alert as the system's message box: GEM's alert parsed by libaes (form.c) -- its icon, lines and buttons
+ * (1 to 3, any texts) -- shown by MessageBox with as many buttons, renamed to the alert's texts as it opens (a CBT
+ * hook).  Its caption is the program's top window's.  The button chosen, 1 to 3; 0 not shown. */
+static HHOOK g_alert_hook;
+static wchar_t g_alert_btn[3][64];
+static int g_alert_n;
+
+static LRESULT CALLBACK alert_cbt(int code, WPARAM wp, LPARAM lp)
+{
+    if (code == HCBT_ACTIVATE) {
+        static const int ids[3][3] = { { IDOK }, { IDOK, IDCANCEL }, { IDYES, IDNO, IDCANCEL } };
+        HWND d = (HWND)wp;
+        for (int i = 0; i < g_alert_n; i++)
+            SetDlgItemTextW(d, ids[g_alert_n - 1][i], g_alert_btn[i]);
+        if (g_alert_n == 1)                 /* (a box with OK alone: its button is IDCANCEL, for Escape) */
+            SetDlgItemTextW(d, IDCANCEL, g_alert_btn[0]);
+        UnhookWindowsHookEx(g_alert_hook);
+        g_alert_hook = NULL;
+        return 0;
+    }
+    return CallNextHookEx(g_alert_hook, code, wp, lp);
+}
+
+static void trimmed(const char *s, char *out, size_t room)
+{
+    while (*s == ' ')
+        s++;
+    snprintf(out, room, "%s", s);
+    for (size_t n = strlen(out); n && out[n - 1] == ' ';)
+        out[--n] = 0;
+}
+
+int aesw_alert(int def, int icon, const char *lines, int nl, int line_room, const char *buttons, int nb, int button_room)
+{
+    if (nb < 1 || nb > 3)
+        return 0;
+    char text[2048] = "", one[256];
+    for (int i = 0; i < nl; i++) {
+        trimmed(lines + (size_t)i * line_room, one, sizeof(one));
+        if (!*one)
+            continue;
+        snprintf(text + strlen(text), sizeof(text) - strlen(text), "%s%s", *text ? "\n" : "", one);
+    }
+    for (int i = 0; i < nb; i++) {
+        trimmed(buttons + (size_t)i * button_room, one, sizeof(one));
+        wide(one, g_alert_btn[i], 64);
+    }
+    g_alert_n = nb;
+    wchar_t wtext[2048], wcap[256] = L"";
+    wide(text, wtext, 2048);
+    HWND owner = (HWND)aesw_owner();
+    if (owner)
+        GetWindowTextW(owner, wcap, 256);
+    UINT f = MB_TASKMODAL | (nb == 1 ? MB_OK : nb == 2 ? MB_OKCANCEL : MB_YESNOCANCEL);
+    switch (icon) {                         /* GEM's: 1 the note (!), 2 the question, 3 the stop; MagiC's 4: info */
+    case 1: f |= MB_ICONWARNING; break;
+    case 2: f |= MB_ICONQUESTION; break;
+    case 3: f |= MB_ICONERROR; break;
+    case 4: f |= MB_ICONINFORMATION; break;
+    }
+    if (def == 2)
+        f |= MB_DEFBUTTON2;
+    else if (def == 3)
+        f |= MB_DEFBUTTON3;
+    g_alert_hook = SetWindowsHookExW(WH_CBT, alert_cbt, NULL, GetCurrentThreadId());
+    int r = MessageBoxW(owner, wtext, wcap, f);
+    if (g_alert_hook) {
+        UnhookWindowsHookEx(g_alert_hook);
+        g_alert_hook = NULL;
+    }
+    switch (r) {
+    case IDOK: case IDYES: return 1;
+    case IDNO: return 2;
+    case IDCANCEL: return nb == 3 ? 3 : nb;     /* (Escape, the close box: the last button) */
+    }
+    return 0;
+}
+
 int aesw_message_box(const char *text, const char *caption, int type, int buttons)
 {
     wchar_t wtext[4096], wcap[256];
