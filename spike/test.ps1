@@ -102,6 +102,9 @@ Invoke-Case 'code-edit' 'wait:1200;nclickw:200,8;wait:300;ntype:// hi;nkey:0D,0,
     'status: 2:1 modified', 'menu: Save', 'saved: t-code.c', 'find: 1 at 3:9', 'status: 4:1', 'menu: Exit',
     'ended: 4 lines, 2 changes, modified 0, first line "int x;// hi"') 'code.exe' 't-code.c'
 if ((Get-Content "$out\t-code.c" -TotalCount 1) -eq 'int x;// hi') { Write-Host 'PASS code-saved' } else { Write-Host 'FAIL code-saved'; $failed++ }
+# TPaintBox (for AESBuilder's designer): pressed (it takes the focus: TabStop), dragged, let go; Right as OnKeyDown
+Invoke-Case 'paint-box' 'wait:1000;downw:60,60;wait:100;movew:100,90;wait:200;movew:140,120;wait:200;upw:140,120;wait:300;key:4D00;wait:200;wshot:t-paint.png;close' @(
+    'down: 0 0 40,40 focused 1', 'up: 0 0 120,100 from 40,40', 'key: 4D00 0', 'ended: square 121,100, painted often') 'paint.exe'
 $clip = $clip2
 if ($clip -eq 'AESXCL two') { Write-Host 'PASS edit-to-clipboard' } else { Write-Host "FAIL edit-to-clipboard: [$clip]"; $failed++ }
 if ($null -ne $saved) { Set-Clipboard -Value $saved }

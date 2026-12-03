@@ -33,6 +33,8 @@ const struct ax_class *ax_class_of(AxKind kind)
         return &ax_splitter_class;
     case AX_BEVEL:
         return &ax_bevel_class;
+    case AX_PAINTBOX:
+        return &ax_paintbox_class;
     case AX_HEADERCONTROL:
         return &ax_header_class;
     case AX_LISTVIEW:

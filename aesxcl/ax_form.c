@@ -172,7 +172,7 @@ void ax_invalidate(AxControl *c)
 static int takes_focus(const AxControl *c)
 {
     return c->kind == AX_BUTTON || c->kind == AX_EDIT || c->kind == AX_CHECKBOX || c->kind == AX_RADIOBUTTON ||
-           (c->cls && c->cls->focusable);
+           (c->cls && c->cls->focusable && (c->kind != AX_PAINTBOX || c->tab_stop));
 }
 
 int ax_can_focus(const AxControl *c)

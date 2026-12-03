@@ -59,6 +59,7 @@ typedef enum AxKind {
     AX_TREEVIEW,            /* TTreeView */
     AX_STRINGGRID,          /* TStringGrid */
     AX_DRAWGRID,            /* TDrawGrid (its cells drawn by the program: A6's canvas) */
+    AX_PAINTBOX = 56,       /* TPaintBox: the program draws it (OnPaint) and has its mouse (AESBuilder's designer) */
     /* units of their own (their header and their library) */
     AX_CODEEDIT = 60,       /* TCodeEdit: Scintilla (axcode.h) */
     /* A3: no object of their own */
@@ -433,6 +434,32 @@ void ax_set_row(AxControl *c, int row);
 int ax_col(const AxControl *c);
 int ax_row(const AxControl *c);
 /* OnSelectCell (ax_on_select): the current cell moved; OnSetEditText (ax_on_change): a cell's text typed in */
+
+/* ---- a paint box (TPaintBox): its Canvas while OnPaint runs, in its own coordinates ------------------------ */
+
+typedef void (*AxMouseEvent)(AxControl *sender, int button, unsigned shift, int x, int y, void *data);
+enum { AX_MBLEFT, AX_MBRIGHT, AX_MBMIDDLE };                /* TMouseButton */
+void ax_on_paint(AxControl *c, AxNotifyEvent fn, void *data);
+void ax_on_mouse_down(AxControl *c, AxMouseEvent fn, void *data);
+void ax_on_mouse_move(AxControl *c, AxMouseEvent fn, void *data);  /* with the button held */
+void ax_on_mouse_up(AxControl *c, AxMouseEvent fn, void *data);
+/* colours: 0xRRGGBB, or the system's (its theme's) */
+#define AX_CLSYSTEM     0x80000000u
+#define AX_CLWINDOW     (AX_CLSYSTEM | 0)
+#define AX_CLWINDOWTEXT (AX_CLSYSTEM | 1)
+#define AX_CLBTNFACE    (AX_CLSYSTEM | 2)
+#define AX_CLHIGHLIGHT  (AX_CLSYSTEM | 3)
+#define AX_CLHOTLIGHT   (AX_CLSYSTEM | 4)   /* the accent */
+#define AX_CLBTNSHADOW  (AX_CLSYSTEM | 5)
+#define AX_CLBTNHIGHLIGHT (AX_CLSYSTEM | 6)
+#define AX_CLGRAYTEXT   (AX_CLSYSTEM | 7)
+void ax_canvas_fill_rect(AxControl *c, int x, int y, int w, int h, uint32_t color);
+void ax_canvas_frame_rect(AxControl *c, int x, int y, int w, int h, uint32_t color);
+void ax_canvas_line(AxControl *c, int x0, int y0, int x1, int y1, uint32_t color);
+void ax_canvas_dotted_rect(AxControl *c, int x, int y, int w, int h);      /* DrawFocusRect */
+void ax_canvas_text_out(AxControl *c, int x, int y, const char *s, uint32_t color);   /* x, y: its top left */
+int ax_canvas_text_width(const char *s);
+int ax_canvas_text_height(void);
 
 /* ---- a timer ------------------------------------------------------------------------------------------ */
 

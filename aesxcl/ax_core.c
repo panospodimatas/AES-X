@@ -642,7 +642,9 @@ void ax_obj_sync(AxControl *c)
     case AX_LISTVIEW:
     case AX_TREEVIEW:
     case AX_STRINGGRID:
-    case AX_DRAWGRID:                       /* self-drawn: its class draws it (ax_ud.c) */
+    case AX_DRAWGRID:
+    case AX_PAINTBOX:
+    case AX_CODEEDIT:                       /* self-drawn: its class draws it (ax_ud.c) */
         o->ob_type = G_USERDEF;
         c->ub.ub_code = ax_ud_draw;
         c->ub.ub_parm = (intptr_t)c;
