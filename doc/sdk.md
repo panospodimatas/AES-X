@@ -9,9 +9,9 @@ NappBuilder, comes later on the same SDK.
 
 | Folder | What |
 |--------|------|
-| `include\` | `aesxcl.h` (the components); `aes.h`, `vdi.h`, `aesx_edit.h` (plain AES programs) |
+| `include\` | `aesxcl.h` (the components); `aesxcl.hpp`, `aesxcl_comp.hpp`, `vcl.h` (C++, C++Builder's classes); `aes.h`, `vdi.h`, `aesx_edit.h` (plain AES programs) |
 | `lib\` | `libaesxcl.a`: the VDI (on GDI), the AES, the Windows shell and AESXCL |
-| `bin\` | `aesxcl-cc.cmd`: clang with the SDK's folders, the system libraries and a static link |
+| `bin\` | `aesxcl-cc.cmd`: clang with the SDK's folders, the system libraries and a static link; `aesxcl-c++.cmd`: the same for C++ |
 | `fonts\` | `UNIFONT.OTF`, the AES's glyph font; `aesxcl-cc` puts it beside each program |
 
 ## Building a program
@@ -25,7 +25,36 @@ aesxcl-cc hello.c -O1 -o hello.exe
 needs only Windows's own DLLs. llvm-mingw's folder is the one the SDK was built with, or
 `AESXCL_LLVM` when set.
 
-Add `-mwindows` for a program without a console window.
+Programs are Windows programs (`-mwindows`: no console window opens with them); `-mconsole` after it makes a
+console program.
+
+## C++: C++Builder's classes (A4)
+
+```
+aesxcl-c++ Project1.cpp Unit1.cpp -o Project1.exe
+```
+
+`aesxcl-c++` is clang++ with C++17 and `-fdeclspec` (C++Builder's properties as `__declspec(property)`). A
+C++Builder project builds as it is: `#include <vcl.h>`, `__fastcall`, `__published:`, `__classid`, `_tWinMain`,
+`Application->CreateForm`, `Button1->Caption = "OK"`, `ListBox1->Items->Add("x")`, `StringGrid1->Cells[c][r]`,
+`String` and its calls (`Trim`, `UpperCase`, `IntToStr`...), `ShowMessage`, `MessageDlg`. Two lines differ from
+C++Builder's, written by AESBuilder (C++Builder's RTTI does them): the form class names its components and handlers,
+and its constructor loads its form file (put the `.dfm` or `.xfm` beside the program):
+
+```cpp
+class TForm1 : public TForm {
+__published:
+    TButton *Button1;
+    void __fastcall Button1Click(TObject *Sender);
+public:
+    __fastcall TForm1(TComponent *Owner);
+    AX_PUBLISHED(TForm1, AX_FIELD(Button1) AX_HANDLER(Button1Click))
+};
+__fastcall TForm1::TForm1(TComponent *Owner) : TForm(Owner) { LoadForm(this, "Unit1.dfm"); }
+```
+
+In code, an event takes any callable: `Button1->OnClick = [this](TObject *Sender) { ... };`. See
+`aesxcl\demo\cpp` and `doc\a4-report.md`.
 
 ## A program
 

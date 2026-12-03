@@ -167,6 +167,11 @@ foreach ($fmt in 'hrd', 'def', 'dfn') {
     Invoke-Case "rsc-$fmt" '' @("rsc: 8 trees, names from names.$fmt", 'tree 2 OBJDIAL dialog', 'click CHECKBUT (obj 7)',
         'closed: modal result 108, exit object 8 EXITBUT') 'rsc.exe' @("rscnames\$fmt\names.rsc", '-list', 'OBJDIAL', '-act', 'CHECKBUT:click', '-act', 'EXITBUT:click')
 }
+# A4: a C++Builder project (demo\cpp: Project1.cpp, Unit1.cpp/.h/.dfm) -- its form file loaded, its fields and
+# handlers bound by name, a component made in code, closures, String, TStrings, the close event
+Invoke-Case 'cpp-form' 'wait:1500;clickw:300,23;wait:300;clickw:40,56;wait:200;clickw:300,23;wait:300;clickw:380,320;wait:200;wshot:t-cpp.png;clickw:470,320' @(
+    'created: 27 components, list 4, combo "Hello", memo "Greetings appear here."', 'greeted: Hello, World! x1 (from Button1)',
+    'upper case: 1', 'greeted: HELLO, WORLD! x1 (from Button1)', 'cleared: 0 lines', 'closed: 2 greetings, memo 0 lines, repeat Once') 'cppdemo.exe'
 $clip = $clip2
 if ($clip -eq 'AESXCL two') { Write-Host 'PASS edit-to-clipboard' } else { Write-Host "FAIL edit-to-clipboard: [$clip]"; $failed++ }
 if ($null -ne $saved) { Set-Clipboard -Value $saved }

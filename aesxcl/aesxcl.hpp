@@ -1,0 +1,597 @@
+/* AESXCL for C++ (A4): the VCL's classes as C++Builder has them, over AESXCL's C API.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ *     Button1->Caption = "Greet";                        properties (__declspec(property): clang -fdeclspec)
+ *     ListBox1->Items->Add("Ada");                       TStrings
+ *     StringGrid1->Cells[1][2] = "x";                    indexed properties
+ *     Button1->OnClick = Button1Click;  (in a form)      events: a member function, a lambda, any callable
+ *     ShowMessage("Hello, " + Edit1->Text);              String (UTF-8), the VCL's functions
+ *
+ * A form class is C++Builder's: its components are fields, its handlers members, its look in a form file
+ * (.dfm, AESBuilder's .xfm) loaded at run time, the fields and handlers bound to it by their names:
+ *
+ *     class TForm1 : public TForm {
+ *     __published:
+ *         TButton *Button1;
+ *         void __fastcall Button1Click(TObject *Sender);
+ *     public:
+ *         __fastcall TForm1(TComponent *Owner);
+ *         AX_PUBLISHED(TForm1, AX_FIELD(Button1) AX_HANDLER(Button1Click))   // what C++Builder's RTTI says
+ *     };
+ *     __fastcall TForm1::TForm1(TComponent *Owner) : TForm(Owner) { LoadForm(this, "Unit1.dfm"); }
+ *
+ * The component classes (TButton, TListBox... every one of NappBuilder's table) are generated from the
+ * descriptors (aesxcl_comp.hpp, by desc/axgen.c); this header has the base classes and the run time's.
+ */
+#ifndef AESXCL_HPP
+#define AESXCL_HPP
+
+#include "aesxcl.h"
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#if !defined(_WIN32) && !defined(__fastcall)
+#define __fastcall
+#endif
+#ifndef __published
+#define __published public
+#endif
+#ifndef PACKAGE
+#define PACKAGE
+#endif
+
+/* ---- String: UTF-8 text; C++Builder's UnicodeString's calls (its index from 1) ------------------------------ */
+
+class String : public std::string {
+public:
+    String() {}
+    String(const char *s) : std::string(s ? s : "") {}
+    String(const char *s, size_t n) : std::string(s, n) {}
+    String(const std::string &s) : std::string(s) {}
+    String(std::string &&s) : std::string(std::move(s)) {}
+    String(char c) : std::string(1, c) {}
+    String(int v) : std::string(std::to_string(v)) {}
+    String(long v) : std::string(std::to_string(v)) {}
+    String(long long v) : std::string(std::to_string(v)) {}
+    String(unsigned v) : std::string(std::to_string(v)) {}
+    String(double v);
+    int Length() const { return (int)size(); }
+    bool IsEmpty() const { return empty(); }
+    int ToInt() const;
+    int ToIntDef(int def) const;
+    double ToDouble() const;
+    String UpperCase() const;
+    String LowerCase() const;
+    String Trim() const;
+    String TrimLeft() const;
+    String TrimRight() const;
+    int Pos(const String &sub) const { size_t p = find(sub); return p == npos ? 0 : (int)p + 1; }
+    String SubString(int index, int count) const
+    {
+        if (index < 1)
+            index = 1;
+        return (size_t)index > size() ? String() : String(substr((size_t)index - 1, count < 0 ? 0 : (size_t)count));
+    }
+    String &Insert(const String &s, int index) { insert((size_t)(index < 1 ? 0 : index - 1), s); return *this; }
+    String &Delete(int index, int count) { if (index >= 1 && (size_t)index <= size()) erase((size_t)index - 1, (size_t)count); return *this; }
+    char &operator[](int i) { return std::string::operator[]((size_t)i - 1); }       /* (1 the first, as C++Builder's) */
+    char operator[](int i) const { return std::string::operator[]((size_t)i - 1); }
+    String &sprintf(const char *fmt, ...);
+    String &cat_sprintf(const char *fmt, ...);
+};
+
+inline String operator+(const String &a, const String &b) { String r(a); r.append(b); return r; }
+inline String operator+(const String &a, const char *b) { String r(a); r.append(b ? b : ""); return r; }
+inline String operator+(const char *a, const String &b) { String r(a); r.append(b); return r; }
+inline String operator+(const String &a, char b) { String r(a); r.push_back(b); return r; }
+typedef String UnicodeString;
+typedef String AnsiString;
+typedef wchar_t WideChar;
+typedef unsigned short Word;
+typedef intptr_t NativeInt;
+
+String IntToStr(long long v);
+String FloatToStr(double v);
+int StrToInt(const String &s);
+int StrToIntDef(const String &s, int def);
+double StrToFloat(const String &s);
+String UpperCase(const String &s);
+String LowerCase(const String &s);
+String Trim(const String &s);
+String Format(const char *fmt, ...);        /* printf's (C++Builder's Format takes an array of const) */
+
+/* ---- sets: Delphi's "set of", C++Builder's Set<> ------------------------------------------------------------ */
+
+template <class T> class Set {
+    unsigned long long bits = 0;
+public:
+    Set() {}
+    Set &operator<<(T v) { bits |= 1ULL << (int)v; return *this; }
+    Set &operator>>(T v) { bits &= ~(1ULL << (int)v); return *this; }
+    bool Contains(T v) const { return (bits >> (int)v) & 1; }
+    bool Empty() const { return !bits; }
+    bool operator==(const Set &o) const { return bits == o.bits; }
+    bool operator!=(const Set &o) const { return bits != o.bits; }
+    Set operator+(const Set &o) const { Set r; r.bits = bits | o.bits; return r; }
+    Set operator*(const Set &o) const { Set r; r.bits = bits & o.bits; return r; }
+    Set operator-(const Set &o) const { Set r; r.bits = bits & ~o.bits; return r; }
+    unsigned long long Bits() const { return bits; }
+    static Set FromBits(unsigned long long b) { Set r; r.bits = b; return r; }
+};
+
+/* ---- the VCL's types and constants (AESXCL's numbers) ------------------------------------------------------- */
+
+enum TAlign { alNone, alTop, alBottom, alLeft, alRight, alClient };
+enum TAnchorKind { akLeft, akTop, akRight, akBottom };
+typedef Set<TAnchorKind> TAnchors;
+enum TFormBorderStyle { bsNone, bsSingle, bsSizeable, bsDialog, bsToolWindow, bsSizeToolWin };
+enum TPosition { poDesigned, poDefault, poDefaultPosOnly, poDefaultSizeOnly, poScreenCenter, poDesktopCenter,
+                 poMainFormCenter, poOwnerFormCenter };
+enum TBevelCut { bvNone, bvLowered, bvRaised, bvSpace };
+enum TCheckBoxState { cbUnchecked, cbChecked, cbGrayed };
+enum TCloseAction { caNone, caHide, caFree, caMinimize };
+enum TMouseButton { mbLeft, mbRight, mbMiddle };
+enum TShiftStateEnum { ssShift, ssAlt, ssCtrl, ssLeft, ssRight, ssMiddle, ssDouble };
+typedef Set<TShiftStateEnum> TShiftState;
+enum TScrollStyle { ssNone, ssHorizontal, ssVertical, ssBoth };
+enum TComboBoxStyle { csDropDown, csSimple, csDropDownList };
+enum TBitBtnKind { bkCustom, bkOK, bkCancel, bkHelp, bkYes, bkNo, bkClose, bkAbort, bkRetry, bkIgnore, bkAll };
+enum TMsgDlgType { mtWarning, mtError, mtInformation, mtConfirmation, mtCustom };
+enum TMsgDlgBtn { mbYes, mbNo, mbOK, mbCancel, mbAbort, mbRetry, mbIgnore };
+typedef Set<TMsgDlgBtn> TMsgDlgButtons;
+enum TFontStyle { fsBold, fsItalic, fsUnderline, fsStrikeOut };
+typedef Set<TFontStyle> TFontStyles;
+typedef int TModalResult;
+const int mrNone = 0, mrOk = 1, mrCancel = 2, mrAbort = 3, mrRetry = 4, mrIgnore = 5, mrYes = 6, mrNo = 7, mrClose = 8;
+typedef int TColor;                         /* 0x00BBGGRR; the system's: 0xFF0000nn */
+const TColor clBlack = 0x000000, clMaroon = 0x000080, clGreen = 0x008000, clOlive = 0x008080, clNavy = 0x800000,
+             clPurple = 0x800080, clTeal = 0x808000, clGray = 0x808080, clSilver = 0xC0C0C0, clRed = 0x0000FF,
+             clLime = 0x00FF00, clYellow = 0x00FFFF, clBlue = 0xFF0000, clFuchsia = 0xFF00FF, clAqua = 0xFFFF00,
+             clWhite = 0xFFFFFF, clBtnFace = (TColor)0xFF00000F, clWindow = (TColor)0xFF000005,
+             clWindowText = (TColor)0xFF000008, clHighlight = (TColor)0xFF00000D, clGrayText = (TColor)0xFF000011;
+
+class TObject;
+class TComponent;
+class TControl;
+class TWinControl;
+class TForm;
+class TPopupMenu;
+class TMainMenu;
+
+typedef std::function<void(TObject *Sender)> TNotifyEvent;
+typedef std::function<void(TObject *Sender, WideChar &Key)> TKeyPressEvent;
+typedef std::function<void(TObject *Sender, Word &Key, TShiftState Shift)> TKeyEvent;
+typedef std::function<void(TObject *Sender, TMouseButton Button, TShiftState Shift, int X, int Y)> TMouseEvent;
+typedef std::function<void(TObject *Sender, TShiftState Shift, int X, int Y)> TMouseMoveEvent;
+typedef std::function<void(TObject *Sender, TCloseAction &Action)> TCloseEvent;
+typedef std::function<void(TObject *Sender, bool &CanClose)> TCloseQueryEvent;
+
+/* ---- the objects ----------------------------------------------------------------------------------------------- */
+
+class TObject {
+public:
+    virtual ~TObject() {}
+    virtual String ClassName() const { return "TObject"; }
+};
+
+class TPersistent : public TObject {};
+
+class TComponent;
+
+/* a part of a component's members under a name: Font, Pen, Brush, SelAttributes, EditLabel, Canvas */
+class TSubObject {
+    TComponent *o;
+    String pre;
+public:
+    TSubObject(TComponent *owner, const String &prefix) : o(owner), pre(prefix) {}
+    TColor GetColor();
+    void SetColor(TColor v);
+    double GetSize();
+    void SetSize(double v);
+    bool GetFlag(const char *n);
+    void SetFlag(const char *n, bool v);
+    bool GetBold() { return GetFlag("Bold"); }
+    void SetBold(bool v) { SetFlag("Bold", v); }
+    bool GetItalic() { return GetFlag("Italic"); }
+    void SetItalic(bool v) { SetFlag("Italic", v); }
+    bool GetUnderline() { return GetFlag("Underline"); }
+    void SetUnderline(bool v) { SetFlag("Underline", v); }
+    bool GetStrikeOut() { return GetFlag("StrikeOut"); }
+    void SetStrikeOut(bool v) { SetFlag("StrikeOut", v); }
+    TFontStyles GetStyle();
+    void SetStyle(TFontStyles s);
+    String GetText(const char *n);
+    void SetText(const char *n, const String &v);
+    String GetName() { return GetText("Name"); }
+    void SetName(const String &v) { SetText("Name", v); }
+    String GetCaption() { return GetText("Caption"); }
+    void SetCaption(const String &v) { SetText("Caption", v); }
+    double GetWidth();
+    void SetWidth(double v);
+    TSubObject *GetFont();
+    __declspec(property(get = GetColor, put = SetColor)) TColor Color;
+    __declspec(property(get = GetSize, put = SetSize)) double Size;
+    __declspec(property(get = GetBold, put = SetBold)) bool Bold;
+    __declspec(property(get = GetItalic, put = SetItalic)) bool Italic;
+    __declspec(property(get = GetUnderline, put = SetUnderline)) bool Underline;
+    __declspec(property(get = GetStrikeOut, put = SetStrikeOut)) bool StrikeOut;
+    __declspec(property(get = GetStyle, put = SetStyle)) TFontStyles Style;
+    __declspec(property(get = GetName, put = SetName)) String Name;
+    __declspec(property(get = GetCaption, put = SetCaption)) String Caption;
+    __declspec(property(get = GetWidth, put = SetWidth)) double Width;
+    __declspec(property(get = GetFont)) TSubObject *Font;
+};
+typedef TSubObject TFont, TPen, TBrush, TTextAttributes, TBoundLabel, TCanvas;
+
+/* a list of strings of a component: Items, Lines, Tabs... */
+class TStrings : public TPersistent {
+    TComponent *o;
+    String name;
+    std::vector<String> all();
+    void put(const std::vector<String> &v);
+public:
+    TStrings(TComponent *owner, const String &member) : o(owner), name(member) {}
+    int Add(const String &s);
+    void Insert(int i, const String &s);
+    void Delete(int i);
+    void Clear();
+    int IndexOf(const String &s);
+    int GetCount();
+    String GetString(int i);
+    void PutString(int i, const String &s);
+    String GetText();
+    void SetText(const String &s);
+    void BeginUpdate() {}
+    void EndUpdate() {}
+    __declspec(property(get = GetCount)) int Count;
+    __declspec(property(get = GetString, put = PutString)) String Strings[];
+    __declspec(property(get = GetText, put = SetText)) String Text;
+};
+typedef TStrings TStringList;
+
+/* an event of any of the kinds, a form's handler bound to it by name */
+struct AxAnyEvent {
+    int kind = 0;                           /* 0 notify, 1 key press, 2 key, 3 mouse, 4 mouse move, 5 close, 6 close query */
+    TNotifyEvent notify;
+    TKeyPressEvent keypress;
+    TKeyEvent key;
+    TMouseEvent mouse;
+    TMouseMoveEvent mousemove;
+    TCloseEvent close;
+    TCloseQueryEvent closequery;
+};
+
+#define AX_EVENT_PROP(Name, Type)                                                                     \
+    Type Get##Name() { return Ev(#Name)->Type##_slot(); }                                            \
+    void Set##Name(const Type &e) { SetEvent(#Name, e); }                                            \
+    __declspec(property(get = Get##Name, put = Set##Name)) Type Name;
+
+class TComponent : public TPersistent {
+    friend class TStrings;
+    friend class TSubObject;
+    friend class TApplication;
+    struct Slot {
+        TComponent *self = nullptr;
+        std::string name;
+        AxAnyEvent e;
+        TNotifyEvent TNotifyEvent_slot() { return e.notify; }
+        TKeyPressEvent TKeyPressEvent_slot() { return e.keypress; }
+        TKeyEvent TKeyEvent_slot() { return e.key; }
+        TMouseEvent TMouseEvent_slot() { return e.mouse; }
+        TMouseMoveEvent TMouseMoveEvent_slot() { return e.mousemove; }
+        TCloseEvent TCloseEvent_slot() { return e.close; }
+        TCloseQueryEvent TCloseQueryEvent_slot() { return e.closequery; }
+    };
+    std::map<std::string, Slot> FEvents;
+    std::map<std::string, std::unique_ptr<TSubObject>> FSubs;
+    std::map<std::string, std::unique_ptr<TStrings>> FLists;
+    std::vector<TComponent *> FComponents;
+    TComponent *FOwner = nullptr;
+protected:
+    AxControl *FAx = nullptr;
+    static AxControl *ContainerFor(TComponent *owner);      /* where a component made in code goes first */
+    void Adopt(AxControl *c);
+    Slot *Ev(const char *name) { return &FEvents[name]; }
+public:
+    explicit TComponent(TComponent *AOwner);
+    TComponent(TComponent *AOwner, const char *vclClass);   /* made by its class's name (the descriptors) */
+    TComponent(TComponent *AOwner, AxControl *existing);    /* a form file's: its control given */
+    virtual ~TComponent();
+    String ClassName() const override { return FAx ? ax_class_name(FAx) : "TComponent"; }
+    AxControl *Ax() const { return FAx; }                   /* the C API's control */
+    static TComponent *Of(AxControl *c);                    /* the object of a control; NULL none */
+    void AxLost();                                          /* (its control freed by the C side) */
+
+    /* members by name (the descriptors' layer): the generated classes' properties */
+    String GetStr(const char *m, const AxValue *a = nullptr, int na = 0);
+    void SetStr(const char *m, const String &v, const AxValue *a = nullptr, int na = 0);
+    long long GetInt(const char *m, const AxValue *a = nullptr, int na = 0);
+    void SetInt(const char *m, long long v, const AxValue *a = nullptr, int na = 0);
+    double GetReal(const char *m, const AxValue *a = nullptr, int na = 0);
+    void SetReal(const char *m, double v, const AxValue *a = nullptr, int na = 0);
+    bool GetBool(const char *m, const AxValue *a = nullptr, int na = 0) { return GetInt(m, a, na) != 0; }
+    void SetBool(const char *m, bool v, const AxValue *a = nullptr, int na = 0);
+    AxValue Call(const char *m, const AxValue *a = nullptr, int na = 0);
+    TSubObject *Sub(const char *prefix);
+    TStrings *List(const char *member);
+    static AxValue V(const String &s) { AxValue v = { AXV_STR, 0, 0, s.c_str() }; return v; }
+    static AxValue V(int i) { AxValue v = { AXV_INT, i, (double)i, nullptr }; return v; }
+    static AxValue V(double r) { AxValue v = { AXV_REAL, (long long)r, r, nullptr }; return v; }
+    static AxValue V(bool b) { AxValue v = { AXV_BOOL, b, (double)b, nullptr }; return v; }
+
+    /* events by name: a form file's ("OnClick"), or set as properties */
+    bool SetEvent(const char *name, const AxAnyEvent &e);
+    void SetEvent(const char *name, const TNotifyEvent &e) { AxAnyEvent a; a.kind = 0; a.notify = e; SetEvent(name, a); }
+    void SetEvent(const char *name, const TKeyPressEvent &e) { AxAnyEvent a; a.kind = 1; a.keypress = e; SetEvent(name, a); }
+    void SetEvent(const char *name, const TKeyEvent &e) { AxAnyEvent a; a.kind = 2; a.key = e; SetEvent(name, a); }
+    void SetEvent(const char *name, const TMouseEvent &e) { AxAnyEvent a; a.kind = 3; a.mouse = e; SetEvent(name, a); }
+    void SetEvent(const char *name, const TMouseMoveEvent &e) { AxAnyEvent a; a.kind = 4; a.mousemove = e; SetEvent(name, a); }
+    void SetEvent(const char *name, const TCloseEvent &e) { AxAnyEvent a; a.kind = 5; a.close = e; SetEvent(name, a); }
+    void SetEvent(const char *name, const TCloseQueryEvent &e) { AxAnyEvent a; a.kind = 6; a.closequery = e; SetEvent(name, a); }
+    void FireEvent(const char *name, void *args);           /* (the trampolines') */
+
+    String GetName() { return FAx ? ax_name(FAx) : ""; }
+    void SetName(const String &s) { if (FAx) ax_set_name(FAx, s.c_str()); }
+    NativeInt GetTag() { return FAx ? ax_tag(FAx) : 0; }
+    void SetTag(NativeInt v) { if (FAx) ax_set_tag(FAx, v); }
+    TComponent *GetOwner() { return FOwner; }
+    int GetComponentCount() { return (int)FComponents.size(); }
+    TComponent *GetComponent(int i) { return i >= 0 && i < (int)FComponents.size() ? FComponents[(size_t)i] : nullptr; }
+    TComponent *FindComponent(const String &name);
+    __declspec(property(get = GetName, put = SetName)) String Name;
+    __declspec(property(get = GetTag, put = SetTag)) NativeInt Tag;
+    __declspec(property(get = GetOwner)) TComponent *Owner;
+    __declspec(property(get = GetComponentCount)) int ComponentCount;
+    __declspec(property(get = GetComponent)) TComponent *Components[];
+
+    AX_EVENT_PROP(OnClick, TNotifyEvent)
+    AX_EVENT_PROP(OnTimer, TNotifyEvent)
+    AX_EVENT_PROP(OnExecute, TNotifyEvent)
+    AX_EVENT_PROP(OnUpdate, TNotifyEvent)
+    AX_EVENT_PROP(OnPopup, TNotifyEvent)
+    AX_EVENT_PROP(OnFind, TNotifyEvent)
+    AX_EVENT_PROP(OnReplace, TNotifyEvent)
+};
+
+class TControl : public TComponent {
+public:
+    using TComponent::TComponent;
+    int GetLeft() { return ax_left(FAx); }
+    void SetLeft(int v) { ax_set_left(FAx, v); }
+    int GetTop() { return ax_top(FAx); }
+    void SetTop(int v) { ax_set_top(FAx, v); }
+    int GetWidth() { return ax_width(FAx); }
+    void SetWidth(int v) { ax_set_width(FAx, v); }
+    int GetHeight() { return ax_height(FAx); }
+    void SetHeight(int v) { ax_set_height(FAx, v); }
+    int GetClientWidth() { return ax_client_width(FAx); }
+    void SetClientWidth(int v) { ax_set_client_size(FAx, v, ax_client_height(FAx)); }
+    int GetClientHeight() { return ax_client_height(FAx); }
+    void SetClientHeight(int v) { ax_set_client_size(FAx, ax_client_width(FAx), v); }
+    TAlign GetAlign() { return (TAlign)ax_align(FAx); }
+    void SetAlign(TAlign v) { ax_set_align(FAx, v); }
+    TAnchors GetAnchors() { return TAnchors::FromBits((unsigned)ax_anchors(FAx)); }
+    void SetAnchors(TAnchors v) { ax_set_anchors(FAx, (int)v.Bits()); }
+    bool GetVisible() { return ax_visible(FAx); }
+    void SetVisible(bool v) { ax_set_visible(FAx, v); }
+    bool GetEnabled() { return ax_enabled(FAx); }
+    void SetEnabled(bool v) { ax_set_enabled(FAx, v); }
+    String GetCaption() { return ax_caption(FAx); }
+    void SetCaption(const String &s) { ax_set_caption(FAx, s.c_str()); }
+    String GetText() { return ax_text(FAx); }
+    void SetText(const String &s) { ax_set_text(FAx, s.c_str()); }
+    String GetHint() { return GetStr("Hint"); }
+    void SetHint(const String &s) { SetStr("Hint", s); }
+    TColor GetColor() { return (TColor)GetInt("Color"); }
+    void SetColor(TColor c) { SetInt("Color", c); }
+    TWinControl *GetParent();
+    void SetParent(TWinControl *p);
+    TPopupMenu *GetPopupMenu();
+    void SetPopupMenu(TPopupMenu *m);
+    TFont *GetFont() { return Sub("Font"); }
+    void SetBounds(int l, int t, int w, int h) { ax_set_bounds(FAx, l, t, w, h); }
+    void Show() { ax_show(FAx); }
+    void Hide() { ax_hide(FAx); }
+    void Repaint() { ax_repaint(FAx); }
+    void Invalidate() { ax_repaint(FAx); }
+    void Refresh() { ax_repaint(FAx); }
+    __declspec(property(get = GetLeft, put = SetLeft)) int Left;
+    __declspec(property(get = GetTop, put = SetTop)) int Top;
+    __declspec(property(get = GetWidth, put = SetWidth)) int Width;
+    __declspec(property(get = GetHeight, put = SetHeight)) int Height;
+    __declspec(property(get = GetClientWidth, put = SetClientWidth)) int ClientWidth;
+    __declspec(property(get = GetClientHeight, put = SetClientHeight)) int ClientHeight;
+    __declspec(property(get = GetAlign, put = SetAlign)) TAlign Align;
+    __declspec(property(get = GetAnchors, put = SetAnchors)) TAnchors Anchors;
+    __declspec(property(get = GetVisible, put = SetVisible)) bool Visible;
+    __declspec(property(get = GetEnabled, put = SetEnabled)) bool Enabled;
+    __declspec(property(get = GetCaption, put = SetCaption)) String Caption;
+    __declspec(property(get = GetText, put = SetText)) String Text;
+    __declspec(property(get = GetHint, put = SetHint)) String Hint;
+    __declspec(property(get = GetColor, put = SetColor)) TColor Color;
+    __declspec(property(get = GetParent, put = SetParent)) TWinControl *Parent;
+    __declspec(property(get = GetPopupMenu, put = SetPopupMenu)) TPopupMenu *PopupMenu;
+    __declspec(property(get = GetFont)) TFont *Font;
+    AX_EVENT_PROP(OnDblClick, TNotifyEvent)
+    AX_EVENT_PROP(OnChange, TNotifyEvent)
+    AX_EVENT_PROP(OnResize, TNotifyEvent)
+    AX_EVENT_PROP(OnPaint, TNotifyEvent)
+    AX_EVENT_PROP(OnSelect, TNotifyEvent)
+    AX_EVENT_PROP(OnMouseDown, TMouseEvent)
+    AX_EVENT_PROP(OnMouseUp, TMouseEvent)
+    AX_EVENT_PROP(OnMouseMove, TMouseMoveEvent)
+};
+
+class TGraphicControl : public TControl {
+public:
+    using TControl::TControl;
+};
+
+class TWinControl : public TControl {
+public:
+    using TControl::TControl;
+    int GetTabOrder() { return ax_tab_order(FAx); }
+    void SetTabOrder(int v) { ax_set_tab_order(FAx, v); }
+    bool GetTabStop() { return ax_tab_stop(FAx); }
+    void SetTabStop(bool v) { ax_set_tab_stop(FAx, v); }
+    void SetFocus() { ax_set_focus(FAx); }
+    bool Focused() { return ax_focused(FAx); }
+    bool CanFocus() { return ax_can_focus(FAx); }
+    int GetControlCount();
+    TControl *GetControl(int i);
+    __declspec(property(get = GetTabOrder, put = SetTabOrder)) int TabOrder;
+    __declspec(property(get = GetTabStop, put = SetTabStop)) bool TabStop;
+    __declspec(property(get = GetControlCount)) int ControlCount;
+    __declspec(property(get = GetControl)) TControl *Controls[];
+    AX_EVENT_PROP(OnEnter, TNotifyEvent)
+    AX_EVENT_PROP(OnExit, TNotifyEvent)
+    AX_EVENT_PROP(OnKeyPress, TKeyPressEvent)
+    AX_EVENT_PROP(OnKeyDown, TKeyEvent)
+};
+
+/* what a form class says of itself (C++Builder: its RTTI) -- its fields and handlers, by name */
+class AxPublisher {
+public:
+    std::map<std::string, std::function<void(TComponent *)>> fields;
+    std::map<std::string, AxAnyEvent> handlers;
+    template <class F, class C> void Field(const char *name, C *&field)
+    {
+        fields[name] = [&field](TComponent *c) { field = dynamic_cast<C *>(c); };
+    }
+    template <class F> void Handler(const char *name, F *self, void (__fastcall F::*m)(TObject *))
+    {
+        AxAnyEvent e; e.kind = 0; e.notify = [self, m](TObject *s) { (self->*m)(s); }; handlers[name] = e;
+    }
+    template <class F> void Handler(const char *name, F *self, void (__fastcall F::*m)(TObject *, WideChar &))
+    {
+        AxAnyEvent e; e.kind = 1; e.keypress = [self, m](TObject *s, WideChar &k) { (self->*m)(s, k); }; handlers[name] = e;
+    }
+    template <class F> void Handler(const char *name, F *self, void (__fastcall F::*m)(TObject *, Word &, TShiftState))
+    {
+        AxAnyEvent e; e.kind = 2; e.key = [self, m](TObject *s, Word &k, TShiftState sh) { (self->*m)(s, k, sh); }; handlers[name] = e;
+    }
+    template <class F> void Handler(const char *name, F *self, void (__fastcall F::*m)(TObject *, TMouseButton, TShiftState, int, int))
+    {
+        AxAnyEvent e; e.kind = 3; e.mouse = [self, m](TObject *s, TMouseButton b, TShiftState sh, int x, int y) { (self->*m)(s, b, sh, x, y); };
+        handlers[name] = e;
+    }
+    template <class F> void Handler(const char *name, F *self, void (__fastcall F::*m)(TObject *, TShiftState, int, int))
+    {
+        AxAnyEvent e; e.kind = 4; e.mousemove = [self, m](TObject *s, TShiftState sh, int x, int y) { (self->*m)(s, sh, x, y); };
+        handlers[name] = e;
+    }
+    template <class F> void Handler(const char *name, F *self, void (__fastcall F::*m)(TObject *, TCloseAction &))
+    {
+        AxAnyEvent e; e.kind = 5; e.close = [self, m](TObject *s, TCloseAction &a) { (self->*m)(s, a); }; handlers[name] = e;
+    }
+    template <class F> void Handler(const char *name, F *self, void (__fastcall F::*m)(TObject *, bool &))
+    {
+        AxAnyEvent e; e.kind = 6; e.closequery = [self, m](TObject *s, bool &c) { (self->*m)(s, c); }; handlers[name] = e;
+    }
+};
+
+/* in a form class: AX_PUBLISHED(TForm1, AX_FIELD(Button1) AX_HANDLER(Button1Click)) */
+#define AX_PUBLISHED(Class, list)                                                                    \
+    void AxPublish(AxPublisher &p) override { typedef Class AxSelf; (void)sizeof(AxSelf *); list }
+#define AX_FIELD(name) p.Field<AxSelf>(#name, name);
+#define AX_HANDLER(name) p.Handler<AxSelf>(#name, this, &AxSelf::name);
+
+class TForm : public TWinControl {
+    friend class TApplication;
+public:
+    explicit TForm(TComponent *AOwner);
+    TForm(TComponent *AOwner, AxControl *existing) : TWinControl(AOwner, existing) {}
+    virtual void AxPublish(AxPublisher &) {}
+    bool LoadForm(TForm *self, const String &file);     /* the form file: its components, fields and handlers */
+    TPosition GetPosition() { return (TPosition)ax_form_position(FAx); }
+    void SetPosition(TPosition p) { ax_set_form_position(FAx, p); }
+    TFormBorderStyle GetBorderStyle() { return (TFormBorderStyle)ax_border_style(FAx); }
+    void SetBorderStyle(TFormBorderStyle b) { ax_set_border_style(FAx, b); }
+    bool GetKeyPreview() { return GetBool("KeyPreview"); }
+    void SetKeyPreview(bool v) { ax_set_key_preview(FAx, v); SetBool("KeyPreview", v); }
+    TModalResult GetModalResult() { return ax_modal_result(FAx); }
+    void SetModalResult(TModalResult m) { ax_set_modal_result(FAx, m); }
+    TMainMenu *GetMenu();
+    void SetMenu(TMainMenu *m);
+    TWinControl *GetActiveControl();
+    void SetActiveControl(TWinControl *c);
+    int ShowModal() { return ax_show_modal(FAx); }
+    void Close() { ax_close(FAx); }
+    void Release();
+    void BringToFront() { ax_bring_to_front(FAx); }
+    __declspec(property(get = GetPosition, put = SetPosition)) TPosition Position;
+    __declspec(property(get = GetBorderStyle, put = SetBorderStyle)) TFormBorderStyle BorderStyle;
+    __declspec(property(get = GetKeyPreview, put = SetKeyPreview)) bool KeyPreview;
+    __declspec(property(get = GetModalResult, put = SetModalResult)) TModalResult ModalResult;
+    __declspec(property(get = GetMenu, put = SetMenu)) TMainMenu *Menu;
+    __declspec(property(get = GetActiveControl, put = SetActiveControl)) TWinControl *ActiveControl;
+    AX_EVENT_PROP(OnCreate, TNotifyEvent)
+    AX_EVENT_PROP(OnShow, TNotifyEvent)
+    AX_EVENT_PROP(OnHide, TNotifyEvent)
+    AX_EVENT_PROP(OnClose, TCloseEvent)
+    AX_EVENT_PROP(OnCloseQuery, TCloseQueryEvent)
+};
+typedef TForm TCustomForm;
+
+/* ---- the application --------------------------------------------------------------------------------------- */
+
+struct AxMetaClass {
+    void (*make)(TComponent *owner, void *ref);
+};
+template <class T> AxMetaClass AxClassOf() { return AxMetaClass{ [](TComponent *o, void *ref) { *(T **)ref = new T(o); } }; }
+#define __classid(T) (AxClassOf<T>())
+
+class Exception : public TObject {
+public:
+    String Message;
+    explicit Exception(const String &msg) : Message(msg) {}
+};
+
+class TApplication : public TComponent {
+    TForm *FMain = nullptr;
+    String FTitle;
+    bool FTaskBar = true;
+public:
+    TApplication() : TComponent(nullptr) {}
+    ~TApplication();
+    void Initialize();
+    void CreateForm(const AxMetaClass &mc, void *ref);
+    void Run();
+    void Terminate() { ax_terminate(); }
+    void ProcessMessages() { ax_process_messages(); }
+    void ShowException(Exception *e);
+    int MessageBox(const String &text, const String &caption, int flags = 0)    /* (inline: windows.h's macro) */
+    {
+        (void)caption, (void)flags;
+        return ax_message_dlg(text.c_str(), AX_MTINFORMATION, AX_MBOK);
+    }
+    TForm *GetMainForm() { return FMain; }
+    String GetTitle() { return FTitle; }
+    void SetTitle(const String &t) { FTitle = t; }
+    bool GetTaskBar() { return FTaskBar; }
+    void SetTaskBar(bool v) { FTaskBar = v; }
+    __declspec(property(get = GetMainForm)) TForm *MainForm;
+    __declspec(property(get = GetTitle, put = SetTitle)) String Title;
+    __declspec(property(get = GetTaskBar, put = SetTaskBar)) bool MainFormOnTaskBar;
+};
+extern TApplication *Application;
+
+void ShowMessage(const String &msg);
+int MessageDlg(const String &msg, TMsgDlgType type, TMsgDlgButtons buttons, int help = 0);
+bool InputQuery(const String &caption, const String &prompt, String &value);
+String InputBox(const String &caption, const String &prompt, const String &def);
+
+/* a form file's control's object, of its class (generated: the components' classes) */
+inline TComponent *AxMake(const char *vclClass, TComponent *owner, AxControl *c);
+
+/* the components: TButton, TEdit, TListBox... (generated from the descriptors) */
+#include "aesxcl_comp.hpp"
+
+#endif

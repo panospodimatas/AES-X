@@ -1520,7 +1520,9 @@ short aes_fsel_input(char *path, char *file, short *button)
     return aes_fsel_exinput(path, file, button, NULL);
 }
 
-/* ---- scripted input, for tests: AESW_INJECT="wait:500;key:1C0D;click:100,80;menu:12;close;shot:a.png" ---- */
+/* ---- scripted input, for tests: AESW_INJECT="wait:500;key:1C0D;click:100,80;menu:12;close;shot:a.png" ----
+ * (a native modal box -- form_alert, a file or colour dialog -- stops the script while it is up: queue the dlg: that
+ * answers it, and dlgshot:, before the step that opens it) */
 extern int aesw_png(const char *path);
 static char inj[8192];
 static char *inj_at;

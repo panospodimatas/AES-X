@@ -1,0 +1,351 @@
+/* AESXCL (A4): forms from files in Delphi's text form format -- AESBuilder's .xfm, Delphi's and C++Builder's text
+ * .dfm -- made at run time: each object a component by its class name (the descriptors, ax_desc.c), each property set
+ * by its name (ax_member_set), lists ("Items.Strings") first, references to other components (Associate, PopupMenu,
+ * Menu, ActivePage...) once all are made, collections (a status bar's Panels, a list view's Columns, a header's
+ * Sections) item by item, and each event ("OnClick = Button1Click") given to the program's binder, which finds
+ * the handler of that name (C: a table, ax_form_load_xfm_table; C++: the form class's own, aesxcl.hpp).
+ * What it cannot set (binary data, an unknown class or property) is listed by ax_xfm_skipped.
+ * The text is read by AESBuilder's parser (form/xfm.c).
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "ax_int.h"
+#include "form/xfm.h"
+
+static char g_skipped[4096], g_error[256];
+
+static void skip_note(const XfmObj *o, const char *what)
+{
+    size_t n = strlen(g_skipped);
+    if (n + 80 < sizeof(g_skipped))
+        snprintf(g_skipped + n, sizeof(g_skipped) - n, "%s%s.%s", n ? "; " : "", o->name, what);
+}
+
+const char *ax_xfm_skipped(void) { return g_skipped; }
+const char *ax_xfm_error(void) { return g_error; }
+
+/* ---- events by name ------------------------------------------------------------------------------------------ */
+
+static const struct { const char *name; int ev; } g_events[] = {
+    { "OnClick", EV_CLICK }, { "OnDblClick", EV_DBLCLICK }, { "OnChange", EV_CHANGE }, { "OnEnter", EV_ENTER },
+    { "OnExit", EV_EXIT }, { "OnKeyPress", EV_KEYPRESS }, { "OnKeyDown", EV_KEYDOWN }, { "OnResize", EV_RESIZE },
+    { "OnShow", EV_SHOW }, { "OnHide", EV_HIDE }, { "OnClose", EV_CLOSE }, { "OnCloseQuery", EV_CLOSEQUERY },
+    { "OnTimer", EV_TIMER }, { "OnSelect", EV_SELECT }, { "OnSelectCell", EV_SELECT }, { "OnDropDown", EV_DROPDOWN },
+    { "OnCloseUp", EV_CLOSEUP }, { "OnClickCheck", EV_CLICKCHECK }, { "OnScroll", EV_SCROLL }, { "OnPopup", EV_POPUP },
+    { "OnMoved", EV_MOVED }, { "OnColumnClick", EV_COLUMNCLICK }, { "OnSectionClick", EV_COLUMNCLICK },
+    { "OnSectionResize", EV_SECTIONRESIZE }, { "OnExpanded", EV_EXPANDED }, { "OnCollapsed", EV_COLLAPSED },
+    { "OnFind", EV_FIND }, { "OnReplace", EV_REPLACE }, { "OnExecute", EV_EXECUTE }, { "OnUpdate", EV_UPDATE },
+    { "OnPaint", EV_PAINT }, { "OnMouseDown", EV_MOUSEDOWN }, { "OnMouseMove", EV_MOUSEMOVE }, { "OnMouseUp", EV_MOUSEUP },
+    { "OnSetEditText", EV_CHANGE },
+};
+
+/* an event's handler by the event's name ("OnClick"): the function's type is the event's (AxNotifyEvent,
+ * AxKeyPressEvent, AxMouseEvent...); 0 no such event */
+int ax_on_event(AxControl *c, const char *event, void (*fn)(void), void *data)
+{
+    for (size_t i = 0; c && event && i < sizeof(g_events) / sizeof(g_events[0]); i++)
+        if (!strcmp(g_events[i].name, event)) {
+            ax_set_ev(c, g_events[i].ev, fn, data);
+            return 1;
+        }
+    return 0;
+}
+
+/* ---- values ------------------------------------------------------------------------------------------------- */
+
+static int ieq(const char *a, const char *b)
+{
+    for (; *a && tolower((unsigned char)*a) == tolower((unsigned char)*b); a++, b++)
+        ;
+    return tolower((unsigned char)*a) == tolower((unsigned char)*b);
+}
+
+/* a property's text as a value: a string, a Boolean, a number, an identifier or a set (as text); 0 something else
+ * (a list, a collection, binary data) */
+static int value_of(const char *text, AxValue *v, char **owned)
+{
+    *owned = NULL;
+    while (*text == ' ')
+        text++;
+    memset(v, 0, sizeof(*v));
+    if (*text == '\'' || *text == '#') {
+        *owned = xfm_unquote(text);
+        v->type = AXV_STR, v->s = *owned ? *owned : "";
+        return 1;
+    }
+    if (ieq(text, "True") || ieq(text, "False")) {
+        v->type = AXV_BOOL, v->i = ieq(text, "True");
+        return 1;
+    }
+    if (isdigit((unsigned char)*text) || ((*text == '-' || *text == '+') && isdigit((unsigned char)text[1]))) {
+        if (strpbrk(text, ".eE")) {
+            v->type = AXV_REAL, v->r = strtod(text, NULL), v->i = (long long)v->r;
+        } else {
+            v->type = AXV_INT, v->i = strtoll(text, NULL, 10), v->r = (double)v->i;
+        }
+        return 1;
+    }
+    if (*text == '[' || isalpha((unsigned char)*text) || *text == '_') {
+        v->type = AXV_STR, v->s = text;
+        return 1;
+    }
+    return 0;
+}
+
+/* a collection's items: "<item ... end item ... end>", each item's "Name = value" lines */
+static void collection(AxControl *c, const XfmObj *o, const char *prop, const char *text)
+{
+    int panels = c->kind == AX_STATUSBAR && ieq(prop, "Panels");
+    int columns = c->kind == AX_LISTVIEW && ieq(prop, "Columns");
+    int sections = c->kind == AX_HEADERCONTROL && ieq(prop, "Sections");
+    if (!panels && !columns && !sections) {
+        skip_note(o, prop);
+        return;
+    }
+    const char *p = text;
+    while ((p = strstr(p, "item")) != NULL) {
+        const char *end = strstr(p, "end");
+        if (!end)
+            break;
+        char cap[256] = "";
+        int width = panels ? 50 : 80;
+        for (const char *l = p + 4; l < end;) {
+            while (l < end && (*l == ' ' || *l == '\r' || *l == '\n'))
+                l++;
+            const char *eol = l;
+            while (eol < end && *eol != '\r' && *eol != '\n')
+                eol++;
+            char line[512];
+            snprintf(line, sizeof(line), "%.*s", (int)(eol - l), l);
+            char *eq = strchr(line, '=');
+            if (eq) {
+                *eq = 0;
+                char *name = line, *val = eq + 1;
+                for (char *e = name + strlen(name); e > name && e[-1] == ' ';)
+                    *--e = 0;
+                while (*val == ' ')
+                    val++;
+                if (ieq(name, "Width"))
+                    width = atoi(val);
+                else if (ieq(name, "Text") || ieq(name, "Caption")) {
+                    char *s = xfm_unquote(val);
+                    snprintf(cap, sizeof(cap), "%s", s ? s : "");
+                    free(s);
+                }
+            }
+            l = eol;
+        }
+        if (panels) {
+            int i = ax_panels_add(c, width);
+            ax_set_panel_text(c, i, cap);
+        } else
+            ax_sections_add(c, cap, width);
+        p = end + 3;
+    }
+}
+
+/* the designer's own, nothing at run time */
+static int designers(const char *n)
+{
+    static const char *names[] = { "PixelsPerInch", "TextHeight", "OldCreateOrder", "DesignSize", "ExplicitLeft",
+                                   "ExplicitTop", "ExplicitWidth", "ExplicitHeight", "Font.Charset", "Font.Height",
+                                   "Font.Name", "Font.Style", "ParentFont", "ParentColor", "ParentShowHint",
+                                   "ParentBiDiMode", "Ctl3D", "ParentCtl3D", "ShowHint", "StyleElements",
+                                   "AlignWithMargins", "Version", "TabOrder" , NULL };
+    for (int i = 0; names[i]; i++)
+        if (!strcmp(n, names[i]))
+            return 1;
+    return !strncmp(n, "Margins.", 8) || !strncmp(n, "Constraints.", 12) || !strncmp(n, "Touch.", 6);
+}
+
+struct ref {
+    AxControl *c;
+    char prop[48], target[64];
+};
+static struct ref *g_refs;
+static int g_nrefs, g_caprefs;
+
+static int is_ref(const char *n)
+{
+    static const char *names[] = { "Associate", "FocusControl", "PopupMenu", "Images", "Action", "Menu", "ActivePage",
+                                   NULL };
+    for (int i = 0; names[i]; i++)
+        if (!strcmp(n, names[i]))
+            return 1;
+    return 0;
+}
+
+static void apply(AxControl *c, const XfmObj *o, AxXfmBinder bind, void *data)
+{
+    /* lists first: the items before the index into them */
+    for (int i = 0; i < o->nprops; i++) {
+        const XfmProp *p = &o->props[i];
+        const char *v = p->value;
+        while (*v == ' ')
+            v++;
+        if (*v != '(')
+            continue;
+        char base[64];
+        snprintf(base, sizeof(base), "%s", p->name);
+        char *dot = strstr(base, ".Strings");
+        if (dot)
+            *dot = 0;
+        char *lines = xfm_strings(o, p->name);
+        AxValue val = { AXV_STR, 0, 0, lines ? lines : "" };
+        int r = ax_member_set(c, base, NULL, 0, &val);
+        if (r == AX_MEMBER_NONE && !strcmp(base, "Lines"))
+            r = ax_member_set(c, "Text", NULL, 0, &val);
+        if (r < 0)
+            skip_note(o, p->name);
+        free(lines);
+    }
+    for (int i = 0; i < o->nprops; i++) {
+        const XfmProp *p = &o->props[i];
+        const char *v = p->value;
+        while (*v == ' ')
+            v++;
+        if (*v == '(' || designers(p->name))
+            continue;
+        if (AX_NONVISUAL(c->kind) && (!strcmp(p->name, "Left") || !strcmp(p->name, "Top")))
+            continue;                       /* (where the designer shows a timer, a menu, a dialog) */
+        if (!strncmp(p->name, "On", 2) && isupper((unsigned char)p->name[2])) {
+            if (bind)
+                bind(c, p->name, v, data);
+            continue;
+        }
+        if (*v == '<') {
+            collection(c, o, p->name, v);
+            continue;
+        }
+        if (*v == '{') {                    /* binary data (a picture, a glyph): A6 */
+            skip_note(o, p->name);
+            continue;
+        }
+        if (is_ref(p->name)) {
+            if (g_nrefs == g_caprefs) {
+                g_caprefs = g_caprefs ? g_caprefs * 2 : 16;
+                g_refs = realloc(g_refs, (size_t)g_caprefs * sizeof(*g_refs));
+            }
+            struct ref *r = &g_refs[g_nrefs++];
+            r->c = c;
+            snprintf(r->prop, sizeof(r->prop), "%s", p->name);
+            snprintf(r->target, sizeof(r->target), "%s", v);
+            continue;
+        }
+        AxValue val;
+        char *owned;
+        if (!value_of(v, &val, &owned)) {
+            skip_note(o, p->name);
+            continue;
+        }
+        int r = ax_member_set(c, p->name, NULL, 0, &val);
+        if (r == AX_MEMBER_NONE && !strcmp(p->name, "Font.Style")) /* (fsBold, fsItalic: kept) */
+            r = AX_MEMBER_KEPT;
+        if (r < 0)
+            skip_note(o, p->name);
+        free(owned);
+    }
+}
+
+static void make_kids(AxControl *parent, const XfmObj *o, AxXfmBinder bind, void *data)
+{
+    for (int i = 0; i < o->nkids; i++) {
+        const XfmObj *k = o->kids[i];
+        AxControl *c = ax_create_component(k->cls, parent, k->name);
+        if (!c) {
+            skip_note(k, k->cls);
+            continue;
+        }
+        apply(c, k, bind, data);
+        if (k->nkids)
+            make_kids(c, k, bind, data);
+    }
+}
+
+static void resolve_refs(AxControl *form)
+{
+    for (int i = 0; i < g_nrefs; i++) {
+        struct ref *r = &g_refs[i];
+        AxControl *t = ax_find(form, r->target);
+        if (!t)
+            continue;
+        if (!strcmp(r->prop, "Associate"))
+            ax_set_associate(r->c, t);
+        else if (!strcmp(r->prop, "FocusControl"))
+            ax_set_focus_control(r->c, t);
+        else if (!strcmp(r->prop, "PopupMenu"))
+            ax_set_popup_menu(r->c, t);
+        else if (!strcmp(r->prop, "Images"))
+            ax_set_images(r->c, t);
+        else if (!strcmp(r->prop, "Action"))
+            ax_set_action(r->c, t);
+        else if (!strcmp(r->prop, "Menu"))
+            ax_set_menu(r->c, t);
+        else if (!strcmp(r->prop, "ActivePage"))
+            ax_set_active_page(r->c, t);
+    }
+    g_nrefs = 0;
+}
+
+/* the form in text into form (NULL: a new one); the form, NULL when the text is not one (ax_xfm_error says why) */
+AxControl *ax_form_read_xfm(AxControl *form, const char *text, AxXfmBinder bind, void *data)
+{
+    g_skipped[0] = g_error[0] = 0;
+    XfmObj *root = xfm_read(text ? text : "", g_error, sizeof(g_error));
+    if (!root)
+        return NULL;
+    if (!form) {
+        form = ax_create(AX_FORM, NULL, root->name);
+        if (!form) {
+            xfm_free(root);
+            snprintf(g_error, sizeof(g_error), "no room for another form");
+            return NULL;
+        }
+    } else if (root->name[0])
+        ax_set_name(form, root->name);
+    ax_begin_update(form);
+    apply(form, root, bind, data);
+    make_kids(form, root, bind, data);
+    resolve_refs(form);
+    ax_end_update(form);
+    xfm_free(root);
+    return form;
+}
+
+AxControl *ax_form_load_xfm(AxControl *form, const char *path, AxXfmBinder bind, void *data)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        snprintf(g_error, sizeof(g_error), "%s: not read", path);
+        return NULL;
+    }
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    char *text = malloc((size_t)(n > 0 ? n : 0) + 1);
+    size_t got = fread(text, 1, (size_t)(n > 0 ? n : 0), f);
+    fclose(f);
+    text[got] = 0;
+    AxControl *r = ax_form_read_xfm(form, text, bind, data);
+    free(text);
+    return r;
+}
+
+/* C's binder: handlers from a table by name */
+static void table_bind(AxControl *c, const char *event, const char *handler, void *data)
+{
+    const AxXfmHandler *t = data;
+    for (; t && t->name; t++)
+        if (!strcmp(t->name, handler)) {
+            ax_on_event(c, event, t->fn, t->data);
+            return;
+        }
+}
+
+AxControl *ax_form_load_xfm_table(const char *path, const AxXfmHandler *handlers)
+{
+    return ax_form_load_xfm(NULL, path, table_bind, (void *)handlers);
+}
