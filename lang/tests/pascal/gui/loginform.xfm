@@ -1,0 +1,56 @@
+object Login: TLogin
+  Caption = 'Log in'
+  ClientWidth = 283
+  ClientHeight = 131
+  object cancel: TButton
+    Left = 140
+    Top = 96
+    Width = 64
+    Height = 25
+    Caption = 'Cancel'
+  end
+  object ok: TButton
+    Left = 209
+    Top = 96
+    Width = 64
+    Height = 25
+    Caption = 'Log in'
+    OnClick = OKClick
+  end
+  object Label1: TLabel
+    Left = 10
+    Top = 13
+    Width = 26
+    Height = 16
+    Caption = 'User:'
+  end
+  object user: TEdit
+    Left = 73
+    Top = 10
+    Width = 200
+    Height = 23
+    OnChange = UserChange
+  end
+  object Label2: TLabel
+    Left = 10
+    Top = 41
+    Width = 53
+    Height = 16
+    Caption = 'Password:'
+  end
+  object password: TEdit
+    Left = 73
+    Top = 38
+    Width = 200
+    Height = 23
+    Password = True
+  end
+  object remember: TCheckBox
+    Left = 73
+    Top = 66
+    Width = 102
+    Height = 20
+    Caption = 'Remember me'
+    OnClick = RememberClick
+  end
+end

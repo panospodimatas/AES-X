@@ -79,7 +79,7 @@ var
 
 implementation
 
-{$R ..\..\basic\gui\comps.nform}
+{$R ..\..\basic\gui\comps.xfm}
 
 procedure TComps.FormCreate(Sender: TObject);
 var

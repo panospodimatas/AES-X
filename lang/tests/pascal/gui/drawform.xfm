@@ -1,0 +1,5 @@
+object DrawF: TDrawF
+  Caption = 'Draw'
+  ClientWidth = 200
+  ClientHeight = 120
+end

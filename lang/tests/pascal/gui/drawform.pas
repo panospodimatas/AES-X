@@ -30,7 +30,7 @@ function ShiftText(Shift: TShiftState): string;
 
 implementation
 
-{$R drawform.nform}
+{$R drawform.xfm}
 
 function Hex(C: TColor): string;
 begin

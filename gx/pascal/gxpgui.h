@@ -1,0 +1,132 @@
+/*
+ * gx (AES Everywhere A5d): gxPascal's forms on AESXCL -- what the Pascal units Controls, StdCtrls, ComCtrls, Menus,
+ * ExtCtrls, Forms, Dialogs and Graphics call (external routines: NappBuilder's npgui.h's calls, npg_* and npc_*,
+ * kept as the units have them).
+ *
+ * A program that uses Forms starts in npg_main(): AESXCL starts, the program's units and body run, then AESXCL's
+ * loop while a form is shown (Application.Run: npg_run).  GXRT_GUI_HIDDEN=1 shows no window (tests): forms are made
+ * and their events run when the code calls them; ShowModal returns at once, MessageDlg prints and answers its first
+ * button, InputBox gives its default.  GXRT_GUI_HIDDEN=<ms> runs the loop with no window shown, until the forms
+ * close or that long has passed: timers tick.
+ *
+ * A form is the AESXCL form its .xfm makes (the compiler's glue: <Unit>__nform gives it as the "layout"); its
+ * components are found in it by name (gxbind.c), each one's events to the Pascal object through the dispatcher Forms
+ * sets.  A form with no controls draws on itself: a paint box over it (its surface).
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#ifndef GXPGUI_H
+#define GXPGUI_H
+
+#include <gxrt/gxrt.h>
+#include <stdint.h>
+
+/* the components' kinds (ncomp.h's NC_KIND_), as the units have them */
+enum
+{
+    NPG_K_LABEL = 1, NPG_K_BUTTON, NPG_K_CHECK, NPG_K_CHECK3, NPG_K_RADIO, NPG_K_EDIT, NPG_K_POPUP, NPG_K_COMBO,
+    NPG_K_LISTBOX, NPG_K_SLIDER, NPG_K_PROGRESS, NPG_K_UPDOWN, NPG_K_TEXTVIEW, NPG_K_VIEW, NPG_K_HLINE, NPG_K_VLINE,
+    NPG_K_IMAGEVIEW, NPG_K_TABLEVIEW, NPG_K_WEBVIEW, NPG_K_PICTURE, NPG_K_SHAPE, NPG_K_DRIVELIST, NPG_K_DIRLIST,
+    NPG_K_FILELIST, NPG_K_LAYOUT, NPG_K_MENUITEM, NPG_K_TIMER
+};
+
+/* what the dispatcher is told beyond the components' events (NC_EV_) */
+enum
+{
+    NPG_E_CLOSE = 100,
+    NPG_E_KEYDOWN = 101,                    /* a form's surface's keys: Delphi's virtual key (VK_), which OnKeyDown may change */
+    NPG_E_KEYUP = 102
+};
+
+typedef int32_t (*NPGDispatch)(void *obj, int32_t event, int16_t *key);
+
+int npg_main(int argc, char **argv, void (*body)(void));
+void npg_set_dispatch(NPGDispatch fn);
+void npg_set_destroy(void (*fn)(void));
+int32_t npg_hidden(void);
+void npg_run(void);
+void npg_terminate(void);
+
+void *npg_window(void *obj, void *layout, GxStr title, void *menubar);
+void *npg_layout_empty(void);
+void npg_window_title(void *window, GxStr title);
+void npg_window_show(void *window);
+void npg_window_hide(void *window);
+int32_t npg_window_modal(void *window);
+void npg_window_stop_modal(void *window, int32_t code);
+void npg_window_destroy(void *window);
+void npg_free(void *p);
+
+void *npg_bind(const void *defs, int32_t index, void *nf, void *layout, void *window, void *obj);
+void *npg_bind_alone(GxStr word, void *obj);
+void npg_unbind(void *bind);
+enum { NPG_GET = 1, NPG_SET = 2, NPG_CALL = 3 };
+int32_t npg_member(void *bind, GxStr name, int32_t op, const void *args, int32_t nargs, void *out);
+GxStr npg_cstr(const char *s);
+void *npg_bind_control(void *bind);
+int32_t npg_bind_kind(void *bind);
+void npg_focus(void *window, void *ctl);
+void npg_forget(void *obj);
+
+int32_t npg_count(void *ctl, int32_t kind);
+GxStr npg_item(void *ctl, int32_t kind, int32_t index);
+void npg_set_item(void *ctl, int32_t kind, int32_t index, GxStr text);
+void npg_insert(void *ctl, int32_t kind, int32_t index, GxStr text);
+void npg_delete(void *ctl, int32_t kind, int32_t index);
+void npg_clear(void *ctl, int32_t kind);
+GxStr npg_lines(void *ctl);
+void npg_set_lines(void *ctl, GxStr text);
+void npg_progress_undefined(void *ctl, int32_t on);
+
+/* canvases (gxcanvas.c) */
+void *npc_new(void);
+void npc_free(void *canvas);
+void npc_state(void *canvas, int32_t pencolor, int32_t penwidth, int32_t penstyle, int32_t brushcolor, int32_t brushstyle, GxStr fontname, double fontsize, int32_t fontstyle, int32_t fontcolor);
+void npc_modes(void *canvas, int32_t penmode, int32_t copymode);
+void npc_back(void *canvas, int32_t color, int32_t control);
+void npc_size(void *canvas, int32_t width, int32_t height);
+int32_t npc_width(void *canvas);
+int32_t npc_height(void *canvas);
+void npc_line(void *canvas, int32_t x1, int32_t y1, int32_t x2, int32_t y2);
+void npc_shape(void *canvas, int32_t shape, int32_t x1, int32_t y1, int32_t x2, int32_t y2, int32_t rx, int32_t ry, int32_t fill, int32_t frame);
+void npc_poly(void *canvas, const int32_t *xy, int32_t n, int32_t closed);
+void npc_arc(void *canvas, int32_t kind, int32_t x1, int32_t y1, int32_t x2, int32_t y2, int32_t x3, int32_t y3, int32_t x4, int32_t y4);
+void npc_text(void *canvas, int32_t x, int32_t y, GxStr text);
+void npc_extent(void *canvas, GxStr text, int32_t *width, int32_t *height);
+void npc_draw(void *canvas, int32_t x, int32_t y, int32_t w, int32_t h, void *source);
+void npc_copy(void *canvas, int32_t dx1, int32_t dy1, int32_t dx2, int32_t dy2, void *source, int32_t sx1, int32_t sy1, int32_t sx2, int32_t sy2);
+int32_t npc_pixel(void *canvas, int32_t x, int32_t y);
+void npc_set_pixel(void *canvas, int32_t x, int32_t y, int32_t color);
+int32_t npc_load(void *canvas, GxStr path);
+int32_t npc_save(void *canvas, GxStr path);
+void npc_assign(void *canvas, void *source);
+void npg_canvas_attach(void *bind, void *canvas);
+int32_t npg_canvas_begin(void *bind, int32_t *col, int32_t *row, int32_t *rect);
+void npg_canvas_end(void *bind);
+/* gxcanvas.c's, for the controls */
+void npc_changed(void *canvas, void (*fn)(void *data), void *data);
+const uint32_t *gx_canvas_pixels(void *canvas, int *w, int *h);
+void gx_canvas_live(void *canvas, int w, int h);
+uint32_t *gx_canvas_unlive(void *canvas, int *w, int *h);
+
+void npg_mouse(void *bind, int32_t *button, int32_t *shift, int32_t *x, int32_t *y);
+void npg_invalidate(void *bind);
+void npg_view_size(void *bind, int32_t *width, int32_t *height);
+
+void *npg_surface(void *layout, void *obj);
+void npg_surface_free(void *surface);
+void npg_surface_window(void *surface, void *window);
+void npg_surface_focus(void *surface);
+void npg_surface_canvas(void *surface, void *canvas);
+int32_t npg_surface_begin(void *surface);
+void npg_surface_end(void *surface);
+void npg_surface_mouse(void *surface, int32_t *button, int32_t *shift, int32_t *x, int32_t *y);
+int32_t npg_surface_shift(void *surface);
+void npg_surface_color(void *surface, int32_t color);
+void npg_surface_invalidate(void *surface);
+void npg_client_size(void *surface, void *window, int32_t *width, int32_t *height);
+void npg_set_client_size(void *surface, void *window, int32_t width, int32_t height);
+
+int32_t npg_msgbox(GxStr text, int32_t flags, GxStr title);
+GxStr npg_inputbox(GxStr prompt, GxStr title, GxStr def, int32_t *ok);
+
+#endif

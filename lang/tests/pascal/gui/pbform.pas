@@ -22,7 +22,7 @@ implementation
 uses
   DrawForm;
 
-{$R pbform.nform}
+{$R pbform.xfm}
 
 procedure TPbf.pbPaint(Sender: TObject);
 begin

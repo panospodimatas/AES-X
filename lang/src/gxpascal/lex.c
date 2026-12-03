@@ -821,8 +821,10 @@ static void i_directive(Lexer *lx, const char *text, size_t len, Pos pos)
     else if (strcmp(name, "longstrings") == 0)
         lx->unit->shortstrings = np_eq(arg, "off");
     else if ((strcmp(name, "r") == 0 || strcmp(name, "resource") == 0) && m > 6 && np_eq(arg + m - 6, ".nform"))
+        np_error(lx->np, pos, "forms are .xfm files now: {$R *.xfm}");
+    else if ((strcmp(name, "r") == 0 || strcmp(name, "resource") == 0) && m > 4 && (np_eq(arg + m - 4, ".xfm") || np_eq(arg + m - 4, ".dfm")))
     {
-        /* a form's layout: forms.c binds it to the unit's form class */
+        /* a form's .xfm (a .dfm's text is the same): forms.c binds it to the unit's form class */
         char *a = arg;
         if (*a == '\'')
         {
@@ -833,9 +835,9 @@ static void i_directive(Lexer *lx, const char *text, size_t len, Pos pos)
             a[k] = '\0';
         }
         if (lx->unit->isprogram)
-            np_error(lx->np, pos, "a form's .nform goes in its unit, not in the program");
+            np_error(lx->np, pos, "a form's .xfm goes in its unit, not in the program");
         else if (lx->unit->nform != NULL)
-            np_error(lx->np, pos, "a unit has one form: '%s' is its .nform already", lx->unit->nform);
+            np_error(lx->np, pos, "a unit has one form: '%s' is its .xfm already", lx->unit->nform);
         else
         {
             lx->unit->nform = ar_strdup(lx->np, a);

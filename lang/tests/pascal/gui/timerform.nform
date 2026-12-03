@@ -1,7 +1,0 @@
-form ticker {
-    title "Timers"
-    timer tick { interval 20 disabled }
-    layout 1 1 {
-        cell 0 0 label count { text "0" }
-    }
-}

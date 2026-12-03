@@ -1,7 +1,7 @@
 create: Log in [Log in] [Cancel] FALSE
 user: panos
 remember: TRUE
-names: User OK 5
+names: User OK 7
 ok: panos/secret TRUE
 Welcome, panos
 Remember?

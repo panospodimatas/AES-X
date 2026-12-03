@@ -7,5 +7,5 @@ type
     OK: TEdit;
   end;
 implementation
-{$R *.nform}
+{$R *.xfm}
 end.

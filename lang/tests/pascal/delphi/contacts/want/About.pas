@@ -5,14 +5,14 @@ unit About;
 interface
 
 uses
-  SysUtils, Classes, Forms, Controls, StdCtrls, ExtCtrls;
+  SysUtils, Classes, Graphics, Forms, Controls, StdCtrls, Buttons, ExtCtrls;
 
 type
   TAboutBox = class(TForm)
-    ProgramIcon: TControl;
+    ProgramIcon: TImage;
     ProductName: TLabel;
     Version: TLabel;
-    Bevel1: TControl;
+    Bevel1: TBevel;
     OKButton: TButton;
     procedure OKButtonClick(Sender: TObject);
   private
@@ -26,7 +26,7 @@ var
 
 implementation
 
-{$R *.nform}
+{$R *.xfm}
 
 procedure TAboutBox.OKButtonClick(Sender: TObject);
 begin

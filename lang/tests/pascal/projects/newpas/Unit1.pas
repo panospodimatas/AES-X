@@ -20,7 +20,7 @@ var
 
 implementation
 
-{$R *.nform}
+{$R *.xfm}
 
 procedure TForm1.okClick(Sender: TObject);
 begin

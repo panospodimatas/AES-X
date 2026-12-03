@@ -6,7 +6,7 @@ type
     procedure NamesSelect(Sender: TObject; Index: Integer);
   end;
 implementation
-{$R *.nform}
+{$R *.xfm}
 procedure TErrSig.NamesSelect(Sender: TObject; Index: Integer);
 begin
 end;

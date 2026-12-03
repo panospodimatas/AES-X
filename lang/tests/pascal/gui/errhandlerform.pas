@@ -6,7 +6,7 @@ type
     procedure GoClik(Sender: TObject);
   end;
 implementation
-{$R *.nform}
+{$R *.xfm}
 procedure TErr_Handler.GoClik(Sender: TObject);
 begin
 end;

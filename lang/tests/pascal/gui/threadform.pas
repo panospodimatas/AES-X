@@ -29,7 +29,7 @@ var
 
 implementation
 
-{$R *.nform}
+{$R *.xfm}
 
 procedure TStepper.Show;
 begin

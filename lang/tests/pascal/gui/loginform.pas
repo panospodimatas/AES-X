@@ -25,7 +25,7 @@ var
 
 implementation
 
-{$R *.nform}
+{$R *.xfm}
 
 procedure TLogin.FormCreate(Sender: TObject);
 begin

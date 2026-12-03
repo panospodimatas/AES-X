@@ -1,27 +1,26 @@
 unit Forms;
-{ gxPascal's Forms: TForm, TApplication and Application, on NAppGUI's windows.
+{ gxPascal's Forms: TForm, TApplication and Application, on AESXCL's forms.
 
-  A form's class is the one its unit's $R of a .nform names (form login: TLogin);
-  the compiler binds the .nform to it: as the form is made, its layout and menu
-  bar become its window, each component of the .nform (control, menu item, timer,
-  dialog ...) an object of its class (button: TButton, edit: TEdit, opendialog:
-  TOpenDialog ...) in the field of its name, and each "on <event> <method>" the
-  object's event (OnClick, OnChange, ...). The form's
-  methods FormCreate, FormShow, FormHide, FormClose, FormCloseQuery and
-  FormDestroy, and a timer's <name>Timer, are bound by their names.
+  A form's class is the one its unit's $R of an .xfm names (object Login: TLogin); the
+  compiler binds the .xfm to it: as the form is made, AESXCL makes it from the .xfm,
+  each component of it (control, menu item, timer, dialog ...) an object of its class
+  (TButton, TEdit, TOpenDialog ...) in the field of its name, and each OnXxx = Method
+  the object's event. Handlers the .xfm does not name are bound by Delphi's IDE's
+  names: FormCreate, FormShow, FormHide, FormClose, FormCloseQuery, FormDestroy, a
+  timer's <name>Timer, a paint box's <name>Paint ...
 
-  A program that uses Forms runs in NAppGUI's loop: Application.Run shows the main
+  A program that uses Forms runs in AESXCL's loop: Application.Run shows the main
   form (the first one CreateForm made) and lets the loop go on when the program's
   body ends; code after Application.Run runs before the loop, not after it. The
   program ends as its main form closes. An exception that leaves an event handler
   shows in a message box, and the program goes on (EAbort shows nothing).
 
-  A form with no controls (no .nform, or a .nform whose layout is one empty cell) draws
-  on itself: its Canvas (kept, as a paint box's, outside OnPaint), OnPaint, OnClick,
-  OnDblClick, OnMouseDown/Move/Up, and the keys (OnKeyDown, OnKeyUp, OnKeyPress); its
-  methods FormPaint, FormMouseDown ... are bound by their names. Width and Height are
-  its client area's, as ClientWidth and ClientHeight. A form with controls draws on a
-  TPaintBox: NAppGUI's layouts have no place under the controls. }
+  A form with no controls (no .xfm, or one with none) draws on itself: its Canvas
+  (kept, as a paint box's, outside OnPaint), OnPaint, OnClick, OnDblClick,
+  OnMouseDown/Move/Up, and the keys (OnKeyDown, OnKeyUp, OnKeyPress); its methods
+  FormPaint, FormMouseDown ... are bound by their names. Width and Height are its
+  client area's, as ClientWidth and ClientHeight. A form with controls draws on a
+  TPaintBox. }
 
 { Delphi's mode, whatever the program's }
 {$MODE DELPHI}
@@ -105,8 +104,8 @@ type
     function CloseQuery: Boolean; virtual;
     { freed once the event that asks it is over }
     procedure Release;
-    { what the .nform's binder calls }
-    { ANF: nformc's struct of the form, ADefs: the table of its components (the compiler's glue) }
+    { what the .xfm's binder calls }
+    { ALayout: the AESXCL form, ADefs: the table of its components (the compiler's glue); ANF, AMenuBar: nil }
     procedure NPSetLayout(ALayout, AMenuBar, ANF, ADefs: Pointer; const ATitle: string);
     { the component of line AIndex of the table, an object of AClass }
     function NPAdd(AClass: TNCComponentClass; AIndex: Integer; const AName: string): TNCComponent;

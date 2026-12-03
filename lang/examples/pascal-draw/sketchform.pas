@@ -29,7 +29,7 @@ var
 
 implementation
 
-{$R sketchform.nform}
+{$R sketchform.xfm}
 
 procedure TSketch.FormCreate(Sender: TObject);
 begin

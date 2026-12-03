@@ -23,6 +23,13 @@ void gx_osmain_until(long long ms)
     g_until = ax_now_ms() + ms;
 }
 
+static void (*g_round)(void);               /* called each round of the loop (gxPascal: threads' Synchronize) */
+
+void gx_osmain_round(void (*fn)(void))
+{
+    g_round = fn;
+}
+
 int gx_osmain(int argc, char **argv, void *(*create)(void), void (*destroy)(void *app))
 {
     if (ax_init(argc, argv)) {
@@ -31,8 +38,12 @@ int gx_osmain(int argc, char **argv, void *(*create)(void), void (*destroy)(void
     }
     void *app = create();
     while (!g_finished && !(g_until && ax_now_ms() >= g_until))
+    {
+        if (g_round != NULL)
+            g_round();
         if (!ax_process_messages())
             break;
+    }
     destroy(app);
     ax_done();
     return 0;

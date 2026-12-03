@@ -1,0 +1,11 @@
+object Pbf: TPbf
+  Caption = 'Paint box'
+  ClientWidth = 100
+  ClientHeight = 60
+  object pb: TPaintBox
+    Left = 0
+    Top = 0
+    Width = 100
+    Height = 60
+  end
+end

@@ -1,0 +1,13 @@
+object Err_Handler: TErr_Handler
+  Caption = 'err_handler'
+  ClientWidth = 64
+  ClientHeight = 25
+  object go: TButton
+    Left = 0
+    Top = 0
+    Width = 64
+    Height = 25
+    Caption = 'Go'
+    OnClick = GoClick
+  end
+end

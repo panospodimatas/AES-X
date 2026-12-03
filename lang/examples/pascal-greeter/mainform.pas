@@ -1,6 +1,6 @@
 unit MainForm;
 
-{ The form's layout is mainform.nform (the form designer): a field here for
+{ The form's layout is mainform.xfm (the form designer): a field here for
   each control it names, a method for each of its events. }
 
 interface
@@ -27,7 +27,7 @@ var
 
 implementation
 
-{$R *.nform}
+{$R *.xfm}
 
 procedure TMain.FormCreate(Sender: TObject);
 begin

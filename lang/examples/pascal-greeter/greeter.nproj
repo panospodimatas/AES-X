@@ -3,5 +3,5 @@ project greeter {
     config debug
     file "greeter.dpr"
     file "mainform.pas"
-    file "mainform.nform"
+    file "mainform.xfm"
 }

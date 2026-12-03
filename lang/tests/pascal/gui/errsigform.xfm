@@ -1,0 +1,19 @@
+object ErrSig: TErrSig
+  Caption = 'errsig'
+  ClientWidth = 121
+  ClientHeight = 113
+  object Label1: TLabel
+    Left = 0
+    Top = 0
+    Width = 25
+    Height = 16
+    Caption = 'Pick:'
+  end
+  object names: TListBox
+    Left = 0
+    Top = 16
+    Width = 121
+    Height = 97
+    OnClick = NamesSelect
+  end
+end

@@ -2,20 +2,19 @@
  * AES Everywhere
  * gxPascal: Delphi projects into gxPascal's files
  *
- * A form's controls come from the components' descriptors (src/ncomp): a
- * Delphi class finds its component (TButton is "button"), whose design
- * properties name their .nform words and the Delphi properties they come
- * from ("text" is Caption). The importer reads those properties in Delphi's
- * encodings (taRightJustify, [fsBold], trVertical, clRed ...). gxPascal's
- * forms take P4's kinds for now (forms.c's i_KINDS); a component of another
- * kind falls back to the nearest one (a TBitBtn is a button, a TCheckListBox
- * a list box), and containers become layouts.
+ * A form's .dfm (text or binary) becomes its .xfm, Delphi's text form format
+ * that AESXCL and AESBuilder read: its objects and properties as Delphi wrote
+ * them. An object of a class gxPascal has (the components' descriptors,
+ * aesxcl/ncomp: its units' classes) stays as it is; a main menu or a tab sheet
+ * stays in the form, its field goes (its items and controls are fields); a
+ * container of another class gives its controls to its parent; the rest goes,
+ * told. Events gxPascal does not call go too, told.
  */
 
 #include "dfmimport.h"
 #include "dfm.inl"
 #include <ncomp/ncomp.h>
-#include "../nform/nfplace.h"
+#include "form/xfm.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -53,47 +52,16 @@ struct _dfmimport_t
     int noted_res;
 };
 
-/* The kinds gxPascal's forms bind (forms.c's i_KINDS), and their classes (its i_kindclass) */
-static const char *i_PKINDS[][2] = {
-    {"label", "TLabel"}, {"button", "TButton"}, {"check", "TCheckBox"}, {"check3", "TCheckBox"}, {"radio", "TRadioButton"},
-    {"edit", "TEdit"}, {"popup", "TComboBox"}, {"combo", "TComboBox"}, {"listbox", "TListBox"}, {"slider", "TTrackBar"},
-    {"progress", "TProgressBar"}, {"updown", "TUpDown"}, {"textview", "TMemo"}, {"view", "TControl"}, {"hline", "TControl"},
-    {"vline", "TControl"}, {"imageview", "TControl"}, {"tableview", "TControl"}, {"webview", "TControl"}, {"picture", "TControl"},
-    {"shape", "TControl"}, {"drivelist", "TComboBox"}, {"dirlist", "TListBox"}, {"filelist", "TListBox"}};
-
-/* Delphi's classes with no component of a kind gxPascal binds: the kind they become, and why it is less */
-static const char *i_FALLBACK[][3] = {
-    {"TBitBtn", "button", "its glyph is left out"},
-    {"TSpeedButton", "button", "a speed button is a push button"},
-    {"TStaticText", "label", NULL},
-    {"TLabeledEdit", "edit", "its label is left out"},
-    {"TMaskEdit", "edit", "its EditMask is left out"},
-    {"TSpinEdit", "edit", "its Value is the edit's Text"},
-    {"TButtonedEdit", "edit", NULL},
-    {"TRichEdit", "textview", "its text is plain text"},
-    {"TCheckListBox", "listbox", "its check boxes are left out"},
-    {"TScrollBar", "slider", NULL},
-    {"TStatusBar", "label", "a status bar is a label"},
-    {"TStringGrid", "tableview", "its cells are left out"},
-    {"TDrawGrid", "tableview", "its cells are left out"},
-    {"TValueListEditor", "tableview", "its cells are left out"},
-    {"TListView", "tableview", "its items are left out"}};
-
-/* Words a .nform keeps for itself, and C's (a control's name is a C name too) */
-static const char *i_RESERVED[] = {"margin", "group", "col", "row", "cell", "auto", "break", "case", "char", "const", "continue",
-                                   "default", "do", "double", "else", "enum", "extern", "float", "for", "goto", "if", "inline", "int",
-                                   "long", "register", "restrict", "return", "short", "signed", "sizeof", "static", "struct", "switch",
-                                   "typedef", "union", "unsigned", "void", "volatile", "while", NULL};
-
 /* gxPascal's units (rtl), and Delphi's that have no counterpart (their names after Vcl., Winapi. ...) */
 static const char *i_RTL[] = {"SysUtils", "Classes", "Math", "StrUtils", "DateUtils", "IniFiles", "Controls", "Forms", "Dialogs", "StdCtrls",
-                              "ExtCtrls", "ComCtrls", "Menus", "Generics.Collections", "Generics.Defaults", NULL};
-static const char *i_DROP[] = {"Windows", "Messages", "Variants", "Graphics", "Buttons", "ExtDlgs", "Mask", "Spin", "CheckLst", "Grids",
-                               "ShellAPI", "ImgList", "ActnList", "ToolWin", "Jpeg", "PngImage", "XPMan", "AppEvnts", "Clipbrd",
-                               "Printers", "CommCtrl", "MMSystem", "ValEdit", "FileCtrl", "Themes", "Styles", "UITypes", "Types",
-                               "ShlObj", "ActiveX", "ComObj", "OleCtrls", "SHDocVw", "Registry", "ImageList", "BaseImageCollection",
-                               "ImageCollection", "VirtualImageList", "WinXCtrls", "Samples.Spin", "Mask", "Imaging.jpeg",
-                               "Imaging.pngimage", "Imaging.GIFImg", NULL};
+                              "ExtCtrls", "ComCtrls", "Menus", "Generics.Collections", "Generics.Defaults", "Variants", "Graphics",
+                              "Buttons", "Mask", "CheckLst", "Grids", "ActnList", "ValEdit", "FileCtrl", "Types", "TypInfo", "Rtti",
+                              "SyncObjs", NULL};
+static const char *i_DROP[] = {"Windows", "Messages", "ExtDlgs", "Spin", "ShellAPI", "ImgList", "ToolWin", "Jpeg", "PngImage", "XPMan",
+                               "AppEvnts", "Clipbrd", "Printers", "CommCtrl", "MMSystem", "Themes", "Styles", "UITypes", "ShlObj",
+                               "ActiveX", "ComObj", "OleCtrls", "SHDocVw", "Registry", "ImageList", "BaseImageCollection",
+                               "ImageCollection", "VirtualImageList", "WinXCtrls", "Samples.Spin", "Imaging.jpeg", "Imaging.pngimage",
+                               "Imaging.GIFImg", NULL};
 
 /*---------------------------------------------------------------------------*/
 
@@ -699,7 +667,7 @@ static void i_uses(DfmImport *im, const char *file, const char *text, PEdits *ed
 
 /*---------------------------------------------------------------------------*/
 
-/* {$R *.dfm} (any case) as {$R *.nform}; in a program, {$R *.res} and {$R *.dres} go */
+/* {$R *.dfm} (any case) as {$R *.xfm}; in a program, {$R *.res} and {$R *.dres} go */
 static void i_resources(DfmImport *im, const char *file, const char *text, PEdits *edits, int *hasdfm)
 {
     const char *p = text;
@@ -719,7 +687,7 @@ static void i_resources(DfmImport *im, const char *file, const char *text, PEdit
             if (dfm_eq(w, "*.dfm") || dfm_eq(w, "*.xfm"))
             {
                 *hasdfm = 1;
-                i_edit(edits, (size_t)(t.at - text), t.len, dfm_strdup("{$R *.nform}"));
+                i_edit(edits, (size_t)(t.at - text), t.len, dfm_strdup("{$R *.xfm}"));
             }
             else if (i_ext(w, ".res") || i_ext(w, ".dres"))
             {
@@ -738,9 +706,9 @@ static void i_resources(DfmImport *im, const char *file, const char *text, PEdit
 }
 
 /*===========================================================================*/
-/* A form: its .nform */
+/* A form: its .xfm */
 
-/* A field of the form's class: its control's name in the .nform (NULL: the field goes) and its class (NULL: as it is) */
+/* A field of the form's class: its control's name (NULL: the field goes) and its class (NULL: as it is) */
 typedef struct _ffield_t FField;
 struct _ffield_t
 {
@@ -754,10 +722,6 @@ struct _fout_t
 {
     DfmImport *im;
     const char *file;
-    DBuf b;
-    int ppi;
-    int fontpt;
-    SList names; /* given in the .nform */
     FField *fields;
     int nfields;
     int cfields;
@@ -782,944 +746,226 @@ static void i_field(FOut *f, const char *name, const char *newname, const char *
 
 /*---------------------------------------------------------------------------*/
 
-static int i_px(const FOut *f, int64_t v)
+/* A value as Delphi writes it; its lines after the first indented by more (a collection's items' properties) */
+static void i_vtext(DBuf *b, const DVal *v, const char *more)
 {
-    return (int)((v * 96 + (f->ppi / 2)) / f->ppi);
-}
-
-/*---------------------------------------------------------------------------*/
-
-static void i_qstr(DBuf *b, const char *s)
-{
-    dbuf_add(b, "\"");
-    for (; *s != '\0'; ++s)
-    {
-        if (*s == '"' || *s == '\\')
-            dbuf_addn(b, "\\", 1), dbuf_addn(b, s, 1);
-        else if (*s == '\n')
-            dbuf_add(b, "\\n");
-        else if (*s == '\r')
-            ;
-        else if (*s == '\t')
-            dbuf_add(b, "\\t");
-        else
-            dbuf_addn(b, s, 1);
-    }
-    dbuf_add(b, "\"");
-}
-
-/*---------------------------------------------------------------------------*/
-
-/* A caption without its access key's & ("&&" is an &) */
-static char *i_caption(const char *s)
-{
-    char *d = malloc(strlen(s) + 1), *w = d;
-    for (; *s != '\0'; ++s)
-    {
-        if (*s == '&' && s[1] == '&')
-            *w++ = *s++;
-        else if (*s != '&')
-            *w++ = *s;
-    }
-    *w = '\0';
-    return d;
-}
-
-/*---------------------------------------------------------------------------*/
-
-/* The control's name in the .nform: a C name, not a word of the .nform's, unique */
-static char *i_name(FOut *f, const DObj *o)
-{
-    char name[160];
-    int i, n = 1;
-    snprintf(name, sizeof(name), "%s", *o->name != '\0' ? o->name : "ctl");
-    for (i = 0; i_RESERVED[i] != NULL; ++i)
-    {
-        if (strcmp(i_RESERVED[i], name) == 0)
-        {
-            char was[160];
-            snprintf(was, sizeof(was), "%s", name);
-            snprintf(name, sizeof(name), "%s_", was);
-            i_note(f->im, "%s: %s is a word of the .nform's: the control is %s (its field too)", f->file, was, name);
-            break;
-        }
-    }
-    {
-        size_t len = strlen(name);
-        while (i_find(&f->names, name) >= 0)
-            snprintf(name + len, sizeof(name) - len, "_%d", ++n);
-    }
-    i_add(&f->names, dfm_strdup(name));
-    return dfm_strdup(name);
-}
-
-/*---------------------------------------------------------------------------*/
-
-/* Delphi's colour (clRed, $00BBGGRR) as "#RRGGBB"; 0 for a system colour or none */
-static int i_color(const DVal *v, char out[8])
-{
-    static const struct
-    {
-        const char *name;
-        unsigned rgb;
-    } NAMES[] = {{"clBlack", 0x000000}, {"clMaroon", 0x800000}, {"clGreen", 0x008000}, {"clOlive", 0x808000}, {"clNavy", 0x000080}, {"clPurple", 0x800080}, {"clTeal", 0x008080}, {"clGray", 0x808080}, {"clSilver", 0xC0C0C0}, {"clRed", 0xFF0000}, {"clLime", 0x00FF00}, {"clYellow", 0xFFFF00}, {"clBlue", 0x0000FF}, {"clFuchsia", 0xFF00FF}, {"clAqua", 0x00FFFF}, {"clWhite", 0xFFFFFF}, {"clMoneyGreen", 0xC0DCC0}, {"clSkyBlue", 0xA6CAF0}, {"clCream", 0xFFFBF0}, {"clMedGray", 0xA4A0A0}};
     int i;
-    if (v == NULL)
-        return 0;
-    if (v->k == DV_IDENT)
+    char num[64];
+    switch (v->k)
     {
-        for (i = 0; i < (int)(sizeof(NAMES) / sizeof(NAMES[0])); ++i)
+    case DV_INT:
+        snprintf(num, sizeof(num), "%lld", (long long)v->i);
+        dbuf_add(b, num);
+        break;
+    case DV_FLOAT:
+        snprintf(num, sizeof(num), "%.15g", v->f);
+        if (strpbrk(num, ".eEn") == NULL)
+            strcat(num, ".0");
+        dbuf_add(b, num);
+        break;
+    case DV_STR:
+    {
+        char *q = xfm_quote(v->s != NULL ? v->s : "");
+        dbuf_add(b, q);
+        free(q);
+        break;
+    }
+    case DV_IDENT:
+        dbuf_add(b, v->s != NULL ? v->s : "");
+        break;
+    case DV_SET:
+        dbuf_add(b, "[");
+        for (i = 0; i < v->nitems; ++i)
         {
-            if (dfm_eq(v->s, NAMES[i].name))
+            if (i > 0)
+                dbuf_add(b, ", ");
+            i_vtext(b, v->items[i], more);
+        }
+        dbuf_add(b, "]");
+        break;
+    case DV_LIST:
+        dbuf_add(b, "(");
+        for (i = 0; i < v->nitems; ++i)
+        {
+            dbuf_printf(b, "\n%s", more);
+            i_vtext(b, v->items[i], more);
+        }
+        dbuf_add(b, ")");
+        break;
+    case DV_BIN:
+        dbuf_add(b, "{");
+        for (i = 0; i < v->n; ++i)
+        {
+            if (i % 32 == 0)
+                dbuf_printf(b, "\n%s", more);
+            snprintf(num, sizeof(num), "%02X", (unsigned char)v->s[i]);
+            dbuf_add(b, num);
+        }
+        dbuf_add(b, "}");
+        break;
+    case DV_COLL:
+    {
+        char *deeper = malloc(strlen(more) + 3);
+        snprintf(deeper, strlen(more) + 3, "%s  ", more);
+        dbuf_add(b, "<");
+        for (i = 0; i < v->ncoll; ++i)
+        {
+            const DObj *it = v->coll[i];
+            int k;
+            dbuf_printf(b, "\n%sitem", more);
+            for (k = 0; k < it->nprops; ++k)
             {
-                snprintf(out, 8, "#%06X", NAMES[i].rgb);
-                return 1;
+                dbuf_printf(b, "\n%s%s = ", deeper, it->props[k].name);
+                i_vtext(b, it->props[k].v, deeper);
             }
+            dbuf_printf(b, "\n%send", more);
         }
-        return 0;
+        dbuf_add(b, ">");
+        free(deeper);
+        break;
     }
-    if (v->k == DV_INT && v->i >= 0 && v->i <= 0xFFFFFF)
-    {
-        unsigned n = (unsigned)v->i;
-        snprintf(out, 8, "#%02X%02X%02X", n & 0xFF, (n >> 8) & 0xFF, (n >> 16) & 0xFF);
-        return 1;
+    case DV_NIL:
+    default:
+        dbuf_add(b, "nil");
+        break;
     }
-    return 0;
 }
 
 /*---------------------------------------------------------------------------*/
 
-/* A font's size in points: Font.Size, else from Font.Height (pixels at the form's PPI); 0 none */
-static int i_fontpt(const FOut *f, const DObj *o)
-{
-    if (dfm_prop(o, "Font.Size") != NULL)
-        return (int)dfm_int(o, "Font.Size", 0);
-    if (dfm_prop(o, "Font.Height") != NULL)
-    {
-        int64_t h = dfm_int(o, "Font.Height", 0);
-        return (int)((h < 0 ? -h : h * 3 / 4) * 72 + f->ppi / 2) / f->ppi;
-    }
-    return 0;
-}
-
-/*---------------------------------------------------------------------------*/
-
-static int i_pkind(const char *word)
-{
-    int i;
-    for (i = 0; i < (int)(sizeof(i_PKINDS) / sizeof(i_PKINDS[0])); ++i)
-    {
-        if (strcmp(i_PKINDS[i][0], word) == 0)
-            return i;
-    }
-    return -1;
-}
-
-/*---------------------------------------------------------------------------*/
-
-typedef enum _ckind_t
-{
-    CK_NONE,      /* left out */
-    CK_CONTROL,   /* a control of a kind gxPascal binds */
-    CK_LAYOUT,    /* a container: its controls as a layout (titled: a GroupBox) */
-    CK_RADIOS,    /* a RadioGroup: its radio buttons in a titled layout */
-    CK_PAGES,     /* a PageControl: its pages, titled layouts one under another */
-    CK_NONVISUAL, /* a menu, a timer, a dialog ...: not in the layout */
-} ckind_t;
-
-/* What a Delphi object becomes: *word the .nform kind of a control, *why what it lost (a fallback's) */
-static ckind_t i_kind(const DObj *o, const char **word, const char **why)
+/* The component gxPascal has for a Delphi class (a class of its units, the descriptors'), NULL none */
+static const NComp *i_comp(const DObj *o)
 {
     const NComp *c = ncomp_find(o->cls);
-    int i;
-    *word = NULL;
-    *why = NULL;
-    if (dfm_eq(o->cls, "TMainMenu") || dfm_eq(o->cls, "TPopupMenu") || dfm_eq(o->cls, "TMenuItem") || dfm_eq(o->cls, "TTimer"))
-        return CK_NONVISUAL;
-    if (dfm_eq(o->cls, "TGroupBox") || dfm_eq(o->cls, "TScrollBox") || dfm_eq(o->cls, "TFlowPanel") || dfm_eq(o->cls, "TGridPanel") ||
-        dfm_eq(o->cls, "TTabSheet") || dfm_eq(o->cls, "TCategoryPanel"))
-        return CK_LAYOUT;
-    if (dfm_eq(o->cls, "TPanel") || dfm_eq(o->cls, "TToolBar"))
-    {
-        /* A panel with nothing inside shows its caption: a label */
-        if (o->nkids == 0 && dfm_eq(o->cls, "TPanel"))
-        {
-            *word = "label";
-            return CK_CONTROL;
-        }
-        return CK_LAYOUT;
-    }
-    if (dfm_eq(o->cls, "TRadioGroup"))
-        return CK_RADIOS;
-    if (dfm_eq(o->cls, "TPageControl"))
-        return CK_PAGES;
-    if (dfm_eq(o->cls, "TBevel"))
-    {
-        int64_t w = dfm_int(o, "Width", 50), h = dfm_int(o, "Height", 50);
-        if (h <= 4 || dfm_eq(dfm_str(o, "Shape") != NULL ? dfm_str(o, "Shape") : "", "bsTopLine") || dfm_eq(dfm_str(o, "Shape") != NULL ? dfm_str(o, "Shape") : "", "bsBottomLine"))
-            *word = "hline";
-        else if (w <= 4 || dfm_eq(dfm_str(o, "Shape") != NULL ? dfm_str(o, "Shape") : "", "bsLeftLine") || dfm_eq(dfm_str(o, "Shape") != NULL ? dfm_str(o, "Shape") : "", "bsRightLine"))
-            *word = "vline";
-        else
-            return CK_NONE;
-        return CK_CONTROL;
-    }
-    if (dfm_eq(o->cls, "TComboBox"))
-    {
-        const char *st = dfm_str(o, "Style");
-        *word = st != NULL && (dfm_eq(st, "csDropDownList") || dfm_eq(st, "csOwnerDrawFixed") || dfm_eq(st, "csOwnerDrawVariable")) ? "popup" : "combo";
-        return CK_CONTROL;
-    }
-    if (dfm_eq(o->cls, "TCheckBox"))
-    {
-        *word = dfm_bool(o, "AllowGrayed", 0) ? "check3" : "check";
-        return CK_CONTROL;
-    }
-    if (c != NULL && i_pkind(c->nform) >= 0)
-    {
-        *word = c->nform;
-        return CK_CONTROL;
-    }
-    for (i = 0; i < (int)(sizeof(i_FALLBACK) / sizeof(i_FALLBACK[0])); ++i)
-    {
-        if (dfm_eq(o->cls, i_FALLBACK[i][0]))
-        {
-            *word = i_FALLBACK[i][1];
-            *why = i_FALLBACK[i][2];
-            return CK_CONTROL;
-        }
-    }
-    /* Not a control (no size): a dialog, an image list, an action list ... */
-    if (dfm_prop(o, "Width") == NULL && dfm_prop(o, "Height") == NULL)
-        return CK_NONVISUAL;
-    return CK_NONE;
+    return c != NULL && c->unit != NULL && !(c->kind == NC_KIND_LAYOUT && strcmp(c->nform, "layout") == 0) ? c : NULL;
 }
+
+/* Whether gxPascal binds an event of a component (forms.c's i_hasevent) */
+static int i_bound(const NComp *c, const char *prop)
+{
+    uint32_t k;
+    if (c->kind == NC_KIND_TIMER && dfm_eq(prop, "OnTimer"))
+        return 1;
+    if (strcmp(c->nform, "updown") == 0 && dfm_eq(prop, "OnClick"))
+        return 1;
+    if (c->kind == NC_KIND_VIEW && !ncomp_drawn(c) && dfm_eq(prop, "OnPaint"))
+        return 1;
+    for (k = 0; k < c->nevents; k++)
+    {
+        if (dfm_eq(c->events[k].name, prop))
+            return 1;
+    }
+    return 0;
+}
+
+static const char *const i_FORMEVENTS[] = {"OnCreate", "OnShow", "OnHide", "OnClose", "OnCloseQuery", "OnDestroy", "OnPaint", "OnClick",
+                                           "OnDblClick", "OnMouseDown", "OnMouseMove", "OnMouseUp", "OnKeyDown", "OnKeyUp", "OnKeyPress", NULL};
 
 /*---------------------------------------------------------------------------*/
 
-/* The .nform event of a Delphi event for a kind, NULL for none gxPascal binds */
-static const char *i_event(const char *word, const char *prop)
+/* An object's properties into x: its events gxPascal does not call left out (told); dx, dy moved by (a control
+ * lifted out of a container gxPascal has not) */
+static void i_props(FOut *f, XfmObj *x, const DObj *o, const NComp *c, int root, int64_t dx, int64_t dy)
 {
-    int clicks = strcmp(word, "button") == 0 || strcmp(word, "check") == 0 || strcmp(word, "check3") == 0 || strcmp(word, "radio") == 0 || strcmp(word, "updown") == 0;
-    int lists = strcmp(word, "listbox") == 0 || strcmp(word, "dirlist") == 0 || strcmp(word, "filelist") == 0;
-    int pops = strcmp(word, "popup") == 0 || strcmp(word, "drivelist") == 0;
-    if (dfm_eq(prop, "OnClick") && clicks)
-        return "click";
-    if (dfm_eq(prop, "OnClick") && lists)
-        return "select";
-    if (dfm_eq(prop, "OnChange") && (strcmp(word, "edit") == 0 || strcmp(word, "combo") == 0))
-        return "change";
-    if ((dfm_eq(prop, "OnChange") || dfm_eq(prop, "OnSelect")) && pops)
-        return "select";
-    if (dfm_eq(prop, "OnSelect") && strcmp(word, "combo") == 0)
-        return "select";
-    if ((dfm_eq(prop, "OnChange") || dfm_eq(prop, "OnScroll")) && strcmp(word, "slider") == 0)
-        return "moved";
-    return NULL;
-}
-
-/*---------------------------------------------------------------------------*/
-
-/* Its events: " on <event> <method>" each, the others told */
-static void i_events(FOut *f, DBuf *props, const DObj *o, const char *word, const char *name)
-{
-    int i, moved = 0;
+    int i, e;
     for (i = 0; i < o->nprops; ++i)
     {
         const char *p = o->props[i].name;
         const DVal *v = o->props[i].v;
-        const char *ev;
-        if (strncmp(p, "On", 2) != 0 || v->k != DV_IDENT)
-            continue;
-        ev = i_event(word, p);
-        /* a slider's one moved: OnChange first */
-        if (ev != NULL && strcmp(ev, "moved") == 0)
-        {
-            if (moved++)
-                continue;
-        }
-        if (ev != NULL)
-            dbuf_printf(props, " on %s %s", ev, v->s);
-        else
-            i_note(f->im, "%s: %s: %s (%s) is not called: gxPascal's %s has no such event", f->file, name, p, v->s, word);
-    }
-}
-
-/*---------------------------------------------------------------------------*/
-
-/* The value of a descriptor's design property, from the Delphi object, into props (" <word> <value>") */
-static void i_member(FOut *f, DBuf *props, const DObj *o, const char *word, const NCMember *m)
-{
-    const char *dp = m->name;
-    const DVal *v;
-    char color[8];
-    if (dp == NULL || (m->flags & NCM_EXTRA) != 0)
-        return;
-    /* Delphi's encodings of what the descriptors name */
-    if (strcmp(dp, "Font.Size") == 0)
-    {
-        int pt = i_fontpt(f, o);
-        if (pt > 0 && pt != f->fontpt)
-            dbuf_printf(props, " %s %d", m->nform, pt);
-        return;
-    }
-    if (strcmp(dp, "Font.Bold") == 0 || strcmp(dp, "Font.Italic") == 0)
-    {
-        if (dfm_inset(o, "Font.Style", strcmp(dp, "Font.Bold") == 0 ? "fsBold" : "fsItalic"))
-            dbuf_printf(props, " %s", m->nform);
-        return;
-    }
-    if (strcmp(dp, "Password") == 0)
-    {
-        const char *pc = dfm_str(o, "PasswordChar");
-        if (pc != NULL && *pc != '\0')
-            dbuf_printf(props, " %s", m->nform);
-        return;
-    }
-    if (strcmp(dp, "Vertical") == 0)
-    {
-        const char *orient = dfm_str(o, "Orientation"), *kind = dfm_str(o, "Kind");
-        if ((orient != NULL && dfm_eq(orient, "trVertical")) || (kind != NULL && dfm_eq(kind, "sbVertical")))
-            dbuf_printf(props, " %s", m->nform);
-        return;
-    }
-    if (strcmp(dp, "Position") == 0)
-    {
-        /* a fraction of Min..Max (a TTrackBar's 0..10, the others' 0..100) */
-        int64_t def = dfm_eq(o->cls, "TTrackBar") ? 10 : 100;
-        int64_t lo = dfm_int(o, "Min", 0), hi = dfm_int(o, "Max", def), pos = dfm_int(o, "Position", lo);
-        if (hi > lo && pos > lo)
-            dbuf_printf(props, " %s %g", m->nform, (double)(pos - lo) / (double)(hi - lo));
-        return;
-    }
-    if (strcmp(dp, "Checked") == 0)
-    {
-        const char *state = dfm_str(o, "State");
-        if (dfm_bool(o, "Checked", 0) || (state != NULL && dfm_eq(state, "cbChecked")))
-            dbuf_printf(props, " %s", m->nform);
-        return;
-    }
-    if (strcmp(dp, "Items") == 0 || strcmp(dp, "Columns") == 0)
-    {
-        int i;
-        if (strcmp(dp, "Items") == 0)
-        {
-            v = dfm_prop(o, "Items.Strings");
-            for (i = 0; v != NULL && v->k == DV_LIST && i < v->nitems; ++i)
-            {
-                if (v->items[i]->k == DV_STR)
-                {
-                    dbuf_printf(props, " %s ", m->nform);
-                    i_qstr(props, v->items[i]->s);
-                }
-            }
-        }
-        else
-        {
-            v = dfm_prop(o, "Columns");
-            for (i = 0; v != NULL && v->k == DV_COLL && i < v->ncoll; ++i)
-            {
-                const char *cap = dfm_str(v->coll[i], "Caption");
-                dbuf_printf(props, " %s ", m->nform);
-                i_qstr(props, cap != NULL ? cap : "");
-            }
-        }
-        return;
-    }
-    if (strcmp(dp, "Picture") == 0 || strcmp(dp, "Glyph") == 0)
-    {
-        char key[64];
-        snprintf(key, sizeof(key), "%s.Data", dp);
-        if (dfm_prop(o, key) != NULL)
-            i_note(f->im, "%s: %s: its %s is left out (pictures are files in AESBuilder: set it in the designer)", f->file, o->name, dp);
-        return;
-    }
-    if (strcmp(dp, "Width") == 0 && m->type == NCT_SIZE)
-    {
-        dbuf_printf(props, " %s %d %d", m->nform, i_px(f, dfm_int(o, "Width", 0)), i_px(f, dfm_int(o, "Height", 0)));
-        return;
-    }
-    if (strcmp(dp, "Length") == 0)
-    {
-        dbuf_printf(props, " %s %d", m->nform, i_px(f, strcmp(word, "hline") == 0 ? dfm_int(o, "Width", 0) : dfm_int(o, "Height", 0)));
-        return;
-    }
-    if (strcmp(dp, "Height") == 0)
-    {
-        /* an edit's: one line has the height it has */
-        if (dfm_bool(o, "MultiLine", 0))
-            dbuf_printf(props, " %s %d", m->nform, i_px(f, dfm_int(o, "Height", 0)));
-        return;
-    }
-    if (strcmp(dp, "Text") == 0 && (dfm_eq(o->cls, "TMemo") || dfm_eq(o->cls, "TRichEdit")))
-    {
-        /* a memo's text is its Lines */
-        const DVal *lines = dfm_prop(o, "Lines.Strings");
         DBuf t = {NULL, 0, 0};
-        int i;
-        for (i = 0; lines != NULL && lines->k == DV_LIST && i < lines->nitems; ++i)
+        char *s;
+        if (strncmp(p, "On", 2) == 0 && p[2] >= 'A' && p[2] <= 'Z' && v->k == DV_IDENT)
         {
-            if (i > 0)
-                dbuf_add(&t, "\n");
-            if (lines->items[i]->k == DV_STR)
-                dbuf_add(&t, lines->items[i]->s);
-        }
-        if (t.len > 0)
-        {
-            dbuf_printf(props, " %s ", m->nform);
-            i_qstr(props, t.p);
-        }
-        dbuf_free(&t);
-        return;
-    }
-    if (strcmp(dp, "Caption") == 0 && strcmp(word, "label") == 0 && dfm_eq(o->cls, "TStatusBar"))
-        dp = "SimpleText";
-    if (strcmp(dp, "Text") == 0 && dfm_eq(o->cls, "TSpinEdit") && dfm_prop(o, "Value") != NULL)
-    {
-        dbuf_printf(props, " %s \"%lld\"", m->nform, (long long)dfm_int(o, "Value", 0));
-        return;
-    }
-
-    v = dfm_prop(o, dp);
-    if (v == NULL)
-        return;
-    switch (m->type)
-    {
-    case NCT_STR:
-    case NCT_TEXT:
-        if (v->k == DV_STR && *v->s != '\0')
-        {
-            /* a caption's & marks its access key (a label's, a button's ...) */
-            char *text = strcmp(dp, "Caption") == 0 ? i_caption(v->s) : dfm_strdup(v->s);
-            dbuf_printf(props, " %s ", m->nform);
-            i_qstr(props, text);
-            free(text);
-        }
-        break;
-    case NCT_BOOL:
-        if (v->k == DV_IDENT)
-        {
-            int on = dfm_eq(v->s, "True");
-            if ((m->flags & NCM_INVERT) != 0)
-                on = !on;
-            if (on)
-                dbuf_printf(props, " %s", m->nform);
-        }
-        break;
-    case NCT_INT:
-        if (v->k == DV_INT && !(strcmp(dp, "ItemIndex") == 0 && v->i < 0))
-            dbuf_printf(props, " %s %lld", m->nform, (long long)v->i);
-        break;
-    case NCT_REAL:
-        if (strcmp(dp, "Width") == 0)
-            dbuf_printf(props, " %s %d", m->nform, i_px(f, dfm_int(o, "Width", 0)));
-        else if (strcmp(dp, "Pen.Width") == 0)
-        {
-            if (dfm_int(o, "Pen.Width", 1) > 1)
-                dbuf_printf(props, " %s %lld", m->nform, (long long)dfm_int(o, "Pen.Width", 1));
-        }
-        else if (v->k == DV_INT || v->k == DV_FLOAT)
-            dbuf_printf(props, " %s %g", m->nform, v->k == DV_INT ? (double)v->i : v->f);
-        break;
-    case NCT_COLOR:
-        if (i_color(v, color))
-            dbuf_printf(props, " %s \"%s\"", m->nform, color);
-        break;
-    case NCT_ENUM:
-        if (v->k == DV_IDENT)
-        {
-            /* taRightJustify, stCircle ...: the .nform's word (left, rectangle: what it is without one) */
-            static const char *ENUMS[][2] = {{"taRightJustify", "right"}, {"taCenter", "center"}, {"stSquare", "square"}, {"stEllipse", "oval"},
-                                             {"stCircle", "circle"}, {"stRoundRect", "roundrect"}, {"stRoundSquare", "roundsquare"}};
-            int i;
-            for (i = 0; i < (int)(sizeof(ENUMS) / sizeof(ENUMS[0])); ++i)
+            int ok = 0;
+            if (root)
             {
-                if (dfm_eq(v->s, ENUMS[i][0]) && ncomp_enum_index(m->values, ENUMS[i][1]) >= 0)
-                    dbuf_printf(props, " %s %s", m->nform, ENUMS[i][1]);
+                for (e = 0; i_FORMEVENTS[e] != NULL; ++e)
+                    ok |= dfm_eq(p, i_FORMEVENTS[e]);
             }
-        }
-        break;
-    default:
-        break;
-    }
-}
-
-/*---------------------------------------------------------------------------*/
-
-static void i_layout(FOut *f, const DObj *parent, int depth, const char *group);
-
-/* A control after its cell's start: <kind> <name> { properties }, or the layout of a container */
-static void i_cell(FOut *f, const DObj *o, int depth)
-{
-    const char *word = NULL, *why = NULL;
-    ckind_t k = i_kind(o, &word, &why);
-    if (k == CK_LAYOUT)
-    {
-        const char *title = dfm_eq(o->cls, "TGroupBox") || dfm_eq(o->cls, "TTabSheet") ? dfm_str(o, "Caption") : NULL;
-        char *t = title != NULL ? i_caption(title) : NULL;
-        i_field(f, o->name, NULL, NULL);
-        if (dfm_eq(o->cls, "TScrollBox"))
-            i_note(f->im, "%s: %s: a scroll box's controls are laid out as they are, with no scroll bars", f->file, o->name);
-        i_layout(f, o, depth, t != NULL ? t : (dfm_eq(o->cls, "TGroupBox") ? "" : NULL));
-        free(t);
-        return;
-    }
-    if (k == CK_RADIOS)
-    {
-        /* RadioGroup1: array[0..n-1] of TRadioButton, in a titled layout of Columns columns */
-        const DVal *items = dfm_prop(o, "Items.Strings");
-        int n = items != NULL && items->k == DV_LIST ? items->nitems : 0, cols = (int)dfm_int(o, "Columns", 1), rows, i;
-        int64_t sel = dfm_int(o, "ItemIndex", -1);
-        const char *click = dfm_str(o, "OnClick");
-        char *name = i_name(f, o), *title = i_caption(dfm_str(o, "Caption") != NULL ? dfm_str(o, "Caption") : "");
-        char type[64];
-        if (cols < 1)
-            cols = 1;
-        if (cols > n && n > 0)
-            cols = n;
-        rows = n > 0 ? (n + cols - 1) / cols : 1;
-        dbuf_printf(&f->b, "layout %d %d {\n", cols, rows);
-        {
-            int d;
-            for (d = 0; d < depth + 1; ++d)
-                dbuf_add(&f->b, "    ");
-        }
-        dbuf_add(&f->b, "margin 18 8 8 8\n");
-        {
-            int d;
-            for (d = 0; d < depth + 1; ++d)
-                dbuf_add(&f->b, "    ");
-        }
-        dbuf_add(&f->b, "group ");
-        i_qstr(&f->b, title);
-        dbuf_add(&f->b, "\n");
-        for (i = 0; i < n; ++i)
-        {
-            int d;
-            char *text = i_caption(items->items[i]->k == DV_STR ? items->items[i]->s : "");
-            for (d = 0; d < depth + 1; ++d)
-                dbuf_add(&f->b, "    ");
-            dbuf_printf(&f->b, "cell %d %d radio %s { index %d text ", i % cols, i / cols, name, i);
-            i_qstr(&f->b, text);
-            if (i == sel)
-                dbuf_add(&f->b, " checked");
-            if (!dfm_bool(o, "Enabled", 1))
-                dbuf_add(&f->b, " disabled");
-            if (click != NULL)
-                dbuf_printf(&f->b, " on click %s", click);
-            dbuf_add(&f->b, " }\n");
-            free(text);
-        }
-        if (n == 0)
-        {
-            int d;
-            for (d = 0; d < depth + 1; ++d)
-                dbuf_add(&f->b, "    ");
-            dbuf_add(&f->b, "cell 0 0 label\n");
-            i_field(f, o->name, NULL, NULL);
-        }
-        else
-        {
-            snprintf(type, sizeof(type), "array[0..%d] of TRadioButton", n - 1);
-            i_field(f, o->name, name, type);
-            i_note(f->im, "%s: %s: a radio group is its radio buttons, %s[0] to %s[%d] (ItemIndex: the one Checked)", f->file, o->name, name, name, n - 1);
-        }
-        {
-            int d;
-            for (d = 0; d < depth; ++d)
-                dbuf_add(&f->b, "    ");
-        }
-        dbuf_add(&f->b, "}\n");
-        free(title);
-        free(name);
-        return;
-    }
-    if (k == CK_PAGES)
-    {
-        /* Its pages one under another, each a titled layout */
-        int i, n = 0, d, row = 0;
-        for (i = 0; i < o->nkids; ++i)
-            n += dfm_eq(o->kids[i]->cls, "TTabSheet");
-        i_field(f, o->name, NULL, NULL);
-        i_note(f->im, "%s: %s: a page control's pages are one under another", f->file, o->name);
-        dbuf_printf(&f->b, "layout 1 %d {\n", n > 0 ? n : 1);
-        for (i = 0; i < o->nkids; ++i)
-        {
-            if (!dfm_eq(o->kids[i]->cls, "TTabSheet"))
+            else
+                ok = c != NULL && i_bound(c, p);
+            if (!ok)
+            {
+                if (root)
+                    i_note(f->im, "%s: the form's %s (%s) is not called: gxPascal's forms have no such event", f->file, p, v->s);
+                else
+                    i_note(f->im, "%s: %s: %s (%s) is not called: gxPascal's %s has no such event", f->file, o->name, p, v->s, o->cls);
                 continue;
-            for (d = 0; d < depth + 1; ++d)
-                dbuf_add(&f->b, "    ");
-            dbuf_printf(&f->b, "cell 0 %d ", row++);
-            i_cell(f, o->kids[i], depth + 1);
-        }
-        if (n == 0)
-        {
-            for (d = 0; d < depth + 1; ++d)
-                dbuf_add(&f->b, "    ");
-            dbuf_add(&f->b, "cell 0 0 label\n");
-        }
-        for (d = 0; d < depth; ++d)
-            dbuf_add(&f->b, "    ");
-        dbuf_add(&f->b, "}\n");
-        return;
-    }
-
-    {
-        const NComp *c = ncomp_find(word);
-        char *name = i_name(f, o);
-        DBuf props = {NULL, 0, 0};
-        uint32_t i;
-        dbuf_printf(&f->b, "%s %s", word, name);
-        if (why != NULL)
-            i_note(f->im, "%s: %s: a %s is a %s here: %s", f->file, o->name, o->cls, word, why);
-        if (dfm_eq(o->cls, "TPanel"))
-        {
-            /* a panel of nothing: its caption */
-            const char *cap = dfm_str(o, "Caption");
-            if (cap != NULL && *cap != '\0')
-            {
-                dbuf_add(&props, " text ");
-                i_qstr(&props, cap);
-            }
-            dbuf_printf(&props, " width %d align center", i_px(f, dfm_int(o, "Width", 0)));
-        }
-        else
-        {
-            for (i = 0; c != NULL && i < c->nmembers; ++i)
-            {
-                if ((c->members[i].flags & NCM_DESIGN) != 0)
-                    i_member(f, &props, o, word, &c->members[i]);
             }
         }
-        if (!dfm_bool(o, "Visible", 1))
-            i_note(f->im, "%s: %s: Visible = False: shown (hide it in FormCreate)", f->file, o->name);
-        i_events(f, &props, o, word, o->name);
-        if (props.p != NULL)
-            dbuf_printf(&f->b, " {%s }", props.p);
-        dbuf_add(&f->b, "\n");
+        if ((dx != 0 && dfm_eq(p, "Left") && v->k == DV_INT) || (dy != 0 && dfm_eq(p, "Top") && v->k == DV_INT))
         {
-            const char *cls = i_PKINDS[i_pkind(word)][1];
-            i_field(f, o->name, name, dfm_eq(o->cls, cls) ? NULL : cls);
-        }
-        dbuf_free(&props);
-        free(name);
-    }
-}
-
-/*---------------------------------------------------------------------------*/
-
-/* nfplace's: the text, and a control after its cell's start */
-typedef struct _place_t Place;
-struct _place_t
-{
-    FOut *f;
-    const DObj **kept;
-};
-
-static void i_place_add(void *ctx, const char *text)
-{
-    dbuf_add(&((Place *)ctx)->f->b, text);
-}
-
-static void i_place_cell(void *ctx, int item, int depth)
-{
-    Place *p = ctx;
-    i_cell(p->f, p->kept[item], depth);
-}
-
-/*---------------------------------------------------------------------------*/
-
-/* Things that are not controls, left out and told (menus and timers aside: the form's) */
-static void i_nonvisual(FOut *f, const DObj *o)
-{
-    if (dfm_eq(o->cls, "TMainMenu") || dfm_eq(o->cls, "TMenuItem") || dfm_eq(o->cls, "TTimer"))
-        return;
-    i_field(f, o->name, NULL, NULL);
-    if (dfm_eq(o->cls, "TPopupMenu"))
-        i_note(f->im, "%s: %s: a pop-up menu is left out", f->file, o->name);
-    else
-        i_note(f->im, "%s: %s: a %s is left out (not a control: gxPascal has none)", f->file, o->name, o->cls);
-}
-
-/*---------------------------------------------------------------------------*/
-
-/* "layout <cols> <rows> { ... }" for a container's controls, and the rest of its cell's line before it */
-static void i_layout(FOut *f, const DObj *parent, int depth, const char *group)
-{
-    const DObj **kept = malloc(sizeof(DObj *) * (size_t)(parent->nkids > 0 ? parent->nkids : 1));
-    NFRect *rects = malloc(sizeof(NFRect) * (size_t)(parent->nkids > 0 ? parent->nkids : 1));
-    Place place;
-    NFPlace pl;
-    int nk = 0, i, width;
-    for (i = 0; i < parent->nkids; ++i)
-    {
-        const DObj *o = parent->kids[i];
-        const char *word, *why;
-        ckind_t k = i_kind(o, &word, &why);
-        if (k == CK_NONVISUAL)
-        {
-            i_nonvisual(f, o);
-        }
-        else if (k == CK_NONE)
-        {
-            i_field(f, o->name, NULL, NULL);
-            i_note(f->im, "%s: %s: a %s has no gxPascal control (left out)", f->file, o->name, o->cls);
-        }
-        else
-        {
-            NFRect r;
-            r.left = i_px(f, dfm_int(o, "Left", 0));
-            r.top = i_px(f, dfm_int(o, "Top", 0));
-            r.width = i_px(f, dfm_int(o, "Width", 0));
-            r.height = i_px(f, dfm_int(o, "Height", 0));
-            rects[nk] = r;
-            kept[nk++] = o;
-        }
-    }
-    width = i_px(f, dfm_prop(parent, "ClientWidth") != NULL ? dfm_int(parent, "ClientWidth", 0) : dfm_int(parent, "Width", 0));
-    place.f = f;
-    place.kept = kept;
-    pl.ctx = &place;
-    pl.unit = 1;
-    pl.add = i_place_add;
-    pl.cell = i_place_cell;
-    nfplace_layout(&pl, rects, nk, depth, width, group);
-    free(rects);
-    free(kept);
-}
-
-/*---------------------------------------------------------------------------*/
-
-/* Delphi's ShortCut (a virtual key, scShift $2000, scCtrl $4000, scAlt $8000) as the .nform's "Ctrl+S"; NULL none */
-static char *i_shortcut(int64_t sc)
-{
-    static const struct
-    {
-        int vk;
-        const char *name;
-    } KEYS[] = {{0x08, "Back"}, {0x09, "Tab"}, {0x0D, "Enter"}, {0x1B, "Esc"}, {0x20, "Space"}, {0x21, "PgUp"}, {0x22, "PgDn"}, {0x23, "End"}, {0x24, "Home"}, {0x25, "Left"}, {0x26, "Up"}, {0x27, "Right"}, {0x28, "Down"}, {0x2D, "Ins"}, {0x2E, "Del"}};
-    char key[16] = "", out[48];
-    int vk = (int)(sc & 0xFF), i;
-    if (sc <= 0)
-        return NULL;
-    if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9'))
-        snprintf(key, sizeof(key), "%c", vk);
-    else if (vk >= 0x70 && vk <= 0x7B)
-        snprintf(key, sizeof(key), "F%d", vk - 0x6F);
-    for (i = 0; i < (int)(sizeof(KEYS) / sizeof(KEYS[0])) && key[0] == '\0'; ++i)
-    {
-        if (KEYS[i].vk == vk)
-            snprintf(key, sizeof(key), "%s", KEYS[i].name);
-    }
-    if (key[0] == '\0')
-        return NULL;
-    snprintf(out, sizeof(out), "%s%s%s%s", (sc & 0x4000) ? "Ctrl+" : "", (sc & 0x2000) ? "Shift+" : "", (sc & 0x8000) ? "Alt+" : "", key);
-    return dfm_strdup(out);
-}
-
-/*---------------------------------------------------------------------------*/
-
-/* A TMenuItem: a menu when it has items inside (or it is on the bar), else an item; "-" a separator */
-static void i_menu(FOut *f, const DObj *o, int depth, int bar)
-{
-    const char *caption = dfm_str(o, "Caption");
-    const char *click = dfm_str(o, "OnClick");
-    char *name;
-    int i, d;
-    for (d = 0; d < depth; ++d)
-        dbuf_add(&f->b, "    ");
-    if (!bar && caption != NULL && strcmp(caption, "-") == 0)
-    {
-        dbuf_add(&f->b, "separator\n");
-        return;
-    }
-    name = i_name(f, o);
-    i_field(f, o->name, name, NULL);
-    if (bar || o->nkids > 0)
-    {
-        dbuf_printf(&f->b, "menu %s {\n", name);
-        for (d = 0; d < depth + 1; ++d)
-            dbuf_add(&f->b, "    ");
-        dbuf_add(&f->b, "text ");
-        i_qstr(&f->b, caption != NULL ? caption : "");
-        dbuf_add(&f->b, "\n");
-        if (!dfm_bool(o, "Enabled", 1))
-        {
-            for (d = 0; d < depth + 1; ++d)
-                dbuf_add(&f->b, "    ");
-            dbuf_add(&f->b, "disabled\n");
-        }
-        for (i = 0; i < o->nkids; ++i)
-        {
-            if (dfm_eq(o->kids[i]->cls, "TMenuItem"))
-                i_menu(f, o->kids[i], depth + 1, 0);
-        }
-        for (d = 0; d < depth; ++d)
-            dbuf_add(&f->b, "    ");
-        dbuf_add(&f->b, "}\n");
-        if (click != NULL)
-            i_note(f->im, "%s: %s: a menu's OnClick (%s) is not called", f->file, o->name, click);
-    }
-    else
-    {
-        char *key = i_shortcut(dfm_int(o, "ShortCut", 0));
-        dbuf_printf(&f->b, "item %s { text ", name);
-        i_qstr(&f->b, caption != NULL ? caption : "");
-        if (key != NULL)
-        {
-            dbuf_add(&f->b, " key ");
-            i_qstr(&f->b, key);
-        }
-        if (dfm_bool(o, "Checked", 0))
-            dbuf_add(&f->b, " checked");
-        if (!dfm_bool(o, "Enabled", 1))
-            dbuf_add(&f->b, " disabled");
-        if (click != NULL)
-            dbuf_printf(&f->b, " on click %s", click);
-        dbuf_add(&f->b, " }\n");
-        free(key);
-    }
-    if (!dfm_bool(o, "Visible", 1))
-        i_note(f->im, "%s: %s: a hidden menu item is shown (set its Visible in FormCreate)", f->file, o->name);
-    free(name);
-}
-
-/*---------------------------------------------------------------------------*/
-
-/* The form's timers, wherever they are: timer <name> { interval <ms> [disabled] } */
-static void i_timers(FOut *f, const DObj *o)
-{
-    int i;
-    for (i = 0; i < o->nkids; ++i)
-    {
-        const DObj *t = o->kids[i];
-        if (dfm_eq(t->cls, "TTimer"))
-        {
-            char *name = i_name(f, t);
-            const char *handler = dfm_str(t, "OnTimer");
-            char bound[200];
-            dbuf_printf(&f->b, "    timer %s { interval %lld%s }\n", name, (long long)dfm_int(t, "Interval", 1000), dfm_bool(t, "Enabled", 1) ? "" : " disabled");
-            i_field(f, t->name, name, NULL);
-            snprintf(bound, sizeof(bound), "%sTimer", name);
-            if (handler != NULL && !dfm_eq(handler, bound))
-                i_note(f->im, "%s: %s: OnTimer is %s, but gxPascal calls %s: rename the method", f->file, t->name, handler, bound);
-            free(name);
-        }
-        else if (t->nkids > 0 && !dfm_eq(t->cls, "TMainMenu") && !dfm_eq(t->cls, "TPopupMenu"))
-        {
-            i_timers(f, t);
-        }
-    }
-}
-
-/*---------------------------------------------------------------------------*/
-
-static const DObj *i_find_obj(const DObj *o, const char *name)
-{
-    int i;
-    if (dfm_eq(o->name, name))
-        return o;
-    for (i = 0; i < o->nkids; ++i)
-    {
-        const DObj *k = i_find_obj(o->kids[i], name);
-        if (k != NULL)
-            return k;
-    }
-    return NULL;
-}
-
-/*---------------------------------------------------------------------------*/
-
-/* The form's own events: FormCreate ... are bound by their names */
-static void i_form_events(FOut *f, const DObj *root)
-{
-    static const char *const EVENTS[][2] = {{"OnCreate", "FormCreate"}, {"OnShow", "FormShow"}, {"OnHide", "FormHide"}, {"OnClose", "FormClose"}, {"OnCloseQuery", "FormCloseQuery"}, {"OnDestroy", "FormDestroy"}};
-    int i, e;
-    for (i = 0; i < root->nprops; ++i)
-    {
-        const char *p = root->props[i].name;
-        const DVal *v = root->props[i].v;
-        int known = 0;
-        if (strncmp(p, "On", 2) != 0 || v->k != DV_IDENT)
+            char num[32];
+            snprintf(num, sizeof(num), "%lld", (long long)(v->i + (dfm_eq(p, "Left") ? dx : dy)));
+            xfm_set(x, p, num);
             continue;
-        for (e = 0; e < (int)(sizeof(EVENTS) / sizeof(EVENTS[0])); ++e)
-        {
-            if (dfm_eq(p, EVENTS[e][0]))
-            {
-                known = 1;
-                if (!dfm_eq(v->s, EVENTS[e][1]))
-                    i_note(f->im, "%s: %s is %s, but gxPascal calls %s: rename the method", f->file, p, v->s, EVENTS[e][1]);
-            }
         }
-        if (!known)
-            i_note(f->im, "%s: the form's %s (%s) is not called: gxPascal's forms have no such event", f->file, p, v->s);
+        i_vtext(&t, v, "");
+        s = dbuf_take(&t);
+        xfm_set(x, p, s);
+        free(s);
     }
 }
 
 /*---------------------------------------------------------------------------*/
 
-/*
- * The form of a .dfm as a .nform (into f->b) and the fields its class keeps;
- * *formname the .nform's form (its class without the T)
- */
-static int i_form(FOut *f, const DObj *root, char **formname)
+/* The objects in o as parent's (dx, dy: where o's own are, in parent: a container gxPascal has not) */
+static void i_objects(FOut *f, XfmObj *parent, const DObj *o, int64_t dx, int64_t dy)
 {
-    const char *cls = root->cls;
-    const char *caption = dfm_str(root, "Caption");
-    const char *menuname = dfm_str(root, "Menu");
-    const DObj *menu = NULL;
     int i;
-    *formname = dfm_strdup(cls[0] == 'T' || cls[0] == 't' ? cls + 1 : cls);
-    f->ppi = (int)dfm_int(root, "PixelsPerInch", 96);
-    if (f->ppi < 48)
-        f->ppi = 96;
-    f->fontpt = i_fontpt(f, root);
-    if (f->fontpt == 0)
-        f->fontpt = 8;
+    for (i = 0; i < o->nkids; ++i)
+    {
+        const DObj *k = o->kids[i];
+        const NComp *c = i_comp(k);
+        int keep = c != NULL || dfm_eq(k->cls, "TMainMenu") || dfm_eq(k->cls, "TTabSheet");
+        if (k->isinline)
+        {
+            i_note(f->im, "%s: %s: a frame (%s) is left out", f->file, k->name, k->cls);
+            i_field(f, k->name, NULL, NULL);
+            continue;
+        }
+        if (!keep && k->nkids == 0)
+        {
+            i_note(f->im, "%s: %s: a %s is left out (gxPascal has none)", f->file, k->name, k->cls);
+            i_field(f, k->name, NULL, NULL);
+            continue;
+        }
+        if (!keep)
+        {
+            /* its controls the parent's, where they were */
+            i_note(f->im, "%s: %s: gxPascal has no %s: its controls are its parent's", f->file, k->name, k->cls);
+            i_field(f, k->name, NULL, NULL);
+            i_objects(f, parent, k, dx + dfm_int(k, "Left", 0), dy + dfm_int(k, "Top", 0));
+            continue;
+        }
+        {
+            XfmObj *x = xfm_new(k->cls, k->name);
+            x->inherited = k->inherited;
+            i_props(f, x, k, c, 0, dx, dy);
+            xfm_add(parent, x, -1);
+            /* a main menu or a tab sheet: AESXCL's, no class of gxPascal's (their items and controls are) */
+            i_field(f, k->name, c != NULL ? k->name : NULL, NULL);
+            i_objects(f, x, k, 0, 0);
+        }
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* The form of a .dfm as a .xfm (its text) and the fields its class keeps */
+static char *i_form(FOut *f, const DObj *root)
+{
+    XfmObj *x = xfm_new(root->cls, root->name);
+    char *text;
+    x->inherited = root->inherited;
     if (root->inherited)
         i_note(f->im, "%s: an inherited form: only what this .dfm has is imported", f->file);
-    if (cls[0] != 'T' && cls[0] != 't')
-        i_note(f->im, "%s: its class %s has no T: gxPascal's forms are T<form>", f->file, cls);
-
-    dbuf_printf(&f->b, "form %s {\n", *formname);
-    if (caption != NULL)
-    {
-        dbuf_add(&f->b, "    title ");
-        i_qstr(&f->b, caption);
-        dbuf_add(&f->b, "\n");
-    }
-    /* The main menu: the form's Menu, or its one TMainMenu */
-    if (menuname != NULL)
-        menu = i_find_obj(root, menuname);
-    for (i = 0; i < root->nkids && menu == NULL; ++i)
-    {
-        if (dfm_eq(root->kids[i]->cls, "TMainMenu"))
-            menu = root->kids[i];
-    }
-    for (i = 0; i < root->nkids; ++i)
-    {
-        if (dfm_eq(root->kids[i]->cls, "TMainMenu"))
-        {
-            i_field(f, root->kids[i]->name, NULL, NULL);
-            if (root->kids[i] != menu)
-                i_note(f->im, "%s: %s: a second main menu is left out", f->file, root->kids[i]->name);
-        }
-    }
-    if (menu != NULL)
-    {
-        for (i = 0; i < menu->nkids; ++i)
-            i_menu(f, menu->kids[i], 1, 1);
-    }
-    i_timers(f, root);
-    i_form_events(f, root);
-    dbuf_add(&f->b, "    ");
-    i_layout(f, root, 1, NULL);
-    dbuf_add(&f->b, "}\n");
-    return 1;
+    i_props(f, x, root, NULL, 1, 0, 0);
+    i_objects(f, x, root, 0, 0);
+    text = xfm_write(x);
+    xfm_free(x);
+    return text;
 }
-
-/*---------------------------------------------------------------------------*/
-
 
 /*===========================================================================*/
 /* A unit: its form's class, its uses, its {$R *.dfm} */
@@ -1781,7 +1027,7 @@ static const char *i_class_at(const char *cls, const char *text, char **ancestor
 
 /*
  * The fields of the form's class (Name: TType; or A, B: TType; up to its first
- * section, method or property), each as the .nform has its control: another
+ * section, method or property), each as the .xfm has its control: another
  * class (a TBitBtn's field is a TButton), another name, or a comment when the
  * control went (a Panel's)
  */
@@ -1894,7 +1140,7 @@ static const Src *i_src(const DfmImport *im, const char *base, const char *ext)
 
 /*---------------------------------------------------------------------------*/
 
-/* A unit, and its form when it has one: <base>.pas and <base>.nform; *hasform whether it made a form */
+/* A unit, and its form when it has one: <base>.pas and <base>.xfm; *hasform whether it made a form */
 static void i_unit(DfmImport *im, const Src *pas, int *hasform)
 {
     char *base = i_base(pas->name), *text = i_text(im, pas->data, pas->size), *out;
@@ -1928,20 +1174,16 @@ static void i_unit(DfmImport *im, const Src *pas, int *hasform)
             else
             {
                 FOut f;
-                char *formname = NULL;
                 int i;
                 memset(&f, 0, sizeof(f));
                 f.im = im;
                 f.file = dfile;
                 if (ancestor != NULL && !dfm_eq(ancestor, "TForm"))
                     i_note(im, "%s: %s is a %s: gxPascal's forms are TForm's", dfile, root->cls, ancestor);
-                i_form(&f, root, &formname);
+                snprintf(name, sizeof(name), "%s.xfm", base);
+                i_output(im, name, i_form(&f, root));
                 i_fields(&f, after, text, &edits);
-                snprintf(name, sizeof(name), "%s.nform", base);
-                i_output(im, name, dbuf_take(&f.b));
                 *hasform = 1;
-                free(formname);
-                i_free(&f.names);
                 for (i = 0; i < f.nfields; ++i)
                 {
                     free(f.fields[i].name);
@@ -1957,11 +1199,11 @@ static void i_unit(DfmImport *im, const Src *pas, int *hasform)
     }
     if (!*hasform && hasdfm)
     {
-        /* no form: its {$R *.nform} goes too */
+        /* no form: its {$R *.xfm} goes too */
         int i;
         for (i = 0; i < edits.n; ++i)
         {
-            if (strcmp(edits.p[i].with, "{$R *.nform}") == 0)
+            if (strcmp(edits.p[i].with, "{$R *.xfm}") == 0)
             {
                 free(edits.p[i].with);
                 edits.p[i].with = dfm_strdup("");
@@ -2136,7 +1378,7 @@ void dfmimport_run(DfmImport *im)
         {
             dbuf_printf(&b, "    file \"%s.pas\"\n", units.p[i]);
             if (*forms.p[i] != '\0')
-                dbuf_printf(&b, "    file \"%s.nform\"\n", units.p[i]);
+                dbuf_printf(&b, "    file \"%s.xfm\"\n", units.p[i]);
         }
         dbuf_add(&b, "}\n");
         snprintf(file, sizeof(file), "%s.nproj", im->name);

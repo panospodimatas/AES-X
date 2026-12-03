@@ -3,7 +3,7 @@ project Contacts {
     config debug
     file "Contacts.dpr"
     file "Main.pas"
-    file "Main.nform"
+    file "Main.xfm"
     file "About.pas"
-    file "About.nform"
+    file "About.xfm"
 }

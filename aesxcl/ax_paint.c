@@ -11,6 +11,7 @@
 #include "ax_int.h"
 #include "aes_int.h"
 #include "look.h"
+#include "axlook.h"
 
 static AxControl *g_painting;       /* the paint box whose OnPaint runs */
 static short g_ox, g_oy;            /* its place on the screen */
@@ -164,4 +165,11 @@ int ax_canvas_text_width(const char *s)
 int ax_canvas_text_height(void)
 {
     return ax_line_height();
+}
+
+/* a picture's 0xAARRGGBB pixels at x, y (its transparency kept) */
+void ax_canvas_image(AxControl *c, int x, int y, const uint32_t *argb, int w, int h)
+{
+    if (on(c) && argb && w > 0 && h > 0)
+        ax_look_image(argb, w, h, (short)(g_ox + x), (short)(g_oy + y), 0);
 }

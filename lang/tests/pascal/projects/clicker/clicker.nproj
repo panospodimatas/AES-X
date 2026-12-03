@@ -3,5 +3,5 @@ project clicker {
     config release
     file "clicker.dpr"
     file "mainform.pas"
-    file "mainform.nform"
+    file "mainform.xfm"
 }

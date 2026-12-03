@@ -20,7 +20,7 @@ var
 
 implementation
 
-{$R *.nform}
+{$R *.xfm}
 
 procedure TMain.FormCreate(Sender: TObject);
 begin

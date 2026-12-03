@@ -5,8 +5,8 @@ unit Main;
 interface
 
 uses
-  SysUtils, Classes, Controls, Forms, Dialogs, StdCtrls, ExtCtrls, Menus,
-  ComCtrls;
+  SysUtils, Variants, Classes, Graphics, Controls, Forms, Dialogs, StdCtrls,
+  ExtCtrls, Buttons, Menus, ComCtrls;
 
 type
   TMainForm = class(TForm)
@@ -21,18 +21,18 @@ type
     LblCity: TLabel;
     EdName: TEdit;
     CbCity: TComboBox;
-    // GrpContact: TGroupBox; (dfmimport: no gxPascal control)
+    GrpContact: TGroupBox;
     ChkMail: TCheckBox;
     ChkPhone: TCheckBox;
-    RgKind: array[0..2] of TRadioButton;
+    RgKind: TRadioGroup;
     LstContacts: TListBox;
     TbVolume: TTrackBar;
-    // PnlButtons: TPanel; (dfmimport: no gxPascal control)
-    BtnAdd: TButton;
+    PnlButtons: TPanel;
+    BtnAdd: TBitBtn;
     BtnClose: TButton;
-    StatusBar1: TLabel;
+    StatusBar1: TStatusBar;
     Timer1: TTimer;
-    // OpenDialog1: TOpenDialog; (dfmimport: no gxPascal control)
+    OpenDialog1: TOpenDialog;
     procedure FormCreate(Sender: TObject);
     procedure FormResize(Sender: TObject);
     procedure EdNameChange(Sender: TObject);
@@ -58,7 +58,7 @@ implementation
 uses
   About;
 
-{$R *.nform}
+{$R *.xfm}
 
 procedure TMainForm.FormCreate(Sender: TObject);
 begin

@@ -63,7 +63,7 @@ Build-Library 'gxrt' (Sources "$src\gxrt")
 Build-Library 'nprt' (Sources "$src\nprt")
 Build-Library 'bgi' (Sources "$src\bgi")
 # gxPascal: the compiler as a library (the tool and the IDE link it), the tool, the Delphi and C header importers
-Build-Library 'gxpascal' ((Sources "$src\gxpascal") + $ncdesc)
+Build-Library 'gxpascal' ((Sources "$src\gxpascal") + $ncdesc + @("$repo\aesxcl\form\xfm.c"))
 Build-Program 'gxpascal' @("$here\tools\gxpascal\gxpascal.c") @('-lgxpascal')
 Build-Program 'dfmimport' @("$here\tools\dfmimport\dfmimport.c", "$src\nform\nfplace.c") @('-lgxpascal')
 Build-Program 'chimport' @("$here\tools\chimport\chimport.c") @('-lgxpascal')

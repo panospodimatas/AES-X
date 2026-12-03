@@ -1,0 +1,33 @@
+object Canvas1: TCanvas1
+  Caption = 'Canvas'
+  ClientWidth = 280
+  ClientHeight = 160
+  object paint: TPaintBox
+    Left = 0
+    Top = 0
+    Width = 120
+    Height = 80
+  end
+  object box: TPictureBox
+    Left = 120
+    Top = 0
+    Width = 160
+    Height = 80
+  end
+  object photo: TImage
+    Left = 0
+    Top = 80
+    Width = 120
+    Height = 80
+  end
+  object board: TDrawGrid
+    Left = 120
+    Top = 80
+    Width = 160
+    Height = 80
+    ColCount = 3
+    RowCount = 2
+    FixedCols = 0
+    FixedRows = 0
+  end
+end

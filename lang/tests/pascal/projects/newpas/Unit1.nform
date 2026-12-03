@@ -1,9 +1,0 @@
-form Form1 {
-    title "newpas"
-    layout 1 2 {
-        margin 10
-        row 0 margin 10
-        cell 0 0 label greeting { text "Hello, gxPascal!" }
-        cell 0 1 halign right button ok { text "OK" width 80 on click okClick }
-    }
-}

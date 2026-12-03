@@ -1,0 +1,117 @@
+object Ctls: TCtls
+  Caption = 'Controls'
+  ClientWidth = 370
+  ClientHeight = 233
+  Menu = MainMenu
+  object pick_0: TRadioButton
+    Index = 0
+    Left = 10
+    Top = 200
+    Width = 32
+    Height = 20
+    Caption = 'A'
+  end
+  object pick_1: TRadioButton
+    Index = 1
+    Left = 111
+    Top = 200
+    Width = 31
+    Height = 20
+    Caption = 'B'
+  end
+  object colors: TListBox
+    Left = 10
+    Top = 10
+    Width = 200
+    Height = 60
+    Items.Strings = (
+      'red'
+      'green')
+    OnClick = ColorsSelect
+  end
+  object sizes: TDropDownList
+    Left = 210
+    Top = 28
+    Width = 150
+    Height = 23
+    Items.Strings = (
+      'S'
+      'M'
+      'L')
+    ItemIndex = 1
+    OnClick = SizesSelect
+  end
+  object search: TComboBox
+    Left = 10
+    Top = 81
+    Width = 200
+    Height = 23
+    Items.Strings = (
+      'one'
+      'two')
+    OnChange = SearchChange
+  end
+  object level: TTrackBar
+    Left = 210
+    Top = 70
+    Width = 150
+    Height = 45
+    OnChange = LevelMoved
+  end
+  object done: TProgressBar
+    Left = 10
+    Top = 118
+    Width = 200
+    Height = 17
+  end
+  object spin: TUpDown
+    Left = 210
+    Top = 115
+    Width = 150
+    Height = 23
+    OnClick = SpinClick
+  end
+  object log: TMemo
+    Left = 10
+    Top = 138
+    Width = 200
+    Height = 60
+  end
+  object status: TLabel
+    Left = 210
+    Top = 160
+    Width = 29
+    Height = 16
+    Caption = 'ready'
+  end
+  object go: TButton
+    Left = 210
+    Top = 198
+    Width = 150
+    Height = 25
+    Enabled = False
+    Caption = 'Go'
+  end
+  object tick: TTimer
+    Interval = 50
+  end
+  object MainMenu: TMainMenu
+    object file: TMenuItem
+      Caption = '&File'
+      object save: TMenuItem
+        Caption = '&Save'
+        OnClick = SaveClick
+      end
+      object wrap: TMenuItem
+        Caption = '&Wrap'
+        Checked = True
+      end
+      object MenuItem1: TMenuItem
+        Caption = '-'
+      end
+      object quit: TMenuItem
+        Caption = 'E&xit'
+      end
+    end
+  end
+end

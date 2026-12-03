@@ -1,0 +1,42 @@
+object Main: TMain
+  Caption = 'Greeter'
+  ClientWidth = 300
+  ClientHeight = 104
+  object Label1: TLabel
+    Left = 10
+    Top = 13
+    Width = 66
+    Height = 16
+    Caption = 'Your name:'
+  end
+  object who: TEdit
+    Left = 90
+    Top = 10
+    Width = 200
+    Height = 23
+    OnChange = whoChange
+  end
+  object greeting: TLabel
+    Left = 10
+    Top = 43
+    Width = 280
+    Height = 16
+    Caption = 'Hello!'
+  end
+  object greet: TButton
+    Left = 122
+    Top = 69
+    Width = 80
+    Height = 25
+    Caption = 'Greet'
+    OnClick = greetClick
+  end
+  object quit: TButton
+    Left = 210
+    Top = 69
+    Width = 80
+    Height = 25
+    Caption = 'Close'
+    OnClick = quitClick
+  end
+end

@@ -26,7 +26,7 @@ var
 
 implementation
 
-{$R *.nform}
+{$R *.xfm}
 
 procedure TTicker.FormCreate(Sender: TObject);
 begin

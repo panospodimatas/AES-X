@@ -3,5 +3,5 @@ project newpas {
     config debug
     file "newpas.dpr"
     file "Unit1.pas"
-    file "Unit1.nform"
+    file "Unit1.xfm"
 }

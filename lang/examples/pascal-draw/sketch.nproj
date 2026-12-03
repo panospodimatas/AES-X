@@ -3,5 +3,5 @@ project sketch {
     config debug
     file "sketch.dpr"
     file "sketchform.pas"
-    file "sketchform.nform"
+    file "sketchform.xfm"
 }

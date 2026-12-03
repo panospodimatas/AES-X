@@ -11,9 +11,9 @@
  * and .np.c for every unit and the program, and npmain.c (main()); files whose
  * text did not change are left alone. Build them with src on the include path,
  * the nprt and gxrt libraries, and -fwrapv (Pascal's integers wrap).
- * A unit with a form ({$R *.nform}) also gets <Unit>.nf.c, and nforms.lst lists
- * the .nform files: nformc -n -o <dir> makes their C. A program that uses Forms
- * links npgui, nbgui and NAppGUI too.
+ * A unit with a form ({$R *.xfm}) also gets <Unit>.nf.c (the form's text and its
+ * components). A program that uses Forms links AES Everywhere's gx libraries too
+ * (libgxpgui, libgxbasic, libgx) and AESXCL's.
  * -T gives a target's {$IFDEF} symbols, as AESBuilder names it: x64, x86, arm64,
  * linux-x64, linux-x86, linux-arm64, linux-arm, linux-riscv64, web, gemx-x64.
  * Modes: delphi (the default), tp, purepascal, stpascal, personal, fpc.

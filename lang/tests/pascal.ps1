@@ -138,9 +138,132 @@ foreach ($src in Get-ChildItem "$Root\tests\pascal\errors\*.pas") {
     else { Fail $src.Name 'first line says nothing' @() }
 }
 
+# 3. programs with forms (tests\pascal\gui\<name>.dpr, their units' forms .xfm): built as in 1 with gxPascal's forms on
+#    AESXCL (spike\out\gx: libgxpgui, libgxbasic, libgx; gx\build.ps1 first) and the SDK, run with no window
+#    (GXRT_GUI_HIDDEN=1, or the first line's "hidden: <ms>": the loop runs that long, timers tick); a first line
+#    "// error: <line>: <text>" as in 2
+$gx = "$(Split-Path $Root)\spike\out\gx"
+$sdk = "$(Split-Path $Root)\spike\out\sdk"
+$guilibs = @("-L$gx", '-lgxpgui', '-lgxbasic', '-lgx', "-L$Out\lib", '-lnprt', '-lgxrt', "-L$sdk\lib", '-laesxcl', '-llexilla', '-lscintilla', '-lc++', '-static',
+    '-limm32', '-lmsimg32', '-lpthread', '-luxtheme', '-ldwmapi') + $syslibs
+$cwarn = @('-std=gnu11', '-O1', '-fwrapv', '-Wall', '-Wno-unused-label', '-Wno-unused-variable', '-Wno-unused-function', '-Wno-parentheses-equality', '-Werror=incompatible-pointer-types', '-Werror=int-conversion', '-Wno-incompatible-pointer-types-discards-qualifiers')
+
+function Invoke-Gui([string] $exe, [string] $dir, [string] $hidden) {
+    $env:GXRT_GUI_HIDDEN = $hidden
+    Push-Location $dir
+    $ErrorActionPreference = 'Continue'
+    # (cmd's redirection: PowerShell's own makes each stderr line an error record)
+    $stdout = cmd /c "`"$exe`" 2>`"$dir\stderr.txt`"" | ForEach-Object { "$_" }
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    Pop-Location
+    $env:GXRT_GUI_HIDDEN = $null
+    # (AESXCL's theme note aside)
+    $stderr = @(Get-Content "$dir\stderr.txt" -ErrorAction SilentlyContinue | Where-Object { $_ -ne '' -and $_ -notmatch '^theme: ' })
+    return [pscustomobject]@{ Code = $code; Out = (Get-Lines @($stdout)); Err = $stderr }
+}
+
+# gxpascal over a GUI program, then clang with the forms' libraries: the program's path, or $null and the messages
+function Build-Gui([string] $src, [string] $dir, [string[]] $more = @()) {
+    $name = [System.IO.Path]::GetFileNameWithoutExtension($src)
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $dir
+    New-Item -ItemType Directory -Force "$dir\gen" | Out-Null
+    $r = Invoke-Native $gxpascal (@('-o', "$dir\gen", '-I', "$Root\rtl") + $more + $defines + @($src))
+    if ($r.Code -ne 0) { return [pscustomobject]@{ Exe = $null; Text = $r.Text; Stage = 'gxpascal' } }
+    $cfiles = @(Get-ChildItem "$dir\gen\*.c" | ForEach-Object FullName)
+    $exe = "$dir\$name.exe"
+    $r = Invoke-Native $cc ($cwarn + @("-I$Root\src", "-I$dir\gen") + $cfiles + $guilibs + @('-o', $exe))
+    if ($r.Code -ne 0) { return [pscustomobject]@{ Exe = $null; Text = $r.Text; Stage = 'clang' } }
+    return [pscustomobject]@{ Exe = $exe; Text = @($r.Text | Where-Object { $_ -match 'warning:' }); Stage = '' }
+}
+
+$guitests = @(Get-ChildItem "$Root\tests\pascal\gui\*.dpr" -ErrorAction SilentlyContinue)
+if ($guitests.Count -gt 0 -and -not (Test-Path "$gx\libgxpgui.a")) { Write-Host "no $gx\libgxpgui.a (gx\build.ps1)" -ForegroundColor Red; exit 1 }
+foreach ($src in $guitests) {
+    if ($Only -and $src.BaseName -notmatch $Only) { continue }
+    $expected = [System.IO.Path]::ChangeExtension($src.FullName, '.out')
+    $first = Get-Content $src.FullName -TotalCount 1
+    $wanterr = $first -match '^//\s*error:\s*(\d+):\s*(.+)$'
+    if (-not $wanterr -and -not (Test-Path $expected)) { continue }
+    $count++
+    $dir = "$work\gui\$($src.BaseName)"
+    $b = Build-Gui $src.FullName $dir
+    if ($wanterr) {
+        $line = $Matches[1]
+        $text = $Matches[2].Trim()
+        if ($b.Exe -ne $null) { Fail $src.Name 'compiled, should not' @(); continue }
+        $hit = @($b.Text | Where-Object { $_ -match (':' + $line + ':\d+: error: ') -and $_.Contains($text) })
+        if ($hit.Count -eq 0) { Fail $src.Name "no '$line`: $text'" $b.Text }
+        continue
+    }
+    if ($b.Exe -eq $null) { Fail $src.Name "$($b.Stage) failed" $b.Text; continue }
+    if ($b.Text.Count -gt 0) { Fail $src.Name 'warnings in the C' $b.Text; continue }
+    $g = Invoke-Gui $b.Exe $dir $(if ($first -match 'hidden:\s*(\d+)') { $Matches[1] } else { '1' })
+    $want = Get-Lines @(Get-Content -Encoding UTF8 $expected)
+    if ($g.Code -ne 0) { Fail $src.Name "exit code $($g.Code)" ($g.Err + $g.Out); continue }
+    if ($g.Err.Count -gt 0) { Fail $src.Name 'stderr' $g.Err; continue }
+    if (($g.Out -join "`n") -ne ($want -join "`n")) {
+        $diff = @()
+        for ($i = 0; $i -lt [Math]::Max($g.Out.Count, $want.Count); $i++) {
+            if ($g.Out[$i] -ne $want[$i]) { $diff += "line $($i + 1): want '$($want[$i])' got '$($g.Out[$i])'" }
+        }
+        Fail $src.Name 'output' $diff
+    }
+}
+
 if ($Only) {
     Write-Host ("pascal ($Arch $Config, only '$Only'): {0} tests, {1} failed" -f $count, $fails) -ForegroundColor $(if ($fails) { 'Red' } else { 'Green' })
     exit $fails
+}
+
+# 4. projects (tests\pascal\projects\<name>\<name>.dpr with a <name>.out): built as in 3 (a project's units in its
+#    folders: -I each), run hidden; what they print must be <name>.out
+#    and the examples with forms (examples\pascal-*\ with an .xfm): they build, and run hidden without a word
+$projects = @(Get-ChildItem "$Root\tests\pascal\projects\*\*.dpr" -ErrorAction SilentlyContinue | Where-Object { Test-Path ([System.IO.Path]::ChangeExtension($_.FullName, '.out')) })
+$projects += @(Get-ChildItem "$Root\examples\pascal-*\*.dpr" -ErrorAction SilentlyContinue | Where-Object { Test-Path "$($_.Directory.FullName)\*.xfm" })
+foreach ($dpr in $projects) {
+    $count++
+    $name = "$($dpr.Directory.Parent.Name)\$($dpr.Directory.Name)"
+    $dir = "$work\projects\$($dpr.Directory.Name)"
+    $inc = @(Get-ChildItem -Directory -Recurse $dpr.Directory.FullName | ForEach-Object { '-I'; $_.FullName })
+    $b = Build-Gui $dpr.FullName $dir ($inc + @('-T', 'x64'))
+    if ($b.Exe -eq $null) { Fail $name "$($b.Stage) failed" $b.Text; continue }
+    if ($b.Text.Count -gt 0) { Fail $name 'warnings in the C' $b.Text; continue }
+    $g = Invoke-Gui $b.Exe $dir '1'
+    $outfile = [System.IO.Path]::ChangeExtension($dpr.FullName, '.out')
+    $want = if (Test-Path $outfile) { Get-Lines @(Get-Content -Encoding UTF8 $outfile) } else { , @() }
+    if ($g.Code -ne 0) { Fail $name "exit code $($g.Code)" ($g.Err + $g.Out); continue }
+    if ($g.Err.Count -gt 0) { Fail $name 'stderr' $g.Err; continue }
+    if (($g.Out -join "`n") -ne ($want -join "`n")) { Fail $name 'output' (@('want:') + $want + @('got:') + $g.Out) }
+}
+
+# 4b. Delphi projects, tests\pascal\delphi\<name>\<Name>.dpr: dfmimport makes them gxPascal's; its notes must be
+#     <Name>.notes and each file of want\ the one it made, then it builds as in 3 and runs hidden (5 s, so timers
+#     tick), printing <Name>.out
+$dfmimport = "$Out\bin\dfmimport.exe"
+foreach ($dpr in @(Get-ChildItem "$Root\tests\pascal\delphi\*\*.dpr" -ErrorAction SilentlyContinue)) {
+    $count++
+    $name = "delphi\$($dpr.Directory.Name)"
+    $dir = "$work\delphi\$($dpr.Directory.Name)"
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $dir
+    New-Item -ItemType Directory -Force "$dir\src" | Out-Null
+    $r = Invoke-Native $dfmimport @('-o', "$dir\src", $dpr.FullName)
+    if ($r.Code -ne 0) { Fail $name 'dfmimport failed' $r.Text; continue }
+    $notes = @($r.Text | Where-Object { $_ -like 'note: *' })
+    $wantnotes = @(Get-Content -Encoding UTF8 ([System.IO.Path]::ChangeExtension($dpr.FullName, '.notes')) | Where-Object { $_ })
+    if (($notes -join "`n") -ne ($wantnotes -join "`n")) { Fail $name 'notes' (@('want:') + $wantnotes + @('got:') + $notes); continue }
+    $bad = @(Get-ChildItem "$($dpr.Directory.FullName)\want\*" -ErrorAction SilentlyContinue | Where-Object {
+            -not (Test-Path "$dir\src\$($_.Name)") -or ((Get-Content -Raw -Encoding UTF8 "$dir\src\$($_.Name)") -replace "`r", '') -ne ((Get-Content -Raw -Encoding UTF8 $_.FullName) -replace "`r", '') })
+    if ($bad.Count -gt 0) { Fail $name "not as in want\: $($bad.Name -join ', ')" @(); continue }
+    $made = Get-ChildItem "$dir\src\*.dpr" | Select-Object -First 1
+    $b = Build-Gui $made.FullName "$dir\build"
+    if ($b.Exe -eq $null) { Fail $name "$($b.Stage) failed" $b.Text; continue }
+    if ($b.Text.Count -gt 0) { Fail $name 'warnings in the C' $b.Text; continue }
+    $g = Invoke-Gui $b.Exe "$dir\build" '5000'
+    $want = Get-Lines @(Get-Content -Encoding UTF8 ([System.IO.Path]::ChangeExtension($dpr.FullName, '.out')))
+    if ($g.Code -ne 0) { Fail $name "exit code $($g.Code)" ($g.Err + $g.Out); continue }
+    if ($g.Err.Count -gt 0) { Fail $name 'stderr' $g.Err; continue }
+    if (($g.Out -join "`n") -ne ($want -join "`n")) { Fail $name 'output' (@('want:') + $want + @('got:') + $g.Out) }
 }
 
 # 4c. C headers, tests\pascal\cheader\<name>\<name>.h: chimport makes its unit (clang x64 reads it);

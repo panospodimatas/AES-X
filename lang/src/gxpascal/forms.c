@@ -1,34 +1,35 @@
 /*
  * AES Everywhere
- * gxPascal: a unit's form, {$R *.nform}
+ * gxPascal: a unit's form, {$R *.xfm}
  *
- * The .nform's layout is nformc's code (nformc -n: without its C handlers); its
- * components are the descriptors' (ncomp.h), as gxBasic's forms have them. For a
- * unit with a .nform the compiler makes two more things:
- *   - <Unit>.nf.c, C over nformc's struct: the form's table of components (gxrt.h's
- *     GxCtlDef: each one's cell by its path, the menu item or nformc's NCtl it is, the
- *     design properties the run time sets, its picture) and the function that makes
- *     the form's layout and menu bar;
- *   - a binder unit, <Unit>__Form, in Pascal: as a form of the class T<form> is
- *     made (Forms' RegisterFormBinder), its layout becomes its window and each
+ * The .xfm is AESBuilder's and AESXCL's form file (Delphi's text form format, as a
+ * .dfm's text; aesxcl/form/xfm.c reads it): object Form1: TForm1, its controls
+ * objects in it, each with its VCL class (the descriptors', ncomp.h) and its
+ * properties as written. The program carries the text, and AESXCL makes the form
+ * from it at run time (gx_form_xfm), every property as written. For a unit with a
+ * form the compiler makes two more things:
+ *   - <Unit>.nf.c: the .xfm's text, the form's table of components (gxrt.h's
+ *     GxCtlDef: each one's name, kind, component; the run time finds it in the
+ *     form by its name) and <Unit>__nform, which makes the form;
+ *   - a binder unit, <Unit>__Form, in Pascal: as a form of the .xfm's class (TForm1)
+ *     is made (Forms' RegisterFormBinder), the AESXCL form becomes its window and each
  *     component an object (Forms' NPAdd, which binds it to its line of the table) in
  *     the field of its name, of the field's class (which must come from the
  *     component's: TButton for a button) or of the component's class (a field of a
- *     class it comes from: TComboBox for a popup's TDropDownList); each "on <event>
- *     <method>" the object's event; FormCreate ... and <timer>Timer by their names.
- * The binder unit's lines stand for the .nform's (LineMap), so what is wrong
- * with a handler shows at its "on" there. nforms.lst lists the .nform files
- * nformc must turn into C.
+ *     class it comes from); each OnXxx = Method of the .xfm the object's event (the
+ *     form's own too). Handlers the .xfm does not name are found by Delphi's IDE's
+ *     names: FormCreate ..., <timer>Timer, <name>Paint, <name>MouseDown ...
+ * The binder unit's lines stand for the .xfm's (LineMap), so what is wrong with a
+ * component or a handler shows at its line there.
  *
- * Paths: a container (panel, group box, scroll box ...) is a component too, its own
- * layout's cells below it; a scroll box's layout is in a panel: its step of the path
- * has the column's 0x8000 bit; a page control's or tab control's under its tabs:
- * 0x4000. A splitter's halves are in its split view's panels, which NAppGUI does not
- * give back: a path in one starts at 0xC000 and the offset of nformc's
- * <splitter>_half field (nbbind.c finds the cell).
+ * A control array (gxPascal's, as gxBasic's): objects <name>_<i> with Index = i, an
+ * array field <name>. Menu items are components of the form; a separator ('-') is
+ * not, nor a main menu (its items are). A class the descriptors do not have (a tab
+ * sheet): its controls are the form's.
  */
 
 #include "np.inl"
+#include "form/xfm.h"
 #include <ncomp/ncomp.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -38,7 +39,7 @@
 typedef struct _fevent_t FEvent;
 struct _fevent_t
 {
-    const char *word;
+    const char *prop;    /* OnClick ... */
     const char *handler;
     Pos pos;
 };
@@ -47,25 +48,14 @@ typedef struct _fctl_t FCtl;
 struct _fctl_t
 {
     const char *name;
+    const char *cls;   /* its VCL class, as the .xfm has it */
     const NComp *comp;
     int kind;          /* NC_KIND_ */
-    int npath;
-    uint16_t path[64]; /* col, row of each layout down to the cell */
-    const char *split; /* the splitter whose half it is in, NULL none */
     int index;         /* an element of a control array: its index + 1; 0 none */
     int disabled;
     int interval;      /* a timer's */
-    int picture;       /* nformc's picture of it (<form>_picture_<name>) */
-    int shape;
-    uint32_t color;    /* .nform colours: 0 none, else 0xFF000000 | 0xRRGGBB */
-    uint32_t fill;
-    uint32_t back;
-    double border;
-    int stretch;
-    const char *pattern;
-    Vec props;         /* design properties the run time sets: word, value, ... */
     Pos pos;
-    FEvent ev[8];
+    FEvent ev[16];
     int nev;
 };
 
@@ -74,610 +64,225 @@ struct _scan_t
 {
     NPascal *np;
     const char *path;
-    const char *p;
-    const char *end;
-    int line;
-    const char *linestart;
-    /* the token */
-    int kind; /* 'i' identifier, 'n' number, 's' string, '{', '}', 0 the end */
     const char *text;
-    int len;
-    Pos tpos;
     int ok;
-    const char *split; /* the splitter the cells are in, NULL none */
-    /* what the form says */
     const char *formname;
+    const char *formclass;
     const char *title;
-    int menus;
-    Vec ctls; /* FCtl * */
+    Pos formpos;
+    FEvent fev[16];      /* the form's own OnXxx */
+    int nfev;
+    Vec ctls;            /* FCtl * */
 };
 
-static const char *i_SHAPES[] = {"rectangle", "square", "oval", "circle", "roundrect", "roundsquare", NULL};
-
 /*---------------------------------------------------------------------------*/
 
-static void i_next(Scan *s)
+/* Where an object starts in the .xfm: the line of "object <name>:" (inherited, inline) */
+static Pos i_objpos(Scan *s, const char *name)
 {
-    for (;;)
+    Pos pos = {s->path, 1, 1};
+    const char *p = s->text;
+    size_t n = strlen(name);
+    int line = 1;
+    while (*p)
     {
-        while (s->p < s->end && (*s->p == ' ' || *s->p == '\t' || *s->p == '\r' || *s->p == '\n'))
+        const char *t = p, *w = NULL;
+        while (*t == ' ' || *t == '\t')
+            t++;
+        if (strncmp(t, "object ", 7) == 0)
+            w = t + 7;
+        else if (strncmp(t, "inherited ", 10) == 0)
+            w = t + 10;
+        else if (strncmp(t, "inline ", 7) == 0)
+            w = t + 7;
+        if (w != NULL)
         {
-            if (*s->p == '\n')
+            while (*w == ' ')
+                w++;
+            if (strncmp(w, name, n) == 0 && (w[n] == ':' || w[n] == ' '))
             {
-                s->line++;
-                s->linestart = s->p + 1;
+                pos.line = line;
+                pos.col = (int)(w - p) + 1;
+                return pos;
             }
-            ++s->p;
         }
-        /* comments: # and // to the line's end */
-        if (s->p < s->end && (*s->p == '#' || (*s->p == '/' && s->p + 1 < s->end && s->p[1] == '/')))
+        while (*p && *p != '\n')
+            p++;
+        if (*p == '\n')
+            p++;
+        line++;
+    }
+    return pos;
+}
+
+/* Where an object's property is: the first line from the object's that starts with "<prop> =" */
+static Pos i_proppos(Scan *s, Pos from, const char *prop)
+{
+    Pos pos = from;
+    const char *p = s->text;
+    size_t n = strlen(prop);
+    int line = 1;
+    while (*p)
+    {
+        if (line > from.line)
         {
-            while (s->p < s->end && *s->p != '\n')
-                ++s->p;
-            continue;
+            const char *t = p;
+            while (*t == ' ' || *t == '\t')
+                t++;
+            if (strncmp(t, prop, n) == 0 && (t[n] == ' ' || t[n] == '='))
+            {
+                pos.line = line;
+                pos.col = (int)(t - p) + 1;
+                return pos;
+            }
         }
-        break;
+        while (*p && *p != '\n')
+            p++;
+        if (*p == '\n')
+            p++;
+        line++;
     }
-    s->text = s->p;
-    s->len = 0;
-    s->tpos.file = s->path;
-    s->tpos.line = s->line;
-    s->tpos.col = (int)(s->p - s->linestart) + 1;
-    if (s->p >= s->end)
-    {
-        s->kind = 0;
-        return;
-    }
-    if (*s->p == '{' || *s->p == '}')
-    {
-        s->kind = *s->p++;
-        s->len = 1;
-        return;
-    }
-    if (*s->p == '"')
-    {
-        ++s->p;
-        while (s->p < s->end && *s->p != '"')
-        {
-            if (*s->p == '\\' && s->p + 1 < s->end)
-                ++s->p;
-            ++s->p;
-        }
-        if (s->p < s->end)
-            ++s->p;
-        s->kind = 's';
-        s->len = (int)(s->p - s->text);
-        return;
-    }
-    if ((*s->p >= '0' && *s->p <= '9') || *s->p == '-' || *s->p == '.')
-    {
-        while (s->p < s->end && ((*s->p >= '0' && *s->p <= '9') || *s->p == '-' || *s->p == '.'))
-            ++s->p;
-        s->kind = 'n';
-        s->len = (int)(s->p - s->text);
-        return;
-    }
-    if ((*s->p >= 'a' && *s->p <= 'z') || (*s->p >= 'A' && *s->p <= 'Z') || *s->p == '_')
-    {
-        while (s->p < s->end && ((*s->p >= 'a' && *s->p <= 'z') || (*s->p >= 'A' && *s->p <= 'Z') || (*s->p >= '0' && *s->p <= '9') || *s->p == '_'))
-            ++s->p;
-        s->kind = 'i';
-        s->len = (int)(s->p - s->text);
-        return;
-    }
-    s->kind = '?';
-    s->len = 1;
-    ++s->p;
+    return pos;
 }
 
-/*---------------------------------------------------------------------------*/
-
-static int i_is(Scan *s, const char *word)
+/* An object's OnXxx = Method properties */
+static int i_events(Scan *s, const XfmObj *o, Pos at, FEvent *ev, int max)
 {
-    return s->kind == 'i' && (int)strlen(word) == s->len && strncmp(s->text, word, (size_t)s->len) == 0;
-}
-
-/*---------------------------------------------------------------------------*/
-
-static void i_fail(Scan *s, const char *what)
-{
-    if (s->ok)
-        np_error(s->np, s->tpos, "%s", what);
-    s->ok = 0;
-}
-
-/*---------------------------------------------------------------------------*/
-
-static const char *i_word(Scan *s)
-{
-    return ar_strndup(s->np, s->text, (size_t)s->len);
-}
-
-/*---------------------------------------------------------------------------*/
-
-/* A string token's text, its escapes undone */
-static const char *i_string(Scan *s)
-{
-    char *out = ar_alloc(s->np, (size_t)s->len + 1);
     int i, n = 0;
-    for (i = 1; i < s->len - 1; ++i)
+    for (i = 0; i < o->nprops; ++i)
     {
-        char c = s->text[i];
-        if (c == '\\' && i + 1 < s->len - 1)
+        const char *pn = o->props[i].name, *v = o->props[i].value;
+        if (strncmp(pn, "On", 2) != 0 || pn[2] < 'A' || pn[2] > 'Z' || v == NULL || strchr(pn, '.') != NULL)
+            continue;
+        if (n == max)
         {
-            c = s->text[++i];
-            if (c == 'n')
-                c = '\n';
-            else if (c == 't')
-                c = '\t';
+            np_error(s->np, at, "too many events");
+            s->ok = 0;
+            break;
         }
-        out[n++] = c;
+        ev[n].prop = ar_strdup(s->np, pn);
+        ev[n].handler = ar_strdup(s->np, v);
+        ev[n].pos = i_proppos(s, at, pn);
+        n++;
     }
-    out[n] = '\0';
-    return out;
+    return n;
 }
 
 /*---------------------------------------------------------------------------*/
 
-/* The component a word stands for, a control's or a layout's (ncomp.h); NULL none */
-static const NComp *i_comp(Scan *s)
-{
-    char word[64];
-    const NComp *comp = NULL;
-    if (s->kind != 'i' || s->len >= (int)sizeof(word))
-        return NULL;
-    memcpy(word, s->text, (size_t)s->len);
-    word[s->len] = '\0';
-    comp = ncomp_find(word);
-    return comp != NULL && comp->kind <= NC_KIND_LAYOUT ? comp : NULL;
-}
-
-/*---------------------------------------------------------------------------*/
-
-static FCtl *i_new(Scan *s, const char *name, const NComp *comp, int kind)
+static FCtl *i_ctl(Scan *s, const XfmObj *o, int kind, const NComp *comp)
 {
     FCtl *c = ar_alloc(s->np, sizeof(FCtl));
+    const char *index = xfm_get(o, "Index");
+    size_t n = strlen(o->name);
     memset(c, 0, sizeof(*c));
-    c->name = name;
-    c->comp = comp;
+    c->name = ar_strdup(s->np, o->name);
+    c->cls = ar_strdup(s->np, o->cls);
+    c->pos = i_objpos(s, o->name);
+    if (index != NULL && kind != NC_KIND_MENUITEM)
+    {
+        /* opt_1 with Index = 1: an element of the array opt */
+        char suffix[24];
+        snprintf(suffix, sizeof(suffix), "_%d", atoi(index));
+        if (n > strlen(suffix) && strcmp(o->name + n - strlen(suffix), suffix) == 0)
+        {
+            c->name = ar_strndup(s->np, o->name, n - strlen(suffix));
+            c->index = atoi(index) + 1;
+        }
+    }
     c->kind = kind;
-    c->pos = s->tpos;
-    c->split = s->split;
+    c->comp = comp;
+    c->disabled = !xfm_bool(o, "Enabled", 1);
+    if (kind == NC_KIND_TIMER)
+        c->interval = xfm_int(o, "Interval", 1000);
+    c->nev = i_events(s, o, c->pos, c->ev, 16);
     vec_push(s->np, &s->ctls, c);
     return c;
 }
 
 /*---------------------------------------------------------------------------*/
 
-static FCtl *i_named(Scan *s, int kind)
+static void i_kids(Scan *s, const XfmObj *o);
+
+/* A menu's items: each named one a component of the form (a separator, '-', not) */
+static void i_menu(Scan *s, const XfmObj *o)
 {
-    FCtl *c = i_new(s, i_word(s), ncomp_of_kind((uint32_t)kind), kind);
-    i_next(s);
-    return c;
+    int i;
+    for (i = 0; i < o->nkids; ++i)
+    {
+        const XfmObj *k = o->kids[i];
+        char *cap = xfm_string(k, "Caption");
+        if (k->name[0] != '\0' && !(cap != NULL && strcmp(cap, "-") == 0))
+            i_ctl(s, k, NC_KIND_MENUITEM, ncomp_of_kind(NC_KIND_MENUITEM));
+        free(cap);
+        i_menu(s, k);
+    }
 }
 
-/*---------------------------------------------------------------------------*/
-
-/* At 'on': on <event> <handler>, for c (NULL: a component with no name) */
-static void i_on(Scan *s, FCtl *c)
+static void i_object(Scan *s, const XfmObj *o)
 {
-    FEvent *e;
-    i_next(s);
-    if (s->kind != 'i')
-        return i_fail(s, "expected the event after 'on'");
-    if (c == NULL)
-        return i_fail(s, "a control with events needs a name");
-    if (c->nev == 8)
-        return i_fail(s, "too many events");
-    e = &c->ev[c->nev++];
-    e->word = i_word(s);
-    i_next(s);
-    if (s->kind != 'i')
-        return i_fail(s, "expected the handler's name");
-    e->handler = i_word(s);
-    e->pos = s->tpos;
-    i_next(s);
-}
-
-/*---------------------------------------------------------------------------*/
-
-/* A design property the run time sets (NCM_EXTRA, or a container's NCM_EXTRA | NCM_SET):
- * its word and value as written; at the word */
-static int i_prop(Scan *s, FCtl *c, const uint32_t flags)
-{
-    const char *word = NULL;
-    const NCMember *m = NULL;
-    if (c == NULL || c->comp == NULL || s->kind != 'i')
-        return 0;
-    word = i_word(s);
-    m = ncomp_design(c->comp, word);
-    if (m == NULL || (m->flags & flags) != flags)
-        return 0;
-    i_next(s);
-    if (m->type == NCT_BOOL && s->kind != 'n' && s->kind != 's')
+    const NComp *comp = ncomp_find(o->cls);
+    if (strcmp(o->cls, "TMainMenu") == 0)
     {
-        vec_push(s->np, &c->props, (void *)word);
-        vec_push(s->np, &c->props, (void *)"1");
-        return 1;
-    }
-    if (s->kind == 'n' || s->kind == 's' || s->kind == 'i')
-    {
-        vec_push(s->np, &c->props, (void *)word);
-        vec_push(s->np, &c->props, (void *)(s->kind == 's' ? i_string(s) : i_word(s)));
-        i_next(s);
-    }
-    return 1;
-}
-
-/*---------------------------------------------------------------------------*/
-
-static void i_layout(Scan *s, const uint16_t *prefix, int depth, FCtl *owner);
-
-/* After 'cell': col row [halign x] [valign x] component [name] [{ ... }] */
-static void i_cell(Scan *s, const uint16_t *prefix, int depth)
-{
-    uint16_t path[64];
-    const NComp *comp = NULL;
-    FCtl *c = NULL;
-    int kind;
-    if (s->kind != 'n')
-        return i_fail(s, "expected the cell's column");
-    memcpy(path, prefix, sizeof(uint16_t) * 2 * (size_t)depth);
-    path[2 * depth] = (uint16_t)atoi(s->text);
-    i_next(s);
-    if (s->kind != 'n')
-        return i_fail(s, "expected the cell's row");
-    path[2 * depth + 1] = (uint16_t)atoi(s->text);
-    i_next(s);
-    while (i_is(s, "halign") || i_is(s, "valign"))
-    {
-        i_next(s);
-        i_next(s);
-    }
-    comp = i_comp(s);
-    if (comp == NULL)
-        return i_fail(s, "expected a control or 'layout'");
-    kind = (int)comp->kind;
-    i_next(s);
-    if (kind == NC_KIND_LAYOUT)
-    {
-        FCtl *box = NULL;
-        if (depth + 1 >= 31)
-            return i_fail(s, "layouts too deep");
-        if (comp != ncomp_of_kind(NC_KIND_LAYOUT) && s->kind == 'i')
-        {
-            /* A container: a component by its layout's name */
-            box = i_new(s, i_word(s), comp, kind);
-            box->npath = depth + 1;
-            memcpy(box->path, path, sizeof(uint16_t) * 2 * (size_t)box->npath);
-        }
-        if (strcmp(comp->nform, "splitter") == 0 && box != NULL)
-        {
-            /* Its cells' paths start in its halves */
-            const char *outer = s->split;
-            uint16_t start[2] = {0xC000, 0};
-            s->split = box->name;
-            i_layout(s, start, 1, box);
-            s->split = outer;
-            return;
-        }
-        if (strcmp(comp->nform, "scrollbox") == 0)
-            path[2 * depth] |= 0x8000;
-        else if (strcmp(comp->nform, "pagecontrol") == 0 || strcmp(comp->nform, "tabcontrol") == 0)
-            path[2 * depth] |= 0x4000;
-        i_layout(s, path, depth + 1, box);
+        i_menu(s, o);
         return;
     }
-    if (s->kind == 'i' && !i_is(s, "margin") && !i_is(s, "group") && !i_is(s, "col") && !i_is(s, "row") && !i_is(s, "cell"))
+    if (comp == NULL || o->name[0] == '\0' || (comp->kind == NC_KIND_LAYOUT && strcmp(comp->nform, "layout") == 0))
     {
-        c = i_new(s, i_word(s), comp, kind);
-        c->npath = depth + 1;
-        memcpy(c->path, path, sizeof(uint16_t) * 2 * (size_t)c->npath);
-        i_next(s);
-    }
-    if (s->kind != '{')
+        /* a tab sheet, a plain layout: its controls are the form's */
+        i_kids(s, o);
         return;
-    i_next(s);
-    while (s->ok && s->kind != '}' && s->kind != 0)
-    {
-        if (i_is(s, "on"))
-        {
-            i_on(s, c);
-            continue;
-        }
-        if (c == NULL)
-        {
-            i_next(s);
-            continue;
-        }
-        if (i_is(s, "disabled"))
-        {
-            c->disabled = 1;
-            i_next(s);
-            continue;
-        }
-        if (i_is(s, "index"))
-        {
-            i_next(s);
-            if (s->kind == 'n')
-                c->index = atoi(s->text) + 1;
-            continue;
-        }
-        if (i_is(s, "stretch"))
-            c->stretch = 1;
-        if (i_is(s, "picture"))
-        {
-            i_next(s);
-            if (s->kind == 's')
-                c->picture = 1;
-            continue;
-        }
-        if (i_is(s, "shape"))
-        {
-            int k;
-            i_next(s);
-            for (k = 0; i_SHAPES[k] != NULL; ++k)
-            {
-                if (i_is(s, i_SHAPES[k]))
-                    c->shape = k;
-            }
-            continue;
-        }
-        if (i_is(s, "color") || i_is(s, "fill") || i_is(s, "back"))
-        {
-            uint32_t *to = i_is(s, "color") ? &c->color : (i_is(s, "fill") ? &c->fill : &c->back);
-            i_next(s);
-            if (s->kind == 's')
-            {
-                const char *t = i_string(s);
-                if (*t == '#')
-                    ++t;
-                *to = 0xFF000000u | (uint32_t)strtoul(t, NULL, 16);
-            }
-            continue;
-        }
-        if (i_is(s, "pattern"))
-        {
-            i_next(s);
-            if (s->kind == 's')
-                c->pattern = i_string(s);
-            continue;
-        }
-        if (i_is(s, "text") && strcmp(c->comp->nform, "radiogroup") == 0)
-        {
-            /* A radio group's caption: the run time keeps it */
-            i_next(s);
-            if (s->kind == 's')
-            {
-                vec_push(s->np, &c->props, (void *)"text");
-                vec_push(s->np, &c->props, (void *)i_string(s));
-                i_next(s);
-            }
-            continue;
-        }
-        if (i_is(s, "border"))
-        {
-            i_next(s);
-            if (s->kind == 'n')
-                c->border = atof(s->text);
-            continue;
-        }
-        if (i_prop(s, c, NCM_EXTRA))
-            continue;
-        i_next(s);
     }
-    i_next(s);
+    if (comp->kind == NC_KIND_NONVISUAL)
+    {
+        i_ctl(s, o, NC_KIND_NONVISUAL, comp);
+        i_menu(s, o); /* (a popup menu's items) */
+        return;
+    }
+    i_ctl(s, o, (int)comp->kind, comp);
+    i_kids(s, o);
 }
 
-/*---------------------------------------------------------------------------*/
-
-/* After 'layout' (or a container's word): [name] cols rows { ... }; owner: the container, NULL none */
-static void i_layout(Scan *s, const uint16_t *prefix, int depth, FCtl *owner)
+static void i_kids(Scan *s, const XfmObj *o)
 {
-    if (s->kind == 'i')
-        i_next(s);
-    if (s->kind != 'n')
-        return i_fail(s, "expected the layout's columns");
-    i_next(s);
-    if (s->kind != 'n')
-        return i_fail(s, "expected the layout's rows");
-    i_next(s);
-    if (s->kind != '{')
-        return i_fail(s, "expected '{'");
-    i_next(s);
-    while (s->ok && s->kind != '}' && s->kind != 0)
-    {
-        if (i_is(s, "cell"))
-        {
-            i_next(s);
-            i_cell(s, prefix, depth);
-        }
-        else if (owner != NULL && i_is(s, "group"))
-        {
-            /* A group box's caption: the run time keeps it */
-            i_next(s);
-            if (s->kind == 's')
-            {
-                vec_push(s->np, &owner->props, (void *)"group");
-                vec_push(s->np, &owner->props, (void *)i_string(s));
-                i_next(s);
-            }
-        }
-        else if (owner != NULL && i_is(s, "on"))
-            i_on(s, owner);
-        else if (owner != NULL && i_prop(s, owner, NCM_EXTRA | NCM_SET))
-            ;
-        else
-        {
-            /* margin, col, row and their values */
-            i_next(s);
-        }
-    }
-    if (s->kind != '}')
-        return i_fail(s, "expected '}'");
-    i_next(s);
-}
-
-/*---------------------------------------------------------------------------*/
-
-/* After 'menu' or 'item': [name] [{ ... }]; a named one is a component of the form (nformc's MenuItem field) */
-static void i_menu(Scan *s)
-{
-    FCtl *c = NULL;
-    if (s->kind == 'i' && !i_is(s, "item") && !i_is(s, "menu") && !i_is(s, "separator") && !i_is(s, "text"))
-        c = i_named(s, NC_KIND_MENUITEM);
-    if (s->kind != '{')
-        return;
-    i_next(s);
-    while (s->ok && s->kind != '}' && s->kind != 0)
-    {
-        if (i_is(s, "item") || i_is(s, "menu"))
-        {
-            i_next(s);
-            i_menu(s);
-            continue;
-        }
-        if (i_is(s, "on"))
-        {
-            i_on(s, c);
-            continue;
-        }
-        if (c != NULL && i_is(s, "disabled"))
-            c->disabled = 1;
-        if (c != NULL && i_is(s, "index"))
-        {
-            i_next(s);
-            if (s->kind == 'n')
-                c->index = atoi(s->text) + 1;
-            continue;
-        }
-        i_next(s);
-    }
-    i_next(s);
-}
-
-/*---------------------------------------------------------------------------*/
-
-/* After 'timer': name [{ interval <ms> disabled }] */
-static void i_timer(Scan *s)
-{
-    FCtl *c;
-    if (s->kind != 'i')
-        return i_fail(s, "expected the timer's name");
-    c = i_named(s, NC_KIND_TIMER);
-    c->interval = 1000;
-    if (s->kind != '{')
-        return;
-    i_next(s);
-    while (s->ok && s->kind != '}' && s->kind != 0)
-    {
-        if (i_is(s, "interval"))
-        {
-            i_next(s);
-            if (s->kind == 'n')
-                c->interval = atoi(s->text);
-        }
-        else if (i_is(s, "disabled"))
-            c->disabled = 1;
-        else if (i_is(s, "on"))
-        {
-            i_on(s, c);
-            continue;
-        }
-        i_next(s);
-    }
-    i_next(s);
-}
-
-/*---------------------------------------------------------------------------*/
-
-/* After the word of a component not in a cell (a dialog, an image list): name [{ its design properties }];
- * a popup menu's items there are menu items of the form, as the menu bar's are */
-static void i_formcomp(Scan *s, const NComp *comp)
-{
-    FCtl *c = NULL;
-    if (s->kind != 'i')
-        return i_fail(s, "expected the component's name");
-    c = i_named(s, NC_KIND_NONVISUAL);
-    c->comp = comp;
-    if (s->kind != '{')
-        return;
-    i_next(s);
-    while (s->ok && s->kind != '}' && s->kind != 0)
-    {
-        if (i_is(s, "item") || i_is(s, "menu"))
-        {
-            i_next(s);
-            i_menu(s);
-            continue;
-        }
-        if (i_is(s, "on"))
-        {
-            i_on(s, c);
-            continue;
-        }
-        if (i_prop(s, c, 0))
-            continue;
-        i_next(s);
-    }
-    i_next(s);
+    int i;
+    for (i = 0; i < o->nkids; ++i)
+        i_object(s, o->kids[i]);
 }
 
 /*---------------------------------------------------------------------------*/
 
 static int i_scan(Scan *s, const char *text, uint32_t size)
 {
-    s->p = text;
-    s->end = text + size;
-    s->line = 1;
-    s->linestart = text;
+    char err[256] = "";
+    char *copy = ar_alloc(s->np, (size_t)size + 1);
+    XfmObj *root;
+    memcpy(copy, text, size);
+    copy[size] = '\0';
+    s->text = copy;
     s->ok = 1;
-    i_next(s);
-    if (!i_is(s, "form"))
-        return i_fail(s, "expected 'form'"), 0;
-    i_next(s);
-    if (s->kind != 'i')
-        return i_fail(s, "expected the form's name"), 0;
-    s->formname = i_word(s);
-    i_next(s);
-    if (s->kind != '{')
-        return i_fail(s, "expected '{'"), 0;
-    i_next(s);
-    while (s->ok && s->kind != '}' && s->kind != 0)
+    root = xfm_read(copy, err, sizeof(err));
+    if (root == NULL)
     {
-        const NComp *comp = s->kind == 'i' ? ncomp_find(i_word(s)) : NULL;
-        if (i_is(s, "title"))
-        {
-            i_next(s);
-            if (s->kind == 's')
-                s->title = i_string(s);
-            i_next(s);
-        }
-        else if (i_is(s, "layout"))
-        {
-            uint16_t none[2] = {0, 0};
-            i_next(s);
-            i_layout(s, none, 0, NULL);
-        }
-        else if (i_is(s, "menu"))
-        {
-            s->menus = 1;
-            i_next(s);
-            i_menu(s);
-        }
-        else if (i_is(s, "timer"))
-        {
-            i_next(s);
-            i_timer(s);
-        }
-        else if (comp != NULL && comp->kind == NC_KIND_NONVISUAL)
-        {
-            i_next(s);
-            i_formcomp(s, comp);
-        }
-        else
-            i_next(s);
+        Pos pos = {s->path, 1, 1};
+        const char *l = strstr(err, "line ");
+        if (l != NULL)
+            pos.line = atoi(l + 5) > 0 ? atoi(l + 5) : 1;
+        np_error(s->np, pos, "%s", err[0] != '\0' ? err : "not a form");
+        return 0;
     }
+    s->formname = ar_strdup(s->np, root->name);
+    s->formclass = ar_strdup(s->np, root->cls);
+    s->formpos = i_objpos(s, root->name);
+    {
+        char *cap = xfm_string(root, "Caption");
+        if (cap != NULL)
+            s->title = ar_strdup(s->np, cap);
+        free(cap);
+    }
+    s->nfev = i_events(s, root, s->formpos, s->fev, 16);
+    i_kids(s, root);
+    xfm_free(root);
     return s->ok;
 }
 
@@ -740,35 +345,40 @@ static const char *i_quote(NPascal *np, const char *s)
 
 /*---------------------------------------------------------------------------*/
 
-/* A C string literal */
-static const char *i_cquote(NPascal *np, const char *s)
+/* The .xfm's text as C string literals, a line each */
+static void i_ctext(Buf *o, const char *s)
 {
-    Buf b = {0};
-    const char *r;
-    buf_add(&b, "\"");
+    buf_add(o, "    \"");
     for (; *s; s++)
     {
-        if (*s == '"' || *s == '\\')
+        if (*s == '\r')
+            continue;
+        if (*s == '\n')
+        {
+            buf_add(o, "\\n\"");
+            if (s[1] != '\0')
+                buf_add(o, "\n    \"");
+            else
+                return;
+        }
+        else if (*s == '"' || *s == '\\')
         {
             char e[3] = {'\\', *s, 0};
-            buf_add(&b, e);
+            buf_add(o, e);
         }
-        else if (*s == '\n')
-            buf_add(&b, "\\n");
         else if (*s == '\t')
-            buf_add(&b, "\\t");
+            buf_add(o, "\\t");
+        else if (*s == '?')
+            buf_add(o, "\\?");
         else
-            buf_addn(&b, s, 1);
+            buf_addn(o, s, 1);
     }
-    buf_add(&b, "\"");
-    r = ar_strdup(np, b.p);
-    buf_free(&b);
-    return r;
+    buf_add(o, "\"");
 }
 
 /*---------------------------------------------------------------------------*/
 
-/* The event (NC_EV_) of a .nform's word, -1 none */
+/* The event (NC_EV_) of a form designer's word, -1 none */
 static int i_evid(const char *word)
 {
     if (strcmp(word, "click") == 0 || strcmp(word, "select") == 0)
@@ -782,7 +392,7 @@ static int i_evid(const char *word)
 
 /*---------------------------------------------------------------------------*/
 
-/* The event property of a .nform's event for a component, NULL: none */
+/* The event property of a form designer's word for a component, NULL: none */
 static const char *i_evprop(const NComp *comp, const char *word)
 {
     int id = i_evid(word);
@@ -794,6 +404,28 @@ static const char *i_evprop(const NComp *comp, const char *word)
         return "OnClick";
     e = ncomp_event(comp, (uint32_t)id);
     return e != NULL ? e->name : NULL;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Whether gxPascal binds an event property of a component */
+static int i_hasevent(const FCtl *c, const char *prop)
+{
+    uint32_t k;
+    if (c->comp == NULL)
+        return 0;
+    if (c->kind == NC_KIND_TIMER && strcmp(prop, "OnTimer") == 0)
+        return 1;
+    if (strcmp(c->comp->nform, "updown") == 0 && strcmp(prop, "OnClick") == 0)
+        return 1;
+    if (c->comp->kind == NC_KIND_VIEW && !ncomp_drawn(c->comp) && strcmp(prop, "OnPaint") == 0)
+        return 1;
+    for (k = 0; k < c->comp->nevents; k++)
+    {
+        if (strcmp(c->comp->events[k].name, prop) == 0)
+            return 1;
+    }
+    return 0;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -832,27 +464,6 @@ static const char *i_basename(NPascal *np, const char *path)
 
 /*---------------------------------------------------------------------------*/
 
-/* nformc's C type of a form: its name with each word's first letter up, no '_' */
-static const char *i_camel(NPascal *np, const char *name)
-{
-    char *r = ar_alloc(np, strlen(name) + 1);
-    int up = 1, n = 0;
-    for (; *name; name++)
-    {
-        if (*name == '_')
-        {
-            up = 1;
-            continue;
-        }
-        r[n++] = up && *name >= 'a' && *name <= 'z' ? (char)(*name - 'a' + 'A') : *name;
-        up = 0;
-    }
-    r[n] = '\0';
-    return r;
-}
-
-/*---------------------------------------------------------------------------*/
-
 static Out *i_out(NPascal *np, const char *name)
 {
     Out *o = ar_alloc(np, sizeof(Out));
@@ -863,75 +474,28 @@ static Out *i_out(NPascal *np, const char *name)
 
 /*---------------------------------------------------------------------------*/
 
-/* A field of nformc's struct: name, an array's element name[k] */
-static const char *i_field(NPascal *np, const char *prefix, const FCtl *c)
-{
-    return c->index > 0 ? ar_printf(np, "%s%s[%d]", prefix, c->name, c->index - 1) : ar_printf(np, "%s%s", prefix, c->name);
-}
-
-/*---------------------------------------------------------------------------*/
-
-/* <Unit>.nf.c: the form's table of components (gxrt.h's GxCtlDef), by their slots, and its maker */
+/* <Unit>.nf.c: the .xfm's text, the form's table of components (gxrt.h's GxCtlDef), by their names, and its maker */
 static void i_glue(NPascal *np, Unit *u, Scan *s, const char *source)
 {
     Out *o = i_out(np, ar_printf(np, "%s.nf.c", u->cname));
-    const char *type = i_camel(np, s->formname);
     Buf tab = {0};
-    int i, k;
-    buf_printf(&o->text, "/* %s.nf.c: the components of %s for gxPascal, by gxpascal */\n\n", u->cname, source);
-    buf_printf(&o->text, "#include \"%s.h\"\n#include <gxrt/gxrt.h>\n#include <stddef.h>\n#include <stdlib.h>\n\n", s->formname);
+    int i;
+    buf_printf(&o->text, "/* %s.nf.c: the form of %s for gxPascal, by gxpascal */\n\n", u->cname, source);
+    buf_add(&o->text, "#include <gxrt/gxrt.h>\n#include <stddef.h>\n\nstatic const char i_XFM[] =\n");
+    i_ctext(&o->text, s->text);
+    buf_add(&o->text, ";\n");
     for (i = 0; i < s->ctls.n; i++)
     {
         FCtl *c = s->ctls.p[i];
-        const char *path = "NULL", *props = "NULL", *item = "0", *picture = NULL;
-        if (c->npath > 0)
-        {
-            /* a control of the layout: its path of cells */
-            buf_printf(&o->text, "static const uint16_t i_P%d[] = {", i);
-            for (k = 0; k < c->npath; ++k)
-            {
-                /* in a splitter's half: from nformc's field of its halves */
-                if (k == 0 && c->path[0] == 0xC000 && c->split != NULL)
-                    buf_printf(&o->text, "0xC000, (uint16_t)offsetof(%s, %s_half)", type, c->split);
-                else
-                    buf_printf(&o->text, "%s%d, %d", k > 0 ? ", " : "", c->path[2 * k], c->path[2 * k + 1]);
-            }
-            buf_add(&o->text, "};\n");
-            path = ar_printf(np, "i_P%d", i);
-        }
-        if (c->props.n > 0)
-        {
-            /* design properties the run time sets: word, value, ... */
-            buf_printf(&o->text, "static const char *const i_D%d[] = {", i);
-            for (k = 0; k < c->props.n; ++k)
-                buf_printf(&o->text, "%s%s", k > 0 ? ", " : "", i_cquote(np, (const char *)c->props.p[k]));
-            buf_add(&o->text, "};\n");
-            props = ar_printf(np, "i_D%d", i);
-        }
-        if (c->kind == NC_KIND_MENUITEM)
-            item = ar_printf(np, "offsetof(%s, %s)", type, i_field(np, "", c));
-        /* one not in a cell (a timer too): nformc's NCtl of it, which the binding puts away (it keeps its own) */
-        if (c->kind == NC_KIND_NONVISUAL || c->kind == NC_KIND_TIMER)
-            item = ar_printf(np, "offsetof(%s, nc_%s)", type, c->name);
-        if (c->picture)
-            picture = c->index > 0 ? ar_printf(np, "%s_picture_%s_%d", s->formname, c->name, c->index - 1) : ar_printf(np, "%s_picture_%s", s->formname, c->name);
-        buf_printf(&tab, "%s    {\"%s\", %d, %d, %s, 0, %d, %s, %d, %d, 0, %s, %s%s, %d, 0x%08Xu, 0x%08Xu, 0x%08Xu, (float)%g, %d, %s, \"%s\", %d, %s}", i > 0 ? ",\n" : "",
-                   c->name, c->kind, c->npath, path, !c->disabled, item, c->interval, c->index - 1, picture != NULL ? picture : "NULL", picture != NULL ? "&" : "NULL",
-                   picture != NULL ? ar_printf(np, "%s_size", picture) : "", c->shape, c->color, c->fill, c->back, c->border, c->stretch,
-                   c->pattern != NULL ? i_cquote(np, c->pattern) : "NULL", c->comp != NULL ? c->comp->nform : "", c->props.n / 2, props);
+        buf_printf(&tab, "%s    {\"%s\", %d, 0, NULL, 0, %d, 0, %d, %d, 0, NULL, NULL, 0, 0, 0, 0, 0, 0, NULL, \"%s\", 0, NULL}", i > 0 ? ",\n" : "",
+                   c->name, c->kind, !c->disabled, c->interval, c->index - 1, c->comp != NULL ? c->comp->nform : "");
     }
     if (s->ctls.n > 0)
         buf_printf(&o->text, "\nstatic const GxCtlDef i_CTL[] = {\n%s};\n", tab.p);
     buf_free(&tab);
     buf_printf(&o->text, "\nvoid *%s__nform(void **nf, void **menubar, const void **defs);\n\n", u->cname);
     buf_printf(&o->text, "void *%s__nform(void **nf, void **menubar, const void **defs)\n{\n", u->cname);
-    buf_printf(&o->text, "    %s *f = calloc(1, sizeof(%s));\n    Layout *l = %s_layout(f);\n", type, type, s->formname);
-    /* the menu bar makes its items */
-    if (s->menus)
-        buf_printf(&o->text, "    *menubar = %s_menubar(f);\n", s->formname);
-    else
-        buf_add(&o->text, "    *menubar = NULL;\n");
-    buf_printf(&o->text, "    *nf = f;\n    *defs = %s;\n    return l;\n}\n", s->ctls.n > 0 ? "i_CTL" : "NULL");
+    buf_printf(&o->text, "    *nf = NULL;\n    *menubar = NULL;\n    *defs = %s;\n    return gx_form_xfm(i_XFM);\n}\n", s->ctls.n > 0 ? "i_CTL" : "NULL");
 }
 
 /*---------------------------------------------------------------------------*/
@@ -946,7 +510,7 @@ static Type *i_fieldclass(NPascal *np, FCtl *c, Sym *f, Type *compcls, int *isar
     {
         if (t == NULL || t->k != T_ARRAY)
         {
-            np_error(np, c->pos, "'%s' is a control array in the .nform: its field must be an array", c->name);
+            np_error(np, c->pos, "'%s' is a control array in the .xfm: its field must be an array", c->name);
             return NULL;
         }
         *isarray = 1;
@@ -963,7 +527,7 @@ static Type *i_fieldclass(NPascal *np, FCtl *c, Sym *f, Type *compcls, int *isar
         *made = compcls;
         return t;
     }
-    np_error(np, c->pos, "'%s' is a %s in the .nform: its field must be a %s (or of a class from it)", c->name, c->comp != NULL ? c->comp->nform : "control", compcls->tsym != NULL ? compcls->tsym->name : "control");
+    np_error(np, c->pos, "'%s' is a %s in the .xfm: its field must be a %s (or of a class from it)", c->name, c->cls, compcls->tsym != NULL ? compcls->tsym->name : "control");
     return NULL;
 }
 
@@ -1037,14 +601,22 @@ static void i_binder(NPascal *np, Unit *u)
     }
     free(text);
 
-    /* the class: T<form>, from TForm */
-    cls = ar_printf(np, "T%s", s.formname);
+    /* the class: the .xfm's (object Form1: TForm1), from TForm */
+    cls = s.formclass;
     cs = scope_find(u->iface, np_lower(np, cls));
     if (cs == NULL)
         cs = scope_find(u->impl, np_lower(np, cls));
+    if (cs == NULL && np_eq(cls, "TForm"))
+    {
+        /* object Form1: TForm (a form of gxBasic's): the unit's T<name> */
+        cls = ar_printf(np, "T%s", s.formname);
+        cs = scope_find(u->iface, np_lower(np, cls));
+        if (cs == NULL)
+            cs = scope_find(u->impl, np_lower(np, cls));
+    }
     if (cs == NULL || cs->k != SK_TYPE || cs->ty == NULL || cs->ty->k != T_CLASS)
     {
-        np_error(np, u->nformpos, "the form '%s' needs a class '%s' in this unit", s.formname, cls);
+        np_error(np, s.formpos, "the form '%s' needs a class '%s' in this unit", s.formname, cls);
         return;
     }
     ct = cs->ty;
@@ -1054,7 +626,7 @@ static void i_binder(NPascal *np, Unit *u)
         return;
     if (!class_descends(ct, tform))
     {
-        np_error(np, u->nformpos, "the form's class '%s' must come from TForm", cls);
+        np_error(np, s.formpos, "the form's class '%s' must come from TForm", cls);
         return;
     }
 
@@ -1078,7 +650,7 @@ static void i_binder(NPascal *np, Unit *u)
 
     memset(&g, 0, sizeof(g));
     g.np = np;
-    g.where = u->nformpos;
+    g.where = s.formpos;
     g.line = 1;
     for (i = 0; i < uses.n; i++)
         buf_printf(&ub, "%s%s", i > 0 ? ", " : "", (const char *)uses.p[i]);
@@ -1112,12 +684,12 @@ static void i_binder(NPascal *np, Unit *u)
         int64_t lo = 0;
         if (kt == NULL)
         {
-            np_error(np, c->pos, "gxPascal has no class for the .nform's %s '%s'", c->comp != NULL ? c->comp->nform : "component", c->name);
+            np_error(np, c->pos, "gxPascal has no class for the .xfm's %s '%s'", c->cls, c->name);
             continue;
         }
         if (f != NULL && f->k != SK_FIELD)
         {
-            np_error(np, c->pos, "'%s' of the .nform is not a field of %s", c->name, cls);
+            np_error(np, c->pos, "'%s' of the .xfm is not a field of %s", c->name, cls);
             continue;
         }
         if (f != NULL)
@@ -1139,14 +711,14 @@ static void i_binder(NPascal *np, Unit *u)
         i_line(&g, &c->pos, "  X := F.NPAdd(%s, %d, %s);", madename, i, i_quote(np, c->index > 0 && cname == c->name ? ar_printf(np, "%s%d", c->name, c->index - 1) : cname));
         if (target != NULL)
             i_line(&g, &c->pos, "  %s := %s(X);", target, kname);
+        /* the .xfm's OnXxx = Method */
         for (j = 0; j < c->nev; j++)
         {
             FEvent *e = &c->ev[j];
-            const char *prop = i_evprop(c->comp, e->word);
             Sym *m;
-            if (prop == NULL)
+            if (!i_hasevent(c, e->prop))
             {
-                np_error(np, e->pos, "gxPascal has no '%s' event for a %s yet", e->word, c->comp != NULL ? c->comp->nform : "control");
+                np_error(np, e->pos, "gxPascal has no '%s' event for a %s yet", e->prop, c->cls);
                 continue;
             }
             m = i_method(ct, np, e->handler);
@@ -1155,21 +727,14 @@ static void i_binder(NPascal *np, Unit *u)
                 np_error(np, e->pos, "%s has no method '%s'", cls, e->handler);
                 continue;
             }
-            i_line(&g, &e->pos, "  %s(X).%s := F.%s;", madename, prop, m->name);
+            i_line(&g, &e->pos, "  %s(X).%s := F.%s;", madename, e->prop, m->name);
         }
-        /* a timer's <name>Timer, as Delphi's would be */
-        if (c->kind == NC_KIND_TIMER)
-        {
-            Sym *m = i_method(ct, np, ar_printf(np, "%sTimer", c->name));
-            if (m != NULL)
-                i_line(&g, &c->pos, "  %s(X).OnTimer := F.%s;", madename, m->name);
-        }
-        /* the events a .nform cannot name (OnPaint, OnMouseDown, OnDrawCell ...): <name><Event>, as
-         * Delphi's IDE names their handlers (paintPaint, boardMouseDown) */
+        /* the events the .xfm does not name: <name><Event> (<name>Timer, paintPaint, boardMouseDown), as
+         * Delphi's IDE names their handlers */
         if (c->comp != NULL)
         {
             uint32_t k, n = c->comp->nevents;
-            for (k = 0; k <= n; k++)
+            for (k = 0; k <= n + 1; k++)
             {
                 const char *prop = NULL;
                 Sym *m;
@@ -1177,30 +742,61 @@ static void i_binder(NPascal *np, Unit *u)
                 if (k < n)
                 {
                     const NCEvent *ev = &c->comp->events[k];
-                    if (ev->id == NC_EV_CLICK || ev->id == NC_EV_CHANGE || ev->id == NC_EV_GOTFOCUS || ev->id == NC_EV_TIMER)
+                    if (ev->id == NC_EV_CLICK || ev->id == NC_EV_CHANGE || ev->id == NC_EV_GOTFOCUS)
                         continue;
                     prop = ev->name;
                 }
-                else if (c->comp->kind == NC_KIND_VIEW && !ncomp_drawn(c->comp))
+                else if (k == n && c->comp->kind == NC_KIND_VIEW && !ncomp_drawn(c->comp))
                     prop = "OnPaint"; /* a paint box's own */
+                else if (k == n + 1 && c->kind == NC_KIND_TIMER)
+                    prop = "OnTimer";
                 if (prop == NULL)
                     continue;
                 for (j = 0; j < c->nev; j++)
                 {
-                    const char *ep = i_evprop(c->comp, c->ev[j].word);
-                    if (ep != NULL && strcmp(ep, prop) == 0)
+                    if (strcmp(c->ev[j].prop, prop) == 0)
                         bound = 1;
                 }
+                if (k < n && c->kind == NC_KIND_TIMER && strcmp(prop, "OnTimer") == 0)
+                    continue; /* (k == n + 1's) */
                 m = bound ? NULL : i_method(ct, np, ar_printf(np, "%s%s", c->name, prop + 2));
                 if (m != NULL)
+                {
                     i_line(&g, &c->pos, "  %s(X).%s := F.%s;", madename, prop, m->name);
+                    if (k == n + 1)
+                        break;
+                }
             }
         }
+    }
+    /* the form's own: the .xfm's OnCreate = FormCreate ..., then Delphi's IDE's names for the rest */
+    for (j = 0; j < s.nfev; j++)
+    {
+        FEvent *e = &s.fev[j];
+        Sym *m;
+        int known = 0;
+        for (i = 0; i < (int)(sizeof(formevents) / sizeof(formevents[0])); i++)
+            known |= strcmp(formevents[i][1], e->prop) == 0;
+        if (!known)
+        {
+            np_error(np, e->pos, "gxPascal has no '%s' event for a form yet", e->prop);
+            continue;
+        }
+        m = i_method(ct, np, e->handler);
+        if (m == NULL)
+        {
+            np_error(np, e->pos, "%s has no method '%s'", cls, e->handler);
+            continue;
+        }
+        i_line(&g, &e->pos, "  F.%s := F.%s;", e->prop, m->name);
     }
     for (i = 0; i < (int)(sizeof(formevents) / sizeof(formevents[0])); i++)
     {
         Sym *m = i_method(ct, np, formevents[i][0]);
-        if (m != NULL)
+        int bound = 0;
+        for (j = 0; j < s.nfev; j++)
+            bound |= strcmp(s.fev[j].prop, formevents[i][1]) == 0;
+        if (m != NULL && !bound)
             i_line(&g, &m->pos, "  F.%s := F.%s;", formevents[i][1], m->name);
     }
     i_line(&g, NULL, "end;");
@@ -1237,18 +833,6 @@ static void i_binder(NPascal *np, Unit *u)
     for (i = 0; i < g.map.n; i++)
         map->pos[i] = *(Pos *)g.map.p[i];
     i_glue(np, u, &s, i_basename(np, s.path));
-    {
-        /* nformc's work: the .nform files, a line each */
-        Out *lst = NULL;
-        for (i = 0; i < np->outs.n; i++)
-        {
-            if (strcmp(((Out *)np->outs.p[i])->name, "nforms.lst") == 0)
-                lst = np->outs.p[i];
-        }
-        if (lst == NULL)
-            lst = i_out(np, "nforms.lst");
-        buf_printf(&lst->text, "%s\n", s.path);
-    }
     bu = np_unit_text(np, ar_printf(np, "%s__Form", u->name), s.path, g.text.p, (uint32_t)g.text.len, map);
     buf_free(&g.text);
     if (bu != NULL && np->program != NULL)
@@ -1274,7 +858,7 @@ int np_forms(NPascal *np)
 
 /*---------------------------------------------------------------------------*/
 
-/* The component of a .nform's word (or of a kind, when the word says none) */
+/* The component of a form designer's word (or of a kind, when the word says none) */
 static const NComp *i_formcomp_of(uint32_t kind, const char *comp)
 {
     const NComp *c = comp != NULL ? ncomp_find(comp) : NULL;

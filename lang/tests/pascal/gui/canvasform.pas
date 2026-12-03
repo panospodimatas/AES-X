@@ -25,7 +25,7 @@ var
 
 implementation
 
-{$R canvasform.nform}
+{$R canvasform.xfm}
 
 function Hex(C: TColor): string;
 begin

@@ -1,0 +1,826 @@
+/*
+ * gx (AES Everywhere A5d): gxPascal's forms on AESXCL (gxpgui.h says what each part does) -- NappBuilder's npgui.c
+ * with AESXCL in NAppGUI's place: a form is its .xfm's AESXCL form, a component its control found by name
+ * (gxbind.c, as gxBasic's forms have them); what the user does goes to the Pascal object through the dispatcher.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "aesxcl.h"
+#include <osapp/osmain.h>
+#include <nprt/nprt.h>
+#include "../basic/gxbind.h"
+#include "gxpgui.h"
+
+void gx_osmain_until(long long ms);
+
+typedef struct _hook_t i_Hook;
+struct _hook_t                              /* a Pascal object that hears a form's or a component's events */
+{
+    void *obj;
+    i_Hook *next;
+};
+
+static NPGDispatch i_DISPATCH;
+static void (*i_DESTROY)(void);
+static void (*i_BODY)(void);
+static i_Hook *i_HOOKS;
+static int i_HIDDEN, i_HIDDEN_MS, i_RUN;
+static int32_t i_SHOWN;                     /* forms shown (hidden ones too) */
+
+static i_Hook *i_hook(void *obj)
+{
+    i_Hook *h = calloc(1, sizeof(i_Hook));
+    h->obj = obj, h->next = i_HOOKS;
+    i_HOOKS = h;
+    return h;
+}
+
+static int32_t i_send(i_Hook *h, int32_t event, int16_t *key)
+{
+    return i_DISPATCH != NULL && h != NULL && h->obj != NULL ? i_DISPATCH(h->obj, event, key) : 0;
+}
+
+/* ---- the program --------------------------------------------------------------------------------------------- */
+
+void npg_set_dispatch(NPGDispatch fn) { i_DISPATCH = fn; }
+void npg_set_destroy(void (*fn)(void)) { i_DESTROY = fn; }
+int32_t npg_hidden(void) { return i_HIDDEN; }
+void npg_terminate(void) { osapp_finish(); }
+void npg_run(void) { i_RUN = 1; }
+
+/* threads' Synchronize and Queue: their work, run in the loop's rounds (nprt's np_sync_check) */
+static void i_wake(void)
+{
+}
+
+static void *i_create(void)
+{
+    const char *h = getenv("GXRT_GUI_HIDDEN");
+    i_HIDDEN = h != NULL && atoi(h) >= 1;
+    i_HIDDEN_MS = h != NULL && atoi(h) > 1 ? atoi(h) : 0;
+    gx_gui_init();                          /* (MsgBox and InputBox: the system's, the console's when hidden) */
+    np_sync_wakehook(i_wake);
+    i_BODY();
+    if (!i_RUN || i_SHOWN == 0 || (i_HIDDEN && i_HIDDEN_MS == 0))
+        osapp_finish();
+    else if (i_HIDDEN)
+        gx_osmain_until(i_HIDDEN_MS);
+    return &i_RUN;
+}
+
+static void i_destroy(void *app)
+{
+    (void)app;
+    if (i_DESTROY != NULL)
+        i_DESTROY();
+    while (i_HOOKS != NULL)
+    {
+        i_Hook *n = i_HOOKS->next;
+        free(i_HOOKS);
+        i_HOOKS = n;
+    }
+}
+
+static void i_round(void)
+{
+    np_sync_check(0);
+}
+
+void gx_osmain_round(void (*fn)(void));
+
+int npg_main(int argc, char **argv, void (*body)(void))
+{
+    i_BODY = body;
+    gx_osmain_round(i_round);
+    return gx_osmain(argc, argv, i_create, i_destroy);
+}
+
+/* ---- forms --------------------------------------------------------------------------------------------------- */
+
+/* its window's close box: the Pascal side closes it (or not) */
+static void i_OnCloseQuery(AxControl *sender, int *can_close, void *data)
+{
+    (void)sender;
+    *can_close = 0;
+    i_send(data, NPG_E_CLOSE, NULL);
+}
+
+void *npg_window(void *obj, void *layout, GxStr title, void *menubar)
+{
+    AxControl *form = layout;
+    (void)menubar;
+    if (form == NULL)
+        return NULL;
+    if (gx_cstr(title) != NULL && *gx_cstr(title))
+        ax_set_caption(form, gx_cstr(title));
+    ax_on_close_query(form, i_OnCloseQuery, i_hook(obj));
+    return form;
+}
+
+/* a form's without a .xfm: 300 x 200 */
+void *npg_layout_empty(void)
+{
+    AxControl *form = ax_create(AX_FORM, NULL, "Form");
+    if (form != NULL)
+        ax_set_client_size(form, 300, 200);
+    return form;
+}
+
+void npg_window_title(void *window, GxStr title)
+{
+    if (window != NULL)
+        ax_set_caption(window, gx_cstr(title) != NULL ? gx_cstr(title) : "");
+}
+
+void npg_window_show(void *window)
+{
+    i_SHOWN++;
+    if (!i_HIDDEN && window != NULL)
+        ax_show(window);
+}
+
+void npg_window_hide(void *window)
+{
+    if (i_SHOWN > 0)
+        i_SHOWN--;
+    if (!i_HIDDEN && window != NULL)
+        ax_hide(window);
+    if (i_SHOWN == 0 && i_RUN)              /* (no form left: the program ends, as Delphi's when its main form closes) */
+        osapp_finish();
+}
+
+/* shown, waiting until npg_window_stop_modal: its code (hidden: 0 at once) */
+int32_t npg_window_modal(void *window)
+{
+    if (i_HIDDEN || window == NULL)
+        return 0;
+    int r = ax_show_modal(window);
+    return r == AX_MRNONE ? 2 : r;
+}
+
+void npg_window_stop_modal(void *window, int32_t code)
+{
+    if (!i_HIDDEN && window != NULL)
+        ax_set_modal_result(window, code != 0 ? code : AX_MRCANCEL);
+}
+
+void npg_window_destroy(void *window)
+{
+    if (window != NULL)
+    {
+        ax_on_close_query(window, NULL, NULL);
+        ax_free(window);
+    }
+}
+
+void npg_free(void *p)
+{
+    free(p);
+}
+
+void npg_forget(void *obj)
+{
+    for (i_Hook *h = i_HOOKS; h != NULL; h = h->next)
+        if (h->obj == obj)
+            h->obj = NULL;
+}
+
+/* ---- components ---------------------------------------------------------------------------------------------- */
+
+typedef struct
+{
+    int32_t button, shift, x, y, held;      /* a view's mouse as its last event left it (TShiftState's bits) */
+    long long down_time;
+    int32_t down_x, down_y;
+} i_Mouse;
+
+typedef struct _pbind_t i_PBind;
+struct _pbind_t
+{
+    GxBind b;
+    i_Hook *hook;
+    void *canvas;                           /* its Graphics canvas, NULL none */
+    int painting;                           /* its paint runs: the canvas draws on the paint's picture */
+    i_Mouse mouse;
+};
+
+static void i_fire(void *data, int32_t event, int16_t *key)
+{
+    i_PBind *p = data;
+    i_send(p->hook, event, key);
+}
+
+long long ax_now_ms(void);
+
+/* GEM's keyboard state as TShiftState's: 1 Shift, 2 Alt, 4 Ctrl */
+static int32_t i_shift(unsigned ks)
+{
+    return ((ks & 3) ? 1 : 0) | ((ks & 8) ? 2 : 0) | ((ks & 4) ? 4 : 0);
+}
+
+static void i_mouse(i_Mouse *m, int down, int up, int button, unsigned ks, int x, int y, int *dbl)
+{
+    int32_t bit = button == AX_MBRIGHT ? 16 : button == AX_MBMIDDLE ? 32 : 8;
+    *dbl = 0;
+    if (down)
+    {
+        long long now = ax_now_ms();
+        *dbl = m->down_time != 0 && now - m->down_time <= 500 && abs(x - m->down_x) <= 4 && abs(y - m->down_y) <= 4;
+        m->down_time = *dbl ? 0 : now, m->down_x = x, m->down_y = y;
+        m->held |= bit;
+    }
+    else if (up)
+        m->held &= ~bit;
+    m->button = bit == 16 ? 1 : bit == 32 ? 2 : 0;
+    m->x = x, m->y = y;
+    m->shift = i_shift(ks) | m->held | (*dbl ? 64 : 0);
+}
+
+static void i_OnDown(AxControl *s, int b, unsigned ks, int x, int y, void *data)
+{
+    i_PBind *p = data;
+    int dbl;
+    (void)s;
+    i_mouse(&p->mouse, 1, 0, b, ks, x, y, &dbl);
+    if (dbl)
+        i_fire(p, NC_EV_DBLCLICK, NULL);    /* (Delphi's order: the double click, then the down) */
+    i_fire(p, NC_EV_MOUSEDOWN, NULL);
+}
+
+static void i_OnMove(AxControl *s, int b, unsigned ks, int x, int y, void *data)
+{
+    i_PBind *p = data;
+    int dbl;
+    (void)s;
+    i_mouse(&p->mouse, 0, 0, b, ks, x, y, &dbl);
+    i_fire(p, NC_EV_MOUSEMOVE, NULL);
+}
+
+static void i_OnUp(AxControl *s, int b, unsigned ks, int x, int y, void *data)
+{
+    i_PBind *p = data;
+    int dbl;
+    (void)s;
+    i_mouse(&p->mouse, 0, 1, b, ks, x, y, &dbl);
+    i_fire(p, NC_EV_MOUSEUP, NULL);
+}
+
+static void i_listen(i_PBind *p)
+{
+    AxControl *c = nctl_control(&p->b.nc);
+    gxbind_want_all(&p->b);
+    gxbind_listen(&p->b);
+    if (c != NULL && (p->b.kind == NPG_K_VIEW || p->b.kind == NPG_K_PICTURE || p->b.kind == NPG_K_SHAPE))
+    {
+        ax_on_mouse_down(c, i_OnDown, p);
+        ax_on_mouse_move(c, i_OnMove, p);
+        ax_on_mouse_up(c, i_OnUp, p);
+    }
+}
+
+void *npg_bind(const void *defs, int32_t index, void *nf, void *layout, void *window, void *obj)
+{
+    i_PBind *p = calloc(1, sizeof(i_PBind));
+    (void)window;
+    p->hook = i_hook(obj);
+    gxbind_init(&p->b, &((const GxCtlDef *)defs)[index], nf, layout, i_fire, p);
+    i_listen(p);
+    return p;
+}
+
+void *npg_bind_alone(GxStr word, void *obj)
+{
+    i_PBind *p = calloc(1, sizeof(i_PBind));
+    p->hook = i_hook(obj);
+    if (!gxbind_alone(&p->b, gx_cstr(word), i_fire, p))
+    {
+        p->hook->obj = NULL;
+        free(p);
+        return NULL;
+    }
+    i_listen(p);
+    return p;
+}
+
+void npg_unbind(void *bind)
+{
+    i_PBind *p = bind;
+    if (p == NULL)
+        return;
+    p->hook->obj = NULL;
+    gxbind_stop(&p->b);
+    gxbind_fini(&p->b);
+    free(p);
+}
+
+int32_t npg_member(void *bind, GxStr name, int32_t op, const void *args, int32_t nargs, void *out)
+{
+    i_PBind *p = bind;
+    const char *n = gx_cstr(name);
+    uint32_t event = NC_NOEVENT;
+    int32_t r, k = p != NULL ? p->b.kind : 0;
+    int o = op == NPG_SET ? GX_LET : (op == NPG_CALL ? GX_METHOD : GX_GET);
+    if (p == NULL || n == NULL)
+        return NC_NONE;
+    /* Delphi's name, or VB6's where Delphi has none (a list's ListCount) */
+    if (ncomp_member(p->b.nc.comp, n, NCL_PASCAL) != NULL)
+        r = gxbind_member(&p->b, n, NCL_PASCAL, o, args, (uint32_t)nargs, out, &event);
+    else
+        r = gxbind_member(&p->b, n, NCL_BASIC, o, args, (uint32_t)nargs, out, &event);
+    /* what the change makes happen, as Delphi's: setting a list's ItemIndex (a radio group's runs its OnClick), or a
+     * combo box's Text, runs no handler */
+    if (r == NC_OK && event != NC_NOEVENT &&
+        !(op == NPG_SET && strcmp(n, "ItemIndex") == 0 && (k == NPG_K_LISTBOX || k == NPG_K_COMBO || k == NPG_K_POPUP || k == NPG_K_DRIVELIST) && strcmp(p->b.nc.comp->nform, "radiogroup") != 0) &&
+        !(op == NPG_SET && strcmp(n, "Text") == 0 && k == NPG_K_COMBO))
+        i_fire(p, (int32_t)event, NULL);
+    return r;
+}
+
+GxStr npg_cstr(const char *s)
+{
+    return s == NULL || *s == '\0' ? NULL : gx_snew(s, (int32_t)strlen(s));
+}
+
+void *npg_bind_control(void *bind)
+{
+    i_PBind *p = bind;
+    return p != NULL ? nctl_control(&p->b.nc) : NULL;
+}
+
+int32_t npg_bind_kind(void *bind)
+{
+    i_PBind *p = bind;
+    return p != NULL ? p->b.kind : 0;
+}
+
+void npg_focus(void *window, void *ctl)
+{
+    (void)window;
+    if (ctl != NULL && !i_HIDDEN)
+        ax_set_focus(ctl);
+}
+
+/* ---- items: a list's, a combo box's, a memo's lines ---------------------------------------------------------- */
+
+int32_t npg_count(void *ctl, int32_t kind)
+{
+    (void)kind;
+    return ctl != NULL ? ax_items_count(ctl) : 0;
+}
+
+GxStr npg_item(void *ctl, int32_t kind, int32_t index)
+{
+    if (ctl == NULL || index < 0 || index >= npg_count(ctl, kind))
+        return NULL;
+    return npg_cstr(ax_item(ctl, index));
+}
+
+void npg_set_item(void *ctl, int32_t kind, int32_t index, GxStr text)
+{
+    if (ctl == NULL || index < 0 || index >= npg_count(ctl, kind))
+        return;
+    int sel = ax_item_index(ctl);
+    ax_items_delete(ctl, index);
+    ax_items_insert(ctl, index, gx_cstr(text) != NULL ? gx_cstr(text) : "");
+    if (sel == index)
+        ax_set_item_index(ctl, sel);
+}
+
+void npg_insert(void *ctl, int32_t kind, int32_t index, GxStr text)
+{
+    if (ctl == NULL || index < 0 || index > npg_count(ctl, kind))
+        return;
+    ax_items_insert(ctl, index, gx_cstr(text) != NULL ? gx_cstr(text) : "");
+}
+
+void npg_delete(void *ctl, int32_t kind, int32_t index)
+{
+    if (ctl != NULL && index >= 0 && index < npg_count(ctl, kind))
+        ax_items_delete(ctl, index);
+}
+
+void npg_clear(void *ctl, int32_t kind)
+{
+    if (ctl == NULL)
+        return;
+    if (kind == NPG_K_TEXTVIEW)
+        ax_set_text(ctl, "");
+    else
+        ax_items_clear(ctl);
+}
+
+/* a memo's text, its lines ending as the system's do */
+GxStr npg_lines(void *ctl)
+{
+    const char *t = ctl != NULL ? ax_text(ctl) : NULL;
+    if (t == NULL || *t == '\0')
+        return NULL;
+    size_t n = 0;
+    for (const char *c = t; *c; c++)
+        n += *c == '\r' || *c == '\n' ? 2 : 1;
+    char *b = malloc(n + 1), *o = b;
+    for (const char *c = t; *c; c++)
+        if (*c == '\r' || *c == '\n')
+        {
+            if (*c == '\r' && c[1] == '\n')
+                c++;
+#if defined(_WIN32)
+            *o++ = '\r';
+#endif
+            *o++ = '\n';
+        }
+        else
+            *o++ = *c;
+    GxStr r = gx_snew(b, (int32_t)(o - b));
+    free(b);
+    return r;
+}
+
+void npg_set_lines(void *ctl, GxStr text)
+{
+    if (ctl != NULL)
+        ax_set_text(ctl, gx_cstr(text) != NULL ? gx_cstr(text) : "");
+}
+
+void npg_progress_undefined(void *ctl, int32_t on)
+{
+    AxValue v = {AXV_STR, 0, 0, on ? "pbstMarquee" : "pbstNormal"};
+    if (ctl != NULL)
+        ax_member_set(ctl, "Style", NULL, 0, &v);
+}
+
+/* ---- dialogs ------------------------------------------------------------------------------------------------- */
+
+int32_t npg_msgbox(GxStr text, int32_t flags, GxStr title)
+{
+    fflush(stdout);
+    return gx_msgbox_fn(text, flags, title);
+}
+
+GxStr npg_inputbox(GxStr prompt, GxStr title, GxStr def, int32_t *ok)
+{
+    char value[1024];
+    *ok = 1;
+    if (i_HIDDEN)
+        return gx_sref(def);
+    snprintf(value, sizeof(value), "%s", gx_cstr(def) != NULL ? gx_cstr(def) : "");
+    if (!ax_input_query(gx_cstr(title) != NULL ? gx_cstr(title) : "", gx_cstr(prompt) != NULL ? gx_cstr(prompt) : "", value, (int)sizeof(value)))
+    {
+        *ok = 0;
+        return gx_sref(def);
+    }
+    return npg_cstr(value);
+}
+
+/* ---- canvases: a paint box's, a picture box's (drawn under their OnPaint), an image's picture ------------------- */
+
+static void i_repaint(void *control)
+{
+    if (!i_HIDDEN && control != NULL)
+        ax_repaint(control);
+}
+
+static void i_image_changed(void *data)
+{
+    i_PBind *p = data;
+    int w, h;
+    const uint32_t *px = gx_canvas_pixels(p->canvas, &w, &h);
+    if (nctl_control(&p->b.nc) != NULL && px != NULL)
+        ax_set_picture_rgba(nctl_control(&p->b.nc), px, w, h);
+}
+
+/* a paint box or a picture box drawn: its background, its canvas's picture, what its OnPaint draws, on the window */
+static void i_OnCanvasPaint(AxControl *c, void *data)
+{
+    i_PBind *p = data;
+    int w = ax_width(c), h = ax_height(c);
+    gx_canvas_live(p->canvas, w, h);
+    p->painting = 1;
+    i_fire(p, NC_EV_PAINT, NULL);
+    p->painting = 0;
+    uint32_t *px = gx_canvas_unlive(p->canvas, &w, &h);
+    ax_canvas_image(c, 0, 0, px, w, h);
+    free(px);
+}
+
+void npg_canvas_attach(void *bind, void *canvas)
+{
+    i_PBind *p = bind;
+    AxControl *c = p != NULL ? nctl_control(&p->b.nc) : NULL;
+    if (p == NULL || canvas == NULL)
+        return;
+    p->canvas = canvas;
+    if (c == NULL)
+        return;
+    if (p->b.kind == NPG_K_VIEW || p->b.kind == NPG_K_PICTURE)
+    {
+        /* a control's: clear where nothing is drawn, over clBtnFace; its size the control's */
+        npc_back(canvas, (int32_t)0xFF00000F, 1);
+        npc_size(canvas, ax_width(c), ax_height(c));
+        ax_on_paint(c, i_OnCanvasPaint, p);
+        npc_changed(canvas, i_repaint, c);
+    }
+    else if (p->b.kind == NPG_K_IMAGEVIEW)
+    {
+        int w, h;
+        const uint32_t *px = ax_picture_pixels(c, &w, &h);
+        if (px != NULL && npc_width(canvas) == 0)      /* (the form's picture: the canvas starts with it) */
+        {
+            uint32_t *copy = malloc(sizeof(uint32_t) * (size_t)w * (size_t)h);
+            memcpy(copy, px, sizeof(uint32_t) * (size_t)w * (size_t)h);
+            npc_size(canvas, w, h);
+            int cw, ch;
+            uint32_t *dst = (uint32_t *)gx_canvas_pixels(canvas, &cw, &ch);
+            memcpy(dst, copy, sizeof(uint32_t) * (size_t)w * (size_t)h);
+            free(copy);
+        }
+        npc_changed(canvas, i_image_changed, p);
+    }
+}
+
+/* the canvas draws on the paint's picture while its paint runs (a draw grid's cells: not yet) */
+int32_t npg_canvas_begin(void *bind, int32_t *col, int32_t *row, int32_t *rect)
+{
+    i_PBind *p = bind;
+    (void)col, (void)row, (void)rect;
+    return p != NULL && p->canvas != NULL && p->painting;
+}
+
+void npg_canvas_end(void *bind)
+{
+    (void)bind;
+}
+
+void npg_mouse(void *bind, int32_t *button, int32_t *shift, int32_t *x, int32_t *y)
+{
+    i_PBind *p = bind;
+    i_Mouse none = {0};
+    const i_Mouse *m = p != NULL ? &p->mouse : &none;
+    *button = m->button, *shift = m->shift, *x = m->x, *y = m->y;
+}
+
+void npg_invalidate(void *bind)
+{
+    i_PBind *p = bind;
+    if (p != NULL)
+        i_repaint(nctl_control(&p->b.nc));
+}
+
+void npg_view_size(void *bind, int32_t *width, int32_t *height)
+{
+    i_PBind *p = bind;
+    AxControl *c = p != NULL ? nctl_control(&p->b.nc) : NULL;
+    *width = c != NULL ? ax_width(c) : 0;
+    *height = c != NULL ? ax_height(c) : 0;
+}
+
+/* ---- a form's surface: a form with no controls draws on itself ---------------------------------------------- */
+
+typedef struct
+{
+    AxControl *box;                         /* a paint box over the form */
+    AxControl *form;
+    i_Hook *hook;
+    void *canvas;
+    int painting;
+    i_Mouse mouse;
+    int32_t key, kshift;
+    int32_t back;                           /* the form's Color */
+} i_Surface;
+
+/* GEM's key (scan << 8 | ASCII) as Delphi's virtual key (Windows' VK_) */
+static int32_t i_vk(uint16_t key)
+{
+    int ascii = key & 0xFF, scan = key >> 8;
+    if (ascii >= 'a' && ascii <= 'z')
+        return ascii - 32;
+    if ((ascii >= 'A' && ascii <= 'Z') || (ascii >= '0' && ascii <= '9'))
+        return ascii;
+    if (scan >= 0x3B && scan <= 0x44)
+        return 112 + (scan - 0x3B);         /* F1 .. F10 */
+    switch (scan)
+    {
+    case 0x48: return 38;                   /* up */
+    case 0x50: return 40;
+    case 0x4B: return 37;
+    case 0x4D: return 39;
+    case 0x47: return 36;                   /* home */
+    case 0x4F: return 35;
+    case 0x49: return 33;
+    case 0x51: return 34;
+    case 0x52: return 45;
+    case 0x53: return 46;
+    default: break;
+    }
+    switch (ascii)
+    {
+    case 8: case 9: case 13: case 27: case 32: return ascii;
+    default: return 0;
+    }
+}
+
+static void i_SurfacePaint(AxControl *c, void *data)
+{
+    i_Surface *s = data;
+    int w = ax_width(c), h = ax_height(c);
+    if (s->canvas == NULL)
+        return;
+    gx_canvas_live(s->canvas, w, h);
+    s->painting = 1;
+    i_send(s->hook, NC_EV_PAINT, NULL);
+    s->painting = 0;
+    uint32_t *px = gx_canvas_unlive(s->canvas, &w, &h);
+    ax_canvas_image(c, 0, 0, px, w, h);
+    free(px);
+}
+
+static void i_SurfaceClick(AxControl *c, void *data) { (void)c; i_send(((i_Surface *)data)->hook, NC_EV_CLICK, NULL); }
+
+static void i_SurfaceDown(AxControl *c, int b, unsigned ks, int x, int y, void *data)
+{
+    i_Surface *s = data;
+    int dbl;
+    (void)c;
+    i_mouse(&s->mouse, 1, 0, b, ks, x, y, &dbl);
+    if (dbl)
+        i_send(s->hook, NC_EV_DBLCLICK, NULL);
+    i_send(s->hook, NC_EV_MOUSEDOWN, NULL);
+}
+
+static void i_SurfaceMove(AxControl *c, int b, unsigned ks, int x, int y, void *data)
+{
+    i_Surface *s = data;
+    int dbl;
+    (void)c;
+    i_mouse(&s->mouse, 0, 0, b, ks, x, y, &dbl);
+    i_send(s->hook, NC_EV_MOUSEMOVE, NULL);
+}
+
+static void i_SurfaceUp(AxControl *c, int b, unsigned ks, int x, int y, void *data)
+{
+    i_Surface *s = data;
+    int dbl;
+    (void)c;
+    i_mouse(&s->mouse, 0, 1, b, ks, x, y, &dbl);
+    i_send(s->hook, NC_EV_MOUSEUP, NULL);
+}
+
+/* a key: OnKeyDown (which may take it back), then its character, KeyPress */
+static void i_SurfaceKey(AxControl *c, uint16_t *key, unsigned shift, void *data)
+{
+    i_Surface *s = data;
+    (void)c;
+    s->key = i_vk(*key), s->kshift = i_shift(shift);
+    if (s->key == 0)
+        return;
+    int16_t k = (int16_t)s->key;
+    i_send(s->hook, NPG_E_KEYDOWN, &k);
+    if (k == 0)
+    {
+        *key = 0;
+        return;
+    }
+    int16_t ch = (int16_t)(*key & 0xFF);
+    if (ch != 0 && !(s->kshift & 6))
+    {
+        i_send(s->hook, NC_EV_KEYPRESS, &ch);
+        if (ch == 0)
+            *key = 0;
+    }
+    i_send(s->hook, NPG_E_KEYUP, &k);
+}
+
+/* the form has controls (not a timer, a menu, a dialog): no surface */
+static int i_has_controls(AxControl *form)
+{
+    for (int i = 0; i < ax_count(form); i++)
+    {
+        AxControl *k = ax_control(form, i);
+        AxKind kd = ax_kind(k);
+        if (kd != AX_TIMER && kd != AX_MAINMENU && kd != AX_POPUPMENU && kd != AX_MENUITEM && kd != AX_IMAGELIST &&
+            kd != AX_ACTIONLIST && kd != AX_OPENDIALOG && kd != AX_SAVEDIALOG && kd != AX_COLORDIALOG &&
+            kd != AX_FONTDIALOG && kd != AX_FINDDIALOG && kd != AX_REPLACEDIALOG)
+            return 1;
+    }
+    return 0;
+}
+
+void *npg_surface(void *layout, void *obj)
+{
+    AxControl *form = layout;
+    if (form == NULL || i_has_controls(form))
+        return NULL;
+    i_Surface *s = calloc(1, sizeof(i_Surface));
+    s->form = form;
+    s->hook = i_hook(obj);
+    s->back = (int32_t)0xFF00000F;          /* clBtnFace */
+    s->box = ax_create(AX_PAINTBOX, form, "gx_surface");
+    ax_set_align(s->box, AX_ALCLIENT);
+    ax_set_tab_stop(s->box, 1);
+    ax_on_paint(s->box, i_SurfacePaint, s);
+    ax_on_click(s->box, i_SurfaceClick, s);
+    ax_on_mouse_down(s->box, i_SurfaceDown, s);
+    ax_on_mouse_move(s->box, i_SurfaceMove, s);
+    ax_on_mouse_up(s->box, i_SurfaceUp, s);
+    ax_on_key_down(s->box, i_SurfaceKey, s);
+    return s;
+}
+
+void npg_surface_free(void *surface)
+{
+    i_Surface *s = surface;
+    if (s == NULL)
+        return;
+    s->hook->obj = NULL;
+    free(s);
+}
+
+void npg_surface_window(void *surface, void *window)
+{
+    (void)surface, (void)window;
+}
+
+void npg_surface_focus(void *surface)
+{
+    i_Surface *s = surface;
+    if (s != NULL && !i_HIDDEN)
+        ax_set_focus(s->box);
+}
+
+void npg_surface_canvas(void *surface, void *canvas)
+{
+    i_Surface *s = surface;
+    if (s == NULL || canvas == NULL)
+        return;
+    s->canvas = canvas;
+    npc_back(canvas, s->back, 1);
+    npc_size(canvas, ax_client_width(s->form), ax_client_height(s->form));
+    npc_changed(canvas, i_repaint, s->box);
+}
+
+int32_t npg_surface_begin(void *surface)
+{
+    i_Surface *s = surface;
+    return s != NULL && s->canvas != NULL && s->painting;
+}
+
+void npg_surface_end(void *surface)
+{
+    (void)surface;
+}
+
+void npg_surface_mouse(void *surface, int32_t *button, int32_t *shift, int32_t *x, int32_t *y)
+{
+    i_Surface *s = surface;
+    i_Mouse none = {0};
+    const i_Mouse *m = s != NULL ? &s->mouse : &none;
+    *button = m->button, *shift = m->shift, *x = m->x, *y = m->y;
+}
+
+int32_t npg_surface_shift(void *surface)
+{
+    i_Surface *s = surface;
+    return s != NULL ? s->kshift : 0;
+}
+
+void npg_surface_color(void *surface, int32_t color)
+{
+    i_Surface *s = surface;
+    if (s == NULL)
+        return;
+    s->back = color;
+    if (s->canvas != NULL)
+        npc_back(s->canvas, color, 1);
+    i_repaint(s->box);
+}
+
+void npg_surface_invalidate(void *surface)
+{
+    i_Surface *s = surface;
+    if (s != NULL)
+        i_repaint(s->box);
+}
+
+void npg_client_size(void *surface, void *window, int32_t *width, int32_t *height)
+{
+    (void)surface;
+    *width = window != NULL ? ax_client_width(window) : 0;
+    *height = window != NULL ? ax_client_height(window) : 0;
+}
+
+void npg_set_client_size(void *surface, void *window, int32_t width, int32_t height)
+{
+    i_Surface *s = surface;
+    width = width < 1 ? 1 : width, height = height < 1 ? 1 : height;
+    if (window != NULL)
+        ax_set_client_size(window, width, height);
+    if (s != NULL)
+    {
+        ax_set_bounds(s->box, 0, 0, width, height);
+        if (s->canvas != NULL)
+            npc_size(s->canvas, width, height);
+    }
+}

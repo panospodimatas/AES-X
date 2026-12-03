@@ -1,0 +1,16 @@
+object Ticker: TTicker
+  Caption = 'Timers'
+  ClientWidth = 6
+  ClientHeight = 16
+  object count: TLabel
+    Left = 0
+    Top = 0
+    Width = 6
+    Height = 16
+    Caption = '0'
+  end
+  object tick: TTimer
+    Enabled = False
+    Interval = 20
+  end
+end

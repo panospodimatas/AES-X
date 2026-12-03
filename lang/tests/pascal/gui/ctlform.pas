@@ -42,7 +42,7 @@ var
 
 implementation
 
-{$R *.nform}
+{$R *.xfm}
 
 procedure TCtls.FormCreate(Sender: TObject);
 var

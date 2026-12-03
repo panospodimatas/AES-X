@@ -1,0 +1,5 @@
+object Sketch: TSketch
+  Caption = 'Sketch'
+  ClientWidth = 480
+  ClientHeight = 320
+end

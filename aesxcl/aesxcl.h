@@ -578,6 +578,7 @@ void ax_canvas_dotted_rect(AxControl *c, int x, int y, int w, int h);      /* Dr
 void ax_canvas_text_out(AxControl *c, int x, int y, const char *s, uint32_t color);   /* x, y: its top left */
 int ax_canvas_text_width(const char *s);
 int ax_canvas_text_height(void);
+void ax_canvas_image(AxControl *c, int x, int y, const uint32_t *argb, int w, int h);  /* 0xAARRGGBB pixels */
 
 /* ---- a tool bar and its tool buttons, a speed button, a bitmap button, an image (A3e) --------------------------
  * A tool bar (Align alTop) lays its children out in a row; a tool button shows its tool bar's Images[ImageIndex]
