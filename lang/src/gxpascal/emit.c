@@ -4248,6 +4248,9 @@ static int i_rtti_kind(Type *t)
     case T_DYN:
         return TK_DYNARRAY;
     case T_RECORD:
+        /* the Variants unit's Variant: Free Pascal's tkVariant */
+        if (t->tsym != NULL && np_eq(t->tsym->name, "Variant") && t->tsym->unit != NULL && np_eq(t->tsym->unit->name, "Variants"))
+            return TK_VARIANT;
         return t->helperfor != NULL ? TK_HELPER : TK_RECORD;
     case T_OBJECT:
         return TK_OBJECT;

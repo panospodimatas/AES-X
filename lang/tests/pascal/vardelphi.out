@@ -1,0 +1,7 @@
+answer = 42
+total: 3
+pear 12 1 2.5
+size: szLarge
+size as a number: 1
+extra: anything
+write: 42 12

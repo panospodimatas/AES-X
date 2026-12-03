@@ -320,6 +320,36 @@ Type *p_int_common(P *p, Type *a, Type *b)
 
 /*---------------------------------------------------------------------------*/
 
+/*
+ * and, or, xor of two integers: Delphi's and Free Pascal's type, not widened as arithmetic is
+ * -- a UInt64 or an Int64 wins, then a LongWord; else the smallest that holds both (ShortInt
+ * and Byte: SmallInt; two Bytes: a Byte). A constant counts as what holds its value.
+ */
+static Type *i_logic_type(P *p, Type *a, Type *b, Node *x, Node *y)
+{
+    NPascal *np = p->np;
+    int sa, sb;
+    /* (Turbo Pascal's and the Atari Pascals' modes: widened as before) */
+    if (x->k == E_CONST || y->k == E_CONST || a->size < 1 || b->size < 1 || (MODE_OLD(p_mode(p)) && !p->u->fpcdialect))
+        return p_int_common(p, a, b);
+    if ((a->size == 8 && a->isunsigned) || (b->size == 8 && b->isunsigned))
+        return np->t_uint64;
+    if (a->size == 8 || b->size == 8)
+        return np->t_int64;
+    if ((a->size == 4 && a->isunsigned) || (b->size == 4 && b->isunsigned))
+        return np->t_uint32;
+    if (a->isunsigned && b->isunsigned)
+        return a->size >= b->size ? (a->size == 1 ? np->t_uint8 : np->t_uint16) : (b->size == 1 ? np->t_uint8 : np->t_uint16);
+    /* a signed one: an unsigned one's needs a size more */
+    sa = a->isunsigned ? a->size * 2 : a->size;
+    sb = b->isunsigned ? b->size * 2 : b->size;
+    if (sb > sa)
+        sa = sb;
+    return sa == 1 ? np->t_int8 : sa == 2 ? np->t_int16 : np->t_int32;
+}
+
+/*---------------------------------------------------------------------------*/
+
 static int i_strlike(const Type *t)
 {
     return t != NULL && (t->k == T_STR || t->k == T_SSTR || t->k == T_CHAR || t->k == T_WCHAR);
@@ -1177,7 +1207,7 @@ static Node *i_binop(P *p, int op, Node *a, Node *b, Pos pos)
         if (ta->k == T_BOOL && tb->k == T_BOOL)
             ty = p->np->t_bool;
         else if (ta->k == T_INT && tb->k == T_INT)
-            ty = p_int_common(p, ta, tb);
+            ty = i_logic_type(p, ta, tb, a, b);
         else
         {
             np_error(p->np, pos, "%s needs two Booleans or two integers", tok_name((Tok)op));
@@ -2456,6 +2486,8 @@ Node *p_designator(P *p, int statement)
         int withno;
         Sym *s = p_lookup(p, TOK.key, &withno);
         const char *name = TOK.text;
+        if (s == NULL && (s = p_autouse(p, TOK.key)) != NULL)
+            withno = -1;
         if (s == NULL)
         {
             np_error(p->np, pos, "unknown name '%s'", name);
@@ -2553,6 +2585,15 @@ static Node *i_factor(P *p)
         Node *a;
         p_next(p);
         a = i_factor(p);
+        if (a->ty != NULL && i_ops(p, a->ty, NULL))
+        {
+            /* a record's (a Variant's) LogicalNot or BitwiseNot */
+            Node *r = i_op_call(p, "LogicalNot", &a, 1, NULL, pos);
+            if (r == NULL)
+                r = i_op_call(p, "BitwiseNot", &a, 1, NULL, pos);
+            if (r != NULL)
+                return r;
+        }
         if (a->ty == NULL || (a->ty->k != T_BOOL && a->ty->k != T_INT))
         {
             np_error(p->np, pos, "'not' needs a Boolean or an integer");
@@ -2998,6 +3039,12 @@ static Node *i_write(P *p, int b, Pos pos)
                             np_error(p->np, a->pos, "the file holds %s", type_name(p->np, n->a->ty->base));
                         else
                             a = p_convert(p, a, n->a->ty->base, "the record");
+                    }
+                    else if (i_advrec(t) && p_assignable(p, p->np->t_str, a))
+                    {
+                        /* a Variant: as its string */
+                        a = p_convert(p, a, p->np->t_str, "Write");
+                        t = a->ty;
                     }
                     else if (!type_ordinal(t) && t->k != T_REAL && t->k != T_STR && t->k != T_SSTR && !i_pchar(t) &&
                              !(t->k == T_ARRAY && t->base->k == T_CHAR))

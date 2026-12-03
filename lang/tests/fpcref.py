@@ -17,9 +17,9 @@ Free Pascal's test suite whose header doesn't rule it out ({%norun}, {%fail}, an
 target ...); those run with no arguments and pass when they agree with Free Pascal.
 
 Neither corpus is in this tree (their licences differ); -bg and -fpcsrc say where they
-are. Work goes to out\\fpcref; out\\fpcref\\report.txt lists every result, and the
-refusals grouped by gxPascal's message; out\\fpcref\\refused.txt has each refusal's, and
-out\\fpcref\\passed.txt every program that agrees (report.txt leaves the suite's out).
+are. Work goes to spike\\out\\lang\\fpcref; its report.txt lists every result, and the
+refusals grouped by gxPascal's message; refused.txt has each refusal's, and
+passed.txt every program that agrees (report.txt leaves the suite's out).
 """
 
 import argparse
@@ -49,8 +49,8 @@ def args_parse():
 
 
 A = args_parse()
-OUT = os.path.join(ROOT, 'out', 'fpcref')
-NPOUT = os.path.join(ROOT, 'out', 'mingw', 'x64', A.config)
+OUT = os.path.join(os.path.dirname(ROOT), 'spike', 'out', 'lang', 'fpcref')
+NPOUT = os.path.join(os.path.dirname(ROOT), 'spike', 'out', 'lang')    # (lang\\build.ps1's bin and lib)
 GXPASCAL = os.path.join(NPOUT, 'bin', 'gxpascal.exe')
 CC = os.path.join(A.llvm, 'bin', 'x86_64-w64-mingw32-clang.exe')
 FPC = os.path.join(A.fpc, 'bin', 'i386-win32', 'fpc.exe')

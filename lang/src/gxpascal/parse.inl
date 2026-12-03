@@ -105,6 +105,7 @@ Node *p_member(P *p, Node *obj, const char *name, Pos pos);
 Type *p_helper_for(P *p, Type *t);
 Type *p_helper(P *p, Sym *s);
 void p_rtti_thunks(P *p);
+Sym *p_autouse(P *p, const char *key);
 Sym *p_helper_member(P *p, Type *t, const char *key);
 
 /* "reference to" a routine of these parameters and result: an interface with Invoke */

@@ -11,7 +11,7 @@ unit TypInfo;
 interface
 
 uses
-  SysUtils;
+  SysUtils, Variants;
 
 type
   TTypeKind = (tkUnknown, tkInteger, tkChar, tkEnumeration, tkFloat, tkSet, tkMethod, tkSString,
@@ -245,6 +245,16 @@ procedure SetMethodProp(Instance: TObject; PropInfo: PPropInfo; const Value: TMe
 procedure SetMethodProp(Instance: TObject; const PropName: string; const Value: TMethod); overload;
 function GetInterfaceProp(Instance: TObject; PropInfo: PPropInfo): IInterface; overload;
 function GetInterfaceProp(Instance: TObject; const PropName: string): IInterface; overload;
+function GetVariantProp(Instance: TObject; PropInfo: PPropInfo): Variant; overload;
+function GetVariantProp(Instance: TObject; const PropName: string): Variant; overload;
+procedure SetVariantProp(Instance: TObject; PropInfo: PPropInfo; const Value: Variant); overload;
+procedure SetVariantProp(Instance: TObject; const PropName: string; const Value: Variant); overload;
+{ Any published property's value as a Variant (an enumeration's or a set's as text when
+  PreferStrings), and set from one }
+function GetPropValue(Instance: TObject; PropInfo: PPropInfo; PreferStrings: Boolean = True): Variant; overload;
+function GetPropValue(Instance: TObject; const PropName: string; PreferStrings: Boolean = True): Variant; overload;
+procedure SetPropValue(Instance: TObject; PropInfo: PPropInfo; const Value: Variant); overload;
+procedure SetPropValue(Instance: TObject; const PropName: string; const Value: Variant); overload;
 
 implementation
 
@@ -262,6 +272,8 @@ type
   TMethodGetter = function(O: Pointer): TMethod;
   TMethodSetter = procedure(O: Pointer; const V: TMethod);
   TIntfGetter = function(O: Pointer): IInterface;
+  TVariantGetter = function(O: Pointer): Variant;
+  TVariantSetter = procedure(O: Pointer; const V: Variant);
 
 { TTypeData's and TPropInfo's references }
 
@@ -1108,6 +1120,104 @@ end;
 function GetInterfaceProp(Instance: TObject; const PropName: string): IInterface;
 begin
   Result := GetInterfaceProp(Instance, FindPropInfo(Instance, PropName));
+end;
+
+function GetVariantProp(Instance: TObject; PropInfo: PPropInfo): Variant;
+begin
+  if PropInfo^.GetProc = nil then
+    NoReader(PropInfo);
+  Result := TVariantGetter(PropInfo^.GetProc)(Instance);
+end;
+
+function GetVariantProp(Instance: TObject; const PropName: string): Variant;
+begin
+  Result := GetVariantProp(Instance, FindPropInfo(Instance, PropName));
+end;
+
+procedure SetVariantProp(Instance: TObject; PropInfo: PPropInfo; const Value: Variant);
+begin
+  if PropInfo^.SetProc = nil then
+    NoWriter(PropInfo);
+  TVariantSetter(PropInfo^.SetProc)(Instance, Value);
+end;
+
+procedure SetVariantProp(Instance: TObject; const PropName: string; const Value: Variant);
+begin
+  SetVariantProp(Instance, FindPropInfo(Instance, PropName), Value);
+end;
+
+function GetPropValue(Instance: TObject; PropInfo: PPropInfo; PreferStrings: Boolean): Variant;
+begin
+  case PropInfo^.PropType^.Kind of
+    tkInteger, tkChar, tkWChar:
+      Result := LongInt(GetOrdProp(Instance, PropInfo));
+    tkInt64:
+      Result := GetInt64Prop(Instance, PropInfo);
+    tkQWord:
+      Result := QWord(GetInt64Prop(Instance, PropInfo));
+    tkBool:
+      Result := GetOrdProp(Instance, PropInfo) <> 0;
+    tkEnumeration:
+      if PreferStrings then
+        Result := GetEnumProp(Instance, PropInfo)
+      else
+        Result := LongInt(GetOrdProp(Instance, PropInfo));
+    tkSet:
+      if PreferStrings then
+        Result := GetSetProp(Instance, PropInfo)
+      else
+        Result := LongInt(GetOrdProp(Instance, PropInfo));
+    tkFloat:
+      Result := Double(GetFloatProp(Instance, PropInfo));
+    tkSString, tkLString, tkAString, tkWString, tkUString:
+      Result := GetStrProp(Instance, PropInfo);
+    tkVariant:
+      Result := GetVariantProp(Instance, PropInfo);
+    tkClass, tkPointer, tkClassRef:
+      Result := Int64(PtrInt(GetPointerProp(Instance, PropInfo)));
+    tkInterface:
+      Result := GetInterfaceProp(Instance, PropInfo);
+  else
+    raise EPropertyError.CreateFmt('Property "%s" has no Variant value', [NameOf(PByte(@PropInfo^.Name))]);
+  end;
+end;
+
+function GetPropValue(Instance: TObject; const PropName: string; PreferStrings: Boolean): Variant;
+begin
+  Result := GetPropValue(Instance, FindPropInfo(Instance, PropName), PreferStrings);
+end;
+
+procedure SetPropValue(Instance: TObject; PropInfo: PPropInfo; const Value: Variant);
+begin
+  case PropInfo^.PropType^.Kind of
+    tkInteger, tkChar, tkWChar, tkInt64, tkQWord:
+      SetOrdProp(Instance, PropInfo, Int64(Value));
+    tkBool:
+      SetOrdProp(Instance, PropInfo, Ord(Boolean(Value)));
+    tkEnumeration:
+      if VarIsStr(Value) then
+        SetEnumProp(Instance, PropInfo, string(Value))
+      else
+        SetOrdProp(Instance, PropInfo, Int64(Value));
+    tkSet:
+      if VarIsStr(Value) then
+        SetSetProp(Instance, PropInfo, string(Value))
+      else
+        SetOrdProp(Instance, PropInfo, Int64(Value));
+    tkFloat:
+      SetFloatProp(Instance, PropInfo, Double(Value));
+    tkSString, tkLString, tkAString, tkWString, tkUString:
+      SetStrProp(Instance, PropInfo, string(Value));
+    tkVariant:
+      SetVariantProp(Instance, PropInfo, Value);
+  else
+    raise EPropertyError.CreateFmt('Property "%s" takes no Variant value', [NameOf(PByte(@PropInfo^.Name))]);
+  end;
+end;
+
+procedure SetPropValue(Instance: TObject; const PropName: string; const Value: Variant);
+begin
+  SetPropValue(Instance, FindPropInfo(Instance, PropName), Value);
 end;
 
 end.

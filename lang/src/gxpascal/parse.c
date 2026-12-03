@@ -247,10 +247,41 @@ Sym *p_declare(P *p, Scope *s, SKind k, const char *name, Pos pos)
 /*---------------------------------------------------------------------------*/
 /* Types */
 
+/*
+ * Delphi's Variant (System's there) is the Variants unit's here: a unit naming it without
+ * using that unit uses it now (among its interface's units, so its header has it), and the
+ * name is looked up again
+ */
+Sym *p_autouse(P *p, const char *key)
+{
+    Unit *v;
+    int i;
+    if (strcmp(key, "variant") != 0 && strcmp(key, "olevariant") != 0)
+        return NULL;
+    if (np_eq(p->u->name, "variants"))
+        return NULL;
+    for (i = 0; i < p->u->uses.n; i++)
+    {
+        if (np_eq(((Unit *)p->u->uses.p[i])->name, "variants"))
+            return NULL;
+    }
+    v = np_unit(p->np, "Variants", TOK.pos, p->u->path);
+    if (v == NULL)
+        return NULL;
+    vec_push(p->np, &p->u->uses, v);
+    for (i = p->u->uses.n - 1; i > p->u->nifaceuses; i--)
+        p->u->uses.p[i] = p->u->uses.p[i - 1];
+    p->u->uses.p[p->u->nifaceuses] = v;
+    p->u->nifaceuses++;
+    return p_lookup(p, key, NULL);
+}
+
 static Type *i_named_type(P *p, Pos pos)
 {
     const char *name = p_ident(p);
     Sym *sym = p_lookup(p, np_lower(p->np, name), NULL);
+    if (sym == NULL)
+        sym = p_autouse(p, np_lower(p->np, name));
     if (sym != NULL && sym->k == SK_UNIT && TOK.k == TK_DOT)
     {
         p_next(p);
@@ -840,6 +871,8 @@ Type *p_type(P *p)
             return p_ref_type(p, params, nparams, result);
         }
         s = p_lookup(p, TOK.key, NULL);
+        if (s == NULL)
+            s = p_autouse(p, TOK.key);
         if (s != NULL && (s->k == SK_TYPE || s->k == SK_UNIT) && lex_peek(p->lx)->k != TK_DOTDOT && !(s->k == SK_TYPE && lex_peek(p->lx)->k == TK_LPAREN))
             return i_named_type(p, pos);
         break;
@@ -5039,6 +5072,14 @@ void p_rtti_thunks(P *p)
                 g = "%s(O).%s";
                 buf_printf(&b, "function NPRttiG%d(O: Pointer): IInterface; begin NPRttiG%d := ", no, no);
                 break;
+            case T_RECORD:
+                /* a Variant (the Variants unit's) */
+                if (tn == NULL || (!np_eq(tn, "Variant") && !np_eq(tn, "OleVariant")))
+                    continue;
+                g = "%s(O).%s";
+                w = "%s(O).%s := V";
+                buf_printf(&b, "function NPRttiG%d(O: Pointer): %s; begin NPRttiG%d := ", no, tn, no);
+                break;
             default:
                 continue;
             }
@@ -5100,6 +5141,11 @@ void p_rtti_thunks(P *p)
             case T_PROC:
                 buf_printf(&b, "procedure NPRttiS%d(O: Pointer; const V: TMethod); var M: %s; begin Move(V, M, SizeOf(M)); %s(O).%s := M; end;\n",
                            no, tn, cn, s->name);
+                break;
+            case T_RECORD:
+                buf_printf(&b, "procedure NPRttiS%d(O: Pointer; const V: %s); begin ", no, tn);
+                buf_printf(&b, w, cn, s->name);
+                buf_add(&b, "; end;\n");
                 break;
             default:
                 vec_push(np, &sets, NULL);
