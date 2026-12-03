@@ -54,11 +54,11 @@ struct _dfmimport_t
 
 /* gxPascal's units (rtl), and Delphi's that have no counterpart (their names after Vcl., Winapi. ...) */
 static const char *i_RTL[] = {"SysUtils", "Classes", "Math", "StrUtils", "DateUtils", "IniFiles", "Controls", "Forms", "Dialogs", "StdCtrls",
-                              "ExtCtrls", "ComCtrls", "Menus", "Generics.Collections", "Generics.Defaults", "Variants", "Graphics",
+                              "ExtCtrls", "ComCtrls", "Menus", "Generics.Collections", "Generics.Defaults", "Variants", "Graphics", "Clipbrd",
                               "Buttons", "Mask", "CheckLst", "Grids", "ActnList", "ValEdit", "FileCtrl", "Types", "TypInfo", "Rtti",
                               "SyncObjs", NULL};
 static const char *i_DROP[] = {"Windows", "Messages", "ExtDlgs", "Spin", "ShellAPI", "ImgList", "ToolWin", "Jpeg", "PngImage", "XPMan",
-                               "AppEvnts", "Clipbrd", "Printers", "CommCtrl", "MMSystem", "Themes", "Styles", "UITypes", "ShlObj",
+                               "AppEvnts", "Printers", "CommCtrl", "MMSystem", "Themes", "Styles", "UITypes", "ShlObj",
                                "ActiveX", "ComObj", "OleCtrls", "SHDocVw", "Registry", "ImageList", "BaseImageCollection",
                                "ImageCollection", "VirtualImageList", "WinXCtrls", "Samples.Spin", "Imaging.jpeg", "Imaging.pngimage",
                                "Imaging.GIFImg", NULL};

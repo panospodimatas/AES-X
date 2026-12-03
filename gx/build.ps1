@@ -39,7 +39,7 @@ if ($LASTEXITCODE) { throw 'llvm-ar failed' }
 # gxBasic's forms: gx\basic (forms, controls, events, VB6's drawing and lists, CommonDialog) and lang's ncdialog.c (the
 # system's dialogs), into libgxbasic.a; with lang's libgxrt.a (gxBasic's run time) a gxBasic program's forms run on AESXCL
 New-Item -ItemType Directory -Force "$out\obj\basic" | Out-Null
-$basicflags = $flags + @("-I$lang\src")
+$basicflags = @("-I$lang\src") + $flags      # (the sources' headers before the SDK's copies of them)
 $basicobjs = @()
 foreach ($f in @(Get-ChildItem "$here\basic\*.c") + @(Get-Item "$lang\src\ncomp\ncdialog.c")) {
     $o = Join-Path "$out\obj\basic" ($f.BaseName + '.o')

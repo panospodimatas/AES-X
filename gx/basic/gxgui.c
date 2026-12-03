@@ -768,6 +768,9 @@ void gx_gui_init(void)
     gx_msgbox_fn = i_msgbox;
     gx_inputbox_fn = i_inputbox;
     gx_loadpicture_fn = gxdraw_loadpicture;
+    gx_clip_setdata_fn = gxdraw_clip_set;   /* (A6c: pictures on the clipboard) */
+    gx_clip_getdata_fn = gxdraw_clip_get;
+    gx_clip_haspic_fn = gxdraw_clip_has;
 }
 
 /* After Sub Main: with no form shown, the program is over */

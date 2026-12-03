@@ -191,3 +191,32 @@ void gx_canvas_lend(void *canvas, AxCanvas *cv)
     i_Canvas *c = canvas;
     c->cur = cv != NULL ? cv : c->own;
 }
+
+/* ---- Clipbrd's (A6c): pictures on the clipboard, whether it holds a format, cleared ----------------------------- */
+
+int32_t npc_clip_has(int32_t formats) { return ax_clipboard_has(formats); }
+void npc_clip_clear(void) { ax_clipboard_clear(); }
+
+/* the clipboard's picture into the canvas's own; 0 none */
+int32_t npc_clip_get(void *canvas)
+{
+    i_Canvas *c = canvas;
+    int w, h, cw, ch;
+    uint32_t *px = ax_clipboard_picture(&w, &h);
+    if (px == NULL)
+        return 0;
+    ax_cv_set_size(c->own, w, h);
+    memcpy(ax_cv_pixels(c->own, &cw, &ch), px, sizeof(uint32_t) * (size_t)w * (size_t)h);
+    free(px);
+    ax_cv_changed(c->own);
+    return 1;
+}
+
+void npc_clip_set(void *canvas)
+{
+    i_Canvas *c = canvas;
+    int w, h;
+    uint32_t *px = ax_cv_pixels(c->own, &w, &h);
+    if (px != NULL)
+        ax_clipboard_set_picture(px, w, h);
+}

@@ -456,8 +456,34 @@ gxbool gx_clip_hastext(int32_t format)
     if ((format == 1 || format == 13 || format == -16639) && i_display() != NULL)
         return gtk_clipboard_wait_is_text_available(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD)) ? -1 : 0;
 #endif
+    if ((format == 2 || format == 8) && gx_clip_haspic_fn != NULL)   /* vbCFBitmap, vbCFDIB (A6c) */
+        return gx_clip_haspic_fn() ? -1 : 0;
     (void)format;
     return 0;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Clipboard.SetData, GetData (A6c): pictures, by the forms' run time (gx/basic: AESXCL's clipboard) */
+void (*gx_clip_setdata_fn)(GxObj *pic);
+GxObj *(*gx_clip_getdata_fn)(void);
+int (*gx_clip_haspic_fn)(void);
+
+void gx_clip_setdata(GxVar pic, int32_t format)
+{
+    if (format != 2 && format != 8 && format != 0)
+        gx_err(5);                          /* (a picture's formats only) */
+    if (pic.vt != GXV_OBJECT && pic.vt != GXV_EMPTY)
+        gx_err(13);
+    if (gx_clip_setdata_fn != NULL && pic.vt == GXV_OBJECT)
+        gx_clip_setdata_fn(pic.u.o);
+}
+
+GxObj *gx_clip_getdata(int32_t format)
+{
+    if (format != 2 && format != 8 && format != 0)
+        gx_err(5);
+    return gx_clip_getdata_fn != NULL ? gx_clip_getdata_fn() : NULL;
 }
 
 /*---------------------------------------------------------------------------*/

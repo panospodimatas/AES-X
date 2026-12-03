@@ -66,6 +66,9 @@ void gxdraw_destroy(GxDraw **gfx);
 int gxdraw_invoke(GxDraw *gfx, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result, int *change);
 
 GxObj *gxdraw_loadpicture(GxStr path);
+void gxdraw_clip_set(GxObj *pic);           /* Clipboard.SetData, GetData, GetFormat(vbCFBitmap) (A6c) */
+GxObj *gxdraw_clip_get(void);
+int gxdraw_clip_has(void);
 
 /* What the user did, its own first (a folder list's double click opens the folder): 1 when it was its */
 int gxdraw_event(GxDraw *gfx, int32_t event);

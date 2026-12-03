@@ -1476,7 +1476,24 @@ X em_vbobj(Ctx *ctx, const char *obj, const char *member, Vec *args, Expr *rhs, 
             const char *f = i_argk(&a, 0, TY_LONG, NULL);
             return a.ok ? em_value(TY_BOOLEAN, ar_printf(ctx->nb, "gx_clip_hastext(%s)", f)) : em_bad();
         }
-        em_err(ctx, line, col, "Clipboard has GetText, SetText, Clear and GetFormat: text (not Clipboard.%s)", member);
+        /* a Picture onto the clipboard, and back (A6c) */
+        if (rhs == NULL && gx_eq(member, "SetData") && a.n >= 1 && a.n <= 2)
+        {
+            const char *p = i_argk(&a, 0, TY_VARIANT, NULL);   /* (a Picture: Image1.Picture is late bound) */
+            const char *f = i_has(&a, 1) ? i_argk(&a, 1, TY_LONG, NULL) : "2";
+            return a.ok ? em_value(TY_NONE, ar_printf(ctx->nb, "gx_clip_setdata(%s, %s)", p, f)) : em_bad();
+        }
+        if (rhs == NULL && gx_eq(member, "GetData") && a.n <= 1)
+        {
+            const char *f = i_has(&a, 0) ? i_argk(&a, 0, TY_LONG, NULL) : "2";
+            Ty t;
+            if (!a.ok)
+                return em_bad();
+            memset(&t, 0, sizeof(t));
+            t.k = TY_OBJECT;
+            return em_oowned(ctx, ar_printf(ctx->nb, "gx_clip_getdata(%s)", f), t);
+        }
+        em_err(ctx, line, col, "Clipboard has GetText, SetText, GetData, SetData, Clear and GetFormat (not Clipboard.%s)", member);
         return em_bad();
     }
     if (rhs != NULL && gx_eq(member, "MousePointer"))

@@ -183,6 +183,9 @@ int ax_line_height(void);                   /* the UI font's line, pixels */
 int ax_text_width(const char *s);
 short ax_ui_font(short *points);            /* the UI font's id on the AES's workstation, and its points */
 void ax_changed(AxControl *c);              /* a property changed: the form laid out and drawn again */
+/* how deep objc_draw and objc_find go in a form's tree: all of it (GEM's MAX_DEPTH is 8; a panel in a sheet in a
+ * splitter in a page goes deeper -- AESBuilder's designer, 2026-12-03) */
+#define AX_DEPTH 64
 void ax_edit_setup(AxControl *c);
 /* A6b: a control's font (ax_font.c): its own or a parent's; the theme's when none (0) */
 int ax_font_spec(const AxControl *c, const char **family, short *points, short *style);

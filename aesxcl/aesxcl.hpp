@@ -439,7 +439,62 @@ public:
     __declspec(property(get = GetHeight, put = SetHeight)) int Height;
 };
 
+/* the clipboard (A6c): Clipboard()->AsText, HasFormat(CF_TEXT), Assign(a bitmap), GetBitmap(into a bitmap), Clear */
+#ifndef CF_TEXT
+#define CF_TEXT 1
+#define CF_BITMAP 2
+#define CF_DIB 8
+#define CF_UNICODETEXT 13
+#define CF_DIBV5 17
+#endif
+class TClipboard : public TPersistent {
+public:
+    String GetAsText()
+    {
+        char *s = ax_clipboard_text();
+        String r = s ? s : "";
+        std::free(s);
+        return r;
+    }
+    void SetAsText(const String &s) { ax_clipboard_set_text(s.c_str()); }
+    __declspec(property(get = GetAsText, put = SetAsText)) String AsText;
+    bool HasFormat(int format)
+    {
+        int f = format == CF_TEXT || format == CF_UNICODETEXT ? AX_CFTEXT
+              : format == CF_BITMAP || format == CF_DIB || format == CF_DIBV5 ? AX_CFPICTURE : 0;
+        return f && ax_clipboard_has(f);
+    }
+    void Clear() { ax_clipboard_clear(); }
+    void Assign(TBitmap *b);                /* the bitmap's picture onto the clipboard */
+    bool GetBitmap(TBitmap *b);             /* the clipboard's picture into the bitmap: false none */
+};
+inline TClipboard *Clipboard()
+{
+    static TClipboard c;
+    return &c;
+}
+
 inline void TCanvas::Draw(int X, int Y, TBitmap *b) { if (b) ax_cv_draw(cv, X, Y, b->Handle()); }
+inline void TClipboard::Assign(TBitmap *b)
+{
+    int w, h;
+    uint32_t *px = b ? ax_cv_pixels(b->Handle(), &w, &h) : nullptr;
+    if (px)
+        ax_clipboard_set_picture(px, w, h);
+}
+inline bool TClipboard::GetBitmap(TBitmap *b)
+{
+    int w, h;
+    uint32_t *px = b ? ax_clipboard_picture(&w, &h) : nullptr;
+    if (!px)
+        return false;
+    b->SetSize(w, h);
+    int cw, ch;
+    std::memcpy(ax_cv_pixels(b->Handle(), &cw, &ch), px, sizeof(uint32_t) * (size_t)w * (size_t)h);
+    std::free(px);
+    ax_cv_changed(b->Handle());
+    return true;
+}
 inline void TCanvas::StretchDraw(const TRect &r, TBitmap *b)
 {
     if (b)

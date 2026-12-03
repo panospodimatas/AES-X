@@ -162,7 +162,7 @@ void ax_form_paint(AxControl *form, const GRECT *clip)
     wind_get(f->whandle, WF_FIRSTXYWH, &r.g_x, &r.g_y, &r.g_w, &r.g_h);
     while (r.g_w > 0 && r.g_h > 0) {
         if (inter(&r, &area, &part))
-            objc_draw(f->tree, ROOT, MAX_DEPTH, part.g_x, part.g_y, part.g_w, part.g_h);
+            objc_draw(f->tree, ROOT, AX_DEPTH, part.g_x, part.g_y, part.g_w, part.g_h);
         wind_get(f->whandle, WF_NEXTXYWH, &r.g_x, &r.g_y, &r.g_w, &r.g_h);
     }
     wind_update(END_UPDATE);
@@ -368,7 +368,7 @@ static AxControl *control_at(AxControl *form, short mx, short my)
     if (!f->tree || f->dirty)
         ax_form_paint(form, NULL);
     ax_form_place_root(form);
-    short obj = objc_find(f->tree, ROOT, MAX_DEPTH, mx, my);
+    short obj = objc_find(f->tree, ROOT, AX_DEPTH, mx, my);
     return obj >= 0 && obj < f->nobj ? f->objctl[obj] : NULL;
 }
 

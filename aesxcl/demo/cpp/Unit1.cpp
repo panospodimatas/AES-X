@@ -38,6 +38,14 @@ void __fastcall TForm1::FormCreate(TObject *Sender)
     bmp->Canvas->Rectangle(2, 2, 8, 8);
     std::printf("bitmap: %06X %06X %06X %06X\n", (unsigned)bmp->Canvas->Pixels[9][0], (unsigned)bmp->Canvas->Pixels[10][0],
                 (unsigned)bmp->Canvas->Pixels[4][4], (unsigned)bmp->Canvas->Pixels[2][2]);
+    Clipboard()->Assign(bmp);               // A6c: the bitmap onto the clipboard and back, the text after it
+    TBitmap *back = new TBitmap;
+    bool got = Clipboard()->HasFormat(CF_BITMAP) && Clipboard()->GetBitmap(back);
+    std::printf("clipboard picture: %d %dx%d %06X\n", got, back->Width, back->Height, (unsigned)back->Canvas->Pixels[4][4]);
+    Clipboard()->AsText = "C++ clipboard";
+    std::printf("clipboard text: \"%s\" %d %d\n", Clipboard()->AsText.c_str(), Clipboard()->HasFormat(CF_TEXT),
+                Clipboard()->HasFormat(CF_BITMAP));
+    delete back;
     delete bmp;
     TDrawGrid *grid = new TDrawGrid(this);  // (OnDrawCell as C++Builder's: the cell's Rect, its State)
     grid->Visible = false;

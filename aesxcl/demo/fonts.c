@@ -43,6 +43,12 @@ static void Timer(AxControl *s, void *d)
         printf("tip: %s \"%s\"\n", ax_name(shown), ax_hint(shown));
 }
 
+static void DeepClick(AxControl *s, void *d)
+{
+    (void)s, (void)d;
+    printf("deep: clicked\n");
+}
+
 static void Click(AxControl *s, void *d)
 {
     (void)s, (void)d;
@@ -142,6 +148,18 @@ int main(int argc, char **argv)
     check("member Font.Style", !strcmp(get_str(Small, "Font.Style"), "[fsUnderline]") &&
                                !strcmp(get_str(Small, "ParentFont"), "0"));
 
+    /* a button below eleven panels: drawn and clicked however deep it is (GEM's MAX_DEPTH is 8) */
+    AxControl *box = Form1;
+    for (int i = 0; i < 11; i++) {
+        AxControl *pn = ax_create(AX_PANEL, box, NULL);
+        ax_set_bounds(pn, i ? 1 : 270, i ? 1 : 322, (i ? 140 - 2 * i : 140), (i ? 30 - 2 * i : 30));
+        ax_set_bevel_outer(pn, 0);
+        box = pn;
+    }
+    AxControl *deep = ax_create(AX_BUTTON, box, "Deep");
+    ax_set_caption(deep, "Deep");
+    ax_set_bounds(deep, 0, 0, 118, 8);
+    ax_on_click(deep, DeepClick, NULL);
     Done = ax_create(AX_BUTTON, Form1, "Done");
     ax_set_caption(Done, "Done");
     ax_set_bounds(Done, 418, 320, 90, 28);

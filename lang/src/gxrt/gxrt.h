@@ -184,7 +184,13 @@ void gx_app_end(void);
 GxStr gx_clip_gettext(void);
 void gx_clip_settext(GxStr text);
 void gx_clip_clear(void);
-gxbool gx_clip_hastext(int32_t format);
+gxbool gx_clip_hastext(int32_t format);   /* (vbCFBitmap, vbCFDIB: gx_clip_haspic_fn's) */
+/* Clipboard.SetData picture[, format], GetData([format]) (A6c): a program with forms (gx/basic's); none: nothing */
+void gx_clip_setdata(GxVar pic, int32_t format);   /* (a Picture object, or Nothing) */
+GxObj *gx_clip_getdata(int32_t format);
+extern void (*gx_clip_setdata_fn)(GxObj *pic);
+extern GxObj *(*gx_clip_getdata_fn)(void);
+extern int (*gx_clip_haspic_fn)(void);
 int32_t gx_screen_tpp(void);
 float gx_screen_size(int32_t height);
 int32_t gx_screen_pointer(void);

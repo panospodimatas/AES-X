@@ -258,6 +258,16 @@ const char *ax_sel_text(AxControl *c);              /* good until the next call 
 void ax_set_sel_text(AxControl *c, const char *s);
 void ax_clear(AxControl *c);
 void ax_copy_to_clipboard(AxControl *c);
+/* the clipboard itself (A6c: TClipboard): the system's (Windows's; on GemX the AES's scrap) -- text (UTF-8, its
+ * lines' ends \n), pictures (0xAARRGGBB, their transparency kept) */
+#define AX_CFTEXT       1                   /* formats (HasFormat), as a set */
+#define AX_CFPICTURE    2
+int ax_clipboard_has(int formats);          /* 1: it holds one of them */
+char *ax_clipboard_text(void);              /* malloc'd; NULL no text */
+int ax_clipboard_set_text(const char *utf8);    /* 1 done */
+uint32_t *ax_clipboard_picture(int *width, int *height);   /* malloc'd; NULL no picture */
+int ax_clipboard_set_picture(const uint32_t *argb, int width, int height);
+void ax_clipboard_clear(void);
 void ax_cut_to_clipboard(AxControl *c);
 void ax_paste_from_clipboard(AxControl *c);
 

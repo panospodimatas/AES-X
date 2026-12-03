@@ -162,6 +162,32 @@ GxObj *gxdraw_loadpicture(GxStr path)
     return (GxObj *)p;
 }
 
+/* Clipboard.SetData, GetData, GetFormat(vbCFBitmap) (A6c): a Picture's pixels on AESXCL's clipboard */
+void gxdraw_clip_set(GxObj *o)
+{
+    if (o == NULL)
+        return;
+    if (o->cls != &i_PICTURE)
+        gx_err(13);
+    const i_Pic *p = (const i_Pic *)o;
+    if (p->px != NULL)
+        ax_clipboard_set_picture(p->px, p->w, p->h);
+}
+
+GxObj *gxdraw_clip_get(void)
+{
+    int w, h;
+    uint32_t *px = ax_clipboard_picture(&w, &h);
+    GxObj *o = i_newpic(px, w, h);
+    free(px);
+    return o;
+}
+
+int gxdraw_clip_has(void)
+{
+    return ax_clipboard_has(AX_CFPICTURE);
+}
+
 /* The Picture of a value: NULL for Nothing and an empty one; error 13 for anything else */
 static const i_Pic *i_picof(GxVar v)
 {

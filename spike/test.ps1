@@ -7,6 +7,8 @@ $ErrorActionPreference = 'Continue'
 $out = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'out'
 Set-Location $out
 $failed = 0
+# (the cases put text and pictures on the clipboard: the text there before is put back at the end)
+$userclip = Get-Clipboard -Raw -ErrorAction SilentlyContinue
 
 function Invoke-Case($name, $script, [string[]]$expect, $exe = 'hello.exe', $arg = $null, [string[]]$absent = @())
 {
@@ -129,10 +131,10 @@ Invoke-Case 'canvas' 'wait:1500;wshot:t-canvas.png;clickw:530,374;wait:500' @(
 # A6b: fonts.exe -- a form's Font its controls take, labels, a button, a check box, a group box in fonts of their own
 # (sizes measured in them), colours, an edit's TextHint and Alignment, a label's WordWrap, the members read back,
 # and hints: the mouse resting on the button, then on the memo, shows their tool tips
-Invoke-Case 'fonts' 'wait:1200;wshot:t-fonts.png;movew:80,120;wait:1400;movew:300,250;wait:1400;clickw:460,336;wait:400' @(
+Invoke-Case 'fonts' 'wait:1200;wshot:t-fonts.png;movew:80,120;wait:1400;movew:300,250;wait:1400;clickw:300,335;wait:300;clickw:460,336;wait:400' @(
     'label sized by its font: ok', 'parent font: ok', 'own font: ok', 'own colour: ok', "group's font to its label: ok", 'word wrap: ok',
     'member Color: ok', 'member Font: ok', 'member TextHint, Alignment: ok', 'member Hint: ok', 'member Font.Style: ok',
-    'tip: Button1 "A button in a font of its own|its long hint"', "tip: Memo1 ""The memo's hint""", 'ended') 'fonts.exe' $null @('FAIL')
+    'tip: Button1 "A button in a font of its own|its long hint"', "tip: Memo1 ""The memo's hint""", 'deep: clicked', 'ended') 'fonts.exe' $null @('FAIL')
 # A3e: tools.exe -- the tool bar (a button; Bold, a check button, down and up; Center of a group of three),
 # speed buttons in a group, the bitmap buttons (OK by a click and by Return as the default; Close closes)
 Invoke-Case 'tools' 'wait:1200;clickw:13,14;clickw:90,14;wait:150;clickw:90,14;wait:150;clickw:167,14;wait:150;clickw:60,73;wait:150;clickw:150,73;wait:150;clickw:60,114;wait:150;key:1C0D;wait:200;clickw:150,114;wait:300' @(
@@ -188,7 +190,7 @@ foreach ($fmt in 'hrd', 'def', 'dfn') {
 # A4: a C++Builder project (demo\cpp: Project1.cpp, Unit1.cpp/.h/.dfm) -- its form file loaded, its fields and
 # handlers bound by name, a component made in code, closures, String, TStrings, the close event
 Invoke-Case 'cpp-form' 'wait:1500;clickw:300,23;wait:300;clickw:40,56;wait:200;clickw:300,23;wait:300;clickw:380,320;wait:200;wshot:t-cpp.png;clickw:470,320' @(
-    'bitmap: 0000FF FFFFFF FF0000 000000', 'created: 28 components, list 4, combo "Hello", memo "Greetings appear here."', 'greeted: Hello, World! x1 (from Button1)',
+    'bitmap: 0000FF FFFFFF FF0000 000000', 'clipboard picture: 1 20x20 FF0000', 'clipboard text: "C++ clipboard" 1 0', 'created: 28 components, list 4, combo "Hello", memo "Greetings appear here."', 'greeted: Hello, World! x1 (from Button1)',
     'upper case: 1', 'greeted: HELLO, WORLD! x1 (from Button1)', 'cleared: 0 lines', 'closed: 2 greetings, memo 0 lines, repeat Once') 'cppdemo.exe'
 # A5a: a grid layout (a .nform's): natural sizes, margins, the expanding column and row, alignments, a nested
 # layout and a framed group, at the natural size and grown
@@ -198,5 +200,6 @@ Invoke-Case 'layout' 'wait:1200;wshot:t-layout.png;close' @(
 $clip = $clip2
 if ($clip -eq 'AESXCL two') { Write-Host 'PASS edit-to-clipboard' } else { Write-Host "FAIL edit-to-clipboard: [$clip]"; $failed++ }
 if ($null -ne $saved) { Set-Clipboard -Value $saved }
+if ($null -ne $userclip) { Set-Clipboard -Value $userclip }
 if ($failed) { Write-Host "$failed failed"; exit 1 }
 Write-Host 'all passed'
