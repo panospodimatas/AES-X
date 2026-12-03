@@ -3,7 +3,7 @@ Option Explicit
 
 ' The components' members through their descriptors and run time (ncomprt.c), and design
 ' properties nformc's code does not set; containers: a panel, a group box, a scroll box
-' (a control in it reached through its panel) (run with NBRT_GUI_HIDDEN=1)
+' (a control in it reached through its panel) (run with GXRT_GUI_HIDDEN=1)
 
 Sub Main()
     Comps.Show

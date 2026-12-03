@@ -1,10 +1,10 @@
 /*
  * AES Everywhere
- * nbrt: conversions between numbers, strings and booleans
+ * gxrt: conversions between numbers, strings and booleans
  */
 
-#include "nbrt.h"
-#include "nbrt.inl"
+#include "gxrt.h"
+#include "gxrt.inl"
 #include <float.h>
 #include <math.h>
 #include <stdio.h>
@@ -58,13 +58,13 @@ static int i_radix(const char *s, int32_t len, double *d)
 /*---------------------------------------------------------------------------*/
 
 /* A string as a number, as CDbl takes it: anything else is Type mismatch */
-double nb_s2d(NBStr s)
+double gx_s2d(GxStr s)
 {
     const char *p;
     int32_t b = 0, e;
     double d = 0;
     if (s == NULL)
-        nb_err(13);
+        gx_err(13);
     p = s->s;
     e = s->len;
     while (b < e && i_blank(p[b]))
@@ -72,12 +72,12 @@ double nb_s2d(NBStr s)
     while (e > b && i_blank(p[e - 1]))
         --e;
     if (b == e)
-        nb_err(13);
+        gx_err(13);
 
     if (e - b > 2 && p[b] == '&')
     {
         if (i_radix(p + b, e - b, &d) != e - b)
-            nb_err(13);
+            gx_err(13);
         return d;
     }
     else
@@ -86,24 +86,24 @@ double nb_s2d(NBStr s)
         char *end, *q;
         /* The locale's point and thousands separators */
         if (!i_cnum(p + b, e - b, buf, sizeof(buf)))
-            nb_err(13);
+            gx_err(13);
         /* digits, a sign, a point, an exponent: strtod's hex and inf are not BASIC */
         for (q = buf; *q != '\0'; ++q)
         {
             if (!((*q >= '0' && *q <= '9') || *q == '+' || *q == '-' || *q == '.' || *q == 'e' || *q == 'E'))
-                nb_err(13);
+                gx_err(13);
         }
         d = strtod(buf, &end);
         if (*end != '\0' || end == buf)
-            nb_err(13);
-        return nb_fd(d);
+            gx_err(13);
+        return gx_fd(d);
     }
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* Val: the number at the start, blanks ignored, 0 when there is none */
-double nb_val(NBStr s)
+double gx_val(GxStr s)
 {
     char buf[64];
     int32_t i, n = 0;
@@ -151,45 +151,45 @@ double nb_val(NBStr s)
         }
         buf[k] = '\0';
         d = strtod(buf, NULL);
-        return nb_fd(d);
+        return gx_fd(d);
     }
 }
 
 /*---------------------------------------------------------------------------*/
 
-nbbool nb_s2bool(NBStr s)
+gxbool gx_s2bool(GxStr s)
 {
-    NBStr t = nb_trim(s);
-    nbbool b;
-    if (t != NULL && t->len == 4 && nb_scmp(t, &(nbstr_t)NB_LIT("true", 4, 4), 1) == 0)
+    GxStr t = gx_trim(s);
+    gxbool b;
+    if (t != NULL && t->len == 4 && gx_scmp(t, &(gxstr_t)GX_LIT("true", 4, 4), 1) == 0)
         b = -1;
-    else if (t != NULL && t->len == 5 && nb_scmp(t, &(nbstr_t)NB_LIT("false", 5, 5), 1) == 0)
+    else if (t != NULL && t->len == 5 && gx_scmp(t, &(gxstr_t)GX_LIT("false", 5, 5), 1) == 0)
         b = 0;
     else
-        b = NB_B(nb_s2d(s) != 0);
-    nb_sfree(&t);
+        b = GX_B(gx_s2d(s) != 0);
+    gx_sfree(&t);
     return b;
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_istr(int64_t n)
+GxStr gx_istr(int64_t n)
 {
     char b[32];
     int len = snprintf(b, sizeof(b), "%lld", (long long)n);
-    return nb_snew(b, len);
+    return gx_snew(b, len);
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* VB6's way: the shortest of the given digits, an exponent from E+15 or below E-5, E+15 not E+015 */
-static NBStr i_fmt(double d, int digits)
+static GxStr i_fmt(double d, int digits)
 {
     char b[48];
     char *e;
     int len;
     if (d == 0)
-        return nb_snew("0", 1);
+        return gx_snew("0", 1);
     len = snprintf(b, sizeof(b), "%.*G", digits, d);
     e = strchr(b, 'E');
     if (e != NULL)
@@ -199,13 +199,13 @@ static NBStr i_fmt(double d, int digits)
             memmove(x, x + 1, strlen(x));
         len = (int)strlen(b);
     }
-    return nb_snew(b, len);
+    return gx_snew(b, len);
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* Write #: the point is always '.' */
-NBStr i_dinv(double d)
+GxStr i_dinv(double d)
 {
     return i_fmt(d, 15);
 }
@@ -213,35 +213,35 @@ NBStr i_dinv(double d)
 /*---------------------------------------------------------------------------*/
 
 /* CStr: the locale's point */
-NBStr nb_dstr(double d)
+GxStr gx_dstr(double d)
 {
     return i_locnum(i_fmt(d, 15));
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_fstr(float f)
+GxStr gx_fstr(float f)
 {
     return i_locnum(i_fmt((double)f, 7));
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_bstr(nbbool b)
+GxStr gx_bstr(gxbool b)
 {
-    return b != 0 ? nb_snew("True", 4) : nb_snew("False", 5);
+    return b != 0 ? gx_snew("True", 4) : gx_snew("False", 5);
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* Str and Print: no 0 before the point (.5, -.5), a space where a positive number's sign would be */
-NBStr i_numout(NBStr s)
+GxStr i_numout(GxStr s)
 {
     const char *p = s->s;
     int neg = p[0] == '-';
     char b[48];
     int n = 0;
-    NBStr r;
+    GxStr r;
     if (s->len >= (int32_t)sizeof(b) - 2)
         return s;
     b[n++] = neg ? '-' : ' ';
@@ -250,137 +250,137 @@ NBStr i_numout(NBStr s)
         neg++;
     memcpy(b + n, p + neg, (size_t)(s->len - neg));
     n += s->len - neg;
-    r = nb_snew(b, n);
-    nb_sfree(&s);
+    r = gx_snew(b, n);
+    gx_sfree(&s);
     return r;
 }
 
 /*---------------------------------------------------------------------------*/
 
-static NBStr i_signed(NBStr s)
+static GxStr i_signed(GxStr s)
 {
     return i_numout(s);
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_str_i(int64_t n)
+GxStr gx_str_i(int64_t n)
 {
-    return i_signed(nb_istr(n));
+    return i_signed(gx_istr(n));
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* Str knows only the point, as in VB6 */
-NBStr nb_str_d(double d)
+GxStr gx_str_d(double d)
 {
     return i_signed(i_fmt(d, 15));
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_str_f(float f)
+GxStr gx_str_f(float f)
 {
     return i_signed(i_fmt((double)f, 7));
 }
 
 /*---------------------------------------------------------------------------*/
 
-uint8_t nb_d2b(double d)
+uint8_t gx_d2b(double d)
 {
     double r = nearbyint(d);
     if (r < 0 || r > 255)
-        nb_err(6);
+        gx_err(6);
     return (uint8_t)r;
 }
 
 /*---------------------------------------------------------------------------*/
 
-int16_t nb_d2i(double d)
+int16_t gx_d2i(double d)
 {
     double r = nearbyint(d);
     if (r < INT16_MIN || r > INT16_MAX)
-        nb_err(6);
+        gx_err(6);
     return (int16_t)r;
 }
 
 /*---------------------------------------------------------------------------*/
 
-int32_t nb_d2l(double d)
+int32_t gx_d2l(double d)
 {
     double r = nearbyint(d);
     if (r < INT32_MIN || r > INT32_MAX)
-        nb_err(6);
+        gx_err(6);
     return (int32_t)r;
 }
 
 /*---------------------------------------------------------------------------*/
 
-int64_t nb_d2ll(double d)
+int64_t gx_d2ll(double d)
 {
     double r = nearbyint(d);
     if (r < -9223372036854775808.0 || r >= 9223372036854775808.0)
-        nb_err(6);
+        gx_err(6);
     return (int64_t)r;
 }
 
 /*---------------------------------------------------------------------------*/
 
-float nb_d2f(double d)
+float gx_d2f(double d)
 {
     if (d > FLT_MAX || d < -FLT_MAX)
-        nb_err(6);
+        gx_err(6);
     return (float)d;
 }
 
 /*---------------------------------------------------------------------------*/
 
-uint8_t nb_ll2b(int64_t n)
+uint8_t gx_ll2b(int64_t n)
 {
     if (n < 0 || n > 255)
-        nb_err(6);
+        gx_err(6);
     return (uint8_t)n;
 }
 
 /*---------------------------------------------------------------------------*/
 
-int16_t nb_ll2i(int64_t n)
+int16_t gx_ll2i(int64_t n)
 {
     if (n < INT16_MIN || n > INT16_MAX)
-        nb_err(6);
+        gx_err(6);
     return (int16_t)n;
 }
 
 /*---------------------------------------------------------------------------*/
 
-int32_t nb_ll2l(int64_t n)
+int32_t gx_ll2l(int64_t n)
 {
     if (n < INT32_MIN || n > INT32_MAX)
-        nb_err(6);
+        gx_err(6);
     return (int32_t)n;
 }
 
 /*---------------------------------------------------------------------------*/
 
-double nb_round(double d, int32_t digits)
+double gx_round(double d, int32_t digits)
 {
     double m;
     if (digits < 0 || digits > 22)
-        nb_err(5);
+        gx_err(5);
     m = pow(10.0, digits);
     return nearbyint(d * m) / m;
 }
 
 /*---------------------------------------------------------------------------*/
 
-double nb_int(double d)
+double gx_int(double d)
 {
     return floor(d);
 }
 
 /*---------------------------------------------------------------------------*/
 
-double nb_fix(double d)
+double gx_fix(double d)
 {
     return trunc(d);
 }

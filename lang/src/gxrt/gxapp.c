@@ -1,6 +1,6 @@
 /*
  * AES Everywhere
- * nbrt: VB6's App, Clipboard and Screen objects, Shell and Beep
+ * gxrt: VB6's App, Clipboard and Screen objects, Shell and Beep
  *
  * On Linux the Clipboard, the Screen and Beep are GTK's, once a form has started
  * it (a program with no forms has no display: the clipboard is empty, the screen
@@ -17,8 +17,8 @@
  * desktop, the pointer GEM's mouse forms, Beep the Atari's bell through XBIOS Dosound.
  */
 
-#include "nbrt.h"
-#include "nbrt.inl"
+#include "gxrt.h"
+#include "gxrt.inl"
 #include <stdlib.h>
 #include <string.h>
 
@@ -47,36 +47,36 @@
 extern char **environ;
 #endif
 
-static NBStr i_TITLE = NULL;
+static GxStr i_TITLE = NULL;
 static int32_t i_POINTER = 0;
 #if defined(__EMSCRIPTEN__)
-static NBStr i_CLIP = NULL; /* the page's clipboard */
+static GxStr i_CLIP = NULL; /* the page's clipboard */
 #endif
 
 /*---------------------------------------------------------------------------*/
 
 #if defined(_WIN32)
-static NBStr i_utf8(const wchar_t *w, int n)
+static GxStr i_utf8(const wchar_t *w, int n)
 {
     int len = WideCharToMultiByte(CP_UTF8, 0, w, n, NULL, 0, NULL, NULL);
     char *b;
-    NBStr s;
+    GxStr s;
     if (len <= 0)
         return NULL;
     b = i_alloc((size_t)len + 1);
     WideCharToMultiByte(CP_UTF8, 0, w, n, b, len, NULL, NULL);
-    s = nb_snew(b, len);
+    s = gx_snew(b, len);
     free(b);
     return s;
 }
 
 /*---------------------------------------------------------------------------*/
 
-static wchar_t *i_utf16(NBStr s)
+static wchar_t *i_utf16(GxStr s)
 {
-    int n = MultiByteToWideChar(CP_UTF8, 0, nb_cstr(s), s != NULL ? s->len : 0, NULL, 0);
+    int n = MultiByteToWideChar(CP_UTF8, 0, gx_cstr(s), s != NULL ? s->len : 0, NULL, 0);
     wchar_t *w = i_alloc(sizeof(wchar_t) * ((size_t)n + 1));
-    MultiByteToWideChar(CP_UTF8, 0, nb_cstr(s), s != NULL ? s->len : 0, w, n);
+    MultiByteToWideChar(CP_UTF8, 0, gx_cstr(s), s != NULL ? s->len : 0, w, n);
     w[n] = L'\0';
     return w;
 }
@@ -183,7 +183,7 @@ static void i_exe(char *path, size_t size, char **name)
 /*---------------------------------------------------------------------------*/
 
 /* App.Path: the program's folder, without a '\' at the end (but C:\) */
-NBStr nb_app_path(void)
+GxStr gx_app_path(void)
 {
 #if defined(_WIN32)
     wchar_t path[MAX_PATH * 2], *name, *ext;
@@ -200,13 +200,13 @@ NBStr nb_app_path(void)
     n = (int)(name - path);
     if (n > 1 && path[n - 1] == '/')
         n--;
-    return nb_snew(path, n);
+    return gx_snew(path, n);
 #endif
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_app_exename(void)
+GxStr gx_app_exename(void)
 {
 #if defined(_WIN32)
     wchar_t path[MAX_PATH * 2], *name, *ext;
@@ -216,29 +216,29 @@ NBStr nb_app_exename(void)
     /* A Linux program's name has no extension */
     char path[4096], *name;
     i_exe(path, sizeof(path), &name);
-    return nb_snew(name, (int32_t)strlen(name));
+    return gx_snew(name, (int32_t)strlen(name));
 #endif
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_app_title(void)
+GxStr gx_app_title(void)
 {
     if (i_TITLE == NULL)
-        i_TITLE = nb_app_exename();
-    return nb_sref(i_TITLE);
+        i_TITLE = gx_app_exename();
+    return gx_sref(i_TITLE);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_app_settitle(NBStr title)
+void gx_app_settitle(GxStr title)
 {
-    nb_sset(&i_TITLE, title);
+    gx_sset(&i_TITLE, title);
 }
 
 /*---------------------------------------------------------------------------*/
 
-int64_t nb_app_hinstance(void)
+int64_t gx_app_hinstance(void)
 {
 #if defined(_WIN32)
     return (int64_t)(intptr_t)GetModuleHandleW(NULL);
@@ -256,7 +256,7 @@ int64_t nb_app_hinstance(void)
 
 /*---------------------------------------------------------------------------*/
 
-int32_t nb_app_threadid(void)
+int32_t gx_app_threadid(void)
 {
 #if defined(_WIN32)
     return (int32_t)GetCurrentThreadId();
@@ -270,7 +270,7 @@ int32_t nb_app_threadid(void)
 /*---------------------------------------------------------------------------*/
 
 /* App.PrevInstance: another copy of this program (same file) is running */
-nbbool nb_app_previnstance(void)
+gxbool gx_app_previnstance(void)
 {
 #if defined(_WIN32)
     static int known = -1;
@@ -317,9 +317,9 @@ nbbool nb_app_previnstance(void)
 /*---------------------------------------------------------------------------*/
 
 /* Clipboard.GetText: its text, "" when it has none */
-NBStr nb_clip_gettext(void)
+GxStr gx_clip_gettext(void)
 {
-    NBStr s = NULL;
+    GxStr s = NULL;
 #if defined(_WIN32)
     if (OpenClipboard(NULL))
     {
@@ -333,7 +333,7 @@ NBStr nb_clip_gettext(void)
         CloseClipboard();
     }
 #elif defined(__EMSCRIPTEN__)
-    s = nb_sref(i_CLIP);
+    s = gx_sref(i_CLIP);
 #elif defined(__GEMX__)
     char path[320];
     FILE *f = i_scrap(path, sizeof(path)) ? fopen(path, "rb") : NULL;
@@ -343,7 +343,7 @@ NBStr nb_clip_gettext(void)
         char *buf = n > 0 && fseek(f, 0, SEEK_SET) == 0 ? malloc((size_t)n) : NULL;
         if (buf != NULL)
         {
-            s = nb_snew(buf, (int32_t)fread(buf, 1, (size_t)n, f));
+            s = gx_snew(buf, (int32_t)fread(buf, 1, (size_t)n, f));
             free(buf);
         }
         fclose(f);
@@ -353,7 +353,7 @@ NBStr nb_clip_gettext(void)
     {
         gchar *t = gtk_clipboard_wait_for_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD));
         if (t != NULL)
-            s = nb_snew(t, (int32_t)strlen(t));
+            s = gx_snew(t, (int32_t)strlen(t));
         g_free(t);
     }
 #endif
@@ -372,7 +372,7 @@ EM_JS(void, nbw_clip_write, (const char *text), {
 
 /*---------------------------------------------------------------------------*/
 
-void nb_clip_settext(NBStr text)
+void gx_clip_settext(GxStr text)
 {
 #if defined(_WIN32)
     wchar_t *w = i_utf16(text);
@@ -392,8 +392,8 @@ void nb_clip_settext(NBStr text)
     }
     free(w);
 #elif defined(__EMSCRIPTEN__)
-    nb_sset(&i_CLIP, text);
-    nbw_clip_write(nb_cstr(text));
+    gx_sset(&i_CLIP, text);
+    nbw_clip_write(gx_cstr(text));
 #elif defined(__GEMX__)
     char path[320];
     FILE *f = i_scrap(path, sizeof(path)) ? fopen(path, "wb") : NULL;
@@ -407,7 +407,7 @@ void nb_clip_settext(NBStr text)
     if (i_display() != NULL)
     {
         GtkClipboard *c = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
-        gtk_clipboard_set_text(c, nb_cstr(text), text != NULL ? text->len : 0);
+        gtk_clipboard_set_text(c, gx_cstr(text), text != NULL ? text->len : 0);
         /* It stays after the program ends */
         gtk_clipboard_store(c);
     }
@@ -416,7 +416,7 @@ void nb_clip_settext(NBStr text)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_clip_clear(void)
+void gx_clip_clear(void)
 {
 #if defined(_WIN32)
     if (OpenClipboard(NULL))
@@ -425,9 +425,9 @@ void nb_clip_clear(void)
         CloseClipboard();
     }
 #elif defined(__EMSCRIPTEN__)
-    nb_sfree(&i_CLIP);
+    gx_sfree(&i_CLIP);
 #elif defined(__GEMX__)
-    nb_clip_settext(NULL);
+    gx_clip_settext(NULL);
 #else
     if (i_display() != NULL)
         gtk_clipboard_set_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD), "", 0);
@@ -437,7 +437,7 @@ void nb_clip_clear(void)
 /*---------------------------------------------------------------------------*/
 
 /* Clipboard.GetFormat(vbCFText) */
-nbbool nb_clip_hastext(int32_t format)
+gxbool gx_clip_hastext(int32_t format)
 {
 #if defined(_WIN32)
     if (format == 1 || format == 13 || format == -16639)
@@ -463,7 +463,7 @@ nbbool nb_clip_hastext(int32_t format)
 /*---------------------------------------------------------------------------*/
 
 /* Screen.TwipsPerPixelX: 1440 twips an inch, the system's pixels an inch */
-int32_t nb_screen_tpp(void)
+int32_t gx_screen_tpp(void)
 {
 #if defined(_WIN32)
     typedef UINT(WINAPI * F)(void);
@@ -507,17 +507,17 @@ EM_JS(int, nbw_screen, (int height), {
 /*---------------------------------------------------------------------------*/
 
 /* Screen.Width and Height, in twips */
-float nb_screen_size(int32_t height)
+float gx_screen_size(int32_t height)
 {
 #if defined(_WIN32)
-    return (float)GetSystemMetrics(height ? SM_CYSCREEN : SM_CXSCREEN) * (float)nb_screen_tpp();
+    return (float)GetSystemMetrics(height ? SM_CYSCREEN : SM_CXSCREEN) * (float)gx_screen_tpp();
 #elif defined(__EMSCRIPTEN__)
-    return (float)nbw_screen(height) * (float)nb_screen_tpp();
+    return (float)nbw_screen(height) * (float)gx_screen_tpp();
 #elif defined(__GEMX__)
     /* The AES's desktop, the whole screen */
     short x = 0, y = 0, w = 0, h = 0;
     wind_get(0, WF_CURRXYWH, &x, &y, &w, &h);
-    return (float)(height ? h : w) * (float)nb_screen_tpp();
+    return (float)(height ? h : w) * (float)gx_screen_tpp();
 #else
     GdkDisplay *d = i_display();
     GdkMonitor *m = d != NULL ? gdk_display_get_primary_monitor(d) : NULL;
@@ -527,13 +527,13 @@ float nb_screen_size(int32_t height)
     if (m == NULL)
         return 0;
     gdk_monitor_get_geometry(m, &r);
-    return (float)(height ? r.height : r.width) * (float)nb_screen_tpp();
+    return (float)(height ? r.height : r.width) * (float)gx_screen_tpp();
 #endif
 }
 
 /*---------------------------------------------------------------------------*/
 
-int32_t nb_screen_pointer(void)
+int32_t gx_screen_pointer(void)
 {
     return i_POINTER;
 }
@@ -563,7 +563,7 @@ EM_JS(void, nbw_cursor, (const char *name), {
 /*---------------------------------------------------------------------------*/
 
 /* Screen.MousePointer = vbHourglass ...: the cursor now, until the mouse moves on a window */
-void nb_screen_setpointer(int32_t p)
+void gx_screen_setpointer(int32_t p)
 {
 #if defined(_WIN32)
     static const struct
@@ -650,7 +650,7 @@ void nb_screen_setpointer(int32_t p)
 /*---------------------------------------------------------------------------*/
 
 /* Shell(command, style): runs a program, its process id; error 53 if it can't */
-double nb_shell(NBStr command, int32_t style)
+double gx_shell(GxStr command, int32_t style)
 {
 #if defined(_WIN32)
     static const WORD shows[] = {SW_HIDE, SW_SHOWNORMAL, SW_SHOWMINIMIZED, SW_SHOWMAXIMIZED, SW_SHOWNOACTIVATE, SW_SHOW, SW_SHOWMINNOACTIVE};
@@ -665,7 +665,7 @@ double nb_shell(NBStr command, int32_t style)
     ok = CreateProcessW(NULL, w, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
     free(w);
     if (!ok)
-        nb_err(53);
+        gx_err(53);
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     return (double)pi.dwProcessId;
@@ -673,7 +673,7 @@ double nb_shell(NBStr command, int32_t style)
     /* A page runs no programs */
     (void)command;
     (void)style;
-    nb_err(53);
+    gx_err(53);
     return 0;
 #else
     /* The command line as a shell reads it; style is the window manager's to choose */
@@ -681,11 +681,11 @@ double nb_shell(NBStr command, int32_t style)
     char *argv[4];
     argv[0] = (char *)"/bin/sh";
     argv[1] = (char *)"-c";
-    argv[2] = (char *)nb_cstr(command);
+    argv[2] = (char *)gx_cstr(command);
     argv[3] = NULL;
     (void)style;
     if (command == NULL || command->len == 0 || posix_spawn(&pid, "/bin/sh", NULL, NULL, argv, environ) != 0)
-        nb_err(53);
+        gx_err(53);
     return (double)pid;
 #endif
 }
@@ -712,7 +712,7 @@ EM_JS(void, nbw_beep, (void), {
 
 /*---------------------------------------------------------------------------*/
 
-void nb_beep(void)
+void gx_beep(void)
 {
 #if defined(_WIN32)
     MessageBeep(MB_OK);
@@ -735,11 +735,11 @@ void nb_beep(void)
 /*---------------------------------------------------------------------------*/
 
 /* At the end: what the objects hold */
-void nb_app_end(void)
+void gx_app_end(void)
 {
-    nb_sfree(&i_TITLE);
+    gx_sfree(&i_TITLE);
 #if defined(__EMSCRIPTEN__)
-    nb_sfree(&i_CLIP);
+    gx_sfree(&i_CLIP);
 #endif
 }
 
@@ -767,31 +767,31 @@ EM_JS(int, nbw_dialog, (int kind, const char *text, const char *def, char *out, 
 
 /*---------------------------------------------------------------------------*/
 
-static int16_t (*i_CONSOLE_MSGBOX)(NBStr prompt, int32_t buttons, NBStr title) = NULL;
-static NBStr (*i_CONSOLE_INPUTBOX)(NBStr prompt, NBStr title, NBStr def) = NULL;
+static int16_t (*i_CONSOLE_MSGBOX)(GxStr prompt, int32_t buttons, GxStr title) = NULL;
+static GxStr (*i_CONSOLE_INPUTBOX)(GxStr prompt, GxStr title, GxStr def) = NULL;
 
 /*---------------------------------------------------------------------------*/
 
 /* The title over the prompt: a browser's dialog shows the page's address as its own */
-static char *i_dialog_text(NBStr prompt, NBStr title)
+static char *i_dialog_text(GxStr prompt, GxStr title)
 {
     size_t np = prompt != NULL ? (size_t)prompt->len : 0, nt = title != NULL ? (size_t)title->len : 0;
     char *t = i_alloc(np + nt + 3);
     if (nt > 0)
     {
-        memcpy(t, nb_cstr(title), nt);
+        memcpy(t, gx_cstr(title), nt);
         memcpy(t + nt, "\n\n", 2);
         nt += 2;
     }
     if (np > 0)
-        memcpy(t + nt, nb_cstr(prompt), np);
+        memcpy(t + nt, gx_cstr(prompt), np);
     return t;
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* vbOKOnly: alert; the others confirm, OK their first button, Cancel their last (the one Esc gives) */
-static int16_t i_web_msgbox(NBStr prompt, int32_t buttons, NBStr title)
+static int16_t i_web_msgbox(GxStr prompt, int32_t buttons, GxStr title)
 {
     static const int16_t ANSWERS[6][2] = {{1, 1}, {1, 2}, {4, 3}, {6, 2}, {6, 7}, {4, 2}};
     int32_t set = (buttons & 7) <= 5 ? buttons & 7 : 0;
@@ -806,27 +806,27 @@ static int16_t i_web_msgbox(NBStr prompt, int32_t buttons, NBStr title)
 /*---------------------------------------------------------------------------*/
 
 /* "" when cancelled, as VB6 */
-static NBStr i_web_inputbox(NBStr prompt, NBStr title, NBStr def)
+static GxStr i_web_inputbox(GxStr prompt, GxStr title, GxStr def)
 {
     char *t = i_dialog_text(prompt, title), out[4096];
-    int r = nbw_dialog(2, t, nb_cstr(def), out, sizeof(out));
+    int r = nbw_dialog(2, t, gx_cstr(def), out, sizeof(out));
     free(t);
     if (r < 0)
         return i_CONSOLE_INPUTBOX(prompt, title, def);
-    return r == 1 ? nb_snew(out, (int32_t)strlen(out)) : NULL;
+    return r == 1 ? gx_snew(out, (int32_t)strlen(out)) : NULL;
 }
 
 /*---------------------------------------------------------------------------*/
 
-/* The browser's dialogs in place of the console's (nb_init); a test (NBRT_GUI_HIDDEN) keeps the console's */
+/* The browser's dialogs in place of the console's (gx_init); a test (GXRT_GUI_HIDDEN) keeps the console's */
 void i_web_dialogs(void)
 {
-    const char *h = getenv("NBRT_GUI_HIDDEN");
+    const char *h = getenv("GXRT_GUI_HIDDEN");
     if (h != NULL && atoi(h) >= 1)
         return;
-    i_CONSOLE_MSGBOX = nb_msgbox_fn;
-    i_CONSOLE_INPUTBOX = nb_inputbox_fn;
-    nb_msgbox_fn = i_web_msgbox;
-    nb_inputbox_fn = i_web_inputbox;
+    i_CONSOLE_MSGBOX = gx_msgbox_fn;
+    i_CONSOLE_INPUTBOX = gx_inputbox_fn;
+    gx_msgbox_fn = i_web_msgbox;
+    gx_inputbox_fn = i_web_inputbox;
 }
 #endif

@@ -1,18 +1,18 @@
 /*
  * AES Everywhere
- * nbrt: objects, their references, late binding
+ * gxrt: objects, their references, late binding
  */
 
-#include "nbrt.h"
-#include "nbrt.inl"
+#include "gxrt.h"
+#include "gxrt.inl"
 #include <stdlib.h>
 #include <string.h>
 
 /*---------------------------------------------------------------------------*/
 
-NBObj *nb_onew(const NBClass *cls)
+GxObj *gx_onew(const GxClass *cls)
 {
-    NBObj *o = i_alloc(cls->size);
+    GxObj *o = i_alloc(cls->size);
     o->ref = 1;
     o->cls = cls;
     i_live++;
@@ -23,7 +23,7 @@ NBObj *nb_onew(const NBClass *cls)
 
 /*---------------------------------------------------------------------------*/
 
-NBObj *nb_oref(NBObj *o)
+GxObj *gx_oref(GxObj *o)
 {
     if (o != NULL)
         o->ref++;
@@ -35,17 +35,17 @@ NBObj *nb_oref(NBObj *o)
 struct nbsink_s
 {
     int32_t event;
-    NBHandler fn;
+    GxHandler fn;
     void *owner;
     void *key; /* the WithEvents variable */
-    NBSink *next;
+    GxSink *next;
 };
 
 /*---------------------------------------------------------------------------*/
 
-void nb_ofree(NBObj **o)
+void gx_ofree(GxObj **o)
 {
-    NBObj *obj = *o;
+    GxObj *obj = *o;
     *o = NULL;
     if (obj != NULL && --obj->ref == 0)
     {
@@ -57,7 +57,7 @@ void nb_ofree(NBObj **o)
             obj->cls->fields(obj);
         while (obj->sinks != NULL)
         {
-            NBSink *s = obj->sinks;
+            GxSink *s = obj->sinks;
             obj->sinks = s->next;
             free(s);
         }
@@ -69,18 +69,18 @@ void nb_ofree(NBObj **o)
 /*---------------------------------------------------------------------------*/
 
 /* Set of a WithEvents variable: its handlers leave the object it had and come to the new one */
-void nb_wire(NBObj **var, NBObj *obj, void *owner, const NBSinkDef *defs, int32_t ndefs)
+void gx_wire(GxObj **var, GxObj *obj, void *owner, const GxSinkDef *defs, int32_t ndefs)
 {
-    NBObj *old = *var;
+    GxObj *old = *var;
     int32_t i;
     if (old != NULL)
     {
-        NBSink **p = &old->sinks;
+        GxSink **p = &old->sinks;
         while (*p != NULL)
         {
             if ((*p)->key == (void *)var)
             {
-                NBSink *s = *p;
+                GxSink *s = *p;
                 *p = s->next;
                 free(s);
             }
@@ -90,12 +90,12 @@ void nb_wire(NBObj **var, NBObj *obj, void *owner, const NBSinkDef *defs, int32_
             }
         }
     }
-    nb_oset(var, obj);
+    gx_oset(var, obj);
     if (obj != NULL)
     {
         for (i = ndefs - 1; i >= 0; --i)
         {
-            NBSink *s = i_alloc(sizeof(NBSink));
+            GxSink *s = i_alloc(sizeof(GxSink));
             s->event = defs[i].event;
             s->fn = defs[i].fn;
             s->owner = owner;
@@ -109,9 +109,9 @@ void nb_wire(NBObj **var, NBObj *obj, void *owner, const NBSinkDef *defs, int32_
 /*---------------------------------------------------------------------------*/
 
 /* RaiseEvent: every handler, in the order they came */
-void nb_raiseevent(NBObj *o, int32_t event, int32_t nargs, NBVar *args)
+void gx_raiseevent(GxObj *o, int32_t event, int32_t nargs, GxVar *args)
 {
-    NBSink *s;
+    GxSink *s;
     for (s = o->sinks; s != NULL; s = s->next)
     {
         if (s->event == event)
@@ -122,9 +122,9 @@ void nb_raiseevent(NBObj *o, int32_t event, int32_t nargs, NBVar *args)
 /*---------------------------------------------------------------------------*/
 
 /* o is a cls, or a class that Implements it */
-static int i_is(const NBObj *o, const NBClass *cls)
+static int i_is(const GxObj *o, const GxClass *cls)
 {
-    const NBClass *const *p;
+    const GxClass *const *p;
     if (o->cls == cls)
         return 1;
     for (p = o->cls->impl; p != NULL && *p != NULL; ++p)
@@ -137,94 +137,94 @@ static int i_is(const NBObj *o, const NBClass *cls)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_oset(NBObj **dst, NBObj *src)
+void gx_oset(GxObj **dst, GxObj *src)
 {
-    NBObj *old = *dst;
-    *dst = nb_oref(src);
-    nb_ofree(&old);
+    GxObj *old = *dst;
+    *dst = gx_oref(src);
+    gx_ofree(&old);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_omove(NBObj **dst, NBObj **src)
+void gx_omove(GxObj **dst, GxObj **src)
 {
-    NBObj *old = *dst;
+    GxObj *old = *dst;
     *dst = *src;
     *src = NULL;
-    nb_ofree(&old);
+    gx_ofree(&old);
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* Object variable or With block variable not set */
-NBObj *nb_ochk(NBObj *o)
+GxObj *gx_ochk(GxObj *o)
 {
     if (o == NULL)
-        nb_err(91);
+        gx_err(91);
     return o;
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* Dim x As New C: made when first used */
-NBObj *nb_oauto(NBObj **o, const NBClass *cls)
+GxObj *gx_oauto(GxObj **o, const GxClass *cls)
 {
     if (*o == NULL)
-        *o = nb_onew(cls);
+        *o = gx_onew(cls);
     return *o;
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* An Object as a C: Type mismatch when it is another class */
-NBObj *nb_ocast(NBObj *o, const NBClass *cls)
+GxObj *gx_ocast(GxObj *o, const GxClass *cls)
 {
     if (o != NULL && !i_is(o, cls))
-        nb_err(13);
+        gx_err(13);
     return o;
 }
 
 /*---------------------------------------------------------------------------*/
 
-nbbool nb_typeof(NBObj *o, const NBClass *cls)
+gxbool gx_typeof(GxObj *o, const GxClass *cls)
 {
-    return NB_B(o != NULL && i_is(o, cls));
+    return GX_B(o != NULL && i_is(o, cls));
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBVar nb_vfromo(NBObj *o)
+GxVar gx_vfromo(GxObj *o)
 {
-    NBVar v;
-    v.vt = NBV_OBJECT;
+    GxVar v;
+    v.vt = GXV_OBJECT;
     v.pad = 0;
-    v.u.o = nb_oref(o);
+    v.u.o = gx_oref(o);
     return v;
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* The object in a Variant, a reference of its own */
-NBObj *nb_v2o(NBVar v)
+GxObj *gx_v2o(GxVar v)
 {
-    if (v.vt != NBV_OBJECT)
-        nb_err(13);
-    return nb_oref((NBObj *)v.u.o);
+    if (v.vt != GXV_OBJECT)
+        gx_err(13);
+    return gx_oref((GxObj *)v.u.o);
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* The object in a Variant, for Is: Object required when there is none */
-NBObj *nb_vobj(NBVar v)
+GxObj *gx_vobj(GxVar v)
 {
-    if (v.vt != NBV_OBJECT)
-        nb_err(424);
-    return (NBObj *)v.u.o;
+    if (v.vt != GXV_OBJECT)
+        gx_err(424);
+    return (GxObj *)v.u.o;
 }
 
 /*---------------------------------------------------------------------------*/
 
-int nb_ieq(const char *a, const char *b)
+int gx_ieq(const char *a, const char *b)
 {
     for (; *a != '\0' && *b != '\0'; ++a, ++b)
     {
@@ -242,21 +242,21 @@ int nb_ieq(const char *a, const char *b)
 /*---------------------------------------------------------------------------*/
 
 /* o.name(args): the class's invoke, or Object doesn't support this property or method */
-NBVar nb_ocall(NBObj *o, const char *name, int32_t kind, int32_t nargs, NBVar *args)
+GxVar gx_ocall(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args)
 {
-    NBVar r;
+    GxVar r;
     memset(&r, 0, sizeof(r));
-    nb_ochk(o);
+    gx_ochk(o);
     if (o->cls->invoke == NULL || !o->cls->invoke(o, name, kind, nargs, args, &r))
-        nb_err(438);
+        gx_err(438);
     return r;
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBVar nb_vcall(NBVar v, const char *name, int32_t kind, int32_t nargs, NBVar *args)
+GxVar gx_vcall(GxVar v, const char *name, int32_t kind, int32_t nargs, GxVar *args)
 {
-    if (v.vt != NBV_OBJECT)
-        nb_err(v.vt == NBV_EMPTY ? 91 : 424);
-    return nb_ocall((NBObj *)v.u.o, name, kind, nargs, args);
+    if (v.vt != GXV_OBJECT)
+        gx_err(v.vt == GXV_EMPTY ? 91 : 424);
+    return gx_ocall((GxObj *)v.u.o, name, kind, nargs, args);
 }

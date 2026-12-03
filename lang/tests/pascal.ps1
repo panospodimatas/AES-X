@@ -5,8 +5,8 @@
   -Only runs only the programs and error tests (sections 1 and 2) whose names match it.
 
   1. Every tests\pascal\<name>.pas with a <name>.out: gxpascal makes its C (units are found beside it), clang
-     builds it with nprt and nbrt (-fwrapv, warnings on), and what it prints must be <name>.out (line ends'
-     blanks aside). NBRT_LEAKS=1 is set, so a string the program loses shows on stderr and fails the test.
+     builds it with nprt and gxrt (-fwrapv, warnings on), and what it prints must be <name>.out (line ends'
+     blanks aside). GXRT_LEAKS=1 is set, so a string the program loses shows on stderr and fails the test.
   2. Every tests\pascal\errors\<name>.pas says in its first line what must happen:
        // error: <line>: <text>     gxpascal refuses it with that message at that line
        // runtime: <text>           it builds, then stops with that on stderr
@@ -30,8 +30,8 @@ $Arch = 'x64'
 $cc = "$LLVM\bin\x86_64-w64-mingw32-clang.exe"
 $gxpascal = "$Out\bin\gxpascal.exe"
 $work = "$Out\tests\pascal"
-$env:NBRT_LEAKS = '1'
-$env:NBRT_LOCALE = 'en-US'
+$env:GXRT_LEAKS = '1'
+$env:GXRT_LOCALE = 'en-US'
 $fails = 0
 $count = 0
 $defines = @('-D', 'WINDOWS', '-D', 'MSWINDOWS', '-D', 'CPU64')
@@ -59,7 +59,7 @@ function Build-Pascal([string] $src, [string] $dir) {
     if ($r.Code -ne 0) { return [pscustomobject]@{ Exe = $null; Text = $r.Text; Stage = 'gxpascal' } }
     $cfiles = @(Get-ChildItem "$dir\gen\*.c" | ForEach-Object FullName)
     $exe = "$dir\$name.exe"
-    $r = Invoke-Native $cc (@('-std=gnu11', '-O1', '-fwrapv', '-Wall', '-Wno-unused-label', '-Wno-unused-variable', '-Wno-unused-function', '-Wno-parentheses-equality', '-Werror=incompatible-pointer-types', '-Werror=int-conversion', '-Wno-incompatible-pointer-types-discards-qualifiers', "-I$Root\src", "-I$dir\gen") + $cfiles + @("-L$Out\lib", '-lnprt', '-lnbrt') + $syslibs + @('-o', $exe))
+    $r = Invoke-Native $cc (@('-std=gnu11', '-O1', '-fwrapv', '-Wall', '-Wno-unused-label', '-Wno-unused-variable', '-Wno-unused-function', '-Wno-parentheses-equality', '-Werror=incompatible-pointer-types', '-Werror=int-conversion', '-Wno-incompatible-pointer-types-discards-qualifiers', "-I$Root\src", "-I$dir\gen") + $cfiles + @("-L$Out\lib", '-lnprt', '-lgxrt') + $syslibs + @('-o', $exe))
     if ($r.Code -ne 0) { return [pscustomobject]@{ Exe = $null; Text = $r.Text; Stage = 'clang' } }
     $warn = @($r.Text | Where-Object { $_ -match 'warning:' })
     return [pscustomobject]@{ Exe = $exe; Text = $warn; Stage = '' }
@@ -85,14 +85,14 @@ foreach ($src in Get-ChildItem "$Root\tests\pascal\*.pas") {
     if ($b.Text.Count -gt 0) { Fail $src.Name 'warnings in the C' $b.Text; continue }
     # a first line "{ locale: el-GR }" runs it in that locale
     $first = Get-Content $src.FullName -TotalCount 1
-    if ($first -match 'locale:\s*([A-Za-z-]+)') { $env:NBRT_LOCALE = $Matches[1] }
+    if ($first -match 'locale:\s*([A-Za-z-]+)') { $env:GXRT_LOCALE = $Matches[1] }
     Push-Location $dir
     $ErrorActionPreference = 'Continue'
     $stdout = & $b.Exe 2> "$dir\stderr.txt" | ForEach-Object { "$_" }
     $code = $LASTEXITCODE
     $ErrorActionPreference = 'Stop'
     Pop-Location
-    $env:NBRT_LOCALE = 'en-US'
+    $env:GXRT_LOCALE = 'en-US'
     $stderr = @(Get-Content "$dir\stderr.txt" -ErrorAction SilentlyContinue)
     $got = Get-Lines @($stdout)
     $want = Get-Lines @(Get-Content $expected)
@@ -165,7 +165,7 @@ foreach ($h in @(Get-ChildItem "$Root\tests\pascal\cheader\*\*.h" -ErrorAction S
     if ($r.Code -ne 0) { Fail $name 'gxpascal failed' $r.Text; continue }
     $cfiles = @(Get-ChildItem "$dir\gen\*.c" | ForEach-Object FullName) + @(Get-ChildItem "$($h.Directory.FullName)\*.c" | ForEach-Object FullName)
     $exe = "$dir\$($base)test.exe"
-    $r = Invoke-Native $cc (@('-std=gnu11', '-O1', '-fwrapv', '-Wall', '-Wno-unused-label', '-Wno-unused-variable', '-Wno-unused-function', '-Wno-parentheses-equality', '-Werror=incompatible-pointer-types', '-Werror=int-conversion', '-Wno-incompatible-pointer-types-discards-qualifiers', "-I$Root\src", "-I$dir\gen") + $cfiles + @("-L$Out\lib", '-lnprt', '-lnbrt') + $syslibs + @('-o', $exe))
+    $r = Invoke-Native $cc (@('-std=gnu11', '-O1', '-fwrapv', '-Wall', '-Wno-unused-label', '-Wno-unused-variable', '-Wno-unused-function', '-Wno-parentheses-equality', '-Werror=incompatible-pointer-types', '-Werror=int-conversion', '-Wno-incompatible-pointer-types-discards-qualifiers', "-I$Root\src", "-I$dir\gen") + $cfiles + @("-L$Out\lib", '-lnprt', '-lgxrt') + $syslibs + @('-o', $exe))
     if ($r.Code -ne 0) { Fail $name 'clang failed' $r.Text; continue }
     $ErrorActionPreference = 'Continue'
     $got = Get-Lines @(& $exe 2>&1 | ForEach-Object { "$_" })
@@ -197,7 +197,7 @@ foreach ($src in $tvprogs) {
     if ($r.Code -ne 0) { Fail $name 'gxpascal failed' $r.Text; continue }
     $cfiles = @(Get-ChildItem "$dir\gen\*.c" | ForEach-Object FullName)
     $exe = "$dir\$base.exe"
-    $r = Invoke-Native $cc (@('-std=gnu11', '-O1', '-fwrapv', '-Wall', '-Wno-unused-label', '-Wno-unused-variable', '-Wno-unused-function', '-Wno-parentheses-equality', '-Wno-unused-but-set-variable', '-Werror=incompatible-pointer-types', '-Werror=int-conversion', '-Wno-incompatible-pointer-types-discards-qualifiers', "-I$Root\src", "-I$dir\gen") + $cfiles + @("-L$Out\lib", '-lnprt', '-lnbrt') + $syslibs + @('-o', $exe))
+    $r = Invoke-Native $cc (@('-std=gnu11', '-O1', '-fwrapv', '-Wall', '-Wno-unused-label', '-Wno-unused-variable', '-Wno-unused-function', '-Wno-parentheses-equality', '-Wno-unused-but-set-variable', '-Werror=incompatible-pointer-types', '-Werror=int-conversion', '-Wno-incompatible-pointer-types-discards-qualifiers', "-I$Root\src", "-I$dir\gen") + $cfiles + @("-L$Out\lib", '-lnprt', '-lgxrt') + $syslibs + @('-o', $exe))
     if ($r.Code -ne 0) { Fail $name 'clang failed' $r.Text; continue }
     $warn = @($r.Text | Where-Object { $_ -match 'warning:' })
     if ($warn.Count -gt 0) { Fail $name 'warnings in the C' $warn; continue }
@@ -260,7 +260,7 @@ if (Test-Path "$Out\lib\libbgi.a") {
             $r = Invoke-Native $gxpascal (@('-o', "$dir\gen", '-T', $Arch) + $mode + $flags + @('-I', "$Root\rtl", '-F', "$fpc\objects", '-F', "$fpc\fv", '-I', "$fpc\rtl-console", $src.FullName))
             if ($r.Code -ne 0) { Fail $name 'gxpascal failed' $r.Text; continue }
             $cfiles = @(Get-ChildItem "$dir\gen\*.c" | ForEach-Object FullName)
-            $r = Invoke-Native $cc (@('-std=gnu11', '-O1', '-fwrapv') + $warnflags + @("-I$Root\src", "-I$dir\gen") + $cfiles + @("-L$Out\lib", '-lnprt', '-lnbrt', '-lbgi') + $syslibs + @('-o', $exe))
+            $r = Invoke-Native $cc (@('-std=gnu11', '-O1', '-fwrapv') + $warnflags + @("-I$Root\src", "-I$dir\gen") + $cfiles + @("-L$Out\lib", '-lnprt', '-lgxrt', '-lbgi') + $syslibs + @('-o', $exe))
         }
         if ($r.Code -ne 0) { Fail $name 'clang failed' $r.Text; continue }
         $warn = @($r.Text | Where-Object { $_ -match 'warning:' })

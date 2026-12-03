@@ -5,8 +5,8 @@
  * The .nform's layout is nformc's code (nformc -n: without its C handlers); its
  * components are the descriptors' (ncomp.h), as gxBasic's forms have them. For a
  * unit with a .nform the compiler makes two more things:
- *   - <Unit>.nf.c, C over nformc's struct: the form's table of components (nbrt.h's
- *     NBCtlDef: each one's cell by its path, the menu item or nformc's NCtl it is, the
+ *   - <Unit>.nf.c, C over nformc's struct: the form's table of components (gxrt.h's
+ *     GxCtlDef: each one's cell by its path, the menu item or nformc's NCtl it is, the
  *     design properties the run time sets, its picture) and the function that makes
  *     the form's layout and menu bar;
  *   - a binder unit, <Unit>__Form, in Pascal: as a form of the class T<form> is
@@ -871,7 +871,7 @@ static const char *i_field(NPascal *np, const char *prefix, const FCtl *c)
 
 /*---------------------------------------------------------------------------*/
 
-/* <Unit>.nf.c: the form's table of components (nbrt.h's NBCtlDef), by their slots, and its maker */
+/* <Unit>.nf.c: the form's table of components (gxrt.h's GxCtlDef), by their slots, and its maker */
 static void i_glue(NPascal *np, Unit *u, Scan *s, const char *source)
 {
     Out *o = i_out(np, ar_printf(np, "%s.nf.c", u->cname));
@@ -879,7 +879,7 @@ static void i_glue(NPascal *np, Unit *u, Scan *s, const char *source)
     Buf tab = {0};
     int i, k;
     buf_printf(&o->text, "/* %s.nf.c: the components of %s for gxPascal, by gxpascal */\n\n", u->cname, source);
-    buf_printf(&o->text, "#include \"%s.h\"\n#include <nbrt/nbrt.h>\n#include <stddef.h>\n#include <stdlib.h>\n\n", s->formname);
+    buf_printf(&o->text, "#include \"%s.h\"\n#include <gxrt/gxrt.h>\n#include <stddef.h>\n#include <stdlib.h>\n\n", s->formname);
     for (i = 0; i < s->ctls.n; i++)
     {
         FCtl *c = s->ctls.p[i];
@@ -921,7 +921,7 @@ static void i_glue(NPascal *np, Unit *u, Scan *s, const char *source)
                    c->pattern != NULL ? i_cquote(np, c->pattern) : "NULL", c->comp != NULL ? c->comp->nform : "", c->props.n / 2, props);
     }
     if (s->ctls.n > 0)
-        buf_printf(&o->text, "\nstatic const NBCtlDef i_CTL[] = {\n%s};\n", tab.p);
+        buf_printf(&o->text, "\nstatic const GxCtlDef i_CTL[] = {\n%s};\n", tab.p);
     buf_free(&tab);
     buf_printf(&o->text, "\nvoid *%s__nform(void **nf, void **menubar, const void **defs);\n\n", u->cname);
     buf_printf(&o->text, "void *%s__nform(void **nf, void **menubar, const void **defs)\n{\n", u->cname);

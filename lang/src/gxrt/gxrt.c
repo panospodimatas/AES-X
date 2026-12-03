@@ -1,10 +1,10 @@
 /*
  * AES Everywhere
- * nbrt: the program, numbers
+ * gxrt: the program, numbers
  */
 
-#include "nbrt.h"
-#include "nbrt.inl"
+#include "gxrt.h"
+#include "gxrt.inl"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,7 +28,7 @@ int64_t i_live = 0;
 
 /*---------------------------------------------------------------------------*/
 
-void nb_init(int argc, char **argv)
+void gx_init(int argc, char **argv)
 {
 #if defined(_WIN32)
     (void)argc;
@@ -46,33 +46,33 @@ void nb_init(int argc, char **argv)
 /*---------------------------------------------------------------------------*/
 
 /* The end of a program, without leaving (a GUI program's loop leaves by itself) */
-void nb_finish(void)
+void gx_finish(void)
 {
-    const char *leaks = getenv("NBRT_LEAKS");
+    const char *leaks = getenv("GXRT_LEAKS");
     i_files_end();
-    nb_app_end();
-    nb_errclear();
+    gx_app_end();
+    gx_errclear();
     fflush(stdout);
     if (leaks != NULL && leaks[0] == '1' && i_live != 0)
-        fprintf(stderr, "nbrt: %lld strings and arrays not released\n", (long long)i_live);
+        fprintf(stderr, "gxrt: %lld strings and arrays not released\n", (long long)i_live);
     fflush(stderr);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_end(int code)
+void gx_end(int code)
 {
-    nb_finish();
+    gx_finish();
     exit(code);
 }
 
 /*---------------------------------------------------------------------------*/
 
-static int16_t i_console_msgbox(NBStr prompt, int32_t buttons, NBStr title)
+static int16_t i_console_msgbox(GxStr prompt, int32_t buttons, GxStr title)
 {
     (void)title;
-    nb_pr_s(0, prompt);
-    nb_pr_nl(0);
+    gx_pr_s(0, prompt);
+    gx_pr_nl(0);
     fflush(stdout);
     /* vbOK, or the first of vbYesNo... */
     switch (buttons & 7)
@@ -91,40 +91,40 @@ static int16_t i_console_msgbox(NBStr prompt, int32_t buttons, NBStr title)
 
 /*---------------------------------------------------------------------------*/
 
-static NBStr i_console_inputbox(NBStr prompt, NBStr title, NBStr def)
+static GxStr i_console_inputbox(GxStr prompt, GxStr title, GxStr def)
 {
     char line[1024];
     (void)title;
-    nb_pr_s(0, prompt);
-    nb_pr_s(0, &(nbstr_t)NB_LIT(" ", 1, 1));
+    gx_pr_s(0, prompt);
+    gx_pr_s(0, &(gxstr_t)GX_LIT(" ", 1, 1));
     fflush(stdout);
     if (fgets(line, sizeof(line), stdin) == NULL)
-        return nb_sref(def);
+        return gx_sref(def);
     line[strcspn(line, "\r\n")] = '\0';
-    return nb_snew(line, (int32_t)strlen(line));
+    return gx_snew(line, (int32_t)strlen(line));
 }
 
 /*---------------------------------------------------------------------------*/
 
-int16_t (*nb_msgbox_fn)(NBStr prompt, int32_t buttons, NBStr title) = i_console_msgbox;
-NBStr (*nb_inputbox_fn)(NBStr prompt, NBStr title, NBStr def) = i_console_inputbox;
+int16_t (*gx_msgbox_fn)(GxStr prompt, int32_t buttons, GxStr title) = i_console_msgbox;
+GxStr (*gx_inputbox_fn)(GxStr prompt, GxStr title, GxStr def) = i_console_inputbox;
 
 /*---------------------------------------------------------------------------*/
 
-NBObj *(*nb_loadpicture_fn)(NBStr path) = NULL;
+GxObj *(*gx_loadpicture_fn)(GxStr path) = NULL;
 
 /* LoadPicture: only a program with forms has pictures */
-NBObj *nb_loadpicture(NBStr path)
+GxObj *gx_loadpicture(GxStr path)
 {
-    if (nb_loadpicture_fn == NULL)
-        nb_err(481);
-    return nb_loadpicture_fn(path);
+    if (gx_loadpicture_fn == NULL)
+        gx_err(481);
+    return gx_loadpicture_fn(path);
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* RGB: VB6 takes what is over 255 as 255 */
-int32_t nb_rgb(int32_t r, int32_t g, int32_t b)
+int32_t gx_rgb(int32_t r, int32_t g, int32_t b)
 {
     r = r < 0 ? 0 : (r > 255 ? 255 : r);
     g = g < 0 ? 0 : (g > 255 ? 255 : g);
@@ -135,32 +135,32 @@ int32_t nb_rgb(int32_t r, int32_t g, int32_t b)
 /*---------------------------------------------------------------------------*/
 
 /* QBColor: the 16 colours of QuickBASIC */
-int32_t nb_qbcolor(int32_t n)
+int32_t gx_qbcolor(int32_t n)
 {
     static const int32_t colors[16] = {0x000000, 0x800000, 0x008000, 0x808000, 0x000080, 0x800080, 0x008080, 0xC0C0C0,
                                        0x808080, 0xFF0000, 0x00FF00, 0xFFFF00, 0x0000FF, 0xFF00FF, 0x00FFFF, 0xFFFFFF};
     if (n < 0 || n > 15)
-        nb_err(5);
+        gx_err(5);
     return colors[n];
 }
 
 /*---------------------------------------------------------------------------*/
 
-int16_t nb_msgbox(NBStr prompt, int32_t buttons, NBStr title)
+int16_t gx_msgbox(GxStr prompt, int32_t buttons, GxStr title)
 {
-    return nb_msgbox_fn(prompt, buttons, title);
+    return gx_msgbox_fn(prompt, buttons, title);
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_inputbox(NBStr prompt, NBStr title, NBStr def)
+GxStr gx_inputbox(GxStr prompt, GxStr title, GxStr def)
 {
-    return nb_inputbox_fn(prompt, title, def);
+    return gx_inputbox_fn(prompt, title, def);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_stop(void)
+void gx_stop(void)
 {
 #if defined(_WIN32)
     if (IsDebuggerPresent())
@@ -188,22 +188,22 @@ void *i_alloc(size_t size)
 {
     void *p = calloc(1, size);
     if (p == NULL)
-        nb_err(7);
+        gx_err(7);
     return p;
 }
 
 /*---------------------------------------------------------------------------*/
 
 #if defined(_WIN32)
-static NBStr i_wide(const wchar_t *w)
+static GxStr i_wide(const wchar_t *w)
 {
     int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, NULL, 0, NULL, NULL);
-    NBStr s = NULL;
+    GxStr s = NULL;
     if (n > 1)
     {
         char *b = i_alloc((size_t)n);
         WideCharToMultiByte(CP_UTF8, 0, w, -1, b, n, NULL, NULL);
-        s = nb_snew(b, n - 1);
+        s = gx_snew(b, n - 1);
         free(b);
     }
     return s;
@@ -213,7 +213,7 @@ static NBStr i_wide(const wchar_t *w)
 /*---------------------------------------------------------------------------*/
 
 /* The command line after the program's name, as Command$ gives it */
-NBStr nb_command(void)
+GxStr gx_command(void)
 {
 #if defined(_WIN32)
     const wchar_t *c = GetCommandLineW();
@@ -233,22 +233,22 @@ NBStr nb_command(void)
         ++c;
     return i_wide(c);
 #else
-    NBStr s = NULL;
+    GxStr s = NULL;
     int i;
     for (i = 1; i < i_ARGC; ++i)
     {
-        NBStr a = nb_snew(i_ARGV[i], (int32_t)strlen(i_ARGV[i]));
-        NBStr t = NULL;
+        GxStr a = gx_snew(i_ARGV[i], (int32_t)strlen(i_ARGV[i]));
+        GxStr t = NULL;
         if (i > 1)
         {
-            NBStr sp = nb_snew(" ", 1);
-            t = nb_cat(s, sp);
-            nb_sfree(&sp);
-            nb_smove(&s, &t);
+            GxStr sp = gx_snew(" ", 1);
+            t = gx_cat(s, sp);
+            gx_sfree(&sp);
+            gx_smove(&s, &t);
         }
-        t = nb_cat(s, a);
-        nb_smove(&s, &t);
-        nb_sfree(&a);
+        t = gx_cat(s, a);
+        gx_smove(&s, &t);
+        gx_sfree(&a);
     }
     return s;
 #endif
@@ -256,14 +256,14 @@ NBStr nb_command(void)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_environ(NBStr name)
+GxStr gx_environ(GxStr name)
 {
 #if defined(_WIN32)
-    int n = MultiByteToWideChar(CP_UTF8, 0, nb_cstr(name), -1, NULL, 0);
+    int n = MultiByteToWideChar(CP_UTF8, 0, gx_cstr(name), -1, NULL, 0);
     wchar_t *w = i_alloc((size_t)n * sizeof(wchar_t));
     const wchar_t *v;
-    NBStr s = NULL;
-    MultiByteToWideChar(CP_UTF8, 0, nb_cstr(name), -1, w, n);
+    GxStr s = NULL;
+    MultiByteToWideChar(CP_UTF8, 0, gx_cstr(name), -1, w, n);
     v = _wgetenv(w);
     if (v != NULL)
         s = i_wide(v);
@@ -274,7 +274,7 @@ NBStr nb_environ(NBStr name)
     static const char *ALIASES[][3] = {{"TEMP", "TMPDIR", "/tmp"}, {"TMP", "TMPDIR", "/tmp"}, {"USERPROFILE", "HOME", NULL}, {"HOMEPATH", "HOME", NULL},
                                        {"USERNAME", "USER", NULL}, {"COMPUTERNAME", "HOSTNAME", NULL}, {"APPDATA", "XDG_CONFIG_HOME", ".config"},
                                        {"LOCALAPPDATA", "XDG_DATA_HOME", ".local/share"}};
-    const char *n = nb_cstr(name), *v = getenv(n);
+    const char *n = gx_cstr(name), *v = getenv(n);
     char buf[4096];
     size_t i;
     for (i = 0; v == NULL && i < sizeof(ALIASES) / sizeof(ALIASES[0]); ++i)
@@ -296,14 +296,14 @@ NBStr nb_environ(NBStr name)
             v = buf;
         }
     }
-    return v != NULL ? nb_snew(v, (int32_t)strlen(v)) : NULL;
+    return v != NULL ? gx_snew(v, (int32_t)strlen(v)) : NULL;
 #endif
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* Seconds since midnight */
-float nb_timer(void)
+float gx_timer(void)
 {
 #if defined(_WIN32)
     SYSTEMTIME t;
@@ -321,7 +321,7 @@ float nb_timer(void)
 /*---------------------------------------------------------------------------*/
 
 /* VB6's generator, so a seed gives the same numbers as there */
-float nb_rnd(float n)
+float gx_rnd(float n)
 {
     if (n < 0)
     {
@@ -337,14 +337,14 @@ float nb_rnd(float n)
 
 /*---------------------------------------------------------------------------*/
 
-float nb_rnd0(void)
+float gx_rnd0(void)
 {
-    return nb_rnd(1);
+    return gx_rnd(1);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_randomize(double seed)
+void gx_randomize(double seed)
 {
     uint64_t bits;
     uint32_t hi;
@@ -356,72 +356,72 @@ void nb_randomize(double seed)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_randomize0(void)
+void gx_randomize0(void)
 {
-    nb_randomize((double)nb_timer());
+    gx_randomize((double)gx_timer());
 }
 
 /*---------------------------------------------------------------------------*/
 
-int16_t nb_doevents(void)
+int16_t gx_doevents(void)
 {
     return 0;
 }
 
 /*---------------------------------------------------------------------------*/
 
-double nb_fd(double d)
+double gx_fd(double d)
 {
     if (!isfinite(d))
-        nb_err(6);
+        gx_err(6);
     return d;
 }
 
 /*---------------------------------------------------------------------------*/
 
-float nb_ff(float f)
+float gx_ff(float f)
 {
     if (!isfinite(f))
-        nb_err(6);
+        gx_err(6);
     return f;
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* 1 / 0 is Division by zero, 0 / 0 Overflow */
-double nb_divd(double a, double b)
+double gx_divd(double a, double b)
 {
     if (b == 0)
-        nb_err(a == 0 ? 6 : 11);
-    return nb_fd(a / b);
+        gx_err(a == 0 ? 6 : 11);
+    return gx_fd(a / b);
 }
 
 /*---------------------------------------------------------------------------*/
 
-float nb_divf(float a, float b)
+float gx_divf(float a, float b)
 {
     if (b == 0)
-        nb_err(a == 0 ? 6 : 11);
-    return nb_ff(a / b);
+        gx_err(a == 0 ? 6 : 11);
+    return gx_ff(a / b);
 }
 
 /*---------------------------------------------------------------------------*/
 
-int64_t nb_idiv(int64_t a, int64_t b)
+int64_t gx_idiv(int64_t a, int64_t b)
 {
     if (b == 0)
-        nb_err(11);
+        gx_err(11);
     if (b == -1 && a == INT64_MIN)
-        nb_err(6);
+        gx_err(6);
     return a / b;
 }
 
 /*---------------------------------------------------------------------------*/
 
-int64_t nb_mod(int64_t a, int64_t b)
+int64_t gx_mod(int64_t a, int64_t b)
 {
     if (b == 0)
-        nb_err(11);
+        gx_err(11);
     if (b == -1)
         return 0;
     return a % b;
@@ -429,52 +429,52 @@ int64_t nb_mod(int64_t a, int64_t b)
 
 /*---------------------------------------------------------------------------*/
 
-double nb_pow(double a, double b)
+double gx_pow(double a, double b)
 {
     if (a < 0 && b != floor(b))
-        nb_err(5);
+        gx_err(5);
     if (a == 0 && b < 0)
-        nb_err(5);
-    return nb_fd(pow(a, b));
+        gx_err(5);
+    return gx_fd(pow(a, b));
 }
 
 /*---------------------------------------------------------------------------*/
 
-double nb_sqr(double d)
+double gx_sqr(double d)
 {
     if (d < 0)
-        nb_err(5);
+        gx_err(5);
     return sqrt(d);
 }
 
 /*---------------------------------------------------------------------------*/
 
-double nb_log(double d)
+double gx_log(double d)
 {
     if (d <= 0)
-        nb_err(5);
+        gx_err(5);
     return log(d);
 }
 
 /*---------------------------------------------------------------------------*/
 
-int64_t nb_absll(int64_t n)
+int64_t gx_absll(int64_t n)
 {
     if (n == INT64_MIN)
-        nb_err(6);
+        gx_err(6);
     return n < 0 ? -n : n;
 }
 
 /*---------------------------------------------------------------------------*/
 
-int16_t nb_sgn(double d)
+int16_t gx_sgn(double d)
 {
     return (int16_t)((d > 0) - (d < 0));
 }
 
 /*---------------------------------------------------------------------------*/
 
-double nb_exp(double d)
+double gx_exp(double d)
 {
-    return nb_fd(exp(d));
+    return gx_fd(exp(d));
 }

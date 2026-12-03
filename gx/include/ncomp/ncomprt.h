@@ -95,6 +95,10 @@ NCVal ncval_str(const char *s);
 /* a design property onto an AESXCL control, as .nform writes it: by the component's descriptor (gxform.c) */
 int gx_design(AxControl *c, const NComp *comp, const char *word, const char *value);
 
+/* The component a control is: what its maker remembered (a .nform's check3), else its VCL class's */
+const NComp *gx_comp_of(AxControl *c);
+void gx_comp_remember(AxControl *c, const NComp *comp);
+
 #ifdef __cplusplus
 }
 #endif

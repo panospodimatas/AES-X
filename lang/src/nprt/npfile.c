@@ -96,7 +96,7 @@ static FILE *i_open(const char *name, const char *mode)
 
 /*---------------------------------------------------------------------------*/
 
-static void i_setname(char *dst, NBStr name)
+static void i_setname(char *dst, GxStr name)
 {
     int32_t n = np_slen(name);
     if (n > 1023)
@@ -109,7 +109,7 @@ static void i_setname(char *dst, NBStr name)
 /*---------------------------------------------------------------------------*/
 /* Text files */
 
-void np_assign(NPText *t, NBStr name)
+void np_assign(NPText *t, GxStr name)
 {
     memset(t, 0, sizeof(*t));
     t->peek = -1;
@@ -217,7 +217,7 @@ void np_terase(NPText *t)
 
 /*---------------------------------------------------------------------------*/
 
-void np_trename(NPText *t, NBStr name)
+void np_trename(NPText *t, GxStr name)
 {
     char nn[1024];
     i_setname(nn, name);
@@ -458,7 +458,7 @@ void np_write_real(NPText *t, double v, int32_t w, int32_t d, int32_t style)
 
 /*---------------------------------------------------------------------------*/
 
-static NBStr i_padded(const char *b, int n, int32_t w);
+static GxStr i_padded(const char *b, int n, int32_t w);
 
 /* An enumeration's name: its type data (TypInfo's layout) holds them, Low to High, its base's
    for a subrange */
@@ -491,7 +491,7 @@ void np_write_enum(NPText *t, const void *rtti, int64_t v, int32_t w)
     i_putw(t, b, (size_t)n, w);
 }
 
-NBStr np_str_enum(const void *rtti, int64_t v, int32_t w)
+GxStr np_str_enum(const void *rtti, int64_t v, int32_t w)
 {
     char b[300];
     int n = i_enum_text(b, sizeof(b), rtti, v);
@@ -516,7 +516,7 @@ void np_write_bool(NPText *t, int b, int32_t w)
 
 /*---------------------------------------------------------------------------*/
 
-void np_write_s(NPText *t, NBStr s, int32_t w)
+void np_write_s(NPText *t, GxStr s, int32_t w)
 {
     int32_t n = np_slen(s);
     i_putw(t, n ? s->s : "", (size_t)n, w);
@@ -674,7 +674,7 @@ static int i_line(NPText *t, char *b, int size)
 
 /*---------------------------------------------------------------------------*/
 
-void np_read_s(NPText *t, NBStr *s)
+void np_read_s(NPText *t, GxStr *s)
 {
 
     {
@@ -700,8 +700,8 @@ void np_read_s(NPText *t, NBStr *s)
             b[n++] = (char)c;
             i_getc(t);
         }
-        nb_sfree(s);
-        *s = nb_snew(b, (int32_t)n);
+        gx_sfree(s);
+        *s = gx_snew(b, (int32_t)n);
         free(b);
     }
 }
@@ -750,7 +750,7 @@ void np_readln(NPText *t)
 /*---------------------------------------------------------------------------*/
 /* Typed and untyped files */
 
-void np_fassign(NPFile *f, NBStr name)
+void np_fassign(NPFile *f, GxStr name)
 {
     memset(f, 0, sizeof(*f));
     i_setname(f->name, name);
@@ -816,7 +816,7 @@ void np_ferase(NPFile *f)
 
 /*---------------------------------------------------------------------------*/
 
-void np_frename(NPFile *f, NBStr name)
+void np_frename(NPFile *f, GxStr name)
 {
     char nn[1024];
     i_setname(nn, name);
@@ -947,24 +947,24 @@ void np_blockwrite(NPFile *f, const void *buf, int32_t count, int32_t *result)
 /*---------------------------------------------------------------------------*/
 /* Str and Val */
 
-static NBStr i_padded(const char *b, int n, int32_t w)
+static GxStr i_padded(const char *b, int n, int32_t w)
 {
     if (w > n)
     {
         char *p = malloc((size_t)w);
-        NBStr s;
+        GxStr s;
         memset(p, ' ', (size_t)(w - n));
         memcpy(p + w - n, b, (size_t)n);
-        s = nb_snew(p, w);
+        s = gx_snew(p, w);
         free(p);
         return s;
     }
-    return nb_snew(b, n);
+    return gx_snew(b, n);
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr np_str_int(int64_t v, int32_t w)
+GxStr np_str_int(int64_t v, int32_t w)
 {
     char b[32];
     int n = snprintf(b, sizeof(b), "%lld", (long long)v);
@@ -973,7 +973,7 @@ NBStr np_str_int(int64_t v, int32_t w)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr np_str_uint(uint64_t v, int32_t w)
+GxStr np_str_uint(uint64_t v, int32_t w)
 {
     char b[32];
     int n = snprintf(b, sizeof(b), "%llu", (unsigned long long)v);
@@ -982,7 +982,7 @@ NBStr np_str_uint(uint64_t v, int32_t w)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr np_str_real(double v, int32_t w, int32_t d, int32_t style)
+GxStr np_str_real(double v, int32_t w, int32_t d, int32_t style)
 {
     char b[128];
     int n = i_real_text(b, sizeof(b), v, w, d, style);
@@ -991,7 +991,7 @@ NBStr np_str_real(double v, int32_t w, int32_t d, int32_t style)
 
 /*---------------------------------------------------------------------------*/
 
-void np_val_int(NBStr s, int64_t *v, int32_t *code)
+void np_val_int(GxStr s, int64_t *v, int32_t *code)
 {
     const char *p = s != NULL ? s->s : "";
     const char *start = p;
@@ -1033,7 +1033,7 @@ void np_val_int(NBStr s, int64_t *v, int32_t *code)
 
 /*---------------------------------------------------------------------------*/
 
-void np_val_real(NBStr s, double *v, int32_t *code)
+void np_val_real(GxStr s, double *v, int32_t *code)
 {
     const char *p = s != NULL ? s->s : "";
     char *end;
@@ -1079,7 +1079,7 @@ int32_t np_dos_chdir(uint8_t *path);
 int32_t np_dos_mkdir(uint8_t *path);
 int32_t np_dos_rmdir(uint8_t *path);
 
-void np_chdir(NBStr dir)
+void np_chdir(GxStr dir)
 {
     char n[1024];
     int32_t e;
@@ -1089,7 +1089,7 @@ void np_chdir(NBStr dir)
         i_err(e);
 }
 
-void np_mkdir(NBStr dir)
+void np_mkdir(GxStr dir)
 {
     char n[1024];
     int32_t e;
@@ -1099,7 +1099,7 @@ void np_mkdir(NBStr dir)
         i_err(e);
 }
 
-void np_rmdir(NBStr dir)
+void np_rmdir(GxStr dir)
 {
     char n[1024];
     int32_t e;
@@ -1132,20 +1132,20 @@ static void i_wsput(const char *s, intptr_t n)
 }
 
 /* ReadStr's text: read from a string's characters (one at a time) */
-static _Thread_local NBStr i_rsstr;
+static _Thread_local GxStr i_rsstr;
 static _Thread_local int32_t i_rspos;
 
 static int32_t i_rsget(void)
 {
     if (i_rspos >= np_slen(i_rsstr))
         return -1;
-    return (uint8_t)nb_cstr(i_rsstr)[i_rspos++];
+    return (uint8_t)gx_cstr(i_rsstr)[i_rspos++];
 }
 
-void np_readstr_begin(NPText *t, NBStr s)
+void np_readstr_begin(NPText *t, GxStr s)
 {
     memset(t, 0, sizeof(*t));
-    nb_sset(&i_rsstr, s);
+    gx_sset(&i_rsstr, s);
     i_rspos = 0;
     np_text_hook(t, NULL, (void *)i_rsget);
 }
@@ -1157,10 +1157,10 @@ void np_writestr_begin(NPText *t)
     i_wslen = 0;
 }
 
-NBStr np_writestr_end(NPText *t)
+GxStr np_writestr_end(NPText *t)
 {
     (void)t;
-    return nb_snew(i_wsbuf != NULL ? i_wsbuf : "", (int32_t)i_wslen);
+    return gx_snew(i_wsbuf != NULL ? i_wsbuf : "", (int32_t)i_wslen);
 }
 
 /*---------------------------------------------------------------------------*/

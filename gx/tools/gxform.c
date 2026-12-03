@@ -13,95 +13,8 @@
 #include "aesxcl.h"
 #include <gx/gxform.h>
 
-/* ---- the component a control is (a .nform cell's: check3, popup... not only its class's) -------------------- */
-
-struct comp_of {
-    AxControl *c;
-    const NComp *comp;
-    struct comp_of *next;
-};
-static struct comp_of *g_comps;
-
-static void remember(AxControl *c, const NComp *comp)
-{
-    struct comp_of *k = calloc(1, sizeof(*k));
-    k->c = c, k->comp = comp, k->next = g_comps;
-    g_comps = k;
-}
-
-const NComp *gx_comp_of(AxControl *c)
-{
-    for (struct comp_of *k = g_comps; k; k = k->next)
-        if (k->c == c)
-            return k->comp;
-    return c ? ncomp_find(ax_class_name(c)) : NULL;
-}
-
-static void forget(AxControl *c)            /* (the core frees a control: its entry goes) */
-{
-    for (struct comp_of **k = &g_comps; *k;)
-        if ((*k)->c == c) {
-            struct comp_of *d = *k;
-            *k = d->next;
-            free(d);
-        } else
-            k = &(*k)->next;
-}
-
-/* ---- a design property, as the .nform writes it -------------------------------------------------------------- */
-
-static int nc_of(int r)
-{
-    return r == AX_MEMBER_OK || r == AX_MEMBER_KEPT ? 0 : r == AX_MEMBER_BADVALUE ? 380 : r == AX_MEMBER_BADINDEX ? 381
-         : r == AX_MEMBER_READONLY || r == AX_MEMBER_NOTNOW ? 5 : 438;
-}
-
-int gx_design(AxControl *c, const NComp *comp, const char *word, const char *value)
-{
-    if (!c || !word)
-        return NC_ERR_CALL;
-    if (!comp)
-        comp = gx_comp_of(c);
-    const NCMember *m = comp ? ncomp_design(comp, word) : NULL;
-    if (!m && comp) {                       /* a property the .nform writes by its own name: a timer's interval */
-        m = ncomp_member(comp, word, NCL_PASCAL);
-        if (m && !(m->flags & NCM_SET))
-            m = NULL;
-    }
-    AxValue v = { AXV_STR, 0, 0, value ? value : "" };
-    if (!m) {                               /* the words every control has, the descriptors or not */
-        if (!strcmp(word, "disabled")) {
-            ax_set_enabled(c, 0);
-            return NC_OK;
-        }
-        if (!strcmp(word, "tooltip"))
-            return nc_of(ax_member_set(c, "Hint", NULL, 0, &v));
-        if (!strcmp(word, "fontsize"))
-            return nc_of(ax_member_set(c, "Font.Size", NULL, 0, &v));
-        if (!strcmp(word, "align"))
-            return nc_of(ax_member_set(c, "Alignment", NULL, 0, &v));
-        if (getenv("GX_DEBUG"))
-            fprintf(stderr, "gx: %s: no .nform word %s\n", ax_name(c), word);
-        return NC_ERR_MEMBER;
-    }
-    const char *name = m->name ? m->name : m->basic;
-    switch (m->type) {
-    case NCT_BOOL:
-        v.type = AXV_BOOL, v.i = !(m->flags & NCM_INVERT);
-        if (value && (!strcmp(value, "0") || !strcmp(value, "false")))
-            v.i = !v.i;
-        break;
-    case NCT_INT:
-        v.type = AXV_INT, v.i = strtoll(v.s, NULL, 10), v.r = (double)v.i;
-        break;
-    case NCT_REAL:
-        v.type = AXV_REAL, v.r = strtod(v.s, NULL), v.i = (long long)v.r;
-        break;
-    default:                                /* text, a file, a colour ("#RRGGBB"), an enumeration's word, lines */
-        break;
-    }
-    return nc_of(ax_member_set(c, name, NULL, 0, &v));
-}
+/* the component each control is: gxnctl.c's map */
+#define remember gx_comp_remember
 
 /* ---- the form ------------------------------------------------------------------------------------------------- */
 
@@ -368,11 +281,6 @@ static void build_menus(const GxForm *f, AxControl *owner, int parent, int own)
 
 void *gx_form_layout(const GxForm *f, void *base)
 {
-    static int hooked;
-    if (!hooked) {
-        hooked = 1;
-        (void)forget;                       /* (the C++ layer owns ax_on_free; entries of freed forms are harmless) */
-    }
     AxControl *form = ax_create(AX_FORM, NULL, f->name);
     if (!form)
         return NULL;

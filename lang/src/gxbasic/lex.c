@@ -17,7 +17,7 @@ static const char *i_KEYWORDS[KW_LAST - KW_AND] = {
 
 /*---------------------------------------------------------------------------*/
 
-const char *nb_kwname(int kind)
+const char *gx_kwname(int kind)
 {
     if (kind >= KW_AND && kind < KW_LAST)
         return i_KEYWORDS[kind - KW_AND];
@@ -113,7 +113,7 @@ struct _lexer_t
     int dir;        /* lexing a #If line: its tokens from here */
     int ncond;      /* #If ... #End If, nested */
     uint8_t cond[32]; /* each level: 1 its code is in, 2 a branch was taken, 4 the outer code is in, 8 after #Else */
-    Vec consts;     /* NBDefine: #Const of the module */
+    Vec consts;     /* GxDefine: #Const of the module */
 };
 
 /*---------------------------------------------------------------------------*/
@@ -174,7 +174,7 @@ static void i_number(Lexer *lx, int space)
         }
         t = i_tok(lx, TK_INT, s, space);
         if (digits == 0 || over)
-            nb_error(lx->nb, lx->mod, t->line, t->col, "invalid number");
+            gx_error(lx->nb, lx->mod, t->line, t->col, "invalid number");
         if (*q == '%' || *q == '&' || *q == '^')
             t->suffix = *q++;
         if (t->suffix == '^' || (t->suffix == 0 && u > 0xFFFFFFFFu))
@@ -184,7 +184,7 @@ static void i_number(Lexer *lx, int space)
         else
             t->ty = TY_INTEGER, t->i = (int16_t)(uint16_t)u;
         if ((t->ty == TY_INTEGER && u > 0xFFFF) || (t->ty == TY_LONG && u > 0xFFFFFFFFu))
-            nb_error(lx->nb, lx->mod, t->line, t->col, "overflow");
+            gx_error(lx->nb, lx->mod, t->line, t->col, "overflow");
         lx->p = q;
         return;
     }
@@ -230,7 +230,7 @@ static void i_number(Lexer *lx, int space)
             t->kind = TK_FLOAT;
             t->ty = t->suffix == '!' ? TY_SINGLE : (t->suffix == '@' ? TY_CURRENCY : TY_DOUBLE);
             if (t->suffix == '%' || t->suffix == '&' || t->suffix == '^')
-                nb_error(lx->nb, lx->mod, t->line, t->col, "a type character that does not match the number");
+                gx_error(lx->nb, lx->mod, t->line, t->col, "a type character that does not match the number");
         }
         else
         {
@@ -248,7 +248,7 @@ static void i_number(Lexer *lx, int space)
             else
                 t->kind = TK_FLOAT, t->ty = TY_DOUBLE;
             if ((t->ty == TY_INTEGER && t->i > 32767) || (t->ty == TY_LONG && t->i > 2147483647))
-                nb_error(lx->nb, lx->mod, t->line, t->col, "overflow");
+                gx_error(lx->nb, lx->mod, t->line, t->col, "overflow");
         }
         lx->p = q;
     }
@@ -393,14 +393,14 @@ static int64_t i_const_value(Lexer *lx, const char *name)
     int i;
     for (i = lx->consts.n - 1; i >= 0; --i)
     {
-        NBDefine *d = lx->consts.p[i];
-        if (nb_eq(d->name, name))
+        GxDefine *d = lx->consts.p[i];
+        if (gx_eq(d->name, name))
             return d->value;
     }
     for (i = lx->nb->defines.n - 1; i >= 0; --i)
     {
-        NBDefine *d = lx->nb->defines.p[i];
-        if (nb_eq(d->name, name))
+        GxDefine *d = lx->nb->defines.p[i];
+        if (gx_eq(d->name, name))
             return d->value;
     }
     return 0;
@@ -556,7 +556,7 @@ static int64_t i_cvalue(Lexer *lx, Tok *from, Tok *end, const Tok *at)
     v = i_cexpr(&ce, 0);
     if (ce.bad || ce.t != end)
     {
-        nb_error(lx->nb, lx->mod, at->line, at->col, "#If and #Const take an expression of numbers, True, False and #Const names");
+        gx_error(lx->nb, lx->mod, at->line, at->col, "#If and #Const take an expression of numbers, True, False and #Const names");
         return 0;
     }
     return v;
@@ -576,7 +576,7 @@ static void i_directive(Lexer *lx)
         int64_t v = 0;
         if (then <= t || then->kind != KW_THEN)
         {
-            nb_error(lx->nb, lx->mod, t->line, t->col, "expected Then at the end of #%s", nb_kwname(t->kind));
+            gx_error(lx->nb, lx->mod, t->line, t->col, "expected Then at the end of #%s", gx_kwname(t->kind));
             then = end;
         }
         if (t->kind == KW_IF)
@@ -584,7 +584,7 @@ static void i_directive(Lexer *lx)
             uint8_t outer = (uint8_t)(i_active(lx) ? 4 : 0);
             if (n == (int)sizeof(lx->cond))
             {
-                nb_error(lx->nb, lx->mod, t->line, t->col, "#If nested too deep");
+                gx_error(lx->nb, lx->mod, t->line, t->col, "#If nested too deep");
             }
             else
             {
@@ -595,7 +595,7 @@ static void i_directive(Lexer *lx)
         }
         else if (c == NULL || (*c & 8))
         {
-            nb_error(lx->nb, lx->mod, t->line, t->col, c == NULL ? "#ElseIf without #If" : "#ElseIf after #Else");
+            gx_error(lx->nb, lx->mod, t->line, t->col, c == NULL ? "#ElseIf without #If" : "#ElseIf after #Else");
         }
         else if (*c & 2)
         {
@@ -611,18 +611,18 @@ static void i_directive(Lexer *lx)
     else if (t->kind == KW_ELSE)
     {
         if (c == NULL || (*c & 8))
-            nb_error(lx->nb, lx->mod, t->line, t->col, c == NULL ? "#Else without #If" : "#Else twice");
+            gx_error(lx->nb, lx->mod, t->line, t->col, c == NULL ? "#Else without #If" : "#Else twice");
         else
             *c = (uint8_t)((*c & 2) ? (*c & ~1) | 8 : *c | 1 | 2 | 8);
         if (t + 1 != end)
-            nb_error(lx->nb, lx->mod, t[1].line, t[1].col, "expected the end of the line after #Else");
+            gx_error(lx->nb, lx->mod, t[1].line, t[1].col, "expected the end of the line after #Else");
     }
     else if (t->kind == KW_END)
     {
         if (t + 1 >= end || t[1].kind != KW_IF || t + 2 != end)
-            nb_error(lx->nb, lx->mod, t->line, t->col, "expected #End If");
+            gx_error(lx->nb, lx->mod, t->line, t->col, "expected #End If");
         else if (n == 0)
-            nb_error(lx->nb, lx->mod, t->line, t->col, "#End If without #If");
+            gx_error(lx->nb, lx->mod, t->line, t->col, "#End If without #If");
         else
             lx->ncond--;
     }
@@ -630,11 +630,11 @@ static void i_directive(Lexer *lx)
     {
         if (t + 2 >= end || t[1].kind != TK_ID || t[2].kind != TK_EQ)
         {
-            nb_error(lx->nb, lx->mod, t->line, t->col, "expected #Const name = value");
+            gx_error(lx->nb, lx->mod, t->line, t->col, "expected #Const name = value");
         }
         else if (i_active(lx))
         {
-            NBDefine *d = ar_alloc(lx->nb, sizeof(NBDefine));
+            GxDefine *d = ar_alloc(lx->nb, sizeof(GxDefine));
             d->name = t[1].text;
             d->value = i_cvalue(lx, t + 3, end, t);
             vec_push(lx->nb, &lx->consts, d);
@@ -661,7 +661,7 @@ static int i_is_directive(const char *p, const char *end)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_lex(NBasic *nb, Module *mod, const char *text, uint32_t size)
+void gx_lex(NBasic *nb, Module *mod, const char *text, uint32_t size)
 {
     Lexer lx;
     char *copy = ar_alloc(nb, (size_t)size + 4);
@@ -845,7 +845,7 @@ void nb_lex(NBasic *nb, Module *mod, const char *text, uint32_t size)
             {
                 if (lx.p >= lx.end || *lx.p == '\r' || *lx.p == '\n')
                 {
-                    nb_error(nb, mod, t->line, t->col, "a string without its closing quote");
+                    gx_error(nb, mod, t->line, t->col, "a string without its closing quote");
                     break;
                 }
                 if (*lx.p == '"')
@@ -935,7 +935,7 @@ void nb_lex(NBasic *nb, Module *mod, const char *text, uint32_t size)
             if (kind < 0)
             {
                 Tok *t = i_tok(&lx, TK_EOL, at, space);
-                nb_error(nb, mod, t->line, t->col, "unexpected character '%c'", c);
+                gx_error(nb, mod, t->line, t->col, "unexpected character '%c'", c);
                 lx.ntoks--;
                 ++lx.p;
                 continue;
@@ -950,7 +950,7 @@ void nb_lex(NBasic *nb, Module *mod, const char *text, uint32_t size)
     if (lx.dir >= 0)
         i_directive(&lx);
     if (lx.ncond > 0)
-        nb_error(nb, mod, lx.line, 1, "#If without #End If");
+        gx_error(nb, mod, lx.line, 1, "#If without #End If");
     i_tok(&lx, TK_EOL, lx.p, 0);
     i_tok(&lx, TK_EOF, lx.p, 0);
     mod->toks = lx.arr;

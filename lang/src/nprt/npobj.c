@@ -69,11 +69,11 @@ void *np_as(void *o, const NPClass *c)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr np_classname(const NPClass *c)
+GxStr np_classname(const NPClass *c)
 {
     if (c == NULL || c->name == NULL)
         return NULL;
-    return nb_snew(c->name, (int32_t)strlen(c->name));
+    return gx_snew(c->name, (int32_t)strlen(c->name));
 }
 
 /*---------------------------------------------------------------------------*/
@@ -157,9 +157,9 @@ static int i_sameword(const char *a, const char *b, int32_t n)
     return a[n] == '\0';
 }
 
-void *np_methodaddress(const NPClass *c, NBStr name)
+void *np_methodaddress(const NPClass *c, GxStr name)
 {
-    const char *n = nb_cstr(name);
+    const char *n = gx_cstr(name);
     int32_t len = np_slen(name);
     for (; c != NULL; c = c->parent)
     {
@@ -173,7 +173,7 @@ void *np_methodaddress(const NPClass *c, NBStr name)
     return NULL;
 }
 
-NBStr np_methodname(const NPClass *c, void *code)
+GxStr np_methodname(const NPClass *c, void *code)
 {
     for (; c != NULL && code != NULL; c = c->parent)
     {
@@ -181,16 +181,16 @@ NBStr np_methodname(const NPClass *c, void *code)
         for (p = c->pub; p != NULL && p->name != NULL; p++)
         {
             if (p->code == code)
-                return nb_snew(p->name, (int32_t)strlen(p->name));
+                return gx_snew(p->name, (int32_t)strlen(p->name));
         }
     }
     return NULL;
 }
 
-void *np_fieldaddress(void *obj, NBStr name)
+void *np_fieldaddress(void *obj, GxStr name)
 {
     const NPClass *c = obj != NULL ? ((NPObj *)obj)->_class : NULL;
-    const char *n = nb_cstr(name);
+    const char *n = gx_cstr(name);
     int32_t len = np_slen(name);
     for (; c != NULL; c = c->parent)
     {
@@ -231,8 +231,8 @@ static void i_unhandled(void *exc)
     }
     if (isexc)
     {
-        NBStr msg = *(NBStr *)((char *)o + sizeof(void *));
-        fprintf(stderr, "Exception %s: %s\n", o->_class->name, nb_cstr(msg));
+        GxStr msg = *(GxStr *)((char *)o + sizeof(void *));
+        fprintf(stderr, "Exception %s: %s\n", o->_class->name, gx_cstr(msg));
     }
     else
         fprintf(stderr, "Exception %s\n", o->_class->name);

@@ -1,6 +1,6 @@
 /*
  * AES Everywhere
- * nbrt: dates
+ * gxrt: dates
  *
  * A Date is VB6's: days since 30 December 1899, the fraction the time of day.
  * Before 1899 the whole part is negative and the fraction still counts forward
@@ -8,8 +8,8 @@
  * #date# literals and Write # are not.
  */
 
-#include "nbrt.h"
-#include "nbrt.inl"
+#include "gxrt.h"
+#include "gxrt.inl"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -103,16 +103,16 @@ static double i_unlinear(double s)
 
 /*---------------------------------------------------------------------------*/
 
-double nb_d2date(double d)
+double gx_d2date(double d)
 {
     if (d < -657434.0 || d >= 2958466.0)
-        nb_err(6);
+        gx_err(6);
     return d;
 }
 
 /*---------------------------------------------------------------------------*/
 
-double nb_now(void)
+double gx_now(void)
 {
 #if defined(_WIN32)
     SYSTEMTIME t;
@@ -128,23 +128,23 @@ double nb_now(void)
 
 /*---------------------------------------------------------------------------*/
 
-double nb_today(void)
+double gx_today(void)
 {
-    return trunc(nb_now());
+    return trunc(gx_now());
 }
 
 /*---------------------------------------------------------------------------*/
 
-double nb_time(void)
+double gx_time(void)
 {
-    double n = nb_now();
+    double n = gx_now();
     return n - trunc(n);
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* Months and days out of range carry over, as VB6's DateSerial does */
-double nb_dateserial(int32_t y, int32_t m, int32_t d)
+double gx_dateserial(int32_t y, int32_t m, int32_t d)
 {
     long yy = y;
     int64_t mm;
@@ -156,13 +156,13 @@ double nb_dateserial(int32_t y, int32_t m, int32_t d)
     yy = (long)(mm >= 0 ? mm / 12 : -((-mm + 11) / 12));
     m = (int32_t)(mm - (int64_t)yy * 12) + 1;
     if (yy < 100 || yy > 9999)
-        nb_err(5);
-    return nb_d2date((double)(i_days(yy, m, 1) + (d - 1)));
+        gx_err(5);
+    return gx_d2date((double)(i_days(yy, m, 1) + (d - 1)));
 }
 
 /*---------------------------------------------------------------------------*/
 
-double nb_timeserial(int32_t h, int32_t m, int32_t s)
+double gx_timeserial(int32_t h, int32_t m, int32_t s)
 {
     double secs = (double)h * 3600.0 + (double)m * 60.0 + (double)s;
     return i_unlinear(secs);
@@ -182,7 +182,7 @@ static void i_parts(double d, long *y, int *m, int *dd, int *h, int *n, int *s)
 
 /*---------------------------------------------------------------------------*/
 
-int16_t nb_year(double d)
+int16_t gx_year(double d)
 {
     long y;
     int m, dd, h, n, s;
@@ -192,7 +192,7 @@ int16_t nb_year(double d)
 
 /*---------------------------------------------------------------------------*/
 
-int16_t nb_month(double d)
+int16_t gx_month(double d)
 {
     long y;
     int m, dd, h, n, s;
@@ -202,7 +202,7 @@ int16_t nb_month(double d)
 
 /*---------------------------------------------------------------------------*/
 
-int16_t nb_day(double d)
+int16_t gx_day(double d)
 {
     long y;
     int m, dd, h, n, s;
@@ -212,7 +212,7 @@ int16_t nb_day(double d)
 
 /*---------------------------------------------------------------------------*/
 
-int16_t nb_hour(double d)
+int16_t gx_hour(double d)
 {
     long y;
     int m, dd, h, n, s;
@@ -222,7 +222,7 @@ int16_t nb_hour(double d)
 
 /*---------------------------------------------------------------------------*/
 
-int16_t nb_minute(double d)
+int16_t gx_minute(double d)
 {
     long y;
     int m, dd, h, n, s;
@@ -232,7 +232,7 @@ int16_t nb_minute(double d)
 
 /*---------------------------------------------------------------------------*/
 
-int16_t nb_second(double d)
+int16_t gx_second(double d)
 {
     long y;
     int m, dd, h, n, s;
@@ -247,7 +247,7 @@ static int i_weekday(long day, int32_t first)
 {
     int w = (int)(((day % 7) + 7 + 6) % 7) + 1; /* 1899-12-30 was a Saturday */
     if (first < 0 || first > 7)
-        nb_err(5);
+        gx_err(5);
     if (first == 0)
         first = 1;
     return (w - first + 7) % 7 + 1;
@@ -255,7 +255,7 @@ static int i_weekday(long day, int32_t first)
 
 /*---------------------------------------------------------------------------*/
 
-int16_t nb_weekday(double d, int32_t first)
+int16_t gx_weekday(double d, int32_t first)
 {
     long day, secs;
     i_split(d, &day, &secs);
@@ -265,13 +265,13 @@ int16_t nb_weekday(double d, int32_t first)
 /*---------------------------------------------------------------------------*/
 
 /* "yyyy", "q", "m", "y", "d", "w", "ww", "h", "n", "s" */
-static int i_interval(NBStr s)
+static int i_interval(GxStr s)
 {
     static const char *names[] = {"yyyy", "q", "m", "y", "d", "w", "ww", "h", "n", "s", NULL};
     char lower[8];
     int i;
     if (s == NULL || s->len > 4)
-        nb_err(5);
+        gx_err(5);
     for (i = 0; i < s->len; ++i)
         lower[i] = (char)(s->s[i] >= 'A' && s->s[i] <= 'Z' ? s->s[i] - 'A' + 'a' : s->s[i]);
     lower[s->len] = '\0';
@@ -280,7 +280,7 @@ static int i_interval(NBStr s)
         if (strcmp(lower, names[i]) == 0)
             return i;
     }
-    nb_err(5);
+    gx_err(5);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -294,18 +294,18 @@ static double i_add_months(double d, int64_t months)
     i_civil(day, &y, &m, &dd);
     mm = (int64_t)y * 12 + (m - 1) + months;
     if (mm < 100 * 12 || mm > 9999 * 12 + 11)
-        nb_err(5);
+        gx_err(5);
     y = (long)(mm / 12);
     m = (int)(mm % 12) + 1;
     last = i_mdays(y, m);
     if (dd > last)
         dd = last;
-    return nb_d2date(i_join(i_days(y, m, dd), (double)secs / 86400.0));
+    return gx_d2date(i_join(i_days(y, m, dd), (double)secs / 86400.0));
 }
 
 /*---------------------------------------------------------------------------*/
 
-double nb_dateadd(NBStr interval, double n, double d)
+double gx_dateadd(GxStr interval, double n, double d)
 {
     int64_t k = (int64_t)trunc(n);
     switch (i_interval(interval))
@@ -319,15 +319,15 @@ double nb_dateadd(NBStr interval, double n, double d)
     case 3:
     case 4:
     case 5:
-        return nb_d2date(i_unlinear(i_linear(d) + (double)k * 86400.0));
+        return gx_d2date(i_unlinear(i_linear(d) + (double)k * 86400.0));
     case 6:
-        return nb_d2date(i_unlinear(i_linear(d) + (double)k * 7 * 86400.0));
+        return gx_d2date(i_unlinear(i_linear(d) + (double)k * 7 * 86400.0));
     case 7:
-        return nb_d2date(i_unlinear(i_linear(d) + (double)k * 3600.0));
+        return gx_d2date(i_unlinear(i_linear(d) + (double)k * 3600.0));
     case 8:
-        return nb_d2date(i_unlinear(i_linear(d) + (double)k * 60.0));
+        return gx_d2date(i_unlinear(i_linear(d) + (double)k * 60.0));
     default:
-        return nb_d2date(i_unlinear(i_linear(d) + (double)k));
+        return gx_d2date(i_unlinear(i_linear(d) + (double)k));
     }
 }
 
@@ -342,7 +342,7 @@ static long i_week(long day, int32_t first)
 
 /*---------------------------------------------------------------------------*/
 
-int64_t nb_datediff(NBStr interval, double d1, double d2, int32_t first, int32_t firstweek)
+int64_t gx_datediff(GxStr interval, double d1, double d2, int32_t first, int32_t firstweek)
 {
     long y1, y2, day1, day2, s1, s2;
     int m1, m2, dd1, dd2;
@@ -377,7 +377,7 @@ int64_t nb_datediff(NBStr interval, double d1, double d2, int32_t first, int32_t
 
 /*---------------------------------------------------------------------------*/
 
-int32_t nb_datepart(NBStr interval, double d, int32_t first, int32_t firstweek)
+int32_t gx_datepart(GxStr interval, double d, int32_t first, int32_t firstweek)
 {
     long y, day, secs;
     int m, dd;
@@ -414,17 +414,17 @@ int32_t nb_datepart(NBStr interval, double d, int32_t first, int32_t firstweek)
 static int i_word_is(const char *w, int len, const char *name)
 {
     int nl = (int)strlen(name);
-    NBStr a, b;
+    GxStr a, b;
     int same;
     while (nl > 0 && name[nl - 1] == '.')
         nl--;
     if (nl != len || len == 0)
         return 0;
-    a = nb_snew(w, len);
-    b = nb_snew(name, nl);
-    same = nb_scmp(a, b, 1) == 0;
-    nb_sfree(&a);
-    nb_sfree(&b);
+    a = gx_snew(w, len);
+    b = gx_snew(name, nl);
+    same = gx_scmp(a, b, 1) == 0;
+    gx_sfree(&a);
+    gx_sfree(&b);
     return same;
 }
 
@@ -557,7 +557,7 @@ int i_parse_date(const char *s, int32_t len, double *out, int *has_date, int *ha
             if (nd == 1)
             {
                 d = n[0];
-                y = nb_year(nb_now());
+                y = gx_year(gx_now());
             }
             else if (monthpos == 0)
                 d = n[0], y = n[1];
@@ -571,7 +571,7 @@ int i_parse_date(const char *s, int32_t len, double *out, int *has_date, int *ha
                 d = n[0], m = n[1];
             else
                 m = n[0], d = n[1];
-            y = nb_year(nb_now());
+            y = gx_year(gx_now());
         }
         else if (nd == 3 && (ndig0 >= 3 || n[0] > 31))
         {
@@ -625,43 +625,43 @@ int i_parse_date(const char *s, int32_t len, double *out, int *has_date, int *ha
 
 /*---------------------------------------------------------------------------*/
 
-double nb_s2date(NBStr s)
+double gx_s2date(GxStr s)
 {
     double d;
     int hd, ht;
     if (s == NULL || !i_parse_date(s->s, s->len, &d, &hd, &ht))
-        nb_err(13);
+        gx_err(13);
     return d;
 }
 
 /*---------------------------------------------------------------------------*/
 
-double nb_datevalue(NBStr s)
+double gx_datevalue(GxStr s)
 {
-    return trunc(nb_s2date(s));
+    return trunc(gx_s2date(s));
 }
 
 /*---------------------------------------------------------------------------*/
 
-double nb_timevalue(NBStr s)
+double gx_timevalue(GxStr s)
 {
-    double d = nb_s2date(s);
+    double d = gx_s2date(s);
     return fabs(d - trunc(d));
 }
 
 /*---------------------------------------------------------------------------*/
 
-nbbool nb_isdate(NBStr s)
+gxbool gx_isdate(GxStr s)
 {
     double d;
     int hd, ht;
-    return NB_B(s != NULL && i_parse_date(s->s, s->len, &d, &hd, &ht));
+    return GX_B(s != NULL && i_parse_date(s->s, s->len, &d, &hd, &ht));
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* CStr: 10/31/2026, 2:30:00 PM or both; iso (Write #): 2026-10-31 14:30:00 */
-NBStr i_datetext(double d, int iso)
+GxStr i_datetext(double d, int iso)
 {
     long y, day, secs;
     int m, dd;
@@ -681,39 +681,39 @@ NBStr i_datetext(double d, int iso)
         else
             n += snprintf(b + n, sizeof(b) - (size_t)n, "%d:%02d:%02d %s", h % 12 == 0 ? 12 : h % 12, mi, s, h < 12 ? "AM" : "PM");
     }
-    return nb_snew(b, n);
+    return gx_snew(b, n);
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* CStr: the locale's short date and time */
-NBStr nb_datestr(double d)
+GxStr gx_datestr(double d)
 {
     return i_locdate(d, 0);
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_monthname(int32_t m, nbbool abbrev)
+GxStr gx_monthname(int32_t m, gxbool abbrev)
 {
     const char *s;
     if (m < 1 || m > 12)
-        nb_err(5);
+        gx_err(5);
     i_locale();
     s = abbrev ? i_loc.amonths[m - 1] : i_loc.months[m - 1];
-    return nb_snew(s, (int32_t)strlen(s));
+    return gx_snew(s, (int32_t)strlen(s));
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_weekdayname(int32_t w, nbbool abbrev, int32_t first)
+GxStr gx_weekdayname(int32_t w, gxbool abbrev, int32_t first)
 {
     const char *s;
     if (w < 1 || w > 7 || first < 0 || first > 7)
-        nb_err(5);
+        gx_err(5);
     if (first == 0)
         first = 1;
     i_locale();
     s = abbrev ? i_loc.adays[(w - 1 + first - 1) % 7] : i_loc.days[(w - 1 + first - 1) % 7];
-    return nb_snew(s, (int32_t)strlen(s));
+    return gx_snew(s, (int32_t)strlen(s));
 }

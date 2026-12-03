@@ -58,8 +58,8 @@ function Build-Program([string] $name, [object[]] $sources, [string[]] $libs) {
 function Sources([string] $dir) { return @(Get-ChildItem "$dir\*.c" | ForEach-Object FullName) }
 
 $ncdesc = @("$repo\aesxcl\ncomp\ncdesc.c")
-# the run times: gxBasic's (nbrt: gxPascal's programs link it too), gxPascal's (nprt), the BGI (C and Pascal)
-Build-Library 'nbrt' (Sources "$src\nbrt")
+# the run times: gxBasic's (gxrt: gxPascal's programs link it too), gxPascal's (nprt), the BGI (C and Pascal)
+Build-Library 'gxrt' (Sources "$src\gxrt")
 Build-Library 'nprt' (Sources "$src\nprt")
 Build-Library 'bgi' (Sources "$src\bgi")
 # gxPascal: the compiler as a library (the tool and the IDE link it), the tool, the Delphi and C header importers

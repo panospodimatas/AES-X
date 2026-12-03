@@ -1,6 +1,6 @@
 /*
  * gx (AES Everywhere A5): a form's component as a program has it (gxbind.h says what it does; NappBuilder's nbbind was the model).  What the user does comes
- * from AESXCL's events through gx's nctl_listen (NC_EV_ numbers, NappBasic's NBE_ ones too); a KeyPress straight
+ * from AESXCL's events through gx's nctl_listen (NC_EV_ numbers, NappBasic's GXE_ ones too); a KeyPress straight
  * from AESXCL's OnKeyPress, so its key can be changed or taken back.  What a program's change makes happen (VB6's)
  * is gx's nctl_set's to say.
  * SPDX-License-Identifier: GPL-2.0-or-later
@@ -32,10 +32,10 @@ static void i_OnKeyPress(AxControl *sender, uint32_t *key, void *bind)
 {
     GxBind *b = (GxBind *)bind;
     (void)sender;
-    if ((b->wants & (1u << NBE_KEYPRESS)) == 0 || *key > 0x7FFF)
+    if ((b->wants & (1u << GXE_KEYPRESS)) == 0 || *key > 0x7FFF)
         return;
     int16_t k = (int16_t)*key;
-    i_fire(b, NBE_KEYPRESS, &k);
+    i_fire(b, GXE_KEYPRESS, &k);
     *key = (uint32_t)(uint16_t)k;
 }
 
@@ -65,7 +65,7 @@ static AxControl *i_owner(void)
     return owner;
 }
 
-void gxbind_init(GxBind *b, const NBCtlDef *d, void *base, AxControl *form, GxFire fire, void *data)
+void gxbind_init(GxBind *b, const GxCtlDef *d, void *base, AxControl *form, GxFire fire, void *data)
 {
     const NComp *comp = d->comp != NULL ? ncomp_find(d->comp) : NULL;
     AxControl *c = NULL;
@@ -78,7 +78,7 @@ void gxbind_init(GxBind *b, const NBCtlDef *d, void *base, AxControl *form, GxFi
     (void)base;
     c = i_find(form, d->name, d->index);
     nctl_init(&b->nc, comp, c);
-    if (c != NULL && (d->kind == NBK_PICTURE || d->kind == NBK_SHAPE || d->kind == NBK_IMAGEVIEW || d->kind == NBK_DRIVELIST || d->kind == NBK_DIRLIST || d->kind == NBK_FILELIST))
+    if (c != NULL && (d->kind == GXK_PICTURE || d->kind == GXK_SHAPE || d->kind == GXK_IMAGEVIEW || d->kind == GXK_DRIVELIST || d->kind == GXK_DIRLIST || d->kind == GXK_FILELIST))
         b->gfx = gxdraw_create(d->kind, c, d, (void (*)(void *, int32_t))i_fire, b);
 }
 
@@ -115,11 +115,11 @@ void gxbind_want_all(GxBind *b)
 void gxbind_listen(GxBind *b)
 {
     AxControl *c = nctl_control(&b->nc);
-    if (c == NULL || (b->wants == 0 && !(b->gfx != NULL && b->kind == NBK_DIRLIST)))
+    if (c == NULL || (b->wants == 0 && !(b->gfx != NULL && b->kind == GXK_DIRLIST)))
         return;
     nctl_listen(&b->nc, i_OnEvent, b);
     b->nc.listening = 0xFFFFFFFFu;          /* (what it wants is the program's: b->wants) */
-    if ((b->wants & (1u << NBE_KEYPRESS)) != 0)
+    if ((b->wants & (1u << GXE_KEYPRESS)) != 0)
         ax_on_key_press(c, i_OnKeyPress, b);
 }
 
@@ -137,11 +137,11 @@ int gxbind_member(GxBind *b, const char *name, const nclang_t lang, const int32_
         *event = NC_NOEVENT;
     if (m == NULL || nargs > 8)
         return NC_NONE;
-    if (op == NB_LET && (m->flags & NCM_SET) && nargs == 1)
+    if (op == GX_LET && (m->flags & NCM_SET) && nargs == 1)
         r = nctl_set(&b->nc, m, &args[0], &ev);
-    else if (op == NB_GET && (m->flags & NCM_GET) && ncomp_params(m, types, 8, &req) == nargs)
+    else if (op == GX_GET && (m->flags & NCM_GET) && ncomp_params(m, types, 8, &req) == nargs)
         r = nctl_get(&b->nc, m, args, nargs, out);
-    else if (op == NB_METHOD && (m->flags & NCM_METHOD) && (n = ncomp_params(m, types, 8, &req)) >= nargs && req <= nargs)
+    else if (op == GX_METHOD && (m->flags & NCM_METHOD) && (n = ncomp_params(m, types, 8, &req)) >= nargs && req <= nargs)
         r = nctl_call(&b->nc, m, args, nargs, out, &ev);
     if (r == NC_OK && ev != NC_NOEVENT)
     {
@@ -156,7 +156,7 @@ int gxbind_member(GxBind *b, const char *name, const nclang_t lang, const int32_
 void gxbind_stop(GxBind *b)
 {
     AxControl *c = nctl_control(&b->nc);
-    if (b->kind == NBK_TIMER && c != NULL)
+    if (b->kind == GXK_TIMER && c != NULL)
         ax_set_enabled(c, 0);
 }
 

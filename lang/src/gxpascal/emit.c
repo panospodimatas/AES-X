@@ -258,7 +258,7 @@ static void i_managed_ops(E *e, Type *t)
             Type *ft = f->ty;
             const char *fn = i_cname_of(e, f->name);
             if (ft->k == T_STR)
-                buf_printf(b, "    nb_sfree(&p->%s);\n", fn);
+                buf_printf(b, "    gx_sfree(&p->%s);\n", fn);
             else if (ft->k == T_INTF)
                 buf_printf(b, "    np_ifree(&p->%s);\n", fn);
             else if (ft->k == T_DYN)
@@ -272,7 +272,7 @@ static void i_managed_ops(E *e, Type *t)
         Type *el = t->base;
         buf_printf(b, "    int64_t i;\n    for (i = 0; i < %lld; i++)\n", (long long)type_count(t));
         if (el->k == T_STR)
-            buf_add(b, "        nb_sfree(&p->a[i]);\n");
+            buf_add(b, "        gx_sfree(&p->a[i]);\n");
         else if (el->k == T_INTF)
             buf_add(b, "        np_ifree(&p->a[i]);\n");
         else if (el->k == T_DYN)
@@ -290,7 +290,7 @@ static void i_managed_ops(E *e, Type *t)
             Type *ft = f->ty;
             const char *fn = i_cname_of(e, f->name);
             if (ft->k == T_STR)
-                buf_printf(b, "    (void)nb_sref(p->%s);\n", fn);
+                buf_printf(b, "    (void)gx_sref(p->%s);\n", fn);
             else if (ft->k == T_INTF)
                 buf_printf(b, "    np_iaddref(p->%s);\n", fn);
             else if (ft->k == T_DYN)
@@ -304,7 +304,7 @@ static void i_managed_ops(E *e, Type *t)
         Type *el = t->base;
         buf_printf(b, "    int64_t i;\n    for (i = 0; i < %lld; i++)\n", (long long)type_count(t));
         if (el->k == T_STR)
-            buf_add(b, "        (void)nb_sref(p->a[i]);\n");
+            buf_add(b, "        (void)gx_sref(p->a[i]);\n");
         else if (el->k == T_INTF)
             buf_add(b, "        np_iaddref(p->a[i]);\n");
         else if (el->k == T_DYN)
@@ -519,7 +519,7 @@ static const char *ctype(E *e, Type *t)
     case T_REAL:
         return t->cname != NULL ? t->cname : "int32_t";
     case T_STR:
-        return "NBStr";
+        return "GxStr";
     case T_SSTR:
         return "uint8_t *";
     case T_NIL:
@@ -694,7 +694,7 @@ static void i_temp_finis(E *e, Buf *b)
     {
         Type *t = e->temps.p[i];
         if (t->k == T_STR)
-            buf_printf(b, "    nb_sfree(&_t%d);\n", i + 1);
+            buf_printf(b, "    gx_sfree(&_t%d);\n", i + 1);
         else if (t->k == T_INTF)
             buf_printf(b, "    np_ifree(&_t%d);\n", i + 1);
         else if (t->k == T_DYN)
@@ -777,19 +777,19 @@ static char *i_cstring(E *e, const char *s, int len)
 
 /*---------------------------------------------------------------------------*/
 
-/* An AnsiString literal: a static nbstr_t */
+/* An AnsiString literal: a static gxstr_t */
 static char *i_strlit(E *e, const char *s, int len)
 {
     int i, nch = 0;
     if (len == 0)
-        return "((NBStr)NULL)";
+        return "((GxStr)NULL)";
     for (i = 0; i < len; i++)
     {
         if (((unsigned char)s[i] & 0xC0) != 0x80)
             nch++;
     }
     e->nlits++;
-    buf_printf(&e->lits, "static nbstr_t np_L%d = NB_LIT(", e->nlits);
+    buf_printf(&e->lits, "static gxstr_t np_L%d = GX_LIT(", e->nlits);
     i_cbytes(&e->lits, s, len);
     buf_printf(&e->lits, ", %d, %d);\n", len, nch);
     return i_fmt(e, "(&np_L%d)", e->nlits);
@@ -1577,7 +1577,7 @@ static char *i_binop(E *e, Node *n)
         a = exb(e, n->a);
         b = exb(e, n->b);
         if (op == TK_PLUS)
-            return i_fmt(e, "nb_cat(%s, %s)", a, b);
+            return i_fmt(e, "gx_cat(%s, %s)", a, b);
         return i_fmt(e, "(np_scmp(%s, %s) %s 0)", a, b, i_cop(op));
     }
     if (ot->k == T_ARRAY)
@@ -1945,9 +1945,9 @@ static void i_assign(E *e, Buf *b, Node *lhs, Node *rhs)
     {
     case T_STR:
         if (i_owned(rhs))
-            buf_printf(b, "{ NBStr np_v = %s; NBStr np_o = %s; %s = np_v; nb_sfree(&np_o); }\n", ex(e, rhs), ex(e, lhs), ex(e, lhs));
+            buf_printf(b, "{ GxStr np_v = %s; GxStr np_o = %s; %s = np_v; gx_sfree(&np_o); }\n", ex(e, rhs), ex(e, lhs), ex(e, lhs));
         else
-            buf_printf(b, "nb_sset(&%s, %s);\n", ex(e, lhs), ex(e, rhs));
+            buf_printf(b, "gx_sset(&%s, %s);\n", ex(e, lhs), ex(e, rhs));
         return;
     case T_SSTR:
     {
@@ -2147,9 +2147,9 @@ static char *i_write(E *e, Node *n)
         /* WriteStr(S, ...): written to a text of its own, then S */
         Type *st = n->b->ty;
         if (st->k == T_SSTR)
-            return i_fmt(e, "({ NPText np_wst; NBStr np_wsr; np_writestr_begin(&np_wst); (void)%s; np_wsr = np_writestr_end(&np_wst); np_s2ss(%s, %d, np_wsr); nb_sfree(&np_wsr); })",
+            return i_fmt(e, "({ NPText np_wst; GxStr np_wsr; np_writestr_begin(&np_wst); (void)%s; np_wsr = np_writestr_end(&np_wst); np_s2ss(%s, %d, np_wsr); gx_sfree(&np_wsr); })",
                          r, ex(e, n->b), (int)st->sslen);
-        return i_fmt(e, "({ NPText np_wst; NBStr np_wsr; np_writestr_begin(&np_wst); (void)%s; np_wsr = np_writestr_end(&np_wst); nb_sset(&%s, np_wsr); nb_sfree(&np_wsr); })",
+        return i_fmt(e, "({ NPText np_wst; GxStr np_wsr; np_writestr_begin(&np_wst); (void)%s; np_wsr = np_writestr_end(&np_wst); gx_sset(&%s, np_wsr); gx_sfree(&np_wsr); })",
                      r, ex(e, n->b));
     }
     return r;
@@ -2227,7 +2227,7 @@ static char *i_builtin(E *e, Node *n)
         if (t->k == T_REAL)
             return "0.0";
         if (t->k == T_STR)
-            return "((NBStr)0)";
+            return "((GxStr)0)";
         if (t->k == T_RECORD || t->k == T_ARRAY || t->k == T_SET || t->k == T_OBJECT || t->k == T_INTF || (t->k == T_PROC && t->ofobject))
             return i_fmt(e, "((%s){0})", ctype(e, t));
         return i_fmt(e, "((%s)0)", ctype(e, t));
@@ -2384,7 +2384,7 @@ static char *i_builtin(E *e, Node *n)
             return i_fmt(e, "({ %s np_p = %s; %s; np_dispose(np_p); })", ctype(e, t0), v, done);
         }
         if (bt->k == T_STR)
-            return i_fmt(e, "(nb_sfree(%s), np_dispose(%s))", v, v);
+            return i_fmt(e, "(gx_sfree(%s), np_dispose(%s))", v, v);
         if ((bt->k == T_RECORD || bt->k == T_ARRAY) && i_managed(bt))
             return i_fmt(e, "(%s__fini(%s), np_dispose(%s))", ctype(e, bt), v, v);
         return i_fmt(e, "np_dispose(%s)", v);
@@ -2485,7 +2485,7 @@ static char *i_builtin(E *e, Node *n)
             v = i_fmt(e, "np_str_int((int64_t)(%s), %s)", ex(e, x), w);
         if (s->ty->k == T_SSTR)
             return i_fmt(e, "np_s2ss(%s, %d, %s)", ex(e, s), i_ssmax(s->ty), i_hold(e, e->np->t_str, v));
-        return i_fmt(e, "({ NBStr np_v = %s; NBStr np_o = %s; %s = np_v; nb_sfree(&np_o); })", v, ex(e, s), ex(e, s));
+        return i_fmt(e, "({ GxStr np_v = %s; GxStr np_o = %s; %s = np_v; gx_sfree(&np_o); })", v, ex(e, s), ex(e, s));
     }
     case B_VAL:
     {
@@ -2645,7 +2645,7 @@ static void i_case(E *e, Buf *b, Node *n)
         if (st0->k == T_SSTR)
             buf_printf(b, "np_ss_set(%s, 255, %s);\n", tn, ex(e, n->a));
         else
-            buf_printf(b, "nb_sset(&%s, %s);\n", tn, exb(e, n->a));
+            buf_printf(b, "gx_sset(&%s, %s);\n", tn, exb(e, n->a));
         for (i = 0; i < n->narms; i++)
         {
             CaseArm *arm = &n->arms[i];
@@ -3489,7 +3489,7 @@ static void i_frame_struct(E *e, Buf *b, Proc *pr)
 static void i_fini_place(E *e, Buf *b, Type *t, const char *place)
 {
     if (t->k == T_STR)
-        buf_printf(b, "    nb_sfree(&%s);\n", place);
+        buf_printf(b, "    gx_sfree(&%s);\n", place);
     else if (t->k == T_INTF)
         buf_printf(b, "    np_ifree(&%s);\n", place);
     else if (t->k == T_DYN)
@@ -3718,7 +3718,7 @@ static void i_routine(E *e, Buf *out, Proc *pr)
         {
             const char *place = pr->hasframe ? i_fmt(e, "_f.%s", s->cname) : s->cname;
             if (s->ty->k == T_STR)
-                buf_printf(out, "    (void)nb_sref(%s);\n", place);
+                buf_printf(out, "    (void)gx_sref(%s);\n", place);
             else if (s->ty->k == T_INTF)
                 buf_printf(out, "    np_iaddref(%s);\n", place);
             else if (s->ty->k == T_DYN)
@@ -4058,7 +4058,7 @@ static void i_classtable(E *e, Buf *b, Type *t)
             Type *ft = f->ty;
             const char *fn = i_fieldname(e, f);
             if (ft->k == T_STR)
-                buf_printf(b, "    nb_sfree(&o->%s);\n", fn);
+                buf_printf(b, "    gx_sfree(&o->%s);\n", fn);
             else if (ft->k == T_INTF)
                 buf_printf(b, "    np_ifree(&o->%s);\n", fn);
             else if (ft->k == T_DYN)
@@ -4886,7 +4886,7 @@ static void i_unit(NPascal *np, Unit *u)
             if (s->init != NULL && (s->ty->k == T_STR))
             {
                 /* a literal's reference releases nothing; a new value would */
-                buf_printf(&code, "    nb_sfree(&%s);\n", s->cname);
+                buf_printf(&code, "    gx_sfree(&%s);\n", s->cname);
                 continue;
             }
             i_fini_place(e, &code, s->ty, s->cname);

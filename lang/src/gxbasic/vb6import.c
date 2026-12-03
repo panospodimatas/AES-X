@@ -274,41 +274,41 @@ void vbimport_project(VBImport *im, const char *text, uint32_t size)
         *eq = '\0';
         key = i_trim(line);
         value = i_trim(eq + 1);
-        if (nb_eq(key, "Form"))
+        if (gx_eq(key, "Form"))
         {
             i_add(&im->files, i_strdup(value));
         }
-        else if (nb_eq(key, "Module") || nb_eq(key, "Class"))
+        else if (gx_eq(key, "Module") || gx_eq(key, "Class"))
         {
             /* Name; path */
             char *semi = strchr(value, ';');
             i_add(&im->files, i_strdup(i_trim(semi != NULL ? semi + 1 : value)));
         }
-        else if (nb_eq(key, "Name"))
+        else if (gx_eq(key, "Name"))
         {
             free(im->name);
             im->name = i_unquote(value);
         }
-        else if (nb_eq(key, "Startup"))
+        else if (gx_eq(key, "Startup"))
         {
             free(im->startup);
             im->startup = i_unquote(value);
         }
-        else if (nb_eq(key, "Type") && !nb_eq(value, "Exe"))
+        else if (gx_eq(key, "Type") && !gx_eq(value, "Exe"))
         {
             i_note(im, "the project: a VB6 %s project, imported as a program", value);
         }
-        else if (nb_eq(key, "Reference") && !im->noted_refs)
+        else if (gx_eq(key, "Reference") && !im->noted_refs)
         {
             i_note(im, "the project: its References (type libraries, COM) are left out: gxBasic has no COM");
             im->noted_refs = 1;
         }
-        else if (nb_eq(key, "Object") && !im->noted_ocx)
+        else if (gx_eq(key, "Object") && !im->noted_ocx)
         {
             i_note(im, "the project: its ActiveX controls (.ocx) are left out");
             im->noted_ocx = 1;
         }
-        else if (nb_eq(key, "UserControl") || nb_eq(key, "Designer") || nb_eq(key, "PropertyPage") || nb_eq(key, "UserDocument") || nb_eq(key, "RelatedDoc"))
+        else if (gx_eq(key, "UserControl") || gx_eq(key, "Designer") || gx_eq(key, "PropertyPage") || gx_eq(key, "UserDocument") || gx_eq(key, "RelatedDoc"))
         {
             i_note(im, "the project: %s %s is left out", key, value);
         }
@@ -354,7 +354,7 @@ static const char *i_filename(const char *path)
 static int i_ext(const char *name, const char *ext)
 {
     size_t n = strlen(name), e = strlen(ext);
-    return n > e && nb_eq(name + n - e, ext);
+    return n > e && gx_eq(name + n - e, ext);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -389,7 +389,7 @@ static const char *i_prop(const Ctl *c, const char *key)
     int i;
     for (i = 0; i < c->keys.n; ++i)
     {
-        if (nb_eq(c->keys.p[i], key))
+        if (gx_eq(c->keys.p[i], key))
             return c->values.p[i] != NULL ? c->values.p[i] : "";
     }
     return NULL;
@@ -402,7 +402,7 @@ static int i_has_frx(const Ctl *c, const char *key)
     int i;
     for (i = 0; i < c->keys.n; ++i)
     {
-        if (nb_eq(c->keys.p[i], key))
+        if (gx_eq(c->keys.p[i], key))
             return c->values.p[i] == NULL;
     }
     return 0;
@@ -421,7 +421,7 @@ static int i_num(const Ctl *c, const char *key, int def)
 static int i_true(const Ctl *c, const char *key)
 {
     const char *v = i_prop(c, key);
-    return v != NULL && (nb_eq(v, "True") || atoi(v) != 0);
+    return v != NULL && (gx_eq(v, "True") || atoi(v) != 0);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -563,7 +563,7 @@ static Ctl *i_parse_form(VBImport *im, const char *file, const char *text, const
 static void i_geometry(Ctl *c)
 {
     int i;
-    if (nb_eq(c->type, "VB.Line"))
+    if (gx_eq(c->type, "VB.Line"))
     {
         int x1 = i_num(c, "X1", 0), y1 = i_num(c, "Y1", 0), x2 = i_num(c, "X2", 0), y2 = i_num(c, "Y2", 0);
         c->left = x1 < x2 ? x1 : x2;
@@ -608,37 +608,37 @@ struct _fout_t
 static const char *i_class(const Ctl *c)
 {
     const char *t = c->type;
-    if (nb_eq(t, "VB.Label"))
+    if (gx_eq(t, "VB.Label"))
         return "TLabel";
-    if (nb_eq(t, "VB.CommandButton"))
+    if (gx_eq(t, "VB.CommandButton"))
         return "TButton";
-    if (nb_eq(t, "VB.TextBox"))
+    if (gx_eq(t, "VB.TextBox"))
         return "TEdit";
-    if (nb_eq(t, "VB.CheckBox"))
+    if (gx_eq(t, "VB.CheckBox"))
         return "TCheckBox";
-    if (nb_eq(t, "VB.OptionButton"))
+    if (gx_eq(t, "VB.OptionButton"))
         return "TRadioButton";
-    if (nb_eq(t, "VB.ComboBox"))
+    if (gx_eq(t, "VB.ComboBox"))
         return i_num(c, "Style", 0) == 2 ? "TDropDownList" : "TComboBox";
-    if (nb_eq(t, "VB.ListBox"))
+    if (gx_eq(t, "VB.ListBox"))
         return "TListBox";
-    if (nb_eq(t, "VB.DirListBox"))
+    if (gx_eq(t, "VB.DirListBox"))
         return "TDirectoryListBox";
-    if (nb_eq(t, "VB.FileListBox"))
+    if (gx_eq(t, "VB.FileListBox"))
         return "TFileListBox";
-    if (nb_eq(t, "VB.HScrollBar") || nb_eq(t, "VB.VScrollBar"))
+    if (gx_eq(t, "VB.HScrollBar") || gx_eq(t, "VB.VScrollBar"))
         return "TTrackBar";
-    if (nb_eq(t, "VB.Frame"))
+    if (gx_eq(t, "VB.Frame"))
         return "TGroupBox";
-    if (nb_eq(t, "VB.PictureBox"))
+    if (gx_eq(t, "VB.PictureBox"))
         return c->nkids > 0 ? "TPanel" : "TPictureBox";
-    if (nb_eq(t, "VB.Image"))
+    if (gx_eq(t, "VB.Image"))
         return "TImage";
-    if (nb_eq(t, "VB.Shape"))
+    if (gx_eq(t, "VB.Shape"))
         return "TShape";
-    if (nb_eq(t, "VB.DriveListBox"))
+    if (gx_eq(t, "VB.DriveListBox"))
         return "TDriveComboBox";
-    if (nb_eq(t, "VB.Line"))
+    if (gx_eq(t, "VB.Line"))
         return c->width >= c->height ? "THLine" : "TVLine";
     return NULL;
 }
@@ -668,7 +668,7 @@ static char *i_name(FOut *f, const Ctl *c)
     if (i_prop(c, "Index") != NULL && !i_reserved(name))
     {
         char el[200];
-        for (i = 0; i < f->names.n && !nb_eq(f->names.p[i], name); ++i)
+        for (i = 0; i < f->names.n && !gx_eq(f->names.p[i], name); ++i)
             ;
         if (i == f->names.n)
             i_add(&f->names, i_strdup(name));
@@ -686,7 +686,7 @@ static char *i_name(FOut *f, const Ctl *c)
     {
         int used = 0;
         for (i = 0; i < f->names.n; ++i)
-            used |= nb_eq(f->names.p[i], name);
+            used |= gx_eq(f->names.p[i], name);
         if (!used)
             break;
         snprintf(name + strlen(c->name), sizeof(name) - strlen(c->name), "_%d", ++n);
@@ -753,9 +753,9 @@ static void i_control(FOut *f, XfmObj *parent, Ctl *c)
     xfm_set_int(o, "Height", i_px(c->height));
 
     /* The text: a Caption (its '&' kept: the access key), or a TextBox's and a ComboBox's Text */
-    v = i_prop(c, (nb_eq(c->type, "VB.TextBox") || strcmp(cls, "TComboBox") == 0) ? "Text" : "Caption");
+    v = i_prop(c, (gx_eq(c->type, "VB.TextBox") || strcmp(cls, "TComboBox") == 0) ? "Text" : "Caption");
     if (v != NULL && *v != '\0' && strcmp(cls, "TDropDownList") != 0 && strcmp(cls, "TListBox") != 0 && strcmp(cls, "TPanel") != 0)
-        i_text(o, (nb_eq(c->type, "VB.TextBox") || strcmp(cls, "TComboBox") == 0) ? "Text" : "Caption", v);
+        i_text(o, (gx_eq(c->type, "VB.TextBox") || strcmp(cls, "TComboBox") == 0) ? "Text" : "Caption", v);
     if ((i_has_frx(c, "Text") || i_has_frx(c, "List") || i_has_frx(c, "Picture") || i_has_frx(c, "Caption")) && !f->noted_frx)
     {
         i_note(f->im, "%s: %s: what VB6 kept in the .frx (lists, pictures, long texts) is left out", f->file, c->name);
@@ -808,7 +808,7 @@ static void i_control(FOut *f, XfmObj *parent, Ctl *c)
     }
     if ((strcmp(cls, "TCheckBox") == 0 && i_num(c, "Value", 0) == 1) || (strcmp(cls, "TRadioButton") == 0 && i_true(c, "Value")))
         xfm_set(o, "Checked", "True");
-    if (strcmp(cls, "TTrackBar") == 0 && nb_eq(c->type, "VB.VScrollBar"))
+    if (strcmp(cls, "TTrackBar") == 0 && gx_eq(c->type, "VB.VScrollBar"))
         xfm_set(o, "Orientation", "trVertical");
 
     /* The font: its size when not VB6's 8.25 points, bold, italic */
@@ -844,11 +844,11 @@ static void i_controls(FOut *f, XfmObj *parent, Ctl **items, int n)
         {
             i_control(f, parent, c);
         }
-        else if (nb_eq(c->type, "VB.Menu") || nb_eq(c->type, "VB.Timer"))
+        else if (gx_eq(c->type, "VB.Menu") || gx_eq(c->type, "VB.Timer"))
         {
             /* The form's menu bar and timers: i_menu(), i_timers() */
         }
-        else if (nb_eq(c->type, "MSComDlg.CommonDialog"))
+        else if (gx_eq(c->type, "MSComDlg.CommonDialog"))
         {
             /* Not a control: gxBasic's CommonDialog object, declared in the form's code */
             i_add(&f->dialogs, i_strdup(c->name));
@@ -879,7 +879,7 @@ static char *i_shortcut(const char *s)
         snprintf(key, sizeof(key), "%.*s", (int)(e - s - 1), s + 1);
         for (i = 0; i < (int)(sizeof(KEYS) / sizeof(KEYS[0])); ++i)
         {
-            if (nb_eq(key, KEYS[i][0]))
+            if (gx_eq(key, KEYS[i][0]))
                 snprintf(key, sizeof(key), "%s", KEYS[i][1]);
         }
     }
@@ -928,7 +928,7 @@ static void i_menu(FOut *f, XfmObj *parent, Ctl *c)
         xfm_set(o, "Enabled", "False");
     for (i = 0; i < c->nkids; ++i)
     {
-        if (nb_eq(c->kids[i]->type, "VB.Menu"))
+        if (gx_eq(c->kids[i]->type, "VB.Menu"))
             i_menu(f, o, c->kids[i]);
     }
     if (i_prop(c, "Visible") != NULL && !i_true(c, "Visible"))
@@ -946,7 +946,7 @@ static void i_timers(FOut *f, XfmObj *form, Ctl *c)
     for (i = 0; i < c->nkids; ++i)
     {
         Ctl *t = c->kids[i];
-        if (nb_eq(t->type, "VB.Timer"))
+        if (gx_eq(t->type, "VB.Timer"))
         {
             char *name = i_name(f, t);
             XfmObj *o = xfm_new("TTimer", name);
@@ -956,7 +956,7 @@ static void i_timers(FOut *f, XfmObj *form, Ctl *c)
                 xfm_set(o, "Enabled", "False");
             free(name);
         }
-        else if (t->nkids > 0 && !nb_eq(t->type, "VB.Menu"))
+        else if (t->nkids > 0 && !gx_eq(t->type, "VB.Menu"))
         {
             i_timers(f, form, t);
         }
@@ -1013,7 +1013,7 @@ static void i_form(VBImport *im, const char *file, const char *text, char **vbna
     f.im = im;
     f.file = i_filename(file);
     i_geometry(root);
-    if (nb_eq(root->type, "VB.MDIForm"))
+    if (gx_eq(root->type, "VB.MDIForm"))
         i_note(im, "%s: an MDI form becomes a form of its own", f.file);
 
     form = xfm_new("TForm", i_reserved(root->name) ? "vbform" : root->name);
@@ -1024,7 +1024,7 @@ static void i_form(VBImport *im, const char *file, const char *text, char **vbna
     i_controls(&f, form, root->kids, root->nkids);
     i_timers(&f, form, root);
     for (i = 0; i < root->nkids; ++i)
-        menus |= nb_eq(root->kids[i]->type, "VB.Menu");
+        menus |= gx_eq(root->kids[i]->type, "VB.Menu");
     if (menus)
     {
         XfmObj *bar = xfm_new("TMainMenu", "MainMenu1");
@@ -1032,7 +1032,7 @@ static void i_form(VBImport *im, const char *file, const char *text, char **vbna
         xfm_set(form, "Menu", "MainMenu1");
         for (i = 0; i < root->nkids; ++i)
         {
-            if (nb_eq(root->kids[i]->type, "VB.Menu"))
+            if (gx_eq(root->kids[i]->type, "VB.Menu"))
                 i_menu(&f, bar, root->kids[i]);
         }
     }
@@ -1087,7 +1087,7 @@ void vbimport_run(VBImport *im)
     {
         int k, found = 0;
         for (k = 0; k < im->src_names.n; ++k)
-            found |= nb_eq(i_filename(im->src_names.p[k]), i_filename(im->files.p[i]));
+            found |= gx_eq(i_filename(im->src_names.p[k]), i_filename(im->files.p[i]));
         if (!found)
             i_note(im, "%s: not found", im->files.p[i]);
     }
@@ -1104,7 +1104,7 @@ void vbimport_run(VBImport *im)
                 char base[256];
                 const char *dot = strrchr(i_filename(name), '.');
                 snprintf(base, sizeof(base), "%.*s", (int)(dot - i_filename(name)), i_filename(name));
-                if (start < 0 && im->startup != NULL && nb_eq(vbname, im->startup))
+                if (start < 0 && im->startup != NULL && gx_eq(vbname, im->startup))
                     start = forms.n;
                 i_add(&forms, i_strdup(base));
                 free(vbname);
@@ -1141,7 +1141,7 @@ void vbimport_run(VBImport *im)
         buf_add(&b, "}\n");
         snprintf(file, sizeof(file), "%s.nproj", pname);
         i_output(im, file, i_strndup(b.p, b.len));
-        if (im->startup != NULL && !nb_eq(im->startup, "Sub Main") && start < 0)
+        if (im->startup != NULL && !gx_eq(im->startup, "Sub Main") && start < 0)
             i_note(im, "the project: its startup form %s was not found", im->startup);
         buf_free(&b);
         free(pname);

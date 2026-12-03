@@ -1,6 +1,6 @@
 /*
  * AES Everywhere
- * nbrt: Variant and Currency
+ * gxrt: Variant and Currency
  *
  * VB6's rules: Null goes through arithmetic (and & takes it as ""), Empty is 0 or "",
  * + of two strings joins them, Integer arithmetic that overflows gives a Long and Long
@@ -8,8 +8,8 @@
  * Comparisons give a Boolean here (Null compares False), not a Null Variant.
  */
 
-#include "nbrt.h"
-#include "nbrt.inl"
+#include "gxrt.h"
+#include "gxrt.inl"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,22 +21,22 @@
 /* Currency                                                                  */
 /*===========================================================================*/
 
-int64_t nb_ll2cur(int64_t n)
+int64_t gx_ll2cur(int64_t n)
 {
     int64_t r;
     if (__builtin_mul_overflow(n, (int64_t)10000, &r))
-        nb_err(6);
+        gx_err(6);
     return r;
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* Four decimals, the last rounded half to even */
-int64_t nb_d2cur(double d)
+int64_t gx_d2cur(double d)
 {
     double r = nearbyint(d * 10000.0);
     if (r < -9223372036854775808.0 || r >= 9223372036854775808.0)
-        nb_err(6);
+        gx_err(6);
     return (int64_t)r;
 }
 
@@ -68,17 +68,17 @@ static int64_t i_div10k(uint32_t limbs[4], int neg)
         }
     }
     if (q[0] != 0 || q[1] != 0)
-        nb_err(6);
+        gx_err(6);
     {
         uint64_t u = (q[2] << 32) | q[3];
         if (neg)
         {
             if (u > (uint64_t)INT64_MAX + 1)
-                nb_err(6);
+                gx_err(6);
             return u == (uint64_t)INT64_MAX + 1 ? INT64_MIN : -(int64_t)u;
         }
         if (u > (uint64_t)INT64_MAX)
-            nb_err(6);
+            gx_err(6);
         return (int64_t)u;
     }
 }
@@ -92,7 +92,7 @@ static uint64_t i_mag(int64_t a)
 
 /*---------------------------------------------------------------------------*/
 
-int64_t nb_curmul(int64_t a, int64_t b)
+int64_t gx_curmul(int64_t a, int64_t b)
 {
     uint64_t ua = i_mag(a), ub = i_mag(b);
     uint64_t a0 = ua & 0xFFFFFFFFu, a1 = ua >> 32, b0 = ub & 0xFFFFFFFFu, b1 = ub >> 32;
@@ -109,7 +109,7 @@ int64_t nb_curmul(int64_t a, int64_t b)
 
 /*---------------------------------------------------------------------------*/
 
-int64_t nb_cur2ll(int64_t c)
+int64_t gx_cur2ll(int64_t c)
 {
     uint64_t u = i_mag(c);
     uint32_t limbs[4];
@@ -123,7 +123,7 @@ int64_t nb_cur2ll(int64_t c)
 /*---------------------------------------------------------------------------*/
 
 /* CStr: up to four decimals, the locale's point */
-NBStr nb_curstr(int64_t c)
+GxStr gx_curstr(int64_t c)
 {
     char b[48];
     uint64_t u = c < 0 ? (uint64_t)0 - (uint64_t)c : (uint64_t)c;
@@ -139,16 +139,16 @@ NBStr nb_curstr(int64_t c)
         f[k] = '\0';
         n += snprintf(b + n, sizeof(b) - (size_t)n, ".%s", f);
     }
-    return i_locnum(nb_snew(b, n));
+    return i_locnum(gx_snew(b, n));
 }
 
 /*===========================================================================*/
 /* Making and freeing                                                        */
 /*===========================================================================*/
 
-NBVar nb_vfromi(int64_t n, int32_t vt)
+GxVar gx_vfromi(int64_t n, int32_t vt)
 {
-    NBVar v;
+    GxVar v;
     v.vt = vt;
     v.pad = 0;
     v.u.i = n;
@@ -157,9 +157,9 @@ NBVar nb_vfromi(int64_t n, int32_t vt)
 
 /*---------------------------------------------------------------------------*/
 
-NBVar nb_vfromd(double d, int32_t vt)
+GxVar gx_vfromd(double d, int32_t vt)
 {
-    NBVar v;
+    GxVar v;
     v.vt = vt;
     v.pad = 0;
     v.u.d = d;
@@ -168,20 +168,20 @@ NBVar nb_vfromd(double d, int32_t vt)
 
 /*---------------------------------------------------------------------------*/
 
-NBVar nb_vfroms(NBStr s)
+GxVar gx_vfroms(GxStr s)
 {
-    NBVar v;
-    v.vt = NBV_STRING;
+    GxVar v;
+    v.vt = GXV_STRING;
     v.pad = 0;
-    v.u.s = nb_sref(s);
+    v.u.s = gx_sref(s);
     return v;
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBVar nb_vfromb(nbbool b)
+GxVar gx_vfromb(gxbool b)
 {
-    return nb_vfromi(b != 0 ? -1 : 0, NBV_BOOLEAN);
+    return gx_vfromi(b != 0 ? -1 : 0, GXV_BOOLEAN);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -190,30 +190,30 @@ static int32_t i_vt_of(int32_t type)
 {
     switch (type)
     {
-    case NBT_BYTE:
-        return NBV_BYTE;
-    case NBT_INTEGER:
-        return NBV_INTEGER;
-    case NBT_LONG:
-        return NBV_LONG;
-    case NBT_LONGLONG:
-        return NBV_LONGLONG;
-    case NBT_SINGLE:
-        return NBV_SINGLE;
-    case NBT_DOUBLE:
-        return NBV_DOUBLE;
-    case NBT_CURRENCY:
-        return NBV_CURRENCY;
-    case NBT_DATE:
-        return NBV_DATE;
-    case NBT_STRING:
-        return NBV_STRING;
-    case NBT_BOOLEAN:
-        return NBV_BOOLEAN;
-    case NBT_VARIANT:
-        return NBV_VARIANT;
-    case NBT_OBJECT:
-        return NBV_OBJECT;
+    case GXT_BYTE:
+        return GXV_BYTE;
+    case GXT_INTEGER:
+        return GXV_INTEGER;
+    case GXT_LONG:
+        return GXV_LONG;
+    case GXT_LONGLONG:
+        return GXV_LONGLONG;
+    case GXT_SINGLE:
+        return GXV_SINGLE;
+    case GXT_DOUBLE:
+        return GXV_DOUBLE;
+    case GXT_CURRENCY:
+        return GXV_CURRENCY;
+    case GXT_DATE:
+        return GXV_DATE;
+    case GXT_STRING:
+        return GXV_STRING;
+    case GXT_BOOLEAN:
+        return GXV_BOOLEAN;
+    case GXT_VARIANT:
+        return GXV_VARIANT;
+    case GXT_OBJECT:
+        return GXV_OBJECT;
     default:
         return 36; /* vbUserDefinedType */
     }
@@ -222,70 +222,70 @@ static int32_t i_vt_of(int32_t type)
 /*---------------------------------------------------------------------------*/
 
 /* A copy of the array goes into the Variant */
-NBVar nb_vfroma(NBArray *a)
+GxVar gx_vfroma(GxArray *a)
 {
-    NBVar v;
+    GxVar v;
     memset(&v, 0, sizeof(v));
     if (a == NULL)
     {
-        v.vt = NBV_ARRAY | NBV_VARIANT;
+        v.vt = GXV_ARRAY | GXV_VARIANT;
         return v;
     }
-    v.vt = NBV_ARRAY | i_vt_of(a->type);
-    nb_acopyx(&v.u.a, a);
+    v.vt = GXV_ARRAY | i_vt_of(a->type);
+    gx_acopyx(&v.u.a, a);
     v.u.a->fixed = 0;
     return v;
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBVar nb_vnull(void)
+GxVar gx_vnull(void)
 {
-    return nb_vfromi(0, NBV_NULL);
+    return gx_vfromi(0, GXV_NULL);
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBVar nb_vmissing(void)
+GxVar gx_vmissing(void)
 {
-    return nb_vfromi(i_MISSING, NBV_ERROR);
+    return gx_vfromi(i_MISSING, GXV_ERROR);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_vfree(NBVar *v)
+void gx_vfree(GxVar *v)
 {
-    if (v->vt == NBV_STRING)
-        nb_sfree(&v->u.s);
-    else if (v->vt == NBV_OBJECT)
-        nb_ofree((NBObj **)&v->u.o);
-    else if (v->vt & NBV_ARRAY)
-        nb_afree(&v->u.a);
-    memset(v, 0, sizeof(NBVar));
+    if (v->vt == GXV_STRING)
+        gx_sfree(&v->u.s);
+    else if (v->vt == GXV_OBJECT)
+        gx_ofree((GxObj **)&v->u.o);
+    else if (v->vt & GXV_ARRAY)
+        gx_afree(&v->u.a);
+    memset(v, 0, sizeof(GxVar));
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBVar nb_vchoose(double index, int32_t n, const NBVar *v)
+GxVar gx_vchoose(double index, int32_t n, const GxVar *v)
 {
-    NBVar r = nb_vnull();
+    GxVar r = gx_vnull();
     int64_t i = (int64_t)floor(index);
     if (i >= 1 && i <= n)
-        nb_vset(&r, v[i - 1]);
+        gx_vset(&r, v[i - 1]);
     return r;
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBVar nb_vswitch(int32_t n, const NBVar *cv)
+GxVar gx_vswitch(int32_t n, const GxVar *cv)
 {
-    NBVar r = nb_vnull();
+    GxVar r = gx_vnull();
     int32_t i;
     for (i = 0; i + 1 < n; i += 2)
     {
-        if (nb_v2b(cv[i]))
+        if (gx_v2b(cv[i]))
         {
-            nb_vset(&r, cv[i + 1]);
+            gx_vset(&r, cv[i + 1]);
             break;
         }
     }
@@ -294,201 +294,201 @@ NBVar nb_vswitch(int32_t n, const NBVar *cv)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_vset(NBVar *dst, NBVar src)
+void gx_vset(GxVar *dst, GxVar src)
 {
-    NBVar n = src;
-    if (src.vt == NBV_STRING)
-        nb_sref(src.u.s);
-    else if (src.vt == NBV_OBJECT)
-        nb_oref((NBObj *)src.u.o);
-    else if (src.vt & NBV_ARRAY)
+    GxVar n = src;
+    if (src.vt == GXV_STRING)
+        gx_sref(src.u.s);
+    else if (src.vt == GXV_OBJECT)
+        gx_oref((GxObj *)src.u.o);
+    else if (src.vt & GXV_ARRAY)
     {
         n.u.a = NULL;
-        nb_acopyx(&n.u.a, src.u.a);
+        gx_acopyx(&n.u.a, src.u.a);
     }
-    nb_vfree(dst);
+    gx_vfree(dst);
     *dst = n;
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_vmove(NBVar *dst, NBVar *src)
+void gx_vmove(GxVar *dst, GxVar *src)
 {
-    nb_vfree(dst);
+    gx_vfree(dst);
     *dst = *src;
-    memset(src, 0, sizeof(NBVar));
+    memset(src, 0, sizeof(GxVar));
 }
 
 /*===========================================================================*/
 /* Conversions                                                               */
 /*===========================================================================*/
 
-NB_NORETURN static void i_null(void)
+GX_NORETURN static void i_null(void)
 {
-    nb_err(94);
+    gx_err(94);
 }
 
 /*---------------------------------------------------------------------------*/
 
 static int i_isint(int32_t vt)
 {
-    return vt == NBV_BYTE || vt == NBV_INTEGER || vt == NBV_LONG || vt == NBV_LONGLONG || vt == NBV_BOOLEAN || vt == NBV_EMPTY;
+    return vt == GXV_BYTE || vt == GXV_INTEGER || vt == GXV_LONG || vt == GXV_LONGLONG || vt == GXV_BOOLEAN || vt == GXV_EMPTY;
 }
 
 /*---------------------------------------------------------------------------*/
 
-double nb_v2d(NBVar v)
+double gx_v2d(GxVar v)
 {
     switch (v.vt)
     {
-    case NBV_EMPTY:
+    case GXV_EMPTY:
         return 0;
-    case NBV_NULL:
+    case GXV_NULL:
         i_null();
-    case NBV_SINGLE:
-    case NBV_DOUBLE:
-    case NBV_DATE:
+    case GXV_SINGLE:
+    case GXV_DOUBLE:
+    case GXV_DATE:
         return v.u.d;
-    case NBV_CURRENCY:
+    case GXV_CURRENCY:
         return (double)v.u.i / 10000.0;
-    case NBV_STRING:
-        return nb_s2d(v.u.s);
+    case GXV_STRING:
+        return gx_s2d(v.u.s);
     default:
         if (i_isint(v.vt))
             return (double)v.u.i;
-        nb_err(13);
+        gx_err(13);
     }
 }
 
 /*---------------------------------------------------------------------------*/
 
-int64_t nb_v2ll(NBVar v)
+int64_t gx_v2ll(GxVar v)
 {
     switch (v.vt)
     {
-    case NBV_EMPTY:
+    case GXV_EMPTY:
         return 0;
-    case NBV_NULL:
+    case GXV_NULL:
         i_null();
-    case NBV_SINGLE:
-    case NBV_DOUBLE:
-    case NBV_DATE:
-        return nb_d2ll(v.u.d);
-    case NBV_CURRENCY:
-        return nb_cur2ll(v.u.i);
-    case NBV_STRING:
-        return nb_d2ll(nb_s2d(v.u.s));
+    case GXV_SINGLE:
+    case GXV_DOUBLE:
+    case GXV_DATE:
+        return gx_d2ll(v.u.d);
+    case GXV_CURRENCY:
+        return gx_cur2ll(v.u.i);
+    case GXV_STRING:
+        return gx_d2ll(gx_s2d(v.u.s));
     default:
         if (i_isint(v.vt))
             return v.u.i;
-        nb_err(13);
+        gx_err(13);
     }
 }
 
 /*---------------------------------------------------------------------------*/
 
-int64_t nb_v2cur(NBVar v)
+int64_t gx_v2cur(GxVar v)
 {
-    if (v.vt == NBV_CURRENCY)
+    if (v.vt == GXV_CURRENCY)
         return v.u.i;
-    if (i_isint(v.vt) && v.vt != NBV_EMPTY)
-        return nb_ll2cur(v.u.i);
-    return nb_d2cur(nb_v2d(v));
+    if (i_isint(v.vt) && v.vt != GXV_EMPTY)
+        return gx_ll2cur(v.u.i);
+    return gx_d2cur(gx_v2d(v));
 }
 
 /*---------------------------------------------------------------------------*/
 
-double nb_v2date(NBVar v)
+double gx_v2date(GxVar v)
 {
-    if (v.vt == NBV_STRING)
-        return nb_s2date(v.u.s);
-    return nb_d2date(nb_v2d(v));
+    if (v.vt == GXV_STRING)
+        return gx_s2date(v.u.s);
+    return gx_d2date(gx_v2d(v));
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_v2s(NBVar v)
+GxStr gx_v2s(GxVar v)
 {
     switch (v.vt)
     {
-    case NBV_EMPTY:
+    case GXV_EMPTY:
         return NULL;
-    case NBV_NULL:
+    case GXV_NULL:
         i_null();
-    case NBV_STRING:
-        return nb_sref(v.u.s);
-    case NBV_SINGLE:
-        return nb_fstr((float)v.u.d);
-    case NBV_DOUBLE:
-        return nb_dstr(v.u.d);
-    case NBV_DATE:
-        return nb_datestr(v.u.d);
-    case NBV_CURRENCY:
-        return nb_curstr(v.u.i);
-    case NBV_BOOLEAN:
-        return nb_bstr((nbbool)v.u.i);
-    case NBV_ERROR:
-        return nb_snew("Error", 5);
+    case GXV_STRING:
+        return gx_sref(v.u.s);
+    case GXV_SINGLE:
+        return gx_fstr((float)v.u.d);
+    case GXV_DOUBLE:
+        return gx_dstr(v.u.d);
+    case GXV_DATE:
+        return gx_datestr(v.u.d);
+    case GXV_CURRENCY:
+        return gx_curstr(v.u.i);
+    case GXV_BOOLEAN:
+        return gx_bstr((gxbool)v.u.i);
+    case GXV_ERROR:
+        return gx_snew("Error", 5);
     default:
         if (i_isint(v.vt))
-            return nb_istr(v.u.i);
-        nb_err(13);
+            return gx_istr(v.u.i);
+        gx_err(13);
     }
 }
 
 /*---------------------------------------------------------------------------*/
 
-nbbool nb_v2b(NBVar v)
+gxbool gx_v2b(GxVar v)
 {
     switch (v.vt)
     {
-    case NBV_EMPTY:
+    case GXV_EMPTY:
         return 0;
-    case NBV_NULL:
+    case GXV_NULL:
         i_null();
-    case NBV_STRING:
-        return nb_s2bool(v.u.s);
-    case NBV_SINGLE:
-    case NBV_DOUBLE:
-    case NBV_DATE:
-        return NB_B(v.u.d != 0);
+    case GXV_STRING:
+        return gx_s2bool(v.u.s);
+    case GXV_SINGLE:
+    case GXV_DOUBLE:
+    case GXV_DATE:
+        return GX_B(v.u.d != 0);
     default:
-        if (i_isint(v.vt) || v.vt == NBV_CURRENCY)
-            return NB_B(v.u.i != 0);
-        nb_err(13);
+        if (i_isint(v.vt) || v.vt == GXV_CURRENCY)
+            return GX_B(v.u.i != 0);
+        gx_err(13);
     }
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* If v: Null is not true */
-nbbool nb_vtrue(NBVar v)
+gxbool gx_vtrue(GxVar v)
 {
-    if (v.vt == NBV_NULL)
+    if (v.vt == GXV_NULL)
         return 0;
-    return nb_v2b(v);
+    return gx_v2b(v);
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBArray *nb_varr(NBVar v)
+GxArray *gx_varr(GxVar v)
 {
-    if (!(v.vt & NBV_ARRAY))
-        nb_err(13);
+    if (!(v.vt & GXV_ARRAY))
+        gx_err(13);
     if (v.u.a == NULL)
-        nb_err(9);
+        gx_err(9);
     return v.u.a;
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* arr = v: the array of the Variant, a copy, if its elements are those of arr */
-NBArray *nb_v2a(NBVar v, int32_t type)
+GxArray *gx_v2a(GxVar v, int32_t type)
 {
-    NBArray *a = NULL;
-    if (!(v.vt & NBV_ARRAY) || (v.u.a != NULL && v.u.a->type != type))
-        nb_err(13);
-    nb_acopyx(&a, v.u.a);
+    GxArray *a = NULL;
+    if (!(v.vt & GXV_ARRAY) || (v.u.a != NULL && v.u.a->type != type))
+        gx_err(13);
+    gx_acopyx(&a, v.u.a);
     if (a != NULL)
         a->fixed = 0;
     return a;
@@ -503,27 +503,27 @@ static int i_rank(int32_t vt)
 {
     switch (vt)
     {
-    case NBV_BYTE:
+    case GXV_BYTE:
         return 1;
-    case NBV_EMPTY:
-    case NBV_BOOLEAN:
-    case NBV_INTEGER:
+    case GXV_EMPTY:
+    case GXV_BOOLEAN:
+    case GXV_INTEGER:
         return 2;
-    case NBV_LONG:
+    case GXV_LONG:
         return 3;
-    case NBV_LONGLONG:
+    case GXV_LONGLONG:
         return 4;
-    case NBV_CURRENCY:
+    case GXV_CURRENCY:
         return 5;
-    case NBV_SINGLE:
+    case GXV_SINGLE:
         return 6;
-    case NBV_DOUBLE:
-    case NBV_STRING:
+    case GXV_DOUBLE:
+    case GXV_STRING:
         return 7;
-    case NBV_DATE:
+    case GXV_DATE:
         return 8;
     default:
-        nb_err(13);
+        gx_err(13);
     }
 }
 
@@ -533,76 +533,76 @@ static int i_rank(int32_t vt)
 /*---------------------------------------------------------------------------*/
 
 /* An integer result in the smallest of byte, Integer, Long that holds it, from rank r up */
-static NBVar i_intres(int64_t v, int r, int overflow)
+static GxVar i_intres(int64_t v, int r, int overflow)
 {
     if (!overflow)
     {
         if (r <= 1 && v >= 0 && v <= 255)
-            return nb_vfromi(v, NBV_BYTE);
+            return gx_vfromi(v, GXV_BYTE);
         if (r <= 2 && v >= INT16_MIN && v <= INT16_MAX)
-            return nb_vfromi(v, NBV_INTEGER);
+            return gx_vfromi(v, GXV_INTEGER);
         if (r <= 3 && v >= INT32_MIN && v <= INT32_MAX)
-            return nb_vfromi(v, NBV_LONG);
+            return gx_vfromi(v, GXV_LONG);
         if (r == 4)
-            return nb_vfromi(v, NBV_LONGLONG);
+            return gx_vfromi(v, GXV_LONGLONG);
     }
     if (r == 4)
-        nb_err(6);
-    return nb_vfromd((double)v, NBV_DOUBLE);
+        gx_err(6);
+    return gx_vfromd((double)v, GXV_DOUBLE);
 }
 
 /*---------------------------------------------------------------------------*/
 
-static NBVar i_cat(NBVar a, NBVar b)
+static GxVar i_cat(GxVar a, GxVar b)
 {
-    NBVar r;
-    NBStr sa, sb, s;
-    if (a.vt == NBV_NULL && b.vt == NBV_NULL)
-        return nb_vnull();
-    sa = a.vt == NBV_NULL ? NULL : nb_v2s(a);
-    sb = b.vt == NBV_NULL ? NULL : nb_v2s(b);
-    s = nb_cat(sa, sb);
-    r = nb_vfroms(s);
-    nb_sfree(&s);
-    nb_sfree(&sa);
-    nb_sfree(&sb);
+    GxVar r;
+    GxStr sa, sb, s;
+    if (a.vt == GXV_NULL && b.vt == GXV_NULL)
+        return gx_vnull();
+    sa = a.vt == GXV_NULL ? NULL : gx_v2s(a);
+    sb = b.vt == GXV_NULL ? NULL : gx_v2s(b);
+    s = gx_cat(sa, sb);
+    r = gx_vfroms(s);
+    gx_sfree(&s);
+    gx_sfree(&sa);
+    gx_sfree(&sb);
     return r;
 }
 
 /*---------------------------------------------------------------------------*/
 
-static NBVar i_logic(int32_t op, NBVar a, NBVar b)
+static GxVar i_logic(int32_t op, GxVar a, GxVar b)
 {
     int64_t x, y, r;
-    int both_bool = (a.vt == NBV_BOOLEAN || a.vt == NBV_NULL) && (b.vt == NBV_BOOLEAN || b.vt == NBV_NULL);
+    int both_bool = (a.vt == GXV_BOOLEAN || a.vt == GXV_NULL) && (b.vt == GXV_BOOLEAN || b.vt == GXV_NULL);
     /* Null And False is False, Null Or True is True, otherwise Null */
-    if (a.vt == NBV_NULL || b.vt == NBV_NULL)
+    if (a.vt == GXV_NULL || b.vt == GXV_NULL)
     {
-        NBVar other = a.vt == NBV_NULL ? b : a;
-        if (other.vt != NBV_NULL)
+        GxVar other = a.vt == GXV_NULL ? b : a;
+        if (other.vt != GXV_NULL)
         {
-            int64_t o = nb_v2ll(other);
-            if (op == NBOP_AND && o == 0)
-                return both_bool ? nb_vfromb(0) : nb_vfromi(0, NBV_LONG);
-            if (op == NBOP_OR && o == -1)
-                return nb_vfromb(-1);
+            int64_t o = gx_v2ll(other);
+            if (op == GXOP_AND && o == 0)
+                return both_bool ? gx_vfromb(0) : gx_vfromi(0, GXV_LONG);
+            if (op == GXOP_OR && o == -1)
+                return gx_vfromb(-1);
         }
-        return nb_vnull();
+        return gx_vnull();
     }
-    x = nb_v2ll(a);
-    y = nb_v2ll(b);
+    x = gx_v2ll(a);
+    y = gx_v2ll(b);
     switch (op)
     {
-    case NBOP_AND:
+    case GXOP_AND:
         r = x & y;
         break;
-    case NBOP_OR:
+    case GXOP_OR:
         r = x | y;
         break;
-    case NBOP_XOR:
+    case GXOP_XOR:
         r = x ^ y;
         break;
-    case NBOP_EQV:
+    case GXOP_EQV:
         r = ~(x ^ y);
         break;
     default:
@@ -610,34 +610,34 @@ static NBVar i_logic(int32_t op, NBVar a, NBVar b)
         break;
     }
     if (both_bool)
-        return nb_vfromb((nbbool)(r != 0 ? -1 : 0));
+        return gx_vfromb((gxbool)(r != 0 ? -1 : 0));
     {
         int ra = i_isint(a.vt) ? i_rank(a.vt) : 3, rb = i_isint(b.vt) ? i_rank(b.vt) : 3, rk = ra > rb ? ra : rb;
         if (rk == 1)
-            return nb_vfromi((uint8_t)r, NBV_BYTE);
+            return gx_vfromi((uint8_t)r, GXV_BYTE);
         if (rk == 2)
-            return nb_vfromi((int16_t)r, NBV_INTEGER);
+            return gx_vfromi((int16_t)r, GXV_INTEGER);
         if (rk == 3)
-            return nb_vfromi((int32_t)r, NBV_LONG);
-        return nb_vfromi(r, NBV_LONGLONG);
+            return gx_vfromi((int32_t)r, GXV_LONG);
+        return gx_vfromi(r, GXV_LONGLONG);
     }
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBVar nb_vop(int32_t op, NBVar a, NBVar b)
+GxVar gx_vop(int32_t op, GxVar a, GxVar b)
 {
     int ra, rb, rk;
-    if (op == NBOP_CAT)
+    if (op == GXOP_CAT)
         return i_cat(a, b);
-    if (op >= NBOP_AND && op <= NBOP_IMP)
+    if (op >= GXOP_AND && op <= GXOP_IMP)
         return i_logic(op, a, b);
-    if (a.vt == NBV_NULL || b.vt == NBV_NULL)
-        return nb_vnull();
-    if ((a.vt & NBV_ARRAY) || (b.vt & NBV_ARRAY) || a.vt == NBV_ERROR || b.vt == NBV_ERROR)
-        nb_err(13);
+    if (a.vt == GXV_NULL || b.vt == GXV_NULL)
+        return gx_vnull();
+    if ((a.vt & GXV_ARRAY) || (b.vt & GXV_ARRAY) || a.vt == GXV_ERROR || b.vt == GXV_ERROR)
+        gx_err(13);
     /* + of strings (Empty with a string is "") joins */
-    if (op == NBOP_ADD && (a.vt == NBV_STRING || a.vt == NBV_EMPTY) && (b.vt == NBV_STRING || b.vt == NBV_EMPTY) && (a.vt == NBV_STRING || b.vt == NBV_STRING))
+    if (op == GXOP_ADD && (a.vt == GXV_STRING || a.vt == GXV_EMPTY) && (b.vt == GXV_STRING || b.vt == GXV_EMPTY) && (a.vt == GXV_STRING || b.vt == GXV_STRING))
         return i_cat(a, b);
 
     ra = i_rank(a.vt);
@@ -646,61 +646,61 @@ NBVar nb_vop(int32_t op, NBVar a, NBVar b)
 
     switch (op)
     {
-    case NBOP_ADD:
-    case NBOP_SUB:
-    case NBOP_MUL:
+    case GXOP_ADD:
+    case GXOP_SUB:
+    case GXOP_MUL:
         if (rk == 8)
         {
             /* Dates: Date - Date is days, Date + days a Date */
-            double r = op == NBOP_ADD ? nb_v2d(a) + nb_v2d(b) : (op == NBOP_SUB ? nb_v2d(a) - nb_v2d(b) : nb_v2d(a) * nb_v2d(b));
-            if (op == NBOP_MUL || (op == NBOP_SUB && ra == 8 && rb == 8))
-                return nb_vfromd(nb_fd(r), NBV_DOUBLE);
-            return nb_vfromd(nb_d2date(r), NBV_DATE);
+            double r = op == GXOP_ADD ? gx_v2d(a) + gx_v2d(b) : (op == GXOP_SUB ? gx_v2d(a) - gx_v2d(b) : gx_v2d(a) * gx_v2d(b));
+            if (op == GXOP_MUL || (op == GXOP_SUB && ra == 8 && rb == 8))
+                return gx_vfromd(gx_fd(r), GXV_DOUBLE);
+            return gx_vfromd(gx_d2date(r), GXV_DATE);
         }
         if (rk == 5 && ra != 6 && ra != 7 && rb != 6 && rb != 7)
         {
-            int64_t x = nb_v2cur(a), y = nb_v2cur(b), r;
-            if (op == NBOP_MUL)
-                return nb_vfromi(nb_curmul(x, y), NBV_CURRENCY);
-            if (op == NBOP_ADD ? __builtin_add_overflow(x, y, &r) : __builtin_sub_overflow(x, y, &r))
-                nb_err(6);
-            return nb_vfromi(r, NBV_CURRENCY);
+            int64_t x = gx_v2cur(a), y = gx_v2cur(b), r;
+            if (op == GXOP_MUL)
+                return gx_vfromi(gx_curmul(x, y), GXV_CURRENCY);
+            if (op == GXOP_ADD ? __builtin_add_overflow(x, y, &r) : __builtin_sub_overflow(x, y, &r))
+                gx_err(6);
+            return gx_vfromi(r, GXV_CURRENCY);
         }
         if (rk <= 4)
         {
-            int64_t x = nb_v2ll(a), y = nb_v2ll(b), r;
-            int over = op == NBOP_ADD ? __builtin_add_overflow(x, y, &r) : (op == NBOP_SUB ? __builtin_sub_overflow(x, y, &r) : __builtin_mul_overflow(x, y, &r));
+            int64_t x = gx_v2ll(a), y = gx_v2ll(b), r;
+            int over = op == GXOP_ADD ? __builtin_add_overflow(x, y, &r) : (op == GXOP_SUB ? __builtin_sub_overflow(x, y, &r) : __builtin_mul_overflow(x, y, &r));
             return i_intres(r, rk, over);
         }
         {
-            double r = op == NBOP_ADD ? nb_v2d(a) + nb_v2d(b) : (op == NBOP_SUB ? nb_v2d(a) - nb_v2d(b) : nb_v2d(a) * nb_v2d(b));
+            double r = op == GXOP_ADD ? gx_v2d(a) + gx_v2d(b) : (op == GXOP_SUB ? gx_v2d(a) - gx_v2d(b) : gx_v2d(a) * gx_v2d(b));
             /* Single stays Single unless a Long or a Currency is in it, or it overflows */
             if (rk == 6 && ra != 3 && rb != 3 && ra != 4 && rb != 4 && ra != 5 && rb != 5 && fabs(r) <= 3.402823466e38)
-                return nb_vfromd((float)r, NBV_SINGLE);
-            return nb_vfromd(nb_fd(r), NBV_DOUBLE);
+                return gx_vfromd((float)r, GXV_SINGLE);
+            return gx_vfromd(gx_fd(r), GXV_DOUBLE);
         }
-    case NBOP_DIV:
+    case GXOP_DIV:
     {
-        double x = nb_v2d(a), y = nb_v2d(b);
+        double x = gx_v2d(a), y = gx_v2d(b);
         if (y == 0)
-            nb_err(x == 0 ? 6 : 11);
+            gx_err(x == 0 ? 6 : 11);
         if (rk <= 2 || (rk == 6 && ra != 3 && rb != 3 && ra != 4 && rb != 4 && ra != 5 && rb != 5))
         {
             if (rk == 6 || (ra == 6 || rb == 6))
-                return nb_vfromd((float)(x / y), NBV_SINGLE);
+                return gx_vfromd((float)(x / y), GXV_SINGLE);
         }
-        return nb_vfromd(nb_fd(x / y), NBV_DOUBLE);
+        return gx_vfromd(gx_fd(x / y), GXV_DOUBLE);
     }
-    case NBOP_IDIV:
-    case NBOP_MOD:
+    case GXOP_IDIV:
+    case GXOP_MOD:
     {
         int ia = ra <= 4 ? ra : 3, ib = rb <= 4 ? rb : 3, ik = ia > ib ? ia : ib;
-        int64_t x = nb_v2ll(a), y = nb_v2ll(b);
-        int64_t r = op == NBOP_IDIV ? nb_idiv(x, y) : nb_mod(x, y);
+        int64_t x = gx_v2ll(a), y = gx_v2ll(b);
+        int64_t r = op == GXOP_IDIV ? gx_idiv(x, y) : gx_mod(x, y);
         return i_intres(r, ik, 0);
     }
     default:
-        return nb_vfromd(nb_pow(nb_v2d(a), nb_v2d(b)), NBV_DOUBLE);
+        return gx_vfromd(gx_pow(gx_v2d(a), gx_v2d(b)), GXV_DOUBLE);
     }
 }
 
@@ -708,154 +708,154 @@ NBVar nb_vop(int32_t op, NBVar a, NBVar b)
 
 static int i_numeric(int32_t vt)
 {
-    return i_isint(vt) || vt == NBV_SINGLE || vt == NBV_DOUBLE || vt == NBV_CURRENCY || vt == NBV_DATE;
+    return i_isint(vt) || vt == GXV_SINGLE || vt == GXV_DOUBLE || vt == GXV_CURRENCY || vt == GXV_DATE;
 }
 
 /*---------------------------------------------------------------------------*/
 
-nbbool nb_vcmp(int32_t op, NBVar a, NBVar b, int32_t text)
+gxbool gx_vcmp(int32_t op, GxVar a, GxVar b, int32_t text)
 {
     int c;
-    if (a.vt == NBV_NULL || b.vt == NBV_NULL)
+    if (a.vt == GXV_NULL || b.vt == GXV_NULL)
         return 0;
-    if ((a.vt & NBV_ARRAY) || (b.vt & NBV_ARRAY))
-        nb_err(13);
-    if ((a.vt == NBV_STRING || a.vt == NBV_EMPTY) && (b.vt == NBV_STRING || b.vt == NBV_EMPTY) && (a.vt == NBV_STRING || b.vt == NBV_STRING))
+    if ((a.vt & GXV_ARRAY) || (b.vt & GXV_ARRAY))
+        gx_err(13);
+    if ((a.vt == GXV_STRING || a.vt == GXV_EMPTY) && (b.vt == GXV_STRING || b.vt == GXV_EMPTY) && (a.vt == GXV_STRING || b.vt == GXV_STRING))
     {
-        c = nb_scmp(a.vt == NBV_STRING ? a.u.s : NULL, b.vt == NBV_STRING ? b.u.s : NULL, text);
+        c = gx_scmp(a.vt == GXV_STRING ? a.u.s : NULL, b.vt == GXV_STRING ? b.u.s : NULL, text);
     }
-    else if (a.vt == NBV_STRING || b.vt == NBV_STRING)
+    else if (a.vt == GXV_STRING || b.vt == GXV_STRING)
     {
         /* a number is less than a string */
-        c = a.vt == NBV_STRING ? 1 : -1;
+        c = a.vt == GXV_STRING ? 1 : -1;
     }
     else if (i_isint(a.vt) && i_isint(b.vt))
     {
         c = a.u.i < b.u.i ? -1 : (a.u.i > b.u.i ? 1 : 0);
     }
-    else if (a.vt == NBV_CURRENCY && b.vt == NBV_CURRENCY)
+    else if (a.vt == GXV_CURRENCY && b.vt == GXV_CURRENCY)
     {
         c = a.u.i < b.u.i ? -1 : (a.u.i > b.u.i ? 1 : 0);
     }
     else
     {
-        double x = nb_v2d(a), y = nb_v2d(b);
+        double x = gx_v2d(a), y = gx_v2d(b);
         if (!i_numeric(a.vt) || !i_numeric(b.vt))
-            nb_err(13);
+            gx_err(13);
         c = x < y ? -1 : (x > y ? 1 : 0);
     }
     switch (op)
     {
-    case NBOP_EQ:
-        return NB_B(c == 0);
-    case NBOP_NE:
-        return NB_B(c != 0);
-    case NBOP_LT:
-        return NB_B(c < 0);
-    case NBOP_GT:
-        return NB_B(c > 0);
-    case NBOP_LE:
-        return NB_B(c <= 0);
+    case GXOP_EQ:
+        return GX_B(c == 0);
+    case GXOP_NE:
+        return GX_B(c != 0);
+    case GXOP_LT:
+        return GX_B(c < 0);
+    case GXOP_GT:
+        return GX_B(c > 0);
+    case GXOP_LE:
+        return GX_B(c <= 0);
     default:
-        return NB_B(c >= 0);
+        return GX_B(c >= 0);
     }
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBVar nb_vneg(NBVar a)
+GxVar gx_vneg(GxVar a)
 {
-    NBVar zero = nb_vfromi(0, NBV_INTEGER);
-    if (a.vt == NBV_NULL)
-        return nb_vnull();
-    if (a.vt == NBV_DATE)
-        return nb_vfromd(-a.u.d, NBV_DOUBLE);
-    if (a.vt == NBV_BYTE || a.vt == NBV_BOOLEAN || a.vt == NBV_EMPTY)
+    GxVar zero = gx_vfromi(0, GXV_INTEGER);
+    if (a.vt == GXV_NULL)
+        return gx_vnull();
+    if (a.vt == GXV_DATE)
+        return gx_vfromd(-a.u.d, GXV_DOUBLE);
+    if (a.vt == GXV_BYTE || a.vt == GXV_BOOLEAN || a.vt == GXV_EMPTY)
         return i_intres(-a.u.i, 2, 0);
-    return nb_vop(NBOP_SUB, zero, a);
+    return gx_vop(GXOP_SUB, zero, a);
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBVar nb_vnot(NBVar a)
+GxVar gx_vnot(GxVar a)
 {
-    if (a.vt == NBV_NULL)
-        return nb_vnull();
-    if (a.vt == NBV_BOOLEAN)
-        return nb_vfromb((nbbool)~a.u.i);
-    if (a.vt == NBV_BYTE)
-        return nb_vfromi((uint8_t)~a.u.i, NBV_BYTE);
-    if (a.vt == NBV_INTEGER || a.vt == NBV_EMPTY)
-        return nb_vfromi((int16_t)~a.u.i, NBV_INTEGER);
-    if (a.vt == NBV_LONGLONG)
-        return nb_vfromi(~a.u.i, NBV_LONGLONG);
-    return nb_vfromi((int32_t)~nb_v2ll(a), NBV_LONG);
+    if (a.vt == GXV_NULL)
+        return gx_vnull();
+    if (a.vt == GXV_BOOLEAN)
+        return gx_vfromb((gxbool)~a.u.i);
+    if (a.vt == GXV_BYTE)
+        return gx_vfromi((uint8_t)~a.u.i, GXV_BYTE);
+    if (a.vt == GXV_INTEGER || a.vt == GXV_EMPTY)
+        return gx_vfromi((int16_t)~a.u.i, GXV_INTEGER);
+    if (a.vt == GXV_LONGLONG)
+        return gx_vfromi(~a.u.i, GXV_LONGLONG);
+    return gx_vfromi((int32_t)~gx_v2ll(a), GXV_LONG);
 }
 
 /*===========================================================================*/
 /* Arrays in Variants                                                        */
 /*===========================================================================*/
 
-static void *i_elem(NBVar v, int32_t n, const int32_t *idx)
+static void *i_elem(GxVar v, int32_t n, const int32_t *idx)
 {
-    NBArray *a = nb_varr(v);
+    GxArray *a = gx_varr(v);
     if (n == 1)
-        return nb_ai1(a, idx[0]);
+        return gx_ai1(a, idx[0]);
     if (n == 2)
-        return nb_ai2(a, idx[0], idx[1]);
-    return nb_ain(a, n, idx);
+        return gx_ai2(a, idx[0], idx[1]);
+    return gx_ain(a, n, idx);
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* An element as a Variant of its own */
-static NBVar i_from_elem(const NBArray *a, const void *p)
+static GxVar i_from_elem(const GxArray *a, const void *p)
 {
-    NBVar r;
+    GxVar r;
     memset(&r, 0, sizeof(r));
     switch (a->type)
     {
-    case NBT_BYTE:
-        return nb_vfromi(*(const uint8_t *)p, NBV_BYTE);
-    case NBT_INTEGER:
-        return nb_vfromi(*(const int16_t *)p, NBV_INTEGER);
-    case NBT_BOOLEAN:
-        return nb_vfromi(*(const int16_t *)p, NBV_BOOLEAN);
-    case NBT_LONG:
-        return nb_vfromi(*(const int32_t *)p, NBV_LONG);
-    case NBT_LONGLONG:
-        return nb_vfromi(*(const int64_t *)p, NBV_LONGLONG);
-    case NBT_CURRENCY:
-        return nb_vfromi(*(const int64_t *)p, NBV_CURRENCY);
-    case NBT_SINGLE:
-        return nb_vfromd(*(const float *)p, NBV_SINGLE);
-    case NBT_DOUBLE:
-        return nb_vfromd(*(const double *)p, NBV_DOUBLE);
-    case NBT_DATE:
-        return nb_vfromd(*(const double *)p, NBV_DATE);
-    case NBT_STRING:
-        return nb_vfroms(*(NBStr const *)p);
-    case NBT_VARIANT:
-        nb_vset(&r, *(const NBVar *)p);
+    case GXT_BYTE:
+        return gx_vfromi(*(const uint8_t *)p, GXV_BYTE);
+    case GXT_INTEGER:
+        return gx_vfromi(*(const int16_t *)p, GXV_INTEGER);
+    case GXT_BOOLEAN:
+        return gx_vfromi(*(const int16_t *)p, GXV_BOOLEAN);
+    case GXT_LONG:
+        return gx_vfromi(*(const int32_t *)p, GXV_LONG);
+    case GXT_LONGLONG:
+        return gx_vfromi(*(const int64_t *)p, GXV_LONGLONG);
+    case GXT_CURRENCY:
+        return gx_vfromi(*(const int64_t *)p, GXV_CURRENCY);
+    case GXT_SINGLE:
+        return gx_vfromd(*(const float *)p, GXV_SINGLE);
+    case GXT_DOUBLE:
+        return gx_vfromd(*(const double *)p, GXV_DOUBLE);
+    case GXT_DATE:
+        return gx_vfromd(*(const double *)p, GXV_DATE);
+    case GXT_STRING:
+        return gx_vfroms(*(GxStr const *)p);
+    case GXT_VARIANT:
+        gx_vset(&r, *(const GxVar *)p);
         return r;
-    case NBT_OBJECT:
-        return nb_vfromo(*(NBObj *const *)p);
+    case GXT_OBJECT:
+        return gx_vfromo(*(GxObj *const *)p);
     default:
-        nb_err(13);
+        gx_err(13);
     }
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* For Each over an array a Variant holds: element k (storage order) as a Variant */
-NBVar nb_velem(NBArray *a, int64_t k)
+GxVar gx_velem(GxArray *a, int64_t k)
 {
-    return i_from_elem(a, nb_aelem(a, k));
+    return i_from_elem(a, gx_aelem(a, k));
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBVar nb_vget(NBVar v, int32_t n, const int32_t *idx)
+GxVar gx_vget(GxVar v, int32_t n, const int32_t *idx)
 {
     void *p = i_elem(v, n, idx);
     return i_from_elem(v.u.a, p);
@@ -863,73 +863,73 @@ NBVar nb_vget(NBVar v, int32_t n, const int32_t *idx)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_vput(NBVar *v, int32_t n, const int32_t *idx, NBVar x)
+void gx_vput(GxVar *v, int32_t n, const int32_t *idx, GxVar x)
 {
     void *p = i_elem(*v, n, idx);
     switch (v->u.a->type)
     {
-    case NBT_BYTE:
-        *(uint8_t *)p = nb_ll2b(nb_v2ll(x));
+    case GXT_BYTE:
+        *(uint8_t *)p = gx_ll2b(gx_v2ll(x));
         break;
-    case NBT_INTEGER:
-        *(int16_t *)p = nb_ll2i(nb_v2ll(x));
+    case GXT_INTEGER:
+        *(int16_t *)p = gx_ll2i(gx_v2ll(x));
         break;
-    case NBT_BOOLEAN:
-        *(int16_t *)p = nb_v2b(x);
+    case GXT_BOOLEAN:
+        *(int16_t *)p = gx_v2b(x);
         break;
-    case NBT_LONG:
-        *(int32_t *)p = nb_ll2l(nb_v2ll(x));
+    case GXT_LONG:
+        *(int32_t *)p = gx_ll2l(gx_v2ll(x));
         break;
-    case NBT_LONGLONG:
-        *(int64_t *)p = nb_v2ll(x);
+    case GXT_LONGLONG:
+        *(int64_t *)p = gx_v2ll(x);
         break;
-    case NBT_CURRENCY:
-        *(int64_t *)p = nb_v2cur(x);
+    case GXT_CURRENCY:
+        *(int64_t *)p = gx_v2cur(x);
         break;
-    case NBT_SINGLE:
-        *(float *)p = nb_d2f(nb_v2d(x));
+    case GXT_SINGLE:
+        *(float *)p = gx_d2f(gx_v2d(x));
         break;
-    case NBT_DOUBLE:
-        *(double *)p = nb_v2d(x);
+    case GXT_DOUBLE:
+        *(double *)p = gx_v2d(x);
         break;
-    case NBT_DATE:
-        *(double *)p = nb_v2date(x);
+    case GXT_DATE:
+        *(double *)p = gx_v2date(x);
         break;
-    case NBT_STRING:
+    case GXT_STRING:
     {
-        NBStr s = nb_v2s(x);
-        nb_smove((NBStr *)p, &s);
+        GxStr s = gx_v2s(x);
+        gx_smove((GxStr *)p, &s);
         break;
     }
-    case NBT_VARIANT:
-        nb_vset((NBVar *)p, x);
+    case GXT_VARIANT:
+        gx_vset((GxVar *)p, x);
         break;
-    case NBT_OBJECT:
+    case GXT_OBJECT:
     {
-        NBObj *o = nb_v2o(x);
-        nb_omove((NBObj **)p, &o);
+        GxObj *o = gx_v2o(x);
+        gx_omove((GxObj **)p, &o);
         break;
     }
     default:
-        nb_err(13);
+        gx_err(13);
     }
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* Array(...) and a ParamArray: from 0, UBound -1 when there are none */
-NBArray *nb_varray(int32_t n, const NBVar *items)
+GxArray *gx_varray(int32_t n, const GxVar *items)
 {
-    NBArray *a = i_anew(NBT_VARIANT, sizeof(NBVar), 0, n);
+    GxArray *a = i_anew(GXT_VARIANT, sizeof(GxVar), 0, n);
     int32_t i;
     for (i = 0; i < n; ++i)
-        nb_vset((NBVar *)a->data + i, items[i]);
+        gx_vset((GxVar *)a->data + i, items[i]);
     return a;
 }
 
 /*---------------------------------------------------------------------------*/
 
-int64_t nb_acount(NBArray *a)
+int64_t gx_acount(GxArray *a)
 {
     int64_t n = 1;
     int16_t i;
@@ -942,7 +942,7 @@ int64_t nb_acount(NBArray *a)
 
 /*---------------------------------------------------------------------------*/
 
-void *nb_aelem(NBArray *a, int64_t k)
+void *gx_aelem(GxArray *a, int64_t k)
 {
     return a->data + k * a->elsize;
 }
@@ -951,7 +951,7 @@ void *nb_aelem(NBArray *a, int64_t k)
 /* What a Variant is                                                         */
 /*===========================================================================*/
 
-int16_t nb_vartype(NBVar v)
+int16_t gx_vartype(GxVar v)
 {
     return (int16_t)v.vt;
 }
@@ -962,35 +962,35 @@ static const char *i_name(int32_t vt)
 {
     switch (vt)
     {
-    case NBV_EMPTY:
+    case GXV_EMPTY:
         return "Empty";
-    case NBV_NULL:
+    case GXV_NULL:
         return "Null";
-    case NBV_INTEGER:
+    case GXV_INTEGER:
         return "Integer";
-    case NBV_LONG:
+    case GXV_LONG:
         return "Long";
-    case NBV_SINGLE:
+    case GXV_SINGLE:
         return "Single";
-    case NBV_DOUBLE:
+    case GXV_DOUBLE:
         return "Double";
-    case NBV_CURRENCY:
+    case GXV_CURRENCY:
         return "Currency";
-    case NBV_DATE:
+    case GXV_DATE:
         return "Date";
-    case NBV_STRING:
+    case GXV_STRING:
         return "String";
-    case NBV_OBJECT:
+    case GXV_OBJECT:
         return "Object";
-    case NBV_ERROR:
+    case GXV_ERROR:
         return "Error";
-    case NBV_BOOLEAN:
+    case GXV_BOOLEAN:
         return "Boolean";
-    case NBV_VARIANT:
+    case GXV_VARIANT:
         return "Variant";
-    case NBV_BYTE:
+    case GXV_BYTE:
         return "Byte";
-    case NBV_LONGLONG:
+    case GXV_LONGLONG:
         return "LongLong";
     default:
         return "Unknown";
@@ -999,80 +999,80 @@ static const char *i_name(int32_t vt)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_typename(NBVar v)
+GxStr gx_typename(GxVar v)
 {
     char b[96];
-    const char *n = i_name(v.vt & ~NBV_ARRAY);
-    if (v.vt == NBV_OBJECT)
-        n = v.u.o != NULL ? ((NBObj *)v.u.o)->cls->name : "Nothing";
-    int len = snprintf(b, sizeof(b), "%s%s", n, (v.vt & NBV_ARRAY) ? "()" : "");
-    return nb_snew(b, len);
+    const char *n = i_name(v.vt & ~GXV_ARRAY);
+    if (v.vt == GXV_OBJECT)
+        n = v.u.o != NULL ? ((GxObj *)v.u.o)->cls->name : "Nothing";
+    int len = snprintf(b, sizeof(b), "%s%s", n, (v.vt & GXV_ARRAY) ? "()" : "");
+    return gx_snew(b, len);
 }
 
 /*---------------------------------------------------------------------------*/
 
-nbbool nb_isempty(NBVar v)
+gxbool gx_isempty(GxVar v)
 {
-    return NB_B(v.vt == NBV_EMPTY);
+    return GX_B(v.vt == GXV_EMPTY);
 }
 
 /*---------------------------------------------------------------------------*/
 
-nbbool nb_isnull(NBVar v)
+gxbool gx_isnull(GxVar v)
 {
-    return NB_B(v.vt == NBV_NULL);
+    return GX_B(v.vt == GXV_NULL);
 }
 
 /*---------------------------------------------------------------------------*/
 
-nbbool nb_isarray(NBVar v)
+gxbool gx_isarray(GxVar v)
 {
-    return NB_B((v.vt & NBV_ARRAY) != 0);
+    return GX_B((v.vt & GXV_ARRAY) != 0);
 }
 
 /*---------------------------------------------------------------------------*/
 
-nbbool nb_ismissing(NBVar v)
+gxbool gx_ismissing(GxVar v)
 {
-    return NB_B(v.vt == NBV_ERROR && v.u.i == i_MISSING);
+    return GX_B(v.vt == GXV_ERROR && v.u.i == i_MISSING);
 }
 
 /*---------------------------------------------------------------------------*/
 
-nbbool nb_visnumeric(NBVar v)
+gxbool gx_visnumeric(GxVar v)
 {
-    if (v.vt == NBV_STRING)
-        return nb_isnumeric(v.u.s);
-    return NB_B(i_numeric(v.vt) && v.vt != NBV_DATE);
+    if (v.vt == GXV_STRING)
+        return gx_isnumeric(v.u.s);
+    return GX_B(i_numeric(v.vt) && v.vt != GXV_DATE);
 }
 
 /*---------------------------------------------------------------------------*/
 
-nbbool nb_visdate(NBVar v)
+gxbool gx_visdate(GxVar v)
 {
-    if (v.vt == NBV_STRING)
-        return nb_isdate(v.u.s);
-    return NB_B(v.vt == NBV_DATE);
+    if (v.vt == GXV_STRING)
+        return gx_isdate(v.u.s);
+    return GX_B(v.vt == GXV_DATE);
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_format_v(NBVar v, NBStr fmt)
+GxStr gx_format_v(GxVar v, GxStr fmt)
 {
     switch (v.vt)
     {
-    case NBV_EMPTY:
-    case NBV_NULL:
+    case GXV_EMPTY:
+    case GXV_NULL:
         return NULL;
-    case NBV_STRING:
-        return nb_format_s(v.u.s, fmt);
-    case NBV_DATE:
-        return nb_format_date(v.u.d, fmt);
-    case NBV_BOOLEAN:
-        return nb_format_b((nbbool)v.u.i, fmt);
+    case GXV_STRING:
+        return gx_format_s(v.u.s, fmt);
+    case GXV_DATE:
+        return gx_format_date(v.u.d, fmt);
+    case GXV_BOOLEAN:
+        return gx_format_b((gxbool)v.u.i, fmt);
     default:
         if (fmt == NULL)
-            return nb_v2s(v);
-        return nb_format_n(nb_v2d(v), fmt);
+            return gx_v2s(v);
+        return gx_format_n(gx_v2d(v), fmt);
     }
 }

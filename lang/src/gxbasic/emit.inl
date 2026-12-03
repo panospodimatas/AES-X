@@ -102,7 +102,7 @@ X em_vbobj(Ctx *ctx, const char *obj, const char *member, Vec *args, Expr *rhs, 
 const char *em_ctype(int k);
 
 /* Open, Close, Print #, Write #, Input #, Line Input #, Get, Put, Seek, Name (fileio.c); 0 when st is none */
-int nb_file_statement(Ctx *ctx, Stmt *st);
+int gx_file_statement(Ctx *ctx, Stmt *st);
 
 void em_out(Ctx *ctx, const char *fmt, ...);
 

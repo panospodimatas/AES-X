@@ -3,7 +3,7 @@
     py -3 tests\\fpcref.py [-fpc DIR] [-corpus FILE] [-only NAME] [-jobs N] [-fpctests DIR]
 
 Every program of the corpus is built twice: by Free Pascal (the reference, fpc -Px86_64
-for Windows x64) and by gxPascal (gxpascal, then llvm-mingw's clang with nprt and nbrt,
+for Windows x64) and by gxPascal (gxpascal, then llvm-mingw's clang with nprt and gxrt,
 as tests\\pascal.ps1 does). Both run with the same arguments and input, and what they
 print and their exit codes must match (line ends' blanks aside; binary output byte for
 byte). A program Free Pascal itself can't build or run is left out.
@@ -177,7 +177,7 @@ def np_build(it, d):
     cfiles = [os.path.join(gen, f) for f in os.listdir(gen) if f.endswith('.c')]
     exe = os.path.join(d, 'prog.exe')
     cmd = [CC] + CFLAGS + ['-I' + os.path.join(ROOT, 'src'), '-I' + gen] + cfiles + \
-          ['-L' + os.path.join(NPOUT, 'lib'), '-lnprt', '-lnbrt'] + SYSLIBS + ['-lm', '-o', exe]
+          ['-L' + os.path.join(NPOUT, 'lib'), '-lnprt', '-lgxrt'] + SYSLIBS + ['-lm', '-o', exe]
     code, out, err = run(cmd, d, timeout=180)
     if code != 0:
         return None, 'clang', (out + err).decode('utf-8', 'replace')
@@ -243,8 +243,8 @@ def main():
     for f in (GXPASCAL, CC, FPC):
         if not os.path.exists(f):
             sys.exit(f'missing: {f}')
-    os.environ['NBRT_LOCALE'] = 'en-US'
-    os.environ.pop('NBRT_LEAKS', None)
+    os.environ['GXRT_LOCALE'] = 'en-US'
+    os.environ.pop('GXRT_LEAKS', None)
     os.makedirs(OUT, exist_ok=True)
     items = corpus()
     if A.only:

@@ -54,7 +54,7 @@ int main(int argc, char **argv)
 }
 "@
     Set-Content -Encoding ascii "$dir\main.c" $main
-    $c = @(Get-ChildItem "$dir\*.c" | ForEach-Object FullName)
+    $c = @(Get-ChildItem "$dir\*.c" | ForEach-Object FullName) + @("$repo\gx\tools\gxform.c")    # (the .nform tables' form maker)
     $r = & $clang --target=x86_64-w64-mingw32 -std=gnu11 -O1 -w "-I$gx\include" "-I$sdk\include" "-I$dir" @c @libs -mconsole -o "$dir\convert.exe" 2>&1
     if ($LASTEXITCODE) { "nform2xfm: $form`: not built"; $r | Select-Object -First 10; $fails++; continue }
     $dest = if ($Out) { "$Out\$([IO.Path]::GetFileNameWithoutExtension($src)).xfm" } else { [IO.Path]::ChangeExtension($src, '.xfm') }

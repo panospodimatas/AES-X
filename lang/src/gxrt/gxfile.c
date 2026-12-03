@@ -1,14 +1,14 @@
 /*
  * AES Everywhere
- * nbrt: Print to the console and to files, file numbers, the file system
+ * gxrt: Print to the console and to files, file numbers, the file system
  *
  * Files hold UTF-8 and end lines with CR LF, as VB6's do (but in ANSI).
  *
  * On GemX file names are case-insensitive: Dir$ matches them in any case.
  */
 
-#include "nbrt.h"
-#include "nbrt.inl"
+#include "gxrt.h"
+#include "gxrt.inl"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,23 +44,23 @@ static int32_t i_CAPCOL = 0;
 /*---------------------------------------------------------------------------*/
 
 #if defined(_WIN32)
-static wchar_t *i_wide(NBStr s)
+static wchar_t *i_wide(GxStr s)
 {
-    int n = MultiByteToWideChar(CP_UTF8, 0, nb_cstr(s), -1, NULL, 0);
+    int n = MultiByteToWideChar(CP_UTF8, 0, gx_cstr(s), -1, NULL, 0);
     wchar_t *w = i_alloc((size_t)(n + 1) * sizeof(wchar_t));
-    MultiByteToWideChar(CP_UTF8, 0, nb_cstr(s), -1, w, n);
+    MultiByteToWideChar(CP_UTF8, 0, gx_cstr(s), -1, w, n);
     return w;
 }
 
 /*---------------------------------------------------------------------------*/
 
-static NBStr i_utf8(const wchar_t *w)
+static GxStr i_utf8(const wchar_t *w)
 {
     int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, NULL, 0, NULL, NULL);
     char *b = i_alloc((size_t)n + 1);
-    NBStr s;
+    GxStr s;
     WideCharToMultiByte(CP_UTF8, 0, w, -1, b, n, NULL, NULL);
-    s = nb_snew(b, (int32_t)strlen(b));
+    s = gx_snew(b, (int32_t)strlen(b));
     free(b);
     return s;
 }
@@ -70,10 +70,10 @@ static NBStr i_utf8(const wchar_t *w)
 
 #if !defined(_WIN32)
 /* A path for Linux: VB6's '\\' is '/' (programs written for Windows name files so) */
-static const char *i_sys(NBStr path, char *buf, size_t n)
+static const char *i_sys(GxStr path, char *buf, size_t n)
 {
     size_t i;
-    snprintf(buf, n, "%s", nb_cstr(path));
+    snprintf(buf, n, "%s", gx_cstr(path));
     for (i = 0; buf[i] != '\0'; ++i)
     {
         if (buf[i] == '\\')
@@ -85,7 +85,7 @@ static const char *i_sys(NBStr path, char *buf, size_t n)
 
 /*---------------------------------------------------------------------------*/
 
-static FILE *i_fopen(NBStr path, const char *mode)
+static FILE *i_fopen(GxStr path, const char *mode)
 {
 #if defined(_WIN32)
     wchar_t *w = i_wide(path), wm[8];
@@ -102,7 +102,7 @@ static FILE *i_fopen(NBStr path, const char *mode)
 
 /*---------------------------------------------------------------------------*/
 
-static int i_exists(NBStr path)
+static int i_exists(GxStr path)
 {
     FILE *f = i_fopen(path, "rb");
     if (f == NULL)
@@ -116,24 +116,24 @@ static int i_exists(NBStr path)
 static i_File *i_file(int32_t n)
 {
     if (n < 1 || n >= i_MAXFILES)
-        nb_err(52);
+        gx_err(52);
     if (i_FILES[n].f == NULL)
-        nb_err(52);
+        gx_err(52);
     return &i_FILES[n];
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_open(NBStr path, int32_t mode, int32_t n, int32_t reclen)
+void gx_open(GxStr path, int32_t mode, int32_t n, int32_t reclen)
 {
     const char *m;
     FILE *f;
     if (n < 1 || n >= i_MAXFILES)
-        nb_err(52);
+        gx_err(52);
     if (i_FILES[n].f != NULL)
-        nb_err(55);
+        gx_err(55);
     if (path == NULL)
-        nb_err(75);
+        gx_err(75);
     switch (mode)
     {
     case 1:
@@ -152,7 +152,7 @@ void nb_open(NBStr path, int32_t mode, int32_t n, int32_t reclen)
     }
     f = i_fopen(path, m);
     if (f == NULL)
-        nb_err(errno == ENOENT ? (mode == 1 ? 53 : 76) : 75);
+        gx_err(errno == ENOENT ? (mode == 1 ? 53 : 76) : 75);
     i_FILES[n].f = f;
     i_FILES[n].mode = mode;
     i_FILES[n].col = 0;
@@ -161,7 +161,7 @@ void nb_open(NBStr path, int32_t mode, int32_t n, int32_t reclen)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_close(int32_t n)
+void gx_close(int32_t n)
 {
     i_File *fl = i_file(n);
     fclose(fl->f);
@@ -170,13 +170,13 @@ void nb_close(int32_t n)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_closeall(void)
+void gx_closeall(void)
 {
     int32_t n;
     for (n = 1; n < i_MAXFILES; ++n)
     {
         if (i_FILES[n].f != NULL)
-            nb_close(n);
+            gx_close(n);
     }
 }
 
@@ -184,13 +184,13 @@ void nb_closeall(void)
 
 void i_files_end(void)
 {
-    nb_closeall();
+    gx_closeall();
     fflush(stdout);
 }
 
 /*---------------------------------------------------------------------------*/
 
-int16_t nb_freefile(void)
+int16_t gx_freefile(void)
 {
     int32_t n;
     for (n = 1; n < 256; ++n)
@@ -198,7 +198,7 @@ int16_t nb_freefile(void)
         if (i_FILES[n].f == NULL)
             return (int16_t)n;
     }
-    nb_err(67);
+    gx_err(67);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -214,12 +214,12 @@ static int64_t i_size(FILE *f)
 
 /*---------------------------------------------------------------------------*/
 
-nbbool nb_eof(int32_t n)
+gxbool gx_eof(int32_t n)
 {
     i_File *fl = i_file(n);
     int c;
     if (fl->mode != 1)
-        return NB_B(ftell(fl->f) >= i_size(fl->f));
+        return GX_B(ftell(fl->f) >= i_size(fl->f));
     c = fgetc(fl->f);
     if (c == EOF)
         return -1;
@@ -229,7 +229,7 @@ nbbool nb_eof(int32_t n)
 
 /*---------------------------------------------------------------------------*/
 
-int32_t nb_lof(int32_t n)
+int32_t gx_lof(int32_t n)
 {
     i_File *fl = i_file(n);
     fflush(fl->f);
@@ -238,7 +238,7 @@ int32_t nb_lof(int32_t n)
 
 /*---------------------------------------------------------------------------*/
 
-int32_t nb_loc(int32_t n)
+int32_t gx_loc(int32_t n)
 {
     i_File *fl = i_file(n);
     long at = ftell(fl->f);
@@ -249,7 +249,7 @@ int32_t nb_loc(int32_t n)
 
 /*---------------------------------------------------------------------------*/
 
-int32_t nb_seekpos(int32_t n)
+int32_t gx_seekpos(int32_t n)
 {
     i_File *fl = i_file(n);
     long at = ftell(fl->f);
@@ -264,7 +264,7 @@ static void i_goto(i_File *fl, int32_t pos)
 {
     int64_t at;
     if (pos <= 0)
-        nb_err(63);
+        gx_err(63);
     at = fl->mode == 4 ? (int64_t)(pos - 1) * fl->reclen : (int64_t)pos - 1;
     fflush(fl->f);
     fseek(fl->f, (long)at, SEEK_SET);
@@ -272,7 +272,7 @@ static void i_goto(i_File *fl, int32_t pos)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_seek(int32_t n, int32_t pos)
+void gx_seek(int32_t n, int32_t pos)
 {
     i_goto(i_file(n), pos);
 }
@@ -301,9 +301,9 @@ static void i_out(int32_t ch, const char *s, int32_t len, int32_t nch)
     {
         i_File *fl = i_file(ch);
         if (fl->mode == 1)
-            nb_err(54);
+            gx_err(54);
         if (fwrite(s, 1, (size_t)len, fl->f) != (size_t)len)
-            nb_err(61);
+            gx_err(61);
         col = &fl->col;
     }
     for (i = len - 1; i >= 0 && s[i] != '\n'; --i)
@@ -324,23 +324,23 @@ static int32_t i_col(int32_t ch)
 /*---------------------------------------------------------------------------*/
 
 /* obj.Print's text to obj.Print text, new line; the gathering starts again */
-void nb_pr_to(NBObj *o, int32_t nl)
+void gx_pr_to(GxObj *o, int32_t nl)
 {
-    NBStr s = nb_snew(i_CAP != NULL ? i_CAP : "", i_CAPLEN);
-    NBVar args[2], r;
+    GxStr s = gx_snew(i_CAP != NULL ? i_CAP : "", i_CAPLEN);
+    GxVar args[2], r;
     i_CAPLEN = 0;
     i_CAPCOL = 0;
-    args[0] = nb_vfroms(s);
-    args[1] = nb_vfromb(nl ? -1 : 0);
-    nb_sfree(&s);
-    r = nb_ocall(o, "Print", NB_METHOD, 2, args);
-    nb_vfree(&args[0]);
-    nb_vfree(&r);
+    args[0] = gx_vfroms(s);
+    args[1] = gx_vfromb(nl ? -1 : 0);
+    gx_sfree(&s);
+    r = gx_ocall(o, "Print", GX_METHOD, 2, args);
+    gx_vfree(&args[0]);
+    gx_vfree(&r);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_pr_s(int32_t ch, NBStr s)
+void gx_pr_s(int32_t ch, GxStr s)
 {
     if (s != NULL)
         i_out(ch, s->s, s->len, s->nch);
@@ -351,38 +351,38 @@ void nb_pr_s(int32_t ch, NBStr s)
 /*---------------------------------------------------------------------------*/
 
 /* Numbers print as Str gives them, and a space after */
-static void i_prnum(int32_t ch, NBStr s)
+static void i_prnum(int32_t ch, GxStr s)
 {
-    NBStr t = i_numout(s);
-    nb_pr_s(ch, t);
+    GxStr t = i_numout(s);
+    gx_pr_s(ch, t);
     i_out(ch, " ", 1, 1);
-    nb_sfree(&t);
+    gx_sfree(&t);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_pr_i(int32_t ch, int64_t n)
+void gx_pr_i(int32_t ch, int64_t n)
 {
-    i_prnum(ch, nb_istr(n));
+    i_prnum(ch, gx_istr(n));
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_pr_d(int32_t ch, double d)
+void gx_pr_d(int32_t ch, double d)
 {
-    i_prnum(ch, nb_dstr(d));
+    i_prnum(ch, gx_dstr(d));
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_pr_f(int32_t ch, float f)
+void gx_pr_f(int32_t ch, float f)
 {
-    i_prnum(ch, nb_fstr(f));
+    i_prnum(ch, gx_fstr(f));
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_pr_b(int32_t ch, nbbool b)
+void gx_pr_b(int32_t ch, gxbool b)
 {
     if (b != 0)
         i_out(ch, "True", 4, 4);
@@ -392,59 +392,59 @@ void nb_pr_b(int32_t ch, nbbool b)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_pr_date(int32_t ch, double d)
+void gx_pr_date(int32_t ch, double d)
 {
-    NBStr s = nb_datestr(d);
-    nb_pr_s(ch, s);
-    nb_sfree(&s);
+    GxStr s = gx_datestr(d);
+    gx_pr_s(ch, s);
+    gx_sfree(&s);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_pr_cur(int32_t ch, int64_t c)
+void gx_pr_cur(int32_t ch, int64_t c)
 {
-    i_prnum(ch, nb_curstr(c));
+    i_prnum(ch, gx_curstr(c));
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* Empty prints nothing, Null "Null" */
-void nb_pr_v(int32_t ch, NBVar v)
+void gx_pr_v(int32_t ch, GxVar v)
 {
     switch (v.vt)
     {
-    case NBV_EMPTY:
+    case GXV_EMPTY:
         if (ch > 0)
             i_file(ch);
         break;
-    case NBV_NULL:
+    case GXV_NULL:
         i_out(ch, "Null", 4, 4);
         break;
-    case NBV_STRING:
-        nb_pr_s(ch, v.u.s);
+    case GXV_STRING:
+        gx_pr_s(ch, v.u.s);
         break;
-    case NBV_SINGLE:
-        nb_pr_f(ch, (float)v.u.d);
+    case GXV_SINGLE:
+        gx_pr_f(ch, (float)v.u.d);
         break;
-    case NBV_DOUBLE:
-        nb_pr_d(ch, v.u.d);
+    case GXV_DOUBLE:
+        gx_pr_d(ch, v.u.d);
         break;
-    case NBV_DATE:
-        nb_pr_date(ch, v.u.d);
+    case GXV_DATE:
+        gx_pr_date(ch, v.u.d);
         break;
-    case NBV_CURRENCY:
-        nb_pr_cur(ch, v.u.i);
+    case GXV_CURRENCY:
+        gx_pr_cur(ch, v.u.i);
         break;
-    case NBV_BOOLEAN:
-        nb_pr_b(ch, (nbbool)v.u.i);
+    case GXV_BOOLEAN:
+        gx_pr_b(ch, (gxbool)v.u.i);
         break;
-    case NBV_ERROR:
+    case GXV_ERROR:
         i_out(ch, "Error", 5, 5);
         break;
     default:
-        if (v.vt & NBV_ARRAY)
-            nb_err(13);
-        nb_pr_i(ch, v.u.i);
+        if (v.vt & GXV_ARRAY)
+            gx_err(13);
+        gx_pr_i(ch, v.u.i);
         break;
     }
 }
@@ -452,14 +452,14 @@ void nb_pr_v(int32_t ch, NBVar v)
 /*---------------------------------------------------------------------------*/
 
 /* Print zones are 14 columns wide */
-void nb_pr_comma(int32_t ch)
+void gx_pr_comma(int32_t ch)
 {
-    nb_pr_spc(ch, 14 - i_col(ch) % 14);
+    gx_pr_spc(ch, 14 - i_col(ch) % 14);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_pr_spc(int32_t ch, int32_t n)
+void gx_pr_spc(int32_t ch, int32_t n)
 {
     while (n-- > 0)
         i_out(ch, " ", 1, 1);
@@ -467,18 +467,18 @@ void nb_pr_spc(int32_t ch, int32_t n)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_pr_tab(int32_t ch, int32_t n)
+void gx_pr_tab(int32_t ch, int32_t n)
 {
     if (n < 1)
         n = 1;
     if (i_col(ch) > n - 1)
-        nb_pr_nl(ch);
-    nb_pr_spc(ch, n - 1 - i_col(ch));
+        gx_pr_nl(ch);
+    gx_pr_spc(ch, n - 1 - i_col(ch));
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_pr_nl(int32_t ch)
+void gx_pr_nl(int32_t ch)
 {
     if (ch == 0)
         i_out(0, "\n", 1, 1);
@@ -490,34 +490,34 @@ void nb_pr_nl(int32_t ch)
 /* Write # and Input #                                                       */
 /*===========================================================================*/
 
-void nb_wr_s(int32_t ch, NBStr s)
+void gx_wr_s(int32_t ch, GxStr s)
 {
     i_out(ch, "\"", 1, 1);
-    nb_pr_s(ch, s);
+    gx_pr_s(ch, s);
     i_out(ch, "\"", 1, 1);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_wr_i(int32_t ch, int64_t n)
+void gx_wr_i(int32_t ch, int64_t n)
 {
-    NBStr s = nb_istr(n);
-    nb_pr_s(ch, s);
-    nb_sfree(&s);
+    GxStr s = gx_istr(n);
+    gx_pr_s(ch, s);
+    gx_sfree(&s);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_wr_d(int32_t ch, double d)
+void gx_wr_d(int32_t ch, double d)
 {
-    NBStr s = i_dinv(d);
-    nb_pr_s(ch, s);
-    nb_sfree(&s);
+    GxStr s = i_dinv(d);
+    gx_pr_s(ch, s);
+    gx_sfree(&s);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_wr_b(int32_t ch, nbbool b)
+void gx_wr_b(int32_t ch, gxbool b)
 {
     if (b != 0)
         i_out(ch, "#TRUE#", 6, 6);
@@ -527,64 +527,64 @@ void nb_wr_b(int32_t ch, nbbool b)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_wr_date(int32_t ch, double d)
+void gx_wr_date(int32_t ch, double d)
 {
-    NBStr s = i_datetext(d, 1);
+    GxStr s = i_datetext(d, 1);
     i_out(ch, "#", 1, 1);
-    nb_pr_s(ch, s);
+    gx_pr_s(ch, s);
     i_out(ch, "#", 1, 1);
-    nb_sfree(&s);
+    gx_sfree(&s);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_wr_v(int32_t ch, NBVar v)
+void gx_wr_v(int32_t ch, GxVar v)
 {
     switch (v.vt)
     {
-    case NBV_EMPTY:
+    case GXV_EMPTY:
         if (ch != 0)
             i_file(ch);
         break;
-    case NBV_NULL:
+    case GXV_NULL:
         i_out(ch, "#NULL#", 6, 6);
         break;
-    case NBV_STRING:
-        nb_wr_s(ch, v.u.s);
+    case GXV_STRING:
+        gx_wr_s(ch, v.u.s);
         break;
-    case NBV_SINGLE:
-    case NBV_DOUBLE:
-        nb_wr_d(ch, v.u.d);
+    case GXV_SINGLE:
+    case GXV_DOUBLE:
+        gx_wr_d(ch, v.u.d);
         break;
-    case NBV_CURRENCY:
-        nb_wr_d(ch, (double)v.u.i / 10000.0);
+    case GXV_CURRENCY:
+        gx_wr_d(ch, (double)v.u.i / 10000.0);
         break;
-    case NBV_DATE:
-        nb_wr_date(ch, v.u.d);
+    case GXV_DATE:
+        gx_wr_date(ch, v.u.d);
         break;
-    case NBV_BOOLEAN:
-        nb_wr_b(ch, (nbbool)v.u.i);
+    case GXV_BOOLEAN:
+        gx_wr_b(ch, (gxbool)v.u.i);
         break;
     default:
-        if (v.vt & NBV_ARRAY)
-            nb_err(13);
-        nb_wr_i(ch, v.u.i);
+        if (v.vt & GXV_ARRAY)
+            gx_err(13);
+        gx_wr_i(ch, v.u.i);
         break;
     }
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_wr_sep(int32_t ch)
+void gx_wr_sep(int32_t ch)
 {
     i_out(ch, ",", 1, 1);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_wr_nl(int32_t ch)
+void gx_wr_nl(int32_t ch)
 {
-    nb_pr_nl(ch);
+    gx_pr_nl(ch);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -593,7 +593,7 @@ static FILE *i_input(int32_t ch)
 {
     i_File *fl = i_file(ch);
     if (fl->mode != 1 && fl->mode != 32)
-        nb_err(54);
+        gx_err(54);
     return fl->f;
 }
 
@@ -620,17 +620,17 @@ static void i_field_end(FILE *f)
 /*---------------------------------------------------------------------------*/
 
 /* The next field of Write #: a quoted string or what stands before a comma or the line end */
-NBStr nb_in_field(int32_t ch)
+GxStr gx_in_field(int32_t ch)
 {
     FILE *f = i_input(ch);
     char *b = NULL;
     size_t n = 0, cap = 0;
-    NBStr s;
+    GxStr s;
     int c = fgetc(f);
     while (c == ' ' || c == '\t' || c == '\r' || c == '\n')
         c = fgetc(f);
     if (c == EOF)
-        nb_err(62);
+        gx_err(62);
     if (c == '"')
     {
         for (c = fgetc(f); c != EOF && c != '"'; c = fgetc(f))
@@ -664,104 +664,104 @@ NBStr nb_in_field(int32_t ch)
                 ungetc(c, f);
         }
     }
-    s = nb_snew(b, (int32_t)n);
+    s = gx_snew(b, (int32_t)n);
     free(b);
     return s;
 }
 
 /*---------------------------------------------------------------------------*/
 
-double nb_in_d(int32_t ch)
+double gx_in_d(int32_t ch)
 {
-    NBStr s = nb_in_field(ch);
+    GxStr s = gx_in_field(ch);
     double d;
     if (s != NULL && strcmp(s->s, "#TRUE#") == 0)
         d = -1;
     else if (s != NULL && strcmp(s->s, "#FALSE#") == 0)
         d = 0;
     else
-        d = nb_val(s);
-    nb_sfree(&s);
+        d = gx_val(s);
+    gx_sfree(&s);
     return d;
 }
 
 /*---------------------------------------------------------------------------*/
 
-nbbool nb_in_b(int32_t ch)
+gxbool gx_in_b(int32_t ch)
 {
-    NBStr s = nb_in_field(ch);
-    nbbool b;
+    GxStr s = gx_in_field(ch);
+    gxbool b;
     if (s != NULL && strcmp(s->s, "#TRUE#") == 0)
         b = -1;
     else if (s == NULL || strcmp(s->s, "#FALSE#") == 0)
         b = 0;
     else
-        b = nb_s2bool(s);
-    nb_sfree(&s);
+        b = gx_s2bool(s);
+    gx_sfree(&s);
     return b;
 }
 
 /*---------------------------------------------------------------------------*/
 
-double nb_in_date(int32_t ch)
+double gx_in_date(int32_t ch)
 {
-    NBStr s = nb_in_field(ch);
+    GxStr s = gx_in_field(ch);
     double d;
     if (s != NULL && s->len > 2 && s->s[0] == '#' && s->s[s->len - 1] == '#')
     {
-        NBStr in = nb_mid(s, 2, s->nch - 2);
-        d = nb_s2date(in);
-        nb_sfree(&in);
+        GxStr in = gx_mid(s, 2, s->nch - 2);
+        d = gx_s2date(in);
+        gx_sfree(&in);
     }
     else
     {
-        d = nb_s2date(s);
+        d = gx_s2date(s);
     }
-    nb_sfree(&s);
+    gx_sfree(&s);
     return d;
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* Input # into a Variant: what Write # wrote, a number when it reads as one */
-NBVar nb_in_v(int32_t ch)
+GxVar gx_in_v(int32_t ch)
 {
-    NBStr s = nb_in_field(ch);
-    NBVar v;
+    GxStr s = gx_in_field(ch);
+    GxVar v;
     char *end;
     double d;
     memset(&v, 0, sizeof(v));
     if (s == NULL)
         return v;
     if (strcmp(s->s, "#NULL#") == 0)
-        v = nb_vnull();
+        v = gx_vnull();
     else if (strcmp(s->s, "#TRUE#") == 0 || strcmp(s->s, "#FALSE#") == 0)
-        v = nb_vfromb(NB_B(s->s[1] == 'T'));
+        v = gx_vfromb(GX_B(s->s[1] == 'T'));
     else if (s->len > 2 && s->s[0] == '#' && s->s[s->len - 1] == '#')
     {
-        NBStr in = nb_mid(s, 2, s->nch - 2);
-        v = nb_vfromd(nb_s2date(in), NBV_DATE);
-        nb_sfree(&in);
+        GxStr in = gx_mid(s, 2, s->nch - 2);
+        v = gx_vfromd(gx_s2date(in), GXV_DATE);
+        gx_sfree(&in);
     }
     else if ((d = strtod(s->s, &end)), *end == '\0' && end != s->s && strpbrk(s->s, "xXnNiI") == NULL)
-        v = nb_vfromd(d, NBV_DOUBLE);
+        v = gx_vfromd(d, GXV_DOUBLE);
     else
-        v = nb_vfroms(s);
-    nb_sfree(&s);
+        v = gx_vfroms(s);
+    gx_sfree(&s);
     return v;
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_lineinput(int32_t ch)
+GxStr gx_lineinput(int32_t ch)
 {
     FILE *f = i_input(ch);
     char *b = NULL;
     size_t n = 0, cap = 0;
-    NBStr s;
+    GxStr s;
     int c = fgetc(f);
     if (c == EOF)
-        nb_err(62);
+        gx_err(62);
     for (; c != EOF && c != '\n'; c = fgetc(f))
     {
         if (n + 1 >= cap)
@@ -773,7 +773,7 @@ NBStr nb_lineinput(int32_t ch)
     }
     if (n > 0 && b[n - 1] == '\r')
         --n;
-    s = nb_snew(b, (int32_t)n);
+    s = gx_snew(b, (int32_t)n);
     free(b);
     return s;
 }
@@ -781,20 +781,20 @@ NBStr nb_lineinput(int32_t ch)
 /*---------------------------------------------------------------------------*/
 
 /* Input$(n, #f): n characters */
-NBStr nb_inputn(int32_t n, int32_t ch)
+GxStr gx_inputn(int32_t n, int32_t ch)
 {
     FILE *f = i_input(ch);
     char *b;
     int32_t got = 0, chars = 0;
-    NBStr s;
+    GxStr s;
     if (n < 0)
-        nb_err(5);
+        gx_err(5);
     b = i_alloc((size_t)n * 4 + 1);
     while (chars < n)
     {
         int c = fgetc(f);
         if (c == EOF)
-            nb_err(62);
+            gx_err(62);
         b[got++] = (char)c;
         /* the rest of a UTF-8 character */
         if ((c & 0xC0) == 0xC0)
@@ -805,7 +805,7 @@ NBStr nb_inputn(int32_t n, int32_t ch)
         }
         chars++;
     }
-    s = nb_snew(b, got);
+    s = gx_snew(b, got);
     free(b);
     return s;
 }
@@ -818,7 +818,7 @@ static FILE *i_binary(int32_t ch, int32_t pos)
 {
     i_File *fl = i_file(ch);
     if (fl->mode != 32 && fl->mode != 4)
-        nb_err(54);
+        gx_err(54);
     if (pos > 0)
         i_goto(fl, pos);
     else
@@ -828,17 +828,17 @@ static FILE *i_binary(int32_t ch, int32_t pos)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_put(int32_t ch, int32_t pos, const void *p, int32_t size)
+void gx_put(int32_t ch, int32_t pos, const void *p, int32_t size)
 {
     FILE *f = i_binary(ch, pos);
     if (fwrite(p, 1, (size_t)size, f) != (size_t)size)
-        nb_err(61);
+        gx_err(61);
     fflush(f);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_get(int32_t ch, int32_t pos, void *p, int32_t size)
+void gx_get(int32_t ch, int32_t pos, void *p, int32_t size)
 {
     FILE *f = i_binary(ch, pos);
     size_t got = fread(p, 1, (size_t)size, f);
@@ -849,29 +849,29 @@ void nb_get(int32_t ch, int32_t pos, void *p, int32_t size)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_puts(int32_t ch, int32_t pos, NBStr s)
+void gx_puts(int32_t ch, int32_t pos, GxStr s)
 {
-    nb_put(ch, pos, nb_cstr(s), s != NULL ? s->len : 0);
+    gx_put(ch, pos, gx_cstr(s), s != NULL ? s->len : 0);
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* As many bytes as the string has */
-void nb_gets(int32_t ch, int32_t pos, NBStr *s)
+void gx_gets(int32_t ch, int32_t pos, GxStr *s)
 {
     int32_t len = *s != NULL ? (*s)->len : 0;
     char *b = i_alloc((size_t)len + 1);
-    NBStr r;
-    nb_get(ch, pos, b, len);
-    r = nb_snew(b, len);
+    GxStr r;
+    gx_get(ch, pos, b, len);
+    r = gx_snew(b, len);
     free(b);
-    nb_smove(s, &r);
+    gx_smove(s, &r);
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* A String * n: n bytes of its UTF-8, cut at a character or filled with spaces */
-void nb_putfix(int32_t ch, int32_t pos, NBStr s, int32_t n)
+void gx_putfix(int32_t ch, int32_t pos, GxStr s, int32_t n)
 {
     char *b = i_alloc((size_t)n + 1);
     int32_t len = s != NULL ? s->len : 0;
@@ -881,61 +881,61 @@ void nb_putfix(int32_t ch, int32_t pos, NBStr s, int32_t n)
         while (len > 0 && ((unsigned char)s->s[len] & 0xC0) == 0x80)
             len--;
     }
-    memcpy(b, nb_cstr(s), (size_t)len);
+    memcpy(b, gx_cstr(s), (size_t)len);
     memset(b + len, ' ', (size_t)(n - len));
-    nb_put(ch, pos, b, n);
+    gx_put(ch, pos, b, n);
     free(b);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_getfix(int32_t ch, int32_t pos, NBStr *s, int32_t n)
+void gx_getfix(int32_t ch, int32_t pos, GxStr *s, int32_t n)
 {
     char *b = i_alloc((size_t)n + 1);
-    NBStr r;
-    nb_get(ch, pos, b, n);
-    r = nb_snew(b, n);
+    GxStr r;
+    gx_get(ch, pos, b, n);
+    r = gx_snew(b, n);
     free(b);
-    nb_smove(s, &r);
-    nb_sfixed(s, n);
+    gx_smove(s, &r);
+    gx_sfixed(s, n);
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* A String of a Type's record: two bytes of length, then the bytes */
-void nb_putvs(int32_t ch, int32_t pos, NBStr s)
+void gx_putvs(int32_t ch, int32_t pos, GxStr s)
 {
     int32_t len = s != NULL ? s->len : 0;
     uint16_t n = (uint16_t)(len > 65535 ? 65535 : len);
-    nb_put(ch, pos, &n, 2);
-    nb_put(ch, 0, nb_cstr(s), n);
+    gx_put(ch, pos, &n, 2);
+    gx_put(ch, 0, gx_cstr(s), n);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_getvs(int32_t ch, int32_t pos, NBStr *s)
+void gx_getvs(int32_t ch, int32_t pos, GxStr *s)
 {
     uint16_t n = 0;
     char *b;
-    NBStr r;
-    nb_get(ch, pos, &n, 2);
+    GxStr r;
+    gx_get(ch, pos, &n, 2);
     b = i_alloc((size_t)n + 1);
-    nb_get(ch, 0, b, n);
-    r = nb_snew(b, n);
+    gx_get(ch, 0, b, n);
+    r = gx_snew(b, n);
     free(b);
-    nb_smove(s, &r);
+    gx_smove(s, &r);
 }
 
 /*---------------------------------------------------------------------------*/
 
-static int64_t i_elements(NBArray *a)
+static int64_t i_elements(GxArray *a)
 {
     int64_t n = 1;
     int16_t i;
     if (a == NULL)
-        nb_err(9);
-    if (a->type == NBT_STRING || a->type == NBT_UDT)
-        nb_err(13);
+        gx_err(9);
+    if (a->type == GXT_STRING || a->type == GXT_UDT)
+        gx_err(13);
     for (i = 0; i < a->ndims; ++i)
         n *= a->dim[i].count;
     return n;
@@ -943,18 +943,18 @@ static int64_t i_elements(NBArray *a)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_puta(int32_t ch, int32_t pos, NBArray *a)
+void gx_puta(int32_t ch, int32_t pos, GxArray *a)
 {
     int64_t n = i_elements(a);
-    nb_put(ch, pos, a->data, (int32_t)(n * a->elsize));
+    gx_put(ch, pos, a->data, (int32_t)(n * a->elsize));
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_geta(int32_t ch, int32_t pos, NBArray *a)
+void gx_geta(int32_t ch, int32_t pos, GxArray *a)
 {
     int64_t n = i_elements(a);
-    nb_get(ch, pos, a->data, (int32_t)(n * a->elsize));
+    gx_get(ch, pos, a->data, (int32_t)(n * a->elsize));
 }
 
 /*===========================================================================*/
@@ -985,7 +985,7 @@ static int i_winerr(void)
 /*---------------------------------------------------------------------------*/
 
 /* Kill takes wildcards */
-void nb_kill(NBStr path)
+void gx_kill(GxStr path)
 {
     wchar_t *w = i_wide(path), *dir;
     WIN32_FIND_DATAW fd;
@@ -995,7 +995,7 @@ void nb_kill(NBStr path)
     if (h == INVALID_HANDLE_VALUE)
     {
         free(w);
-        nb_err(53);
+        gx_err(53);
     }
     /* The folder part of the pattern */
     len = wcslen(w);
@@ -1013,7 +1013,7 @@ void nb_kill(NBStr path)
                 FindClose(h);
                 free(w);
                 free(dir);
-                nb_err(70);
+                gx_err(70);
             }
             n++;
         }
@@ -1022,12 +1022,12 @@ void nb_kill(NBStr path)
     free(w);
     free(dir);
     if (n == 0)
-        nb_err(53);
+        gx_err(53);
 }
 
 /*---------------------------------------------------------------------------*/
 
-static int i_attrs(NBStr path, WIN32_FILE_ATTRIBUTE_DATA *a)
+static int i_attrs(GxStr path, WIN32_FILE_ATTRIBUTE_DATA *a)
 {
     wchar_t *w = i_wide(path);
     BOOL ok = GetFileAttributesExW(w, GetFileExInfoStandard, a);
@@ -1037,88 +1037,88 @@ static int i_attrs(NBStr path, WIN32_FILE_ATTRIBUTE_DATA *a)
 
 /*---------------------------------------------------------------------------*/
 
-int32_t nb_filelen(NBStr path)
+int32_t gx_filelen(GxStr path)
 {
     WIN32_FILE_ATTRIBUTE_DATA a;
     if (!i_attrs(path, &a))
-        nb_err(53);
+        gx_err(53);
     return (int32_t)a.nFileSizeLow;
 }
 
 /*---------------------------------------------------------------------------*/
 
-double nb_filedatetime(NBStr path)
+double gx_filedatetime(GxStr path)
 {
     WIN32_FILE_ATTRIBUTE_DATA a;
     FILETIME local;
     SYSTEMTIME t;
     if (!i_attrs(path, &a))
-        nb_err(53);
+        gx_err(53);
     FileTimeToLocalFileTime(&a.ftLastWriteTime, &local);
     FileTimeToSystemTime(&local, &t);
-    return nb_dateserial(t.wYear, t.wMonth, t.wDay) + nb_timeserial(t.wHour, t.wMinute, t.wSecond);
+    return gx_dateserial(t.wYear, t.wMonth, t.wDay) + gx_timeserial(t.wHour, t.wMinute, t.wSecond);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_filecopy(NBStr from, NBStr to)
+void gx_filecopy(GxStr from, GxStr to)
 {
     wchar_t *a = i_wide(from), *b = i_wide(to);
     BOOL ok = CopyFileW(a, b, FALSE);
     free(a);
     free(b);
     if (!ok)
-        nb_err(i_winerr());
+        gx_err(i_winerr());
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_name(NBStr from, NBStr to)
+void gx_name(GxStr from, GxStr to)
 {
     wchar_t *a = i_wide(from), *b = i_wide(to);
     BOOL ok = MoveFileW(a, b);
     free(a);
     free(b);
     if (!ok)
-        nb_err(i_winerr());
+        gx_err(i_winerr());
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_mkdir(NBStr path)
+void gx_mkdir(GxStr path)
 {
     wchar_t *w = i_wide(path);
     BOOL ok = CreateDirectoryW(w, NULL);
     free(w);
     if (!ok)
-        nb_err(75);
+        gx_err(75);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_rmdir(NBStr path)
+void gx_rmdir(GxStr path)
 {
     wchar_t *w = i_wide(path);
     BOOL ok = RemoveDirectoryW(w);
     free(w);
     if (!ok)
-        nb_err(75);
+        gx_err(75);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_chdir(NBStr path)
+void gx_chdir(GxStr path)
 {
     wchar_t *w = i_wide(path);
     BOOL ok = SetCurrentDirectoryW(w);
     free(w);
     if (!ok)
-        nb_err(76);
+        gx_err(76);
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_curdir(void)
+GxStr gx_curdir(void)
 {
     wchar_t w[MAX_PATH + 1];
     GetCurrentDirectoryW(MAX_PATH, w);
@@ -1147,7 +1147,7 @@ static int i_dir_takes(const WIN32_FIND_DATAW *fd)
 
 /*---------------------------------------------------------------------------*/
 
-static NBStr i_dir_next(int first, WIN32_FIND_DATAW *fd)
+static GxStr i_dir_next(int first, WIN32_FIND_DATAW *fd)
 {
     for (;;)
     {
@@ -1165,7 +1165,7 @@ static NBStr i_dir_next(int first, WIN32_FIND_DATAW *fd)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_dir(NBStr pattern, int32_t attr)
+GxStr gx_dir(GxStr pattern, int32_t attr)
 {
     WIN32_FIND_DATAW fd;
     wchar_t *w;
@@ -1182,56 +1182,56 @@ NBStr nb_dir(NBStr pattern, int32_t attr)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_dir0(void)
+GxStr gx_dir0(void)
 {
     WIN32_FIND_DATAW fd;
     if (i_DIR == INVALID_HANDLE_VALUE)
-        nb_err(5);
+        gx_err(5);
     return i_dir_next(0, &fd);
 }
 
 #else
 
-void nb_kill(NBStr path)
+void gx_kill(GxStr path)
 {
     char b[4096];
     if (remove(i_sys(path, b, sizeof(b))) != 0)
-        nb_err(53);
+        gx_err(53);
 }
 
-int32_t nb_filelen(NBStr path)
+int32_t gx_filelen(GxStr path)
 {
     char b[4096];
     struct stat st;
     if (stat(i_sys(path, b, sizeof(b)), &st) != 0)
-        nb_err(53);
+        gx_err(53);
     return (int32_t)st.st_size;
 }
 
-double nb_filedatetime(NBStr path)
+double gx_filedatetime(GxStr path)
 {
     char b[4096];
     struct stat st;
     struct tm tm;
     if (stat(i_sys(path, b, sizeof(b)), &st) != 0)
-        nb_err(53);
+        gx_err(53);
     localtime_r(&st.st_mtime, &tm);
-    return nb_dateserial(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday) + nb_timeserial(tm.tm_hour, tm.tm_min, tm.tm_sec);
+    return gx_dateserial(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday) + gx_timeserial(tm.tm_hour, tm.tm_min, tm.tm_sec);
 }
 
-void nb_filecopy(NBStr from, NBStr to)
+void gx_filecopy(GxStr from, GxStr to)
 {
     char pa[4096], pb[4096];
     FILE *a = fopen(i_sys(from, pa, sizeof(pa)), "rb"), *b;
     char buf[8192];
     size_t n;
     if (a == NULL)
-        nb_err(53);
+        gx_err(53);
     b = fopen(i_sys(to, pb, sizeof(pb)), "wb");
     if (b == NULL)
     {
         fclose(a);
-        nb_err(75);
+        gx_err(75);
     }
     while ((n = fread(buf, 1, sizeof(buf), a)) > 0)
         fwrite(buf, 1, n, b);
@@ -1239,47 +1239,47 @@ void nb_filecopy(NBStr from, NBStr to)
     fclose(b);
 }
 
-void nb_name(NBStr from, NBStr to)
+void gx_name(GxStr from, GxStr to)
 {
     char pa[4096], pb[4096];
     if (rename(i_sys(from, pa, sizeof(pa)), i_sys(to, pb, sizeof(pb))) != 0)
-        nb_err(errno == ENOENT ? 53 : 75);
+        gx_err(errno == ENOENT ? 53 : 75);
 }
 
-void nb_mkdir(NBStr path)
+void gx_mkdir(GxStr path)
 {
     char b[4096];
     if (mkdir(i_sys(path, b, sizeof(b)), 0777) != 0)
-        nb_err(75);
+        gx_err(75);
 }
 
-void nb_rmdir(NBStr path)
+void gx_rmdir(GxStr path)
 {
     char b[4096];
     if (rmdir(i_sys(path, b, sizeof(b))) != 0)
-        nb_err(75);
+        gx_err(75);
 }
 
-void nb_chdir(NBStr path)
+void gx_chdir(GxStr path)
 {
     char b[4096];
     if (chdir(i_sys(path, b, sizeof(b))) != 0)
-        nb_err(76);
+        gx_err(76);
 }
 
-NBStr nb_curdir(void)
+GxStr gx_curdir(void)
 {
     char b[4096];
     if (getcwd(b, sizeof(b)) == NULL)
-        nb_err(75);
-    return nb_snew(b, (int32_t)strlen(b));
+        gx_err(75);
+    return gx_snew(b, (int32_t)strlen(b));
 }
 
 static DIR *i_DIR = NULL;
 static char i_DIRPAT[1024];
 static int32_t i_DIRATTR = 0;
 
-static NBStr i_dir_next(void)
+static GxStr i_dir_next(void)
 {
     struct dirent *e;
     while (i_DIR != NULL && (e = readdir(i_DIR)) != NULL)
@@ -1296,7 +1296,7 @@ static NBStr i_dir_next(void)
 #else
         if (fnmatch(i_DIRPAT, e->d_name, 0) == 0)
 #endif
-            return nb_snew(e->d_name, (int32_t)strlen(e->d_name));
+            return gx_snew(e->d_name, (int32_t)strlen(e->d_name));
     }
     if (i_DIR != NULL)
         closedir(i_DIR);
@@ -1304,7 +1304,7 @@ static NBStr i_dir_next(void)
     return NULL;
 }
 
-NBStr nb_dir(NBStr pattern, int32_t attr)
+GxStr gx_dir(GxStr pattern, int32_t attr)
 {
     char b[4096];
     const char *p = i_sys(pattern, b, sizeof(b)), *slash = strrchr(p, '/');
@@ -1331,10 +1331,10 @@ NBStr nb_dir(NBStr pattern, int32_t attr)
     return i_dir_next();
 }
 
-NBStr nb_dir0(void)
+GxStr gx_dir0(void)
 {
     if (i_DIR == NULL)
-        nb_err(5);
+        gx_err(5);
     return i_dir_next();
 }
 

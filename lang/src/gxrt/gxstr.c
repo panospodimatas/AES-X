@@ -1,10 +1,10 @@
 /*
  * AES Everywhere
- * nbrt: strings
+ * gxrt: strings
  */
 
-#include "nbrt.h"
-#include "nbrt.inl"
+#include "gxrt.h"
+#include "gxrt.inl"
 #include <stdlib.h>
 #include <string.h>
 #include <wctype.h>
@@ -50,7 +50,7 @@ int32_t i_nchars(const char *s, int32_t len)
 /*---------------------------------------------------------------------------*/
 
 /* Byte offset of a character (0 based); past the end gives the length */
-int32_t i_offset(NBStr s, int32_t index)
+int32_t i_offset(GxStr s, int32_t index)
 {
     int32_t i, n = 0;
     if (s == NULL || index <= 0)
@@ -133,7 +133,7 @@ int32_t i_encode(uint32_t cp, char *out)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_sref(NBStr s)
+GxStr gx_sref(GxStr s)
 {
     if (s != NULL && s->ref >= 0)
         __atomic_add_fetch(&s->ref, 1, __ATOMIC_RELAXED);
@@ -142,9 +142,9 @@ NBStr nb_sref(NBStr s)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_sfree(NBStr *s)
+void gx_sfree(GxStr *s)
 {
-    NBStr str = *s;
+    GxStr str = *s;
     *s = NULL;
     if (str != NULL && str->ref > 0 && __atomic_sub_fetch(&str->ref, 1, __ATOMIC_ACQ_REL) == 0)
     {
@@ -155,33 +155,33 @@ void nb_sfree(NBStr *s)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_sset(NBStr *dst, NBStr src)
+void gx_sset(GxStr *dst, GxStr src)
 {
-    NBStr old = *dst;
-    *dst = nb_sref(src);
-    nb_sfree(&old);
+    GxStr old = *dst;
+    *dst = gx_sref(src);
+    gx_sfree(&old);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_smove(NBStr *dst, NBStr *src)
+void gx_smove(GxStr *dst, GxStr *src)
 {
-    NBStr old = *dst;
+    GxStr old = *dst;
     *dst = *src;
     *src = NULL;
-    nb_sfree(&old);
+    gx_sfree(&old);
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* A string of len bytes, filled from bytes when not NULL */
-static NBStr i_snew(const char *bytes, int32_t len, int32_t nch)
+static GxStr i_snew(const char *bytes, int32_t len, int32_t nch)
 {
-    NBStr s;
+    GxStr s;
     char *p;
     if (len <= 0)
         return NULL;
-    s = i_alloc(sizeof(nbstr_t) + (size_t)len + 1);
+    s = i_alloc(sizeof(gxstr_t) + (size_t)len + 1);
     p = (char *)(s + 1);
     if (bytes != NULL)
         memcpy(p, bytes, (size_t)len);
@@ -196,36 +196,36 @@ static NBStr i_snew(const char *bytes, int32_t len, int32_t nch)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_snew(const char *bytes, int32_t len)
+GxStr gx_snew(const char *bytes, int32_t len)
 {
     return i_snew(bytes, len, -1);
 }
 
 /*---------------------------------------------------------------------------*/
 
-int32_t nb_len(NBStr s)
+int32_t gx_len(GxStr s)
 {
     return s != NULL ? s->nch : 0;
 }
 
 /*---------------------------------------------------------------------------*/
 
-const char *nb_cstr(NBStr s)
+const char *gx_cstr(GxStr s)
 {
     return s != NULL ? s->s : "";
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_cat(NBStr a, NBStr b)
+GxStr gx_cat(GxStr a, GxStr b)
 {
-    NBStr s;
+    GxStr s;
     if (a == NULL)
-        return nb_sref(b);
+        return gx_sref(b);
     if (b == NULL)
-        return nb_sref(a);
+        return gx_sref(a);
     if ((int64_t)a->len + b->len > INT32_MAX - 64)
-        nb_err(14);
+        gx_err(14);
     s = i_snew(NULL, a->len + b->len, a->nch + b->nch);
     memcpy((char *)s->s, a->s, (size_t)a->len);
     memcpy((char *)s->s + a->len, b->s, (size_t)b->len);
@@ -235,13 +235,13 @@ NBStr nb_cat(NBStr a, NBStr b)
 /*---------------------------------------------------------------------------*/
 
 /* Characters from (0 based) count n */
-static NBStr i_sub(NBStr s, int32_t from, int32_t n)
+static GxStr i_sub(GxStr s, int32_t from, int32_t n)
 {
     int32_t b0, b1;
     if (s == NULL || from >= s->nch || n <= 0)
         return NULL;
     if (from <= 0 && n >= s->nch)
-        return nb_sref(s);
+        return gx_sref(s);
     if (n > s->nch - from)
         n = s->nch - from;
     b0 = i_offset(s, from);
@@ -251,20 +251,20 @@ static NBStr i_sub(NBStr s, int32_t from, int32_t n)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_left(NBStr s, int32_t n)
+GxStr gx_left(GxStr s, int32_t n)
 {
     if (n < 0)
-        nb_err(5);
+        gx_err(5);
     return i_sub(s, 0, n);
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_right(NBStr s, int32_t n)
+GxStr gx_right(GxStr s, int32_t n)
 {
-    int32_t len = nb_len(s);
+    int32_t len = gx_len(s);
     if (n < 0)
-        nb_err(5);
+        gx_err(5);
     if (n > len)
         n = len;
     return i_sub(s, len - n, n);
@@ -272,29 +272,29 @@ NBStr nb_right(NBStr s, int32_t n)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_mid(NBStr s, int32_t start, int32_t n)
+GxStr gx_mid(GxStr s, int32_t start, int32_t n)
 {
     if (start < 1 || n < 0)
-        nb_err(5);
+        gx_err(5);
     return i_sub(s, start - 1, n);
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_mid2(NBStr s, int32_t start)
+GxStr gx_mid2(GxStr s, int32_t start)
 {
     if (start < 1)
-        nb_err(5);
+        gx_err(5);
     return i_sub(s, start - 1, INT32_MAX);
 }
 
 /*---------------------------------------------------------------------------*/
 
-static NBStr i_map(NBStr s, int upper)
+static GxStr i_map(GxStr s, int upper)
 {
     char *b;
     int32_t i = 0, n = 0;
-    NBStr r;
+    GxStr r;
     if (s == NULL)
         return NULL;
     b = i_alloc((size_t)s->len * 2 + 4);
@@ -312,14 +312,14 @@ static NBStr i_map(NBStr s, int upper)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_ucase(NBStr s)
+GxStr gx_ucase(GxStr s)
 {
     return i_map(s, 1);
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_lcase(NBStr s)
+GxStr gx_lcase(GxStr s)
 {
     return i_map(s, 0);
 }
@@ -327,17 +327,17 @@ NBStr nb_lcase(NBStr s)
 /*---------------------------------------------------------------------------*/
 
 /* vbProperCase: each word's first letter upper case, the others lower */
-NBStr nb_strconv(NBStr s, int32_t conv)
+GxStr gx_strconv(GxStr s, int32_t conv)
 {
     char *b;
     int32_t i = 0, n = 0, start = 1;
-    NBStr r;
+    GxStr r;
     if (conv == 1)
-        return nb_ucase(s);
+        return gx_ucase(s);
     if (conv == 2)
-        return nb_lcase(s);
+        return gx_lcase(s);
     if (conv != 3)
-        nb_err(5);
+        gx_err(5);
     if (s == NULL)
         return NULL;
     b = i_alloc((size_t)s->len * 2 + 4);
@@ -357,14 +357,14 @@ NBStr nb_strconv(NBStr s, int32_t conv)
 /*---------------------------------------------------------------------------*/
 
 /* Byte offset to a character position (1 based) */
-static int32_t i_pos(NBStr s, int32_t byte)
+static int32_t i_pos(GxStr s, int32_t byte)
 {
     return i_nchars(s->s, byte) + 1;
 }
 
 /*---------------------------------------------------------------------------*/
 
-static int32_t i_find(NBStr s, int32_t from, NBStr find)
+static int32_t i_find(GxStr s, int32_t from, GxStr find)
 {
     int32_t i;
     for (i = from; i + find->len <= s->len; ++i)
@@ -377,21 +377,21 @@ static int32_t i_find(NBStr s, int32_t from, NBStr find)
 
 /*---------------------------------------------------------------------------*/
 
-int32_t nb_instr(int32_t start, NBStr s, NBStr find, int32_t text)
+int32_t gx_instr(int32_t start, GxStr s, GxStr find, int32_t text)
 {
     int32_t r = 0, at;
     if (start < 1)
-        nb_err(5);
-    if (start > nb_len(s))
+        gx_err(5);
+    if (start > gx_len(s))
         return 0;
     if (find == NULL)
         return start;
     if (text != 0)
     {
-        NBStr ls = nb_lcase(s), lf = nb_lcase(find);
-        r = nb_instr(start, ls, lf, 0);
-        nb_sfree(&ls);
-        nb_sfree(&lf);
+        GxStr ls = gx_lcase(s), lf = gx_lcase(find);
+        r = gx_instr(start, ls, lf, 0);
+        gx_sfree(&ls);
+        gx_sfree(&lf);
         return r;
     }
     at = i_find(s, i_offset(s, start - 1), find);
@@ -400,11 +400,11 @@ int32_t nb_instr(int32_t start, NBStr s, NBStr find, int32_t text)
 
 /*---------------------------------------------------------------------------*/
 
-int32_t nb_instrrev(NBStr s, NBStr find, int32_t start, int32_t text)
+int32_t gx_instrrev(GxStr s, GxStr find, int32_t start, int32_t text)
 {
-    int32_t len = nb_len(s), i, last;
+    int32_t len = gx_len(s), i, last;
     if (start == 0 || start < -1)
-        nb_err(5);
+        gx_err(5);
     if (start == -1)
         start = len;
     if (start > len)
@@ -413,10 +413,10 @@ int32_t nb_instrrev(NBStr s, NBStr find, int32_t start, int32_t text)
         return start;
     if (text != 0)
     {
-        NBStr ls = nb_lcase(s), lf = nb_lcase(find);
-        int32_t r = nb_instrrev(ls, lf, start, 0);
-        nb_sfree(&ls);
-        nb_sfree(&lf);
+        GxStr ls = gx_lcase(s), lf = gx_lcase(find);
+        int32_t r = gx_instrrev(ls, lf, start, 0);
+        gx_sfree(&ls);
+        gx_sfree(&lf);
         return r;
     }
     /* The match must end at character start at the latest */
@@ -431,16 +431,16 @@ int32_t nb_instrrev(NBStr s, NBStr find, int32_t start, int32_t text)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_trim(NBStr s)
+GxStr gx_trim(GxStr s)
 {
-    NBStr l = nb_ltrim(s), r = nb_rtrim(l);
-    nb_sfree(&l);
+    GxStr l = gx_ltrim(s), r = gx_rtrim(l);
+    gx_sfree(&l);
     return r;
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_ltrim(NBStr s)
+GxStr gx_ltrim(GxStr s)
 {
     int32_t i = 0;
     if (s == NULL)
@@ -452,7 +452,7 @@ NBStr nb_ltrim(NBStr s)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_rtrim(NBStr s)
+GxStr gx_rtrim(GxStr s)
 {
     int32_t i;
     if (s == NULL)
@@ -465,11 +465,11 @@ NBStr nb_rtrim(NBStr s)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_space(int32_t n)
+GxStr gx_space(int32_t n)
 {
-    NBStr s;
+    GxStr s;
     if (n < 0)
-        nb_err(5);
+        gx_err(5);
     s = i_snew(NULL, n, n);
     if (s != NULL)
         memset((char *)s->s, ' ', (size_t)n);
@@ -478,17 +478,17 @@ NBStr nb_space(int32_t n)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_strings(int32_t n, NBStr c)
+GxStr gx_strings(int32_t n, GxStr c)
 {
-    NBStr s;
+    GxStr s;
     int32_t w, i;
     if (n < 0)
-        nb_err(5);
+        gx_err(5);
     if (c == NULL)
-        nb_err(5);
+        gx_err(5);
     w = i_offset(c, 1);
     if ((int64_t)n * w > INT32_MAX - 64)
-        nb_err(14);
+        gx_err(14);
     s = i_snew(NULL, n * w, n);
     for (i = 0; i < n; ++i)
         memcpy((char *)s->s + i * w, c->s, (size_t)w);
@@ -497,46 +497,46 @@ NBStr nb_strings(int32_t n, NBStr c)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_string(int32_t n, int32_t code)
+GxStr gx_string(int32_t n, int32_t code)
 {
-    NBStr c = nb_chr(code & 0xFF), s = nb_strings(n, c);
-    nb_sfree(&c);
+    GxStr c = gx_chr(code & 0xFF), s = gx_strings(n, c);
+    gx_sfree(&c);
     return s;
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_chr(int32_t code)
+GxStr gx_chr(int32_t code)
 {
     if (code < 0 || code > 255)
-        nb_err(5);
+        gx_err(5);
     if (code >= 128 && code < 160)
         code = i_CP1252[code - 128];
-    return nb_chrw(code);
+    return gx_chrw(code);
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_chrw(int32_t code)
+GxStr gx_chrw(int32_t code)
 {
     char b[4];
     int32_t n;
     if (code < 0 && code >= -32768)
         code += 65536;
     if (code < 0 || code > 0x10FFFF)
-        nb_err(5);
+        gx_err(5);
     n = i_encode((uint32_t)code, b);
     return i_snew(b, n, 1);
 }
 
 /*---------------------------------------------------------------------------*/
 
-int16_t nb_asc(NBStr s)
+int16_t gx_asc(GxStr s)
 {
     uint32_t cp;
     int32_t i;
     if (s == NULL)
-        nb_err(5);
+        gx_err(5);
     i_decode(s->s, &cp);
     if (cp < 128 || (cp >= 160 && cp < 256))
         return (int16_t)cp;
@@ -550,11 +550,11 @@ int16_t nb_asc(NBStr s)
 
 /*---------------------------------------------------------------------------*/
 
-int32_t nb_ascw(NBStr s)
+int32_t gx_ascw(GxStr s)
 {
     uint32_t cp;
     if (s == NULL)
-        nb_err(5);
+        gx_err(5);
     i_decode(s->s, &cp);
     return (int32_t)cp;
 }
@@ -562,26 +562,26 @@ int32_t nb_ascw(NBStr s)
 /*---------------------------------------------------------------------------*/
 
 /* VB6's Replace: the result starts at start; count -1 replaces all */
-NBStr nb_replace(NBStr s, NBStr find, NBStr with, int32_t start, int32_t count, int32_t text)
+GxStr gx_replace(GxStr s, GxStr find, GxStr with, int32_t start, int32_t count, int32_t text)
 {
-    NBStr src, key, r = NULL;
+    GxStr src, key, r = NULL;
     int32_t i, at, done = 0;
     char *b;
     int32_t n = 0;
     if (start < 1 || count < -1)
-        nb_err(5);
-    src = nb_mid2(s, start);
+        gx_err(5);
+    src = gx_mid2(s, start);
     if (src == NULL || find == NULL || count == 0)
         return src;
-    key = text != 0 ? nb_lcase(src) : nb_sref(src);
+    key = text != 0 ? gx_lcase(src) : gx_sref(src);
     if (text != 0)
     {
-        NBStr lf = nb_lcase(find);
+        GxStr lf = gx_lcase(find);
         find = lf;
     }
     else
     {
-        nb_sref(find);
+        gx_sref(find);
     }
 
     /* Lower case keeps the character count but may change byte lengths: walk both by characters */
@@ -599,10 +599,10 @@ NBStr nb_replace(NBStr s, NBStr find, NBStr with, int32_t start, int32_t count, 
                 {
                     cap = (n + (int64_t)wl + 4) * 2;
                     if (cap > INT32_MAX)
-                        nb_err(14);
+                        gx_err(14);
                     b = realloc(b, (size_t)cap);
                     if (b == NULL)
-                        nb_err(7);
+                        gx_err(7);
                 }
                 if (wl > 0)
                     memcpy(b + n, with->s, (size_t)wl);
@@ -623,10 +623,10 @@ NBStr nb_replace(NBStr s, NBStr find, NBStr with, int32_t start, int32_t count, 
                 {
                     cap = (n + (int64_t)sl + 4) * 2;
                     if (cap > INT32_MAX)
-                        nb_err(14);
+                        gx_err(14);
                     b = realloc(b, (size_t)cap);
                     if (b == NULL)
-                        nb_err(7);
+                        gx_err(7);
                 }
                 memcpy(b + n, src->s + si, (size_t)sl);
                 n += sl;
@@ -636,21 +636,21 @@ NBStr nb_replace(NBStr s, NBStr find, NBStr with, int32_t start, int32_t count, 
         }
     }
 
-    r = nb_snew(b, n);
+    r = gx_snew(b, n);
     free(b);
-    nb_sfree(&src);
-    nb_sfree(&key);
-    nb_sfree(&find);
+    gx_sfree(&src);
+    gx_sfree(&key);
+    gx_sfree(&find);
     return r;
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_strrev(NBStr s)
+GxStr gx_strrev(GxStr s)
 {
     char *b;
     int32_t i = 0;
-    NBStr r;
+    GxStr r;
     if (s == NULL)
         return NULL;
     b = i_alloc((size_t)s->len + 1);
@@ -668,7 +668,7 @@ NBStr nb_strrev(NBStr s)
 
 /*---------------------------------------------------------------------------*/
 
-int nb_scmp(NBStr a, NBStr b, int32_t text)
+int gx_scmp(GxStr a, GxStr b, int32_t text)
 {
     int32_t la = a != NULL ? a->len : 0, lb = b != NULL ? b->len : 0;
     if (text != 0)
@@ -698,14 +698,14 @@ int nb_scmp(NBStr a, NBStr b, int32_t text)
 
 /*---------------------------------------------------------------------------*/
 
-int16_t nb_strcomp(NBStr a, NBStr b, int32_t text)
+int16_t gx_strcomp(GxStr a, GxStr b, int32_t text)
 {
-    return (int16_t)nb_scmp(a, b, text);
+    return (int16_t)gx_scmp(a, b, text);
 }
 
 /*---------------------------------------------------------------------------*/
 
-static NBStr i_radix(int64_t n, int32_t bits, int shift)
+static GxStr i_radix(int64_t n, int32_t bits, int shift)
 {
     uint64_t u = (uint64_t)n;
     char b[32];
@@ -724,11 +724,11 @@ static NBStr i_radix(int64_t n, int32_t bits, int shift)
 
 /* Mid$(s, start, n) = with: as many characters of with as fit, the length stays */
 /* The characters of s, decoded; *n gets how many (free() the result) */
-static uint32_t *i_chars(NBStr s, int32_t *n, int32_t text)
+static uint32_t *i_chars(GxStr s, int32_t *n, int32_t text)
 {
     int32_t len = s != NULL ? s->len : 0, i = 0;
     uint32_t *cps = i_alloc(sizeof(uint32_t) * (size_t)(len + 1));
-    const char *p = nb_cstr(s), *e = p + len;
+    const char *p = gx_cstr(s), *e = p + len;
     while (p < e)
     {
         p += i_decode(p, &cps[i]);
@@ -770,11 +770,11 @@ static int i_like_set(const uint32_t *p, int32_t np, int32_t at, uint32_t c, int
 /*---------------------------------------------------------------------------*/
 
 /* s Like pattern: ? one character, * any, # a digit, [a-z] [!0-9] one of a list or not */
-nbbool nb_like(NBStr s, NBStr pattern, int32_t text)
+gxbool gx_like(GxStr s, GxStr pattern, int32_t text)
 {
     int32_t ns, np, i = 0, j = 0, star_i = -1, star_j = 0;
     uint32_t *cs = i_chars(s, &ns, text), *p = i_chars(pattern, &np, text);
-    nbbool r = -1;
+    gxbool r = -1;
     while (i < ns)
     {
         int ok = 0;
@@ -798,7 +798,7 @@ nbbool nb_like(NBStr s, NBStr pattern, int32_t text)
                 {
                     free(cs);
                     free(p);
-                    nb_err(93);
+                    gx_err(93);
                 }
                 ok = in;
             }
@@ -832,45 +832,45 @@ nbbool nb_like(NBStr s, NBStr pattern, int32_t text)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_sfixed(NBStr *s, int32_t n)
+void gx_sfixed(GxStr *s, int32_t n)
 {
-    int32_t len = nb_len(*s);
-    NBStr r;
+    int32_t len = gx_len(*s);
+    GxStr r;
     if (len == n)
         return;
     if (len > n)
     {
-        r = nb_left(*s, n);
+        r = gx_left(*s, n);
     }
     else
     {
-        NBStr sp = nb_space(n - len);
-        r = nb_cat(*s, sp);
-        nb_sfree(&sp);
+        GxStr sp = gx_space(n - len);
+        r = gx_cat(*s, sp);
+        gx_sfree(&sp);
     }
-    nb_smove(s, &r);
+    gx_smove(s, &r);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_sfixinit(NBStr *s, int32_t n)
+void gx_sfixinit(GxStr *s, int32_t n)
 {
     char *b = i_alloc((size_t)n + 1);
-    NBStr r;
+    GxStr r;
     memset(b, 0, (size_t)n);
-    r = nb_snew(b, n);
+    r = gx_snew(b, n);
     free(b);
-    nb_smove(s, &r);
+    gx_smove(s, &r);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_midset(NBStr *s, int32_t start, int32_t n, NBStr with)
+void gx_midset(GxStr *s, int32_t start, int32_t n, GxStr with)
 {
-    int32_t len = nb_len(*s), wl = nb_len(with), k, b0, b1, w1;
-    NBStr head, tail, mid, t;
+    int32_t len = gx_len(*s), wl = gx_len(with), k, b0, b1, w1;
+    GxStr head, tail, mid, t;
     if (start < 1 || start > len || n < -1)
-        nb_err(5);
+        gx_err(5);
     k = len - (start - 1);
     if (n >= 0 && n < k)
         k = n;
@@ -884,19 +884,19 @@ void nb_midset(NBStr *s, int32_t start, int32_t n, NBStr with)
     head = i_snew((*s)->s, b0, start - 1);
     mid = i_snew(with->s, w1, k);
     tail = i_snew((*s)->s + b1, (*s)->len - b1, len - (start - 1) - k);
-    t = nb_cat(head, mid);
-    nb_sfree(&head);
-    nb_sfree(&mid);
-    head = nb_cat(t, tail);
-    nb_sfree(&t);
-    nb_sfree(&tail);
-    nb_smove(s, &head);
+    t = gx_cat(head, mid);
+    gx_sfree(&head);
+    gx_sfree(&mid);
+    head = gx_cat(t, tail);
+    gx_sfree(&t);
+    gx_sfree(&tail);
+    gx_smove(s, &head);
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* What CDbl takes, in the locale's way */
-nbbool nb_isnumeric(NBStr s)
+gxbool gx_isnumeric(GxStr s)
 {
     char buf[96], *end, *q;
     int32_t b = 0, e;
@@ -919,19 +919,19 @@ nbbool nb_isnumeric(NBStr s)
             return 0;
     }
     strtod(buf, &end);
-    return NB_B(*end == '\0' && end != buf);
+    return GX_B(*end == '\0' && end != buf);
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_hex(int64_t n, int32_t bits)
+GxStr gx_hex(int64_t n, int32_t bits)
 {
     return i_radix(n, bits, 4);
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_oct(int64_t n, int32_t bits)
+GxStr gx_oct(int64_t n, int32_t bits)
 {
     return i_radix(n, bits, 3);
 }

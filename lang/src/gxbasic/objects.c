@@ -17,7 +17,7 @@ X em_oowned(Ctx *ctx, const char *call, Ty ty)
     if (ctx->to > ctx->to_max)
         ctx->to_max = ctx->to;
     t = ar_printf(ctx->nb, "_o%d", ctx->to);
-    x = em_value(TY_OBJECT, ar_printf(ctx->nb, "((%s)(%s = (NBObj *)(%s)))", em_ct(ty), t, call));
+    x = em_value(TY_OBJECT, ar_printf(ctx->nb, "((%s)(%s = (GxObj *)(%s)))", em_ct(ty), t, call));
     x.ty = ty;
     x.tmp = t;
     return x;
@@ -39,9 +39,9 @@ X em_objconv(Ctx *ctx, X x, Ty to, int line, int col)
         return x;
     if (x.ty.k == TY_VARIANT && !x.ty.arr)
     {
-        X o = em_oowned(ctx, ar_printf(ctx->nb, "nb_v2o(%s)", x.c), to);
+        X o = em_oowned(ctx, ar_printf(ctx->nb, "gx_v2o(%s)", x.c), to);
         if (to.cls != NULL)
-            o.c = ar_printf(ctx->nb, "((%s)nb_ocast((NBObj *)%s, &%s__class))", em_ct(to), o.c, to.cls->name);
+            o.c = ar_printf(ctx->nb, "((%s)gx_ocast((GxObj *)%s, &%s__class))", em_ct(to), o.c, to.cls->name);
         return o;
     }
     if (!i_isobj(x))
@@ -69,7 +69,7 @@ X em_objconv(Ctx *ctx, X x, Ty to, int line, int col)
     /* Object (or Nothing) as a class: looked at when it runs */
     {
         const char *tmp = x.tmp;
-        x.c = ar_printf(ctx->nb, "((%s)nb_ocast((NBObj *)(%s), &%s__class))", em_ct(to), x.c, to.cls->name);
+        x.c = ar_printf(ctx->nb, "((%s)gx_ocast((GxObj *)(%s), &%s__class))", em_ct(to), x.c, to.cls->name);
         x.ty = to;
         x.tmp = tmp;
         return x;
@@ -95,11 +95,11 @@ void em_setx(Ctx *ctx, X lhs, X rhs, int line, int col)
         if (v.tmp != NULL)
         {
             em_out(ctx, "%s;", v.c);
-            em_out(ctx, "nb_vmove(&%s, &%s);", lhs.c, v.tmp);
+            em_out(ctx, "gx_vmove(&%s, &%s);", lhs.c, v.tmp);
         }
         else
         {
-            em_out(ctx, "nb_vset(&%s, %s);", lhs.c, v.c);
+            em_out(ctx, "gx_vset(&%s, %s);", lhs.c, v.c);
         }
         return;
     }
@@ -114,24 +114,24 @@ void em_setx(Ctx *ctx, X lhs, X rhs, int line, int col)
     if (lhs.sym != NULL && lhs.sym->withevents)
     {
         /* its handlers go with the object */
-        em_out(ctx, "nb_wire((NBObj **)&%s, (NBObj *)(%s), %s, %s, %d);", lhs.c, rhs.c, lhs.sym->storage == SV_FIELD ? "Me" : "NULL",
+        em_out(ctx, "gx_wire((GxObj **)&%s, (GxObj *)(%s), %s, %s, %d);", lhs.c, rhs.c, lhs.sym->storage == SV_FIELD ? "Me" : "NULL",
                lhs.sym->sinks != NULL ? lhs.sym->sinks : "NULL", lhs.sym->nsinks);
         return;
     }
     if (rhs.tmp != NULL)
     {
         em_out(ctx, "(void)%s;", rhs.c);
-        em_out(ctx, "nb_omove((NBObj **)&%s, &%s);", lhs.c, rhs.tmp);
+        em_out(ctx, "gx_omove((GxObj **)&%s, &%s);", lhs.c, rhs.tmp);
     }
     else
     {
-        em_out(ctx, "nb_oset((NBObj **)&%s, (NBObj *)(%s));", lhs.c, rhs.c);
+        em_out(ctx, "gx_oset((GxObj **)&%s, (GxObj *)(%s));", lhs.c, rhs.c);
     }
 }
 
 /*---------------------------------------------------------------------------*/
 
-/* Arguments as an array of Variants: "(NBVar[]){a, b}" or "NULL" */
+/* Arguments as an array of Variants: "(GxVar[]){a, b}" or "NULL" */
 static const char *i_vargs(Ctx *ctx, Vec *args, Expr *extra, int *n, int *ok)
 {
     Buf b = {NULL, 0, 0};
@@ -143,7 +143,7 @@ static const char *i_vargs(Ctx *ctx, Vec *args, Expr *extra, int *n, int *ok)
         Expr *e = i < count ? args->p[i] : extra;
         X v;
         if (e->kind == EX_MISSING)
-            v = em_value(TY_VARIANT, "nb_vmissing()");
+            v = em_value(TY_VARIANT, "gx_vmissing()");
         else
         {
             X a = em_ex(ctx, e);
@@ -158,7 +158,7 @@ static const char *i_vargs(Ctx *ctx, Vec *args, Expr *extra, int *n, int *ok)
         buf_printf(&b, "%s%s", i > 0 ? ", " : "", v.c);
         (*n)++;
     }
-    r = *n > 0 ? ar_printf(ctx->nb, "(NBVar[]){%s}", b.p) : "NULL";
+    r = *n > 0 ? ar_printf(ctx->nb, "(GxVar[]){%s}", b.p) : "NULL";
     buf_free(&b);
     return r;
 }
@@ -175,8 +175,8 @@ static X i_late(Ctx *ctx, X base, const char *name, Vec *args, Expr *extra, int 
     if (!ok)
         return em_bad();
     if (base.ty.k == TY_VARIANT)
-        return em_vowned(ctx, ar_printf(ctx->nb, "nb_vcall(%s, \"%s\", %d, %d, %s)", base.c, name, kind, n, va));
-    return em_vowned(ctx, ar_printf(ctx->nb, "nb_ocall((NBObj *)(%s), \"%s\", %d, %d, %s)", base.c, name, kind, n, va));
+        return em_vowned(ctx, ar_printf(ctx->nb, "gx_vcall(%s, \"%s\", %d, %d, %s)", base.c, name, kind, n, va));
+    return em_vowned(ctx, ar_printf(ctx->nb, "gx_ocall((GxObj *)(%s), \"%s\", %d, %d, %s)", base.c, name, kind, n, va));
 }
 
 /*---------------------------------------------------------------------------*/
@@ -197,12 +197,12 @@ static Sym *i_member_sym(Ctx *ctx, Module *cls, const char *name, int line, int 
 
 static const char *i_me(Ctx *ctx, X base)
 {
-    return ar_printf(ctx->nb, "((%s)nb_ochk((NBObj *)(%s)))", base.ty.cls->cptr, base.c);
+    return ar_printf(ctx->nb, "((%s)gx_ochk((GxObj *)(%s)))", base.ty.cls->cptr, base.c);
 }
 
 /*---------------------------------------------------------------------------*/
 
-/* base.name or base.name(args): kind is NB_METHOD (a statement) or NB_GET | NB_METHOD (a value) */
+/* base.name or base.name(args): kind is GX_METHOD (a statement) or GX_GET | GX_METHOD (a value) */
 X em_objcall(Ctx *ctx, X base, const char *name, Vec *args, int kind, int want, int line, int col)
 {
     Sym *m;
@@ -272,7 +272,7 @@ static int i_target(Ctx *ctx, Expr *lhs, X *base, const char **name, Vec **args)
     int err = 0;
     if (m->kind != EX_MEMBER)
         return 0;
-    if (m->a->kind == EX_NAME && (nb_eq(m->a->s, "Err") || nb_eq(m->a->s, "Debug")) && em_lookup(ctx, m->a->s) == NULL)
+    if (m->a->kind == EX_NAME && (gx_eq(m->a->s, "Err") || gx_eq(m->a->s, "Debug")) && em_lookup(ctx, m->a->s) == NULL)
         return 0;
     if (em_qualified(ctx, m, &err) != NULL || err)
         return 0;

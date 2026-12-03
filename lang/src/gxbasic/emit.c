@@ -26,7 +26,7 @@ void em_err(Ctx *ctx, int line, int col, const char *fmt, ...)
     va_start(ap, fmt);
     vsnprintf(text, sizeof(text), fmt, ap);
     va_end(ap);
-    nb_error(ctx->nb, ctx->mod, line, col, "%s", text);
+    gx_error(ctx->nb, ctx->mod, line, col, "%s", text);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -73,15 +73,15 @@ const char *em_ctype(int k)
     case TY_DATE:
         return "nbdate";
     case TY_STRING:
-        return "NBStr";
+        return "GxStr";
     case TY_BOOLEAN:
-        return "nbbool";
+        return "gxbool";
     case TY_CURRENCY:
         return "nbcur";
     case TY_VARIANT:
-        return "NBVar";
+        return "GxVar";
     case TY_OBJECT:
-        return "NBObj *";
+        return "GxObj *";
     default:
         return "void";
     }
@@ -99,11 +99,11 @@ static const char *i_tyname(int k)
 
 static const char *i_nbtype(int k)
 {
-    static const char *names[] = {"0", "NBT_BYTE", "NBT_INTEGER", "NBT_LONG", "NBT_LONGLONG", "NBT_SINGLE", "NBT_DOUBLE", "NBT_CURRENCY", "NBT_DATE", "NBT_STRING", "NBT_BOOLEAN"};
+    static const char *names[] = {"0", "GXT_BYTE", "GXT_INTEGER", "GXT_LONG", "GXT_LONGLONG", "GXT_SINGLE", "GXT_DOUBLE", "GXT_CURRENCY", "GXT_DATE", "GXT_STRING", "GXT_BOOLEAN"};
     if (k == TY_UDT)
-        return "NBT_UDT";
+        return "GXT_UDT";
     if (k == TY_OBJECT)
-        return "NBT_OBJECT";
+        return "GXT_OBJECT";
     return k >= 0 && k <= TY_BOOLEAN ? names[k] : "0";
 }
 
@@ -272,7 +272,7 @@ X em_int(Ctx *ctx, int64_t i, int k)
         x.c = ar_printf(ctx->nb, "((int16_t)%d)", (int)i);
         break;
     case TY_BOOLEAN:
-        x.c = ar_printf(ctx->nb, "((nbbool)%d)", (int)i);
+        x.c = ar_printf(ctx->nb, "((gxbool)%d)", (int)i);
         break;
     case TY_LONG:
         x.c = i == INT32_MIN ? "((int32_t)(-2147483647 - 1))" : ar_printf(ctx->nb, "((int32_t)%lld)", (long long)i);
@@ -359,7 +359,7 @@ static void i_cstring(Buf *b, const char *s, int len)
 
 X em_str(Ctx *ctx, const char *s, int len)
 {
-    X x = em_value(TY_STRING, "((NBStr)NULL)");
+    X x = em_value(TY_STRING, "((GxStr)NULL)");
     int i;
     x.isconst = 1;
     x.cv.k = TY_STRING;
@@ -382,7 +382,7 @@ X em_str(Ctx *ctx, const char *s, int len)
         l->len = len;
         l->index = ++(*ctx->nlits);
         vec_push(ctx->nb, ctx->litkeys, l);
-        buf_printf(ctx->lits, "static nbstr_t _L%d = NB_LIT(", l->index);
+        buf_printf(ctx->lits, "static gxstr_t _L%d = GX_LIT(", l->index);
         i_cstring(ctx->lits, s, len);
         buf_printf(ctx->lits, ", %d, %d);\n", len, i_nchars(s, len));
         x.c = ar_printf(ctx->nb, "(&_L%d)", l->index);
@@ -537,8 +537,8 @@ static X i_conv_const(Ctx *ctx, X x, int to, int line, int col)
 
     if (v->k == TY_STRING)
     {
-        if (to == TY_BOOLEAN && (nb_eq(v->s, "True") || nb_eq(v->s, "False")) && (v->slen == 4 || v->slen == 5))
-            return em_int(ctx, nb_eq(v->s, "True") ? -1 : 0, TY_BOOLEAN);
+        if (to == TY_BOOLEAN && (gx_eq(v->s, "True") || gx_eq(v->s, "False")) && (v->slen == 4 || v->slen == 5))
+            return em_int(ctx, gx_eq(v->s, "True") ? -1 : 0, TY_BOOLEAN);
         if (!i_strnum(v->s, v->slen, &d))
         {
             em_err(ctx, line, col, "type mismatch: \"%.*s\" is not a number", v->slen, v->s);
@@ -608,25 +608,25 @@ static const char *i_tovariant(NBasic *nb, int from, const char *c)
     switch (from)
     {
     case TY_BOOLEAN:
-        return ar_printf(nb, "nb_vfromb(%s)", c);
+        return ar_printf(nb, "gx_vfromb(%s)", c);
     case TY_SINGLE:
-        return ar_printf(nb, "nb_vfromd((double)(%s), NBV_SINGLE)", c);
+        return ar_printf(nb, "gx_vfromd((double)(%s), GXV_SINGLE)", c);
     case TY_DOUBLE:
-        return ar_printf(nb, "nb_vfromd(%s, NBV_DOUBLE)", c);
+        return ar_printf(nb, "gx_vfromd(%s, GXV_DOUBLE)", c);
     case TY_DATE:
-        return ar_printf(nb, "nb_vfromd(%s, NBV_DATE)", c);
+        return ar_printf(nb, "gx_vfromd(%s, GXV_DATE)", c);
     case TY_CURRENCY:
-        return ar_printf(nb, "nb_vfromi(%s, NBV_CURRENCY)", c);
+        return ar_printf(nb, "gx_vfromi(%s, GXV_CURRENCY)", c);
     case TY_STRING:
-        return ar_printf(nb, "nb_vfroms(%s)", c);
+        return ar_printf(nb, "gx_vfroms(%s)", c);
     case TY_BYTE:
-        return ar_printf(nb, "nb_vfromi((int64_t)(%s), NBV_BYTE)", c);
+        return ar_printf(nb, "gx_vfromi((int64_t)(%s), GXV_BYTE)", c);
     case TY_INTEGER:
-        return ar_printf(nb, "nb_vfromi((int64_t)(%s), NBV_INTEGER)", c);
+        return ar_printf(nb, "gx_vfromi((int64_t)(%s), GXV_INTEGER)", c);
     case TY_LONG:
-        return ar_printf(nb, "nb_vfromi((int64_t)(%s), NBV_LONG)", c);
+        return ar_printf(nb, "gx_vfromi((int64_t)(%s), GXV_LONG)", c);
     case TY_LONGLONG:
-        return ar_printf(nb, "nb_vfromi(%s, NBV_LONGLONG)", c);
+        return ar_printf(nb, "gx_vfromi(%s, GXV_LONGLONG)", c);
     default:
         return NULL;
     }
@@ -643,7 +643,7 @@ X em_conv(Ctx *ctx, X x, int to, int line, int col)
     if (x.ty.k == TY_OBJECT && !x.ty.arr)
     {
         if (to == TY_VARIANT)
-            return em_vowned(ctx, ar_printf(nb, "nb_vfromo((NBObj *)(%s))", x.c));
+            return em_vowned(ctx, ar_printf(nb, "gx_vfromo((GxObj *)(%s))", x.c));
         em_err(ctx, line, col, "an object has no value here (default properties are not part of gxBasic)");
         return em_bad();
     }
@@ -654,7 +654,7 @@ X em_conv(Ctx *ctx, X x, int to, int line, int col)
     }
     /* An array goes into a Variant as a copy */
     if (x.ty.arr && to == TY_VARIANT && x.ty.k != TY_UDT)
-        return em_vowned(ctx, ar_printf(nb, "nb_vfroma(%s)", x.c));
+        return em_vowned(ctx, ar_printf(nb, "gx_vfroma(%s)", x.c));
     if (x.ty.arr)
     {
         em_err(ctx, line, col, "an array where a value goes");
@@ -685,21 +685,21 @@ X em_conv(Ctx *ctx, X x, int to, int line, int col)
         case TY_BYTE:
         case TY_INTEGER:
         case TY_LONG:
-            return em_value(to, ar_printf(nb, "nb_ll2%s(nb_v2ll(%s))", i_op(to), x.c));
+            return em_value(to, ar_printf(nb, "gx_ll2%s(gx_v2ll(%s))", i_op(to), x.c));
         case TY_LONGLONG:
-            return em_value(to, ar_printf(nb, "nb_v2ll(%s)", x.c));
+            return em_value(to, ar_printf(nb, "gx_v2ll(%s)", x.c));
         case TY_SINGLE:
-            return em_value(to, ar_printf(nb, "nb_d2f(nb_v2d(%s))", x.c));
+            return em_value(to, ar_printf(nb, "gx_d2f(gx_v2d(%s))", x.c));
         case TY_DOUBLE:
-            return em_value(to, ar_printf(nb, "nb_v2d(%s)", x.c));
+            return em_value(to, ar_printf(nb, "gx_v2d(%s)", x.c));
         case TY_DATE:
-            return em_value(to, ar_printf(nb, "nb_v2date(%s)", x.c));
+            return em_value(to, ar_printf(nb, "gx_v2date(%s)", x.c));
         case TY_CURRENCY:
-            return em_value(to, ar_printf(nb, "nb_v2cur(%s)", x.c));
+            return em_value(to, ar_printf(nb, "gx_v2cur(%s)", x.c));
         case TY_STRING:
-            return em_owned(ctx, ar_printf(nb, "nb_v2s(%s)", x.c));
+            return em_owned(ctx, ar_printf(nb, "gx_v2s(%s)", x.c));
         case TY_BOOLEAN:
-            return em_value(to, ar_printf(nb, "nb_v2b(%s)", x.c));
+            return em_value(to, ar_printf(nb, "gx_v2b(%s)", x.c));
         default:
             break;
         }
@@ -707,11 +707,11 @@ X em_conv(Ctx *ctx, X x, int to, int line, int col)
     if (to == TY_CURRENCY)
     {
         if (em_integer(from) || from == TY_BOOLEAN)
-            return em_value(to, ar_printf(nb, "nb_ll2cur((int64_t)(%s))", x.c));
+            return em_value(to, ar_printf(nb, "gx_ll2cur((int64_t)(%s))", x.c));
         if (from == TY_SINGLE || from == TY_DOUBLE || from == TY_DATE)
-            return em_value(to, ar_printf(nb, "nb_d2cur((double)(%s))", x.c));
+            return em_value(to, ar_printf(nb, "gx_d2cur((double)(%s))", x.c));
         if (from == TY_STRING)
-            return em_value(to, ar_printf(nb, "nb_d2cur(nb_s2d(%s))", x.c));
+            return em_value(to, ar_printf(nb, "gx_d2cur(gx_s2d(%s))", x.c));
     }
     if (from == TY_CURRENCY)
     {
@@ -720,19 +720,19 @@ X em_conv(Ctx *ctx, X x, int to, int line, int col)
         case TY_BYTE:
         case TY_INTEGER:
         case TY_LONG:
-            return em_value(to, ar_printf(nb, "nb_ll2%s(nb_cur2ll(%s))", i_op(to), x.c));
+            return em_value(to, ar_printf(nb, "gx_ll2%s(gx_cur2ll(%s))", i_op(to), x.c));
         case TY_LONGLONG:
-            return em_value(to, ar_printf(nb, "nb_cur2ll(%s)", x.c));
+            return em_value(to, ar_printf(nb, "gx_cur2ll(%s)", x.c));
         case TY_SINGLE:
-            return em_value(to, ar_printf(nb, "nb_d2f((double)(%s) / 10000.0)", x.c));
+            return em_value(to, ar_printf(nb, "gx_d2f((double)(%s) / 10000.0)", x.c));
         case TY_DOUBLE:
             return em_value(to, ar_printf(nb, "((double)(%s) / 10000.0)", x.c));
         case TY_DATE:
-            return em_value(to, ar_printf(nb, "nb_d2date((double)(%s) / 10000.0)", x.c));
+            return em_value(to, ar_printf(nb, "gx_d2date((double)(%s) / 10000.0)", x.c));
         case TY_STRING:
-            return em_owned(ctx, ar_printf(nb, "nb_curstr(%s)", x.c));
+            return em_owned(ctx, ar_printf(nb, "gx_curstr(%s)", x.c));
         case TY_BOOLEAN:
-            return em_value(to, ar_printf(nb, "NB_B((%s) != 0)", x.c));
+            return em_value(to, ar_printf(nb, "GX_B((%s) != 0)", x.c));
         default:
             break;
         }
@@ -749,7 +749,7 @@ X em_conv(Ctx *ctx, X x, int to, int line, int col)
     if (to == TY_DATE)
     {
         if (from == TY_STRING)
-            return em_value(TY_DATE, ar_printf(ctx->nb, "nb_s2date(%s)", x.c));
+            return em_value(TY_DATE, ar_printf(ctx->nb, "gx_s2date(%s)", x.c));
         if (from == TY_BOOLEAN || em_numeric(from))
         {
             X d = em_conv(ctx, x, TY_DOUBLE, line, col);
@@ -757,15 +757,15 @@ X em_conv(Ctx *ctx, X x, int to, int line, int col)
                 return d;
             if (d.isconst && d.cv.d >= -657434.0 && d.cv.d < 2958466.0)
                 return em_dbl(ctx, d.cv.d, TY_DATE);
-            return em_value(TY_DATE, ar_printf(ctx->nb, "nb_d2date(%s)", d.c));
+            return em_value(TY_DATE, ar_printf(ctx->nb, "gx_d2date(%s)", d.c));
         }
     }
     if (from == TY_DATE && to == TY_STRING)
-        return em_owned(ctx, ar_printf(ctx->nb, "nb_datestr(%s)", x.c));
+        return em_owned(ctx, ar_printf(ctx->nb, "gx_datestr(%s)", x.c));
     /* Fractions as text and text as numbers follow the locale of the machine that runs the program */
     if (x.isconst && !((to == TY_STRING && (from == TY_SINGLE || from == TY_DOUBLE)) || (from == TY_STRING && to != TY_BOOLEAN)))
         return i_conv_const(ctx, x, to, line, col);
-    if (x.isconst && from == TY_STRING && to == TY_BOOLEAN && (x.cv.slen == 4 || x.cv.slen == 5) && (nb_eq(x.cv.s, "True") || nb_eq(x.cv.s, "False")))
+    if (x.isconst && from == TY_STRING && to == TY_BOOLEAN && (x.cv.slen == 4 || x.cv.slen == 5) && (gx_eq(x.cv.s, "True") || gx_eq(x.cv.s, "False")))
         return i_conv_const(ctx, x, to, line, col);
 
     switch (to)
@@ -778,42 +778,42 @@ X em_conv(Ctx *ctx, X x, int to, int line, int col)
         {
             if (to == TY_LONGLONG || (i_rank(from) < i_rank(to) && from != TY_BOOLEAN) || (from == TY_BOOLEAN && to != TY_BYTE))
                 return em_value(to, ar_printf(nb, "((%s)(%s))", em_ctype(to), x.c));
-            return em_value(to, ar_printf(nb, "nb_ll2%s((int64_t)(%s))", i_op(to), x.c));
+            return em_value(to, ar_printf(nb, "gx_ll2%s((int64_t)(%s))", i_op(to), x.c));
         }
         if (from == TY_SINGLE || from == TY_DOUBLE)
-            return em_value(to, ar_printf(nb, "nb_d2%s((double)(%s))", i_op(to), x.c));
+            return em_value(to, ar_printf(nb, "gx_d2%s((double)(%s))", i_op(to), x.c));
         if (from == TY_STRING)
-            return em_value(to, ar_printf(nb, "nb_d2%s(nb_s2d(%s))", i_op(to), x.c));
+            return em_value(to, ar_printf(nb, "gx_d2%s(gx_s2d(%s))", i_op(to), x.c));
         break;
     case TY_SINGLE:
         if (from == TY_DOUBLE)
-            return em_value(to, ar_printf(nb, "nb_d2f(%s)", x.c));
+            return em_value(to, ar_printf(nb, "gx_d2f(%s)", x.c));
         if (from == TY_STRING)
-            return em_value(to, ar_printf(nb, "nb_d2f(nb_s2d(%s))", x.c));
+            return em_value(to, ar_printf(nb, "gx_d2f(gx_s2d(%s))", x.c));
         if (em_numeric(from))
             return em_value(to, ar_printf(nb, "((float)(%s))", x.c));
         break;
     case TY_DOUBLE:
         if (from == TY_STRING)
-            return em_value(to, ar_printf(nb, "nb_s2d(%s)", x.c));
+            return em_value(to, ar_printf(nb, "gx_s2d(%s)", x.c));
         if (em_numeric(from))
             return em_value(to, ar_printf(nb, "((double)(%s))", x.c));
         break;
     case TY_BOOLEAN:
         if (from == TY_STRING)
-            return em_value(to, ar_printf(nb, "nb_s2bool(%s)", x.c));
+            return em_value(to, ar_printf(nb, "gx_s2bool(%s)", x.c));
         if (em_numeric(from))
-            return em_value(to, ar_printf(nb, "NB_B((%s) != 0)", x.c));
+            return em_value(to, ar_printf(nb, "GX_B((%s) != 0)", x.c));
         break;
     case TY_STRING:
         if (em_integer(from))
-            return em_owned(ctx, ar_printf(nb, "nb_istr((int64_t)(%s))", x.c));
+            return em_owned(ctx, ar_printf(nb, "gx_istr((int64_t)(%s))", x.c));
         if (from == TY_SINGLE)
-            return em_owned(ctx, ar_printf(nb, "nb_fstr(%s)", x.c));
+            return em_owned(ctx, ar_printf(nb, "gx_fstr(%s)", x.c));
         if (from == TY_DOUBLE)
-            return em_owned(ctx, ar_printf(nb, "nb_dstr(%s)", x.c));
+            return em_owned(ctx, ar_printf(nb, "gx_dstr(%s)", x.c));
         if (from == TY_BOOLEAN)
-            return em_owned(ctx, ar_printf(nb, "nb_bstr(%s)", x.c));
+            return em_owned(ctx, ar_printf(nb, "gx_bstr(%s)", x.c));
         break;
     default:
         break;
@@ -829,14 +829,14 @@ static const char *i_cond(Ctx *ctx, X x, int line, int col)
 {
     /* If Null is not an error: it is not true */
     if (x.ok && x.ty.k == TY_VARIANT && !x.ty.arr)
-        return ar_printf(ctx->nb, "nb_vtrue(%s) != 0", x.c);
+        return ar_printf(ctx->nb, "gx_vtrue(%s) != 0", x.c);
     x = em_conv(ctx, x, TY_BOOLEAN, line, col);
     return ar_printf(ctx->nb, "(%s) != 0", x.c);
 }
 
 /*---------------------------------------------------------------------------*/
 
-/* Names that C or nbrt have */
+/* Names that C or gxrt have */
 static const char *i_cname(NBasic *nb, const char *name)
 {
     static const char *reserved[] = {"auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum",
@@ -850,7 +850,7 @@ static const char *i_cname(NBasic *nb, const char *name)
         if (strcmp(reserved[i], name) == 0)
             return ar_printf(nb, "%s_", name);
     }
-    if (strncmp(name, "nb_", 3) == 0 || strncmp(name, "NB_", 3) == 0 || strncmp(name, "nbstr", 5) == 0 || strncmp(name, "int", 3) == 0 ||
+    if (strncmp(name, "gx_", 3) == 0 || strncmp(name, "GX_", 3) == 0 || strncmp(name, "nbstr", 5) == 0 || strncmp(name, "int", 3) == 0 ||
         strncmp(name, "uint", 4) == 0)
         return ar_printf(nb, "%s_", name);
     return name;
@@ -964,7 +964,7 @@ static int i_udt_ready(Ctx *ctx, Udt *u, int line, int col)
         Decl *d = u->members.p[i];
         for (j = 0; j < i; ++j)
         {
-            if (nb_eq(((Decl *)u->members.p[j])->name, d->name))
+            if (gx_eq(((Decl *)u->members.p[j])->name, d->name))
             {
                 em_err(&cc, d->line, d->col, "'%s' is twice in the Type %s", d->name, u->name);
                 ok = 0;
@@ -1018,15 +1018,15 @@ static int i_udt_ready(Ctx *ctx, Udt *u, int line, int col)
 
 static int i_type_ok(Ctx *ctx, int k, int line, int col, const char *name);
 
-/* The runtime's classes (New makes them, members go by name): their NBClass, or NULL */
+/* The runtime's classes (New makes them, members go by name): their GxClass, or NULL */
 static const char *i_rtclass(const char *name)
 {
     if (name == NULL)
         return NULL;
-    if (nb_eq(name, "Collection"))
-        return "nb_collection_class";
-    if (nb_eq(name, "CommonDialog"))
-        return "nb_commondialog_class";
+    if (gx_eq(name, "Collection"))
+        return "gx_collection_class";
+    if (gx_eq(name, "CommonDialog"))
+        return "gx_commondialog_class";
     return NULL;
 }
 
@@ -1104,7 +1104,7 @@ static int i_resolve(Ctx *ctx, Ty *ty, int line, int col, const char *name)
             }
             for (i = 0; longs[i] != NULL; ++i)
             {
-                if (nb_eq(ty->tname, longs[i]))
+                if (gx_eq(ty->tname, longs[i]))
                 {
                     ty->k = TY_LONG;
                     return 1;
@@ -1112,7 +1112,7 @@ static int i_resolve(Ctx *ctx, Ty *ty, int line, int col, const char *name)
             }
             for (i = 0; objs[i] != NULL; ++i)
             {
-                if (nb_eq(ty->tname, objs[i]))
+                if (gx_eq(ty->tname, objs[i]))
                 {
                     ty->k = TY_OBJECT;
                     ty->cls = NULL;
@@ -1121,7 +1121,7 @@ static int i_resolve(Ctx *ctx, Ty *ty, int line, int col, const char *name)
             }
             for (i = 0; com[i] != NULL; ++i)
             {
-                if (nb_eq(ty->tname, com[i]))
+                if (gx_eq(ty->tname, com[i]))
                 {
                     em_err(ctx, line, col, "'%s' is a COM type: gxBasic has no COM", ty->tname);
                     return 0;
@@ -1177,7 +1177,7 @@ static const char *i_classof(NBasic *nb, Ty t)
 {
     if (t.cls != NULL)
         return ar_printf(nb, "&%s__class", t.cls->name);
-    return ar_printf(nb, "&%s", i_rtclass(t.tname) != NULL ? i_rtclass(t.tname) : "nb_collection_class");
+    return ar_printf(nb, "&%s", i_rtclass(t.tname) != NULL ? i_rtclass(t.tname) : "gx_collection_class");
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1197,7 +1197,7 @@ static X i_var(Ctx *ctx, Sym *s)
     if (s->autonew && i_newable(s->ty))
     {
         /* Dim x As New C: made when first used */
-        x.c = ar_printf(ctx->nb, "((%s)nb_oauto((NBObj **)&%s, %s))", i_ct(s->ty), x.c, i_classof(ctx->nb, s->ty));
+        x.c = ar_printf(ctx->nb, "((%s)gx_oauto((GxObj **)&%s, %s))", i_ct(s->ty), x.c, i_classof(ctx->nb, s->ty));
         x.lv = 0;
     }
     return x;
@@ -1223,11 +1223,11 @@ static X i_index(Ctx *ctx, X arr, Vec *args, int line, int col)
         return em_bad();
     }
     if (args->n == 1)
-        buf_printf(&b, "nb_ai1(%s, ", arr.c);
+        buf_printf(&b, "gx_ai1(%s, ", arr.c);
     else if (args->n == 2)
-        buf_printf(&b, "nb_ai2(%s, ", arr.c);
+        buf_printf(&b, "gx_ai2(%s, ", arr.c);
     else
-        buf_printf(&b, "nb_ain(%s, %d, (const int32_t[]){", arr.c, args->n);
+        buf_printf(&b, "gx_ain(%s, %d, (const int32_t[]){", arr.c, args->n);
     for (i = 0; i < args->n; ++i)
     {
         Expr *a = args->p[i];
@@ -1315,7 +1315,7 @@ X em_index(Ctx *ctx, X arr, Vec *args, int line, int col)
         const char *idx = i_indexes(ctx, args, line, col);
         if (idx == NULL)
             return em_bad();
-        return em_vowned(ctx, ar_printf(ctx->nb, "nb_vget(%s, %d, (const int32_t[]){%s})", arr.c, args->n, idx));
+        return em_vowned(ctx, ar_printf(ctx->nb, "gx_vget(%s, %d, (const int32_t[]){%s})", arr.c, args->n, idx));
     }
     return i_index(ctx, arr, args, line, col);
 }
@@ -1327,7 +1327,7 @@ static int i_dll_udt(const Udt *u);
 
 /*
  * An argument of a Declare that the parameter's type alone does not tell:
- * to As Any, an NBAny (a String's ANSI bytes, a variable's address, ByVal
+ * to As Any, an GxAny (a String's ANSI bytes, a variable's address, ByVal
  * a value); ByVal to a ByRef parameter, the value as the address (ByVal 0& a NULL)
  */
 static const char *i_dllarg(Ctx *ctx, Param *pm, Expr *a)
@@ -1354,7 +1354,7 @@ static const char *i_dllarg(Ctx *ctx, Param *pm, Expr *a)
                 return ar_printf(nb, "(%s, &%s)", ax.c, ax.tmp);
             {
                 const char *t = em_stemp(ctx);
-                return ar_printf(nb, "(%s = nb_sref(%s), &%s)", t, ax.c, t);
+                return ar_printf(nb, "(%s = gx_sref(%s), &%s)", t, ax.c, t);
             }
         }
         if (ax.ty.arr || !(em_numeric(ax.ty.k) || ax.ty.k == TY_BOOLEAN || ax.ty.k == TY_VARIANT))
@@ -1365,7 +1365,7 @@ static const char *i_dllarg(Ctx *ctx, Param *pm, Expr *a)
         ax = em_conv(ctx, ax, TY_LONGLONG, a->line, a->col);
         if (!ax.ok)
             return NULL;
-        return ar_printf(nb, "(%s *)(intptr_t)(%s)", pm->ansi ? "NBStr" : i_ct(pm->ty), ax.c);
+        return ar_printf(nb, "(%s *)(intptr_t)(%s)", pm->ansi ? "GxStr" : i_ct(pm->ty), ax.c);
     }
 
     if (ax.ty.arr)
@@ -1381,12 +1381,12 @@ static const char *i_dllarg(Ctx *ctx, Param *pm, Expr *a)
             return NULL;
         }
         if (ax.lv)
-            return ar_printf(nb, "&(NBAny){NULL, &%s}", ax.c);
+            return ar_printf(nb, "&(GxAny){NULL, &%s}", ax.c);
         if (ax.tmp != NULL)
-            return ar_printf(nb, "(%s, &(NBAny){NULL, &%s})", ax.c, ax.tmp);
+            return ar_printf(nb, "(%s, &(GxAny){NULL, &%s})", ax.c, ax.tmp);
         {
             const char *t = em_stemp(ctx);
-            return ar_printf(nb, "(%s = nb_sref(%s), &(NBAny){NULL, &%s})", t, ax.c, t);
+            return ar_printf(nb, "(%s = gx_sref(%s), &(GxAny){NULL, &%s})", t, ax.c, t);
         }
     }
     if (ax.ty.k == TY_OBJECT || ax.ty.k == TY_NONE)
@@ -1399,7 +1399,7 @@ static const char *i_dllarg(Ctx *ctx, Param *pm, Expr *a)
         ax = em_conv(ctx, ax, TY_LONGLONG, a->line, a->col);
         if (!ax.ok)
             return NULL;
-        return ar_printf(nb, "&(NBAny){(void *)(intptr_t)(%s), NULL}", ax.c);
+        return ar_printf(nb, "&(GxAny){(void *)(intptr_t)(%s), NULL}", ax.c);
     }
     if (ax.ty.k == TY_UDT && !i_dll_udt(ax.ty.udt))
     {
@@ -1407,14 +1407,14 @@ static const char *i_dllarg(Ctx *ctx, Param *pm, Expr *a)
         return NULL;
     }
     if (ax.lv)
-        return ar_printf(nb, "&(NBAny){(void *)&%s, NULL}", ax.c);
+        return ar_printf(nb, "&(GxAny){(void *)&%s, NULL}", ax.c);
     if (ax.ty.k == TY_UDT)
     {
         if (ax.tmp != NULL)
-            return ar_printf(nb, "(%s, &(NBAny){(void *)&%s, NULL})", ax.c, ax.tmp);
+            return ar_printf(nb, "(%s, &(GxAny){(void *)&%s, NULL})", ax.c, ax.tmp);
         {
             const char *t = i_utemp(ctx, ax.ty.udt);
-            return ar_printf(nb, "(%s__copy(&%s, &(%s)), &(NBAny){(void *)&%s, NULL})", ax.ty.udt->cname, t, ax.c, t);
+            return ar_printf(nb, "(%s__copy(&%s, &(%s)), &(GxAny){(void *)&%s, NULL})", ax.ty.udt->cname, t, ax.c, t);
         }
     }
     if (ax.ty.k == TY_VARIANT)
@@ -1426,7 +1426,7 @@ static const char *i_dllarg(Ctx *ctx, Param *pm, Expr *a)
         /* an expression's value, in a variable of its own */
         int n = ++ctx->nnum;
         buf_printf(&ctx->decls, "    %s%s _n%d;\n", i_vq(ctx), em_ctype(ax.ty.k), n);
-        return ar_printf(nb, "(_n%d = %s, &(NBAny){(void *)&_n%d, NULL})", n, ax.c, n);
+        return ar_printf(nb, "(_n%d = %s, &(GxAny){(void *)&_n%d, NULL})", n, ax.c, n);
     }
 }
 
@@ -1458,7 +1458,7 @@ static X i_call(Ctx *ctx, Sym *ps, Vec *args, int line, int col, int want)
                 em_err(ctx, a->line, a->col, "an argument by position after one by name");
                 return em_bad();
             }
-            for (j = 0; j < p->params.n && !nb_eq(((Param *)p->params.p[j])->name, a->s); ++j)
+            for (j = 0; j < p->params.n && !gx_eq(((Param *)p->params.p[j])->name, a->s); ++j)
                 ;
             if (j == p->params.n || ((Param *)p->params.p[j])->paramarray)
             {
@@ -1532,7 +1532,7 @@ static X i_call(Ctx *ctx, Sym *ps, Vec *args, int line, int col, int want)
                 Expr *e = args->p[k];
                 X v;
                 if (e->kind == EX_MISSING)
-                    v = em_value(TY_VARIANT, "nb_vmissing()");
+                    v = em_value(TY_VARIANT, "gx_vmissing()");
                 else
                     v = em_conv(ctx, em_ex(ctx, e), TY_VARIANT, e->line, e->col);
                 if (!v.ok)
@@ -1545,9 +1545,9 @@ static X i_call(Ctx *ctx, Sym *ps, Vec *args, int line, int col, int want)
             }
             t = em_atemp(ctx);
             if (nargs > i)
-                buf_printf(&b, "(%s = nb_varray(%d, (const NBVar[]){%s}), &%s)", t, nargs - i, items.p, t);
+                buf_printf(&b, "(%s = gx_varray(%d, (const GxVar[]){%s}), &%s)", t, nargs - i, items.p, t);
             else
-                buf_printf(&b, "(%s = nb_varray(0, NULL), &%s)", t, t);
+                buf_printf(&b, "(%s = gx_varray(0, NULL), &%s)", t, t);
             buf_free(&items);
             break;
         }
@@ -1557,10 +1557,10 @@ static X i_call(Ctx *ctx, Sym *ps, Vec *args, int line, int col, int want)
             {
                 /* IsMissing tells */
                 if (pm->byval)
-                    buf_add(&b, "nb_vmissing()");
+                    buf_add(&b, "gx_vmissing()");
                 else
                 {
-                    X m = em_vowned(ctx, "nb_vmissing()");
+                    X m = em_vowned(ctx, "gx_vmissing()");
                     buf_printf(&b, "(%s, &%s)", m.c, m.tmp);
                 }
                 continue;
@@ -1600,7 +1600,7 @@ static X i_call(Ctx *ctx, Sym *ps, Vec *args, int line, int col, int want)
                 if (pm->ty.k == TY_STRING)
                 {
                     const char *t = em_stemp(ctx);
-                    buf_printf(&b, "(%s = nb_sref(%s), &%s)", t, ax.c, t);
+                    buf_printf(&b, "(%s = gx_sref(%s), &%s)", t, ax.c, t);
                 }
                 else if (pm->ty.k == TY_VARIANT)
                 {
@@ -1678,7 +1678,7 @@ static X i_call(Ctx *ctx, Sym *ps, Vec *args, int line, int col, int want)
             else
             {
                 /* an expression ByRef: a reference of its own */
-                X t = em_oowned(ctx, ar_printf(ctx->nb, "nb_oref((NBObj *)(%s))", r.c), pm->ty);
+                X t = em_oowned(ctx, ar_printf(ctx->nb, "gx_oref((GxObj *)(%s))", r.c), pm->ty);
                 buf_printf(&b, "(%s, (%s *)&%s)", t.c, i_ct(pm->ty), t.tmp);
             }
         }
@@ -1734,7 +1734,7 @@ static X i_call(Ctx *ctx, Sym *ps, Vec *args, int line, int col, int want)
                 else
                 {
                     const char *t = em_stemp(ctx);
-                    buf_printf(&b, "(%s = nb_sref(%s), &%s)", t, ax.c, t);
+                    buf_printf(&b, "(%s = gx_sref(%s), &%s)", t, ax.c, t);
                 }
             }
             else if (pm->ty.k == TY_VARIANT)
@@ -1745,8 +1745,8 @@ static X i_call(Ctx *ctx, Sym *ps, Vec *args, int line, int col, int want)
                 }
                 else
                 {
-                    X c = em_vowned(ctx, "nb_vfromi(0, NBV_EMPTY)");
-                    buf_printf(&b, "(%s, nb_vset(&%s, %s), &%s)", c.c, c.tmp, ax.c, c.tmp);
+                    X c = em_vowned(ctx, "gx_vfromi(0, GXV_EMPTY)");
+                    buf_printf(&b, "(%s, gx_vset(&%s, %s), &%s)", c.c, c.tmp, ax.c, c.tmp);
                 }
             }
             else
@@ -1806,7 +1806,7 @@ X em_call(Ctx *ctx, Sym *s, Proc *p, const char *me, Vec *args, int line, int co
 
 static int i_is_self(Ctx *ctx, const char *name)
 {
-    return ctx->proc != NULL && ctx->proc->is_func && nb_eq(ctx->proc->name, name);
+    return ctx->proc != NULL && ctx->proc->is_func && gx_eq(ctx->proc->name, name);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1893,14 +1893,14 @@ static Sym *i_implicit(Ctx *ctx, Expr *e)
     if (s->ty.k == TY_OBJECT)
     {
         buf_printf(&ctx->decls, "    %s%s %s = NULL;\n", i_vq(ctx), i_ct(s->ty), s->cname);
-        buf_printf(&ctx->epilogue, "    nb_ofree((NBObj **)&%s);\n", s->cname);
+        buf_printf(&ctx->epilogue, "    gx_ofree((GxObj **)&%s);\n", s->cname);
         return s;
     }
     buf_printf(&ctx->decls, "    %s%s %s = %s;\n", i_vq(ctx), em_ctype(s->ty.k), s->cname, s->ty.k == TY_VARIANT ? "{0}" : "0");
     if (s->ty.k == TY_STRING)
-        buf_printf(&ctx->epilogue, "    nb_sfree(&%s);\n", s->cname);
+        buf_printf(&ctx->epilogue, "    gx_sfree(&%s);\n", s->cname);
     if (s->ty.k == TY_VARIANT)
-        buf_printf(&ctx->epilogue, "    nb_vfree(&%s);\n", s->cname);
+        buf_printf(&ctx->epilogue, "    gx_vfree(&%s);\n", s->cname);
     return s;
 }
 
@@ -1951,7 +1951,7 @@ static X i_name(Ctx *ctx, Expr *e)
     if (s != NULL && s->mod != NULL && s->mod->is_form)
     {
         /* A form's name is its default instance, made when first used, as in VB6 */
-        x = em_value(TY_OBJECT, ar_printf(ctx->nb, "((%s)nb_oauto((NBObj **)&%s__default, &%s__class))", s->mod->cptr, s->mod->name, s->mod->name));
+        x = em_value(TY_OBJECT, ar_printf(ctx->nb, "((%s)gx_oauto((GxObj **)&%s__default, &%s__class))", s->mod->cptr, s->mod->name, s->mod->name));
         x.ty.cls = s->mod;
         return x;
     }
@@ -1995,7 +1995,7 @@ static X i_callexpr(Ctx *ctx, Expr *e, int want)
         s = i_qualified(ctx, f, &err);
         if (err)
             return em_bad();
-        if (s == NULL && !(f->a->kind == EX_NAME && nb_eq(f->a->s, "Err") && i_lookup(ctx, "Err", 0, 0) == NULL))
+        if (s == NULL && !(f->a->kind == EX_NAME && gx_eq(f->a->s, "Err") && i_lookup(ctx, "Err", 0, 0) == NULL))
         {
             X ob = em_ex(ctx, f->a);
             if (ob.ok && (ob.ty.k == TY_OBJECT || ob.ty.k == TY_VARIANT) && !ob.ty.arr)
@@ -2024,7 +2024,7 @@ static X i_callexpr(Ctx *ctx, Expr *e, int want)
             const char *idx = i_indexes(ctx, &e->args, e->line, e->col);
             if (idx == NULL)
                 return em_bad();
-            return em_vowned(ctx, ar_printf(ctx->nb, "nb_vget(%s, %d, (const int32_t[]){%s})", base.c, e->args.n, idx));
+            return em_vowned(ctx, ar_printf(ctx->nb, "gx_vget(%s, %d, (const int32_t[]){%s})", base.c, e->args.n, idx));
         }
         if (base.ty.k == TY_OBJECT && !base.ty.arr)
             return em_objcall(ctx, base, "Item", &e->args, 3, want, e->line, e->col);
@@ -2043,7 +2043,7 @@ static X i_callexpr(Ctx *ctx, Expr *e, int want)
 /* App, Clipboard or Screen, VB6's objects, unless the program has that name */
 static int i_vbobj(Ctx *ctx, const Expr *e)
 {
-    return e->kind == EX_NAME && e->suffix == 0 && (nb_eq(e->s, "App") || nb_eq(e->s, "Clipboard") || nb_eq(e->s, "Screen")) && i_lookup(ctx, e->s, 0, 0) == NULL;
+    return e->kind == EX_NAME && e->suffix == 0 && (gx_eq(e->s, "App") || gx_eq(e->s, "Clipboard") || gx_eq(e->s, "Screen")) && i_lookup(ctx, e->s, 0, 0) == NULL;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2053,7 +2053,7 @@ static X i_member(Ctx *ctx, Expr *e)
     X base;
     Udt *u;
     int i;
-    if (e->a->kind == EX_NAME && nb_eq(e->a->s, "Err") && i_lookup(ctx, "Err", 0, 0) == NULL)
+    if (e->a->kind == EX_NAME && gx_eq(e->a->s, "Err") && i_lookup(ctx, "Err", 0, 0) == NULL)
         return em_errobj(ctx, e->s, NULL, e->line, e->col);
     if (i_vbobj(ctx, e->a))
         return em_vbobj(ctx, e->a->s, e->s, NULL, NULL, e->line, e->col);
@@ -2071,7 +2071,7 @@ static X i_member(Ctx *ctx, Expr *e)
     for (i = 0; i < u->members.n; ++i)
     {
         Decl *d = u->members.p[i];
-        if (nb_eq(d->name, e->s))
+        if (gx_eq(d->name, e->s))
         {
             X x = em_value(d->ty.k, ar_printf(ctx->nb, "(%s).%s", base.c, i_cname(ctx->nb, d->name)));
             x.ty = d->ty;
@@ -2111,43 +2111,43 @@ static const char *i_nbop(int op)
     switch (op)
     {
     case TK_PLUS:
-        return "NBOP_ADD";
+        return "GXOP_ADD";
     case TK_MINUS:
-        return "NBOP_SUB";
+        return "GXOP_SUB";
     case TK_STAR:
-        return "NBOP_MUL";
+        return "GXOP_MUL";
     case TK_SLASH:
-        return "NBOP_DIV";
+        return "GXOP_DIV";
     case TK_BSLASH:
-        return "NBOP_IDIV";
+        return "GXOP_IDIV";
     case KW_MOD:
-        return "NBOP_MOD";
+        return "GXOP_MOD";
     case TK_CARET:
-        return "NBOP_POW";
+        return "GXOP_POW";
     case TK_AMP:
-        return "NBOP_CAT";
+        return "GXOP_CAT";
     case KW_AND:
-        return "NBOP_AND";
+        return "GXOP_AND";
     case KW_OR:
-        return "NBOP_OR";
+        return "GXOP_OR";
     case KW_XOR:
-        return "NBOP_XOR";
+        return "GXOP_XOR";
     case KW_EQV:
-        return "NBOP_EQV";
+        return "GXOP_EQV";
     case KW_IMP:
-        return "NBOP_IMP";
+        return "GXOP_IMP";
     case TK_EQ:
-        return "NBOP_EQ";
+        return "GXOP_EQ";
     case TK_NE:
-        return "NBOP_NE";
+        return "GXOP_NE";
     case TK_LT:
-        return "NBOP_LT";
+        return "GXOP_LT";
     case TK_GT:
-        return "NBOP_GT";
+        return "GXOP_GT";
     case TK_LE:
-        return "NBOP_LE";
+        return "GXOP_LE";
     default:
-        return "NBOP_GE";
+        return "GXOP_GE";
     }
 }
 
@@ -2161,8 +2161,8 @@ static X i_vbinop(Ctx *ctx, int op, X a, X b, int line, int col)
     if (!a.ok || !b.ok)
         return em_bad();
     if (op >= TK_EQ && op <= TK_GE)
-        return em_value(TY_BOOLEAN, ar_printf(ctx->nb, "nb_vcmp(%s, %s, %s, %d)", i_nbop(op), a.c, b.c, ctx->mod->compare_text));
-    return em_vowned(ctx, ar_printf(ctx->nb, "nb_vop(%s, %s, %s)", i_nbop(op), a.c, b.c));
+        return em_value(TY_BOOLEAN, ar_printf(ctx->nb, "gx_vcmp(%s, %s, %s, %d)", i_nbop(op), a.c, b.c, ctx->mod->compare_text));
+    return em_vowned(ctx, ar_printf(ctx->nb, "gx_vop(%s, %s, %s)", i_nbop(op), a.c, b.c));
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2201,7 +2201,7 @@ static X i_concat(Ctx *ctx, X a, X b, int line, int col)
         memcpy(s + a.cv.slen, b.cv.s, (size_t)b.cv.slen);
         return em_str(ctx, s, a.cv.slen + b.cv.slen);
     }
-    return em_owned(ctx, ar_printf(ctx->nb, "nb_cat(%s, %s)", a.c, b.c));
+    return em_owned(ctx, ar_printf(ctx->nb, "gx_cat(%s, %s)", a.c, b.c));
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2224,7 +2224,7 @@ static X i_compare(Ctx *ctx, int op, X a, X b, int line, int col)
                 return em_int(ctx, i_fold_cmp(op, c) ? -1 : 0, TY_BOOLEAN);
             }
         }
-        return em_value(TY_BOOLEAN, ar_printf(ctx->nb, "NB_B(nb_scmp(%s, %s, %d) %s 0)", a.c, b.c, ctx->mod->compare_text, i_cop(op)));
+        return em_value(TY_BOOLEAN, ar_printf(ctx->nb, "GX_B(gx_scmp(%s, %s, %d) %s 0)", a.c, b.c, ctx->mod->compare_text, i_cop(op)));
     }
 
     k = i_arith(a.ty.k, b.ty.k);
@@ -2241,7 +2241,7 @@ static X i_compare(Ctx *ctx, int op, X a, X b, int line, int col)
             c = a.cv.d < b.cv.d ? -1 : (a.cv.d > b.cv.d ? 1 : 0);
         return em_int(ctx, i_fold_cmp(op, c) ? -1 : 0, TY_BOOLEAN);
     }
-    return em_value(TY_BOOLEAN, ar_printf(ctx->nb, "NB_B((%s) %s (%s))", a.c, i_cop(op), b.c));
+    return em_value(TY_BOOLEAN, ar_printf(ctx->nb, "GX_B((%s) %s (%s))", a.c, i_cop(op), b.c));
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2284,9 +2284,9 @@ static X i_fold_arith(Ctx *ctx, int op, int k, X a, X b, int line, int col)
 static const char *i_objptr(Ctx *ctx, X x, int line, int col)
 {
     if (x.ty.k == TY_OBJECT && !x.ty.arr)
-        return ar_printf(ctx->nb, "(NBObj *)(%s)", x.c);
+        return ar_printf(ctx->nb, "(GxObj *)(%s)", x.c);
     if (x.ty.k == TY_VARIANT && !x.ty.arr)
-        return ar_printf(ctx->nb, "nb_vobj(%s)", x.c);
+        return ar_printf(ctx->nb, "gx_vobj(%s)", x.c);
     em_err(ctx, line, col, "Is compares objects");
     return NULL;
 }
@@ -2304,7 +2304,7 @@ static X i_binop(Ctx *ctx, int op, X a, X b, int line, int col)
         const char *pa = i_objptr(ctx, a, line, col), *pb = i_objptr(ctx, b, line, col);
         if (pa == NULL || pb == NULL)
             return em_bad();
-        return em_value(TY_BOOLEAN, ar_printf(nb, "NB_B(%s == %s)", pa, pb));
+        return em_value(TY_BOOLEAN, ar_printf(nb, "GX_B(%s == %s)", pa, pb));
     }
     if (op == KW_LIKE)
     {
@@ -2313,7 +2313,7 @@ static X i_binop(Ctx *ctx, int op, X a, X b, int line, int col)
         b = em_conv(ctx, b, TY_STRING, line, col);
         if (!a.ok || !b.ok)
             return em_bad();
-        return em_value(TY_BOOLEAN, ar_printf(nb, "NB_B(nb_like(%s, %s, %d))", a.c, b.c, ctx->mod->compare_text));
+        return em_value(TY_BOOLEAN, ar_printf(nb, "GX_B(gx_like(%s, %s, %d))", a.c, b.c, ctx->mod->compare_text));
     }
     if (a.ty.arr || b.ty.arr)
     {
@@ -2349,8 +2349,8 @@ static X i_binop(Ctx *ctx, int op, X a, X b, int line, int col)
             if (!a.ok || !b.ok)
                 return em_bad();
             if (op == TK_STAR || (op == TK_MINUS && both))
-                return em_value(TY_DOUBLE, ar_printf(nb, "nb_fd((%s) %c (%s))", a.c, op == TK_STAR ? '*' : '-', b.c));
-            return em_value(TY_DATE, ar_printf(nb, "nb_d2date((%s) %c (%s))", a.c, op == TK_PLUS ? '+' : '-', b.c));
+                return em_value(TY_DOUBLE, ar_printf(nb, "gx_fd((%s) %c (%s))", a.c, op == TK_STAR ? '*' : '-', b.c));
+            return em_value(TY_DATE, ar_printf(nb, "gx_d2date((%s) %c (%s))", a.c, op == TK_PLUS ? '+' : '-', b.c));
         }
         if (k == TY_CURRENCY)
         {
@@ -2358,7 +2358,7 @@ static X i_binop(Ctx *ctx, int op, X a, X b, int line, int col)
             b = em_conv(ctx, b, TY_CURRENCY, line, col);
             if (!a.ok || !b.ok)
                 return em_bad();
-            return em_value(k, ar_printf(nb, "%s(%s, %s)", op == TK_STAR ? "nb_curmul" : (op == TK_PLUS ? "nb_addll" : "nb_subll"), a.c, b.c));
+            return em_value(k, ar_printf(nb, "%s(%s, %s)", op == TK_STAR ? "gx_curmul" : (op == TK_PLUS ? "gx_addll" : "gx_subll"), a.c, b.c));
         }
         a = em_conv(ctx, a, k, line, col);
         b = em_conv(ctx, b, k, line, col);
@@ -2367,8 +2367,8 @@ static X i_binop(Ctx *ctx, int op, X a, X b, int line, int col)
         if (a.isconst && b.isconst)
             return i_fold_arith(ctx, op, k, a, b, line, col);
         if (em_integer(k))
-            return em_value(k, ar_printf(nb, "nb_%s%s(%s, %s)", op == TK_PLUS ? "add" : (op == TK_MINUS ? "sub" : "mul"), i_op(k), a.c, b.c));
-        return em_value(k, ar_printf(nb, "nb_f%s((%s) %c (%s))", k == TY_SINGLE ? "f" : "d", a.c, op == TK_PLUS ? '+' : (op == TK_MINUS ? '-' : '*'), b.c));
+            return em_value(k, ar_printf(nb, "gx_%s%s(%s, %s)", op == TK_PLUS ? "add" : (op == TK_MINUS ? "sub" : "mul"), i_op(k), a.c, b.c));
+        return em_value(k, ar_printf(nb, "gx_f%s((%s) %c (%s))", k == TY_SINGLE ? "f" : "d", a.c, op == TK_PLUS ? '+' : (op == TK_MINUS ? '-' : '*'), b.c));
 
     case TK_SLASH:
     {
@@ -2388,7 +2388,7 @@ static X i_binop(Ctx *ctx, int op, X a, X b, int line, int col)
             }
             return em_dbl(ctx, a.cv.d / b.cv.d, k);
         }
-        return em_value(k, ar_printf(nb, "nb_div%s(%s, %s)", k == TY_SINGLE ? "f" : "d", a.c, b.c));
+        return em_value(k, ar_printf(nb, "gx_div%s(%s, %s)", k == TY_SINGLE ? "f" : "d", a.c, b.c));
     }
 
     case TK_BSLASH:
@@ -2410,8 +2410,8 @@ static X i_binop(Ctx *ctx, int op, X a, X b, int line, int col)
             return em_conv(ctx, em_int(ctx, op == KW_MOD ? (b.cv.i == -1 ? 0 : a.cv.i % b.cv.i) : a.cv.i / b.cv.i, TY_LONGLONG), k, line, col);
         }
         if (k == TY_LONGLONG)
-            return em_value(k, ar_printf(nb, "nb_%s(%s, %s)", op == KW_MOD ? "mod" : "idiv", a.c, b.c));
-        return em_value(k, ar_printf(nb, "nb_ll2%s(nb_%s(%s, %s))", i_op(k), op == KW_MOD ? "mod" : "idiv", a.c, b.c));
+            return em_value(k, ar_printf(nb, "gx_%s(%s, %s)", op == KW_MOD ? "mod" : "idiv", a.c, b.c));
+        return em_value(k, ar_printf(nb, "gx_ll2%s(gx_%s(%s, %s))", i_op(k), op == KW_MOD ? "mod" : "idiv", a.c, b.c));
     }
 
     case TK_CARET:
@@ -2425,7 +2425,7 @@ static X i_binop(Ctx *ctx, int op, X a, X b, int line, int col)
             if (isfinite(r))
                 return em_dbl(ctx, r, TY_DOUBLE);
         }
-        return em_value(TY_DOUBLE, ar_printf(nb, "nb_pow(%s, %s)", a.c, b.c));
+        return em_value(TY_DOUBLE, ar_printf(nb, "gx_pow(%s, %s)", a.c, b.c));
 
     case TK_EQ:
     case TK_NE:
@@ -2506,7 +2506,7 @@ static X i_unop(Ctx *ctx, int op, X a, int line, int col)
     if (!a.ok)
         return a;
     if (a.ty.k == TY_VARIANT && !a.ty.arr)
-        return em_vowned(ctx, ar_printf(ctx->nb, "%s(%s)", op == KW_NOT ? "nb_vnot" : "nb_vneg", a.c));
+        return em_vowned(ctx, ar_printf(ctx->nb, "%s(%s)", op == KW_NOT ? "gx_vnot" : "gx_vneg", a.c));
     if (a.ty.arr || a.ty.k == TY_NONE)
         return em_conv(ctx, a, TY_LONG, line, col);
     if (op == KW_NOT)
@@ -2536,7 +2536,7 @@ static X i_unop(Ctx *ctx, int op, X a, int line, int col)
         return em_dbl(ctx, -a.cv.d, k);
     }
     if (em_integer(k))
-        return em_value(k, ar_printf(ctx->nb, "nb_sub%s(0, %s)", i_op(k), a.c));
+        return em_value(k, ar_printf(ctx->nb, "gx_sub%s(0, %s)", i_op(k), a.c));
     return em_value(k, ar_printf(ctx->nb, "(-(%s))", a.c));
 }
 
@@ -2548,7 +2548,7 @@ static const char *i_thunk_head(NBasic *nb, Module *mod, const Proc *p, int name
     Buf b = {NULL, 0, 0};
     const char *r;
     int i;
-    buf_printf(&b, "%s NB_STDCALL nbcb_%s_%s(", !p->is_func ? "void" : (p->ret.ptr ? "intptr_t" : i_ct(p->ret)), mod->name, p->cname);
+    buf_printf(&b, "%s GX_STDCALL nbcb_%s_%s(", !p->is_func ? "void" : (p->ret.ptr ? "intptr_t" : i_ct(p->ret)), mod->name, p->cname);
     for (i = 0; i < p->params.n; ++i)
     {
         const Param *pm = p->params.p[i];
@@ -2677,7 +2677,7 @@ X em_ex(Ctx *ctx, Expr *e)
         if (i_rtclass(e->s) != NULL && i_global(ctx, e->s, 0, 0, 1) == NULL && i_lookup(ctx, e->s, 0, 0) == NULL)
         {
             t.k = TY_OBJECT;
-            return em_oowned(ctx, ar_printf(ctx->nb, "nb_onew(&%s)", i_rtclass(e->s)), t);
+            return em_oowned(ctx, ar_printf(ctx->nb, "gx_onew(&%s)", i_rtclass(e->s)), t);
         }
         if (!i_resolve(ctx, &t, e->line, e->col, NULL))
             return em_bad();
@@ -2686,10 +2686,10 @@ X em_ex(Ctx *ctx, Expr *e)
             em_err(ctx, e->line, e->col, "New makes objects of classes: '%s' is not one", e->s);
             return em_bad();
         }
-        return em_oowned(ctx, ar_printf(ctx->nb, "nb_onew(&%s__class)", t.cls->name), t);
+        return em_oowned(ctx, ar_printf(ctx->nb, "gx_onew(&%s__class)", t.cls->name), t);
     }
     case EX_NOTHING:
-        return em_value(TY_OBJECT, "((NBObj *)NULL)");
+        return em_value(TY_OBJECT, "((GxObj *)NULL)");
     case EX_WITHREF:
         if (ctx->withs.n == 0)
         {
@@ -2707,16 +2707,16 @@ X em_ex(Ctx *ctx, Expr *e)
         p = i_objptr(ctx, a, e->line, e->col);
         if (p == NULL)
             return em_bad();
-        if (nb_eq(e->s, "Object"))
-            return em_value(TY_BOOLEAN, ar_printf(ctx->nb, "NB_B(%s != NULL)", p));
+        if (gx_eq(e->s, "Object"))
+            return em_value(TY_BOOLEAN, ar_printf(ctx->nb, "GX_B(%s != NULL)", p));
         if (i_rtclass(e->s) != NULL && i_global(ctx, e->s, 0, 0, 1) == NULL)
-            return em_value(TY_BOOLEAN, ar_printf(ctx->nb, "nb_typeof(%s, &%s)", p, i_rtclass(e->s)));
+            return em_value(TY_BOOLEAN, ar_printf(ctx->nb, "gx_typeof(%s, &%s)", p, i_rtclass(e->s)));
         memset(&t, 0, sizeof(t));
         t.k = TY_UDT;
         t.tname = e->s;
         if (!i_resolve(ctx, &t, e->line, e->col, NULL) || t.k != TY_OBJECT)
             return em_bad();
-        return em_value(TY_BOOLEAN, ar_printf(ctx->nb, "nb_typeof(%s, &%s__class)", p, t.cls->name));
+        return em_value(TY_BOOLEAN, ar_printf(ctx->nb, "gx_typeof(%s, &%s__class)", p, t.cls->name));
     }
     case EX_UNARY:
         return i_unop(ctx, e->op, em_ex(ctx, e->a), e->line, e->col);
@@ -2919,15 +2919,15 @@ static void i_release(Ctx *ctx)
 {
     int i;
     for (i = 1; i <= ctx->ts; ++i)
-        i_out(ctx, "nb_sfree(&_t%d);", i);
+        i_out(ctx, "gx_sfree(&_t%d);", i);
     for (i = 1; i <= ctx->ta; ++i)
-        i_out(ctx, "nb_afree(&_a%d);", i);
+        i_out(ctx, "gx_afree(&_a%d);", i);
     for (i = 0; i + 1 < ctx->utemps.n; i += 2)
         i_out(ctx, "%s__free(&%s);", ((Udt *)ctx->utemps.p[i])->cname, (const char *)ctx->utemps.p[i + 1]);
     for (i = 1; i <= ctx->tv; ++i)
-        i_out(ctx, "nb_vfree(&_v%d);", i);
+        i_out(ctx, "gx_vfree(&_v%d);", i);
     for (i = 1; i <= ctx->to; ++i)
-        i_out(ctx, "nb_ofree(&_o%d);", i);
+        i_out(ctx, "gx_ofree(&_o%d);", i);
     ctx->ts = 0;
     ctx->ta = 0;
     ctx->tv = 0;
@@ -2976,8 +2976,8 @@ static void i_assign_to(Ctx *ctx, X lhs, X rhs, int line, int col)
         {
             /* the array a Variant holds, if its elements are these */
             const char *t = em_atemp(ctx);
-            i_out(ctx, "%s = nb_v2a(%s, %s);", t, rhs.c, i_nbtype(lhs.ty.k));
-            i_out(ctx, "nb_amove(&%s, &%s);", lhs.c, t);
+            i_out(ctx, "%s = gx_v2a(%s, %s);", t, rhs.c, i_nbtype(lhs.ty.k));
+            i_out(ctx, "gx_amove(&%s, &%s);", lhs.c, t);
             return;
         }
         if (!rhs.ty.arr || !i_same_ty(rhs.ty, lhs.ty))
@@ -2988,10 +2988,10 @@ static void i_assign_to(Ctx *ctx, X lhs, X rhs, int line, int col)
         if (rhs.tmp != NULL)
         {
             i_out(ctx, "%s;", rhs.c);
-            i_out(ctx, "nb_amove(&%s, &%s);", lhs.c, rhs.tmp);
+            i_out(ctx, "gx_amove(&%s, &%s);", lhs.c, rhs.tmp);
         }
         else
-            i_out(ctx, "nb_acopy(&%s, %s);", lhs.c, rhs.c);
+            i_out(ctx, "gx_acopy(&%s, %s);", lhs.c, rhs.c);
         return;
     }
 
@@ -3023,11 +3023,11 @@ static void i_assign_to(Ctx *ctx, X lhs, X rhs, int line, int col)
         if (rhs.tmp != NULL)
         {
             i_out(ctx, "%s;", rhs.c);
-            i_out(ctx, "nb_vmove(&%s, &%s);", lhs.c, rhs.tmp);
+            i_out(ctx, "gx_vmove(&%s, &%s);", lhs.c, rhs.tmp);
         }
         else
         {
-            i_out(ctx, "nb_vset(&%s, %s);", lhs.c, rhs.c);
+            i_out(ctx, "gx_vset(&%s, %s);", lhs.c, rhs.c);
         }
         return;
     }
@@ -3036,13 +3036,13 @@ static void i_assign_to(Ctx *ctx, X lhs, X rhs, int line, int col)
         if (rhs.tmp != NULL)
         {
             i_out(ctx, "%s;", rhs.c);
-            i_out(ctx, "nb_smove(&%s, &%s);", lhs.c, rhs.tmp);
+            i_out(ctx, "gx_smove(&%s, &%s);", lhs.c, rhs.tmp);
         }
         else
-            i_out(ctx, "nb_sset(&%s, %s);", lhs.c, rhs.c);
+            i_out(ctx, "gx_sset(&%s, %s);", lhs.c, rhs.c);
         /* String * n: cut or filled with spaces */
         if (lhs.ty.fixlen > 0)
-            i_out(ctx, "nb_sfixed(&%s, %d);", lhs.c, lhs.ty.fixlen);
+            i_out(ctx, "gx_sfixed(&%s, %d);", lhs.c, lhs.ty.fixlen);
     }
     else
     {
@@ -3080,7 +3080,7 @@ static void i_midstmt(Ctx *ctx, Expr *e, Expr *rhs)
     n = e->args.n == 3 && ((Expr *)e->args.p[2])->kind != EX_MISSING ? em_conv(ctx, em_ex(ctx, e->args.p[2]), TY_LONG, e->line, e->col) : em_int(ctx, -1, TY_LONG);
     r = em_conv(ctx, em_ex(ctx, rhs), TY_STRING, rhs->line, rhs->col);
     if (st.ok && n.ok && r.ok)
-        i_out(ctx, "nb_midset(&%s, %s, %s, %s);", s.c, st.c, n.c, r.c);
+        i_out(ctx, "gx_midset(&%s, %s, %s, %s);", s.c, st.c, n.c, r.c);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -3144,13 +3144,13 @@ static const char *i_fixed_bounds(Ctx *ctx, Decl *d)
 
 /*---------------------------------------------------------------------------*/
 
-/* nb_adim(...) of a fixed array */
+/* gx_adim(...) of a fixed array */
 static const char *i_adim(Ctx *ctx, const char *var, Decl *d)
 {
     const char *bounds = i_fixed_bounds(ctx, d);
     if (bounds == NULL)
         return NULL;
-    return ar_printf(ctx->nb, "nb_adim(&%s, %s, sizeof(%s), %s, %d, (const int32_t[]){%s});", var, i_nbtype(d->ty.k), i_ct(d->ty), i_ops(ctx->nb, d->ty), d->ndims, bounds);
+    return ar_printf(ctx->nb, "gx_adim(&%s, %s, sizeof(%s), %s, %d, (const int32_t[]){%s});", var, i_nbtype(d->ty.k), i_ct(d->ty), i_ops(ctx->nb, d->ty), d->ndims, bounds);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -3179,7 +3179,7 @@ static void i_local_decl(Ctx *ctx, Decl *d, int is_static)
 
     if (d->ty.arr)
     {
-        buf_printf(&ctx->decls, "    %s%sNBArray *%s = NULL;\n", st, vq, s->cname);
+        buf_printf(&ctx->decls, "    %s%sGxArray *%s = NULL;\n", st, vq, s->cname);
         if (d->ndims > 0)
         {
             const char *dim = i_adim(ctx, s->cname, d);
@@ -3189,13 +3189,13 @@ static void i_local_decl(Ctx *ctx, Decl *d, int is_static)
             buf_printf(&ctx->prologue, "    %s%s\n", *st ? ar_printf(ctx->nb, "if (%s == NULL) ", s->cname) : "", dim);
         }
         if (!*st)
-            buf_printf(&ctx->epilogue, "    nb_afree(&%s);\n", s->cname);
+            buf_printf(&ctx->epilogue, "    gx_afree(&%s);\n", s->cname);
     }
     else if (d->ty.k == TY_OBJECT)
     {
         buf_printf(&ctx->decls, "    %s%s%s %s = NULL;\n", st, vq, i_ct(d->ty), s->cname);
         if (!*st)
-            buf_printf(&ctx->epilogue, "    nb_ofree((NBObj **)&%s);\n", s->cname);
+            buf_printf(&ctx->epilogue, "    gx_ofree((GxObj **)&%s);\n", s->cname);
         if (d->isnew)
         {
             if (!i_newable(d->ty))
@@ -3218,11 +3218,11 @@ static void i_local_decl(Ctx *ctx, Decl *d, int is_static)
     {
         buf_printf(&ctx->decls, "    %s%s%s %s = %s;\n", st, vq, em_ctype(d->ty.k), s->cname, d->ty.k == TY_VARIANT ? "{0}" : "0");
         if (d->ty.k == TY_STRING && d->ty.fixlen > 0)
-            buf_printf(&ctx->prologue, "    %snb_sfixinit(&%s, %d);\n", *st ? ar_printf(ctx->nb, "if (%s == NULL) ", s->cname) : "", s->cname, d->ty.fixlen);
+            buf_printf(&ctx->prologue, "    %sgx_sfixinit(&%s, %d);\n", *st ? ar_printf(ctx->nb, "if (%s == NULL) ", s->cname) : "", s->cname, d->ty.fixlen);
         if (d->ty.k == TY_STRING && !*st)
-            buf_printf(&ctx->epilogue, "    nb_sfree(&%s);\n", s->cname);
+            buf_printf(&ctx->epilogue, "    gx_sfree(&%s);\n", s->cname);
         if (d->ty.k == TY_VARIANT && !*st)
-            buf_printf(&ctx->epilogue, "    nb_vfree(&%s);\n", s->cname);
+            buf_printf(&ctx->epilogue, "    gx_vfree(&%s);\n", s->cname);
     }
 }
 
@@ -3274,7 +3274,7 @@ static void i_redim(Ctx *ctx, Stmt *st)
                 X hi = em_conv(ctx, em_ex(ctx, d->bounds[j].hi), TY_LONG, d->line, d->col);
                 buf_printf(&b, "%s%s, %s", j > 0 ? ", " : "", lo.c, hi.c);
             }
-            i_out(ctx, "nb_redim(&%s, %s, sizeof(%s), %s, %d, %d, (const int32_t[]){%s});", arr.c, i_nbtype(arr.ty.k), i_ct(arr.ty), i_ops(ctx->nb, arr.ty), st->flag,
+            i_out(ctx, "gx_redim(&%s, %s, sizeof(%s), %s, %d, %d, (const int32_t[]){%s});", arr.c, i_nbtype(arr.ty.k), i_ct(arr.ty), i_ops(ctx->nb, arr.ty), st->flag,
                   d->ndims, b.p);
             buf_free(&b);
             continue;
@@ -3313,7 +3313,7 @@ static void i_redim(Ctx *ctx, Stmt *st)
             X hi = em_conv(ctx, em_ex(ctx, d->bounds[j].hi), TY_LONG, d->line, d->col);
             buf_printf(&b, "%s%s, %s", j > 0 ? ", " : "", lo.c, hi.c);
         }
-        i_out(ctx, "nb_redim(&%s, %s, sizeof(%s), %s, %d, %d, (const int32_t[]){%s});", arr.c, i_nbtype(s->ty.k), i_ct(s->ty), i_ops(ctx->nb, s->ty), st->flag,
+        i_out(ctx, "gx_redim(&%s, %s, sizeof(%s), %s, %d, %d, (const int32_t[]){%s});", arr.c, i_nbtype(s->ty.k), i_ct(s->ty), i_ops(ctx->nb, s->ty), st->flag,
               d->ndims, b.p);
         buf_free(&b);
     }
@@ -3373,28 +3373,28 @@ static void i_print(Ctx *ctx, Stmt *st)
             switch (x.ty.k)
             {
             case TY_STRING:
-                i_out(ctx, "nb_pr_s(%s, %s);", ch, x.c);
+                i_out(ctx, "gx_pr_s(%s, %s);", ch, x.c);
                 break;
             case TY_SINGLE:
-                i_out(ctx, "nb_pr_f(%s, %s);", ch, x.c);
+                i_out(ctx, "gx_pr_f(%s, %s);", ch, x.c);
                 break;
             case TY_DOUBLE:
-                i_out(ctx, "nb_pr_d(%s, %s);", ch, x.c);
+                i_out(ctx, "gx_pr_d(%s, %s);", ch, x.c);
                 break;
             case TY_DATE:
-                i_out(ctx, "nb_pr_date(%s, %s);", ch, x.c);
+                i_out(ctx, "gx_pr_date(%s, %s);", ch, x.c);
                 break;
             case TY_BOOLEAN:
-                i_out(ctx, "nb_pr_b(%s, %s);", ch, x.c);
+                i_out(ctx, "gx_pr_b(%s, %s);", ch, x.c);
                 break;
             case TY_CURRENCY:
-                i_out(ctx, "nb_pr_cur(%s, %s);", ch, x.c);
+                i_out(ctx, "gx_pr_cur(%s, %s);", ch, x.c);
                 break;
             case TY_VARIANT:
-                i_out(ctx, "nb_pr_v(%s, %s);", ch, x.c);
+                i_out(ctx, "gx_pr_v(%s, %s);", ch, x.c);
                 break;
             default:
-                i_out(ctx, "nb_pr_i(%s, (int64_t)%s);", ch, x.c);
+                i_out(ctx, "gx_pr_i(%s, (int64_t)%s);", ch, x.c);
                 break;
             }
         }
@@ -3403,16 +3403,16 @@ static void i_print(Ctx *ctx, Stmt *st)
             X x = em_conv(ctx, em_ex(ctx, it->e), TY_LONG, it->e->line, it->e->col);
             if (!x.ok)
                 return;
-            i_out(ctx, "nb_pr_%s(%s, %s);", it->kind == 1 ? "spc" : "tab", ch, x.c);
+            i_out(ctx, "gx_pr_%s(%s, %s);", it->kind == 1 ? "spc" : "tab", ch, x.c);
         }
         if (it->sep == TK_COMMA)
-            i_out(ctx, "nb_pr_comma(%s);", ch);
+            i_out(ctx, "gx_pr_comma(%s);", ch);
         nl = it->sep == 0;
     }
     if (obj != NULL)
-        i_out(ctx, "nb_pr_to((NBObj *)(%s), %d);", obj, nl);
+        i_out(ctx, "gx_pr_to((GxObj *)(%s), %d);", obj, nl);
     else if (nl)
-        i_out(ctx, "nb_pr_nl(%s);", ch);
+        i_out(ctx, "gx_pr_nl(%s);", ch);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -3461,9 +3461,9 @@ static void i_select(Ctx *ctx, Stmt *st)
     }
     if (test.ty.k == TY_STRING)
     {
-        buf_printf(&ctx->decls, "    %sNBStr _sel%d = NULL;\n", i_vq(ctx), n);
-        buf_printf(&ctx->epilogue, "    nb_sfree(&_sel%d);\n", n);
-        i_out(ctx, "nb_sset(&_sel%d, %s);", n, test.c);
+        buf_printf(&ctx->decls, "    %sGxStr _sel%d = NULL;\n", i_vq(ctx), n);
+        buf_printf(&ctx->epilogue, "    gx_sfree(&_sel%d);\n", n);
+        i_out(ctx, "gx_sset(&_sel%d, %s);", n, test.c);
     }
     else
     {
@@ -3498,7 +3498,7 @@ static void i_select(Ctx *ctx, Stmt *st)
                 {
                     X lo = i_compare(ctx, TK_GE, sel, em_ex(ctx, it->a), it->a->line, it->a->col);
                     X hi = i_compare(ctx, TK_LE, sel, em_ex(ctx, it->b), it->b->line, it->b->col);
-                    r = em_value(TY_BOOLEAN, ar_printf(ctx->nb, "NB_B((%s) && (%s))", lo.c, hi.c));
+                    r = em_value(TY_BOOLEAN, ar_printf(ctx->nb, "GX_B((%s) && (%s))", lo.c, hi.c));
                     r.ok = lo.ok && hi.ok;
                 }
                 else
@@ -3515,7 +3515,7 @@ static void i_select(Ctx *ctx, Stmt *st)
             if (ctx->ts > 0 || ctx->ta > 0)
             {
                 ctx->need_b = 1;
-                i_out(ctx, "_b = NB_B(%s);", b.p);
+                i_out(ctx, "_b = GX_B(%s);", b.p);
                 i_release(ctx);
                 c = "_b";
             }
@@ -3547,7 +3547,7 @@ static void i_select(Ctx *ctx, Stmt *st)
     if (test.ty.k == TY_STRING)
     {
         i_line(ctx, st->endline);
-        i_out(ctx, "nb_sfree(&_sel%d);", n);
+        i_out(ctx, "gx_sfree(&_sel%d);", n);
     }
 }
 
@@ -3564,7 +3564,7 @@ static void i_for_variant(Ctx *ctx, Stmt *st, X v)
     /* Whole numbers count as Integer (or Long); anything else as Double */
     whole = (em_integer(start.ty.k) || start.ty.k == TY_BOOLEAN) && (em_integer(end.ty.k) || end.ty.k == TY_BOOLEAN) && (em_integer(step.ty.k) || step.ty.k == TY_BOOLEAN);
     small = whole && start.ty.k != TY_LONG && start.ty.k != TY_LONGLONG && end.ty.k != TY_LONG && end.ty.k != TY_LONGLONG;
-    vt = !whole ? "NBV_DOUBLE" : (small ? "NBV_INTEGER" : "NBV_LONG");
+    vt = !whole ? "GXV_DOUBLE" : (small ? "GXV_INTEGER" : "GXV_LONG");
     k = whole ? "int64_t" : "double";
     start = em_conv(ctx, start, whole ? TY_LONGLONG : TY_DOUBLE, st->b->line, st->b->col);
     end = em_conv(ctx, end, whole ? TY_LONGLONG : TY_DOUBLE, st->c->line, st->c->col);
@@ -3579,8 +3579,8 @@ static void i_for_variant(Ctx *ctx, Stmt *st, X v)
     i_out(ctx, "for (;;)");
     i_out(ctx, "{");
     ctx->indent++;
-    i_out(ctx, "nb_vfree(&%s);", v.c);
-    i_out(ctx, "%s = nb_vfrom%s(_fv%d, %s);", v.c, whole ? "i" : "d", n, vt);
+    i_out(ctx, "gx_vfree(&%s);", v.c);
+    i_out(ctx, "%s = gx_vfrom%s(_fv%d, %s);", v.c, whole ? "i" : "d", n, vt);
     i_out(ctx, "if (_fs%d >= 0 ? _fv%d > _fe%d : _fv%d < _fe%d)", n, n, n, n, n);
     i_out(ctx, "    goto _end%d;", n);
     lp = ar_alloc(ctx->nb, sizeof(Loop));
@@ -3590,7 +3590,7 @@ static void i_for_variant(Ctx *ctx, Stmt *st, X v)
     i_block(ctx, &st->body);
     ctx->loops.n--;
     i_line(ctx, st->endline);
-    i_out(ctx, whole ? "_fv%d = nb_addll(_fv%d, _fs%d);" : "_fv%d = nb_fd(_fv%d + _fs%d);", n, n, n);
+    i_out(ctx, whole ? "_fv%d = gx_addll(_fv%d, _fs%d);" : "_fv%d = gx_fd(_fv%d + _fs%d);", n, n, n);
     ctx->indent--;
     i_out(ctx, "}");
     i_out(ctx, "_end%d:;", n);
@@ -3646,13 +3646,13 @@ static void i_for(Ctx *ctx, Stmt *st)
     if (em_integer(k))
     {
         if (k == TY_LONGLONG)
-            i_out(ctx, "%s = nb_addll(%s, _fs%d);", v.c, v.c, n);
+            i_out(ctx, "%s = gx_addll(%s, _fs%d);", v.c, v.c, n);
         else
-            i_out(ctx, "%s = nb_ll2%s((int64_t)%s + _fs%d);", v.c, i_op(k), v.c, n);
+            i_out(ctx, "%s = gx_ll2%s((int64_t)%s + _fs%d);", v.c, i_op(k), v.c, n);
     }
     else
     {
-        i_out(ctx, "%s = nb_f%s(%s + _fs%d);", v.c, k == TY_SINGLE ? "f" : "d", v.c, n);
+        i_out(ctx, "%s = gx_f%s(%s + _fs%d);", v.c, k == TY_SINGLE ? "f" : "d", v.c, n);
     }
     ctx->indent--;
     i_out(ctx, "}");
@@ -3680,27 +3680,27 @@ static void i_foreach(Ctx *ctx, Stmt *st)
         em_err(ctx, st->b->line, st->b->col, "For Each takes an array or a Collection");
         return;
     }
-    buf_printf(&ctx->decls, "    %sNBArray *_fa%d = NULL;\n    %sint64_t _fk%d;\n", i_vq(ctx), n, i_vq(ctx), n);
-    buf_printf(&ctx->epilogue, "    nb_afree(&_fa%d);\n", n);
+    buf_printf(&ctx->decls, "    %sGxArray *_fa%d = NULL;\n    %sint64_t _fk%d;\n", i_vq(ctx), n, i_vq(ctx), n);
+    buf_printf(&ctx->epilogue, "    gx_afree(&_fa%d);\n", n);
     if (coll.ty.k == TY_OBJECT && !coll.ty.arr)
-        i_out(ctx, "_fa%d = nb_oitems((NBObj *)(%s));", n, coll.c);
+        i_out(ctx, "_fa%d = gx_oitems((GxObj *)(%s));", n, coll.c);
     else if (fromvar)
-        i_out(ctx, "_fa%d = nb_vitems(%s);", n, coll.c);
+        i_out(ctx, "_fa%d = gx_vitems(%s);", n, coll.c);
     else
-        i_out(ctx, "nb_acopy(&_fa%d, %s);", n, coll.c);
+        i_out(ctx, "gx_acopy(&_fa%d, %s);", n, coll.c);
     i_release(ctx);
-    i_out(ctx, "for (_fk%d = 0; _fk%d < nb_acount(_fa%d); ++_fk%d)", n, n, n, n);
+    i_out(ctx, "for (_fk%d = 0; _fk%d < gx_acount(_fa%d); ++_fk%d)", n, n, n, n);
     i_out(ctx, "{");
     ctx->indent++;
     if (fromvar)
     {
-        el = em_vowned(ctx, ar_printf(ctx->nb, "nb_velem(_fa%d, _fk%d)", n, n));
+        el = em_vowned(ctx, ar_printf(ctx->nb, "gx_velem(_fa%d, _fk%d)", n, n));
     }
     else
     {
         Ty et = coll.ty;
         et.arr = 0;
-        el = em_value(et.k, ar_printf(ctx->nb, "(*(%s *)nb_aelem(_fa%d, _fk%d))", i_ct(et), n, n));
+        el = em_value(et.k, ar_printf(ctx->nb, "(*(%s *)gx_aelem(_fa%d, _fk%d))", i_ct(et), n, n));
         el.ty = et;
         el.lv = 1;
     }
@@ -3720,7 +3720,7 @@ static void i_foreach(Ctx *ctx, Stmt *st)
     ctx->indent--;
     i_out(ctx, "}");
     i_out(ctx, "_end%d:;", n);
-    i_out(ctx, "nb_afree(&_fa%d);", n);
+    i_out(ctx, "gx_afree(&_fa%d);", n);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -3734,7 +3734,7 @@ static void i_raise(Ctx *ctx, Stmt *st)
     int i, n = ++ctx->nlabel;
     for (i = 0; i < ctx->mod->events.n && ev == NULL; ++i)
     {
-        if (nb_eq(((Proc *)ctx->mod->events.p[i])->name, st->label))
+        if (gx_eq(((Proc *)ctx->mod->events.p[i])->name, st->label))
             ev = ctx->mod->events.p[i];
     }
     if (!ctx->mod->is_class || ev == NULL)
@@ -3748,7 +3748,7 @@ static void i_raise(Ctx *ctx, Stmt *st)
         return;
     }
     if (ev->params.n > 0)
-        buf_printf(&ctx->decls, "    %sNBVar _ev%d[%d] = {0};\n", i_vq(ctx), n, ev->params.n);
+        buf_printf(&ctx->decls, "    %sGxVar _ev%d[%d] = {0};\n", i_vq(ctx), n, ev->params.n);
     for (i = 0; i < st->items.n; ++i)
     {
         Expr *a = st->items.p[i];
@@ -3758,14 +3758,14 @@ static void i_raise(Ctx *ctx, Stmt *st)
         if (v.tmp != NULL)
         {
             i_out(ctx, "%s;", v.c);
-            i_out(ctx, "nb_vmove(&_ev%d[%d], &%s);", n, i, v.tmp);
+            i_out(ctx, "gx_vmove(&_ev%d[%d], &%s);", n, i, v.tmp);
         }
         else
         {
-            i_out(ctx, "nb_vset(&_ev%d[%d], %s);", n, i, v.c);
+            i_out(ctx, "gx_vset(&_ev%d[%d], %s);", n, i, v.c);
         }
     }
-    i_out(ctx, "nb_raiseevent((NBObj *)Me, %d, %d, %s);", i_event_index(ctx->mod, ev), ev->params.n,
+    i_out(ctx, "gx_raiseevent((GxObj *)Me, %d, %d, %s);", i_event_index(ctx->mod, ev), ev->params.n,
           ev->params.n > 0 ? ar_printf(ctx->nb, "_ev%d", n) : "NULL");
     for (i = 0; i < st->items.n; ++i)
     {
@@ -3777,7 +3777,7 @@ static void i_raise(Ctx *ctx, Stmt *st)
             if (back.ok && back.lv && back.ty.k != TY_OBJECT && !back.ty.arr)
                 i_assign_to(ctx, back, em_value(TY_VARIANT, ar_printf(ctx->nb, "_ev%d[%d]", n, i)), a->line, a->col);
         }
-        i_out(ctx, "nb_vfree(&_ev%d[%d]);", n, i);
+        i_out(ctx, "gx_vfree(&_ev%d[%d]);", n, i);
     }
 }
 
@@ -3797,7 +3797,7 @@ static void i_with(Ctx *ctx, Stmt *st)
         t.ty = w.ty;
         t.lv = 1;
         buf_printf(&ctx->decls, "    %s%s _w%d = NULL;\n", i_vq(ctx), i_ct(w.ty), n);
-        buf_printf(&ctx->epilogue, "    nb_ofree((NBObj **)&_w%d);\n", n);
+        buf_printf(&ctx->epilogue, "    gx_ofree((GxObj **)&_w%d);\n", n);
         em_setx(ctx, t, w, st->line, st->col);
         *ref = t;
         ref->lv = 0;
@@ -3806,16 +3806,16 @@ static void i_with(Ctx *ctx, Stmt *st)
     else if (w.ty.k == TY_VARIANT && !w.ty.arr)
     {
         X t = em_value(TY_VARIANT, ar_printf(ctx->nb, "_w%d", n));
-        buf_printf(&ctx->decls, "    %sNBVar _w%d = {0};\n", i_vq(ctx), n);
-        buf_printf(&ctx->epilogue, "    nb_vfree(&_w%d);\n", n);
+        buf_printf(&ctx->decls, "    %sGxVar _w%d = {0};\n", i_vq(ctx), n);
+        buf_printf(&ctx->epilogue, "    gx_vfree(&_w%d);\n", n);
         if (w.tmp != NULL)
         {
             i_out(ctx, "%s;", w.c);
-            i_out(ctx, "nb_vmove(&_w%d, &%s);", n, w.tmp);
+            i_out(ctx, "gx_vmove(&_w%d, &%s);", n, w.tmp);
         }
         else
         {
-            i_out(ctx, "nb_vset(&_w%d, %s);", n, w.c);
+            i_out(ctx, "gx_vset(&_w%d, %s);", n, w.c);
         }
         *ref = t;
         kind = 2;
@@ -3840,9 +3840,9 @@ static void i_with(Ctx *ctx, Stmt *st)
     ctx->withs.n--;
     i_line(ctx, st->endline);
     if (kind == 1)
-        i_out(ctx, "nb_ofree((NBObj **)&_w%d);", n);
+        i_out(ctx, "gx_ofree((GxObj **)&_w%d);", n);
     else if (kind == 2)
-        i_out(ctx, "nb_vfree(&_w%d);", n);
+        i_out(ctx, "gx_vfree(&_w%d);", n);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -3904,7 +3904,7 @@ static void i_call_stmt(Ctx *ctx, Stmt *st)
     X x;
     int err = 0;
     /* Err.Raise, Err.Clear */
-    if (f->kind == EX_MEMBER && f->a->kind == EX_NAME && nb_eq(f->a->s, "Err") && i_lookup(ctx, "Err", 0, 0) == NULL)
+    if (f->kind == EX_MEMBER && f->a->kind == EX_NAME && gx_eq(f->a->s, "Err") && i_lookup(ctx, "Err", 0, 0) == NULL)
     {
         static Vec none;
         x = em_errobj(ctx, f->s, e->kind == EX_CALL ? &e->args : &none, f->line, f->col);
@@ -3922,7 +3922,7 @@ static void i_call_stmt(Ctx *ctx, Stmt *st)
         return;
     }
     /* Error n raises error n */
-    if (e->kind == EX_CALL && f->kind == EX_NAME && f->suffix == 0 && nb_eq(f->s, "Error") && i_lookup(ctx, "Error", 0, 0) == NULL)
+    if (e->kind == EX_CALL && f->kind == EX_NAME && f->suffix == 0 && gx_eq(f->s, "Error") && i_lookup(ctx, "Error", 0, 0) == NULL)
     {
         Expr *a = e->args.n == 1 ? e->args.p[0] : NULL;
         X n;
@@ -3933,7 +3933,7 @@ static void i_call_stmt(Ctx *ctx, Stmt *st)
         }
         n = em_conv(ctx, em_ex(ctx, a), TY_LONG, a->line, a->col);
         if (n.ok)
-            i_out(ctx, "nb_raise(%s, NULL, NULL);", n.c);
+            i_out(ctx, "gx_raise(%s, NULL, NULL);", n.c);
         return;
     }
     if (e->kind == EX_MEMBER)
@@ -4053,7 +4053,7 @@ static void i_statement(Ctx *ctx, Stmt *st)
                 break;
             }
         }
-        if (st->a->kind == EX_CALL && st->a->a->kind == EX_NAME && (nb_eq(st->a->a->s, "Mid") || nb_eq(st->a->a->s, "Mid$")) &&
+        if (st->a->kind == EX_CALL && st->a->a->kind == EX_NAME && (gx_eq(st->a->a->s, "Mid") || gx_eq(st->a->a->s, "Mid$")) &&
             i_lookup(ctx, st->a->a->s, 0, 0) == NULL)
         {
             i_midstmt(ctx, st->a, st->b);
@@ -4069,7 +4069,7 @@ static void i_statement(Ctx *ctx, Stmt *st)
                 const char *idx = i_indexes(ctx, &st->a->args, st->line, st->col);
                 r = em_conv(ctx, em_ex(ctx, st->b), TY_VARIANT, st->b->line, st->b->col);
                 if (idx != NULL && r.ok)
-                    i_out(ctx, "nb_vput(&%s, %d, (const int32_t[]){%s}, %s);", v.c, st->a->args.n, idx, r.c);
+                    i_out(ctx, "gx_vput(&%s, %d, (const int32_t[]){%s}, %s);", v.c, st->a->args.n, idx, r.c);
                 break;
             }
         }
@@ -4109,10 +4109,10 @@ static void i_statement(Ctx *ctx, Stmt *st)
         if (st->flag == KW_SUB || st->flag == KW_FUNCTION)
         {
             if ((st->flag == KW_FUNCTION) != (ctx->proc->is_func != 0) || ctx->proc->prop != 0)
-                em_err(ctx, st->line, st->col, "Exit %s in a %s", nb_kwname(st->flag), ctx->proc->is_func ? "Function" : "Sub");
+                em_err(ctx, st->line, st->col, "Exit %s in a %s", gx_kwname(st->flag), ctx->proc->is_func ? "Function" : "Sub");
             /* Leaving an error handler clears Err */
             if (ctx->onerr)
-                i_out(ctx, "if (_fr.inhandler)\n%s        nb_errclear();", i_indent(ctx));
+                i_out(ctx, "if (_fr.inhandler)\n%s        gx_errclear();", i_indent(ctx));
             i_out(ctx, "goto _exit;");
         }
         else if (st->flag == KW_FOR || st->flag == KW_DO)
@@ -4128,7 +4128,7 @@ static void i_statement(Ctx *ctx, Stmt *st)
                 }
             }
             if (j < 0)
-                em_err(ctx, st->line, st->col, "Exit %s outside a %s loop", nb_kwname(st->flag), nb_kwname(st->flag));
+                em_err(ctx, st->line, st->col, "Exit %s outside a %s loop", gx_kwname(st->flag), gx_kwname(st->flag));
         }
         else
         {
@@ -4150,7 +4150,7 @@ static void i_statement(Ctx *ctx, Stmt *st)
         for (j = 0; j < ctx->labels_defined.n; ++j)
         {
             Stmt *o = ctx->labels_defined.p[j];
-            if (nb_eq(o->label, st->label))
+            if (gx_eq(o->label, st->label))
                 em_err(ctx, st->line, st->col, "label '%s' twice", st->label);
         }
         vec_push(ctx->nb, &ctx->labels_defined, st);
@@ -4171,11 +4171,11 @@ static void i_statement(Ctx *ctx, Stmt *st)
             if (a.ok && (!a.ty.arr || !a.lv))
                 em_err(ctx, e->line, e->col, "Erase takes arrays");
             else if (a.ok)
-                i_out(ctx, "nb_aerase(&%s);", a.c);
+                i_out(ctx, "gx_aerase(&%s);", a.c);
         }
         break;
     case ST_END:
-        i_out(ctx, "nb_end(0);");
+        i_out(ctx, "gx_end(0);");
         break;
     case ST_STOP:
         if (st->a != NULL)
@@ -4183,29 +4183,29 @@ static void i_statement(Ctx *ctx, Stmt *st)
             /* Debug.Assert */
             const char *c = i_condition(ctx, st->a);
             if (c != NULL)
-                i_out(ctx, "if (!(%s)) nb_stop();", c);
+                i_out(ctx, "if (!(%s)) gx_stop();", c);
             break;
         }
-        i_out(ctx, "nb_stop();");
+        i_out(ctx, "gx_stop();");
         break;
     case ST_RANDOMIZE:
         if (st->a != NULL)
         {
             X x = em_conv(ctx, em_ex(ctx, st->a), TY_DOUBLE, st->a->line, st->a->col);
             if (x.ok)
-                i_out(ctx, "nb_randomize(%s);", x.c);
+                i_out(ctx, "gx_randomize(%s);", x.c);
         }
         else
         {
-            i_out(ctx, "nb_randomize0();");
+            i_out(ctx, "gx_randomize0();");
         }
         break;
     case ST_ONERROR:
-        i_out(ctx, "nb_errclear();");
+        i_out(ctx, "gx_errclear();");
         if (st->flag == OE_GOTO)
         {
             int k;
-            for (k = 0; k < ctx->handlers.n && !nb_eq(ctx->handlers.p[k], st->label); ++k)
+            for (k = 0; k < ctx->handlers.n && !gx_eq(ctx->handlers.p[k], st->label); ++k)
                 ;
             if (k == ctx->handlers.n)
                 vec_push(ctx->nb, &ctx->handlers, (void *)st->label);
@@ -4220,9 +4220,9 @@ static void i_statement(Ctx *ctx, Stmt *st)
         break;
     case ST_RESUME:
         i_out(ctx, "if (!_fr.inhandler)");
-        i_out(ctx, "    nb_err(20);");
+        i_out(ctx, "    gx_err(20);");
         i_out(ctx, "_fr.inhandler = 0;");
-        i_out(ctx, "nb_errclear();");
+        i_out(ctx, "gx_errclear();");
         if (st->flag == OE_GOTO)
         {
             vec_push(ctx->nb, &ctx->labels_used, st);
@@ -4239,7 +4239,7 @@ static void i_statement(Ctx *ctx, Stmt *st)
             int k = ++ctx->gosubs;
             vec_push(ctx->nb, &ctx->labels_used, st);
             i_out(ctx, "if (_gsp == 64)");
-            i_out(ctx, "    nb_err(28);");
+            i_out(ctx, "    gx_err(28);");
             i_out(ctx, "_gs[_gsp++] = %d;", k);
             i_out(ctx, "goto %s;", i_label(ctx, st->label));
             buf_printf(&ctx->body, "_gs%d:;\n", k);
@@ -4251,7 +4251,7 @@ static void i_statement(Ctx *ctx, Stmt *st)
         i_out(ctx, "goto _return;");
         break;
     default:
-        if (!nb_file_statement(ctx, st))
+        if (!gx_file_statement(ctx, st))
             em_err(ctx, st->line, st->col, "this statement comes in a later phase of gxBasic");
         break;
     }
@@ -4280,7 +4280,7 @@ static void i_handlers(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits,
 static const char *i_rettype(NBasic *nb, const Proc *p)
 {
     if (p->ret.arr)
-        return "NBArray *";
+        return "GxArray *";
     if (!p->is_func)
         return "void ";
     if (p->ret.k == TY_OBJECT)
@@ -4310,9 +4310,9 @@ static void i_signature(NBasic *nb, Buf *b, const Proc *p, Scope *locals, int vo
         if (i > 0)
             buf_add(b, ", ");
         if (pm->ty.arr)
-            buf_printf(b, "NBArray **%s", cn);
+            buf_printf(b, "GxArray **%s", cn);
         else if (pm->ty.any)
-            buf_printf(b, "NBAny *%s", cn);
+            buf_printf(b, "GxAny *%s", cn);
         else if (pm->byval)
             buf_printf(b, "%s%s %s", vol ? "volatile " : "", i_ct(pm->ty), cn);
         else
@@ -4353,13 +4353,13 @@ static void i_onerr_dispatch(Ctx *ctx, Buf *out)
     buf_add(out, "    goto _exit;\n_onerr:\n    _fr.err_st = _st;\n");
     /* The failed statement's temporaries: the handler and Resume Next go past where it releases them */
     for (i = 1; i <= ctx->ts_max; ++i)
-        buf_printf(out, "    nb_sfree(&_t%d);\n", i);
+        buf_printf(out, "    gx_sfree(&_t%d);\n", i);
     for (i = 1; i <= ctx->ta_max; ++i)
-        buf_printf(out, "    nb_afree(&_a%d);\n", i);
+        buf_printf(out, "    gx_afree(&_a%d);\n", i);
     for (i = 1; i <= ctx->tv_max; ++i)
-        buf_printf(out, "    nb_vfree(&_v%d);\n", i);
+        buf_printf(out, "    gx_vfree(&_v%d);\n", i);
     for (i = 1; i <= ctx->to_max; ++i)
-        buf_printf(out, "    nb_ofree(&_o%d);\n", i);
+        buf_printf(out, "    gx_ofree(&_o%d);\n", i);
     buf_add(out, "    if (_fr.mode == 2)\n        goto _rnext;\n    _fr.inhandler = 1;\n    switch (_fr.handler)\n    {\n");
     for (i = 0; i < ctx->handlers.n; ++i)
         buf_printf(out, "    case %d:\n        goto %s;\n", i + 1, i_label(ctx, ctx->handlers.p[i]));
@@ -4469,19 +4469,19 @@ static void i_dllproc(NBasic *nb, Module *mod, Proc *p, Buf *out)
         }
         else if (pm->ty.any)
         {
-            /* the caller's NBAny: a String's ANSI bytes (copied back), an address or a value */
+            /* the caller's GxAny: a String's ANSI bytes (copied back), an address or a value */
             ft = pm->byval ? "intptr_t" : "void *";
             arg = ar_printf(nb, pm->byval ? "(intptr_t)_a%d" : "_a%d", i);
-            buf_printf(&pre, "    void *_a%d = %s->s != NULL ? (void *)nb_ansi(*%s->s) : %s->p;\n", i, cn, cn, cn);
-            buf_printf(&post, "    if (%s->s != NULL)\n        nb_unansi(%s->s, (char *)_a%d);\n", cn, cn, i);
+            buf_printf(&pre, "    void *_a%d = %s->s != NULL ? (void *)gx_ansi(*%s->s) : %s->p;\n", i, cn, cn, cn);
+            buf_printf(&post, "    if (%s->s != NULL)\n        gx_unansi(%s->s, (char *)_a%d);\n", cn, cn, i);
         }
         else if (pm->ansi)
         {
             /* ByVal 0& sends NULL */
             ft = "char *";
             arg = ar_printf(nb, "_a%d", i);
-            buf_printf(&pre, "    char *_a%d = %s != NULL ? nb_ansi(*%s) : NULL;\n", i, cn, cn);
-            buf_printf(&post, "    if (%s != NULL)\n        nb_unansi(%s, _a%d);\n", cn, cn, i);
+            buf_printf(&pre, "    char *_a%d = %s != NULL ? gx_ansi(*%s) : NULL;\n", i, cn, cn);
+            buf_printf(&post, "    if (%s != NULL)\n        gx_unansi(%s, _a%d);\n", cn, cn, i);
         }
         else if (!pm->byval)
         {
@@ -4504,18 +4504,18 @@ static void i_dllproc(NBasic *nb, Module *mod, Proc *p, Buf *out)
     {
         buf_printf(out, "\nstatic void *%s__dll;\n\n#line %d \"%s\"\n", p->cname, p->line, mod->file);
         i_signature(nb, out, p, NULL, 0);
-        buf_printf(out, "\n{\n    typedef %s(%s *_F)(%s);\n", rtype, p->cdecl ? "NB_CDECL" : "NB_STDCALL", ftypes.p != NULL ? ftypes.p : "void");
-        buf_printf(out, "    _F _f = (_F)nb_dllproc(&%s__dll, \"%s\", \"%s\");\n", p->cname, i_cquote(nb, p->lib), i_cquote(nb, p->alias != NULL ? p->alias : p->name));
+        buf_printf(out, "\n{\n    typedef %s(%s *_F)(%s);\n", rtype, p->cdecl ? "GX_CDECL" : "GX_STDCALL", ftypes.p != NULL ? ftypes.p : "void");
+        buf_printf(out, "    _F _f = (_F)gx_dllproc(&%s__dll, \"%s\", \"%s\");\n", p->cname, i_cquote(nb, p->lib), i_cquote(nb, p->alias != NULL ? p->alias : p->name));
         if (mod->is_class)
             buf_add(out, "    (void)Me;\n");
         if (pre.p != NULL)
             buf_add(out, pre.p);
         buf_printf(out, "    %s_f(%s);\n", p->is_func ? ar_printf(nb, "%s _r = ", rtype) : "", args.p != NULL ? args.p : "");
-        buf_add(out, "    nb_dllerr();\n");
+        buf_add(out, "    gx_dllerr();\n");
         if (post.p != NULL)
             buf_add(out, post.p);
         if (p->is_func && p->ret.k == TY_BOOLEAN)
-            buf_add(out, "    return NB_B(_r);\n");
+            buf_add(out, "    return GX_B(_r);\n");
         else if (p->is_func)
             buf_printf(out, "    return (%s)_r;\n", i_ct(p->ret));
         buf_add(out, "}\n");
@@ -4564,7 +4564,7 @@ static void i_proc(NBasic *nb, Module *mod, Proc *p, Buf *out, Buf *lits, int *n
     {
         Param *pm = p->params.p[i];
         Sym *s;
-        if (scope_find(ctx.locals, pm->name) != NULL || nb_eq(pm->name, p->name))
+        if (scope_find(ctx.locals, pm->name) != NULL || gx_eq(pm->name, p->name))
         {
             em_err(&ctx, pm->line, pm->col, "'%s' is declared twice", pm->name);
             ok = 0;
@@ -4582,18 +4582,18 @@ static void i_proc(NBasic *nb, Module *mod, Proc *p, Buf *out, Buf *lits, int *n
         scope_add(ctx.locals, s);
         if (pm->byval && pm->ty.k == TY_STRING)
         {
-            buf_printf(&ctx.prologue, "    %s = nb_sref(%s);\n", s->cname, s->cname);
-            buf_printf(&ctx.epilogue, "    nb_sfree(&%s);\n", s->cname);
+            buf_printf(&ctx.prologue, "    %s = gx_sref(%s);\n", s->cname, s->cname);
+            buf_printf(&ctx.epilogue, "    gx_sfree(&%s);\n", s->cname);
         }
         if (pm->byval && pm->ty.k == TY_OBJECT && !pm->ty.arr)
         {
-            buf_printf(&ctx.prologue, "    nb_oref((NBObj *)%s);\n", s->cname);
-            buf_printf(&ctx.epilogue, "    nb_ofree((NBObj **)&%s);\n", s->cname);
+            buf_printf(&ctx.prologue, "    gx_oref((GxObj *)%s);\n", s->cname);
+            buf_printf(&ctx.epilogue, "    gx_ofree((GxObj **)&%s);\n", s->cname);
         }
         if (pm->byval && pm->ty.k == TY_VARIANT && !pm->ty.arr)
         {
-            buf_printf(&ctx.prologue, "    {\n        NBVar _c = {0};\n        nb_vset(&_c, %s);\n        %s = _c;\n    }\n", s->cname, s->cname);
-            buf_printf(&ctx.epilogue, "    nb_vfree(&%s);\n", s->cname);
+            buf_printf(&ctx.prologue, "    {\n        GxVar _c = {0};\n        gx_vset(&_c, %s);\n        %s = _c;\n    }\n", s->cname, s->cname);
+            buf_printf(&ctx.epilogue, "    gx_vfree(&%s);\n", s->cname);
         }
     }
 
@@ -4606,7 +4606,7 @@ static void i_proc(NBasic *nb, Module *mod, Proc *p, Buf *out, Buf *lits, int *n
         scope_add(ctx.locals, s);
         if (p->ret.arr)
         {
-            buf_printf(&ctx.decls, "    %sNBArray *%s = NULL;\n", vq, s->cname);
+            buf_printf(&ctx.decls, "    %sGxArray *%s = NULL;\n", vq, s->cname);
         }
         else if (p->ret.k == TY_OBJECT)
         {
@@ -4635,7 +4635,7 @@ static void i_proc(NBasic *nb, Module *mod, Proc *p, Buf *out, Buf *lits, int *n
         Stmt *g = ctx.labels_used.p[i];
         int j, found = 0;
         for (j = 0; j < ctx.labels_defined.n && !found; ++j)
-            found = nb_eq(((Stmt *)ctx.labels_defined.p[j])->label, g->label);
+            found = gx_eq(((Stmt *)ctx.labels_defined.p[j])->label, g->label);
         if (!found)
             em_err(&ctx, g->line, g->col, "label not defined: '%s'", g->label);
     }
@@ -4649,21 +4649,21 @@ static void i_proc(NBasic *nb, Module *mod, Proc *p, Buf *out, Buf *lits, int *n
     if (ctx.need_b)
         buf_printf(out, "    %sint _b;\n", vq);
     for (i = 1; i <= ctx.ts_max; ++i)
-        buf_printf(out, "    %sNBStr _t%d = NULL;\n", vq, i);
+        buf_printf(out, "    %sGxStr _t%d = NULL;\n", vq, i);
     for (i = 1; i <= ctx.ta_max; ++i)
-        buf_printf(out, "    %sNBArray *_a%d = NULL;\n", vq, i);
+        buf_printf(out, "    %sGxArray *_a%d = NULL;\n", vq, i);
     for (i = 1; i <= ctx.tv_max; ++i)
-        buf_printf(out, "    %sNBVar _v%d = {0};\n", vq, i);
+        buf_printf(out, "    %sGxVar _v%d = {0};\n", vq, i);
     for (i = 1; i <= ctx.to_max; ++i)
-        buf_printf(out, "    %sNBObj *_o%d = NULL;\n", vq, i);
+        buf_printf(out, "    %sGxObj *_o%d = NULL;\n", vq, i);
     if (ctx.gosubs > 0 || ctx.gosubs_pending)
         buf_add(out, "    int _gs[64];\n    volatile int _gsp = 0;\n");
     if (ctx.onerr)
-        buf_add(out, "    NBFrame _fr;\n    volatile int _st = 0;\n");
+        buf_add(out, "    GxFrame _fr;\n    volatile int _st = 0;\n");
     if (ctx.prologue.p != NULL)
         buf_add(out, ctx.prologue.p);
     if (ctx.onerr)
-        buf_add(out, "    nb_try(&_fr);\n    if (setjmp(_fr.jb) != 0)\n        goto _onerr;\n");
+        buf_add(out, "    gx_try(&_fr);\n    if (setjmp(_fr.jb) != 0)\n        goto _onerr;\n");
     /* The function's start on the Sub's line, its end on End Sub's */
     i_relines(out, head, p->line, mod->file);
     if (ctx.body.p != NULL)
@@ -4672,7 +4672,7 @@ static void i_proc(NBasic *nb, Module *mod, Proc *p, Buf *out, Buf *lits, int *n
     tail = out->len;
     if (ctx.gosubs > 0 || ctx.gosubs_pending)
     {
-        buf_add(out, "    goto _exit;\n_return:\n    if (_gsp == 0)\n        nb_err(3);\n    switch (_gs[--_gsp])\n    {\n");
+        buf_add(out, "    goto _exit;\n_return:\n    if (_gsp == 0)\n        gx_err(3);\n    switch (_gs[--_gsp])\n    {\n");
         for (i = 1; i <= ctx.gosubs; ++i)
             buf_printf(out, "    case %d:\n        goto _gs%d;\n", i, i);
         buf_add(out, "    }\n");
@@ -4681,17 +4681,17 @@ static void i_proc(NBasic *nb, Module *mod, Proc *p, Buf *out, Buf *lits, int *n
         i_onerr_dispatch(&ctx, out);
     buf_add(out, "_exit:;\n");
     if (ctx.onerr)
-        buf_add(out, "    nb_untry(&_fr);\n");
+        buf_add(out, "    gx_untry(&_fr);\n");
     if (ctx.epilogue.p != NULL)
         buf_add(out, ctx.epilogue.p);
     for (i = 1; i <= ctx.ts_max; ++i)
-        buf_printf(out, "    nb_sfree(&_t%d);\n", i);
+        buf_printf(out, "    gx_sfree(&_t%d);\n", i);
     for (i = 1; i <= ctx.ta_max; ++i)
-        buf_printf(out, "    nb_afree(&_a%d);\n", i);
+        buf_printf(out, "    gx_afree(&_a%d);\n", i);
     for (i = 1; i <= ctx.tv_max; ++i)
-        buf_printf(out, "    nb_vfree(&_v%d);\n", i);
+        buf_printf(out, "    gx_vfree(&_v%d);\n", i);
     for (i = 1; i <= ctx.to_max; ++i)
-        buf_printf(out, "    nb_ofree(&_o%d);\n", i);
+        buf_printf(out, "    gx_ofree(&_o%d);\n", i);
     if (p->is_func)
         buf_printf(out, "    return %s;\n", i_cname(nb, p->name));
     buf_add(out, "}\n");
@@ -4738,7 +4738,7 @@ static FCtl *i_first_ctl(Module *mod, const char *name)
     for (i = 0; i < mod->fctls.n; ++i)
     {
         FCtl *c = mod->fctls.p[i];
-        if (nb_eq(c->name, name))
+        if (gx_eq(c->name, name))
             return c;
     }
     return NULL;
@@ -4972,13 +4972,13 @@ static void i_udt_dll_functions(NBasic *nb, Buf *out, Udt *u)
         }
         else if (d->ty.k == TY_STRING && d->ty.fixlen > 0)
         {
-            buf_printf(&to, "    nb_ansifix(d->%s, s->%s, %d);\n", m, m, d->ty.fixlen);
-            buf_printf(&from, "    nb_unansifix(&s->%s, d->%s, %d);\n", m, m, d->ty.fixlen);
+            buf_printf(&to, "    gx_ansifix(d->%s, s->%s, %d);\n", m, m, d->ty.fixlen);
+            buf_printf(&from, "    gx_unansifix(&s->%s, d->%s, %d);\n", m, m, d->ty.fixlen);
         }
         else if (d->ty.k == TY_STRING)
         {
-            buf_printf(&to, "    d->%s = nb_ansi(s->%s);\n", m, m);
-            buf_printf(&from, "    nb_unansi(&s->%s, d->%s);\n", m, m);
+            buf_printf(&to, "    d->%s = gx_ansi(s->%s);\n", m, m);
+            buf_printf(&from, "    gx_unansi(&s->%s, d->%s);\n", m, m);
         }
         else if (d->ty.k == TY_UDT && d->ty.udt->dll)
         {
@@ -5008,12 +5008,12 @@ static void i_udt_struct(NBasic *nb, Buf *header, Udt *u)
     {
         Decl *d = u->members.p[i];
         if (d->ty.arr)
-            buf_printf(header, "    NBArray *%s;\n", i_cname(nb, d->name));
+            buf_printf(header, "    GxArray *%s;\n", i_cname(nb, d->name));
         else
             buf_printf(header, "    %s %s;\n", i_ct(d->ty), i_cname(nb, d->name));
     }
     buf_printf(header, "} %s;\n", u->cname);
-    buf_printf(header, "void %s__init(%s *p);\nvoid %s__free(%s *p);\nvoid %s__copy(%s *d, const %s *s);\nextern const NBOps %s__ops;\n", u->cname, u->cname, u->cname,
+    buf_printf(header, "void %s__init(%s *p);\nvoid %s__free(%s *p);\nvoid %s__copy(%s *d, const %s *s);\nextern const GxOps %s__ops;\n", u->cname, u->cname, u->cname,
                u->cname, u->cname, u->cname, u->cname, u->cname);
     buf_printf(header, "void %s__fput(int32_t ch, int32_t pos, const %s *p);\nvoid %s__fget(int32_t ch, int32_t pos, %s *p);\n\n", u->cname, u->cname, u->cname, u->cname);
     if (u->dll)
@@ -5055,8 +5055,8 @@ static void i_udt_functions(Ctx *cc, Buf *out, Udt *u)
         const char *pos = i == 0 ? "pos" : "0";
         if (d->ty.arr)
         {
-            buf_printf(&fput, "    nb_puta(ch, %s, p->%s);\n", pos, m);
-            buf_printf(&fget, "    nb_geta(ch, %s, p->%s);\n", pos, m);
+            buf_printf(&fput, "    gx_puta(ch, %s, p->%s);\n", pos, m);
+            buf_printf(&fget, "    gx_geta(ch, %s, p->%s);\n", pos, m);
         }
         else if (d->ty.k == TY_UDT)
         {
@@ -5065,24 +5065,24 @@ static void i_udt_functions(Ctx *cc, Buf *out, Udt *u)
         }
         else if (d->ty.k == TY_STRING && d->ty.fixlen > 0)
         {
-            buf_printf(&fput, "    nb_putfix(ch, %s, p->%s, %d);\n", pos, m, d->ty.fixlen);
-            buf_printf(&fget, "    nb_getfix(ch, %s, &p->%s, %d);\n", pos, m, d->ty.fixlen);
-            buf_printf(&init, "    nb_sfixinit(&p->%s, %d);\n", m, d->ty.fixlen);
+            buf_printf(&fput, "    gx_putfix(ch, %s, p->%s, %d);\n", pos, m, d->ty.fixlen);
+            buf_printf(&fget, "    gx_getfix(ch, %s, &p->%s, %d);\n", pos, m, d->ty.fixlen);
+            buf_printf(&init, "    gx_sfixinit(&p->%s, %d);\n", m, d->ty.fixlen);
         }
         else if (d->ty.k == TY_STRING)
         {
-            buf_printf(&fput, "    nb_putvs(ch, %s, p->%s);\n", pos, m);
-            buf_printf(&fget, "    nb_getvs(ch, %s, &p->%s);\n", pos, m);
+            buf_printf(&fput, "    gx_putvs(ch, %s, p->%s);\n", pos, m);
+            buf_printf(&fget, "    gx_getvs(ch, %s, &p->%s);\n", pos, m);
         }
         else if (d->ty.k == TY_VARIANT || d->ty.k == TY_OBJECT)
         {
-            buf_add(&fput, "    nb_err(458);\n");
-            buf_add(&fget, "    nb_err(458);\n");
+            buf_add(&fput, "    gx_err(458);\n");
+            buf_add(&fget, "    gx_err(458);\n");
         }
         else
         {
-            buf_printf(&fput, "    nb_put(ch, %s, &p->%s, sizeof(p->%s));\n", pos, m, m);
-            buf_printf(&fget, "    nb_get(ch, %s, &p->%s, sizeof(p->%s));\n", pos, m, m);
+            buf_printf(&fput, "    gx_put(ch, %s, &p->%s, sizeof(p->%s));\n", pos, m, m);
+            buf_printf(&fget, "    gx_get(ch, %s, &p->%s, sizeof(p->%s));\n", pos, m, m);
         }
         if (d->ty.arr)
         {
@@ -5092,8 +5092,8 @@ static void i_udt_functions(Ctx *cc, Buf *out, Udt *u)
                 if (dim != NULL)
                     buf_printf(&init, "    %s\n", dim);
             }
-            buf_printf(&fr, "    nb_afree(&p->%s);\n", m);
-            buf_printf(&cp, "    nb_acopyx(&d->%s, s->%s);\n", m, m);
+            buf_printf(&fr, "    gx_afree(&p->%s);\n", m);
+            buf_printf(&cp, "    gx_acopyx(&d->%s, s->%s);\n", m, m);
         }
         else if (d->ty.k == TY_UDT)
         {
@@ -5104,18 +5104,18 @@ static void i_udt_functions(Ctx *cc, Buf *out, Udt *u)
         }
         else if (d->ty.k == TY_STRING)
         {
-            buf_printf(&fr, "    nb_sfree(&p->%s);\n", m);
-            buf_printf(&cp, "    nb_sset(&d->%s, s->%s);\n", m, m);
+            buf_printf(&fr, "    gx_sfree(&p->%s);\n", m);
+            buf_printf(&cp, "    gx_sset(&d->%s, s->%s);\n", m, m);
         }
         else if (d->ty.k == TY_VARIANT)
         {
-            buf_printf(&fr, "    nb_vfree(&p->%s);\n", m);
-            buf_printf(&cp, "    nb_vset(&d->%s, s->%s);\n", m, m);
+            buf_printf(&fr, "    gx_vfree(&p->%s);\n", m);
+            buf_printf(&cp, "    gx_vset(&d->%s, s->%s);\n", m, m);
         }
         else if (d->ty.k == TY_OBJECT)
         {
-            buf_printf(&fr, "    nb_ofree((NBObj **)&p->%s);\n", m);
-            buf_printf(&cp, "    nb_oset((NBObj **)&d->%s, (NBObj *)s->%s);\n", m, m);
+            buf_printf(&fr, "    gx_ofree((GxObj **)&p->%s);\n", m);
+            buf_printf(&cp, "    gx_oset((GxObj **)&d->%s, (GxObj *)s->%s);\n", m, m);
         }
         else
         {
@@ -5125,7 +5125,7 @@ static void i_udt_functions(Ctx *cc, Buf *out, Udt *u)
     buf_printf(out, "\nvoid %s__init(%s *p)\n{\n    (void)p;\n%s}\n", u->cname, u->cname, init.p != NULL ? init.p : "");
     buf_printf(out, "\nvoid %s__free(%s *p)\n{\n    (void)p;\n%s}\n", u->cname, u->cname, fr.p != NULL ? fr.p : "");
     buf_printf(out, "\nvoid %s__copy(%s *d, const %s *s)\n{\n    if (d == s)\n        return;\n%s}\n", u->cname, u->cname, u->cname, cp.p != NULL ? cp.p : "");
-    buf_printf(out, "\nconst NBOps %s__ops = {(void (*)(void *))%s__init, (void (*)(void *))%s__free, (void (*)(void *, const void *))%s__copy};\n", u->cname, u->cname,
+    buf_printf(out, "\nconst GxOps %s__ops = {(void (*)(void *))%s__init, (void (*)(void *))%s__free, (void (*)(void *, const void *))%s__copy};\n", u->cname, u->cname,
                u->cname, u->cname);
     buf_printf(out, "\nvoid %s__fput(int32_t ch, int32_t pos, const %s *p)\n{\n%s}\n", u->cname, u->cname, fput.p != NULL ? fput.p : "");
     buf_printf(out, "\nvoid %s__fget(int32_t ch, int32_t pos, %s *p)\n{\n%s}\n", u->cname, u->cname, fget.p != NULL ? fget.p : "");
@@ -5177,9 +5177,9 @@ static void i_module(NBasic *nb, Module *mod, Buf *header)
                 continue;
             if (s->ty.arr)
             {
-                buf_printf(&vars, "NBArray *%s = NULL;\n", s->cname);
-                buf_printf(header, "extern NBArray *%s;\n", s->cname);
-                buf_printf(&term, "    nb_afree(&%s);\n", s->cname);
+                buf_printf(&vars, "GxArray *%s = NULL;\n", s->cname);
+                buf_printf(header, "extern GxArray *%s;\n", s->cname);
+                buf_printf(&term, "    gx_afree(&%s);\n", s->cname);
                 if (d->ndims > 0)
                 {
                     const char *dim = i_adim(&cc, s->cname, d);
@@ -5192,9 +5192,9 @@ static void i_module(NBasic *nb, Module *mod, Buf *header)
                 buf_printf(&vars, "%s %s = NULL;\n", i_ct(s->ty), s->cname);
                 buf_printf(header, "extern %s %s;\n", i_ct(s->ty), s->cname);
                 if (s->withevents)
-                    buf_printf(&term, "    nb_wire((NBObj **)&%s, NULL, NULL, NULL, 0);\n", s->cname);
+                    buf_printf(&term, "    gx_wire((GxObj **)&%s, NULL, NULL, NULL, 0);\n", s->cname);
                 else
-                    buf_printf(&term, "    nb_ofree((NBObj **)&%s);\n", s->cname);
+                    buf_printf(&term, "    gx_ofree((GxObj **)&%s);\n", s->cname);
             }
             else if (s->ty.k == TY_UDT)
             {
@@ -5210,11 +5210,11 @@ static void i_module(NBasic *nb, Module *mod, Buf *header)
                 buf_printf(&vars, "%s %s = %s;\n", em_ctype(s->ty.k), s->cname, s->ty.k == TY_VARIANT ? "{0}" : "0");
                 buf_printf(header, "extern %s %s;\n", em_ctype(s->ty.k), s->cname);
                 if (s->ty.k == TY_STRING && s->ty.fixlen > 0)
-                    buf_printf(&init, "    nb_sfixinit(&%s, %d);\n", s->cname, s->ty.fixlen);
+                    buf_printf(&init, "    gx_sfixinit(&%s, %d);\n", s->cname, s->ty.fixlen);
                 if (s->ty.k == TY_STRING)
-                    buf_printf(&term, "    nb_sfree(&%s);\n", s->cname);
+                    buf_printf(&term, "    gx_sfree(&%s);\n", s->cname);
                 if (s->ty.k == TY_VARIANT)
-                    buf_printf(&term, "    nb_vfree(&%s);\n", s->cname);
+                    buf_printf(&term, "    gx_vfree(&%s);\n", s->cname);
             }
         }
     }
@@ -5230,7 +5230,7 @@ static void i_module(NBasic *nb, Module *mod, Buf *header)
     buf_printf(header, "void %s__init(void);\nvoid %s__term(void);\n", mod->name, mod->name);
     i_thunks(nb, mod, &procs);
 
-    buf_printf(&out, "/* Made by gxBasic from %s: changes here are lost */\n\n#include \"nbprog.h\"\n\n", mod->file);
+    buf_printf(&out, "/* Made by gxBasic from %s: changes here are lost */\n\n#include \"gxprog.h\"\n\n", mod->file);
     if (lits.p != NULL)
         buf_printf(&out, "%s\n", lits.p);
     if (vars.p != NULL)
@@ -5240,10 +5240,10 @@ static void i_module(NBasic *nb, Module *mod, Buf *header)
     if (hand.p != NULL)
         buf_add(&out, hand.p);
     buf_printf(&out, "\nvoid %s__init(void)\n{\n%s}\n", mod->name, init.p != NULL ? init.p : "");
-    buf_printf(&out, "\n/* At the end, so NBRT_LEAKS=1 counts only what was lost */\nvoid %s__term(void)\n{\n%s}\n", mod->name, term.p != NULL ? term.p : "");
+    buf_printf(&out, "\n/* At the end, so GXRT_LEAKS=1 counts only what was lost */\nvoid %s__term(void)\n{\n%s}\n", mod->name, term.p != NULL ? term.p : "");
     if (procs.p != NULL)
         buf_add(&out, procs.p);
-    nb_output(nb, ar_printf(nb, "%s.c", mod->name), &out);
+    gx_output(nb, ar_printf(nb, "%s.c", mod->name), &out);
     buf_free(&out);
     buf_free(&procs);
     buf_free(&lits);
@@ -5271,7 +5271,7 @@ static int i_event_index(Module *mod, Proc *ev)
 
 /*
  * The handlers of a module's WithEvents variables: for each, a wrapper per Event that turns
- * the Variants into the handler's parameters (and back, ByRef), and its NBSinkDef table
+ * the Variants into the handler's parameters (and back, ByRef), and its GxSinkDef table
  */
 static void i_handlers(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits, Vec *litkeys)
 {
@@ -5329,7 +5329,7 @@ static void i_handlers(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits,
                     if (pm->ty.k == TY_OBJECT)
                         em_setx(&ctx, loc, em_value(TY_VARIANT, ar_printf(nb, "args[%d]", m)), h->line, h->col);
                     else if (pm->ty.k == TY_VARIANT)
-                        i_out(&ctx, "nb_vset(&_i%d, args[%d]);", m, m);
+                        i_out(&ctx, "gx_vset(&_i%d, args[%d]);", m, m);
                     else
                         i_assign_to(&ctx, loc, em_value(TY_VARIANT, ar_printf(nb, "args[%d]", m)), h->line, h->col);
                     i_release(&ctx);
@@ -5348,22 +5348,22 @@ static void i_handlers(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits,
                         if (bv.tmp != NULL)
                         {
                             i_out(&ctx, "%s;", bv.c);
-                            i_out(&ctx, "nb_vmove(&args[%d], &%s);", m, bv.tmp);
+                            i_out(&ctx, "gx_vmove(&args[%d], &%s);", m, bv.tmp);
                         }
                         else
                         {
-                            i_out(&ctx, "nb_vset(&args[%d], %s);", m, bv.c);
+                            i_out(&ctx, "gx_vset(&args[%d], %s);", m, bv.c);
                         }
                         i_release(&ctx);
                     }
                     if (pm->ty.k == TY_STRING)
-                        i_out(&ctx, "nb_sfree(&_i%d);", m);
+                        i_out(&ctx, "gx_sfree(&_i%d);", m);
                     else if (pm->ty.k == TY_VARIANT)
-                        i_out(&ctx, "nb_vfree(&_i%d);", m);
+                        i_out(&ctx, "gx_vfree(&_i%d);", m);
                     else if (pm->ty.k == TY_OBJECT)
-                        i_out(&ctx, "nb_ofree((NBObj **)&_i%d);", m);
+                        i_out(&ctx, "gx_ofree((GxObj **)&_i%d);", m);
                 }
-                buf_printf(out, "\nstatic void %s__h_%s(void *owner, int32_t nargs, NBVar *args)\n{\n", mod->name, hname);
+                buf_printf(out, "\nstatic void %s__h_%s(void *owner, int32_t nargs, GxVar *args)\n{\n", mod->name, hname);
                 if (mod->is_class)
                     buf_printf(out, "    %s Me = (%s)owner;\n", mod->cptr, mod->cptr);
                 else
@@ -5372,13 +5372,13 @@ static void i_handlers(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits,
                 if (ctx.decls.p != NULL)
                     buf_add(out, ctx.decls.p);
                 for (x = 1; x <= ctx.ts_max; ++x)
-                    buf_printf(out, "    NBStr _t%d = NULL;\n", x);
+                    buf_printf(out, "    GxStr _t%d = NULL;\n", x);
                 for (x = 1; x <= ctx.tv_max; ++x)
-                    buf_printf(out, "    NBVar _v%d = {0};\n", x);
+                    buf_printf(out, "    GxVar _v%d = {0};\n", x);
                 for (x = 1; x <= ctx.to_max; ++x)
-                    buf_printf(out, "    NBObj *_o%d = NULL;\n", x);
+                    buf_printf(out, "    GxObj *_o%d = NULL;\n", x);
                 for (x = 1; x <= ctx.ta_max; ++x)
-                    buf_printf(out, "    NBArray *_a%d = NULL;\n", x);
+                    buf_printf(out, "    GxArray *_a%d = NULL;\n", x);
                 if (ctx.body.p != NULL)
                     buf_add(out, ctx.body.p);
                 buf_add(out, "}\n");
@@ -5390,7 +5390,7 @@ static void i_handlers(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits,
             }
             if (count > 0)
             {
-                buf_printf(out, "\nstatic const NBSinkDef %s__s_%s[] = {%s};\n", mod->name, d->name, table.p);
+                buf_printf(out, "\nstatic const GxSinkDef %s__s_%s[] = {%s};\n", mod->name, d->name, table.p);
                 v->sinks = ar_printf(nb, "%s__s_%s", mod->name, d->name);
             }
             else
@@ -5441,7 +5441,7 @@ static void i_check_ifaces(NBasic *nb, Module *mod)
         {
             Proc *p = in->procs.p[j];
             Sym *s;
-            if (p->is_private || nb_eq(p->name, "Class_Initialize") || nb_eq(p->name, "Class_Terminate"))
+            if (p->is_private || gx_eq(p->name, "Class_Initialize") || gx_eq(p->name, "Class_Terminate"))
                 continue;
             s = scope_find(mod->scope, ar_printf(nb, "%s_%s", in->name, p->name));
             if (s == NULL || s->kind != SY_PROC)
@@ -5455,17 +5455,17 @@ static void i_check_ifaces(NBasic *nb, Module *mod)
 /* The names invoke takes for a member: its own, Iface.Member for an implementation, Class.Member of an interface */
 static const char *i_names(NBasic *nb, Module *mod, const char *name)
 {
-    const char *c = ar_printf(nb, "nb_ieq(name, \"%s\")", name);
+    const char *c = ar_printf(nb, "gx_ieq(name, \"%s\")", name);
     int i;
     for (i = 0; i < mod->ifaces.n; ++i)
     {
         Module *in = mod->ifaces.p[i];
         size_t n = strlen(in->name);
-        if (strlen(name) > n + 1 && name[n] == '_' && nb_eq(ar_strndup(nb, name, n), in->name))
-            c = ar_printf(nb, "(%s || nb_ieq(name, \"%s.%s\"))", c, in->name, name + n + 1);
+        if (strlen(name) > n + 1 && name[n] == '_' && gx_eq(ar_strndup(nb, name, n), in->name))
+            c = ar_printf(nb, "(%s || gx_ieq(name, \"%s.%s\"))", c, in->name, name + n + 1);
     }
     if (mod->is_iface)
-        c = ar_printf(nb, "(%s || nb_ieq(name, \"%s.%s\"))", c, mod->name, name);
+        c = ar_printf(nb, "(%s || gx_ieq(name, \"%s.%s\"))", c, mod->name, name);
     return c;
 }
 
@@ -5478,7 +5478,7 @@ static int i_is_impl(NBasic *nb, Module *mod, const char *name)
     {
         Module *in = mod->ifaces.p[i];
         size_t n = strlen(in->name);
-        if (strlen(name) > n + 1 && name[n] == '_' && nb_eq(ar_strndup(nb, name, n), in->name))
+        if (strlen(name) > n + 1 && name[n] == '_' && gx_eq(ar_strndup(nb, name, n), in->name))
             return 1;
     }
     return 0;
@@ -5518,24 +5518,24 @@ static void i_invoke(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits, V
             i_out(&ctx, "if (%s)", i_names(nb, mod, m->name));
             i_out(&ctx, "{");
             ctx.indent++;
-            i_out(&ctx, "if ((kind & NB_GET) && nargs == 0)");
+            i_out(&ctx, "if ((kind & GX_GET) && nargs == 0)");
             i_out(&ctx, "{");
             ctx.indent++;
             v = em_conv(&ctx, fx, TY_VARIANT, d->line, d->col);
             if (v.tmp != NULL)
             {
                 i_out(&ctx, "%s;", v.c);
-                i_out(&ctx, "nb_vmove(result, &%s);", v.tmp);
+                i_out(&ctx, "gx_vmove(result, &%s);", v.tmp);
             }
             else
             {
-                i_out(&ctx, "nb_vset(result, %s);", v.c);
+                i_out(&ctx, "gx_vset(result, %s);", v.c);
             }
             i_release(&ctx);
             i_out(&ctx, "return 1;");
             ctx.indent--;
             i_out(&ctx, "}");
-            i_out(&ctx, "if ((kind & (NB_LET | NB_SET)) && nargs == 1)");
+            i_out(&ctx, "if ((kind & (GX_LET | GX_SET)) && nargs == 1)");
             i_out(&ctx, "{");
             ctx.indent++;
             a = em_value(TY_VARIANT, "args[0]");
@@ -5544,7 +5544,7 @@ static void i_invoke(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits, V
                 if (m->ty.k == TY_OBJECT)
                     em_setx(&ctx, fx, a, d->line, d->col);
                 else
-                    i_out(&ctx, "nb_vset(&%s, args[0]);", fx.c);
+                    i_out(&ctx, "gx_vset(&%s, args[0]);", fx.c);
             }
             else
             {
@@ -5600,7 +5600,7 @@ static void i_invoke(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits, V
                 if (pm->ty.k == TY_OBJECT)
                     em_setx(&ctx, loc, a, pm->line, pm->col);
                 else if (pm->ty.k == TY_VARIANT)
-                    i_out(&ctx, "nb_vset(&_i%d, args[%d]);", n, k);
+                    i_out(&ctx, "gx_vset(&_i%d, args[%d]);", n, k);
                 else
                     i_assign_to(&ctx, loc, a, pm->line, pm->col);
             }
@@ -5623,7 +5623,7 @@ static void i_invoke(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits, V
                 }
                 else if (pm->ty.k == TY_VARIANT)
                 {
-                    i_out(&ctx, "_i%d = nb_vmissing();", n);
+                    i_out(&ctx, "_i%d = gx_vmissing();", n);
                 }
                 i_release(&ctx);
                 ctx.indent--;
@@ -5648,11 +5648,11 @@ static void i_invoke(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits, V
             if (v.tmp != NULL)
             {
                 i_out(&ctx, "%s;", v.c);
-                i_out(&ctx, "nb_vmove(result, &%s);", v.tmp);
+                i_out(&ctx, "gx_vmove(result, &%s);", v.tmp);
             }
             else
             {
-                i_out(&ctx, "nb_vset(result, %s);", v.c);
+                i_out(&ctx, "gx_vset(result, %s);", v.c);
             }
         }
         else
@@ -5664,11 +5664,11 @@ static void i_invoke(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits, V
         {
             Param *pm = p->params.p[k];
             if (pm->ty.k == TY_STRING)
-                i_out(&ctx, "nb_sfree(&_i%d);", first + k + 1);
+                i_out(&ctx, "gx_sfree(&_i%d);", first + k + 1);
             else if (pm->ty.k == TY_VARIANT)
-                i_out(&ctx, "nb_vfree(&_i%d);", first + k + 1);
+                i_out(&ctx, "gx_vfree(&_i%d);", first + k + 1);
             else if (pm->ty.k == TY_OBJECT)
-                i_out(&ctx, "nb_ofree((NBObj **)&_i%d);", first + k + 1);
+                i_out(&ctx, "gx_ofree((GxObj **)&_i%d);", first + k + 1);
         }
         i_out(&ctx, "return 1;");
         ctx.indent--;
@@ -5676,23 +5676,23 @@ static void i_invoke(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits, V
         buf_free(&call);
     }
 
-    buf_printf(out, "\nstatic int %s__invoke(NBObj *o, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result)\n{\n    %s Me = (%s)o;\n", mod->name,
+    buf_printf(out, "\nstatic int %s__invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)\n{\n    %s Me = (%s)o;\n", mod->name,
                mod->cptr, mod->cptr);
     if (ctx.decls.p != NULL)
         buf_add(out, ctx.decls.p);
     for (i = 1; i <= ctx.ts_max; ++i)
-        buf_printf(out, "    NBStr _t%d = NULL;\n", i);
+        buf_printf(out, "    GxStr _t%d = NULL;\n", i);
     for (i = 1; i <= ctx.ta_max; ++i)
-        buf_printf(out, "    NBArray *_a%d = NULL;\n", i);
+        buf_printf(out, "    GxArray *_a%d = NULL;\n", i);
     for (i = 1; i <= ctx.tv_max; ++i)
-        buf_printf(out, "    NBVar _v%d = {0};\n", i);
+        buf_printf(out, "    GxVar _v%d = {0};\n", i);
     for (i = 1; i <= ctx.to_max; ++i)
-        buf_printf(out, "    NBObj *_o%d = NULL;\n", i);
+        buf_printf(out, "    GxObj *_o%d = NULL;\n", i);
     buf_add(out, "    (void)Me;\n    (void)args;\n    (void)result;\n    (void)kind;\n    (void)nargs;\n    (void)name;\n");
     if (ctx.body.p != NULL)
         buf_add(out, ctx.body.p);
     if (mod->is_form)
-        buf_add(out, "    return nb_form_invoke(o, name, kind, nargs, args, result);\n}\n");
+        buf_add(out, "    return gx_form_invoke(o, name, kind, nargs, args, result);\n}\n");
     else
         buf_add(out, "    return 0;\n}\n");
     buf_free(&ctx.decls);
@@ -5740,7 +5740,7 @@ static int i_takes(const FCtl *c, int event)
 
 /*---------------------------------------------------------------------------*/
 
-/* A form's NBFormDef: its .xfm (the form AESXCL makes), its controls by their names, handlers by their names */
+/* A form's GxFormDef: its .xfm (the form AESXCL makes), its controls by their names, handlers by their names */
 static void i_formdef(NBasic *nb, Module *mod, Buf *out)
 {
     static const char *events[] = {"Click", "Change", "Timer", "GotFocus", "LostFocus", "KeyPress", "DblClick", "Paint", "PathChange", "PatternChange", "Find", "Replace", "Execute", "DrawCell"};
@@ -5762,7 +5762,7 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
         }
         buf_printf(out, "%s;\n", *(mod->formtext != NULL ? mod->formtext : "") == '\0' ? " \"\"" : "");
     }
-    buf_printf(out, "\nstatic void *%s__layout(NBForm *f)\n{\n    (void)f;\n    return nb_form_xfm(%s__xfm);\n}\n", mod->name, mod->name);
+    buf_printf(out, "\nstatic void *%s__layout(GxForm *f)\n{\n    (void)f;\n    return gx_form_xfm(%s__xfm);\n}\n", mod->name, mod->name);
     for (i = 0; i < mod->fctls.n; ++i)
     {
         FCtl *c = mod->fctls.p[i];
@@ -5821,7 +5821,7 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
                         buf_printf(&post, "    *key = (int16_t)_a%d;\n", n);
                 }
             }
-            buf_printf(out, "static void %s__e%d_%s(NBForm *f, int16_t *key)\n{\n%s%s    %s((%s)f%s);\n%s}\n", mod->name, i, events[k], pre.p != NULL ? pre.p : "",
+            buf_printf(out, "static void %s__e%d_%s(GxForm *f, int16_t *key)\n{\n%s%s    %s((%s)f%s);\n%s}\n", mod->name, i, events[k], pre.p != NULL ? pre.p : "",
                        k == 5 ? "" : "    (void)key;\n", p->cname, mod->cptr, call.p != NULL ? call.p : "", post.p != NULL ? post.p : "");
             buf_printf(&evt, "%s    {%d, %d, %s__e%d_%s}", nevt > 0 ? ",\n" : "", i, k, mod->name, i, events[k]);
             nevt++;
@@ -5840,7 +5840,7 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
         }
         else
         {
-            buf_printf(out, "static void %s__resize(NBForm *f, int16_t *key)\n{\n    (void)key;\n    %s((%s)f);\n}\n", mod->name, rs->proc->cname, mod->cptr);
+            buf_printf(out, "static void %s__resize(GxForm *f, int16_t *key)\n{\n    (void)key;\n    %s((%s)f);\n}\n", mod->name, rs->proc->cname, mod->cptr);
         }
     }
     un = scope_find(mod->scope, "Form_Unload");
@@ -5854,15 +5854,15 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
             un = NULL;
         }
         else if (pm != NULL)
-            buf_printf(out, "static void %s__unload(NBForm *f, int16_t *cancel)\n{\n    %s((%s)f, cancel);\n}\n", mod->name, p->cname, mod->cptr);
+            buf_printf(out, "static void %s__unload(GxForm *f, int16_t *cancel)\n{\n    %s((%s)f, cancel);\n}\n", mod->name, p->cname, mod->cptr);
         else
-            buf_printf(out, "static void %s__unload(NBForm *f, int16_t *cancel)\n{\n    (void)cancel;\n    %s((%s)f);\n}\n", mod->name, p->cname, mod->cptr);
+            buf_printf(out, "static void %s__unload(GxForm *f, int16_t *cancel)\n{\n    (void)cancel;\n    %s((%s)f);\n}\n", mod->name, p->cname, mod->cptr);
     }
     if (mod->fctls.n > 0)
-        buf_printf(out, "static const NBCtlDef %s__ctl[] = {\n%s};\n", mod->name, ctl.p);
+        buf_printf(out, "static const GxCtlDef %s__ctl[] = {\n%s};\n", mod->name, ctl.p);
     if (nevt > 0)
-        buf_printf(out, "static const NBEvtDef %s__evt[] = {\n%s};\n", mod->name, evt.p);
-    buf_printf(out, "static const NBFormDef %s__formdef = {", mod->name);
+        buf_printf(out, "static const GxEvtDef %s__evt[] = {\n%s};\n", mod->name, evt.p);
+    buf_printf(out, "static const GxFormDef %s__formdef = {", mod->name);
     if (mod->formtitle != NULL)
     {
         Buf t = {NULL, 0, 0};
@@ -5922,14 +5922,14 @@ static void i_class_module(NBasic *nb, Module *mod, Buf *header, Buf *structs)
                 continue;
             if (s->ty.arr)
             {
-                buf_printf(&fields, "    NBArray *%s;\n", s->cname);
+                buf_printf(&fields, "    GxArray *%s;\n", s->cname);
                 if (d->ndims > 0)
                 {
                     const char *dim = i_adim(&cc, ar_printf(nb, "p->%s", s->cname), d);
                     if (dim != NULL)
                         buf_printf(&oinit, "    %s\n", dim);
                 }
-                buf_printf(&ofree, "    nb_afree(&p->%s);\n", s->cname);
+                buf_printf(&ofree, "    gx_afree(&p->%s);\n", s->cname);
             }
             else if (s->ty.k == TY_UDT)
             {
@@ -5942,15 +5942,15 @@ static void i_class_module(NBasic *nb, Module *mod, Buf *header, Buf *structs)
             {
                 buf_printf(&fields, "    %s %s;\n", i_ct(s->ty), s->cname);
                 if (s->ty.k == TY_STRING && s->ty.fixlen > 0)
-                    buf_printf(&oinit, "    nb_sfixinit(&p->%s, %d);\n", s->cname, s->ty.fixlen);
+                    buf_printf(&oinit, "    gx_sfixinit(&p->%s, %d);\n", s->cname, s->ty.fixlen);
                 if (s->ty.k == TY_STRING)
-                    buf_printf(&ofree, "    nb_sfree(&p->%s);\n", s->cname);
+                    buf_printf(&ofree, "    gx_sfree(&p->%s);\n", s->cname);
                 else if (s->ty.k == TY_VARIANT)
-                    buf_printf(&ofree, "    nb_vfree(&p->%s);\n", s->cname);
+                    buf_printf(&ofree, "    gx_vfree(&p->%s);\n", s->cname);
                 else if (s->ty.k == TY_OBJECT && d->withevents)
-                    buf_printf(&ofree, "    nb_wire((NBObj **)&p->%s, NULL, p, NULL, 0);\n", s->cname);
+                    buf_printf(&ofree, "    gx_wire((GxObj **)&p->%s, NULL, p, NULL, 0);\n", s->cname);
                 else if (s->ty.k == TY_OBJECT)
-                    buf_printf(&ofree, "    nb_ofree((NBObj **)&p->%s);\n", s->cname);
+                    buf_printf(&ofree, "    gx_ofree((GxObj **)&p->%s);\n", s->cname);
             }
         }
     }
@@ -5963,23 +5963,23 @@ static void i_class_module(NBasic *nb, Module *mod, Buf *header, Buf *structs)
             /* A control array: its object, then each element's */
             if (i_first_ctl(mod, c->name) == c)
             {
-                buf_printf(&ctl, "    NBObj *c_%s;\n", c->name);
-                buf_printf(&ofree, "    nb_ofree(&p->c_%s);\n", c->name);
+                buf_printf(&ctl, "    GxObj *c_%s;\n", c->name);
+                buf_printf(&ofree, "    gx_ofree(&p->c_%s);\n", c->name);
             }
             if (c->index > 0)
             {
-                buf_printf(&ctl, "    NBObj *c_%s__%d;\n", c->name, c->index - 1);
-                buf_printf(&ofree, "    nb_ofree(&p->c_%s__%d);\n", c->name, c->index - 1);
+                buf_printf(&ctl, "    GxObj *c_%s__%d;\n", c->name, c->index - 1);
+                buf_printf(&ofree, "    gx_ofree(&p->c_%s__%d);\n", c->name, c->index - 1);
             }
         }
-        buf_printf(structs, "struct %s_s\n{\n    NBForm base;\n%s%s};\nextern const NBClass %s__class;\nextern %s %s__default;\n\n", mod->name,
+        buf_printf(structs, "struct %s_s\n{\n    GxForm base;\n%s%s};\nextern const GxClass %s__class;\nextern %s %s__default;\n\n", mod->name,
                    ctl.p != NULL ? ctl.p : "", fields.p != NULL ? fields.p : "", mod->name, mod->cptr, mod->name);
-        buf_add(&ofree, "    nb_form_fini((NBForm *)o);\n");
+        buf_add(&ofree, "    gx_form_fini((GxForm *)o);\n");
         buf_free(&ctl);
     }
     else
     {
-        buf_printf(structs, "struct %s_s\n{\n    NBObj base;\n%s};\nextern const NBClass %s__class;\n\n", mod->name, fields.p != NULL ? fields.p : "", mod->name);
+        buf_printf(structs, "struct %s_s\n{\n    GxObj base;\n%s};\nextern const GxClass %s__class;\n\n", mod->name, fields.p != NULL ? fields.p : "", mod->name);
     }
     i_check_ifaces(nb, mod);
     i_handlers(nb, mod, &hand, &lits, &nlits, &keys);
@@ -6001,7 +6001,7 @@ static void i_class_module(NBasic *nb, Module *mod, Buf *header, Buf *structs)
     if (ter != NULL && (ter->kind != SY_PROC || ter->proc->is_func || ter->proc->params.n > 0))
         em_err(&cc, ter->line, ter->col, "Class_Terminate is a Sub without parameters");
 
-    buf_printf(&out, "/* Made by gxBasic from %s: changes here are lost */\n\n#include \"nbprog.h\"\n\n", mod->file);
+    buf_printf(&out, "/* Made by gxBasic from %s: changes here are lost */\n\n#include \"gxprog.h\"\n\n", mod->file);
     if (lits.p != NULL)
         buf_printf(&out, "%s\n", lits.p);
     if (types.p != NULL)
@@ -6014,9 +6014,9 @@ static void i_class_module(NBasic *nb, Module *mod, Buf *header, Buf *structs)
         i_formdef(nb, mod, &out);
         buf_printf(&out, "\n%s %s__default = NULL;\n", mod->cptr, mod->name);
     }
-    buf_printf(&out, "\nstatic void %s__oinit(NBObj *o)\n{\n    %s p = (%s)o;\n    (void)p;\n", mod->name, mod->cptr, mod->cptr);
+    buf_printf(&out, "\nstatic void %s__oinit(GxObj *o)\n{\n    %s p = (%s)o;\n    (void)p;\n", mod->name, mod->cptr, mod->cptr);
     if (mod->is_form)
-        buf_printf(&out, "    nb_form_init((NBForm *)o, &%s__formdef);\n", mod->name);
+        buf_printf(&out, "    gx_form_init((GxForm *)o, &%s__formdef);\n", mod->name);
     if (oinit.p != NULL)
         buf_add(&out, oinit.p);
     if (ini != NULL && ini->kind == SY_PROC)
@@ -6028,29 +6028,29 @@ static void i_class_module(NBasic *nb, Module *mod, Buf *header, Buf *structs)
             buf_printf(&out, "    %s(p);\n", ld->proc->cname);
     }
     buf_add(&out, "}\n");
-    buf_printf(&out, "\nstatic void %s__oterm(NBObj *o)\n{\n", mod->name);
+    buf_printf(&out, "\nstatic void %s__oterm(GxObj *o)\n{\n", mod->name);
     if (ter != NULL && ter->kind == SY_PROC)
         buf_printf(&out, "    %s((%s)o);\n", ter->proc->cname, mod->cptr);
     else
         buf_add(&out, "    (void)o;\n");
     buf_add(&out, "}\n");
-    buf_printf(&out, "\nstatic void %s__ofields(NBObj *o)\n{\n    %s p = (%s)o;\n    (void)p;\n%s}\n", mod->name, mod->cptr, mod->cptr, ofree.p != NULL ? ofree.p : "");
+    buf_printf(&out, "\nstatic void %s__ofields(GxObj *o)\n{\n    %s p = (%s)o;\n    (void)p;\n%s}\n", mod->name, mod->cptr, mod->cptr, ofree.p != NULL ? ofree.p : "");
     if (hand.p != NULL)
         buf_add(&out, hand.p);
     buf_add(&out, inv.p);
     if (mod->ifaces.n > 0)
     {
-        buf_printf(&out, "\nstatic const NBClass *const %s__impl[] = {", mod->name);
+        buf_printf(&out, "\nstatic const GxClass *const %s__impl[] = {", mod->name);
         for (i = 0; i < mod->ifaces.n; ++i)
             buf_printf(&out, "&%s__class, ", ((Module *)mod->ifaces.p[i])->name);
         buf_add(&out, "NULL};\n");
     }
-    buf_printf(&out, "\nconst NBClass %s__class = {\"%s\", sizeof(struct %s_s), %s__oinit, %s__oterm, %s__ofields, %s__invoke, %s};\n", mod->name, mod->name,
+    buf_printf(&out, "\nconst GxClass %s__class = {\"%s\", sizeof(struct %s_s), %s__oinit, %s__oterm, %s__ofields, %s__invoke, %s};\n", mod->name, mod->name,
                mod->name, mod->name, mod->name, mod->name, mod->name, mod->ifaces.n > 0 ? ar_printf(nb, "%s__impl", mod->name) : "NULL");
     if (procs.p != NULL)
         buf_add(&out, procs.p);
     /* A form's: <name>_form.c, beside the program's other C files */
-    nb_output(nb, ar_printf(nb, mod->is_form ? "%s_form.c" : "%s.c", mod->name), &out);
+    gx_output(nb, ar_printf(nb, mod->is_form ? "%s_form.c" : "%s.c", mod->name), &out);
     buf_free(&out);
     buf_free(&procs);
     buf_free(&lits);
@@ -6064,7 +6064,7 @@ static void i_class_module(NBasic *nb, Module *mod, Buf *header, Buf *structs)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_emit(NBasic *nb)
+void gx_emit(NBasic *nb)
 {
     Buf header = {NULL, 0, 0}, main = {NULL, 0, 0}, structs = {NULL, 0, 0};
     Sym *entry = NULL;
@@ -6099,7 +6099,7 @@ void nb_emit(NBasic *nb)
     if (nb->errors != 0)
         return;
 
-    buf_add(&header, "/* Made by gxBasic: changes here are lost */\n\n#ifndef NBPROG_H\n#define NBPROG_H\n\n#include <nbrt/nbrt.h>\n#include <math.h>\n#include <setjmp.h>\n#include <string.h>\n\n");
+    buf_add(&header, "/* Made by gxBasic: changes here are lost */\n\n#ifndef GXPROG_H\n#define GXPROG_H\n\n#include <gxrt/gxrt.h>\n#include <math.h>\n#include <setjmp.h>\n#include <string.h>\n\n");
     buf_add(&header, "#if defined(__GNUC__) || defined(__clang__)\n#pragma GCC diagnostic ignored \"-Wunused-label\"\n#pragma GCC diagnostic ignored \"-Wunused-variable\"\n#pragma GCC diagnostic ignored \"-Wunused-but-set-variable\"\n#endif\n");
     buf_add(&header, "#if defined(__clang__)\n#pragma clang diagnostic ignored \"-Wliteral-range\"\n#pragma clang diagnostic ignored \"-Wparentheses-equality\"\n#pragma clang diagnostic ignored \"-Wtautological-constant-out-of-range-compare\"\n#pragma clang diagnostic ignored \"-Wincompatible-pointer-types-discards-qualifiers\"\n#endif\n");
     buf_add(&header, "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC diagnostic ignored \"-Wdiscarded-qualifiers\"\n#endif\n\n");
@@ -6158,9 +6158,9 @@ void nb_emit(NBasic *nb)
     if (first != NULL)
     {
         /* With forms: NAppGUI's application; Sub Main, or the first form, starts it */
-        buf_add(&main, "/* Made by gxBasic: changes here are lost */\n\n#include \"nbprog.h\"\n#include <osapp/osmain.h>\n\n");
-        buf_add(&main, "typedef struct _nbapp_t NBApp;\n\nstruct _nbapp_t\n{\n    int unused;\n};\n\nstatic NBApp i_APP;\n\n");
-        buf_add(&main, "static NBApp *i_create(void)\n{\n    nb_init(0, NULL);\n    nb_gui_init();\n");
+        buf_add(&main, "/* Made by gxBasic: changes here are lost */\n\n#include \"gxprog.h\"\n#include <osapp/osmain.h>\n\n");
+        buf_add(&main, "typedef struct _gxapp_t GxApp;\n\nstruct _gxapp_t\n{\n    int unused;\n};\n\nstatic GxApp i_APP;\n\n");
+        buf_add(&main, "static GxApp *i_create(void)\n{\n    gx_init(0, NULL);\n    gx_gui_init();\n");
         for (i = 0; i < nb->modules.n; ++i)
         {
             if (!((Module *)nb->modules.p[i])->is_class)
@@ -6169,24 +6169,24 @@ void nb_emit(NBasic *nb)
         if (entry != NULL)
             buf_printf(&main, "    %s();\n", entry->cname);
         else
-            buf_printf(&main, "    nb_form_show((NBForm *)nb_oauto((NBObj **)&%s__default, &%s__class), 0);\n", first->name, first->name);
-        buf_add(&main, "    nb_gui_running();\n    return &i_APP;\n}\n\nstatic void i_destroy(NBApp **app)\n{\n    nb_gui_end();\n");
+            buf_printf(&main, "    gx_form_show((GxForm *)gx_oauto((GxObj **)&%s__default, &%s__class), 0);\n", first->name, first->name);
+        buf_add(&main, "    gx_gui_running();\n    return &i_APP;\n}\n\nstatic void i_destroy(GxApp **app)\n{\n    gx_gui_end();\n");
         for (i = 0; i < nb->modules.n; ++i)
         {
             Module *m = nb->modules.p[i];
             if (m->is_form)
-                buf_printf(&main, "    nb_ofree((NBObj **)&%s__default);\n", m->name);
+                buf_printf(&main, "    gx_ofree((GxObj **)&%s__default);\n", m->name);
         }
         for (i = 0; i < nb->modules.n; ++i)
         {
             if (!((Module *)nb->modules.p[i])->is_class)
                 buf_printf(&main, "    %s__term();\n", ((Module *)nb->modules.p[i])->name);
         }
-        buf_add(&main, "    nb_finish();\n    *app = NULL;\n}\n\nosmain(i_create, i_destroy, \"\", NBApp)\n");
+        buf_add(&main, "    gx_finish();\n    *app = NULL;\n}\n\nosmain(i_create, i_destroy, \"\", GxApp)\n");
     }
     else
     {
-        buf_add(&main, "/* Made by gxBasic: changes here are lost */\n\n#include \"nbprog.h\"\n\nint main(int argc, char **argv)\n{\n    nb_init(argc, argv);\n");
+        buf_add(&main, "/* Made by gxBasic: changes here are lost */\n\n#include \"gxprog.h\"\n\nint main(int argc, char **argv)\n{\n    gx_init(argc, argv);\n");
         for (i = 0; i < nb->modules.n; ++i)
         {
             if (!((Module *)nb->modules.p[i])->is_class)
@@ -6199,11 +6199,11 @@ void nb_emit(NBasic *nb)
             if (!((Module *)nb->modules.p[i])->is_class)
                 buf_printf(&main, "    %s__term();\n", ((Module *)nb->modules.p[i])->name);
         }
-        buf_add(&main, "    nb_end(0);\n    return 0;\n}\n");
+        buf_add(&main, "    gx_end(0);\n    return 0;\n}\n");
     }
 
-    nb_output(nb, "nbprog.h", &header);
-    nb_output(nb, "nbmain.c", &main);
+    gx_output(nb, "gxprog.h", &header);
+    gx_output(nb, "gxprog_main.c", &main);
     buf_free(&header);
     buf_free(&main);
     buf_free(&structs);

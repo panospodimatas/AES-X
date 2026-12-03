@@ -1,6 +1,6 @@
 /*
  * gx (AES Everywhere A5): a component of a form as a program has it, for gxBasic's forms (gxgui.c) and gxPascal's: its NCtl (gx's, its AESXCL control), the events the program wants
- * (nbevent_t, the components' NC_EV_ numbers) to fire(data, event, key): a KeyPress with its key, which the handler
+ * (gxevent_t, the components' NC_EV_ numbers) to fire(data, event, key): a KeyPress with its key, which the handler
  * may change or, as 0, take back; the others with NULL.  NappBuilder's nbbind.h (on NAppGUI) was the model: the same
  * calls, a form's AESXCL control where NAppGUI's layout and window were.
  *
@@ -11,7 +11,7 @@
 #ifndef GXBIND_H
 #define GXBIND_H
 
-#include <nbrt/nbrt.h>
+#include <gxrt/gxrt.h>
 #include <ncomp/ncomprt.h>
 
 typedef void (*GxFire)(void *data, int32_t event, int16_t *key);
@@ -22,21 +22,21 @@ typedef struct _gxdraw_t GxDraw;
 struct _gxbind_t
 {
     NCtl nc;            /* the component: its AESXCL control */
-    int32_t kind;       /* nbkind_t */
-    uint32_t wants;     /* the events handed to fire: 1 << nbevent_t */
+    int32_t kind;       /* gxkind_t */
+    uint32_t wants;     /* the events handed to fire: 1 << gxevent_t */
     GxDraw *gfx;         /* a picture box's, image's, shape's or file list's more (gxdraw.c) */
     GxFire fire;
     void *data;
 };
 
 /* A form's component, from its table's line: base is what the table's offsets count from (the form's object,
- * its controls' NBObj fields); form its AESXCL form */
-void gxbind_init(GxBind *b, const NBCtlDef *d, void *base, AxControl *form, GxFire fire, void *data);
+ * its controls' GxObj fields); form its AESXCL form */
+void gxbind_init(GxBind *b, const GxCtlDef *d, void *base, AxControl *form, GxFire fire, void *data);
 
 /* A component a program makes (not in a form): a timer, a dialog, an image list ... (its descriptor's word) */
 int gxbind_alone(GxBind *b, const char *word, GxFire fire, void *data);
 
-/* event (nbevent_t) wanted */
+/* event (gxevent_t) wanted */
 void gxbind_want(GxBind *b, int32_t event);
 
 /* Every event its component has (ncomp_events) */
@@ -45,8 +45,8 @@ void gxbind_want_all(GxBind *b);
 /* After the wants: what the user does is listened to; a timer ticks from now on */
 void gxbind_listen(GxBind *b);
 
-/* A member by its name in a language. op: NB_GET (args: an indexed one's), NB_LET (args[0]: the value),
- * NB_METHOD; NC_OK, NC_NONE or an error (ncomprt.h); out's string good until the control changes. What it makes
+/* A member by its name in a language. op: GX_GET (args: an indexed one's), GX_LET (args[0]: the value),
+ * GX_METHOD; NC_OK, NC_NONE or an error (ncomprt.h); out's string good until the control changes. What it makes
  * happen (VB6's: a list's Click as its ListIndex is set) goes to fire, or to *event when event is not NULL */
 int gxbind_member(GxBind *b, const char *name, const nclang_t lang, const int32_t op, const NCVal *args, const uint32_t nargs, NCVal *out, uint32_t *event);
 
@@ -58,14 +58,14 @@ void gxbind_fini(GxBind *b);
 /* ---- gxdraw.c: what VB6's PictureBox, Image, Shape, DriveListBox, DirListBox and FileListBox have beyond a
  * control's members, and LoadPicture's pictures (NappBuilder's nbdraw.c on AESXCL) ---- */
 
-/* fire(ctl, event): the control's handlers of an event (nbevent_t); NULL when the kind has nothing more */
-GxDraw *gxdraw_create(const int32_t kind, AxControl *c, const NBCtlDef *def, void (*fire)(void *ctl, int32_t event), void *ctl);
+/* fire(ctl, event): the control's handlers of an event (gxevent_t); NULL when the kind has nothing more */
+GxDraw *gxdraw_create(const int32_t kind, AxControl *c, const GxCtlDef *def, void (*fire)(void *ctl, int32_t event), void *ctl);
 void gxdraw_destroy(GxDraw **gfx);
 
 /* A member of the control's kind: 0 when it has none of that name; *change: the program changed the drive */
-int gxdraw_invoke(GxDraw *gfx, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result, int *change);
+int gxdraw_invoke(GxDraw *gfx, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result, int *change);
 
-NBObj *gxdraw_loadpicture(NBStr path);
+GxObj *gxdraw_loadpicture(GxStr path);
 
 /* What the user did, its own first (a folder list's double click opens the folder): 1 when it was its */
 int gxdraw_event(GxDraw *gfx, int32_t event);

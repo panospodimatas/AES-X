@@ -1,4 +1,4 @@
-' stderr: nbrt: 1 strings and arrays not released
+' stderr: gxrt: 1 strings and arrays not released
 ' A Static string outlives the program's end: the leak count must see it
 Option Explicit
 Sub Main()

@@ -2881,8 +2881,8 @@ static const char *i_ckeyword(NPascal *np, const char *name)
         if (strcmp(kw[i], name) == 0)
             return ar_printf(np, "%s_", name);
     }
-    /* names the C code itself uses (_f, _up, _tN, np_..., nb_...) */
-    if (name[0] == '_' || strncmp(name, "np_", 3) == 0 || strncmp(name, "nb_", 3) == 0 || strncmp(name, "NP", 2) == 0 || strncmp(name, "NB", 2) == 0)
+    /* names the C code itself uses (_f, _up, _tN, np_..., gx_...) */
+    if (name[0] == '_' || strncmp(name, "np_", 3) == 0 || strncmp(name, "gx_", 3) == 0 || strncmp(name, "NP", 2) == 0 || strncmp(name, "Gx", 2) == 0 || strncmp(name, "GX", 2) == 0)
         return ar_printf(np, "%s_", name);
     return name;
 }

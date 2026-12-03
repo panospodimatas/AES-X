@@ -1,13 +1,13 @@
 /*
  * AES Everywhere
- * nbrt: the locale, as VB6 follows it
+ * gxrt: the locale, as VB6 follows it
  *
  * CStr, Print, Format, CDbl and CDate use the system's (the user's) locale:
  * separators, currency, date order and pictures, month and day names. Str, Val,
- * Write #, Input # and #date# literals do not, as in VB6. NBRT_LOCALE=<name>
+ * Write #, Input # and #date# literals do not, as in VB6. GXRT_LOCALE=<name>
  * (en-US, el-GR...) puts another locale in its place, for tests.
  *
- * On Linux the locale is glibc's (LANG, LC_ALL; NBRT_LOCALE el-GR is el_GR.UTF-8,
+ * On Linux the locale is glibc's (LANG, LC_ALL; GXRT_LOCALE el-GR is el_GR.UTF-8,
  * which the system must have): its date and time formats become VB6's pictures,
  * and as glibc has no long date, the long one is the short one's order with the
  * day's and the month's names. en-US, C and POSIX are VB6's own, as above.
@@ -19,7 +19,7 @@
  * On GemX (musl has no locale data) the locale is LANG's (el_GR.UTF-8), as the
  * Desktop's Settings set it: the region's numbers and money as Settings lists them,
  * the date's order and separator and the 12 or 24 hours _IDT's (libtos's, the
- * session's; the region's own for NBRT_LOCALE), the month and day names English or
+ * session's; the region's own for GXRT_LOCALE), the month and day names English or
  * Greek.
  */
 
@@ -27,8 +27,8 @@
 #define _GNU_SOURCE
 #endif
 
-#include "nbrt.h"
-#include "nbrt.inl"
+#include "gxrt.h"
+#include "gxrt.inl"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -45,7 +45,7 @@
 #include <locale.h>
 #endif
 
-NBLocale i_loc;
+GxLocale i_loc;
 static int i_READY = 0;
 
 static const char *i_EN_MONTHS[12] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
@@ -577,7 +577,7 @@ void i_locale(void)
         return;
     i_READY = 1;
     i_defaults();
-    env = getenv("NBRT_LOCALE");
+    env = getenv("GXRT_LOCALE");
 #if defined(_WIN32)
     {
         static wchar_t name[LOCALE_NAME_MAX_LENGTH];
@@ -611,11 +611,11 @@ void i_locale(void)
         }
     }
 #elif defined(__EMSCRIPTEN__)
-    /* NBRT_LOCALE's, or the browser's language */
+    /* GXRT_LOCALE's, or the browser's language */
     (void)i;
     i_web(env != NULL ? env : "");
 #elif defined(__GEMX__)
-    /* NBRT_LOCALE's (en-US: VB6's own), or LANG's, the user's */
+    /* GXRT_LOCALE's (en-US: VB6's own), or LANG's, the user's */
     (void)i;
     if (env != NULL && env[0] != '\0')
     {
@@ -681,11 +681,11 @@ void i_locale(void)
 /*---------------------------------------------------------------------------*/
 
 /* A number C wrote ('.' for the point) in the locale's way */
-NBStr i_locnum(NBStr s)
+GxStr i_locnum(GxStr s)
 {
     char b[96];
     int32_t i, n = 0, dl;
-    NBStr r;
+    GxStr r;
     i_locale();
     dl = (int32_t)strlen(i_loc.dec);
     if (s == NULL || strchr(s->s, '.') == NULL || strcmp(i_loc.dec, ".") == 0 || s->len > 40)
@@ -702,8 +702,8 @@ NBStr i_locnum(NBStr s)
             b[n++] = s->s[i];
         }
     }
-    r = nb_snew(b, n);
-    nb_sfree(&s);
+    r = gx_snew(b, n);
+    gx_sfree(&s);
     return r;
 }
 

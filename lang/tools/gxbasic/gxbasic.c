@@ -4,9 +4,9 @@
  *
  *   gxbasic [-o <dir>] <module.bas>...
  *
- * Writes <dir>/<Module>.c for every module, nbprog.h and nbmain.c (main(),
+ * Writes <dir>/<Module>.c for every module, gxprog.h and gxprog_main.c (main(),
  * which calls Sub Main), and leaves files untouched when nothing changed.
- * Build them with src on the include path and the nbrt library. A form is
+ * Build them with src on the include path and the gxrt library. A form is
  * name.frm (its code) with name.xfm beside it (the form, AESBuilder's and
  * AESXCL's); a program with forms links gx's run time and AESXCL too.
  */

@@ -1,6 +1,6 @@
 /*
  * AES Everywhere
- * nbrt: Declare, the functions of DLLs
+ * gxrt: Declare, the functions of DLLs
  *
  * A Declare's C wrapper (made by the compiler) finds its function on the first
  * call and keeps it; the DLL stays loaded. Strings go ByVal as VB6 sends them:
@@ -13,8 +13,8 @@
  * is the string's own bytes: Linux's code page is UTF-8.
  */
 
-#include "nbrt.h"
-#include "nbrt.inl"
+#include "gxrt.h"
+#include "gxrt.inl"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -33,7 +33,7 @@ static int32_t i_LASTDLL = 0;
 
 #if defined(_WIN32)
 
-void *nb_dllproc(void **cache, const char *lib, const char *name)
+void *gx_dllproc(void **cache, const char *lib, const char *name)
 {
     if (*cache == NULL)
     {
@@ -47,14 +47,14 @@ void *nb_dllproc(void **cache, const char *lib, const char *name)
         if (dll == NULL)
         {
             snprintf(msg, sizeof(msg), "File not found: %s", lib);
-            nb_errtext(53, msg);
+            gx_errtext(53, msg);
         }
         /* Alias "#12": by its ordinal */
         func = name[0] == '#' ? GetProcAddress(dll, MAKEINTRESOURCEA(atoi(name + 1))) : GetProcAddress(dll, name);
         if (func == NULL)
         {
             snprintf(msg, sizeof(msg), "Can't find DLL entry point %s in %s", name, lib);
-            nb_errtext(453, msg);
+            gx_errtext(453, msg);
         }
         *cache = (void *)func;
     }
@@ -63,22 +63,22 @@ void *nb_dllproc(void **cache, const char *lib, const char *name)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_dllerr(void)
+void gx_dllerr(void)
 {
     i_LASTDLL = (int32_t)GetLastError();
 }
 
 /*---------------------------------------------------------------------------*/
 
-int32_t nb_lastdllerr(void)
+int32_t gx_lastdllerr(void)
 {
     return i_LASTDLL;
 }
 
 /*---------------------------------------------------------------------------*/
 
-/* The ANSI copy, its byte length in front of it, for nb_unansi() */
-char *nb_ansi(NBStr s)
+/* The ANSI copy, its byte length in front of it, for gx_unansi() */
+char *gx_ansi(GxStr s)
 {
     int32_t wn = 0, an = 0;
     WCHAR *w = NULL;
@@ -101,9 +101,9 @@ char *nb_ansi(NBStr s)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_ansifix(char *dst, NBStr s, int32_t n)
+void gx_ansifix(char *dst, GxStr s, int32_t n)
 {
-    char *a = nb_ansi(s);
+    char *a = gx_ansi(s);
     int32_t an;
     memcpy(&an, a - sizeof(int32_t), sizeof(int32_t));
     memset(dst, 0, (size_t)n);
@@ -113,45 +113,45 @@ void nb_ansifix(char *dst, NBStr s, int32_t n)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_unansifix(NBStr *s, const char *src, int32_t n)
+void gx_unansifix(GxStr *s, const char *src, int32_t n)
 {
     char *block = malloc(sizeof(int32_t) + (size_t)n + 1);
     memcpy(block, &n, sizeof(int32_t));
     memcpy(block + sizeof(int32_t), src, (size_t)n);
     block[sizeof(int32_t) + (size_t)n] = '\0';
-    nb_unansi(s, block + sizeof(int32_t));
-    nb_sfixed(s, n);
+    gx_unansi(s, block + sizeof(int32_t));
+    gx_sfixed(s, n);
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_ansi2s(NBArray *bytes)
+GxStr gx_ansi2s(GxArray *bytes)
 {
-    NBStr r = NULL;
+    GxStr r = NULL;
     int32_t n;
     char *block;
     if (bytes == NULL || bytes->ndims == 0)
         return NULL;
-    if (bytes->type != NBT_BYTE)
-        nb_err(13);
+    if (bytes->type != GXT_BYTE)
+        gx_err(13);
     n = bytes->dim[0].count;
     block = malloc(sizeof(int32_t) + (size_t)n + 1);
     memcpy(block, &n, sizeof(int32_t));
     memcpy(block + sizeof(int32_t), bytes->data, (size_t)n);
     block[sizeof(int32_t) + (size_t)n] = '\0';
-    nb_unansi(&r, block + sizeof(int32_t));
+    gx_unansi(&r, block + sizeof(int32_t));
     return r;
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBArray *nb_s2ansi(NBStr s)
+GxArray *gx_s2ansi(GxStr s)
 {
-    char *a = nb_ansi(s);
+    char *a = gx_ansi(s);
     int32_t an;
-    NBArray *r;
+    GxArray *r;
     memcpy(&an, a - sizeof(int32_t), sizeof(int32_t));
-    r = i_anew(NBT_BYTE, 1, 0, an);
+    r = i_anew(GXT_BYTE, 1, 0, an);
     if (an > 0)
         memcpy(r->data, a, (size_t)an);
     free(a - sizeof(int32_t));
@@ -161,13 +161,13 @@ NBArray *nb_s2ansi(NBStr s)
 /*---------------------------------------------------------------------------*/
 
 /* The bytes of the copy back into *s, as many as went out (NULs too), and the copy freed */
-void nb_unansi(NBStr *s, char *ansi)
+void gx_unansi(GxStr *s, char *ansi)
 {
     char *block = ansi - sizeof(int32_t);
     int32_t an = 0, wn = 0, un = 0;
     WCHAR *w = NULL;
     char *u = NULL;
-    NBStr str = NULL;
+    GxStr str = NULL;
     memcpy(&an, block, sizeof(int32_t));
     if (an > 0)
     {
@@ -177,17 +177,17 @@ void nb_unansi(NBStr *s, char *ansi)
         un = WideCharToMultiByte(CP_UTF8, 0, w, wn, NULL, 0, NULL, NULL);
         u = malloc((size_t)un + 1);
         WideCharToMultiByte(CP_UTF8, 0, w, wn, u, un, NULL, NULL);
-        str = nb_snew(u, un);
+        str = gx_snew(u, un);
         free(u);
         free(w);
     }
-    nb_smove(s, &str);
+    gx_smove(s, &str);
     free(block);
 }
 
 #else
 
-void *nb_dllproc(void **cache, const char *lib, const char *name)
+void *gx_dllproc(void **cache, const char *lib, const char *name)
 {
     if (*cache == NULL)
     {
@@ -202,13 +202,13 @@ void *nb_dllproc(void **cache, const char *lib, const char *name)
         if (so == NULL)
         {
             snprintf(msg, sizeof(msg), "File not found: %s", lib);
-            nb_errtext(53, msg);
+            gx_errtext(53, msg);
         }
         func = name[0] == '#' ? NULL : dlsym(so, name);
         if (func == NULL)
         {
             snprintf(msg, sizeof(msg), "Can't find DLL entry point %s in %s", name, lib);
-            nb_errtext(453, msg);
+            gx_errtext(453, msg);
         }
         *cache = func;
     }
@@ -217,22 +217,22 @@ void *nb_dllproc(void **cache, const char *lib, const char *name)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_dllerr(void)
+void gx_dllerr(void)
 {
     i_LASTDLL = (int32_t)errno;
 }
 
 /*---------------------------------------------------------------------------*/
 
-int32_t nb_lastdllerr(void)
+int32_t gx_lastdllerr(void)
 {
     return i_LASTDLL;
 }
 
 /*---------------------------------------------------------------------------*/
 
-/* The copy (the string's UTF-8 bytes), its byte length in front of it, for nb_unansi() */
-char *nb_ansi(NBStr s)
+/* The copy (the string's UTF-8 bytes), its byte length in front of it, for gx_unansi() */
+char *gx_ansi(GxStr s)
 {
     int32_t an = s != NULL ? s->len : 0;
     char *block = malloc(sizeof(int32_t) + (size_t)an + 1);
@@ -245,9 +245,9 @@ char *nb_ansi(NBStr s)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_ansifix(char *dst, NBStr s, int32_t n)
+void gx_ansifix(char *dst, GxStr s, int32_t n)
 {
-    char *a = nb_ansi(s);
+    char *a = gx_ansi(s);
     int32_t an;
     memcpy(&an, a - sizeof(int32_t), sizeof(int32_t));
     memset(dst, 0, (size_t)n);
@@ -257,45 +257,45 @@ void nb_ansifix(char *dst, NBStr s, int32_t n)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_unansifix(NBStr *s, const char *src, int32_t n)
+void gx_unansifix(GxStr *s, const char *src, int32_t n)
 {
     char *block = malloc(sizeof(int32_t) + (size_t)n + 1);
     memcpy(block, &n, sizeof(int32_t));
     memcpy(block + sizeof(int32_t), src, (size_t)n);
     block[sizeof(int32_t) + (size_t)n] = '\0';
-    nb_unansi(s, block + sizeof(int32_t));
-    nb_sfixed(s, n);
+    gx_unansi(s, block + sizeof(int32_t));
+    gx_sfixed(s, n);
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_ansi2s(NBArray *bytes)
+GxStr gx_ansi2s(GxArray *bytes)
 {
-    NBStr r = NULL;
+    GxStr r = NULL;
     int32_t n;
     char *block;
     if (bytes == NULL || bytes->ndims == 0)
         return NULL;
-    if (bytes->type != NBT_BYTE)
-        nb_err(13);
+    if (bytes->type != GXT_BYTE)
+        gx_err(13);
     n = bytes->dim[0].count;
     block = malloc(sizeof(int32_t) + (size_t)n + 1);
     memcpy(block, &n, sizeof(int32_t));
     memcpy(block + sizeof(int32_t), bytes->data, (size_t)n);
     block[sizeof(int32_t) + (size_t)n] = '\0';
-    nb_unansi(&r, block + sizeof(int32_t));
+    gx_unansi(&r, block + sizeof(int32_t));
     return r;
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBArray *nb_s2ansi(NBStr s)
+GxArray *gx_s2ansi(GxStr s)
 {
-    char *a = nb_ansi(s);
+    char *a = gx_ansi(s);
     int32_t an;
-    NBArray *r;
+    GxArray *r;
     memcpy(&an, a - sizeof(int32_t), sizeof(int32_t));
-    r = i_anew(NBT_BYTE, 1, 0, an);
+    r = i_anew(GXT_BYTE, 1, 0, an);
     if (an > 0)
         memcpy(r->data, a, (size_t)an);
     free(a - sizeof(int32_t));
@@ -305,15 +305,15 @@ NBArray *nb_s2ansi(NBStr s)
 /*---------------------------------------------------------------------------*/
 
 /* The bytes of the copy back into *s, as many as went out (NULs too), and the copy freed */
-void nb_unansi(NBStr *s, char *ansi)
+void gx_unansi(GxStr *s, char *ansi)
 {
     char *block = ansi - sizeof(int32_t);
     int32_t an = 0;
-    NBStr str = NULL;
+    GxStr str = NULL;
     memcpy(&an, block, sizeof(int32_t));
     if (an > 0)
-        str = nb_snew(ansi, an);
-    nb_smove(s, &str);
+        str = gx_snew(ansi, an);
+    gx_smove(s, &str);
     free(block);
 }
 

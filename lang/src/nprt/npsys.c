@@ -1,11 +1,11 @@
 /*
  * AES Everywhere
  * nprt: SysUtils' C part: errors as exceptions, Format, numbers as text and
- * back (in the locale's way, as nbrt's), files and folders, the environment
+ * back (in the locale's way, as gxrt's), files and folders, the environment
  */
 
 #include "nprt.h"
-#include "../nbrt/nbrt.inl"
+#include "../gxrt/gxrt.inl"
 #include <ctype.h>
 #include <errno.h>
 #include <stdlib.h>
@@ -19,7 +19,7 @@
 #include <unistd.h>
 #endif
 
-typedef void *(*NPExcHook)(int32_t code, NBStr msg);
+typedef void *(*NPExcHook)(int32_t code, GxStr msg);
 static NPExcHook i_hook = NULL;
 static _Thread_local int i_inhook = 0;
 
@@ -124,36 +124,36 @@ void np_fdivzero(double a)
 
 /*---------------------------------------------------------------------------*/
 
-void np_throw(int32_t code, NBStr msg)
+void np_throw(int32_t code, GxStr msg)
 {
     if (i_hook != NULL && !i_inhook)
     {
         void *exc;
-        NBStr m = msg != NULL ? msg : nb_snew(i_errtext(code), (int32_t)strlen(i_errtext(code)));
+        GxStr m = msg != NULL ? msg : gx_snew(i_errtext(code), (int32_t)strlen(i_errtext(code)));
         i_inhook = 1;
         exc = i_hook(code, m);
         i_inhook = 0;
         if (msg == NULL)
-            nb_sfree(&m);
+            gx_sfree(&m);
         np_raise(exc);
     }
-    np_error_halt(code, msg != NULL ? nb_cstr(msg) : NULL);
+    np_error_halt(code, msg != NULL ? gx_cstr(msg) : NULL);
 }
 
 /*---------------------------------------------------------------------------*/
 
 void np_throwc(int32_t code, const char *msg)
 {
-    NBStr m = msg != NULL ? nb_snew(msg, (int32_t)strlen(msg)) : NULL;
+    GxStr m = msg != NULL ? gx_snew(msg, (int32_t)strlen(msg)) : NULL;
     if (i_hook != NULL && !i_inhook)
     {
         void *exc;
         if (m == NULL)
-            m = nb_snew(i_errtext(code), (int32_t)strlen(i_errtext(code)));
+            m = gx_snew(i_errtext(code), (int32_t)strlen(i_errtext(code)));
         i_inhook = 1;
         exc = i_hook(code, m);
         i_inhook = 0;
-        nb_sfree(&m);
+        gx_sfree(&m);
         np_raise(exc);
     }
     np_throw(code, m);
@@ -277,12 +277,12 @@ static void i_general(char *out, size_t size, double v, int precision)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr np_floattostr(double v)
+GxStr np_floattostr(double v)
 {
     char b[96];
     i_general(b, sizeof(b), v, 15);
     i_putdec(b);
-    return nb_snew(b, (int32_t)strlen(b));
+    return gx_snew(b, (int32_t)strlen(b));
 }
 
 /*---------------------------------------------------------------------------*/
@@ -327,7 +327,7 @@ static void i_exponent(char *b, size_t size, double v, int precision, int digits
 
 /*---------------------------------------------------------------------------*/
 
-NBStr np_floattostrf(double v, int32_t fmt, int32_t precision, int32_t digits)
+GxStr np_floattostrf(double v, int32_t fmt, int32_t precision, int32_t digits)
 {
     char b[160];
     switch (fmt)
@@ -342,35 +342,35 @@ NBStr np_floattostrf(double v, int32_t fmt, int32_t precision, int32_t digits)
         snprintf(b, sizeof(b), "%.*f", digits < 0 ? 0 : digits > 18 ? 18 : digits, v);
         i_putdec(b);
         i_group(b, sizeof(b));
-        return nb_snew(b, (int32_t)strlen(b));
+        return gx_snew(b, (int32_t)strlen(b));
     default: /* ffGeneral */
         i_general(b, sizeof(b), v, precision);
         break;
     }
     i_putdec(b);
-    return nb_snew(b, (int32_t)strlen(b));
+    return gx_snew(b, (int32_t)strlen(b));
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr np_formatfloat(NBStr fmt, double v)
+GxStr np_formatfloat(GxStr fmt, double v)
 {
-    return nb_format_n(v, fmt);
+    return gx_format_n(v, fmt);
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr np_formatdatetime(NBStr fmt, double d)
+GxStr np_formatdatetime(GxStr fmt, double d)
 {
     /* Delphi drops the milliseconds (VB6's Format rounds to the second) */
     double days = floor(d);
     long long ms = llround((d - days) * 86400000.0);
-    return nb_format_date(days + (double)(ms / 1000) / 86400.0, fmt);
+    return gx_format_date(days + (double)(ms / 1000) / 86400.0, fmt);
 }
 
 /*---------------------------------------------------------------------------*/
 
-int np_trystrtoint64(NBStr s, int64_t *v)
+int np_trystrtoint64(GxStr s, int64_t *v)
 {
     int32_t code;
     np_val_int(s, v, &code);
@@ -379,10 +379,10 @@ int np_trystrtoint64(NBStr s, int64_t *v)
 
 /*---------------------------------------------------------------------------*/
 
-int np_trystrtofloat(NBStr s, double *v)
+int np_trystrtofloat(GxStr s, double *v)
 {
     char b[128], d = i_dec();
-    const char *p = nb_cstr(s);
+    const char *p = gx_cstr(s);
     char *end;
     int32_t i, n = np_slen(s);
     if (n == 0 || n >= (int32_t)sizeof(b))
@@ -413,20 +413,20 @@ int np_trystrtofloat(NBStr s, double *v)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr np_inttohex(int64_t v, int32_t digits)
+GxStr np_inttohex(int64_t v, int32_t digits)
 {
     char b[40];
     int n = snprintf(b, sizeof(b), "%0*llX", digits < 0 ? 0 : digits > 32 ? 32 : (int)digits, (unsigned long long)v);
-    return nb_snew(b, n);
+    return gx_snew(b, n);
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* Trim (0), TrimLeft (1), TrimRight (2): characters up to the space */
-NBStr np_trim(NBStr s, int32_t how)
+GxStr np_trim(GxStr s, int32_t how)
 {
     int32_t a = 0, b = np_slen(s);
-    const char *p = nb_cstr(s);
+    const char *p = gx_cstr(s);
     if (how != 2)
     {
         while (a < b && (unsigned char)p[a] <= ' ')
@@ -438,16 +438,16 @@ NBStr np_trim(NBStr s, int32_t how)
             b--;
     }
     if (a == 0 && b == np_slen(s))
-        return nb_sref(s);
-    return nb_snew(p + a, b - a);
+        return gx_sref(s);
+    return gx_snew(p + a, b - a);
 }
 
 /*---------------------------------------------------------------------------*/
 
-int32_t np_comparetext(NBStr a, NBStr b)
+int32_t np_comparetext(GxStr a, GxStr b)
 {
     int32_t la = np_slen(a), lb = np_slen(b), i, n = la < lb ? la : lb;
-    const char *pa = nb_cstr(a), *pb = nb_cstr(b);
+    const char *pa = gx_cstr(a), *pb = gx_cstr(b);
     for (i = 0; i < n; i++)
     {
         int ca = tolower((unsigned char)pa[i]), cb = tolower((unsigned char)pb[i]);
@@ -459,16 +459,16 @@ int32_t np_comparetext(NBStr a, NBStr b)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr np_stringreplace(NBStr s, NBStr from, NBStr to, int32_t all, int32_t ignorecase)
+GxStr np_stringreplace(GxStr s, GxStr from, GxStr to, int32_t all, int32_t ignorecase)
 {
     int32_t n = np_slen(s), lf = np_slen(from), lt = np_slen(to), i = 0;
-    const char *p = nb_cstr(s), *f = nb_cstr(from), *t = nb_cstr(to);
+    const char *p = gx_cstr(s), *f = gx_cstr(from), *t = gx_cstr(to);
     char *out;
     size_t cap, len = 0;
     int done = 0;
-    NBStr r;
+    GxStr r;
     if (lf == 0 || n == 0)
-        return nb_sref(s);
+        return gx_sref(s);
     cap = (size_t)n + 16;
     out = malloc(cap);
     while (i < n)
@@ -507,14 +507,14 @@ NBStr np_stringreplace(NBStr s, NBStr from, NBStr to, int32_t all, int32_t ignor
             out[len++] = p[i++];
         }
     }
-    r = nb_snew(out, (int32_t)len);
+    r = gx_snew(out, (int32_t)len);
     free(out);
     return r;
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr np_shortdateformat(void)
+GxStr np_shortdateformat(void)
 {
     char b[80];
     size_t i;
@@ -523,7 +523,7 @@ NBStr np_shortdateformat(void)
     /* Windows' pictures: M is the month; Delphi's are lower case */
     for (i = 0; b[i]; i++)
         b[i] = (char)tolower((unsigned char)b[i]);
-    return nb_snew(b, (int32_t)strlen(b));
+    return gx_snew(b, (int32_t)strlen(b));
 }
 
 /*---------------------------------------------------------------------------*/
@@ -542,14 +542,14 @@ static void i_add(char **out, size_t *len, size_t *cap, const char *s, size_t n)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr np_format(NBStr fmt, NPVarRec *args, intptr_t args__high)
+GxStr np_format(GxStr fmt, NPVarRec *args, intptr_t args__high)
 {
-    const char *f = nb_cstr(fmt);
+    const char *f = gx_cstr(fmt);
     int32_t n = np_slen(fmt), i = 0;
     intptr_t argi = 0, nargs = args__high + 1;
     size_t cap = (size_t)n + 64, len = 0;
     char *out = malloc(cap);
-    NBStr r;
+    GxStr r;
 #define FERR()                                                                                          \
     do                                                                                                  \
     {                                                                                                   \
@@ -709,7 +709,7 @@ NBStr np_format(NBStr fmt, NPVarRec *args, intptr_t args__high)
             switch (a->VType)
             {
             case 11:
-                s = nb_cstr(a->VAnsiString);
+                s = gx_cstr(a->VAnsiString);
                 sl = np_slen(a->VAnsiString);
                 break;
             case 4:
@@ -770,7 +770,7 @@ NBStr np_format(NBStr fmt, NPVarRec *args, intptr_t args__high)
         }
     }
 #undef FERR
-    r = nb_snew(out, (int32_t)len);
+    r = gx_snew(out, (int32_t)len);
     free(out);
     return r;
 }
@@ -779,21 +779,21 @@ NBStr np_format(NBStr fmt, NPVarRec *args, intptr_t args__high)
 /* Files, folders, the environment */
 
 #if defined(_WIN32)
-static wchar_t *i_wide(NBStr s)
+static wchar_t *i_wide(GxStr s)
 {
-    int n = MultiByteToWideChar(CP_UTF8, 0, nb_cstr(s), -1, NULL, 0);
+    int n = MultiByteToWideChar(CP_UTF8, 0, gx_cstr(s), -1, NULL, 0);
     wchar_t *w = malloc(sizeof(wchar_t) * (size_t)(n > 0 ? n : 1));
     if (n <= 0)
         w[0] = 0;
     else
-        MultiByteToWideChar(CP_UTF8, 0, nb_cstr(s), -1, w, n);
+        MultiByteToWideChar(CP_UTF8, 0, gx_cstr(s), -1, w, n);
     return w;
 }
 #endif
 
 /*---------------------------------------------------------------------------*/
 
-int np_fileexists(NBStr name, int32_t dir)
+int np_fileexists(GxStr name, int32_t dir)
 {
 #if defined(_WIN32)
     wchar_t *w = i_wide(name);
@@ -804,7 +804,7 @@ int np_fileexists(NBStr name, int32_t dir)
     return dir ? (a & FILE_ATTRIBUTE_DIRECTORY) != 0 : (a & FILE_ATTRIBUTE_DIRECTORY) == 0;
 #else
     struct stat st;
-    if (stat(nb_cstr(name), &st) != 0)
+    if (stat(gx_cstr(name), &st) != 0)
         return 0;
     return dir ? S_ISDIR(st.st_mode) : !S_ISDIR(st.st_mode);
 #endif
@@ -812,7 +812,7 @@ int np_fileexists(NBStr name, int32_t dir)
 
 /*---------------------------------------------------------------------------*/
 
-int np_deletefile(NBStr name)
+int np_deletefile(GxStr name)
 {
 #if defined(_WIN32)
     wchar_t *w = i_wide(name);
@@ -820,13 +820,13 @@ int np_deletefile(NBStr name)
     free(w);
     return ok;
 #else
-    return unlink(nb_cstr(name)) == 0;
+    return unlink(gx_cstr(name)) == 0;
 #endif
 }
 
 /*---------------------------------------------------------------------------*/
 
-int np_renamefile(NBStr from, NBStr to)
+int np_renamefile(GxStr from, GxStr to)
 {
 #if defined(_WIN32)
     wchar_t *a = i_wide(from), *b = i_wide(to);
@@ -835,13 +835,13 @@ int np_renamefile(NBStr from, NBStr to)
     free(b);
     return ok;
 #else
-    return rename(nb_cstr(from), nb_cstr(to)) == 0;
+    return rename(gx_cstr(from), gx_cstr(to)) == 0;
 #endif
 }
 
 /*---------------------------------------------------------------------------*/
 
-int np_createdir(NBStr name)
+int np_createdir(GxStr name)
 {
 #if defined(_WIN32)
     wchar_t *w = i_wide(name);
@@ -849,13 +849,13 @@ int np_createdir(NBStr name)
     free(w);
     return ok;
 #else
-    return mkdir(nb_cstr(name), 0777) == 0;
+    return mkdir(gx_cstr(name), 0777) == 0;
 #endif
 }
 
 /*---------------------------------------------------------------------------*/
 
-int np_removedir(NBStr name)
+int np_removedir(GxStr name)
 {
 #if defined(_WIN32)
     wchar_t *w = i_wide(name);
@@ -863,13 +863,13 @@ int np_removedir(NBStr name)
     free(w);
     return ok;
 #else
-    return rmdir(nb_cstr(name)) == 0;
+    return rmdir(gx_cstr(name)) == 0;
 #endif
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr np_getcurrentdir(void)
+GxStr np_getcurrentdir(void)
 {
 #if defined(_WIN32)
     wchar_t w[4096];
@@ -879,18 +879,18 @@ NBStr np_getcurrentdir(void)
     if (n == 0 || n >= 4096)
         return NULL;
     len = WideCharToMultiByte(CP_UTF8, 0, w, (int)n, u, (int)sizeof(u), NULL, NULL);
-    return nb_snew(u, len);
+    return gx_snew(u, len);
 #else
     char b[4096];
     if (getcwd(b, sizeof(b)) == NULL)
         return NULL;
-    return nb_snew(b, (int32_t)strlen(b));
+    return gx_snew(b, (int32_t)strlen(b));
 #endif
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr np_getenv(NBStr name)
+GxStr np_getenv(GxStr name)
 {
 #if defined(_WIN32)
     wchar_t *w = i_wide(name);
@@ -902,10 +902,10 @@ NBStr np_getenv(NBStr name)
     if (n == 0 || n >= 32768)
         return NULL;
     len = WideCharToMultiByte(CP_UTF8, 0, v, (int)n, u, (int)sizeof(u), NULL, NULL);
-    return nb_snew(u, len);
+    return gx_snew(u, len);
 #else
-    const char *v = getenv(nb_cstr(name));
-    return v != NULL ? nb_snew(v, (int32_t)strlen(v)) : NULL;
+    const char *v = getenv(gx_cstr(name));
+    return v != NULL ? gx_snew(v, (int32_t)strlen(v)) : NULL;
 #endif
 }
 
@@ -938,8 +938,8 @@ int64_t np_tickcount(void)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr np_syserrormessage(int32_t code)
+GxStr np_syserrormessage(int32_t code)
 {
     const char *s = strerror(code);
-    return nb_snew(s, (int32_t)strlen(s));
+    return gx_snew(s, (int32_t)strlen(s));
 }

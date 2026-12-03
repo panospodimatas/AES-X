@@ -1,6 +1,6 @@
 /*
  * AES Everywhere
- * nbrt: Format and Format$
+ * gxrt: Format and Format$
  *
  * The named formats (Currency, Fixed, Standard, Long Date...), number patterns
  * (0 # . , % E+ E- \x "text" and up to three sections), date patterns (d m y h n s
@@ -9,8 +9,8 @@
  * 1.01. The locale is en-US for now.
  */
 
-#include "nbrt.h"
-#include "nbrt.inl"
+#include "gxrt.h"
+#include "gxrt.inl"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,7 +33,7 @@ static void i_add(Out *o, const char *s, int32_t n)
         o->cap = (o->len + n + 1) * 2 + 32;
         o->p = realloc(o->p, (size_t)o->cap);
         if (o->p == NULL)
-            nb_err(7);
+            gx_err(7);
     }
     memcpy(o->p + o->len, s, (size_t)n);
     o->len += n;
@@ -48,25 +48,25 @@ static void i_addc(Out *o, char c)
 
 /*---------------------------------------------------------------------------*/
 
-static NBStr i_done(Out *o)
+static GxStr i_done(Out *o)
 {
-    NBStr s = nb_snew(o->p, o->len);
+    GxStr s = gx_snew(o->p, o->len);
     free(o->p);
     return s;
 }
 
 /*---------------------------------------------------------------------------*/
 
-static int i_named(NBStr fmt, const char *name)
+static int i_named(GxStr fmt, const char *name)
 {
-    return fmt != NULL && fmt->len == (int32_t)strlen(name) && nb_scmp(fmt, &(nbstr_t)NB_LIT(name, (int32_t)strlen(name), (int32_t)strlen(name)), 1) == 0;
+    return fmt != NULL && fmt->len == (int32_t)strlen(name) && gx_scmp(fmt, &(gxstr_t)GX_LIT(name, (int32_t)strlen(name), (int32_t)strlen(name)), 1) == 0;
 }
 
 /*---------------------------------------------------------------------------*/
 
-static NBStr i_lit(const char *s)
+static GxStr i_lit(const char *s)
 {
-    return nb_snew(s, (int32_t)strlen(s));
+    return gx_snew(s, (int32_t)strlen(s));
 }
 
 /*---------------------------------------------------------------------------*/
@@ -434,14 +434,14 @@ static int i_is_datefmt(const char *s, int32_t len)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_format_n(double v, NBStr fmt)
+GxStr gx_format_n(double v, GxStr fmt)
 {
     Out o = {NULL, 0, 0};
     const char *s;
     int32_t len, e1, e2, from, to;
     int neg = 0;
     if (fmt == NULL || i_named(fmt, "General Number"))
-        return nb_dstr(v);
+        return gx_dstr(v);
     if (i_named(fmt, "Currency"))
     {
         /* The locale's: LOCALE_ICURRENCY and LOCALE_INEGCURR */
@@ -450,7 +450,7 @@ NBStr nb_format_n(double v, NBStr fmt)
         char num[40], pat[200], *p = pat;
         const char *x;
         int k;
-        NBStr f, r;
+        GxStr f, r;
         i_locale();
         snprintf(num, sizeof(num), "#,##0%s", i_loc.curdigits > 0 ? "." : "");
         for (k = 0; k < i_loc.curdigits && k < 10; ++k)
@@ -471,19 +471,19 @@ NBStr nb_format_n(double v, NBStr fmt)
                 *p++ = ';';
         }
         *p = '\0';
-        f = nb_snew(pat, (int32_t)strlen(pat));
-        r = nb_format_n(v, f);
-        nb_sfree(&f);
+        f = gx_snew(pat, (int32_t)strlen(pat));
+        r = gx_format_n(v, f);
+        gx_sfree(&f);
         return r;
     }
     if (i_named(fmt, "Fixed"))
-        return nb_format_n(v, &(nbstr_t)NB_LIT("0.00", 4, 4));
+        return gx_format_n(v, &(gxstr_t)GX_LIT("0.00", 4, 4));
     if (i_named(fmt, "Standard"))
-        return nb_format_n(v, &(nbstr_t)NB_LIT("#,##0.00", 8, 8));
+        return gx_format_n(v, &(gxstr_t)GX_LIT("#,##0.00", 8, 8));
     if (i_named(fmt, "Percent"))
-        return nb_format_n(v, &(nbstr_t)NB_LIT("0.00%", 5, 5));
+        return gx_format_n(v, &(gxstr_t)GX_LIT("0.00%", 5, 5));
     if (i_named(fmt, "Scientific"))
-        return nb_format_n(v, &(nbstr_t)NB_LIT("0.00E+00", 8, 8));
+        return gx_format_n(v, &(gxstr_t)GX_LIT("0.00E+00", 8, 8));
     if (i_named(fmt, "Yes/No"))
         return i_lit(v != 0 ? "Yes" : "No");
     if (i_named(fmt, "True/False"))
@@ -493,7 +493,7 @@ NBStr nb_format_n(double v, NBStr fmt)
     s = fmt->s;
     len = fmt->len;
     if (i_is_datefmt(s, len))
-        return nb_format_date(nb_d2date(v), fmt);
+        return gx_format_date(gx_d2date(v), fmt);
 
     /* Sections: positive;negative;zero */
     e1 = i_section_end(s, 0, len);
@@ -610,8 +610,8 @@ static const char *i_sep(const char *pic, char c)
 /* A Windows date or time picture: d dd ddd dddd M MM MMM MMMM y yy yyyy h hh H HH m mm s ss t tt 'text' */
 static void i_picture(Out *o, const char *pic, double v)
 {
-    long y = nb_year(v);
-    int m = nb_month(v), d = nb_day(v), h = nb_hour(v), mi = nb_minute(v), se = nb_second(v), w = nb_weekday(v, 1);
+    long y = gx_year(v);
+    int m = gx_month(v), d = gx_day(v), h = gx_hour(v), mi = gx_minute(v), se = gx_second(v), w = gx_weekday(v, 1);
     int genitive = 0;
     const char *p;
     /* MMMM beside a day number is genitive (31 Οκτωβρίου) */
@@ -705,14 +705,14 @@ static void i_picture(Out *o, const char *pic, double v)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr i_locdate(double d, int what)
+GxStr i_locdate(double d, int what)
 {
     Out o = {NULL, 0, 0};
     i_locale();
     if (what == 0)
     {
         /* As CStr: no date part, the time alone; no time, the date alone */
-        int hastime = nb_hour(d) != 0 || nb_minute(d) != 0 || nb_second(d) != 0;
+        int hastime = gx_hour(d) != 0 || gx_minute(d) != 0 || gx_second(d) != 0;
         int hasdate = (long)d != 0 || !hastime;
         if (hasdate)
             i_picture(&o, i_loc.shortdate, d);
@@ -732,8 +732,8 @@ NBStr i_locdate(double d, int what)
 
 static void i_date(Out *o, double v, const char *s, int32_t len)
 {
-    long y = nb_year(v);
-    int m = nb_month(v), d = nb_day(v), h = nb_hour(v), mi = nb_minute(v), se = nb_second(v);
+    long y = gx_year(v);
+    int m = gx_month(v), d = gx_day(v), h = gx_hour(v), mi = gx_minute(v), se = gx_second(v);
     int twelve = i_has_ampm(s, len), last_h = 0;
     int32_t i;
     for (i = 0; i < len; ++i)
@@ -784,9 +784,9 @@ static void i_date(Out *o, double v, const char *s, int32_t len)
         {
         case 'c':
         {
-            NBStr t = nb_datestr(v);
+            GxStr t = gx_datestr(v);
             i_add(o, t->s, t->len);
-            nb_sfree(&t);
+            gx_sfree(&t);
             n = 1;
             break;
         }
@@ -795,25 +795,25 @@ static void i_date(Out *o, double v, const char *s, int32_t len)
                 i_num(o, d, n);
             else if (n == 3 || n == 4)
             {
-                NBStr t = nb_weekdayname(nb_weekday(v, 1), NB_B(n == 3), 1);
+                GxStr t = gx_weekdayname(gx_weekday(v, 1), GX_B(n == 3), 1);
                 i_add(o, t->s, t->len);
-                nb_sfree(&t);
+                gx_sfree(&t);
             }
             else
             {
                 /* ddddd and dddddd: the locale's short and long dates */
-                NBStr t = i_locdate(v, n == 5 ? 1 : 2);
+                GxStr t = i_locdate(v, n == 5 ? 1 : 2);
                 i_add(o, t->s, t->len);
-                nb_sfree(&t);
+                gx_sfree(&t);
                 n = n > 6 ? 6 : n;
             }
             break;
         case 'w':
             if (n == 1)
-                i_num(o, nb_weekday(v, 1), 1);
+                i_num(o, gx_weekday(v, 1), 1);
             else
             {
-                i_num(o, nb_datepart(&(nbstr_t)NB_LIT("ww", 2, 2), v, 1, 1), 1);
+                i_num(o, gx_datepart(&(gxstr_t)GX_LIT("ww", 2, 2), v, 1, 1), 1);
                 n = 2;
             }
             break;
@@ -829,9 +829,9 @@ static void i_date(Out *o, double v, const char *s, int32_t len)
                 i_num(o, m, n);
             else
             {
-                NBStr t = nb_monthname(m, NB_B(n == 3));
+                GxStr t = gx_monthname(m, GX_B(n == 3));
                 i_add(o, t->s, t->len);
-                nb_sfree(&t);
+                gx_sfree(&t);
                 n = n > 4 ? 4 : n;
             }
             break;
@@ -842,7 +842,7 @@ static void i_date(Out *o, double v, const char *s, int32_t len)
             break;
         case 'y':
             if (n == 1)
-                i_num(o, nb_datepart(&(nbstr_t)NB_LIT("y", 1, 1), v, 1, 1), 1);
+                i_num(o, gx_datepart(&(gxstr_t)GX_LIT("y", 1, 1), v, 1, 1), 1);
             else if (n == 2 || n == 3)
                 i_num(o, y % 100, 2), n = 2;
             else
@@ -866,9 +866,9 @@ static void i_date(Out *o, double v, const char *s, int32_t len)
         case 't':
             if (n >= 5)
             {
-                NBStr t = i_locdate(v, 3);
+                GxStr t = i_locdate(v, 3);
                 i_add(o, t->s, t->len);
-                nb_sfree(&t);
+                gx_sfree(&t);
                 n = 5;
                 break;
             }
@@ -892,16 +892,16 @@ static void i_date(Out *o, double v, const char *s, int32_t len)
  * the point, a 0 before it (lead), (n) for negatives (parens), thousands (group);
  * -1 True, 0 False, -2 the locale's (digits -1)
  */
-NBStr nb_formatnum(double v, int32_t digits, int32_t lead, int32_t parens, int32_t group, int32_t kind)
+GxStr gx_formatnum(double v, int32_t digits, int32_t lead, int32_t parens, int32_t group, int32_t kind)
 {
     static const char *cpos[] = {"$n", "n$", "$ n", "n $"};
     static const char *cneg[] = {"($n)", "-$n", "$-n", "$n-", "(n$)", "-n$", "n-$", "n$-", "-n $", "-$ n", "n $-", "$ n-", "$ -n", "n- $", "($ n)", "(n $)"};
     char num[64], pat[256], *p = pat;
     int k;
-    NBStr f, r;
+    GxStr f, r;
     i_locale();
     if (digits < -1 || digits > 30)
-        nb_err(5);
+        gx_err(5);
     if (digits == -1)
         digits = kind == 1 ? i_loc.curdigits : 2;
     snprintf(num, sizeof(num), "%s%s%s", group != 0 ? "#,##" : "", group != 0 ? (lead != 0 ? "0" : "#") : (lead != 0 ? "0" : "#"), digits > 0 ? "." : "");
@@ -933,49 +933,49 @@ NBStr nb_formatnum(double v, int32_t digits, int32_t lead, int32_t parens, int32
         snprintf(pat, sizeof(pat), "%s;(%s)", num, num);
     else
         snprintf(pat, sizeof(pat), "%s", num);
-    f = nb_snew(pat, (int32_t)strlen(pat));
-    r = nb_format_n(v, f);
-    nb_sfree(&f);
+    f = gx_snew(pat, (int32_t)strlen(pat));
+    r = gx_format_n(v, f);
+    gx_sfree(&f);
     return r;
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* FormatDateTime: vbGeneralDate 0, vbLongDate 1, vbShortDate 2, vbLongTime 3, vbShortTime 4 */
-NBStr nb_formatdt(double d, int32_t named)
+GxStr gx_formatdt(double d, int32_t named)
 {
     static const char *names[] = {"General Date", "Long Date", "Short Date", "Long Time", "Short Time"};
-    NBStr f, r;
+    GxStr f, r;
     if (named < 0 || named > 4)
-        nb_err(5);
-    f = nb_snew(names[named], (int32_t)strlen(names[named]));
-    r = nb_format_date(d, f);
-    nb_sfree(&f);
+        gx_err(5);
+    f = gx_snew(names[named], (int32_t)strlen(names[named]));
+    r = gx_format_date(d, f);
+    gx_sfree(&f);
     return r;
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_format_date(double v, NBStr fmt)
+GxStr gx_format_date(double v, GxStr fmt)
 {
     Out o = {NULL, 0, 0};
     i_locale();
     if (fmt == NULL || i_named(fmt, "General Date"))
-        return nb_datestr(v);
+        return gx_datestr(v);
     if (i_named(fmt, "Long Date"))
         return i_locdate(v, 2);
     if (i_named(fmt, "Medium Date"))
-        return nb_format_date(v, &(nbstr_t)NB_LIT("dd-mmm-yy", 9, 9));
+        return gx_format_date(v, &(gxstr_t)GX_LIT("dd-mmm-yy", 9, 9));
     if (i_named(fmt, "Short Date"))
         return i_locdate(v, 1);
     if (i_named(fmt, "Long Time"))
         return i_locdate(v, 3);
     if (i_named(fmt, "Medium Time"))
-        return nb_format_date(v, &(nbstr_t)NB_LIT("hh:mm AM/PM", 11, 11));
+        return gx_format_date(v, &(gxstr_t)GX_LIT("hh:mm AM/PM", 11, 11));
     if (i_named(fmt, "Short Time"))
-        return nb_format_date(v, &(nbstr_t)NB_LIT("hh:mm", 5, 5));
+        return gx_format_date(v, &(gxstr_t)GX_LIT("hh:mm", 5, 5));
     if (!i_is_datefmt(fmt->s, fmt->len))
-        return nb_format_n(v, fmt);
+        return gx_format_n(v, fmt);
     i_date(&o, v, fmt->s, fmt->len);
     return i_done(&o);
 }
@@ -984,7 +984,7 @@ NBStr nb_format_date(double v, NBStr fmt)
 /* Strings and Booleans                                                      */
 /*===========================================================================*/
 
-static int i_strnum(NBStr s, double *v)
+static int i_strnum(GxStr s, double *v)
 {
     char buf[64], *end;
     int32_t b = 0, e;
@@ -1007,24 +1007,24 @@ static int i_strnum(NBStr s, double *v)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_format_s(NBStr s, NBStr fmt)
+GxStr gx_format_s(GxStr s, GxStr fmt)
 {
     Out o = {NULL, 0, 0};
     const char *f;
-    int32_t len, i, places = 0, used = 0, nch = nb_len(s), skip;
+    int32_t len, i, places = 0, used = 0, nch = gx_len(s), skip;
     int lower = 0, upper = 0, left = 0;
     double v;
     if (fmt == NULL)
-        return nb_sref(s);
+        return gx_sref(s);
     f = fmt->s;
     len = fmt->len;
     /* A number in a string, a number's pattern: formatted as the number */
     for (i = 0; i < len && strchr("@&<>!", f[i]) == NULL; ++i)
         ;
     if (i == len && i_strnum(s, &v))
-        return nb_format_n(v, fmt);
-    if (i == len && nb_isdate(s))
-        return nb_format_date(nb_s2date(s), fmt);
+        return gx_format_n(v, fmt);
+    if (i == len && gx_isdate(s))
+        return gx_format_date(gx_s2date(s), fmt);
 
     for (i = 0; i < len; ++i)
     {
@@ -1038,7 +1038,7 @@ NBStr nb_format_s(NBStr s, NBStr fmt)
             left = 1;
     }
     {
-        NBStr t = upper ? nb_ucase(s) : (lower ? nb_lcase(s) : nb_sref(s));
+        GxStr t = upper ? gx_ucase(s) : (lower ? gx_lcase(s) : gx_sref(s));
         int32_t pos = 0; /* next character of t */
         /* Right to left: the characters past the places go first; ! fills from the left */
         skip = places - nch;
@@ -1085,18 +1085,18 @@ NBStr nb_format_s(NBStr s, NBStr fmt)
                 i_addc(&o, c);
             }
         }
-        nb_sfree(&t);
+        gx_sfree(&t);
     }
     return i_done(&o);
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_format_b(nbbool b, NBStr fmt)
+GxStr gx_format_b(gxbool b, GxStr fmt)
 {
     if (fmt == NULL)
-        return nb_bstr(b);
+        return gx_bstr(b);
     if (i_named(fmt, "Yes/No") || i_named(fmt, "True/False") || i_named(fmt, "On/Off"))
-        return nb_format_n(b != 0 ? -1 : 0, fmt);
-    return nb_format_n((double)b, fmt);
+        return gx_format_n(b != 0 ? -1 : 0, fmt);
+    return gx_format_n((double)b, fmt);
 }

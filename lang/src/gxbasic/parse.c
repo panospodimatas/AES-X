@@ -89,7 +89,7 @@ static void i_err(Parser *ps, const Tok *t, const char *fmt, const char *arg)
     if (t->line == ps->errline)
         return;
     ps->errline = t->line;
-    nb_error(ps->nb, ps->mod, t->line, t->col, fmt, arg);
+    gx_error(ps->nb, ps->mod, t->line, t->col, fmt, arg);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -98,7 +98,7 @@ static int i_expect(Parser *ps, int kind)
 {
     if (i_accept(ps, kind))
         return 1;
-    i_err(ps, i_peek(ps), "expected %s", nb_kwname(kind));
+    i_err(ps, i_peek(ps), "expected %s", gx_kwname(kind));
     return 0;
 }
 
@@ -108,7 +108,7 @@ static int i_expect(Parser *ps, int kind)
 static int i_word(Parser *ps, const char *word)
 {
     Tok *t = i_peek(ps);
-    return t->kind == TK_ID && t->suffix == 0 && nb_eq(t->text, word);
+    return t->kind == TK_ID && t->suffix == 0 && gx_eq(t->text, word);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -261,14 +261,14 @@ static int i_type(Parser *ps, Ty *ty)
     case TK_ID:
         if (t->suffix != 0)
             i_err(ps, t, "expected a type", NULL);
-        if (nb_eq(t->text, "LongPtr"))
+        if (gx_eq(t->text, "LongPtr"))
         {
             /* VBA's: a LongLong here, a pointer's size for a DLL */
             ty->k = TY_LONGLONG;
             ty->ptr = 1;
             break;
         }
-        if (nb_eq(t->text, "Any"))
+        if (gx_eq(t->text, "Any"))
         {
             /* A Declare's: the procedure checks */
             ty->k = TY_LONGLONG;
@@ -281,7 +281,7 @@ static int i_type(Parser *ps, Ty *ty)
             i_next(ps);
             t = i_next(ps);
             if (t->kind != TK_ID)
-                t->text = nb_kwname(t->kind);
+                t->text = gx_kwname(t->kind);
         }
         ty->k = TY_UDT;
         ty->tname = t->text;
@@ -379,7 +379,7 @@ static Expr *i_postfix(Parser *ps, Expr *e)
             }
             i_next(ps);
             mem->a = e;
-            mem->s = m->text != NULL ? m->text : nb_kwname(m->kind);
+            mem->s = m->text != NULL ? m->text : gx_kwname(m->kind);
             mem->suffix = m->suffix;
             e = mem;
         }
@@ -425,7 +425,7 @@ static Expr *i_primary(Parser *ps)
         i_expect(ps, TK_RPAREN);
         return i_postfix(ps, e);
     case TK_ID:
-        if (t->suffix == 0 && nb_eq(t->text, "AddressOf") && i_peek2(ps)->kind == TK_ID)
+        if (t->suffix == 0 && gx_eq(t->text, "AddressOf") && i_peek2(ps)->kind == TK_ID)
         {
             /* AddressOf Proc: a function a DLL can call */
             Tok *n;
@@ -441,7 +441,7 @@ static Expr *i_primary(Parser *ps)
             e->s = n->text;
             return e;
         }
-        if (t->suffix == 0 && nb_eq(t->text, "TypeOf"))
+        if (t->suffix == 0 && gx_eq(t->text, "TypeOf"))
         {
             Tok *n;
             /* TypeOf x Is C */
@@ -500,7 +500,7 @@ static Expr *i_primary(Parser *ps)
         }
         i_next(ps);
         mem->a = i_node(ps, EX_WITHREF, t);
-        mem->s = m->text != NULL ? m->text : nb_kwname(m->kind);
+        mem->s = m->text != NULL ? m->text : gx_kwname(m->kind);
         mem->suffix = m->suffix;
         return i_postfix(ps, mem);
     }
@@ -511,7 +511,7 @@ static Expr *i_primary(Parser *ps)
         i_next(ps);
         return e;
     default:
-        i_err(ps, t, "expected an expression, not %s", nb_kwname(t->kind));
+        i_err(ps, t, "expected an expression, not %s", gx_kwname(t->kind));
         return i_node(ps, EX_INT, t);
     }
 }
@@ -720,7 +720,7 @@ static Decl *i_declarator(Parser *ps, int allow_bounds)
     Decl *d;
     if (t->kind != TK_ID)
     {
-        i_err(ps, t, "expected a name, not %s", nb_kwname(t->kind));
+        i_err(ps, t, "expected a name, not %s", gx_kwname(t->kind));
         return NULL;
     }
     i_next(ps);
@@ -848,14 +848,14 @@ static Stmt *i_redim(Parser *ps, const Tok *t)
                 Tok *d0 = i_next(ps), *m = i_next(ps);
                 Expr *mem = i_node(ps, EX_MEMBER, d0);
                 mem->a = target;
-                mem->s = m->text != NULL ? m->text : nb_kwname(m->kind);
+                mem->s = m->text != NULL ? m->text : gx_kwname(m->kind);
                 target = mem;
             }
             if (!i_expect(ps, TK_DOT))
                 break;
             if (i_peek(ps)->kind >= KW_AND)
             {
-                i_peek(ps)->text = nb_kwname(i_peek(ps)->kind);
+                i_peek(ps)->text = gx_kwname(i_peek(ps)->kind);
                 i_peek(ps)->kind = TK_ID;
             }
         }
@@ -1083,7 +1083,7 @@ static Stmt *i_for(Parser *ps, const Tok *t)
         if (i_is(ps, TK_ID))
         {
             Tok *n = i_next(ps);
-            if (!nb_eq(n->text, v->text))
+            if (!gx_eq(n->text, v->text))
                 i_err(ps, n, "Next %s does not match its For", n->text);
         }
         return s;
@@ -1115,7 +1115,7 @@ static Stmt *i_for(Parser *ps, const Tok *t)
     if (i_is(ps, TK_ID))
     {
         Tok *n = i_next(ps);
-        if (!nb_eq(n->text, v->text))
+        if (!gx_eq(n->text, v->text))
             i_err(ps, n, "Next %s does not match its For", n->text);
         if (i_is(ps, TK_COMMA))
         {
@@ -1185,9 +1185,9 @@ static Stmt *i_print(Parser *ps, const Tok *t)
         {
             it->kind = 3;
         }
-        else if (p->kind == TK_ID && p->suffix == 0 && (nb_eq(p->text, "Spc") || nb_eq(p->text, "Tab")) && i_peek2(ps)->kind == TK_LPAREN)
+        else if (p->kind == TK_ID && p->suffix == 0 && (gx_eq(p->text, "Spc") || gx_eq(p->text, "Tab")) && i_peek2(ps)->kind == TK_LPAREN)
         {
-            it->kind = nb_eq(p->text, "Spc") ? 1 : 2;
+            it->kind = gx_eq(p->text, "Spc") ? 1 : 2;
             i_next(ps);
             i_next(ps);
             it->e = i_expr(ps);
@@ -1281,7 +1281,7 @@ static Stmt *i_graphics(Parser *ps, const Tok *t)
             if (m->kind == KW_PRINT)
                 w = 4;
             else if (m->kind == TK_ID && m->suffix == 0)
-                w = nb_eq(m->text, "PSet") ? 1 : (nb_eq(m->text, "Line") ? 2 : (nb_eq(m->text, "Circle") ? 3 : 0));
+                w = gx_eq(m->text, "PSet") ? 1 : (gx_eq(m->text, "Line") ? 2 : (gx_eq(m->text, "Circle") ? 3 : 0));
             if (w != 0 && (w == 4 || n == TK_LPAREN || n == KW_STEP || (w == 2 && n == TK_MINUS)))
             {
                 dot = p;
@@ -1347,7 +1347,7 @@ static Stmt *i_graphics(Parser *ps, const Tok *t)
             /* [, color] [, B | BF] */
             if (i_accept(ps, TK_COMMA))
             {
-                if (i_is(ps, TK_COMMA) || i_at_end(ps) || (i_peek(ps)->kind == TK_ID && (nb_eq(i_peek(ps)->text, "B") || nb_eq(i_peek(ps)->text, "BF"))))
+                if (i_is(ps, TK_COMMA) || i_at_end(ps) || (i_peek(ps)->kind == TK_ID && (gx_eq(i_peek(ps)->text, "B") || gx_eq(i_peek(ps)->text, "BF"))))
                     vec_push(ps->nb, &call->args, i_node(ps, EX_MISSING, i_peek(ps)));
                 else
                     vec_push(ps->nb, &call->args, i_expr(ps));
@@ -1358,9 +1358,9 @@ static Stmt *i_graphics(Parser *ps, const Tok *t)
                 vec_push(ps->nb, &call->args, i_node(ps, EX_MISSING, i_peek(ps)));
             }
             b = i_peek(ps);
-            if (b->kind == TK_ID && b->suffix == 0 && (nb_eq(b->text, "B") || nb_eq(b->text, "BF")))
+            if (b->kind == TK_ID && b->suffix == 0 && (gx_eq(b->text, "B") || gx_eq(b->text, "BF")))
             {
-                vec_push(ps->nb, &call->args, i_int_node(ps, b, nb_eq(b->text, "BF") ? 2 : 1));
+                vec_push(ps->nb, &call->args, i_int_node(ps, b, gx_eq(b->text, "BF") ? 2 : 1));
                 i_next(ps);
             }
             else
@@ -1425,7 +1425,7 @@ static Stmt *i_assign_or_call(Parser *ps, const Tok *t, int explicit_call)
         Tok *n = i_next(ps);
         Expr *callee = i_node(ps, EX_NAME, n);
         Expr *call;
-        callee->s = n->text != NULL ? n->text : nb_kwname(n->kind);
+        callee->s = n->text != NULL ? n->text : gx_kwname(n->kind);
         callee->suffix = n->suffix;
         if (n->kind == TK_DOT)
         {
@@ -1433,7 +1433,7 @@ static Stmt *i_assign_or_call(Parser *ps, const Tok *t, int explicit_call)
             Tok *m = i_peek(ps)->kind == TK_ID || i_peek(ps)->kind >= KW_AND ? i_next(ps) : n;
             callee->kind = EX_MEMBER;
             callee->a = i_node(ps, EX_WITHREF, n);
-            callee->s = m->text != NULL ? m->text : nb_kwname(m->kind);
+            callee->s = m->text != NULL ? m->text : gx_kwname(m->kind);
             callee->suffix = m->suffix;
         }
         else if (n->kind == KW_ME)
@@ -1445,7 +1445,7 @@ static Stmt *i_assign_or_call(Parser *ps, const Tok *t, int explicit_call)
             Tok *d = i_next(ps), *m = i_next(ps);
             Expr *mem = i_node(ps, EX_MEMBER, d);
             mem->a = callee;
-            mem->s = m->text != NULL ? m->text : nb_kwname(m->kind);
+            mem->s = m->text != NULL ? m->text : gx_kwname(m->kind);
             mem->suffix = m->suffix;
             callee = mem;
         }
@@ -1552,7 +1552,7 @@ static Stmt *i_open(Parser *ps, const Tok *t)
     m = i_next(ps);
     for (i = 0; modes[i].word != NULL; ++i)
     {
-        if (m->kind == TK_ID && m->suffix == 0 && nb_eq(m->text, modes[i].word))
+        if (m->kind == TK_ID && m->suffix == 0 && gx_eq(m->text, modes[i].word))
             s->flag = modes[i].mode;
     }
     if (s->flag == 0)
@@ -1614,12 +1614,12 @@ static Stmt *i_file_statement(Parser *ps, const Tok *t)
     Stmt *s;
     if (t->suffix != 0 || k2 == TK_EQ || k2 == TK_DOT)
         return NULL;
-    if (nb_eq(t->text, "Open"))
+    if (gx_eq(t->text, "Open"))
     {
         i_next(ps);
         return i_open(ps, t);
     }
-    if (nb_eq(t->text, "Close"))
+    if (gx_eq(t->text, "Close"))
     {
         i_next(ps);
         s = i_stmt(ps, ST_CLOSE, t);
@@ -1631,7 +1631,7 @@ static Stmt *i_file_statement(Parser *ps, const Tok *t)
         }
         return s;
     }
-    if (nb_eq(t->text, "Line") && i_peek2(ps)->kind == TK_ID && nb_eq(i_peek2(ps)->text, "Input"))
+    if (gx_eq(t->text, "Line") && i_peek2(ps)->kind == TK_ID && gx_eq(i_peek2(ps)->text, "Input"))
     {
         ps->pos += 2;
         s = i_stmt(ps, ST_LINEINPUT, t);
@@ -1645,7 +1645,7 @@ static Stmt *i_file_statement(Parser *ps, const Tok *t)
         s->b = i_expr(ps);
         return s;
     }
-    if (nb_eq(t->text, "Name") && !i_at_end(ps) && k2 != TK_LPAREN)
+    if (gx_eq(t->text, "Name") && !i_at_end(ps) && k2 != TK_LPAREN)
     {
         i_next(ps);
         s = i_stmt(ps, ST_NAME, t);
@@ -1656,20 +1656,20 @@ static Stmt *i_file_statement(Parser *ps, const Tok *t)
     }
     if (k2 != TK_HASH)
         return NULL;
-    if (nb_eq(t->text, "Write") || nb_eq(t->text, "Input"))
+    if (gx_eq(t->text, "Write") || gx_eq(t->text, "Input"))
     {
         i_next(ps);
-        s = i_stmt(ps, nb_eq(t->text, "Write") ? ST_WRITE : ST_INPUT, t);
+        s = i_stmt(ps, gx_eq(t->text, "Write") ? ST_WRITE : ST_INPUT, t);
         s->a = i_filenum(ps);
         i_file_items(ps, s, s->kind == ST_INPUT);
         return s;
     }
-    if (nb_eq(t->text, "Get") || nb_eq(t->text, "Put"))
+    if (gx_eq(t->text, "Get") || gx_eq(t->text, "Put"))
     {
         i_next(ps);
-        return i_getput(ps, t, nb_eq(t->text, "Get") ? ST_GET : ST_PUT);
+        return i_getput(ps, t, gx_eq(t->text, "Get") ? ST_GET : ST_PUT);
     }
-    if (nb_eq(t->text, "Seek"))
+    if (gx_eq(t->text, "Seek"))
     {
         i_next(ps);
         s = i_stmt(ps, ST_SEEK, t);
@@ -1778,7 +1778,7 @@ static void i_statement(Parser *ps, Vec *body)
         }
         else
         {
-            i_err(ps, t, "End %s without its start", nb_kwname(i_peek2(ps)->kind));
+            i_err(ps, t, "End %s without its start", gx_kwname(i_peek2(ps)->kind));
             i_skip_line(ps);
         }
         break;
@@ -1813,7 +1813,7 @@ static void i_statement(Parser *ps, Vec *body)
         s = i_stmt(ps, ST_RETURN, t);
         break;
     case KW_ON:
-        if (i_peek2(ps)->kind == TK_ID && nb_eq(i_peek2(ps)->text, "Error"))
+        if (i_peek2(ps)->kind == TK_ID && gx_eq(i_peek2(ps)->text, "Error"))
         {
             i_next(ps);
             s = i_onerror(ps, t);
@@ -1873,26 +1873,26 @@ static void i_statement(Parser *ps, Vec *body)
     case TK_ID:
         if ((s = i_file_statement(ps, t)) != NULL)
             break;
-        if (t->suffix == 0 && nb_eq(t->text, "Attribute") && i_peek2(ps)->kind == TK_ID)
+        if (t->suffix == 0 && gx_eq(t->text, "Attribute") && i_peek2(ps)->kind == TK_ID)
         {
             /* Attribute Name.VB_UserMemId = 0 ...: what the VB6 editor keeps */
             i_skip_line(ps);
             return;
         }
-        if (t->suffix == 0 && nb_eq(t->text, "Debug") && i_peek2(ps)->kind == TK_DOT && ps->toks[ps->pos + 2].kind == KW_PRINT)
+        if (t->suffix == 0 && gx_eq(t->text, "Debug") && i_peek2(ps)->kind == TK_DOT && ps->toks[ps->pos + 2].kind == KW_PRINT)
         {
             ps->pos += 3;
             s = i_print(ps, t);
         }
-        else if (t->suffix == 0 && nb_eq(t->text, "Debug") && i_peek2(ps)->kind == TK_DOT && ps->toks[ps->pos + 2].kind == TK_ID &&
-                 nb_eq(ps->toks[ps->pos + 2].text, "Assert"))
+        else if (t->suffix == 0 && gx_eq(t->text, "Debug") && i_peek2(ps)->kind == TK_DOT && ps->toks[ps->pos + 2].kind == TK_ID &&
+                 gx_eq(ps->toks[ps->pos + 2].text, "Assert"))
         {
             /* Debug.Assert c: Stop when c is False */
             ps->pos += 3;
             s = i_stmt(ps, ST_STOP, t);
             s->a = i_expr(ps);
         }
-        else if (t->suffix == 0 && nb_eq(t->text, "RaiseEvent") && i_peek2(ps)->kind == TK_ID)
+        else if (t->suffix == 0 && gx_eq(t->text, "RaiseEvent") && i_peek2(ps)->kind == TK_ID)
         {
             Tok *n;
             i_next(ps);
@@ -1905,7 +1905,7 @@ static void i_statement(Parser *ps, Vec *body)
                 i_expect(ps, TK_RPAREN);
             }
         }
-        else if (t->suffix == 0 && nb_eq(t->text, "Randomize"))
+        else if (t->suffix == 0 && gx_eq(t->text, "Randomize"))
         {
             i_next(ps);
             s = i_stmt(ps, ST_RANDOMIZE, t);
@@ -1926,11 +1926,11 @@ static void i_statement(Parser *ps, Vec *body)
     case KW_LOOP:
     case KW_WEND:
     case KW_CASE:
-        i_err(ps, t, "%s without its start", nb_kwname(t->kind));
+        i_err(ps, t, "%s without its start", gx_kwname(t->kind));
         i_skip_line(ps);
         return;
     default:
-        i_err(ps, t, "expected a statement, not %s", nb_kwname(t->kind));
+        i_err(ps, t, "expected a statement, not %s", gx_kwname(t->kind));
         i_skip_line(ps);
         return;
     }
@@ -2174,13 +2174,13 @@ static void i_proc(Parser *ps, const Tok *t, int is_private, int is_static, int 
         Tok *e = i_peek2(ps);
         p->endline = e->line;
         if (e->kind != t->kind)
-            i_err(ps, e, "expected End %s", nb_kwname(t->kind));
+            i_err(ps, e, "expected End %s", gx_kwname(t->kind));
         i_next(ps);
         i_next(ps);
     }
     else
     {
-        i_err(ps, t, "%s without its End", nb_kwname(t->kind));
+        i_err(ps, t, "%s without its End", gx_kwname(t->kind));
     }
     vec_push(ps->nb, &ps->mod->procs, p);
 }
@@ -2272,7 +2272,7 @@ static void i_typedef(Parser *ps, int is_private)
         /* A keyword as a member's name: Step As Byte */
         if (m->kind >= KW_AND && m->kind != KW_END && (i_peek2(ps)->kind == KW_AS || i_peek2(ps)->kind == TK_LPAREN))
         {
-            m->text = nb_kwname(m->kind);
+            m->text = gx_kwname(m->kind);
             m->len = (int)strlen(m->text);
             m->kind = TK_ID;
         }
@@ -2357,7 +2357,7 @@ static int i_deftype(Parser *ps, const Tok *t)
         return 0;
     for (i = 0; defs[i].word != NULL; ++i)
     {
-        if (nb_eq(t->text, defs[i].word))
+        if (gx_eq(t->text, defs[i].word))
             break;
     }
     if (defs[i].word == NULL || i_peek2(ps)->kind != TK_ID)
@@ -2385,7 +2385,7 @@ static int i_deftype(Parser *ps, const Tok *t)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_parse(NBasic *nb, Module *mod)
+void gx_parse(NBasic *nb, Module *mod)
 {
     Parser ps;
     memset(&ps, 0, sizeof(ps));
@@ -2403,12 +2403,12 @@ void nb_parse(NBasic *nb, Module *mod)
         if (t->kind == TK_EOF)
             break;
 
-        if (t->kind == TK_ID && t->suffix == 0 && nb_eq(t->text, "VERSION"))
+        if (t->kind == TK_ID && t->suffix == 0 && gx_eq(t->text, "VERSION"))
         {
             i_skip_line(&ps);
             continue;
         }
-        if (t->kind == TK_ID && t->suffix == 0 && nb_eq(t->text, "BEGIN"))
+        if (t->kind == TK_ID && t->suffix == 0 && gx_eq(t->text, "BEGIN"))
         {
             /* VB6's Begin ... End of a class or a form (nested): properties of the file */
             int depth = 0;
@@ -2417,7 +2417,7 @@ void nb_parse(NBasic *nb, Module *mod)
                 Tok *b = i_peek(&ps);
                 if (b->kind == TK_EOF)
                     break;
-                if (b->kind == TK_ID && b->suffix == 0 && nb_eq(b->text, "Begin"))
+                if (b->kind == TK_ID && b->suffix == 0 && gx_eq(b->text, "Begin"))
                     depth++;
                 else if (b->kind == KW_END && (i_peek2(&ps)->kind == TK_EOL || i_peek2(&ps)->kind == TK_EOF))
                     depth--;
@@ -2428,7 +2428,7 @@ void nb_parse(NBasic *nb, Module *mod)
             }
             continue;
         }
-        if (t->kind == TK_ID && t->suffix == 0 && nb_eq(t->text, "Attribute"))
+        if (t->kind == TK_ID && t->suffix == 0 && gx_eq(t->text, "Attribute"))
         {
             i_next(&ps);
             if (i_word(&ps, "VB_Name") && i_peek2(&ps)->kind == TK_EQ && ps.toks[ps.pos + 2].kind == TK_STR)
@@ -2466,7 +2466,7 @@ void nb_parse(NBasic *nb, Module *mod)
         case KW_PROPERTY:
         {
             Tok *k = i_peek2(&ps);
-            int prop = k->kind == KW_SET ? 3 : (k->kind == TK_ID && nb_eq(k->text, "Get") ? 1 : (k->kind == KW_LET ? 2 : 0));
+            int prop = k->kind == KW_SET ? 3 : (k->kind == TK_ID && gx_eq(k->text, "Get") ? 1 : (k->kind == KW_LET ? 2 : 0));
             if (prop == 0)
             {
                 i_err(&ps, k, "expected Get, Let or Set after Property", NULL);
@@ -2491,7 +2491,7 @@ void nb_parse(NBasic *nb, Module *mod)
             i_typedef(&ps, is_private == 1);
             break;
         case TK_ID:
-            if (t->suffix == 0 && nb_eq(t->text, "Event") && i_peek2(&ps)->kind == TK_ID)
+            if (t->suffix == 0 && gx_eq(t->text, "Event") && i_peek2(&ps)->kind == TK_ID)
             {
                 /* Event Name(params): a Sub without a body */
                 Proc *e = ar_alloc(nb, sizeof(Proc));
@@ -2521,7 +2521,7 @@ void nb_parse(NBasic *nb, Module *mod)
                 i_end_statement(&ps);
                 break;
             }
-            if (t->suffix == 0 && nb_eq(t->text, "Implements") && i_peek2(&ps)->kind == TK_ID)
+            if (t->suffix == 0 && gx_eq(t->text, "Implements") && i_peek2(&ps)->kind == TK_ID)
             {
                 i_next(&ps);
                 vec_push(nb, &mod->implements, i_next(&ps));
@@ -2534,7 +2534,7 @@ void nb_parse(NBasic *nb, Module *mod)
                 i_end_statement(&ps);
                 break;
             }
-            i_err(&ps, t, "expected a declaration or a procedure, not %s", nb_kwname(t->kind));
+            i_err(&ps, t, "expected a declaration or a procedure, not %s", gx_kwname(t->kind));
             i_skip_line(&ps);
             break;
         case KW_DECLARE:
@@ -2547,7 +2547,7 @@ void nb_parse(NBasic *nb, Module *mod)
             i_end_statement(&ps);
             break;
         default:
-            i_err(&ps, t, "expected a declaration or a procedure, not %s", nb_kwname(t->kind));
+            i_err(&ps, t, "expected a declaration or a procedure, not %s", gx_kwname(t->kind));
             i_skip_line(&ps);
             break;
         }

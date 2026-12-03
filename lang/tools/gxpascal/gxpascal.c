@@ -10,7 +10,7 @@
  * looks there before the -I folders, a Delphi one after them. Writes <dir>/<Unit>.np.h
  * and .np.c for every unit and the program, and npmain.c (main()); files whose
  * text did not change are left alone. Build them with src on the include path,
- * the nprt and nbrt libraries, and -fwrapv (Pascal's integers wrap).
+ * the nprt and gxrt libraries, and -fwrapv (Pascal's integers wrap).
  * A unit with a form ({$R *.nform}) also gets <Unit>.nf.c, and nforms.lst lists
  * the .nform files: nformc -n -o <dir> makes their C. A program that uses Forms
  * links npgui, nbgui and NAppGUI too.

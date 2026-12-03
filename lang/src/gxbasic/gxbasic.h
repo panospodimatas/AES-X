@@ -1,6 +1,6 @@
 /*
  * AES Everywhere
- * gxBasic: a compiler from the VB6 language to C (it calls nbrt, src/nbrt)
+ * gxBasic: a compiler from the VB6 language to C (it calls gxrt, src/gxrt)
  *
  *   NBasic *nb = nbasic_create();
  *   nbasic_source(nb, "Module1.bas", text, size);     every module of the program
@@ -21,7 +21,7 @@
 
 #include <stdint.h>
 
-typedef struct _nbasic_t NBasic;
+typedef struct _gxasic_t NBasic;
 
 NBasic *nbasic_create(void);
 

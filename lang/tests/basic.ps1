@@ -1,6 +1,6 @@
 <#
   gxBasic's tests (Windows x64; lang\build.ps1 first):
-   1. Every tests\basic\<name>.bas with a <name>.out: gxbasic, clang with libnbrt, run; its output must be the
+   1. Every tests\basic\<name>.bas with a <name>.out: gxbasic, clang with libgxrt, run; its output must be the
       .out. A line "' modules: a.bas b.cls" adds modules; "' locale: el-GR" runs it in that locale (else en-US);
       "' only: linux" (or web, gemx) leaves it out here.
    2. Every tests\basic\errors\<name>.bas: "' error: <line>: <text>" must not compile, gxbasic saying so at that
@@ -19,9 +19,9 @@ $out = "$repo\spike\out\lang"
 $work = "$out\tests\basic"
 $gxbasic = "$out\bin\gxbasic.exe"
 $cc = "$Llvm\bin\x86_64-w64-mingw32-clang.exe"
-if (-not (Test-Path $gxbasic) -or -not (Test-Path "$out\lib\libnbrt.a")) { Write-Host 'basic: lang\build.ps1 first' -ForegroundColor Red; exit 1 }
+if (-not (Test-Path $gxbasic) -or -not (Test-Path "$out\lib\libgxrt.a")) { Write-Host 'basic: lang\build.ps1 first' -ForegroundColor Red; exit 1 }
 New-Item -ItemType Directory -Force $work | Out-Null
-$env:NBRT_LEAKS = '1'                     # (what a program leaves unreleased: on stderr)
+$env:GXRT_LEAKS = '1'                     # (what a program leaves unreleased: on stderr)
 
 function Invoke-Native([string] $exe, [string[]] $toolArgs) {
     $text = & $exe @toolArgs 2>&1 | ForEach-Object { "$_" }
@@ -42,7 +42,7 @@ function Build-Basic([string] $name, [string[]] $sources) {
     $r = Invoke-Native $gxbasic (@('-o', $dir) + $sources)
     if ($r.Code -ne 0) { return $r.Text }
     $c = @(Get-ChildItem "$dir\*.c" | ForEach-Object FullName)
-    $r = Invoke-Native $cc (@('-std=gnu11', '-O1', "-I$Root\src", '-o', "$dir\$name.exe") + $c + @("-L$out\lib", '-lnbrt'))
+    $r = Invoke-Native $cc (@('-std=gnu11', '-O1', "-I$Root\src", '-o', "$dir\$name.exe") + $c + @("-L$out\lib", '-lgxrt'))
     if ($r.Code -ne 0) { return @('clang:') + $r.Text }
     return $null
 }
@@ -62,7 +62,7 @@ foreach ($bas in Get-ChildItem "$Root\tests\basic\*.bas") {
     $err = Build-Basic $name $sources
     if ($err) { "basic: $name does not build"; $err | Select-Object -First 10; $fails++; continue }
     $loc = Select-String -Path $bas.FullName -Pattern "^' locale: (\S+)" | Select-Object -First 1
-    $env:NBRT_LOCALE = if ($loc) { $loc.Matches[0].Groups[1].Value } else { 'en-US' }
+    $env:GXRT_LOCALE = if ($loc) { $loc.Matches[0].Groups[1].Value } else { 'en-US' }
     $r = Invoke-Native "$work\$name\$name.exe" @()
     $got = @(Get-Lines $r.Text)
     $want = Get-Lines (Get-Content -Encoding UTF8 $expected)
@@ -74,7 +74,7 @@ foreach ($bas in Get-ChildItem "$Root\tests\basic\*.bas") {
     else { "basic: $name" }
 }
 
-$env:NBRT_LOCALE = 'en-US'
+$env:GXRT_LOCALE = 'en-US'
 foreach ($bas in Get-ChildItem "$Root\tests\basic\errors\*.bas") {
     $name = $bas.BaseName
     if (-not (Test-Wanted $name)) { continue }

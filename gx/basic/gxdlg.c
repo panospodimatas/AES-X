@@ -7,7 +7,7 @@
  * as when the user cancels.
  */
 
-#include <nbrt/nbrt.h>
+#include <gxrt/gxrt.h>
 #include <ncomp/ncdialog.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,9 +15,9 @@
 typedef struct _dlg_t i_Dlg;
 struct _dlg_t
 {
-    NBObj base;
+    GxObj base;
     NCDlg c;
-    nbbool cancelerror;
+    gxbool cancelerror;
 };
 
 /* VB6's cdlCancel: CancelError True and the user cancelled */
@@ -25,14 +25,14 @@ struct _dlg_t
 
 /*---------------------------------------------------------------------------*/
 
-static void i_dlg_fields(NBObj *o)
+static void i_dlg_fields(GxObj *o)
 {
     ncdlg_free(&((i_Dlg *)o)->c);
 }
 
 /*---------------------------------------------------------------------------*/
 
-static void i_dlg_init(NBObj *o)
+static void i_dlg_init(GxObj *o)
 {
     ncdlg_init(&((i_Dlg *)o)->c);
 }
@@ -43,29 +43,29 @@ static void i_dlg_init(NBObj *o)
 static void i_done(i_Dlg *d, const int r)
 {
     if (r == NCDLG_FAILED)
-        nb_errtext(5, "the dialog could not open");
+        gx_errtext(5, "the dialog could not open");
     if (r == NCDLG_CANCEL && d->cancelerror)
-        nb_errtext(i_CANCEL, "Cancel was selected.");
+        gx_errtext(i_CANCEL, "Cancel was selected.");
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* A Variant of len bytes of text */
-static NBVar i_vstr(const char *text, const int32_t len)
+static GxVar i_vstr(const char *text, const int32_t len)
 {
-    NBStr s = nb_snew(text, len);
-    NBVar v = nb_vfroms(s);
-    nb_sfree(&s);
+    GxStr s = gx_snew(text, len);
+    GxVar v = gx_vfroms(s);
+    gx_sfree(&s);
     return v;
 }
 
 /*---------------------------------------------------------------------------*/
 
-static int i_strprop(char **field, const char *name, const char *want, int32_t kind, int32_t nargs, NBVar *args, NBVar *result)
+static int i_strprop(char **field, const char *name, const char *want, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
 {
-    if (!nb_ieq(name, want))
+    if (!gx_ieq(name, want))
         return 0;
-    if ((kind & NB_GET) && nargs == 0)
+    if ((kind & GX_GET) && nargs == 0)
     {
         const char *s = *field != NULL ? *field : "";
         /* Several files: NULs inside, so the length is the last name's end */
@@ -75,11 +75,11 @@ static int i_strprop(char **field, const char *name, const char *want, int32_t k
         *result = i_vstr(s, len);
         return 1;
     }
-    if ((kind & NB_LET) && nargs == 1)
+    if ((kind & GX_LET) && nargs == 1)
     {
-        NBStr s = nb_v2s(args[0]);
-        ncdlg_set(field, nb_cstr(s));
-        nb_sfree(&s);
+        GxStr s = gx_v2s(args[0]);
+        ncdlg_set(field, gx_cstr(s));
+        gx_sfree(&s);
         return 1;
     }
     return 0;
@@ -87,18 +87,18 @@ static int i_strprop(char **field, const char *name, const char *want, int32_t k
 
 /*---------------------------------------------------------------------------*/
 
-static int i_numprop(int32_t *field, const char *name, const char *want, int32_t kind, int32_t nargs, NBVar *args, NBVar *result)
+static int i_numprop(int32_t *field, const char *name, const char *want, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
 {
-    if (!nb_ieq(name, want))
+    if (!gx_ieq(name, want))
         return 0;
-    if ((kind & NB_GET) && nargs == 0)
+    if ((kind & GX_GET) && nargs == 0)
     {
-        *result = nb_vfromi(*field, NBV_LONG);
+        *result = gx_vfromi(*field, GXV_LONG);
         return 1;
     }
-    if ((kind & NB_LET) && nargs == 1)
+    if ((kind & GX_LET) && nargs == 1)
     {
-        *field = (int32_t)nb_v2ll(args[0]);
+        *field = (int32_t)gx_v2ll(args[0]);
         return 1;
     }
     return 0;
@@ -106,18 +106,18 @@ static int i_numprop(int32_t *field, const char *name, const char *want, int32_t
 
 /*---------------------------------------------------------------------------*/
 
-static int i_boolprop(int *field, const char *name, const char *want, int32_t kind, int32_t nargs, NBVar *args, NBVar *result)
+static int i_boolprop(int *field, const char *name, const char *want, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
 {
-    if (!nb_ieq(name, want))
+    if (!gx_ieq(name, want))
         return 0;
-    if ((kind & NB_GET) && nargs == 0)
+    if ((kind & GX_GET) && nargs == 0)
     {
-        *result = nb_vfromb(*field ? -1 : 0);
+        *result = gx_vfromb(*field ? -1 : 0);
         return 1;
     }
-    if ((kind & NB_LET) && nargs == 1)
+    if ((kind & GX_LET) && nargs == 1)
     {
-        *field = nb_v2b(args[0]) ? 1 : 0;
+        *field = gx_v2b(args[0]) ? 1 : 0;
         return 1;
     }
     return 0;
@@ -125,47 +125,47 @@ static int i_boolprop(int *field, const char *name, const char *want, int32_t ki
 
 /*---------------------------------------------------------------------------*/
 
-static int i_dlg_invoke(NBObj *o, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result)
+static int i_dlg_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
 {
     i_Dlg *d = (i_Dlg *)o;
     NCDlg *c = &d->c;
     int32_t color = (int32_t)c->color;
-    if ((kind & NB_METHOD) && nargs == 0)
+    if ((kind & GX_METHOD) && nargs == 0)
     {
-        if (nb_ieq(name, "ShowOpen") || nb_ieq(name, "ShowSave"))
+        if (gx_ieq(name, "ShowOpen") || gx_ieq(name, "ShowSave"))
         {
-            i_done(d, ncdlg_file(c, nb_ieq(name, "ShowSave")));
+            i_done(d, ncdlg_file(c, gx_ieq(name, "ShowSave")));
             return 1;
         }
-        if (nb_ieq(name, "ShowColor"))
+        if (gx_ieq(name, "ShowColor"))
         {
             i_done(d, ncdlg_color(c));
             return 1;
         }
-        if (nb_ieq(name, "ShowFont"))
+        if (gx_ieq(name, "ShowFont"))
         {
             i_done(d, ncdlg_font(c));
             return 1;
         }
-        if (nb_ieq(name, "ShowHelp"))
+        if (gx_ieq(name, "ShowHelp"))
             return 1;
-        if (nb_ieq(name, "ShowPrinter"))
-            nb_errtext(5, "CommonDialog.ShowPrinter: gxBasic programs print with NAppGUI");
+        if (gx_ieq(name, "ShowPrinter"))
+            gx_errtext(5, "CommonDialog.ShowPrinter: gxBasic programs print with NAppGUI");
     }
-    if (nb_ieq(name, "FileTitle") && (kind & NB_GET) && nargs == 0)
+    if (gx_ieq(name, "FileTitle") && (kind & GX_GET) && nargs == 0)
     {
         const char *t = c->filetitle != NULL ? c->filetitle : "";
         *result = i_vstr(t, (int32_t)strlen(t));
         return 1;
     }
-    if (nb_ieq(name, "FontSize") && (kind & NB_GET) && nargs == 0)
+    if (gx_ieq(name, "FontSize") && (kind & GX_GET) && nargs == 0)
     {
-        *result = nb_vfromd(c->fontsize, NBV_SINGLE);
+        *result = gx_vfromd(c->fontsize, GXV_SINGLE);
         return 1;
     }
-    if (nb_ieq(name, "FontSize") && (kind & NB_LET) && nargs == 1)
+    if (gx_ieq(name, "FontSize") && (kind & GX_LET) && nargs == 1)
     {
-        c->fontsize = (float)nb_v2d(args[0]);
+        c->fontsize = (float)gx_v2d(args[0]);
         return 1;
     }
     if (i_numprop(&color, name, "Color", kind, nargs, args, result))
@@ -173,7 +173,7 @@ static int i_dlg_invoke(NBObj *o, const char *name, int32_t kind, int32_t nargs,
         c->color = (uint32_t)color;
         return 1;
     }
-    if (nb_ieq(name, "CancelError"))
+    if (gx_ieq(name, "CancelError"))
     {
         int ce = d->cancelerror != 0;
         if (!i_boolprop(&ce, name, "CancelError", kind, nargs, args, result))
@@ -192,4 +192,4 @@ static int i_dlg_invoke(NBObj *o, const char *name, int32_t kind, int32_t nargs,
 
 /*---------------------------------------------------------------------------*/
 
-const NBClass nb_commondialog_class = {"CommonDialog", sizeof(i_Dlg), i_dlg_init, NULL, i_dlg_fields, i_dlg_invoke, NULL};
+const GxClass gx_commondialog_class = {"CommonDialog", sizeof(i_Dlg), i_dlg_init, NULL, i_dlg_fields, i_dlg_invoke, NULL};

@@ -1,6 +1,6 @@
 # gx (A5c): gxBasic's forms on AESXCL -- lang\tests\basic\gui programs and lang\tests\basic\vb6 projects, as
 # NappBuilder's basic.ps1 ran them: gxbasic (each form its .xfm), clang, linked with gx's run time (libgxbasic,
-# libgx), lang's libnbrt and AESXCL; run with NBRT_GUI_HIDDEN (no window) and their output compared with their .out.
+# libgx), lang's libgxrt and AESXCL; run with GXRT_GUI_HIDDEN (no window) and their output compared with their .out.
 # lang\build.ps1 and build.ps1 first.
 #   .\basic.ps1 [-Only name,...]
 param(
@@ -18,10 +18,10 @@ $langout = "$repo\spike\out\lang"
 $tests = "$repo\lang\tests\basic"
 $gxbasic = "$langout\bin\gxbasic.exe"
 $vbimport = "$langout\bin\vbimport.exe"
-foreach ($f in $gxbasic, "$langout\lib\libnbrt.a", "$out\libgxbasic.a") { if (-not (Test-Path $f)) { throw "missing $f (lang\build.ps1, then gx\build.ps1)" } }
+foreach ($f in $gxbasic, "$langout\lib\libgxrt.a", "$out\libgxbasic.a") { if (-not (Test-Path $f)) { throw "missing $f (lang\build.ps1, then gx\build.ps1)" } }
 $clang = Join-Path $Llvm 'bin\clang.exe'
 $flags = @('--target=x86_64-w64-mingw32', '-std=gnu11', '-O1', '-w', "-I$out\include", "-I$sdk\include", "-I$repo\lang\src")
-$libs = @("-L$out", '-lgxbasic', '-lgx', "-L$langout\lib", '-lnbrt', "-L$sdk\lib", '-laesxcl', '-llexilla', '-lscintilla', '-lc++', '-static',
+$libs = @("-L$out", '-lgxbasic', '-lgx', "-L$langout\lib", '-lgxrt', "-L$sdk\lib", '-laesxcl', '-llexilla', '-lscintilla', '-lc++', '-static',
           '-limm32', '-lole32', '-loleaut32', '-luuid', '-lmsimg32', '-lpthread', '-lgdi32', '-luser32', '-lcomdlg32', '-luxtheme',
           '-ldwmapi', '-lshell32', '-lshlwapi', '-lwinmm', '-mwindows')
 
@@ -49,12 +49,12 @@ function Build-Gui([string] $name, [string] $dir, [string[]] $sources) {
 
 # Run hidden (1, or the milliseconds its loop may run), its output against the .out
 function Test-Gui([string] $what, [string] $exe, [string] $expected, [string] $hidden) {
-    $env:NBRT_GUI_HIDDEN = $hidden
-    $env:NBRT_LOCALE = 'en-US'
+    $env:GXRT_GUI_HIDDEN = $hidden
+    $env:GXRT_LOCALE = 'en-US'
     $p = Start-Process -FilePath $exe -NoNewWindow -PassThru -RedirectStandardOutput "$exe.out.txt" -RedirectStandardError "$exe.err.txt"
     $null = $p.Handle                       # (else PowerShell never gives its ExitCode)
     $done = $p.WaitForExit(60000)
-    $env:NBRT_GUI_HIDDEN = $null
+    $env:GXRT_GUI_HIDDEN = $null
     if (-not $done) { $p.Kill(); return "basic: $what FAIL (did not end in 60 s)" }
     # (AESXCL's theme note aside)
     $got = @(Get-Lines (Get-Content -Encoding UTF8 "$exe.out.txt") + (Get-Content -Encoding UTF8 "$exe.err.txt" | Where-Object { $_ -notmatch '^theme: ' }))

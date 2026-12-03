@@ -181,7 +181,7 @@ function SysErrorMessage(ErrorCode: Integer): string;
 
 implementation
 
-{ the runtime's (nprt, nbrt) }
+{ the runtime's (nprt, gxrt) }
 function np_floattostr(V: Double): string; external;
 function np_floattostrf(V: Double; Fmt, Precision, Digits: Integer): string; external;
 function np_formatfloat(const Fmt: string; V: Double): string; external;
@@ -206,19 +206,19 @@ procedure np_sleep(Ms: Integer); external;
 function np_tickcount: Int64; external;
 function np_syserrormessage(Code: Integer): string; external;
 procedure np_set_exchook(Hook: Pointer); external;
-function nb_now: Double; external;
-function nb_today: Double; external;
-function nb_time: Double; external;
-function nb_dateserial(Y, M, D: Integer): Double; external;
-function nb_timeserial(H, M, S: Integer): Double; external;
-function nb_year(D: Double): SmallInt; external;
-function nb_month(D: Double): SmallInt; external;
-function nb_day(D: Double): SmallInt; external;
-function nb_hour(D: Double): SmallInt; external;
-function nb_minute(D: Double): SmallInt; external;
-function nb_second(D: Double): SmallInt; external;
-function nb_weekday(D: Double; First: Integer): SmallInt; external;
-function nb_formatdt(D: Double; Named: Integer): string; external;
+function gx_now: Double; external;
+function gx_today: Double; external;
+function gx_time: Double; external;
+function gx_dateserial(Y, M, D: Integer): Double; external;
+function gx_timeserial(H, M, S: Integer): Double; external;
+function gx_year(D: Double): SmallInt; external;
+function gx_month(D: Double): SmallInt; external;
+function gx_day(D: Double): SmallInt; external;
+function gx_hour(D: Double): SmallInt; external;
+function gx_minute(D: Double): SmallInt; external;
+function gx_second(D: Double): SmallInt; external;
+function gx_weekday(D: Double; First: Integer): SmallInt; external;
+function gx_formatdt(D: Double; Named: Integer): string; external;
 
 { The exception for a run-time error or a runtime's error: the runtime raises it }
 function MakeExcept(Code: Integer; const Msg: string): Pointer;
@@ -575,24 +575,24 @@ end;
 
 function Now: TDateTime;
 begin
-  Result := nb_now;
+  Result := gx_now;
 end;
 
 function Date: TDateTime;
 begin
-  Result := nb_today;
+  Result := gx_today;
 end;
 
 function Time: TDateTime;
 begin
-  Result := nb_time;
+  Result := gx_time;
 end;
 
 function EncodeDate(Year, Month, Day: Word): TDateTime;
 begin
   if (Month < 1) or (Month > 12) or (Day < 1) or (Day > 31) then
     raise EConvertError.Create('Invalid argument to date encode');
-  Result := nb_dateserial(Year, Month, Day);
+  Result := gx_dateserial(Year, Month, Day);
 end;
 
 function EncodeTime(Hour, Min, Sec, MSec: Word): TDateTime;
@@ -604,9 +604,9 @@ end;
 
 procedure DecodeDate(const DateTime: TDateTime; out Year, Month, Day: Word);
 begin
-  Year := nb_year(DateTime);
-  Month := nb_month(DateTime);
-  Day := nb_day(DateTime);
+  Year := gx_year(DateTime);
+  Month := gx_month(DateTime);
+  Day := gx_day(DateTime);
 end;
 
 procedure DecodeTime(const DateTime: TDateTime; out Hour, Min, Sec, MSec: Word);
@@ -622,7 +622,7 @@ end;
 
 function DayOfWeek(const DateTime: TDateTime): Integer;
 begin
-  Result := nb_weekday(DateTime, 1);
+  Result := gx_weekday(DateTime, 1);
 end;
 
 function IsLeapYear(Year: Word): Boolean;
@@ -657,17 +657,17 @@ end;
 
 function DateToStr(const DateTime: TDateTime): string;
 begin
-  Result := nb_formatdt(DateTime, 2);
+  Result := gx_formatdt(DateTime, 2);
 end;
 
 function TimeToStr(const DateTime: TDateTime): string;
 begin
-  Result := nb_formatdt(DateTime, 3);
+  Result := gx_formatdt(DateTime, 3);
 end;
 
 function DateTimeToStr(const DateTime: TDateTime): string;
 begin
-  Result := nb_formatdt(DateTime, 0);
+  Result := gx_formatdt(DateTime, 0);
 end;
 
 function FormatDateTime(const Fmt: string; DateTime: TDateTime): string;

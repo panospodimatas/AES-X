@@ -1,7 +1,6 @@
 /*
- * gx (AES Everywhere A5): NAppGUI's osmain() for programs NappBasic and NappPascal write, on AESXCL -- the
- * program's create function, AESXCL's loop until osapp_finish(), then its destroy function.  The generated main
- * (nbmain.c) is NappBuilder's, unchanged.
+ * gx (AES Everywhere A5): osmain() (NAppGUI's, as gxBasic's and gxPascal's generated main calls it) on AESXCL --
+ * the program's create function, AESXCL's loop until osapp_finish(), then its destroy function.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #ifndef GX_OSMAIN_H

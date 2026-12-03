@@ -2,7 +2,7 @@
  * AES Everywhere
  * nprt: the runtime of gxPascal programs (the C that gxpascal writes calls it)
  *
- * It builds on nbrt, gxBasic's runtime: AnsiStrings are nbrt's NBStr (UTF-8,
+ * It builds on gxrt, gxBasic's runtime: AnsiStrings are gxrt's GxStr (UTF-8,
  * counted and shared, NULL the empty string, literals with ref < 0). Pascal
  * indexes them by byte from 1. ShortStrings are byte arrays with the length in
  * [0], as Turbo Pascal and the Atari compilers keep them. Sets are 256 bits.
@@ -13,7 +13,7 @@
 #ifndef NPRT_H
 #define NPRT_H
 
-#include <nbrt/nbrt.h>
+#include <gxrt/gxrt.h>
 #include <math.h>
 #include <setjmp.h>
 #include <stddef.h>
@@ -60,7 +60,7 @@ typedef struct np_local_s
 /* ReAllocMem(P, Size) */
 void np_reallocmem(void **p, intptr_t size);
 /* Assert(False[, Message]): the message and run-time error 227 */
-void np_assert_failed(NBStr message);
+void np_assert_failed(GxStr message);
 
 /* FillWord, FillDWord: count words or double words */
 void np_fillword(void *dst, intptr_t count, uint16_t value);
@@ -96,7 +96,7 @@ void np_con_hook(void *key, void *peek, void *mouse, void *mousestate, void *dum
 
 int32_t np_paramcount(void);
 
-NBStr np_paramstr(int32_t i);
+GxStr np_paramstr(int32_t i);
 
 extern int32_t np_randseed; /* System's RandSeed */
 extern int32_t np_argc;     /* Free Pascal's System.argc and argv */
@@ -237,23 +237,23 @@ static inline void np_set_excl(NPSet *s, int64_t e)
 /* AnsiStrings */
 
 /* A temporary's new value: the old one released */
-static inline NBStr np_tmp(NBStr *t, NBStr v)
+static inline GxStr np_tmp(GxStr *t, GxStr v)
 {
-    nb_sfree(t);
+    gx_sfree(t);
     *t = v;
     return v;
 }
 
-static inline int32_t np_slen(NBStr s) { return s != NULL ? s->len : 0; }
-uint8_t np_schar(NBStr s, int32_t i);
+static inline int32_t np_slen(GxStr s) { return s != NULL ? s->len : 0; }
+uint8_t np_schar(GxStr s, int32_t i);
 /* S[I] passed to an untyped var parameter: S made its own, the address of its byte I */
-uint8_t *np_saddr(NBStr *s, int32_t i);
-void np_ssetchar(NBStr *s, int32_t i, uint8_t c);
-int np_scmp(NBStr a, NBStr b);
-NBStr np_char2s(uint8_t c);
-NBStr np_ss2s(const uint8_t *ss);
-NBStr np_pchar2s(const uint8_t *p);
-NBStr np_carr2s(const uint8_t *a, int32_t n);
+uint8_t *np_saddr(GxStr *s, int32_t i);
+void np_ssetchar(GxStr *s, int32_t i, uint8_t c);
+int np_scmp(GxStr a, GxStr b);
+GxStr np_char2s(uint8_t c);
+GxStr np_ss2s(const uint8_t *ss);
+GxStr np_pchar2s(const uint8_t *p);
+GxStr np_carr2s(const uint8_t *a, int32_t n);
 void np_chars_pc(uint8_t *d, int64_t n, const uint8_t *p);
 void np_chars_ss(uint8_t *d, int64_t n, const uint8_t *s);
 void np_chars_ch(uint8_t *d, int64_t n, uint8_t c);
@@ -266,15 +266,15 @@ void *np_low_alloc(size_t size);
 void *np_low_realloc(void *p, size_t size);
 void np_low_free(void *p);
 int np_is_low(const void *p);
-static inline uint8_t *np_s2pchar(NBStr s) { return (uint8_t *)(s != NULL ? s->s : ""); }
-NBStr np_scopy(NBStr s, int32_t i, int32_t n);
-int32_t np_spos(NBStr sub, NBStr s, int32_t start);
-void np_sdelete(NBStr *s, int32_t i, int32_t n);
-void np_sinsert(NBStr src, NBStr *s, int32_t i);
-void np_ssetlength(NBStr *s, int64_t n);
-NBStr np_supper(NBStr s);
-NBStr np_slower(NBStr s);
-NBStr np_stringofchar(uint8_t c, int32_t n);
+static inline uint8_t *np_s2pchar(GxStr s) { return (uint8_t *)(s != NULL ? s->s : ""); }
+GxStr np_scopy(GxStr s, int32_t i, int32_t n);
+int32_t np_spos(GxStr sub, GxStr s, int32_t start);
+void np_sdelete(GxStr *s, int32_t i, int32_t n);
+void np_sinsert(GxStr src, GxStr *s, int32_t i);
+void np_ssetlength(GxStr *s, int64_t n);
+GxStr np_supper(GxStr s);
+GxStr np_slower(GxStr s);
+GxStr np_stringofchar(uint8_t c, int32_t n);
 void np_fini_s(void *p);
 
 /*---------------------------------------------------------------------------*/
@@ -285,7 +285,7 @@ typedef uint8_t NPShortString[256];
 void np_ss_set(uint8_t *dst, int32_t max, const uint8_t *src);
 void np_ss_lit(uint8_t *dst, int32_t max, const char *bytes, int32_t len);
 void np_ss_char(uint8_t *dst, int32_t max, uint8_t c);
-void np_s2ss(uint8_t *dst, int32_t max, NBStr s);
+void np_s2ss(uint8_t *dst, int32_t max, GxStr s);
 void np_ss_cat(uint8_t *dst, int32_t max, const uint8_t *a, const uint8_t *b);
 int np_ss_cmp(const uint8_t *a, const uint8_t *b);
 void np_ss_copy(uint8_t *dst, const uint8_t *s, int32_t i, int32_t n);
@@ -354,7 +354,7 @@ int32_t np_ioresult(void);
 extern int np_iochecking;   /* 0: {$I+}'s checks don't stop the program (Personal Pascal's IO_Check) */
 int32_t np_ioerror(void);   /* the pending error, kept */
 
-void np_assign(NPText *t, NBStr name);
+void np_assign(NPText *t, GxStr name);
 void np_reset(NPText *t);
 void np_rewrite(NPText *t);
 void np_append(NPText *t);
@@ -362,7 +362,7 @@ void np_close(NPText *t);
 /* Flush: what is written so far goes to the file */
 void np_flush(NPText *t);
 void np_terase(NPText *t);
-void np_trename(NPText *t, NBStr name);
+void np_trename(NPText *t, GxStr name);
 int np_eof(NPText *t);
 int np_eoln(NPText *t);
 
@@ -373,9 +373,9 @@ void np_write_real(NPText *t, double v, int32_t w, int32_t d, int32_t style);
 void np_write_char(NPText *t, uint8_t c, int32_t w);
 /* An enumeration's value as its name (Write, Str), from its run-time type information */
 void np_write_enum(NPText *t, const void *rtti, int64_t v, int32_t w);
-NBStr np_str_enum(const void *rtti, int64_t v, int32_t w);
+GxStr np_str_enum(const void *rtti, int64_t v, int32_t w);
 void np_write_bool(NPText *t, int b, int32_t w);
-void np_write_s(NPText *t, NBStr s, int32_t w);
+void np_write_s(NPText *t, GxStr s, int32_t w);
 void np_write_ss(NPText *t, const uint8_t *s, int32_t w);
 void np_write_pchar(NPText *t, const uint8_t *p, int32_t w);
 void np_write_carr(NPText *t, const uint8_t *a, int32_t n, int32_t w);
@@ -384,16 +384,16 @@ void np_writeln(NPText *t);
 int64_t np_read_int(NPText *t);
 double np_read_real(NPText *t);
 uint8_t np_read_char(NPText *t);
-void np_read_s(NPText *t, NBStr *s);
+void np_read_s(NPText *t, GxStr *s);
 void np_read_ss(NPText *t, uint8_t *s, int32_t max);
 void np_readln(NPText *t);
 /* AssignCrt and the like: t written to put and read from get (NULL: the file again) */
 void np_text_hook(NPText *t, void *put, void *get);
 /* Free Pascal's WriteStr(S, ...): Write to a text whose writing becomes S */
 void np_writestr_begin(NPText *t);
-NBStr np_writestr_end(NPText *t);
+GxStr np_writestr_end(NPText *t);
 /* Free Pascal's ReadStr(S, ...): Read from a text whose characters are S's */
-void np_readstr_begin(NPText *t, NBStr s);
+void np_readstr_begin(NPText *t, GxStr s);
 
 /*---------------------------------------------------------------------------*/
 /* Typed and untyped files */
@@ -407,18 +407,18 @@ typedef struct npfile_s
     char name[1024];
 } NPFile;
 
-void np_fassign(NPFile *f, NBStr name);
+void np_fassign(NPFile *f, GxStr name);
 void np_freset(NPFile *f, int32_t recsize);
 void np_frewrite(NPFile *f, int32_t recsize);
 void np_fclose(NPFile *f);
 void np_ferase(NPFile *f);
-void np_frename(NPFile *f, NBStr name);
+void np_frename(NPFile *f, GxStr name);
 /* Truncate(F): the file ends where it is */
 void np_ftruncate(NPFile *f);
 /* ChDir, MkDir, RmDir: the error, if any, for IOResult */
-void np_chdir(NBStr dir);
-void np_mkdir(NBStr dir);
-void np_rmdir(NBStr dir);
+void np_chdir(GxStr dir);
+void np_mkdir(GxStr dir);
+void np_rmdir(GxStr dir);
 void np_fwrite(NPFile *f, const void *rec);
 void np_fread(NPFile *f, void *rec);
 int np_feof(NPFile *f);
@@ -459,9 +459,9 @@ struct npclass_s
 
 /* TObject's MethodAddress, MethodName, FieldAddress: the class's or an ancestor's published
    method by name, a method's name by its code, an object's published field by name */
-void *np_methodaddress(const NPClass *c, NBStr name);
-NBStr np_methodname(const NPClass *c, void *code);
-void *np_fieldaddress(void *obj, NBStr name);
+void *np_methodaddress(const NPClass *c, GxStr name);
+GxStr np_methodname(const NPClass *c, void *code);
+void *np_fieldaddress(void *obj, GxStr name);
 
 /* An object of a class starts with its class's table */
 typedef struct npobj_s
@@ -532,7 +532,7 @@ int np_is(void *o, const NPClass *c);
 /* x as T: run-time error 219 when it is not */
 void *np_as(void *o, const NPClass *c);
 int np_inherits(const NPClass *c, const NPClass *base);
-NBStr np_classname(const NPClass *c);
+GxStr np_classname(const NPClass *c);
 /* An abstract method's place in the table: run-time error 211 */
 void np_abstract(void);
 
@@ -624,7 +624,7 @@ typedef struct npclosure_s
 
 /* The generics' default hash (DefaultHash): FNV-1a of the bytes, of a string's text */
 int32_t np_hash_bytes(const void *p, size_t n);
-int32_t np_hash_str(NBStr s);
+int32_t np_hash_str(GxStr s);
 
 int32_t np_cl_addref(void *c);
 int32_t np_cl_release(void *c);
@@ -726,7 +726,7 @@ typedef struct npvarrec_s
         void *VObject;
         const void *VClass;
         uint16_t VWideChar;
-        NBStr VAnsiString;
+        GxStr VAnsiString;
         void *VInterface;
         int64_t VInt64;
     };
@@ -749,7 +749,7 @@ static inline NPVarRec np_vr_pchar(uint8_t *v) { NPVarRec r = np_vr_(6); r.VPCha
 static inline NPVarRec np_vr_obj(void *v) { NPVarRec r = np_vr_(7); r.VObject = v; return r; }
 static inline NPVarRec np_vr_cls(const void *v) { NPVarRec r = np_vr_(8); r.VClass = v; return r; }
 static inline NPVarRec np_vr_wchar(uint16_t v) { NPVarRec r = np_vr_(9); r.VWideChar = v; return r; }
-static inline NPVarRec np_vr_str(NBStr v) { NPVarRec r = np_vr_(11); r.VAnsiString = v; return r; }
+static inline NPVarRec np_vr_str(GxStr v) { NPVarRec r = np_vr_(11); r.VAnsiString = v; return r; }
 static inline NPVarRec np_vr_intf(void *v) { NPVarRec r = np_vr_(14); r.VInterface = v; return r; }
 static inline NPVarRec np_vr_i64(int64_t v) { NPVarRec r = np_vr_(16); r.VInt64 = v; return r; }
 
@@ -763,44 +763,44 @@ static inline NPVarRec np_vr_i64(int64_t v) { NPVarRec r = np_vr_(16); r.VInt64 
  * message. Without SysUtils an error ends the program.
  */
 void np_set_exchook(void *hook);
-NP_NORETURN void np_throw(int32_t code, NBStr msg);
+NP_NORETURN void np_throw(int32_t code, GxStr msg);
 NP_NORETURN void np_throwc(int32_t code, const char *msg);
 
-NBStr np_format(NBStr fmt, NPVarRec *args, intptr_t args__high);
+GxStr np_format(GxStr fmt, NPVarRec *args, intptr_t args__high);
 /* FloatToStr: 15 digits, the locale's decimal separator */
-NBStr np_floattostr(double v);
+GxStr np_floattostr(double v);
 /* FloatToStrF's ffGeneral, ffFixed, ffExponent, ffNumber */
-NBStr np_floattostrf(double v, int32_t fmt, int32_t precision, int32_t digits);
-NBStr np_formatfloat(NBStr fmt, double v);
-NBStr np_formatdatetime(NBStr fmt, double d);
-int np_trystrtoint64(NBStr s, int64_t *v);
-int np_trystrtofloat(NBStr s, double *v);
-NBStr np_inttohex(int64_t v, int32_t digits);
-NBStr np_trim(NBStr s, int32_t how);
-int32_t np_comparetext(NBStr a, NBStr b);
-NBStr np_stringreplace(NBStr s, NBStr from, NBStr to, int32_t all, int32_t ignorecase);
+GxStr np_floattostrf(double v, int32_t fmt, int32_t precision, int32_t digits);
+GxStr np_formatfloat(GxStr fmt, double v);
+GxStr np_formatdatetime(GxStr fmt, double d);
+int np_trystrtoint64(GxStr s, int64_t *v);
+int np_trystrtofloat(GxStr s, double *v);
+GxStr np_inttohex(int64_t v, int32_t digits);
+GxStr np_trim(GxStr s, int32_t how);
+int32_t np_comparetext(GxStr a, GxStr b);
+GxStr np_stringreplace(GxStr s, GxStr from, GxStr to, int32_t all, int32_t ignorecase);
 /* The locale's: 0 decimal separator, 1 thousands separator */
 uint8_t np_locchar(int32_t which);
 void np_formatsettings(void *fs, uint8_t *dec, uint8_t *thou);
-NBStr np_shortdateformat(void);
-int np_fileexists(NBStr name, int32_t dir);
-int np_deletefile(NBStr name);
-int np_renamefile(NBStr from, NBStr to);
-int np_createdir(NBStr name);
-int np_removedir(NBStr name);
-NBStr np_getcurrentdir(void);
-NBStr np_getenv(NBStr name);
+GxStr np_shortdateformat(void);
+int np_fileexists(GxStr name, int32_t dir);
+int np_deletefile(GxStr name);
+int np_renamefile(GxStr from, GxStr to);
+int np_createdir(GxStr name);
+int np_removedir(GxStr name);
+GxStr np_getcurrentdir(void);
+GxStr np_getenv(GxStr name);
 void np_sleep(int32_t ms);
 int64_t np_tickcount(void);
-NBStr np_syserrormessage(int32_t code);
+GxStr np_syserrormessage(int32_t code);
 
 /*---------------------------------------------------------------------------*/
 /* Str and Val */
 
-NBStr np_str_int(int64_t v, int32_t w);
-NBStr np_str_uint(uint64_t v, int32_t w);
-NBStr np_str_real(double v, int32_t w, int32_t d, int32_t style);
-void np_val_int(NBStr s, int64_t *v, int32_t *code);
-void np_val_real(NBStr s, double *v, int32_t *code);
+GxStr np_str_int(int64_t v, int32_t w);
+GxStr np_str_uint(uint64_t v, int32_t w);
+GxStr np_str_real(double v, int32_t w, int32_t d, int32_t style);
+void np_val_int(GxStr s, int64_t *v, int32_t *code);
+void np_val_real(GxStr s, double *v, int32_t *code);
 
 #endif

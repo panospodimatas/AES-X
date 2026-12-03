@@ -44,7 +44,7 @@ struct _vec_t
 void vec_push(NBasic *nb, Vec *v, void *x);
 
 /* Case-insensitive ASCII compare */
-int nb_eq(const char *a, const char *b);
+int gx_eq(const char *a, const char *b);
 
 /*---------------------------------------------------------------------------*/
 
@@ -444,23 +444,23 @@ struct _enumdef_t
 typedef struct _scope_t Scope;
 
 /* A named control of a form's .xfm */
-/* nbrt.h's nbkind_t that the compiler names: the descriptors' kinds (ncomp.h), then a menu item and a timer */
-#define NB_K_IMAGEVIEW NC_KIND_IMAGEVIEW
-#define NB_K_PICTURE NC_KIND_PICTURE
-#define NB_K_SHAPE NC_KIND_SHAPE
-#define NB_K_DRIVELIST NC_KIND_DRIVELIST
-#define NB_K_DIRLIST NC_KIND_DIRLIST
-#define NB_K_FILELIST NC_KIND_FILELIST
-#define NB_K_LAYOUT NC_KIND_LAYOUT
-#define NB_K_MENUITEM NC_KIND_MENUITEM
-#define NB_K_TIMER NC_KIND_TIMER
-#define NB_K_NONVISUAL NC_KIND_NONVISUAL
+/* gxrt.h's gxkind_t that the compiler names: the descriptors' kinds (ncomp.h), then a menu item and a timer */
+#define GX_K_IMAGEVIEW NC_KIND_IMAGEVIEW
+#define GX_K_PICTURE NC_KIND_PICTURE
+#define GX_K_SHAPE NC_KIND_SHAPE
+#define GX_K_DRIVELIST NC_KIND_DRIVELIST
+#define GX_K_DIRLIST NC_KIND_DIRLIST
+#define GX_K_FILELIST NC_KIND_FILELIST
+#define GX_K_LAYOUT NC_KIND_LAYOUT
+#define GX_K_MENUITEM NC_KIND_MENUITEM
+#define GX_K_TIMER NC_KIND_TIMER
+#define GX_K_NONVISUAL NC_KIND_NONVISUAL
 
 typedef struct _fctl_t FCtl;
 struct _fctl_t
 {
     const char *name;
-    int kind; /* nbkind_t */
+    int kind; /* gxkind_t */
     int line;
     int disabled;      /* the .xfm says so: Enabled starts False */
     int interval;      /* a timer's milliseconds */
@@ -572,7 +572,7 @@ struct _sym_t
     Proc *pset;
     int autonew;       /* Dim x As New C */
     int withevents;    /* Dim WithEvents x As C */
-    const char *sinks; /* its handlers: the NBSinkDef table */
+    const char *sinks; /* its handlers: the GxSinkDef table */
     int nsinks;
     Val cv;
     int state; /* constants: 0 not worked out, 1 working, 2 done */
@@ -580,16 +580,16 @@ struct _sym_t
     Sym *next;
 };
 
-#define NB_BUCKETS 128
+#define GX_BUCKETS 128
 
 struct _scope_t
 {
-    Sym *b[NB_BUCKETS];
+    Sym *b[GX_BUCKETS];
 };
 
 /*---------------------------------------------------------------------------*/
 
-struct _nbasic_t
+struct _gxasic_t
 {
     void *arena;
     Vec modules;
@@ -600,33 +600,33 @@ struct _nbasic_t
     uint32_t errors;
     Scope globals;
     Vec udts; /* in the order C must define them */
-    int parsed; /* nb_parse() has read every module */
-    Vec defines; /* NBDefine: the constants of #If (nbasic_define) */
+    int parsed; /* gx_parse() has read every module */
+    Vec defines; /* GxDefine: the constants of #If (nbasic_define) */
 };
 
 /* A conditional compilation constant */
-typedef struct _nbdefine_t NBDefine;
-struct _nbdefine_t
+typedef struct _gxdefine_t GxDefine;
+struct _gxdefine_t
 {
     const char *name;
     int64_t value;
 };
 
-void nb_error(NBasic *nb, const Module *mod, int line, int col, const char *fmt, ...);
+void gx_error(NBasic *nb, const Module *mod, int line, int col, const char *fmt, ...);
 
-void nb_lex(NBasic *nb, Module *mod, const char *text, uint32_t size);
+void gx_lex(NBasic *nb, Module *mod, const char *text, uint32_t size);
 
-void nb_form_scan(NBasic *nb, Module *mod, const char *path, const char *text, uint32_t size);
+void gx_form_scan(NBasic *nb, Module *mod, const char *path, const char *text, uint32_t size);
 
-void nb_parse(NBasic *nb, Module *mod);
+void gx_parse(NBasic *nb, Module *mod);
 
-void nb_emit(NBasic *nb);
+void gx_emit(NBasic *nb);
 
-void nb_builtin_names(void (*add)(void *data, const char *name), void *data);
+void gx_builtin_names(void (*add)(void *data, const char *name), void *data);
 
-void nb_output(NBasic *nb, const char *name, Buf *text);
+void gx_output(NBasic *nb, const char *name, Buf *text);
 
-const char *nb_kwname(int kind);
+const char *gx_kwname(int kind);
 
 Sym *scope_find(Scope *s, const char *name);
 

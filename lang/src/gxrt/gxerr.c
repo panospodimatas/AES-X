@@ -1,18 +1,18 @@
 /*
  * AES Everywhere
- * nbrt: run-time errors, On Error and the Err object
+ * gxrt: run-time errors, On Error and the Err object
  */
 
-#include "nbrt.h"
-#include "nbrt.inl"
+#include "gxrt.h"
+#include "gxrt.inl"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-static NBFrame *i_FRAMES = NULL;
+static GxFrame *i_FRAMES = NULL;
 static int32_t i_NUMBER = 0;
-static NBStr i_DESCRIPTION = NULL;
-static NBStr i_SOURCE = NULL;
+static GxStr i_DESCRIPTION = NULL;
+static GxStr i_SOURCE = NULL;
 
 /*---------------------------------------------------------------------------*/
 
@@ -103,7 +103,7 @@ static const char *i_message(int32_t number)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_try(NBFrame *f)
+void gx_try(GxFrame *f)
 {
     f->prev = i_FRAMES;
     f->mode = 0;
@@ -115,24 +115,24 @@ void nb_try(NBFrame *f)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_untry(NBFrame *f)
+void gx_untry(GxFrame *f)
 {
     i_FRAMES = f->prev;
 }
 
 /*---------------------------------------------------------------------------*/
 
-static NBStr i_lit(const char *s)
+static GxStr i_lit(const char *s)
 {
-    return nb_snew(s, (int32_t)strlen(s));
+    return gx_snew(s, (int32_t)strlen(s));
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* The error set: to the nearest handler, or the end of the program */
-NB_NORETURN static void i_throw(int32_t number)
+GX_NORETURN static void i_throw(int32_t number)
 {
-    NBFrame *f;
+    GxFrame *f;
     /* The nearest procedure whose handler is on; those between are left */
     for (f = i_FRAMES; f != NULL; f = f->prev)
     {
@@ -147,13 +147,13 @@ NB_NORETURN static void i_throw(int32_t number)
 
     i_files_end();
     fflush(stdout);
-    fprintf(stderr, "Run-time error '%d':\n\n%s\n", (int)number, nb_cstr(i_DESCRIPTION));
+    fprintf(stderr, "Run-time error '%d':\n\n%s\n", (int)number, gx_cstr(i_DESCRIPTION));
     exit(1);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_raise(int32_t number, NBStr source, NBStr description)
+void gx_raise(int32_t number, GxStr source, GxStr description)
 {
     if (number == 0)
     {
@@ -163,13 +163,13 @@ void nb_raise(int32_t number, NBStr source, NBStr description)
         description = NULL;
     }
     i_NUMBER = number;
-    nb_sset(&i_SOURCE, source);
+    gx_sset(&i_SOURCE, source);
     if (description != NULL)
-        nb_sset(&i_DESCRIPTION, description);
+        gx_sset(&i_DESCRIPTION, description);
     else
     {
-        NBStr d = i_lit(i_message(number));
-        nb_smove(&i_DESCRIPTION, &d);
+        GxStr d = i_lit(i_message(number));
+        gx_smove(&i_DESCRIPTION, &d);
     }
     i_throw(number);
 }
@@ -177,58 +177,58 @@ void nb_raise(int32_t number, NBStr source, NBStr description)
 /*---------------------------------------------------------------------------*/
 
 /* An error with a description of its own (UTF-8), as a DLL's "File not found: user33" */
-void nb_errtext(int32_t number, const char *text)
+void gx_errtext(int32_t number, const char *text)
 {
-    NBStr d = i_lit(text);
+    GxStr d = i_lit(text);
     i_NUMBER = number;
-    nb_sset(&i_SOURCE, NULL);
-    nb_smove(&i_DESCRIPTION, &d);
+    gx_sset(&i_SOURCE, NULL);
+    gx_smove(&i_DESCRIPTION, &d);
     i_throw(number);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_err(int32_t number)
+void gx_err(int32_t number)
 {
-    nb_raise(number, NULL, NULL);
+    gx_raise(number, NULL, NULL);
 }
 
 /*---------------------------------------------------------------------------*/
 
-void nb_errclear(void)
+void gx_errclear(void)
 {
     i_NUMBER = 0;
-    nb_sfree(&i_DESCRIPTION);
-    nb_sfree(&i_SOURCE);
+    gx_sfree(&i_DESCRIPTION);
+    gx_sfree(&i_SOURCE);
 }
 
 /*---------------------------------------------------------------------------*/
 
-int32_t nb_errnum(void)
+int32_t gx_errnum(void)
 {
     return i_NUMBER;
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_errdesc(void)
+GxStr gx_errdesc(void)
 {
-    return nb_sref(i_DESCRIPTION);
+    return gx_sref(i_DESCRIPTION);
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_errsrc(void)
+GxStr gx_errsrc(void)
 {
-    return nb_sref(i_SOURCE);
+    return gx_sref(i_SOURCE);
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr nb_error_s(int32_t number)
+GxStr gx_error_s(int32_t number)
 {
     if (number < 0 || number > 65535)
-        nb_err(5);
+        gx_err(5);
     if (number >= 1000 && strcmp(i_message(number), i_message(-1)) == 0)
         return i_lit("Application-defined or object-defined error");
     return i_lit(i_message(number));

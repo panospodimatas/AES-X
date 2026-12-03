@@ -312,7 +312,7 @@ void np_system(NPascal *np)
     np->t_str = type_new(np, T_STR);
     np->t_str->size = ptr64 ? 8 : 4;
     np->t_str->managed = 1;
-    np->t_str->cname = "NBStr";
+    np->t_str->cname = "GxStr";
     np->t_sstr = type_new(np, T_SSTR);
     np->t_sstr->sslen = 255;
     np->t_sstr->size = 256;

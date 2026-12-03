@@ -56,7 +56,7 @@ void np_init(int argc, char **argv)
         (void)argv;
     }
 #endif
-    nb_init(argc, argv);
+    gx_init(argc, argv);
     np_input.f = stdin;
     np_input.mode = 1;
     np_input.std = 1;
@@ -138,7 +138,7 @@ void np_halt(int32_t code)
 {
     code = i_finish(code);
     fflush(stdout);
-    nb_finish();
+    gx_finish();
     exit(code);
 }
 
@@ -167,7 +167,7 @@ void np_error_halt(int32_t code, const char *msg)
             fprintf(stderr, "Runtime error %d\n", (int)code);
         fflush(stderr);
     }
-    nb_finish();
+    gx_finish();
     exit(ec);
 }
 
@@ -196,11 +196,11 @@ int32_t np_paramcount(void)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr np_paramstr(int32_t i)
+GxStr np_paramstr(int32_t i)
 {
 #if defined(_WIN32)
     int n = 0;
-    NBStr s = NULL;
+    GxStr s = NULL;
     LPWSTR *w = CommandLineToArgvW(GetCommandLineW(), &n);
     if (w != NULL)
     {
@@ -211,7 +211,7 @@ NBStr np_paramstr(int32_t i)
             int bytes = WideCharToMultiByte(CP_UTF8, 0, path, (int)len, NULL, 0, NULL, NULL);
             char *u = malloc((size_t)bytes + 1);
             WideCharToMultiByte(CP_UTF8, 0, path, (int)len, u, bytes, NULL, NULL);
-            s = nb_snew(u, bytes);
+            s = gx_snew(u, bytes);
             free(u);
         }
         else if (i > 0 && i < n)
@@ -219,7 +219,7 @@ NBStr np_paramstr(int32_t i)
             int bytes = WideCharToMultiByte(CP_UTF8, 0, w[i], -1, NULL, 0, NULL, NULL);
             char *u = malloc((size_t)bytes);
             WideCharToMultiByte(CP_UTF8, 0, w[i], -1, u, bytes, NULL, NULL);
-            s = nb_snew(u, bytes - 1);
+            s = gx_snew(u, bytes - 1);
             free(u);
         }
         LocalFree(w);
@@ -228,7 +228,7 @@ NBStr np_paramstr(int32_t i)
 #else
     if (i < 0 || i >= i_argc)
         return NULL;
-    return nb_snew(i_argv[i], (int32_t)strlen(i_argv[i]));
+    return gx_snew(i_argv[i], (int32_t)strlen(i_argv[i]));
 #endif
 }
 
@@ -380,31 +380,31 @@ int64_t np_round(double x)
 /* AnsiStrings */
 
 /* A string only this variable holds, len bytes long (kept bytes copied) */
-static void i_unique(NBStr *s, int32_t len)
+static void i_unique(GxStr *s, int32_t len)
 {
-    NBStr old = *s;
-    NBStr n;
+    GxStr old = *s;
+    GxStr n;
     int32_t keep;
     if (len <= 0)
     {
-        nb_sfree(s);
+        gx_sfree(s);
         return;
     }
     if (old != NULL && old->ref == 1 && old->len == len)
         return;
-    n = nb_snew(NULL, len);
+    n = gx_snew(NULL, len);
     keep = old != NULL ? (old->len < len ? old->len : len) : 0;
     if (keep > 0)
         memcpy((char *)n->s, old->s, (size_t)keep);
     memset((char *)n->s + keep, 0, (size_t)(len - keep));
-    nb_sfree(s);
+    gx_sfree(s);
     *s = n;
 }
 
 /*---------------------------------------------------------------------------*/
 
 /* After writing bytes: the character count again */
-static void i_recount(NBStr s)
+static void i_recount(GxStr s)
 {
     int32_t i, n = 0;
     if (s == NULL)
@@ -419,7 +419,7 @@ static void i_recount(NBStr s)
 
 /*---------------------------------------------------------------------------*/
 
-uint8_t np_schar(NBStr s, int32_t i)
+uint8_t np_schar(GxStr s, int32_t i)
 {
     if (s == NULL || i < 1 || i > s->len)
         return 0;
@@ -428,7 +428,7 @@ uint8_t np_schar(NBStr s, int32_t i)
 
 /*---------------------------------------------------------------------------*/
 
-uint8_t *np_saddr(NBStr *s, int32_t i)
+uint8_t *np_saddr(GxStr *s, int32_t i)
 {
     static uint8_t none = 0;
     if (*s == NULL || i < 1 || i > (*s)->len)
@@ -439,7 +439,7 @@ uint8_t *np_saddr(NBStr *s, int32_t i)
 
 /*---------------------------------------------------------------------------*/
 
-void np_ssetchar(NBStr *s, int32_t i, uint8_t c)
+void np_ssetchar(GxStr *s, int32_t i, uint8_t c)
 {
     if (*s == NULL || i < 1 || i > (*s)->len)
         return;
@@ -450,7 +450,7 @@ void np_ssetchar(NBStr *s, int32_t i, uint8_t c)
 
 /*---------------------------------------------------------------------------*/
 
-int np_scmp(NBStr a, NBStr b)
+int np_scmp(GxStr a, GxStr b)
 {
     int32_t la = np_slen(a), lb = np_slen(b);
     int c = memcmp(la ? a->s : "", lb ? b->s : "", (size_t)(la < lb ? la : lb));
@@ -461,36 +461,36 @@ int np_scmp(NBStr a, NBStr b)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr np_char2s(uint8_t c)
+GxStr np_char2s(uint8_t c)
 {
     char b = (char)c;
-    return nb_snew(&b, 1);
+    return gx_snew(&b, 1);
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr np_ss2s(const uint8_t *ss)
+GxStr np_ss2s(const uint8_t *ss)
 {
-    return nb_snew((const char *)ss + 1, ss[0]);
+    return gx_snew((const char *)ss + 1, ss[0]);
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr np_pchar2s(const uint8_t *p)
+GxStr np_pchar2s(const uint8_t *p)
 {
     if (p == NULL)
         return NULL;
-    return nb_snew((const char *)p, (int32_t)strlen((const char *)p));
+    return gx_snew((const char *)p, (int32_t)strlen((const char *)p));
 }
 
 /*---------------------------------------------------------------------------*/
 
-NBStr np_carr2s(const uint8_t *a, int32_t n)
+GxStr np_carr2s(const uint8_t *a, int32_t n)
 {
     int32_t len = 0;
     while (len < n && a[len] != 0)
         len++;
-    return nb_snew((const char *)a, len);
+    return gx_snew((const char *)a, len);
 }
 
 /* A string into a zero-based array of Char (Free Pascal): its characters (n at most), then #0s */
@@ -519,7 +519,7 @@ void np_chars_ch(uint8_t *d, int64_t n, uint8_t c)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr np_scopy(NBStr s, int32_t i, int32_t n)
+GxStr np_scopy(GxStr s, int32_t i, int32_t n)
 {
     int32_t len = np_slen(s);
     if (i < 1)
@@ -529,13 +529,13 @@ NBStr np_scopy(NBStr s, int32_t i, int32_t n)
     if (n > len - i + 1)
         n = len - i + 1;
     if (i == 1 && n == len)
-        return nb_sref(s);
-    return nb_snew(s->s + i - 1, n);
+        return gx_sref(s);
+    return gx_snew(s->s + i - 1, n);
 }
 
 /*---------------------------------------------------------------------------*/
 
-int32_t np_spos(NBStr sub, NBStr s, int32_t start)
+int32_t np_spos(GxStr sub, GxStr s, int32_t start)
 {
     int32_t ls = np_slen(s), lsub = np_slen(sub), i;
     if (lsub == 0 || start < 1)
@@ -550,51 +550,51 @@ int32_t np_spos(NBStr sub, NBStr s, int32_t start)
 
 /*---------------------------------------------------------------------------*/
 
-void np_sdelete(NBStr *s, int32_t i, int32_t n)
+void np_sdelete(GxStr *s, int32_t i, int32_t n)
 {
     int32_t len = np_slen(*s);
-    NBStr r;
+    GxStr r;
     if (i < 1 || i > len || n <= 0)
         return;
     if (n > len - i + 1)
         n = len - i + 1;
-    r = nb_snew(NULL, len - n);
+    r = gx_snew(NULL, len - n);
     if (r != NULL)
     {
         memcpy((char *)r->s, (*s)->s, (size_t)(i - 1));
         memcpy((char *)r->s + i - 1, (*s)->s + i - 1 + n, (size_t)(len - i + 1 - n));
         i_recount(r);
     }
-    nb_sfree(s);
+    gx_sfree(s);
     *s = r;
 }
 
 /*---------------------------------------------------------------------------*/
 
-void np_sinsert(NBStr src, NBStr *s, int32_t i)
+void np_sinsert(GxStr src, GxStr *s, int32_t i)
 {
     int32_t len = np_slen(*s), ls = np_slen(src);
-    NBStr r;
+    GxStr r;
     if (ls == 0)
         return;
     if (i < 1)
         i = 1;
     if (i > len + 1)
         i = len + 1;
-    r = nb_snew(NULL, len + ls);
+    r = gx_snew(NULL, len + ls);
     if (i > 1)
         memcpy((char *)r->s, (*s)->s, (size_t)(i - 1));
     memcpy((char *)r->s + i - 1, src->s, (size_t)ls);
     if (len - i + 1 > 0)
         memcpy((char *)r->s + i - 1 + ls, (*s)->s + i - 1, (size_t)(len - i + 1));
     i_recount(r);
-    nb_sfree(s);
+    gx_sfree(s);
     *s = r;
 }
 
 /*---------------------------------------------------------------------------*/
 
-void np_ssetlength(NBStr *s, int64_t n)
+void np_ssetlength(GxStr *s, int64_t n)
 {
     if (n > INT32_MAX - 64)
         np_runerror(203);
@@ -604,13 +604,13 @@ void np_ssetlength(NBStr *s, int64_t n)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr np_supper(NBStr s)
+GxStr np_supper(GxStr s)
 {
     int32_t i, len = np_slen(s);
-    NBStr r;
+    GxStr r;
     if (len == 0)
         return NULL;
-    r = nb_snew(s->s, len);
+    r = gx_snew(s->s, len);
     for (i = 0; i < len; i++)
         ((char *)r->s)[i] = (char)np_upcase((uint8_t)r->s[i]);
     return r;
@@ -618,13 +618,13 @@ NBStr np_supper(NBStr s)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr np_slower(NBStr s)
+GxStr np_slower(GxStr s)
 {
     int32_t i, len = np_slen(s);
-    NBStr r;
+    GxStr r;
     if (len == 0)
         return NULL;
-    r = nb_snew(s->s, len);
+    r = gx_snew(s->s, len);
     for (i = 0; i < len; i++)
         ((char *)r->s)[i] = (char)np_lowcase((uint8_t)r->s[i]);
     return r;
@@ -632,12 +632,12 @@ NBStr np_slower(NBStr s)
 
 /*---------------------------------------------------------------------------*/
 
-NBStr np_stringofchar(uint8_t c, int32_t n)
+GxStr np_stringofchar(uint8_t c, int32_t n)
 {
-    NBStr r;
+    GxStr r;
     if (n <= 0)
         return NULL;
-    r = nb_snew(NULL, n);
+    r = gx_snew(NULL, n);
     memset((char *)r->s, c, (size_t)n);
     i_recount(r);
     return r;
@@ -647,12 +647,12 @@ NBStr np_stringofchar(uint8_t c, int32_t n)
 
 void np_fini_s(void *p)
 {
-    nb_sfree((NBStr *)p);
+    gx_sfree((GxStr *)p);
 }
 
 static void i_ref_s(void *p)
 {
-    nb_sref(*(NBStr *)p);
+    gx_sref(*(GxStr *)p);
 }
 
 const NPElOps np_ops_s = {np_fini_s, i_ref_s};
@@ -691,7 +691,7 @@ void np_ss_char(uint8_t *dst, int32_t max, uint8_t c)
 
 /*---------------------------------------------------------------------------*/
 
-void np_s2ss(uint8_t *dst, int32_t max, NBStr s)
+void np_s2ss(uint8_t *dst, int32_t max, GxStr s)
 {
     int32_t n = np_slen(s);
     if (n > max)
@@ -1018,7 +1018,7 @@ void np_reallocmem(void **p, intptr_t size)
 
 /*---------------------------------------------------------------------------*/
 
-void np_assert_failed(NBStr message)
+void np_assert_failed(GxStr message)
 {
     fflush(stdout);
     if (message != NULL && np_slen(message) > 0)

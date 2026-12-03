@@ -58,37 +58,37 @@ struct _gxdraw_t
 /* LoadPicture's, and what Picture gives */
 struct _pic_t
 {
-    NBObj base;
+    GxObj base;
     uint32_t *px;
     int w, h;
 };
 
 /* ---- pictures ------------------------------------------------------------------------------------------------ */
 
-static void i_pic_fields(NBObj *o)
+static void i_pic_fields(GxObj *o)
 {
     i_Pic *p = (i_Pic *)o;
     free(p->px);
     p->px = NULL;
 }
 
-static int i_pic_invoke(NBObj *o, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result);
+static int i_pic_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result);
 
-static const NBClass i_PICTURE = {"Picture", sizeof(i_Pic), NULL, NULL, i_pic_fields, i_pic_invoke, NULL};
+static const GxClass i_PICTURE = {"Picture", sizeof(i_Pic), NULL, NULL, i_pic_fields, i_pic_invoke, NULL};
 
 /* Width and Height in pixels (VB6's are HiMetric); Type: 0 none, 1 a bitmap */
-static int i_pic_invoke(NBObj *o, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result)
+static int i_pic_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
 {
     i_Pic *p = (i_Pic *)o;
     (void)args;
-    if ((kind & NB_GET) && nargs == 0 && (nb_ieq(name, "Width") || nb_ieq(name, "Height")))
+    if ((kind & GX_GET) && nargs == 0 && (gx_ieq(name, "Width") || gx_ieq(name, "Height")))
     {
-        *result = nb_vfromi(p->px == NULL ? 0 : (nb_ieq(name, "Width") ? p->w : p->h), NBV_LONG);
+        *result = gx_vfromi(p->px == NULL ? 0 : (gx_ieq(name, "Width") ? p->w : p->h), GXV_LONG);
         return 1;
     }
-    if ((kind & NB_GET) && nargs == 0 && nb_ieq(name, "Type"))
+    if ((kind & GX_GET) && nargs == 0 && gx_ieq(name, "Type"))
     {
-        *result = nb_vfromi(p->px != NULL ? 1 : 0, NBV_INTEGER);
+        *result = gx_vfromi(p->px != NULL ? 1 : 0, GXV_INTEGER);
         return 1;
     }
     return 0;
@@ -105,13 +105,13 @@ static uint32_t *i_copy(const uint32_t *px, int w, int h)
 }
 
 /* A Picture object of a copy of the pixels (NULL: an empty one) */
-static NBObj *i_newpic(const uint32_t *px, int w, int h)
+static GxObj *i_newpic(const uint32_t *px, int w, int h)
 {
-    i_Pic *p = (i_Pic *)nb_onew(&i_PICTURE);
+    i_Pic *p = (i_Pic *)gx_onew(&i_PICTURE);
     p->px = i_copy(px, w, h);
     p->w = p->px != NULL ? w : 0;
     p->h = p->px != NULL ? h : 0;
-    return (NBObj *)p;
+    return (GxObj *)p;
 }
 
 /* A file's bytes (malloc'd), NULL when it is not there */
@@ -139,9 +139,9 @@ static unsigned char *i_read(const char *path, long *size)
 }
 
 /* LoadPicture(path): PNG, JPEG, GIF, BMP; LoadPicture(): an empty picture */
-NBObj *gxdraw_loadpicture(NBStr path)
+GxObj *gxdraw_loadpicture(GxStr path)
 {
-    const char *s = nb_cstr(path);
+    const char *s = gx_cstr(path);
     long size = 0;
     unsigned char *bytes;
     i_Pic *p;
@@ -149,31 +149,31 @@ NBObj *gxdraw_loadpicture(NBStr path)
         return i_newpic(NULL, 0, 0);
     bytes = i_read(s, &size);
     if (bytes == NULL)
-        nb_err(53);
-    p = (i_Pic *)nb_onew(&i_PICTURE);
+        gx_err(53);
+    p = (i_Pic *)gx_onew(&i_PICTURE);
     p->px = ax_decode_picture(bytes, (int)size, &p->w, &p->h);
     free(bytes);
     if (p->px == NULL)
     {
-        NBObj *o = (NBObj *)p;
-        nb_ofree(&o);
-        nb_err(481);
+        GxObj *o = (GxObj *)p;
+        gx_ofree(&o);
+        gx_err(481);
     }
-    return (NBObj *)p;
+    return (GxObj *)p;
 }
 
 /* The Picture of a value: NULL for Nothing and an empty one; error 13 for anything else */
-static const i_Pic *i_picof(NBVar v)
+static const i_Pic *i_picof(GxVar v)
 {
-    NBObj *o = NULL;
-    if (v.vt == NBV_OBJECT)
+    GxObj *o = NULL;
+    if (v.vt == GXV_OBJECT)
         o = v.u.o;
-    else if (v.vt != NBV_EMPTY && !(v.vt == NBV_LONG && v.u.i == 0) && !(v.vt == NBV_INTEGER && v.u.i == 0))
-        nb_err(13);
+    else if (v.vt != GXV_EMPTY && !(v.vt == GXV_LONG && v.u.i == 0) && !(v.vt == GXV_INTEGER && v.u.i == 0))
+        gx_err(13);
     if (o == NULL)
         return NULL;
     if (o->cls != &i_PICTURE)
-        nb_err(13);
+        gx_err(13);
     return (const i_Pic *)o;
 }
 
@@ -516,7 +516,7 @@ static void i_dirfill(GxDraw *g)
 }
 
 /* The folder of a folder list's row */
-static NBStr i_rowpath(GxDraw *g, int row)
+static GxStr i_rowpath(GxDraw *g, int row)
 {
     uint32_t depth = i_depth(ax_item(g->c, row)), d;
     char path[4096];
@@ -539,7 +539,7 @@ static NBStr i_rowpath(GxDraw *g, int row)
         len = strlen(path);
         snprintf(path + len, sizeof(path) - len, "%s%s", len > 0 && path[len - 1] == i_SEP ? "" : (i_SEP == '/' ? "/" : "\\"), name);
     }
-    return nb_snew(path, (int32_t)strlen(path));
+    return gx_snew(path, (int32_t)strlen(path));
 }
 
 static void i_filefill(GxDraw *g)
@@ -560,21 +560,21 @@ static void i_dir_open(GxDraw *g)
     int row = ax_item_index(g->c);
     if (row < 0 || row >= ax_items_count(g->c))
         return;
-    NBStr s = i_rowpath(g, row);
-    char *f = i_folder(nb_cstr(s));
-    nb_sfree(&s);
+    GxStr s = i_rowpath(g, row);
+    char *f = i_folder(gx_cstr(s));
+    gx_sfree(&s);
     if (f != NULL)
     {
         free(g->path);
         g->path = f;
         i_dirfill(g);
-        g->fire(g->ctl, NBE_CHANGE);
+        g->fire(g->ctl, GXE_CHANGE);
     }
 }
 
 int gxdraw_event(GxDraw *g, int32_t event)
 {
-    if (g != NULL && g->kind == NBK_DIRLIST && event == NBE_DBLCLICK)
+    if (g != NULL && g->kind == GXK_DIRLIST && event == GXE_DBLCLICK)
     {
         i_dir_open(g);
         return 1;
@@ -593,7 +593,7 @@ static int32_t i_get(AxControl *c, const char *name, int32_t def)
     return (int32_t)(v.type == AXV_REAL ? (long long)v.r : v.i);
 }
 
-GxDraw *gxdraw_create(const int32_t kind, AxControl *c, const NBCtlDef *def, void (*fire)(void *ctl, int32_t event), void *ctl)
+GxDraw *gxdraw_create(const int32_t kind, AxControl *c, const GxCtlDef *def, void (*fire)(void *ctl, int32_t event), void *ctl)
 {
     GxDraw *g = calloc(1, sizeof(GxDraw));
     g->kind = kind;
@@ -617,7 +617,7 @@ GxDraw *gxdraw_create(const int32_t kind, AxControl *c, const NBCtlDef *def, voi
     }
     switch (kind)
     {
-    case NBK_SHAPE:
+    case GXK_SHAPE:
         /* VB6's properties, as the form made it (its .xfm's) */
         g->shape = i_get(c, "Shape", 0);
         g->bordercolor = i_get(c, "BorderColor", 0);
@@ -630,11 +630,11 @@ GxDraw *gxdraw_create(const int32_t kind, AxControl *c, const NBCtlDef *def, voi
         g->back = i_get(c, "BackColor", (int32_t)0x80000005);
         g->backstyle = i_get(c, "BackStyle", 0);
         break;
-    case NBK_DRIVELIST:
+    case GXK_DRIVELIST:
         i_drives(c);
         break;
-    case NBK_DIRLIST:
-    case NBK_FILELIST:
+    case GXK_DIRLIST:
+    case GXK_FILELIST:
     {
         AxValue m = {0};
         g->path = i_folder(".");
@@ -646,7 +646,7 @@ GxDraw *gxdraw_create(const int32_t kind, AxControl *c, const NBCtlDef *def, voi
             g->pattern = strdup(m.s);
         else
             g->pattern = strdup("*.*");
-        if (kind == NBK_DIRLIST)
+        if (kind == GXK_DIRLIST)
             i_dirfill(g);
         else
             i_filefill(g);
@@ -672,12 +672,12 @@ void gxdraw_destroy(GxDraw **gfx)
 
 static int i_is(const char *name, int32_t kind, int32_t want, int32_t nargs, int32_t n, const char *a)
 {
-    return (kind & want) && nargs == n && nb_ieq(name, a);
+    return (kind & want) && nargs == n && gx_ieq(name, a);
 }
 
-static int i_given(NBVar v)
+static int i_given(GxVar v)
 {
-    return v.vt != NBV_ERROR;
+    return v.vt != GXV_ERROR;
 }
 
 static double i_num(AxControl *c, const char *name)
@@ -689,11 +689,11 @@ static double i_num(AxControl *c, const char *name)
 }
 
 /* A point of a graphics method (Step, x, y): from CurrentX, CurrentY with Step; x, y missing: there */
-static void i_point(GxDraw *g, NBVar *args, double *x, double *y)
+static void i_point(GxDraw *g, GxVar *args, double *x, double *y)
 {
-    int step = nb_v2ll(args[0]) != 0;
-    *x = i_given(args[1]) ? nb_v2d(args[1]) : 0;
-    *y = i_given(args[2]) ? nb_v2d(args[2]) : 0;
+    int step = gx_v2ll(args[0]) != 0;
+    *x = i_given(args[1]) ? gx_v2d(args[1]) : 0;
+    *y = i_given(args[2]) ? gx_v2d(args[2]) : 0;
     if (step || !i_given(args[1]))
     {
         *x += i_num(g->c, "CurrentX");
@@ -708,14 +708,14 @@ static AxValue i_real(double r)
 }
 
 /* A value given, or none (AESXCL's default) */
-static AxValue i_opt(NBVar v, int real)
+static AxValue i_opt(GxVar v, int real)
 {
     AxValue a = {AXV_NONE, 0, 0, NULL};
     if (!i_given(v))
         return a;
     if (real)
-        return i_real(nb_v2d(v));
-    a.type = AXV_INT, a.i = nb_v2ll(v), a.r = (double)a.i;
+        return i_real(gx_v2d(v));
+    a.type = AXV_INT, a.i = gx_v2ll(v), a.r = (double)a.i;
     return a;
 }
 
@@ -723,24 +723,24 @@ static AxValue i_opt(NBVar v, int real)
 static void i_check(int r)
 {
     if (r == AX_MEMBER_BADVALUE)
-        nb_err(380);
+        gx_err(380);
     if (r < 0)
-        nb_err(438);
+        gx_err(438);
 }
 
-static int i_picture_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result)
+static int i_picture_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
 {
     AxValue a[8];
     double x, y;
     (void)result;
-    if (i_is(name, kind, NB_METHOD, nargs, 4, "PSet"))
+    if (i_is(name, kind, GX_METHOD, nargs, 4, "PSet"))
     {
         i_point(g, args, &x, &y);
         a[0] = i_real(x), a[1] = i_real(y), a[2] = i_opt(args[3], 0);
         i_check(ax_member_call(g->c, "PSet", a, 3, NULL));
         return 1;
     }
-    if (i_is(name, kind, NB_METHOD, nargs, 8, "Line"))
+    if (i_is(name, kind, GX_METHOD, nargs, 8, "Line"))
     {
         /* (Step, x1, y1), (Step, x2, y2): the second from the first; color; 0, B 1, BF 2 */
         double x2, y2;
@@ -755,62 +755,62 @@ static int i_picture_invoke(GxDraw *g, const char *name, int32_t kind, int32_t n
         i_check(ax_member_call(g->c, "Line", a, 6, NULL));
         return 1;
     }
-    if (i_is(name, kind, NB_METHOD, nargs, 8, "Circle"))
+    if (i_is(name, kind, GX_METHOD, nargs, 8, "Circle"))
     {
         /* (Step, x, y), radius, color, start, end, aspect */
         i_point(g, args, &x, &y);
-        a[0] = i_real(x), a[1] = i_real(y), a[2] = i_real(nb_v2d(args[3])), a[3] = i_opt(args[4], 0);
+        a[0] = i_real(x), a[1] = i_real(y), a[2] = i_real(gx_v2d(args[3])), a[3] = i_opt(args[4], 0);
         a[4] = i_opt(args[5], 1), a[5] = i_opt(args[6], 1), a[6] = i_opt(args[7], 1);
         if (a[6].type != AXV_NONE && a[6].r <= 0)
-            nb_err(5);
+            gx_err(5);
         i_check(ax_member_call(g->c, "Circle", a, 7, NULL));
         return 1;
     }
-    if (i_is(name, kind, NB_GET, nargs, 0, "ScaleMode") || i_is(name, kind, NB_LET, nargs, 1, "ScaleMode"))
+    if (i_is(name, kind, GX_GET, nargs, 0, "ScaleMode") || i_is(name, kind, GX_LET, nargs, 1, "ScaleMode"))
     {
         /* pixels only (not in the descriptors: AESXCL's member) */
         AxValue o = {0};
-        if (kind & NB_LET)
+        if (kind & GX_LET)
         {
-            o.type = AXV_INT, o.i = nb_v2ll(args[0]);
+            o.type = AXV_INT, o.i = gx_v2ll(args[0]);
             i_check(ax_member_set(g->c, "ScaleMode", NULL, 0, &o));
         }
         else
         {
             i_check(ax_member_get(g->c, "ScaleMode", NULL, 0, &o));
-            *result = nb_vfromi((int32_t)o.i, NBV_INTEGER);
+            *result = gx_vfromi((int32_t)o.i, GXV_INTEGER);
         }
         return 1;
     }
-    if (i_is(name, kind, NB_METHOD, nargs, 2, "Print"))
+    if (i_is(name, kind, GX_METHOD, nargs, 2, "Print"))
     {
-        NBStr s = nb_v2s(args[0]);
-        a[0].type = AXV_STR, a[0].s = nb_cstr(s), a[0].i = 0, a[0].r = 0;
-        a[1].type = AXV_BOOL, a[1].i = nb_v2b(args[1]) != 0, a[1].r = (double)a[1].i, a[1].s = NULL;
+        GxStr s = gx_v2s(args[0]);
+        a[0].type = AXV_STR, a[0].s = gx_cstr(s), a[0].i = 0, a[0].r = 0;
+        a[1].type = AXV_BOOL, a[1].i = gx_v2b(args[1]) != 0, a[1].r = (double)a[1].i, a[1].s = NULL;
         i_check(ax_member_call(g->c, "Print", a, 2, NULL));
-        nb_sfree(&s);
+        gx_sfree(&s);
         return 1;
     }
     return 0;
 }
 
 /* A Long property kept in *v: Get (1), Let (2) */
-static int i_long(const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result, const char *prop, int32_t *v)
+static int i_long(const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result, const char *prop, int32_t *v)
 {
-    if (i_is(name, kind, NB_GET, nargs, 0, prop))
+    if (i_is(name, kind, GX_GET, nargs, 0, prop))
     {
-        *result = nb_vfromi(*v, NBV_LONG);
+        *result = gx_vfromi(*v, GXV_LONG);
         return 1;
     }
-    if (i_is(name, kind, NB_LET, nargs, 1, prop))
+    if (i_is(name, kind, GX_LET, nargs, 1, prop))
     {
-        *v = (int32_t)nb_v2ll(args[0]);
+        *v = (int32_t)gx_v2ll(args[0]);
         return 2;
     }
     return 0;
 }
 
-static int i_shape_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result)
+static int i_shape_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
 {
     static const char *props[] = {"Shape", "BorderColor", "BorderWidth", "BorderStyle", "FillColor", "FillStyle", "BackColor", "BackStyle", NULL};
     int32_t *vals[8] = {&g->shape, &g->bordercolor, &g->borderwidth, &g->borderstyle, &g->fillcolor, &g->fillstyle, &g->back, &g->backstyle};
@@ -828,7 +828,7 @@ static int i_shape_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nar
             if ((i == 0 && (v < 0 || v > 5)) || (i == 2 && v < 1) || (i == 3 && (v < 0 || v > 6)) || (i == 5 && (v < 0 || v > 7)) || (i == 7 && (v < 0 || v > 1)))
             {
                 *vals[i] = was;
-                nb_err(380);
+                gx_err(380);
             }
             if (i == 5 && v > 1)
                 *vals[i] = 0;
@@ -843,13 +843,13 @@ static int i_shape_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nar
 }
 
 /* A new Path: 0 when it is the same folder; error 76 when there is no such folder */
-static int i_newpath(GxDraw *g, NBVar v)
+static int i_newpath(GxDraw *g, GxVar v)
 {
-    NBStr s = nb_v2s(v);
-    char *f = i_folder(nb_cstr(s));
-    nb_sfree(&s);
+    GxStr s = gx_v2s(v);
+    char *f = i_folder(gx_cstr(s));
+    gx_sfree(&s);
     if (f == NULL)
-        nb_err(76);
+        gx_err(76);
     if (g->path != NULL && i_nocase(f, g->path) == 0)
     {
         free(f);
@@ -860,70 +860,70 @@ static int i_newpath(GxDraw *g, NBVar v)
     return 1;
 }
 
-static void i_setstr(NBVar *result, const char *s)
+static void i_setstr(GxVar *result, const char *s)
 {
-    NBStr str = nb_snew(s, (int32_t)strlen(s));
-    *result = nb_vfroms(str);
-    nb_sfree(&str);
+    GxStr str = gx_snew(s, (int32_t)strlen(s));
+    *result = gx_vfroms(str);
+    gx_sfree(&str);
 }
 
 /* ListIndex = i of a list whose ListIndex 0 is row first: VB6's Click */
-static void i_listindex(GxDraw *g, NBVar v, int32_t lo, int32_t first)
+static void i_listindex(GxDraw *g, GxVar v, int32_t lo, int32_t first)
 {
-    int64_t i = nb_v2ll(v);
+    int64_t i = gx_v2ll(v);
     if (i < lo || i + first >= (int64_t)ax_items_count(g->c))
-        nb_err(380);
+        gx_err(380);
     if (i + first >= 0)
         ax_set_item_index(g->c, (int)(i + first));
-    g->fire(g->ctl, NBE_CLICK);
+    g->fire(g->ctl, GXE_CLICK);
 }
 
 /* A folder list: Path, List (full paths; -1 Path, -2 the folder above ...), ListCount (Path's folders), ListIndex,
  * Refresh */
-static int i_dir_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result)
+static int i_dir_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
 {
     int32_t count = ax_items_count(g->c) - g->cur - 1;
-    if (i_is(name, kind, NB_GET, nargs, 0, "Path"))
+    if (i_is(name, kind, GX_GET, nargs, 0, "Path"))
     {
         i_setstr(result, g->path);
         return 1;
     }
-    if (i_is(name, kind, NB_LET, nargs, 1, "Path"))
+    if (i_is(name, kind, GX_LET, nargs, 1, "Path"))
     {
         int changed = i_newpath(g, args[0]);
         i_dirfill(g);
         if (changed)
-            g->fire(g->ctl, NBE_CHANGE);
+            g->fire(g->ctl, GXE_CHANGE);
         return 1;
     }
-    if (i_is(name, kind, NB_GET, nargs, 0, "ListCount"))
+    if (i_is(name, kind, GX_GET, nargs, 0, "ListCount"))
     {
-        *result = nb_vfromi(count, NBV_LONG);
+        *result = gx_vfromi(count, GXV_LONG);
         return 1;
     }
-    if ((kind & (NB_GET | NB_METHOD)) && nargs == 1 && nb_ieq(name, "List"))
+    if ((kind & (GX_GET | GX_METHOD)) && nargs == 1 && gx_ieq(name, "List"))
     {
-        int64_t i = nb_v2ll(args[0]);
-        NBStr s;
+        int64_t i = gx_v2ll(args[0]);
+        GxStr s;
         if (i < -(int64_t)g->cur - 1 || i >= count)
-            nb_err(381);
+            gx_err(381);
         s = i_rowpath(g, (int)(i + g->cur + 1));
-        *result = nb_vfroms(s);
-        nb_sfree(&s);
+        *result = gx_vfroms(s);
+        gx_sfree(&s);
         return 1;
     }
-    if (i_is(name, kind, NB_GET, nargs, 0, "ListIndex"))
+    if (i_is(name, kind, GX_GET, nargs, 0, "ListIndex"))
     {
         int s = ax_item_index(g->c);
-        *result = nb_vfromi(s < 0 ? -1 : s - g->cur - 1, NBV_LONG);
+        *result = gx_vfromi(s < 0 ? -1 : s - g->cur - 1, GXV_LONG);
         return 1;
     }
-    if (i_is(name, kind, NB_LET, nargs, 1, "ListIndex"))
+    if (i_is(name, kind, GX_LET, nargs, 1, "ListIndex"))
     {
         i_listindex(g, args[0], -g->cur - 1, g->cur + 1);
         return 1;
     }
-    if (i_is(name, kind, NB_METHOD, nargs, 0, "Refresh"))
+    if (i_is(name, kind, GX_METHOD, nargs, 0, "Refresh"))
     {
         i_dirfill(g);
         return 1;
@@ -932,63 +932,63 @@ static int i_dir_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs
 }
 
 /* A file list: Path, Pattern, FileName, List, ListCount, ListIndex, Selected, Hidden, System, Refresh */
-static int i_file_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result)
+static int i_file_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
 {
     int32_t count = ax_items_count(g->c);
-    if (i_is(name, kind, NB_GET, nargs, 0, "Path"))
+    if (i_is(name, kind, GX_GET, nargs, 0, "Path"))
     {
         i_setstr(result, g->path);
         return 1;
     }
-    if (i_is(name, kind, NB_LET, nargs, 1, "Path"))
+    if (i_is(name, kind, GX_LET, nargs, 1, "Path"))
     {
         int changed = i_newpath(g, args[0]);
         i_filefill(g);
         if (changed)
-            g->fire(g->ctl, NBE_PATHCHANGE);
+            g->fire(g->ctl, GXE_PATHCHANGE);
         return 1;
     }
-    if (i_is(name, kind, NB_GET, nargs, 0, "Pattern"))
+    if (i_is(name, kind, GX_GET, nargs, 0, "Pattern"))
     {
         i_setstr(result, g->pattern);
         return 1;
     }
-    if (i_is(name, kind, NB_LET, nargs, 1, "Pattern"))
+    if (i_is(name, kind, GX_LET, nargs, 1, "Pattern"))
     {
-        NBStr s = nb_v2s(args[0]);
-        int changed = strcmp(nb_cstr(s), g->pattern) != 0;
+        GxStr s = gx_v2s(args[0]);
+        int changed = strcmp(gx_cstr(s), g->pattern) != 0;
         free(g->pattern);
-        g->pattern = strdup(nb_cstr(s)[0] != '\0' ? nb_cstr(s) : "*.*");
-        nb_sfree(&s);
+        g->pattern = strdup(gx_cstr(s)[0] != '\0' ? gx_cstr(s) : "*.*");
+        gx_sfree(&s);
         i_filefill(g);
         if (changed)
-            g->fire(g->ctl, NBE_PATTERNCHANGE);
+            g->fire(g->ctl, GXE_PATTERNCHANGE);
         return 1;
     }
-    if (i_is(name, kind, NB_GET, nargs, 0, "FileName"))
+    if (i_is(name, kind, GX_GET, nargs, 0, "FileName"))
     {
         int s = ax_item_index(g->c);
         i_setstr(result, s >= 0 ? ax_item(g->c, s) : "");
         return 1;
     }
-    if (i_is(name, kind, NB_LET, nargs, 1, "FileName"))
+    if (i_is(name, kind, GX_LET, nargs, 1, "FileName"))
     {
         /* "c:\dir\*.txt": Path and Pattern; "name.txt": that file chosen */
-        NBStr s = nb_v2s(args[0]);
-        const char *t = nb_cstr(s), *base = t, *c;
+        GxStr s = gx_v2s(args[0]);
+        const char *t = gx_cstr(s), *base = t, *c;
         for (c = t; *c != '\0'; ++c)
             if (*c == '\\' || *c == '/' || (*c == ':' && c == t + 1))
                 base = c + 1;
         if (base != t)
         {
-            NBStr dir = nb_snew(t, (int32_t)(base - t));
-            NBVar v = nb_vfroms(dir);
+            GxStr dir = gx_snew(t, (int32_t)(base - t));
+            GxVar v = gx_vfroms(dir);
             int changed = i_newpath(g, v);
-            nb_vfree(&v);
-            nb_sfree(&dir);
+            gx_vfree(&v);
+            gx_sfree(&dir);
             i_filefill(g);
             if (changed)
-                g->fire(g->ctl, NBE_PATHCHANGE);
+                g->fire(g->ctl, GXE_PATHCHANGE);
         }
         if (strchr(base, '*') != NULL || strchr(base, '?') != NULL)
         {
@@ -997,7 +997,7 @@ static int i_file_invoke(GxDraw *g, const char *name, int32_t kind, int32_t narg
             g->pattern = strdup(base);
             i_filefill(g);
             if (changed)
-                g->fire(g->ctl, NBE_PATTERNCHANGE);
+                g->fire(g->ctl, GXE_PATTERNCHANGE);
         }
         else
         {
@@ -1009,53 +1009,53 @@ static int i_file_invoke(GxDraw *g, const char *name, int32_t kind, int32_t narg
                     break;
                 }
         }
-        nb_sfree(&s);
+        gx_sfree(&s);
         return 1;
     }
-    if (i_is(name, kind, NB_GET, nargs, 0, "ListCount"))
+    if (i_is(name, kind, GX_GET, nargs, 0, "ListCount"))
     {
-        *result = nb_vfromi(count, NBV_LONG);
+        *result = gx_vfromi(count, GXV_LONG);
         return 1;
     }
-    if ((kind & (NB_GET | NB_METHOD)) && nargs == 1 && nb_ieq(name, "List"))
+    if ((kind & (GX_GET | GX_METHOD)) && nargs == 1 && gx_ieq(name, "List"))
     {
-        int64_t i = nb_v2ll(args[0]);
+        int64_t i = gx_v2ll(args[0]);
         if (i < 0 || i >= count)
-            nb_err(381);
+            gx_err(381);
         i_setstr(result, ax_item(g->c, (int)i));
         return 1;
     }
-    if ((kind & (NB_GET | NB_METHOD)) && nargs == 1 && nb_ieq(name, "Selected"))
+    if ((kind & (GX_GET | GX_METHOD)) && nargs == 1 && gx_ieq(name, "Selected"))
     {
-        int64_t i = nb_v2ll(args[0]);
+        int64_t i = gx_v2ll(args[0]);
         if (i < 0 || i >= count)
-            nb_err(381);
-        *result = nb_vfromb(ax_item_index(g->c) == (int)i ? -1 : 0);
+            gx_err(381);
+        *result = gx_vfromb(ax_item_index(g->c) == (int)i ? -1 : 0);
         return 1;
     }
-    if (i_is(name, kind, NB_GET, nargs, 0, "ListIndex"))
+    if (i_is(name, kind, GX_GET, nargs, 0, "ListIndex"))
     {
         int s = ax_item_index(g->c);
-        *result = nb_vfromi(s < 0 ? -1 : s, NBV_LONG);
+        *result = gx_vfromi(s < 0 ? -1 : s, GXV_LONG);
         return 1;
     }
-    if (i_is(name, kind, NB_LET, nargs, 1, "ListIndex"))
+    if (i_is(name, kind, GX_LET, nargs, 1, "ListIndex"))
     {
         i_listindex(g, args[0], -1, 0);
         return 1;
     }
-    if (i_is(name, kind, NB_GET, nargs, 0, "Hidden") || i_is(name, kind, NB_GET, nargs, 0, "System"))
+    if (i_is(name, kind, GX_GET, nargs, 0, "Hidden") || i_is(name, kind, GX_GET, nargs, 0, "System"))
     {
-        *result = nb_vfromb((nb_ieq(name, "Hidden") ? g->hidden : g->system) ? -1 : 0);
+        *result = gx_vfromb((gx_ieq(name, "Hidden") ? g->hidden : g->system) ? -1 : 0);
         return 1;
     }
-    if (i_is(name, kind, NB_LET, nargs, 1, "Hidden") || i_is(name, kind, NB_LET, nargs, 1, "System"))
+    if (i_is(name, kind, GX_LET, nargs, 1, "Hidden") || i_is(name, kind, GX_LET, nargs, 1, "System"))
     {
-        *(nb_ieq(name, "Hidden") ? &g->hidden : &g->system) = nb_v2b(args[0]) != 0;
+        *(gx_ieq(name, "Hidden") ? &g->hidden : &g->system) = gx_v2b(args[0]) != 0;
         i_filefill(g);
         return 1;
     }
-    if (i_is(name, kind, NB_METHOD, nargs, 0, "Refresh"))
+    if (i_is(name, kind, GX_METHOD, nargs, 0, "Refresh"))
     {
         i_filefill(g);
         return 1;
@@ -1063,19 +1063,19 @@ static int i_file_invoke(GxDraw *g, const char *name, int32_t kind, int32_t narg
     return 0;
 }
 
-static int i_drive_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result, int *change)
+static int i_drive_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result, int *change)
 {
-    if (i_is(name, kind, NB_GET, nargs, 0, "Drive"))
+    if (i_is(name, kind, GX_GET, nargs, 0, "Drive"))
     {
         int s = ax_item_index(g->c);
         i_setstr(result, s >= 0 ? ax_item(g->c, s) : "");
         return 1;
     }
-    if (i_is(name, kind, NB_LET, nargs, 1, "Drive"))
+    if (i_is(name, kind, GX_LET, nargs, 1, "Drive"))
     {
         /* "d", "D:", "d: [DATA]": the drive by its letter; Linux: the file system a path is on */
-        NBStr s = nb_v2s(args[0]);
-        const char *t = nb_cstr(s);
+        GxStr s = gx_v2s(args[0]);
+        const char *t = gx_cstr(s);
         int i, n = ax_items_count(g->c);
 #if defined(_WIN32)
         char want = (char)(t[0] >= 'A' && t[0] <= 'Z' ? t[0] - 'A' + 'a' : t[0]);
@@ -1094,9 +1094,9 @@ static int i_drive_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nar
         }
         i = best;
 #endif
-        nb_sfree(&s);
+        gx_sfree(&s);
         if (i == n)
-            nb_err(68);
+            gx_err(68);
         if (i != ax_item_index(g->c))
         {
             ax_set_item_index(g->c, i);
@@ -1104,7 +1104,7 @@ static int i_drive_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nar
         }
         return 1;
     }
-    if (i_is(name, kind, NB_METHOD, nargs, 0, "Refresh"))
+    if (i_is(name, kind, GX_METHOD, nargs, 0, "Refresh"))
     {
         i_drives(g->c);
         return 1;
@@ -1112,17 +1112,17 @@ static int i_drive_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nar
     return 0;
 }
 
-int gxdraw_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result, int *change)
+int gxdraw_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result, int *change)
 {
     /* Picture: a picture box's and an image's */
-    if ((g->kind == NBK_PICTURE || g->kind == NBK_IMAGEVIEW) && i_is(name, kind, NB_GET, nargs, 0, "Picture"))
+    if ((g->kind == GXK_PICTURE || g->kind == GXK_IMAGEVIEW) && i_is(name, kind, GX_GET, nargs, 0, "Picture"))
     {
-        NBObj *p = i_newpic(g->pic, g->pw, g->ph);
-        *result = nb_vfromo(p);
-        nb_ofree(&p);
+        GxObj *p = i_newpic(g->pic, g->pw, g->ph);
+        *result = gx_vfromo(p);
+        gx_ofree(&p);
         return 1;
     }
-    if ((g->kind == NBK_PICTURE || g->kind == NBK_IMAGEVIEW) && (kind & (NB_LET | NB_SET)) && nargs == 1 && nb_ieq(name, "Picture"))
+    if ((g->kind == GXK_PICTURE || g->kind == GXK_IMAGEVIEW) && (kind & (GX_LET | GX_SET)) && nargs == 1 && gx_ieq(name, "Picture"))
     {
         const i_Pic *p = i_picof(args[0]);
         free(g->pic);
@@ -1134,15 +1134,15 @@ int gxdraw_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs, NBVa
     }
     switch (g->kind)
     {
-    case NBK_PICTURE:
+    case GXK_PICTURE:
         return i_picture_invoke(g, name, kind, nargs, args, result);
-    case NBK_SHAPE:
+    case GXK_SHAPE:
         return i_shape_invoke(g, name, kind, nargs, args, result);
-    case NBK_DRIVELIST:
+    case GXK_DRIVELIST:
         return i_drive_invoke(g, name, kind, nargs, args, result, change);
-    case NBK_DIRLIST:
+    case GXK_DIRLIST:
         return i_dir_invoke(g, name, kind, nargs, args, result);
-    case NBK_FILELIST:
+    case GXK_FILELIST:
         return i_file_invoke(g, name, kind, nargs, args, result);
     default:
         return 0;

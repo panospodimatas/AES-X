@@ -20,7 +20,7 @@ typedef enum _ref_t
     R_OBJECT,  /* an object of a class or a form (mod) */
     R_UDT,     /* a variable of a Type */
     R_ENUM,    /* an Enum's name */
-    R_CONTROL, /* a form's control (ctl: its nbkind_t) */
+    R_CONTROL, /* a form's control (ctl: its gxkind_t) */
     R_ERR,
     R_DEBUG,
     R_COLL,
@@ -107,7 +107,7 @@ static void i_add(void *data, const char *name)
         return;
     for (i = 0; i < ns->v.n; ++i)
     {
-        if (nb_eq(ns->v.p[i], name))
+        if (gx_eq(ns->v.p[i], name))
             return;
     }
     vec_push(ns->nb, &ns->v, (void *)name);
@@ -153,7 +153,7 @@ static void i_parse_all(NBasic *nb)
     if (nb->parsed)
         return;
     for (i = 0; i < nb->modules.n; ++i)
-        nb_parse(nb, nb->modules.p[i]);
+        gx_parse(nb, nb->modules.p[i]);
     nb->parsed = 1;
 }
 
@@ -209,7 +209,7 @@ static Module *i_module(NBasic *nb, const char *name)
     for (i = 0; i < nb->modules.n; ++i)
     {
         Module *mod = nb->modules.p[i];
-        if (nb_eq(mod->name, name))
+        if (gx_eq(mod->name, name))
             return mod;
     }
     return NULL;
@@ -226,7 +226,7 @@ static Udt *i_udt(NBasic *nb, const char *name)
         for (k = 0; k < mod->types.n; ++k)
         {
             Udt *u = mod->types.p[k];
-            if (nb_eq(u->name, name))
+            if (gx_eq(u->name, name))
                 return u;
         }
     }
@@ -246,9 +246,9 @@ static Ref i_of_type(NBasic *nb, const Ty *ty)
             r.kind = R_OBJECT, r.mod = mod;
         else if ((r.udt = i_udt(nb, ty->tname)) != NULL)
             r.kind = R_UDT;
-        else if (nb_eq(ty->tname, "Collection"))
+        else if (gx_eq(ty->tname, "Collection"))
             r.kind = R_COLL;
-        else if (nb_eq(ty->tname, "CommonDialog"))
+        else if (gx_eq(ty->tname, "CommonDialog"))
             r.kind = R_DLG;
     }
     return r;
@@ -292,7 +292,7 @@ static void i_find_local(void *data, Stmt *s)
         for (i = 0; i < s->decls.n; ++i)
         {
             Decl *d = s->decls.p[i];
-            if (nb_eq(d->name, f->name))
+            if (gx_eq(d->name, f->name))
                 f->decl = d;
         }
     }
@@ -308,7 +308,7 @@ static Param *i_param(Proc *p, const char *name)
     for (i = 0; p != NULL && i < p->params.n; ++i)
     {
         Param *pm = p->params.p[i];
-        if (nb_eq(pm->name, name))
+        if (gx_eq(pm->name, name))
             return pm;
     }
     return NULL;
@@ -328,7 +328,7 @@ static Decl *i_mod_decl(Module *mod, const char *name, int pub)
         for (k = 0; k < s->decls.n; ++k)
         {
             Decl *d = s->decls.p[k];
-            if (nb_eq(d->name, name))
+            if (gx_eq(d->name, name))
                 return d;
         }
     }
@@ -344,7 +344,7 @@ static Proc *i_mod_proc(Module *mod, const char *name, int pub)
     for (i = 0; i < mod->procs.n; ++i)
     {
         Proc *p = mod->procs.p[i];
-        if ((!pub || !p->is_private) && nb_eq(p->name, name))
+        if ((!pub || !p->is_private) && gx_eq(p->name, name))
         {
             /* A property's Get says its type */
             if (found == NULL || p->prop == 1)
@@ -362,7 +362,7 @@ static FCtl *i_control(Module *mod, const char *name)
     for (i = 0; mod->is_form && i < mod->fctls.n; ++i)
     {
         FCtl *c = mod->fctls.p[i];
-        if (nb_eq(c->name, name))
+        if (gx_eq(c->name, name))
             return c;
     }
     return NULL;
@@ -376,7 +376,7 @@ static EnumDef *i_enum(Module *mod, const char *name, int pub)
     for (i = 0; i < mod->enums.n; ++i)
     {
         EnumDef *e = mod->enums.p[i];
-        if ((!pub || !e->is_private) && nb_eq(e->name, name))
+        if ((!pub || !e->is_private) && gx_eq(e->name, name))
             return e;
     }
     return NULL;
@@ -454,7 +454,7 @@ static Ref i_member(Place *pl, const Ref *r, const char *name, Loc *loc)
         for (i = 0; i < r->udt->members.n; ++i)
         {
             Decl *d = r->udt->members.p[i];
-            if (nb_eq(d->name, name))
+            if (gx_eq(d->name, name))
             {
                 i_loc(loc, r->udt->mod, d->line, d->col);
                 return i_of_type(pl->nb, &d->ty);
@@ -469,7 +469,7 @@ static Ref i_member(Place *pl, const Ref *r, const char *name, Loc *loc)
         for (i = 0; i < r->en->members.n; ++i)
         {
             Decl *d = r->en->members.p[i];
-            if (nb_eq(d->name, name) && loc != NULL)
+            if (gx_eq(d->name, name) && loc != NULL)
             {
                 int m;
                 for (m = 0; m < pl->nb->modules.n; ++m)
@@ -504,7 +504,7 @@ static Ref i_name(Place *pl, const char *name, Loc *loc)
     memset(&r, 0, sizeof(r));
     memset(&f, 0, sizeof(f));
 
-    if (nb_eq(name, "Me") && pl->mod->is_class)
+    if (gx_eq(name, "Me") && pl->mod->is_class)
     {
         r.kind = R_OBJECT;
         r.mod = pl->mod;
@@ -527,7 +527,7 @@ static Ref i_name(Place *pl, const char *name, Loc *loc)
             i_loc(loc, pl->mod, f.decl->line, f.decl->col);
             return i_of_type(pl->nb, &f.decl->ty);
         }
-        if (pl->proc->is_func && nb_eq(pl->proc->name, name))
+        if (pl->proc->is_func && gx_eq(pl->proc->name, name))
         {
             i_loc(loc, pl->mod, pl->proc->line, pl->proc->col);
             return i_of_type(pl->nb, &pl->proc->ret);
@@ -556,7 +556,7 @@ static Ref i_name(Place *pl, const char *name, Loc *loc)
     for (i = 0; i < pl->nb->modules.n; ++i)
     {
         Module *mod = pl->nb->modules.p[i];
-        if (nb_eq(mod->name, name) && (!mod->is_class || mod->is_form))
+        if (gx_eq(mod->name, name) && (!mod->is_class || mod->is_form))
         {
             /* A form's name is its default instance */
             r.kind = mod->is_form ? R_OBJECT : R_MODULE;
@@ -581,7 +581,7 @@ static Ref i_name(Place *pl, const char *name, Loc *loc)
     {
         Module *mod = pl->nb->modules.p[i];
         Udt *u = NULL;
-        if (nb_eq(mod->name, name) && mod->is_class)
+        if (gx_eq(mod->name, name) && mod->is_class)
         {
             /* A class's name: where it is, nothing to complete after it */
             i_loc(loc, mod, 1, 1);
@@ -594,9 +594,9 @@ static Ref i_name(Place *pl, const char *name, Loc *loc)
         }
     }
 
-    if (nb_eq(name, "Err"))
+    if (gx_eq(name, "Err"))
         r.kind = R_ERR;
-    else if (nb_eq(name, "Debug"))
+    else if (gx_eq(name, "Debug"))
         r.kind = R_DEBUG;
     return r;
 }
@@ -896,9 +896,9 @@ static void i_add_all(Names *ns, Place *pl)
     }
 
     for (i = KW_AND; i < KW_LAST; ++i)
-        i_add(ns, nb_kwname(i));
+        i_add(ns, gx_kwname(i));
     i_add_list(ns, i_WORDS);
-    nb_builtin_names(i_add, ns);
+    gx_builtin_names(i_add, ns);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -993,7 +993,7 @@ int nbasic_definition(NBasic *nb, const char *pathname, uint32_t line, const cha
 
 /*---------------------------------------------------------------------------*/
 
-/* By NBE number (the descriptors' NC_EV_) */
+/* By GXE number (the descriptors' NC_EV_) */
 uint32_t nbasic_form_events(uint32_t kind)
 {
     const NComp *comp = ncomp_of_kind(kind);

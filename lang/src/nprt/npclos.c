@@ -111,7 +111,7 @@ int32_t np_hash_bytes(const void *p, size_t n)
 
 /*---------------------------------------------------------------------------*/
 
-int32_t np_hash_str(NBStr s)
+int32_t np_hash_str(GxStr s)
 {
     return s != NULL ? np_hash_bytes(s->s, (size_t)s->len) : np_hash_bytes("", 0);
 }

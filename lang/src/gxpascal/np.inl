@@ -274,7 +274,7 @@ typedef enum _tkind_t
     T_WCHAR, /* UTF-16 unit */
     T_ENUM,
     T_REAL,
-    T_STR,  /* AnsiString: refcounted UTF-8 (NBStr) */
+    T_STR,  /* AnsiString: refcounted UTF-8 (GxStr) */
     T_SSTR, /* ShortString, string[N] */
     T_PTR,  /* base NULL: Pointer */
     T_NIL,

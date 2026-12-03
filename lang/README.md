@@ -18,7 +18,7 @@ vbimport writes VB6 forms as `.xfm`; `gx\tools\nform2xfm.ps1` turned NappBuilder
 |---|---|
 | `src/gxbasic` | gxBasic's compiler (a library: the tool, the VB6 importer and the IDE use it) |
 | `src/gxpascal` | gxPascal's compiler, and the Delphi (`dfmimport`) and C header (`chimport`) importers |
-| `src/nbrt` | gxBasic's run time (strings, Variants, files, formats, dates...): every gxBasic and gxPascal program links it |
+| `src/gxrt` | gxBasic's run time (strings, Variants, files, formats, dates...): every gxBasic and gxPascal program links it |
 | `src/nprt` | gxPascal's run time (the System unit's C, Crt, Dos, threads, RTTI...) |
 | `src/bgi` | the Borland Graphics Interface: `<graphics.h>` for C, the Graph unit for Pascal |
 | `src/ncomp/ncdialog.*` | the system's file, colour and font dialogs (VB6's CommonDialog) |
@@ -40,4 +40,5 @@ checks both are up to date.
     .\tests\pascal.ps1          gxPascal's programs, errors, C headers, Turbo Vision, the BGI
     ..\gx\build.ps1             gx (the forms' run time on AESXCL), then ..\gx\basic.ps1: gxBasic's forms
 
-The C identifiers keep their short prefixes (`nb_`, `np_`, `NBVar`, `NCtl`...).
+The run time's C API is `gx_` (`gx_sfree`, `GxVar`, `GXV_LONG`, `GXRT_LEAKS`: was NappBasic's `nb_`, renamed by
+`tools\rename-gxrt.ps1`); gxPascal's run time keeps `np_`, the components' API `NCtl`/`nctl_`.

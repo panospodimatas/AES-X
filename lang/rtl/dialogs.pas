@@ -4,7 +4,7 @@ unit Dialogs;
   find and replace, a .nform's or one the program makes (TOpenDialog.Create(nil)),
   each shown by its Execute. A message is the system's message box (Windows'; on the
   others nbgui's window); in a program without forms, and in hidden mode
-  (NBRT_GUI_HIDDEN), it is printed and answered with its first button, and an input
+  (GXRT_GUI_HIDDEN), it is printed and answered with its first button, and an input
   box gives its default. }
 
 { Delphi's mode, whatever the program's }

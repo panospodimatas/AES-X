@@ -169,7 +169,7 @@ static char i_lower(char c)
 
 /*---------------------------------------------------------------------------*/
 
-int nb_eq(const char *a, const char *b)
+int gx_eq(const char *a, const char *b)
 {
     for (; *a != '\0' && *b != '\0'; ++a, ++b)
     {
@@ -186,7 +186,7 @@ static unsigned i_hash(const char *s)
     unsigned h = 5381;
     for (; *s != '\0'; ++s)
         h = h * 33 + (unsigned char)i_lower(*s);
-    return h % NB_BUCKETS;
+    return h % GX_BUCKETS;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -196,7 +196,7 @@ Sym *scope_find(Scope *s, const char *name)
     Sym *sym = s->b[i_hash(name)];
     for (; sym != NULL; sym = sym->next)
     {
-        if (nb_eq(sym->name, name))
+        if (gx_eq(sym->name, name))
             return sym;
     }
     return NULL;
@@ -209,7 +209,7 @@ Sym *scope_next(Sym *from, const char *name)
     Sym *sym = from->next;
     for (; sym != NULL; sym = sym->next)
     {
-        if (nb_eq(sym->name, name))
+        if (gx_eq(sym->name, name))
             return sym;
     }
     return NULL;
@@ -226,7 +226,7 @@ void scope_add(Scope *s, Sym *sym)
 
 /*---------------------------------------------------------------------------*/
 
-void nb_error(NBasic *nb, const Module *mod, int line, int col, const char *fmt, ...)
+void gx_error(NBasic *nb, const Module *mod, int line, int col, const char *fmt, ...)
 {
     char text[512];
     va_list ap;
@@ -243,7 +243,7 @@ void nb_error(NBasic *nb, const Module *mod, int line, int col, const char *fmt,
 
 /*---------------------------------------------------------------------------*/
 
-void nb_output(NBasic *nb, const char *name, Buf *text)
+void gx_output(NBasic *nb, const char *name, Buf *text)
 {
     vec_push(nb, &nb->out_names, ar_printf(nb, "%s", name));
     vec_push(nb, &nb->out_texts, ar_strndup(nb, text->p != NULL ? text->p : "", text->len));
@@ -270,7 +270,7 @@ NBasic *nbasic_create(void)
 
 void nbasic_define(NBasic *nb, const char *name, int64_t value)
 {
-    NBDefine *d = ar_alloc(nb, sizeof(NBDefine));
+    GxDefine *d = ar_alloc(nb, sizeof(GxDefine));
     d->name = ar_printf(nb, "%s", name);
     d->value = value;
     vec_push(nb, &nb->defines, d);
@@ -325,12 +325,12 @@ void nbasic_source(NBasic *nb, const char *pathname, const char *text, uint32_t 
     mod->name = i_basename(nb, pathname);
     {
         size_t n = strlen(pathname);
-        mod->is_class = n > 4 && (nb_eq(pathname + n - 4, ".cls") || nb_eq(pathname + n - 4, ".frm"));
-        mod->is_form = n > 4 && nb_eq(pathname + n - 4, ".frm");
+        mod->is_class = n > 4 && (gx_eq(pathname + n - 4, ".cls") || gx_eq(pathname + n - 4, ".frm"));
+        mod->is_form = n > 4 && gx_eq(pathname + n - 4, ".frm");
     }
     mod->scope = ar_alloc(nb, sizeof(Scope));
     vec_push(nb, &nb->modules, mod);
-    nb_lex(nb, mod, text, size);
+    gx_lex(nb, mod, text, size);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -342,9 +342,9 @@ void nbasic_form(NBasic *nb, const char *pathname, const char *text, uint32_t si
     for (i = nb->modules.n - 1; i >= 0; --i)
     {
         Module *mod = nb->modules.p[i];
-        if (mod->is_form && mod->formname == NULL && nb_eq(i_basename(nb, mod->path), base))
+        if (mod->is_form && mod->formname == NULL && gx_eq(i_basename(nb, mod->path), base))
         {
-            nb_form_scan(nb, mod, pathname, text, size);
+            gx_form_scan(nb, mod, pathname, text, size);
             return;
         }
     }
@@ -352,7 +352,7 @@ void nbasic_form(NBasic *nb, const char *pathname, const char *text, uint32_t si
         Module where;
         memset(&where, 0, sizeof(where));
         where.path = pathname;
-        nb_error(nb, &where, 1, 1, "no form's code (%s.frm) for this .xfm", base);
+        gx_error(nb, &where, 1, 1, "no form's code (%s.frm) for this .xfm", base);
     }
 }
 
@@ -364,11 +364,11 @@ uint32_t nbasic_compile(NBasic *nb)
     if (!nb->parsed)
     {
         for (i = 0; i < nb->modules.n; ++i)
-            nb_parse(nb, nb->modules.p[i]);
+            gx_parse(nb, nb->modules.p[i]);
         nb->parsed = 1;
     }
     if (nb->errors == 0)
-        nb_emit(nb);
+        gx_emit(nb);
     return nb->errors;
 }
 

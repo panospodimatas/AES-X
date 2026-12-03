@@ -1,4 +1,4 @@
-' Statements that fail under On Error Resume Next leave no strings behind (NBRT_LEAKS)
+' Statements that fail under On Error Resume Next leave no strings behind (GXRT_LEAKS)
 Sub Main()
     Dim root As String, i As Integer
     root = "C:\nb<bad>"
