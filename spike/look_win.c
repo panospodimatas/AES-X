@@ -1,0 +1,333 @@
+/* AESVCL (A2): the AES in Windows's current look.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * The user (2026-12-02): every platform's own current theme.  On Windows that is two things:
+ *  - the theme the AES draws with (GemX's struct theme: its colours, its fonts) made from Windows's: the system
+ *    colours (GetSysColor), the accent (DWM's colourisation), the UI font (the message font, Segoe UI 9pt) and
+ *    Consolas for the monospace one; aes_native_theme() is called by look() (lib/aes/look.c, patched);
+ *  - the standard objects drawn by Windows's visual styles (UxTheme): a push button, a check box, a radio
+ *    button, a group's frame (MagiC's styled G_BUTTONs) and an edit field's border.  objc.c's draw_one asks
+ *    aes_native_draw() first (patched); 0 leaves the object to the AES's own drawing in the theme above.
+ * The drawing goes into the shell's framebuffer (aesw_dc(), a DIB section) through the AES's clip, and the
+ * pixels are marked for the windows' copier (vdi_mark).
+ *
+ * Which object has the keyboard's focus, and which is under the mouse (hot), the AES does not know: AESVCL
+ * says so (aesw_look_focus, aesw_look_hot) and the object is drawn so. */
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <uxtheme.h>
+#include <vsstyle.h>
+#include <vssym32.h>
+#include <dwmapi.h>
+#include <stdio.h>
+#include <string.h>
+#include "theme.h"
+
+/* GEM's numbers (aes.h is not included beside windows.h) */
+#define G_BUTTON        26
+#define OF_DEFAULT      0x0002
+#define OF_RBUTTON      0x0010
+#define OS_SELECTED     0x0001
+#define OS_CROSSED      0x0002
+#define OS_DISABLED     0x0008
+#define OS_WHITEBAK     0x0040
+
+extern void *aesw_dc(void);
+extern void aes_objc_clip(short *x, short *y, short *w, short *h);
+extern void vdi_mark(int x1, int y1, int x2, int y2);
+extern int look_in(void);                   /* LOOK_OBJECTS (0): a program's objects, not the menus */
+
+static HTHEME th_button, th_edit;
+static HFONT ui_font;
+static int ui_height;                       /* the UI font's line, pixels */
+static int tried;
+static void *focus_tree, *hot_tree;
+static short focus_obj = -1, hot_obj = -1;
+
+/* ---- the theme from Windows's settings ----------------------------------------------------------------------- */
+
+static struct theme_rgba rgba(COLORREF c)
+{
+    struct theme_rgba r = { GetRValue(c), GetGValue(c), GetBValue(c), 255 };
+    return r;
+}
+
+static struct theme_rgba sys(int index)
+{
+    return rgba(GetSysColor(index));
+}
+
+static COLORREF accent_colour(void)
+{
+    DWORD c = 0;
+    BOOL opaque = FALSE;
+    if (SUCCEEDED(DwmGetColorizationColor(&c, &opaque)))
+        return RGB((c >> 16) & 255, (c >> 8) & 255, c & 255);      /* 0xAARRGGBB */
+    return GetSysColor(COLOR_HIGHLIGHT);
+}
+
+static void ui_font_spec(struct theme_font_spec *f, LOGFONTW *out)
+{
+    NONCLIENTMETRICSW ncm;
+    memset(&ncm, 0, sizeof(ncm));
+    ncm.cbSize = sizeof(ncm);
+    SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0);
+    LOGFONTW lf = ncm.lfMessageFont;
+    if (!lf.lfFaceName[0])
+        wcscpy(lf.lfFaceName, L"Segoe UI"), lf.lfHeight = -12;
+    if (out)
+        *out = lf;
+    if (!f)
+        return;
+    WideCharToMultiByte(CP_UTF8, 0, lf.lfFaceName, -1, f->family, sizeof(f->family), NULL, NULL);
+    int px = lf.lfHeight < 0 ? -lf.lfHeight : lf.lfHeight ? lf.lfHeight : 12;
+    f->points = (px * 72 + 48) / 96;        /* the VDI's rule: points at 96 dpi; 12 px = 9 pt */
+    f->weight = lf.lfWeight >= FW_BOLD ? 200 : 80;
+    f->italic = lf.lfItalic != 0;
+}
+
+void aes_native_theme(struct theme *t)
+{
+    struct theme_rgba face = sys(COLOR_BTNFACE), text = sys(COLOR_BTNTEXT), shadow = sys(COLOR_BTNSHADOW);
+    struct theme_rgba accent = rgba(accent_colour());
+    t->color[TC_PAPER] = face;
+    t->color[TC_INK] = text;
+    t->color[TC_WINDOW] = sys(COLOR_WINDOW);
+    t->color[TC_BUTTON] = face;
+    t->color[TC_BUTTON_TEXT] = text;
+    t->color[TC_BUTTON_FRAME] = shadow;
+    t->color[TC_BUTTON_SELECTED] = sys(COLOR_3DLIGHT);
+    t->color[TC_BUTTON_SELECTED_TEXT] = text;
+    t->color[TC_BUTTON_DEFAULT] = face;
+    t->color[TC_BUTTON_DEFAULT_TEXT] = text;
+    t->color[TC_BUTTON_DEFAULT_FRAME] = accent;
+    t->color[TC_SELECTED] = sys(COLOR_HIGHLIGHT);
+    t->color[TC_SELECTED_TEXT] = sys(COLOR_HIGHLIGHTTEXT);
+    t->color[TC_SELECTION] = sys(COLOR_HIGHLIGHT);
+    t->color[TC_SELECTION_TEXT] = sys(COLOR_HIGHLIGHTTEXT);
+    t->color[TC_MENU] = sys(COLOR_MENU);
+    t->color[TC_MENU_TEXT] = sys(COLOR_MENUTEXT);
+    t->color[TC_MENU_DISABLED] = sys(COLOR_GRAYTEXT);
+    t->color[TC_MENU_SEPARATOR] = shadow;
+    t->color[TC_MENU_FRAME] = shadow;
+    t->color[TC_SCROLL_TROUGH] = sys(COLOR_SCROLLBAR);
+    t->color[TC_SCROLL_BUTTON] = face;
+    t->color[TC_SCROLL_THUMB] = shadow;
+    t->color[TC_SCROLL_LINE] = shadow;
+    t->color[TC_DIALOG_FRAME] = sys(COLOR_WINDOWFRAME);
+    t->color[TC_LIGHT] = sys(COLOR_BTNHIGHLIGHT);
+    t->color[TC_DARK] = shadow;
+    t->color[TC_ACCENT] = accent;
+    t->color[TC_CLICK] = accent;
+    t->color[TC_DESKTOP] = sys(COLOR_DESKTOP);
+    t->color[TC_SCREEN] = sys(COLOR_DESKTOP);
+    t->color[TC_WINDOW_FRAME] = sys(COLOR_ACTIVEBORDER);
+    t->accent = accent;
+    snprintf(t->accent_name, sizeof(t->accent_name), "#%02x%02x%02x", accent.r, accent.g, accent.b);
+    for (int k = 0; k < TC_COUNT; k++)
+        t->paint[k].op = THEME_PAINT_VALUE, t->paint[k].a = t->color[k];
+    t->metric[TM_BOX_STYLE] = 0;            /* not TOS 4's boxes: Windows's */
+    t->metric[TM_BEVEL] = 1;                /* a 3D object's edges: Windows's light and shadow */
+    ui_font_spec(&t->font[TF_UI], NULL);
+    snprintf(t->font[TF_MONO].family, sizeof(t->font[TF_MONO].family), "Consolas");
+    t->font[TF_MONO].points = 10;
+    t->scheme = THEME_SCHEME_LIGHT;         /* Win32's controls are light; dark mode waits (A6) */
+    snprintf(t->name, sizeof(t->name), "windows");
+    snprintf(t->label, sizeof(t->label), "Windows");
+}
+
+/* ---- the visual styles --------------------------------------------------------------------------------------- */
+
+static int styles(void)
+{
+    if (!tried) {
+        tried = 1;
+        if (IsThemeActive()) {
+            th_button = OpenThemeData(NULL, L"BUTTON");
+            th_edit = OpenThemeData(NULL, L"EDIT");
+        }
+        LOGFONTW lf;
+        ui_font_spec(NULL, &lf);
+        ui_font = CreateFontIndirectW(&lf);
+        HDC dc = CreateCompatibleDC(NULL);
+        HFONT o = SelectObject(dc, ui_font);
+        TEXTMETRICW tm;
+        GetTextMetricsW(dc, &tm);
+        ui_height = tm.tmHeight;
+        SelectObject(dc, o);
+        DeleteDC(dc);
+    }
+    return th_button != NULL;
+}
+
+int aesw_look_native(void)
+{
+    return styles();
+}
+
+void aesw_look_focus(void *tree, short obj)
+{
+    focus_tree = tree, focus_obj = obj;
+}
+
+void aesw_look_hot(void *tree, short obj)
+{
+    hot_tree = tree, hot_obj = obj;
+}
+
+/* the AES's clip on the framebuffer's DC; the part of (x, y, w, h) in it, 0 if none */
+static HDC begin(short x, short y, short w, short h, RECT *mark)
+{
+    short cx, cy, cw, ch;
+    aes_objc_clip(&cx, &cy, &cw, &ch);
+    int x0 = x > cx ? x : cx, y0 = y > cy ? y : cy;
+    int x1 = x + w < cx + cw ? x + w : cx + cw, y1 = y + h < cy + ch ? y + h : cy + ch;
+    if (x1 <= x0 || y1 <= y0)
+        return NULL;
+    HDC dc = aesw_dc();
+    SaveDC(dc);
+    SelectClipRgn(dc, NULL);                /* the VDI's own clip (cairo_gdi.c) is not ours */
+    IntersectClipRect(dc, cx, cy, cx + cw, cy + ch);
+    SelectObject(dc, ui_font);
+    SetBkMode(dc, TRANSPARENT);
+    SetRect(mark, x0, y0, x1, y1);
+    return dc;
+}
+
+static void end(HDC dc, const RECT *mark)
+{
+    RestoreDC(dc, -1);
+    GdiFlush();
+    vdi_mark(mark->left, mark->top, mark->right - 1, mark->bottom - 1);
+}
+
+/* a caption as Windows writes it: UTF-16, its '&'s doubled, '&' before the shortcut (a byte index, -1 none) */
+static void caption(const char *s, int ul, wchar_t *out, int n)
+{
+    int k = 0;
+    for (int i = 0; s[i] && k < n - 3;) {
+        if (i == ul)
+            out[k++] = L'&';
+        unsigned c = (unsigned char)s[i];
+        int len = c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+        wchar_t w[2];
+        int m = MultiByteToWideChar(CP_UTF8, 0, s + i, len, w, 2);
+        for (int j = 0; j < m && k < n - 2; j++) {
+            out[k++] = w[j];
+            if (w[j] == L'&')
+                out[k++] = L'&';
+        }
+        i += len;
+    }
+    out[k] = 0;
+}
+
+static void focus_rect(HDC dc, RECT r)
+{
+    SetTextColor(dc, GetSysColor(COLOR_BTNTEXT));
+    SetBkColor(dc, GetSysColor(COLOR_BTNFACE));
+    DrawFocusRect(dc, &r);
+}
+
+/* objc.c's draw_one: 1 drawn here */
+int aes_native_draw(void *tree, short obj, unsigned type, unsigned flags, unsigned state, const char *text,
+                    short x, short y, short w, short h)
+{
+    if (type != G_BUTTON || !text || look_in() != 0 || !styles())
+        return 0;
+    unsigned us = (state >> 8) & 0xFF;
+    int styled = (state & OS_WHITEBAK) != 0;
+    int dis = (state & OS_DISABLED) != 0, sel = (state & OS_SELECTED) != 0;
+    int hot = tree == hot_tree && obj == hot_obj, foc = tree == focus_tree && obj == focus_obj;
+    RECT mark, r = { x, y, x + w, y + h };
+    wchar_t wt[512];
+    if (styled && us == 0xFE) {                     /* a group's frame, its title over the top line */
+        HDC dc = begin(x, y, w, h, &mark);
+        if (!dc)
+            return 1;
+        caption(text, -1, wt, 512);
+        SIZE sz = { 0, 0 };
+        GetTextExtentPoint32W(dc, wt, (int)wcslen(wt), &sz);
+        RECT fr = { x, y + ui_height / 2, x + w, y + h };
+        int st = dis ? GBS_DISABLED : GBS_NORMAL;
+        DrawThemeBackground(th_button, dc, BP_GROUPBOX, st, &fr, NULL);
+        RECT tr = { x + 6, y, x + 6 + sz.cx + 4, y + ui_height };
+        HBRUSH b = GetSysColorBrush(COLOR_BTNFACE);
+        FillRect(dc, &tr, b);
+        tr.left += 2;
+        DrawThemeText(th_button, dc, BP_GROUPBOX, st, wt, -1, DT_LEFT | DT_TOP | DT_SINGLELINE, 0, &tr);
+        end(dc, &mark);
+        return 1;
+    }
+    if (styled && (us & 0x80)) {                    /* a check box or a radio button, its label after it */
+        HDC dc = begin(x, y, w, h, &mark);
+        if (!dc)
+            return 1;
+        int radio = (flags & OF_RBUTTON) != 0, mixed = sel && (state & OS_CROSSED);
+        int part = radio ? BP_RADIOBUTTON : BP_CHECKBOX, st;
+        int v = hot ? 1 : 0;                        /* 0 normal, 1 hot, (2 pressed), 3 disabled */
+        if (dis)
+            v = 3;
+        if (radio)
+            st = (sel ? RBS_CHECKEDNORMAL : RBS_UNCHECKEDNORMAL) + v;
+        else
+            st = (mixed ? CBS_MIXEDNORMAL : sel ? CBS_CHECKEDNORMAL : CBS_UNCHECKEDNORMAL) + v;
+        SIZE box = { 13, 13 };
+        GetThemePartSize(th_button, dc, part, st, NULL, TS_DRAW, &box);
+        RECT br = { x, y + (h - box.cy) / 2, x + box.cx, y + (h - box.cy) / 2 + box.cy };
+        DrawThemeBackground(th_button, dc, part, st, &br, NULL);
+        caption(text, us == 0xFF ? -1 : (int)(us & 0x7F), wt, 512);
+        RECT tr = { br.right + 4, y, x + w, y + h };
+        DrawThemeText(th_button, dc, part, st, wt, -1, DT_LEFT | DT_VCENTER | DT_SINGLELINE, 0, &tr);
+        if (foc) {
+            RECT ext;
+            GetThemeTextExtent(th_button, dc, part, st, wt, -1, DT_LEFT | DT_SINGLELINE, &tr, &ext);
+            int th = ext.bottom - ext.top;
+            RECT fr = { tr.left - 1, y + (h - th) / 2 - 1, tr.left + (ext.right - ext.left) + 1, y + (h - th) / 2 + th + 1 };
+            focus_rect(dc, fr);
+        }
+        end(dc, &mark);
+        return 1;
+    }
+    if (styled && us >= 0x80)
+        return 0;
+    /* a push button: GEM's G_BUTTON, MagiC's shortcut underlined */
+    HDC dc = begin(x, y, w, h, &mark);
+    if (!dc)
+        return 1;
+    int st = dis ? PBS_DISABLED : sel ? PBS_PRESSED : hot ? PBS_HOT : (flags & OF_DEFAULT) || foc ? PBS_DEFAULTED
+           : PBS_NORMAL;
+    DrawThemeBackground(th_button, dc, BP_PUSHBUTTON, st, &r, NULL);
+    caption(text, styled && us < 0x80 ? (int)us : -1, wt, 512);
+    RECT cr;
+    GetThemeBackgroundContentRect(th_button, dc, BP_PUSHBUTTON, st, &r, &cr);
+    DrawThemeText(th_button, dc, BP_PUSHBUTTON, st, wt, -1, DT_CENTER | DT_VCENTER | DT_SINGLELINE, 0, &cr);
+    if (foc) {
+        RECT fr = { r.left + 3, r.top + 3, r.right - 3, r.bottom - 3 };
+        focus_rect(dc, fr);
+    }
+    end(dc, &mark);
+    return 1;
+}
+
+/* an edit field's border and ground (the editor object's, editdraw.c): 1 drawn here; the inside left for the
+ * text is *in (x, y, w, h) */
+int aes_native_edit(short x, short y, short w, short h, int focused, int disabled, int readonly, short *in)
+{
+    if (look_in() != 0 || !styles() || !th_edit)
+        return 0;
+    RECT mark, r = { x, y, x + w, y + h };
+    HDC dc = begin(x, y, w, h, &mark);
+    if (dc) {
+        int st = disabled ? EPSN_DISABLED : focused ? EPSN_FOCUSED : EPSN_NORMAL;
+        if (IsThemeBackgroundPartiallyTransparent(th_edit, EP_EDITBORDER_NOSCROLL, st))
+            FillRect(dc, &r, GetSysColorBrush(COLOR_BTNFACE));
+        DrawThemeBackground(th_edit, dc, EP_EDITBORDER_NOSCROLL, st, &r, NULL);
+        RECT cr;
+        GetThemeBackgroundContentRect(th_edit, dc, EP_EDITBORDER_NOSCROLL, st, &r, &cr);
+        FillRect(dc, &cr, GetSysColorBrush(disabled || readonly ? COLOR_BTNFACE : COLOR_WINDOW));
+        end(dc, &mark);
+    }
+    in[0] = (short)(x + 2), in[1] = (short)(y + 2), in[2] = (short)(w - 4), in[3] = (short)(h - 4);
+    return 1;
+}

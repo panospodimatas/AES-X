@@ -111,6 +111,12 @@ void aesw_sync(void)                        /* GDI's drawing finished before the
     GdiFlush();
 }
 
+void *aesw_dc(void)                         /* the framebuffer's DC: the native look draws into it (look_win.c) */
+{
+    screen_init();
+    return g_dc;
+}
+
 void *aesw_screen(unsigned *w, unsigned *h)
 {
     screen_init();

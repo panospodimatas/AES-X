@@ -29,7 +29,30 @@ Copy-Item "$GemX\gem\lib\theme\*" $theme -Force
 Copy-Item "$GemX\gem\lib\sys\gemsys.h" $sys -Force
 Copy-Item "$GemX\lib\tos\include\basepage.h" $tos -Force
 Copy-Item "$GemX\gem\lib\aes\gemshm.h" $vdi -Force
-# patches, as string replacements; GemX's own files stay as they are
+# AESVCL's additions to GemX's AES (A2: the editor object's single line, selection and frame), whole files over
+# GemX's; they go back into GemX at A7
+if (Test-Path "$here\aesx") { Copy-Item "$here\aesx\*" $aes -Force }
+# patches, as string replacements; GemX's own files stay as they are.  Each must find its text.
+function Patch($file, $old, $new)
+{
+    $t = Get-Content $file -Raw
+    if (-not $t.Contains($old)) { throw "patch: '$old' not found in $file" }
+    Set-Content $file $t.Replace($old, $new) -NoNewline
+}
+#  - A2: the look is Windows's (look_win.c): the theme from Windows's colours and fonts, the standard objects
+#    drawn by the visual styles, the system font the theme's UI font (not Noto Sans 10pt by name)
+if ($Gfx -eq 'gdi') {
+    $p = Join-Path $aes 'objc.c'
+    Patch $p "static short vh;" ("static short vh;`nint aes_native_draw(void *tree, short obj, unsigned type, unsigned flags, unsigned state, " +
+        "const char *text, short x, short y, short w, short h);")
+    Patch $p "    if (magic_style(type, flags, state, sp, x, y, w, h))" ("    if (aes_native_draw(t, i, type, flags, state, type == G_BUTTON ? sp.free_string : NULL, x, y, w, h))`n" +
+        "        return;`n    if (magic_style(type, flags, state, sp, x, y, w, h))")
+    Patch $p 'if (!strcmp(name, "Noto Sans")) {' 'if (!strcmp(name, look()->font[TF_UI].family)) {'
+    Patch $p "        vst_point(vh, 10, &cw, &ch, &bw, &bh);" "        vst_point(vh, (short)(look()->font[TF_UI].points > 0 ? look()->font[TF_UI].points : 10), &cw, &ch, &bw, &bh);"
+    $p = Join-Path $aes 'look.c'
+    Patch $p "static struct theme the;" "void aes_native_theme(struct theme *t);`nstatic struct theme the;"
+    Patch $p "    loaded = 1;" "    aes_native_theme(&the);`n    loaded = 1;"
+}
 #  - pointer-sized fields are `long` in libaes (64 bit on GemX, 32 bit on Windows): intptr_t
 $p = Join-Path $aes 'aes.h'
 (Get-Content $p -Raw).Replace('long ub_parm;', 'intptr_t ub_parm;').Replace('long pb_parm;', 'intptr_t pb_parm;') | Set-Content $p -NoNewline
@@ -96,10 +119,11 @@ foreach ($n in 'gemsys_win', 'prn_stub', 'aes_stub', 'aes_win', 'shot', 'hello')
 }
 if ($Gfx -eq 'gdi') {
     foreach ($n in 'cairo_gdi', 'gdi_text') { Compile "$here\gdi\$n.c" $n }
+    Compile "$here\look_win.c" 'look_win'
 }
 if ($failed.Count) { throw "compile failed: $($failed -join ', ')" }
 $exe = Join-Path $out 'hello.exe'
-$libs = @('-lpthread', '-lgdi32', '-luser32', '-lcomdlg32')
+$libs = @('-lpthread', '-lgdi32', '-luser32', '-lcomdlg32', '-luxtheme', '-ldwmapi')
 if ($Gfx -eq 'cairo') { $libs = @("$Deps\bin\libcairo-2.dll", "$Deps\bin\libfreetype-6.dll", "$Deps\bin\libfribidi-0.dll") + $libs }
 $ld = & $clang --target=x86_64-w64-mingw32 @objs @libs -o $exe 2>&1 | Out-String
 if ($LASTEXITCODE) { Write-Host $ld; throw 'link failed' }
