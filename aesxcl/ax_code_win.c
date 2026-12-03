@@ -37,6 +37,8 @@ static int child_keys(void *hwnd, unsigned vk, int ks)
         return 0;
     if (vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU || vk == VK_LWIN || vk == VK_RWIN)
         return 0;
+    if (vk == VK_ESCAPE && (SendMessageW((HWND)hwnd, SCI_AUTOCACTIVE, 0, 0) || SendMessageW((HWND)hwnd, SCI_CALLTIPACTIVE, 0, 0)))
+        return 0;                           /* Escape closes Scintilla's own list or tip */
     if ((vk >= VK_F1 && vk <= VK_F24) || vk == VK_ESCAPE || vk == VK_APPS)
         return 1;
     int nav = vk == VK_LEFT || vk == VK_RIGHT || vk == VK_UP || vk == VK_DOWN || vk == VK_HOME || vk == VK_END ||
@@ -78,6 +80,20 @@ static LRESULT CALLBACK box_proc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
             break;
         case SCN_FOCUSOUT:
             axc_news(n->c, AXC_N_FOCUSOUT);
+            break;
+        case SCN_CHARADDED:
+            axc_notify(n->c, SCN_CHARADDED, s->ch, 0);
+            break;
+        case SCN_DWELLSTART:
+            axc_notify(n->c, SCN_DWELLSTART, s->position, (intptr_t)(s->x << 16 | (s->y & 0xFFFF)));
+            break;
+        case SCN_DWELLEND:
+        case SCN_AUTOCCOMPLETED:
+        case SCN_AUTOCCANCELLED:
+            axc_notify(n->c, (int)s->nmhdr.code, s->position, 0);
+            break;
+        case SCN_CALLTIPCLICK:
+            axc_notify(n->c, SCN_CALLTIPCLICK, s->position, 0);
             break;
         }
         return 0;

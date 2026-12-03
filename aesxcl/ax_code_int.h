@@ -20,7 +20,7 @@ struct axc_look {
 };
 
 /* news from the native window (axc_news) */
-enum { AXC_N_CHANGED = 1, AXC_N_STATUS = 2, AXC_N_FOCUSIN = 4, AXC_N_FOCUSOUT = 8 };
+enum { AXC_N_CHANGED = 1, AXC_N_STATUS = 2, AXC_N_FOCUSIN = 4, AXC_N_FOCUSOUT = 8, AXC_N_NOTIFY = 16 };
 
 void *axc_create(AxControl *c, int w, int h);  /* hidden, not yet in an AES window; NULL: none on this system */
 void axc_destroy(void *nh);
@@ -32,6 +32,7 @@ int axc_eol(void);                  /* the system's line end: SC_EOL_CRLF, SC_EO
 void axc_post(short whandle);       /* the program told (AX_WM_NATIVE) */
 
 void axc_news(AxControl *c, int what);   /* ax_code.c */
+void axc_notify(AxControl *c, int code, intptr_t a, intptr_t b);   /* a Scintilla notification, queued */
 int ax_can_focus(const AxControl *c);    /* ax_form.c */
 
 #endif

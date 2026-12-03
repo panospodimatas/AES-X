@@ -63,6 +63,13 @@ intptr_t ax_code_send(AxControl *c, unsigned msg, uintptr_t wp, intptr_t lp);
 
 void ax_on_status_change(AxControl *c, AxNotifyEvent fn, void *data);
 
+/* Scintilla's notifications (Scintilla.h's SCN_...), given after Scintilla's own call returns, in their order:
+ *   SCN_CHARADDED a: the character        SCN_DWELLSTART a: the position (-1 none), b: x << 16 | y (the window's)
+ *   SCN_DWELLEND                          SCN_AUTOCCOMPLETED, SCN_AUTOCCANCELLED, SCN_CALLTIPCLICK a: where
+ * (AESBuilder's code intelligence: completions after a word's letters, a diagnostic's message on the mouse) */
+typedef void (*AxCodeNotify)(AxControl *c, int code, intptr_t a, intptr_t b, void *data);
+void ax_code_on_notify(AxControl *c, AxCodeNotify fn, void *data);
+
 /* (the unit is linked when this header is used) */
 extern const int ax_code_unit;
 static const int *const ax_code_unit_ref __attribute__((used)) = &ax_code_unit;

@@ -204,7 +204,7 @@ Copy-Item "$GemX\fonts\unifont\unifont-18.0.01.otf" "$out\fonts\UNIFONT.OTF" -Fo
 if ($Gfx -eq 'gdi') {
     $sdk = Join-Path $out 'sdk'
     New-Item -ItemType Directory -Force "$sdk\include", "$sdk\lib", "$sdk\bin", "$sdk\fonts" | Out-Null
-    Copy-Item "$avc\aesxcl.h", "$avc\axcode.h", "$aes\aes.h", "$vdi\vdi.h", "$aes\aesx_edit.h", "$Sci\include\Scintilla.h", "$Sci\include\Sci_Position.h" "$sdk\include" -Force
+    Copy-Item "$avc\aesxcl.h", "$avc\axcode.h", "$aes\aes.h", "$vdi\vdi.h", "$aes\aesx_edit.h", "$Sci\include\Scintilla.h", "$Sci\include\Sci_Position.h", "$Sci\include\SciLexer.h" "$sdk\include" -Force
     Copy-Item $lib, "$Sci\lib\libscintilla.a", "$Sci\lib\liblexilla.a" "$sdk\lib" -Force
     Copy-Item "$out\fonts\UNIFONT.OTF" "$sdk\fonts" -Force
     $cmd = (Get-Content "$repo\sdk\aesxcl-cc.cmd" -Raw).Replace('@LLVM@', $Llvm).Replace("`r`n", "`n").Replace("`n", "`r`n")   # cmd.exe's labels want CRLF

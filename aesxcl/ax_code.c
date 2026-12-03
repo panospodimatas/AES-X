@@ -23,6 +23,10 @@ struct codedata {
     int pending;                    /* AXC_N_*: news not yet given to the program */
     int focused;                    /* the native window has the keys */
     char *text;                     /* ax_text's answer */
+    AxCodeNotify notify;            /* Scintilla's notifications, as they came (ax_code_on_notify) */
+    void *notify_data;
+    struct { int code; intptr_t a, b; } q[32];
+    int nq;
 };
 
 /* every TCodeEdit, for the news (AX_WM_NATIVE) */
@@ -353,6 +357,26 @@ void axc_news(AxControl *c, int what)
         axc_post(c->form->f->whandle);
 }
 
+/* a notification of Scintilla's: kept, given to the program after (not inside Scintilla's own call) */
+void axc_notify(AxControl *c, int code, intptr_t a, intptr_t b)
+{
+    struct codedata *d = cd(c);
+    if (!d || !d->notify || !c->form->f->whandle)
+        return;
+    if (d->nq < 32) {
+        d->q[d->nq].code = code, d->q[d->nq].a = a, d->q[d->nq].b = b;
+        d->nq++;
+    }
+    axc_news(c, AXC_N_NOTIFY);
+}
+
+void ax_code_on_notify(AxControl *c, AxCodeNotify fn, void *data)
+{
+    struct codedata *d = cd(c);
+    if (d)
+        d->notify = fn, d->notify_data = data;
+}
+
 static void native_msg(short *m)
 {
     (void)m;
@@ -372,6 +396,12 @@ static void native_msg(short *m)
             ax_fire(c, EV_CHANGE);
         if (p & (AXC_N_STATUS | AXC_N_CHANGED))
             ax_fire(c, EV_STATUS);
+        if ((p & AXC_N_NOTIFY) && d->notify) {
+            int n = d->nq;
+            d->nq = 0;
+            for (int k = 0; k < n && i < g_n && g_all[i] == c; k++)   /* (the handler may free it) */
+                d->notify(c, d->q[k].code, d->q[k].a, d->q[k].b, d->notify_data);
+        }
     }
 }
 
