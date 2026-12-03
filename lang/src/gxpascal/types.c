@@ -108,6 +108,44 @@ int type_bits(const Type *t, int *issigned)
     return b;
 }
 
+int type_cp(const Type *t)
+{
+    if (t == NULL || t->k != T_STR || t->cp == 0)
+        return 65001;
+    return t->cp;
+}
+
+#ifdef _WIN32
+__declspec(dllimport) int __stdcall MultiByteToWideChar(unsigned int, unsigned long, const char *, int, wchar_t *, int);
+__declspec(dllimport) int __stdcall WideCharToMultiByte(unsigned int, unsigned long, const wchar_t *, int, char *, int, const char *, int *);
+#endif
+
+char *np_cpconv(NPascal *np, const char *s, int len, int from, int to, int *outlen)
+{
+    char *r;
+#ifdef _WIN32
+    if (from != to && len > 0 && to != 65535 && from != 65535)
+    {
+        int wn = MultiByteToWideChar((unsigned int)from, 0, s, len, NULL, 0), n;
+        if (wn > 0)
+        {
+            wchar_t *w = malloc(sizeof(wchar_t) * (size_t)wn);
+            MultiByteToWideChar((unsigned int)from, 0, s, len, w, wn);
+            n = WideCharToMultiByte((unsigned int)to, 0, w, wn, NULL, 0, NULL, NULL);
+            r = ar_alloc(np, (size_t)n + 1);
+            WideCharToMultiByte((unsigned int)to, 0, w, wn, r, n, NULL, NULL);
+            free(w);
+            *outlen = n;
+            return r;
+        }
+    }
+#endif
+    r = ar_alloc(np, (size_t)len + 1);
+    memcpy(r, s, (size_t)len);
+    *outlen = len;
+    return r;
+}
+
 int type_integer(const Type *t)
 {
     return t != NULL && t->k == T_INT;
@@ -433,8 +471,23 @@ void np_system(NPascal *np)
     i_type(np, s, "Extended", np->t_real);
     i_type(np, s, "Single", np->t_single);
     i_type(np, s, "AnsiString", np->t_str);
-    i_type(np, s, "UTF8String", np->t_str);
-    i_type(np, s, "RawByteString", np->t_str);
+    {
+        /* AnsiString(CP_UTF8) and AnsiString(CP_NONE): strings of their own code pages (Free Pascal's) */
+        static const int cps[2] = {65001, 65535};
+        static const char *const names[2] = {"UTF8String", "RawByteString"};
+        int k;
+        for (k = 0; k < 2; k++)
+        {
+            Type *u = type_new(np, T_STR);
+            int id = u->id;
+            *u = *np->t_str;
+            u->id = id;
+            u->tsym = NULL;
+            u->rttiid = 0;
+            u->cp = cps[k];
+            i_type(np, s, names[k], u);
+        }
+    }
     i_type(np, s, "ShortString", np->t_sstr);
     i_type(np, s, "Pointer", np->t_ptr);
     i_type(np, s, "PChar", np->t_pchar);

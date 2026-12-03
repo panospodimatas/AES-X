@@ -9,8 +9,8 @@ They came from NappBuilder (main `0fc6438`, 2026-12-03), where they were NappBas
 history before that is NappBuilder's. Here they get the AES Everywhere names. NappBuilder, NAppGUI and NappAES
 are being left behind. A form is an `.xfm`, the form file AESBuilder writes and the C++ layer loads: gxBasic reads
 `name.xfm` beside `name.frm` for its controls, the program carries its text, and AESXCL makes the form from it.
-vbimport writes VB6 forms as `.xfm`; `gx\tools\nform2xfm.ps1` turned NappBuilder's `.nform` files into `.xfm`
-(gxPascal's forms follow in A5d).
+vbimport writes VB6 forms as `.xfm`, dfmimport Delphi's; gxPascal's units name theirs with `{$R *.xfm}`. (NappBuilder's
+`.nform` files were converted once, in A5, and are gone with NappBuilder.)
 
 ## The tree
 
@@ -22,7 +22,6 @@ vbimport writes VB6 forms as `.xfm`; `gx\tools\nform2xfm.ps1` turned NappBuilder
 | `src/nprt` | gxPascal's run time (the System unit's C, Crt, Dos, threads, RTTI...) |
 | `src/bgi` | the Borland Graphics Interface: `<graphics.h>` for C, the Graph unit for Pascal |
 | `src/ncomp/ncdialog.*` | the system's file, colour and font dialogs (VB6's CommonDialog) |
-| `src/nform/nfplace.*` | dfmimport's placement of controls in grids (until gxPascal's forms are `.xfm`) |
 | `rtl/` | gxPascal's units (System's Pascal side, SysUtils, Classes, the VCL's units...) |
 | `tools/` | the programs: `gxbasic`, `gxpascal`, `vbimport`, `dfmimport`, `chimport`, `ncompgen`, `mkbgifont.py` |
 | `tests/` | `basic.ps1`, `pascal.ps1` and their programs; `fpcref` (gxPascal against Free Pascal 3.2.2) |

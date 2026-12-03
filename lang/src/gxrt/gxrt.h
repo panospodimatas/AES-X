@@ -41,13 +41,16 @@ typedef struct gxstr_s
     int32_t ref;   /* references, < 0 for a literal */
     int32_t len;   /* bytes */
     int32_t nch;   /* characters */
+    int32_t cp;    /* the bytes' code page (gxPascal's AnsiString(CP)): 0 UTF-8 (the system's), 65535 none */
     const char *s; /* the bytes and a '\0' */
 } gxstr_t;
 
 typedef gxstr_t *GxStr;
 
 /* A literal: static gxstr_t name = GX_LIT("text", bytes, characters); */
-#define GX_LIT(text, len, nch) {-1, len, nch, text}
+#define GX_LIT(text, len, nch) {-1, len, nch, 0, text}
+/* ... of a code page's bytes (gxPascal's AnsiString(CP) typed constants) */
+#define GX_LITCP(text, len, nch, cp) {-1, len, nch, cp, text}
 
 typedef enum _gxtype_t
 {
@@ -247,6 +250,13 @@ void gx_sfree(GxStr *s);
 void gx_sset(GxStr *dst, GxStr src);
 void gx_smove(GxStr *dst, GxStr *src);
 GxStr gx_snew(const char *bytes, int32_t len);
+
+/* Code pages (gxPascal's AnsiString(CP), RawByteString): a string's (65001 for UTF-8, the
+   system's), the string in another (a reference to it when the same; 65535 keeps it as it is),
+   bytes from one to another (malloc'd, *outlen bytes) */
+int32_t gx_scodepage(GxStr s);
+GxStr gx_sconvcp(GxStr s, int32_t cp);
+char *gx_cpconvert(const char *src, int32_t len, int32_t from, int32_t to, int32_t *outlen);
 int32_t gx_len(GxStr s);
 const char *gx_cstr(GxStr s);
 GxStr gx_cat(GxStr a, GxStr b);

@@ -924,6 +924,8 @@ static int i_owned(const Node *n)
     case E_BINOP:
         return t->k == T_STR;
     case E_CONV:
+        if (n->op == 70)
+            return 1; /* a string in another code page: a new one */
         return t->k == T_STR && n->a->ty != NULL && n->a->ty->k != T_STR && !(n->op == 1 && n->a->ty->k == T_STR);
     case E_BUILTIN:
         return t->k == T_STR || (t->k == T_DYN && n->op == B_COPY);
@@ -980,6 +982,28 @@ static char *i_cstring(E *e, const char *s, int len)
 }
 
 /*---------------------------------------------------------------------------*/
+
+static char *i_strlit(E *e, const char *s, int len);
+
+/* An AnsiString literal of a code page (its bytes already in it; 0 the system's, UTF-8) */
+static char *i_strlitcp(E *e, const char *s, int len, int cp)
+{
+    int i, nch = 0;
+    if (cp == 65001 || cp == 65535)
+        cp = 0;
+    if (cp == 0 || len == 0)
+        return i_strlit(e, s, len);
+    for (i = 0; i < len; i++)
+    {
+        if (((unsigned char)s[i] & 0xC0) != 0x80)
+            nch++;
+    }
+    e->nlits++;
+    buf_printf(&e->lits, "static gxstr_t np_L%d = GX_LITCP(", e->nlits);
+    i_cbytes(&e->lits, s, len);
+    buf_printf(&e->lits, ", %d, %d, %d);\n", len, nch, cp);
+    return i_fmt(e, "(&np_L%d)", e->nlits);
+}
 
 /* An AnsiString literal: a static gxstr_t */
 static char *i_strlit(E *e, const char *s, int len)
@@ -1083,7 +1107,7 @@ static char *i_const(E *e, Node *n)
         }
         if (t != NULL && i_pchar(t))
             return i_fmt(e, "((uint8_t *)%s)", i_cstring(e, n->v.s, n->v.slen));
-        return i_strlit(e, n->v.s, n->v.slen);
+        return i_strlitcp(e, n->v.s, n->v.slen, t != NULL && t->k == T_STR ? t->cp : 0);
     case V_SET:
         return i_setlit(e, n->v.set);
     case V_NIL:
@@ -1532,6 +1556,8 @@ static char *i_call(E *e, Node *n)
 
 static char *i_conv(E *e, Node *n)
 {
+    if (n->op == 70)
+        return i_fmt(e, "np_sincp(%s, %d)", exb(e, n->a), n->ty->cp); /* AnsiString(CP): the bytes in its code page */
     Type *to = n->ty, *from = n->a->ty;
     Node *a = n->a;
     if (n->op == 3)
@@ -4252,7 +4278,7 @@ static char *i_init(E *e, Node *n, Type *t)
     if (t->k == T_STR)
     {
         if (n->v.k == V_STR)
-            return i_strlit(e, n->v.s, n->v.slen);
+            return i_strlitcp(e, n->v.s, n->v.slen, t->cp);
         if (n->v.k == V_INT)
         {
             char c = (char)n->v.i;

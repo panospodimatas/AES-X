@@ -13,7 +13,6 @@ $repo = Split-Path -Parent $here
 $sdk = Join-Path $repo 'spike\out\sdk'
 $out = Join-Path $repo 'spike\out\gx'
 $work = Join-Path $out 'basic'
-$bin = "$NappBuilder\out\mingw\x64\Release"
 $langout = "$repo\spike\out\lang"
 $tests = "$repo\lang\tests\basic"
 $gxbasic = "$langout\bin\gxbasic.exe"

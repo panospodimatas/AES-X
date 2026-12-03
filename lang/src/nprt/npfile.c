@@ -518,8 +518,14 @@ void np_write_bool(NPText *t, int b, int32_t w)
 
 void np_write_s(NPText *t, GxStr s, int32_t w)
 {
-    int32_t n = np_slen(s);
+    int32_t n;
+    GxStr u = NULL;
+    /* a string of another code page (AnsiString(CP)): written as UTF-8, the text's (a RawByteString's bytes as they are) */
+    if (s != NULL && s->cp != 0 && s->cp != 65535)
+        s = u = gx_sconvcp(s, 0);
+    n = np_slen(s);
     i_putw(t, n ? s->s : "", (size_t)n, w);
+    gx_sfree(&u);
 }
 
 /*---------------------------------------------------------------------------*/

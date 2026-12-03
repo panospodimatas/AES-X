@@ -394,6 +394,8 @@ static void i_unique(GxStr *s, int32_t len)
         return;
     n = gx_snew(NULL, len);
     keep = old != NULL ? (old->len < len ? old->len : len) : 0;
+    if (old != NULL)
+        n->cp = old->cp;
     if (keep > 0)
         memcpy((char *)n->s, old->s, (size_t)keep);
     memset((char *)n->s + keep, 0, (size_t)(len - keep));
@@ -530,7 +532,11 @@ GxStr np_scopy(GxStr s, int32_t i, int32_t n)
         n = len - i + 1;
     if (i == 1 && n == len)
         return gx_sref(s);
-    return gx_snew(s->s + i - 1, n);
+    {
+        GxStr r = gx_snew(s->s + i - 1, n);
+        r->cp = s->cp;
+        return r;
+    }
 }
 
 /*---------------------------------------------------------------------------*/
@@ -561,6 +567,7 @@ void np_sdelete(GxStr *s, int32_t i, int32_t n)
     r = gx_snew(NULL, len - n);
     if (r != NULL)
     {
+        r->cp = (*s)->cp;
         memcpy((char *)r->s, (*s)->s, (size_t)(i - 1));
         memcpy((char *)r->s + i - 1, (*s)->s + i - 1 + n, (size_t)(len - i + 1 - n));
         i_recount(r);
@@ -582,6 +589,7 @@ void np_sinsert(GxStr src, GxStr *s, int32_t i)
     if (i > len + 1)
         i = len + 1;
     r = gx_snew(NULL, len + ls);
+    r->cp = *s != NULL ? (*s)->cp : src->cp;
     if (i > 1)
         memcpy((char *)r->s, (*s)->s, (size_t)(i - 1));
     memcpy((char *)r->s + i - 1, src->s, (size_t)ls);
@@ -593,6 +601,34 @@ void np_sinsert(GxStr src, GxStr *s, int32_t i)
 }
 
 /*---------------------------------------------------------------------------*/
+
+/* StringCodePage(S), SetCodePage(S, CodePage, Convert), a string in a code page (an assignment to
+   AnsiString(CP)): its own reference */
+int32_t np_scodepage(GxStr s)
+{
+    return gx_scodepage(s);
+}
+
+void np_ssetcodepage(GxStr *s, int32_t cp, int32_t convert)
+{
+    GxStr r;
+    if (*s == NULL)
+        return;
+    if (convert)
+        r = gx_sconvcp(*s, cp);
+    else
+    {
+        r = gx_snew((*s)->s, (*s)->len);
+        r->cp = cp == 65001 ? 0 : cp;
+    }
+    gx_sfree(s);
+    *s = r;
+}
+
+GxStr np_sincp(GxStr s, int32_t cp)
+{
+    return gx_sconvcp(s, cp);
+}
 
 void np_ssetlength(GxStr *s, int64_t n)
 {

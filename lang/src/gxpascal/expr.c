@@ -122,10 +122,11 @@ int type_same(Type *a, Type *b)
     {
     case T_INT:
         return a->lo == b->lo && a->hi == b->hi && a->base == NULL && b->base == NULL;
+    case T_STR:
+        return a->cp == b->cp;
     case T_BOOL:
     case T_CHAR:
     case T_WCHAR:
-    case T_STR:
     case T_TEXT:
     case T_NIL:
         return a->base == NULL && b->base == NULL ? 1 : (type_host(a) == type_host(b) && a->lo == b->lo && a->hi == b->hi);
@@ -638,6 +639,45 @@ Node *p_convert(P *p, Node *e, Type *to, const char *what)
     {
         np_error(p->np, e->pos, "%s needs %s, not %s", what, type_name(p->np, to), type_name(p->np, from));
         return e;
+    }
+    /* a string in another code page (AnsiString(CP), UTF8String): a constant's bytes converted
+       now, the others when the program runs (from the bytes' own code page); RawByteString takes
+       a string as it is */
+    if (to->k == T_STR && to->cp != 65535 && (from->k == T_STR ? type_cp(from) != type_cp(to) : type_cp(to) != 65001) && p_assignable(p, to, e))
+    {
+        if (e->k == E_CONST && (e->v.k == V_STR || from->k == T_CHAR))
+        {
+            /* (a constant's bytes: a string's in its type's code page, a character's UTF-8 first) */
+            Node *c = p_const_node(p, to, e->pos);
+            const char *b;
+            int bl, fcp, n;
+            if (from->k == T_STR)
+            {
+                b = e->v.s;
+                bl = e->v.slen;
+                fcp = type_cp(from) == 65535 ? 65001 : type_cp(from);
+            }
+            else
+            {
+                Node *s = p_convert(p, e, p->np->t_str, what);
+                b = s->v.s;
+                bl = s->v.slen;
+                fcp = 65001;
+            }
+            c->v.k = V_STR;
+            c->v.s = np_cpconv(p->np, b, bl, fcp, type_cp(to), &n);
+            c->v.slen = n;
+            return c;
+        }
+        {
+            /* (anything else a string first: its conversion does not come back here) */
+            Node *s = from->k == T_STR ? e : p_convert(p, e, p->np->t_str, what);
+            Node *c = node_new(p, E_CONV, e->pos);
+            c->a = s;
+            c->ty = to;
+            c->op = 70;
+            return c;
+        }
     }
     /* constants: folded to the wanted type */
     if (e->k == E_CONST)
@@ -1365,6 +1405,7 @@ static Node **i_match_args(P *p, Node **args, int nargs, Param *params, int npar
             if (pa->ty->k == T_UNTYPED)
                 s += 1;
             else if (pa->ty->k == T_OPEN ? p_assignable(p, pa->ty, a) : type_same(pa->ty, a->ty) || (pa->ty->k == T_SSTR && a->ty->k == T_SSTR) ||
+                                                                              (pa->ty->k == T_STR && pa->ty->cp == 65535 && a->ty->k == T_STR) ||
                                                                               (type_ordinal(pa->ty) && type_ordinal(a->ty) && type_host(pa->ty) == type_host(a->ty) && pa->ty->size == a->ty->size))
                 s += 3;
             else
@@ -3599,7 +3640,7 @@ Node *p_builtin(P *p, Sym *sym, Pos pos, int statement)
             np_error(np, pos, "Copy of a string takes 2 or 3 arguments");
         if (!i_strlike(t) && !i_pchar(t))
             np_error(np, pos, "Copy needs a string");
-        n->ty = t->k == T_STR ? np->t_str : t->k == T_SSTR ? np->t_sstr : i_strlit_type(p);
+        n->ty = t->k == T_STR ? t : t->k == T_SSTR ? np->t_sstr : i_strlit_type(p); /* (a string's own type: its code page) */
         if (i_pchar(t))
             n->ty = np->t_str;
         a[0] = p_convert(p, a[0], n->ty, "Copy");

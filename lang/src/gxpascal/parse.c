@@ -1049,6 +1049,27 @@ Type *p_type(P *p)
         s = p_lookup(p, TOK.key, NULL);
         if (s == NULL)
             s = p_autouse(p, TOK.key);
+        if (s != NULL && s->k == SK_TYPE && s->ty == p->np->t_str && lex_peek(p->lx)->k == TK_LPAREN)
+        {
+            /* AnsiString(CodePage): a string of that code page (Free Pascal's) */
+            Node *c;
+            Type *u = type_new(p->np, T_STR);
+            int id = u->id;
+            p_next(p);
+            p_expect(p, TK_LPAREN);
+            c = p_constexpr(p);
+            p_expect(p, TK_RPAREN);
+            *u = *p->np->t_str;
+            u->id = id;
+            u->tsym = NULL;
+            u->rttiid = 0;
+            u->unit = p->u;
+            if (c == NULL || c->k != E_CONST || c->v.k != V_INT || c->v.i < 0 || c->v.i > 65535)
+                np_error(p->np, pos, "AnsiString's code page must be a constant from 0 to 65535");
+            else
+                u->cp = (int)c->v.i;
+            return u;
+        }
         if (s != NULL && (s->k == SK_TYPE || s->k == SK_UNIT) && lex_peek(p->lx)->k != TK_DOTDOT && !(s->k == SK_TYPE && lex_peek(p->lx)->k == TK_LPAREN))
             return i_named_type(p, pos);
         break;

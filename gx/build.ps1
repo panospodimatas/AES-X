@@ -1,8 +1,7 @@
 # gx (A5): gxBasic's and gxPascal's GUI run time on AESXCL -- gx\*.c into spike\out\gx\libgx.a beside AESXCL's SDK
 # (spike\build.ps1 first), gx\basic into libgxbasic.a (gxBasic's forms), gx\pascal into libgxpgui.a (gxPascal's
 # Forms ... Graphics units' C side, on gx\basic's binding), and its test compsc (the components' API
-# on lang\tests\basic\gui\comps.xfm).  (gxform.c: forms from nformc -ax's tables, tools\nform2xfm.ps1's, to make
-# NappBuilder's .nform files .xfm.)
+# on lang\tests\basic\gui\comps.xfm).
 #   .\build.ps1 [-Run]
 param(
     [string]$Llvm = 'D:\claudelocal\llvm-mingw\llvm-mingw-20261020-ucrt-x86_64',

@@ -249,6 +249,9 @@ uint8_t np_schar(GxStr s, int32_t i);
 /* S[I] passed to an untyped var parameter: S made its own, the address of its byte I */
 uint8_t *np_saddr(GxStr *s, int32_t i);
 void np_ssetchar(GxStr *s, int32_t i, uint8_t c);
+int32_t np_scodepage(GxStr s);
+void np_ssetcodepage(GxStr *s, int32_t cp, int32_t convert);
+GxStr np_sincp(GxStr s, int32_t cp);
 int np_scmp(GxStr a, GxStr b);
 GxStr np_char2s(uint8_t c);
 GxStr np_ss2s(const uint8_t *ss);

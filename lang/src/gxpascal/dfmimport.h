@@ -11,15 +11,13 @@
  *   dfmimport_note(im, i) ...                         what did not come across
  *   dfmimport_destroy(&im);
  *
- * A form's .dfm (text or binary) becomes the .nform of its unit: the controls
- * placed in pixels become rows of a grid (nfplace), a GroupBox a titled
- * layout, a Panel a layout, a RadioGroup its radio buttons, a PageControl its
- * pages one under another; the main menu the form's menu bar, Timers its
- * timers, OnClick = Button1Click its "on click Button1Click". The unit's
- * {$R *.dfm} becomes {$R *.nform}, its uses lose Delphi's Windows-only units
- * (Vcl.StdCtrls is StdCtrls), and the fields of the form's class follow the
- * controls (TBitBtn is a TButton; a Panel's field goes). The .dpr loses its
- * {$R *.res}; the project (.nproj) lists the program, the units and forms.
+ * A form's .dfm (text or binary) becomes the .xfm of its unit, as Delphi wrote
+ * it (A5d): its objects of the classes gxPascal has stay, the events it does not
+ * call go (told), a container of another class gives its controls to its parent.
+ * The unit's {$R *.dfm} becomes {$R *.xfm}, its uses lose Delphi's Windows-only
+ * units (Vcl.StdCtrls is StdCtrls), and the fields of classes gxPascal has not
+ * go (a main menu's, a tab sheet's). The .dpr loses its {$R *.res}; the
+ * project (.nproj) lists the program, the units and forms.
  * Files written in an ANSI code page (Delphi 2007 and before) are made UTF-8
  * by decode (NULL: Windows-1252). Plain C, as the compiler.
  */

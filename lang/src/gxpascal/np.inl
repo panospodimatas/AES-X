@@ -335,6 +335,7 @@ struct _type_t
     int packed;         /* T_RECORD: packed record, its fields with no padding between them */
     int bitpacked;      /* Free Pascal's bitpacked record (ordinal fields as C bit-fields) or array */
     int packrec;        /* T_RECORD: {$PACKRECORDS n} where it was declared: C's #pragma pack(n) */
+    int cp;             /* T_STR: AnsiString(CP)'s code page (0 the system's, UTF-8; 65001 UTF8String; 65535 RawByteString) */
     int ebits;          /* a bitpacked array of ordinals: each one's bits (its bytes a bit string), 0 a plain array */
     int esigned;
     /* classes and objects */
@@ -1007,6 +1008,12 @@ Type *type_new(NPascal *np, TKind k);
 int type_ordinal(const Type *t);
 
 int type_integer(const Type *t);
+
+/* A string type's code page as the bytes have it: 65001 for UTF-8 (the system's, 0), 65535 none */
+int type_cp(const Type *t);
+
+/* A constant's bytes in another code page (Windows's conversions; as they are elsewhere) */
+char *np_cpconv(NPascal *np, const char *s, int len, int from, int to, int *outlen);
 
 /* An ordinal type's bits in a bitpacked record or array (Free Pascal's packed size): signed when below 0 */
 int type_bits(const Type *t, int *issigned);

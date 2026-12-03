@@ -190,6 +190,7 @@ static GxStr i_snew(const char *bytes, int32_t len, int32_t nch)
     __atomic_add_fetch(&i_live, 1, __ATOMIC_RELAXED);
     s->len = len;
     s->nch = nch >= 0 ? nch : i_nchars(p, len);
+    s->cp = 0;
     s->s = p;
     return s;
 }
@@ -224,12 +225,151 @@ GxStr gx_cat(GxStr a, GxStr b)
         return gx_sref(b);
     if (b == NULL)
         return gx_sref(a);
+    if (a->cp != b->cp && a->cp != 65535 && b->cp != 65535 && gx_scodepage(a) != gx_scodepage(b))
+    {
+        /* two code pages: joined in UTF-8 */
+        GxStr ua = gx_sconvcp(a, 0), ub = gx_sconvcp(b, 0);
+        s = gx_cat(ua, ub);
+        gx_sfree(&ua);
+        gx_sfree(&ub);
+        return s;
+    }
     if ((int64_t)a->len + b->len > INT32_MAX - 64)
         gx_err(14);
     s = i_snew(NULL, a->len + b->len, a->nch + b->nch);
     memcpy((char *)s->s, a->s, (size_t)a->len);
     memcpy((char *)s->s + a->len, b->s, (size_t)b->len);
+    s->cp = a->cp == 65535 ? b->cp : a->cp;
     return s;
+}
+
+/*---------------------------------------------------------------------------*/
+/* Code pages */
+
+#ifdef _WIN32
+/* (kernel32's, declared here: windows.h is too much beside the run time's names) */
+__declspec(dllimport) int __stdcall MultiByteToWideChar(unsigned int, unsigned long, const char *, int, wchar_t *, int);
+__declspec(dllimport) int __stdcall WideCharToMultiByte(unsigned int, unsigned long, const wchar_t *, int, char *, int, const char *, int *);
+#endif
+
+int32_t gx_scodepage(GxStr s)
+{
+    return s == NULL || s->cp == 0 ? 65001 : s->cp;
+}
+
+/* UTF-8 from or to Latin-1 (28591) and ASCII (20127), the rest as they are: where the system
+   has no conversions of its own */
+static char *i_cpfallback(const char *src, int32_t len, int32_t from, int32_t to, int32_t *outlen)
+{
+    char *r = malloc((size_t)len * 2 + 1);
+    int32_t i, n = 0;
+    if (r == NULL)
+        gx_err(7);
+    if (from == 65001 && (to == 28591 || to == 20127))
+    {
+        for (i = 0; i < len; i++)
+        {
+            unsigned c = (unsigned char)src[i];
+            if (c >= 0xC0 && c < 0xE0 && i + 1 < len)
+            {
+                c = ((c & 0x1F) << 6) | ((unsigned char)src[++i] & 0x3F);
+                r[n++] = (char)(c < (to == 20127 ? 0x80u : 0x100u) ? c : '?');
+            }
+            else if (c >= 0x80)
+            {
+                while (i + 1 < len && ((unsigned char)src[i + 1] & 0xC0) == 0x80)
+                    i++;
+                r[n++] = '?';
+            }
+            else
+                r[n++] = (char)c;
+        }
+    }
+    else if ((from == 28591 || from == 20127) && to == 65001)
+    {
+        for (i = 0; i < len; i++)
+        {
+            unsigned c = (unsigned char)src[i];
+            if (c >= 0x80)
+            {
+                r[n++] = (char)(0xC0 | (c >> 6));
+                r[n++] = (char)(0x80 | (c & 0x3F));
+            }
+            else
+                r[n++] = (char)c;
+        }
+    }
+    else
+    {
+        memcpy(r, src, (size_t)len);
+        n = len;
+    }
+    r[n] = '\0';
+    *outlen = n;
+    return r;
+}
+
+char *gx_cpconvert(const char *src, int32_t len, int32_t from, int32_t to, int32_t *outlen)
+{
+    if (from == 0)
+        from = 65001;
+    if (to == 0)
+        to = 65001;
+#ifdef _WIN32
+    if (from != to && len > 0)
+    {
+        int wn = MultiByteToWideChar((unsigned int)from, 0, src, len, NULL, 0);
+        if (wn > 0)
+        {
+            wchar_t *w = malloc(sizeof(wchar_t) * (size_t)wn);
+            int n;
+            char *r;
+            if (w == NULL)
+                gx_err(7);
+            MultiByteToWideChar((unsigned int)from, 0, src, len, w, wn);
+            n = WideCharToMultiByte((unsigned int)to, 0, w, wn, NULL, 0, NULL, NULL);
+            r = malloc((size_t)n + 1);
+            if (r == NULL)
+                gx_err(7);
+            WideCharToMultiByte((unsigned int)to, 0, w, wn, r, n, NULL, NULL);
+            r[n] = '\0';
+            free(w);
+            *outlen = n;
+            return r;
+        }
+    }
+#endif
+    return i_cpfallback(src, len, from, to, outlen);
+}
+
+GxStr gx_sconvcp(GxStr s, int32_t cp)
+{
+    int32_t from, to, n;
+    char *b;
+    GxStr r;
+    if (s == NULL)
+        return NULL;
+    if (cp == 65535)
+        return gx_sref(s);
+    if (cp == 65001)
+        cp = 0;
+    if (s->cp == cp)
+        return gx_sref(s);
+    from = gx_scodepage(s);
+    to = cp == 0 ? 65001 : cp;
+    if (from == to || from == 65535)
+    {
+        /* the same bytes, only their code page said */
+        r = i_snew(s->s, s->len, -1);
+        r->cp = cp;
+        return r;
+    }
+    b = gx_cpconvert(s->s, s->len, from, to, &n);
+    r = i_snew(b, n, -1);
+    free(b);
+    if (r != NULL)
+        r->cp = cp;
+    return r;
 }
 
 /*---------------------------------------------------------------------------*/
