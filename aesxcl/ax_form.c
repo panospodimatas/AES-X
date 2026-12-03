@@ -150,7 +150,8 @@ void ax_invalidate(AxControl *c)
 
 static int takes_focus(const AxControl *c)
 {
-    return c->kind == AX_BUTTON || c->kind == AX_EDIT || c->kind == AX_CHECKBOX || c->kind == AX_RADIOBUTTON;
+    return c->kind == AX_BUTTON || c->kind == AX_EDIT || c->kind == AX_CHECKBOX || c->kind == AX_RADIOBUTTON ||
+           (c->cls && c->cls->focusable);
 }
 
 int ax_can_focus(const AxControl *c)
@@ -178,6 +179,10 @@ void ax_focus_to(AxControl *form, AxControl *c, int by_key)
         ax_look_focus(c);
     if (t)
         ax_tree_sync(form);                 /* the default button's ring follows the focus */
+    if (old && old->cls && old->cls->focus && f->whandle)
+        old->cls->focus(old, 0);
+    if (c && c->cls && c->cls->focus && f->whandle)
+        c->cls->focus(c, 1);
     if (f->whandle)
         ax_form_paint(form, NULL);
     if (old)
@@ -216,7 +221,7 @@ static void tab_list(AxControl *p, AxControl **out, int *n, int max)
         }
     for (int i = 0; i < m; i++) {
         AxControl *c = k[i];
-        if (!c->visible || !c->enabled)
+        if (!c->visible || !c->enabled || AX_NONVISUAL(c->kind))
             continue;
         if (takes_focus(c) && c->tab_stop && *n < max) {
             int skip = 0;
@@ -341,7 +346,58 @@ static void drag_select(AxControl *c)
     }
 }
 
-static void click(short mx, short my, short clicks, short ks)
+int ax_is_hot(const AxControl *c)
+{
+    return c && c == g_hot;
+}
+
+void ax_abs_xy(const AxControl *c, short *x, short *y)
+{
+    struct ax_form *f = c->form->f;
+    if (f->tree && c->obj >= 0 && !f->dirty) {
+        ax_form_place_root(c->form);
+        objc_offset(f->tree, c->obj, x, y);
+        return;
+    }
+    short wx = 0, wy = 0, ww, wh;
+    if (f->whandle)
+        wind_get(f->whandle, WF_WORKXYWH, &wx, &wy, &ww, &wh);
+    int cx, cy, cw, ch;
+    ax_client_rect(c, &cx, &cy, &cw, &ch);
+    *x = (short)(wx + cx), *y = (short)(wy + cy);
+}
+
+/* a self-drawn component's mouse: pressed, held (moved, or every 50 ms: its repeats), let go */
+static void ud_mouse(AxControl *c, short mx, short my, short clicks, short ks)
+{
+    short x, y, mb, key, clk, msg[16];
+    ax_abs_xy(c, &x, &y);
+    c->cls->mouse(c, AXM_DOWN, mx - x, my - y, clicks, ks);
+    for (;;) {
+        if (!c->form->f->whandle)
+            return;
+        short ev = evnt_multi(MU_BUTTON | MU_M1 | MU_TIMER, 1, 1, 0, 1, mx, my, 1, 1, 0, 0, 0, 0, 0, msg, 50, &mx, &my,
+                              &mb, &ks, &key, &clk);
+        ax_abs_xy(c, &x, &y);
+        if (ev & MU_BUTTON) {
+            c->cls->mouse(c, AXM_UP, mx - x, my - y, 1, ks);
+            return;
+        }
+        c->cls->mouse(c, AXM_HOLD, mx - x, my - y, 1, ks);
+    }
+}
+
+/* the right button: the control's PopupMenu, or its parent's, at the mouse */
+static void context_menu(AxControl *c, short mx, short my)
+{
+    for (; c; c = c->parent)
+        if (c->popup) {
+            ax_popup(c->popup, mx, my);
+            return;
+        }
+}
+
+static void click(short mx, short my, short mb, short clicks, short ks)
 {
     AxControl *form = form_at(mx, my);
     if (!form || (g_nmodal && form != modal_top()))
@@ -350,6 +406,20 @@ static void click(short mx, short my, short clicks, short ks)
     if (!c || !ax_effectively_enabled(c))
         return;
     struct ax_form *f = form->f;
+    if ((mb & 2) && !(mb & 1)) {
+        if (takes_focus(c))
+            ax_focus_to(form, c, 0);
+        context_menu(c, mx, my);
+        return;
+    }
+    if (c->cls && c->cls->mouse) {
+        if (takes_focus(c) && c->cls->focusable)
+            ax_focus_to(form, c, 0);
+        ud_mouse(c, mx, my, clicks, ks);
+        if (clicks >= 2)
+            ax_fire(c, EV_DBLCLICK);
+        return;
+    }
     switch (c->kind) {
     case AX_BUTTON:
         ax_focus_to(form, c, 0);
@@ -384,7 +454,7 @@ static void hot_at(short mx, short my)
     AxControl *form = form_at(mx, my), *c = NULL;
     if (form && form->f->tree && (!g_nmodal || form == modal_top())) {
         c = control_at(form, mx, my);
-        if (c && (!(c->kind == AX_BUTTON || c->kind == AX_CHECKBOX || c->kind == AX_RADIOBUTTON) ||
+        if (c && (!(c->kind == AX_BUTTON || c->kind == AX_CHECKBOX || c->kind == AX_RADIOBUTTON || c->cls) ||
                   !ax_effectively_enabled(c)))
             c = NULL;
     }
@@ -418,7 +488,7 @@ static AxControl *find_accel(AxControl *p, unsigned letter)
 {
     for (int i = 0; i < p->nkids; i++) {
         AxControl *c = p->kids[i];
-        if (!c->visible || !c->enabled)
+        if (!c->visible || !c->enabled || AX_NONVISUAL(c->kind))
             continue;
         if (c->accel == letter)
             return c;
@@ -490,29 +560,35 @@ static void keyboard(short key, short ks)
         return;
     int scan = k >> 8, ascii = k & 0xFF;
     uint32_t ch = (uint32_t)ot_key_char((short)k);
+    if (ax_menu_key(form, k, ks))           /* a menu item's shortcut (the VCL's IsShortCut) */
+        return;
     if (ks & AX_SSALT) {                    /* Alt and a caption's letter */
         unsigned letter = ascii && ascii < 0x80 ? (unsigned)tolower(ascii) : 0;
         AxControl *c = letter ? find_accel(form, letter) : NULL;
-        if (!c)
-            return;
-        if (c->kind == AX_LABEL)
+        if (c && c->kind == AX_LABEL)
             c = c->focus_control;
-        else if (c->kind == AX_GROUPBOX || c->kind == AX_PANEL)
+        else if (c && (c->kind == AX_GROUPBOX || c->kind == AX_PANEL))
             c = first_focus(c);
-        if (!c || !ax_can_focus(c))
+        if (c && ax_can_focus(c)) {
+            ax_focus_to(form, c, 1);
+            if (c->kind == AX_BUTTON || c->kind == AX_CHECKBOX || c->kind == AX_RADIOBUTTON)
+                ax_do_click(c);
             return;
-        ax_focus_to(form, c, 1);
-        if (c->kind == AX_BUTTON || c->kind == AX_CHECKBOX || c->kind == AX_RADIOBUTTON)
-            ax_do_click(c);
-        return;
-    }
-    if (scan == 0x0F) {                     /* Tab */
-        tab(form, (ks & AX_SSSHIFT) != 0);
-        return;
+        }
+        if (!(a && a->cls && a->cls->key))
+            return;                         /* (a self-drawn component may want Alt: a combo box's Alt+Down) */
     }
     if (ch >= ' ' || ch == 8 || ch == 13 || ch == 27) {    /* OnKeyPress: the form's first with KeyPreview */
         if ((f->key_preview && !key_press(form, &ch)) || (a && !key_press(a, &ch)))
             return;
+    }
+    if (a && a->cls && a->cls->key && a->cls->key(a, k, ks, ch))
+        return;                             /* a self-drawn component's own keys */
+    if (ks & AX_SSALT)
+        return;
+    if (scan == 0x0F) {                     /* Tab */
+        tab(form, (ks & AX_SSSHIFT) != 0);
+        return;
     }
     if (a && a->kind == AX_EDIT && f->tree) {
         EVNT ev;
@@ -562,11 +638,35 @@ static void keyboard(short key, short ks)
 
 /* ---- the windows' messages ---------------------------------------------------------------------------------- */
 
-static void message(short *m)
+/* the wheel: the self-drawn component under the mouse, or the nearest of its parents with a wheel */
+static void wheel(AxControl *form, short mx, short my, int lines, int ks)
 {
+    if (g_nmodal && form != modal_top())
+        return;
+    for (AxControl *c = control_at(form, mx, my); c; c = c->parent)
+        if (c->cls && c->cls->wheel && ax_effectively_enabled(c)) {
+            c->cls->wheel(c, lines, ks & 0xFF);
+            return;
+        }
+}
+
+/* 1: the message was AESXCL's */
+static int message(short *m)
+{
+    if (m[0] == MN_SELECTED) {              /* the menu bar's item: AESXCL's when its main menu is the bar */
+        if (!ax_menu_bar_form())
+            return 0;
+        if (!g_nmodal)
+            ax_menu_selected(m[3], m[4]);
+        return 1;
+    }
     AxControl *form = form_of_handle(m[3]);
     if (!form)
-        return;
+        return 0;
+    if (m[0] == WM_WHEEL) {
+        wheel(form, m[4], m[5], m[7], m[6]);
+        return 1;
+    }
     struct ax_form *f = form->f;
     AxControl *mt = modal_top();
     switch (m[0]) {
@@ -609,6 +709,126 @@ static void message(short *m)
         ax_fire(form, EV_RESIZE);
         break;
     }
+    return 1;
+}
+
+/* ---- timers ---------------------------------------------------------------------------------------------- */
+
+#include <time.h>
+
+long long ax_now_ms(void)
+{
+    struct timespec ts;
+    timespec_get(&ts, TIME_UTC);
+    return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+/* every timer's next tick; *soonest the time to the first (ms), -1 none */
+static void timers(AxControl *p, long long now, long long *soonest, int fire)
+{
+    for (int i = 0; i < p->nkids; i++) {
+        AxControl *c = p->kids[i];
+        if (c->kind == AX_TIMER) {
+            if (!c->enabled || c->interval <= 0 || !c->ev[EV_TIMER].fn) {
+                c->due = 0;
+                continue;
+            }
+            if (!c->due)
+                c->due = now + c->interval;
+            if (fire && now >= c->due) {
+                c->due = now + c->interval;
+                ax_fire(c, EV_TIMER);
+            }
+            long long left = c->due - now;
+            if (*soonest < 0 || left < *soonest)
+                *soonest = left < 0 ? 0 : left;
+        } else if (c->nkids && !AX_NONVISUAL(c->kind)) {
+            timers(c, now, soonest, fire);
+        }
+    }
+}
+
+static long long run_timers(int fire)
+{
+    long long soonest = -1, now = ax_now_ms();
+    for (int i = 0; i < ax_nforms; i++)
+        timers(ax_forms[i], now, &soonest, fire);
+    return soonest;
+}
+
+void ax_set_interval(AxControl *c, int ms)
+{
+    if (c && c->kind == AX_TIMER) {
+        c->interval = ms;
+        c->due = 0;
+    }
+}
+
+int ax_interval(const AxControl *c)
+{
+    return c ? c->interval : 0;
+}
+
+/* ---- the AES's model: the program's own evnt_multi loop ----------------------------------------------------- */
+
+long ax_evnt_timeout(void)
+{
+    long long t = run_timers(0);
+    return t < 0 ? 250 : t > 250 ? 250 : (long)t;
+}
+
+void ax_evnt_m1(short *x, short *y, short *w, short *h)
+{
+    short gb, gk;
+    graf_mkstate(x, y, &gb, &gk);
+    *w = *h = 1;
+    if (g_hot && g_hot->form->f->tree && g_hot->obj >= 0) {   /* until the mouse leaves the hot control */
+        ax_form_place_root(g_hot->form);
+        objc_offset(g_hot->form->f->tree, g_hot->obj, x, y);
+        *w = (short)g_hot->width, *h = (short)g_hot->height;
+    }
+}
+
+int ax_evnt(void *evnt)
+{
+    EVNT *e = evnt;
+    short top, d1, d2, d3;
+    if ((e->mwhich & MU_MESAG) && message(e->msg))
+        e->mwhich &= (short)~MU_MESAG;
+    if (e->mwhich & MU_KEYBD) {             /* keys before the click: one answer can hold both, the keys older */
+        wind_get(0, WF_TOP, &top, &d1, &d2, &d3);
+        if (form_of_handle(top)) {
+            keyboard(e->key, e->kstate);
+            e->mwhich &= (short)~MU_KEYBD;
+        }
+    }
+    if (e->mwhich & MU_BUTTON) {
+        if (form_at(e->mx, e->my)) {
+            click(e->mx, e->my, e->mbutton, e->mclicks, e->kstate);
+            e->mwhich &= (short)~MU_BUTTON;
+        }
+    }
+    hot_at(e->mx, e->my);
+    run_timers(1);
+    while (g_nfree)
+        ax_free(g_free[--g_nfree]);
+    return !g_terminate;
+}
+
+void *ax_tree(const AxControl *form) { return form && form->f ? form->f->tree : NULL; }
+short ax_object(const AxControl *c) { return c ? c->obj : -1; }
+short ax_window(const AxControl *form) { return form && form->f ? form->f->whandle : 0; }
+
+AxControl *ax_control_of(const AxControl *form, short obj)
+{
+    if (!form || !form->f || obj < 0 || obj >= form->f->nobj)
+        return NULL;
+    return form->f->objctl[obj];
+}
+
+AxControl *ax_form_of_window(short handle)
+{
+    return form_of_handle(handle);
 }
 
 /* ---- the application ------------------------------------------------------------------------------------- */
@@ -637,28 +857,15 @@ AxControl *ax_main_form(void)
 /* one round of events: 0 the program ends */
 int ax_process_messages(void)
 {
-    short mx, my, mb, ks, key, clk, msg[16];
-    short gx, gy, gb, gk;
-    graf_mkstate(&gx, &gy, &gb, &gk);
-    short m1x = gx, m1y = gy, m1w = 1, m1h = 1;
-    if (g_hot && g_hot->form->f->tree && g_hot->obj >= 0) {   /* until the mouse leaves the hot control */
-        ax_form_place_root(g_hot->form);
-        objc_offset(g_hot->form->f->tree, g_hot->obj, &m1x, &m1y);
-        m1w = (short)g_hot->width, m1h = (short)g_hot->height;
-    }
-    short ev = evnt_multi(MU_MESAG | MU_KEYBD | MU_BUTTON | MU_M1 | MU_TIMER, 2, 1, 1, 1, m1x, m1y, m1w, m1h,
-                          0, 0, 0, 0, 0, msg, 250, &mx, &my, &mb, &ks, &key, &clk);
-    if (ev & MU_MESAG)
-        message(msg);
-    if (ev & MU_KEYBD)                      /* keys before the click: one answer can hold both, the keys older */
-        keyboard(key, ks);
-    if (ev & MU_BUTTON)
-        click(mx, my, clk, ks);
-    if (ev & (MU_M1 | MU_BUTTON))
-        hot_at(mx, my);
-    while (g_nfree)
-        ax_free(g_free[--g_nfree]);
-    return !g_terminate;
+    EVNT e;
+    memset(&e, 0, sizeof(e));
+    short m1x, m1y, m1w, m1h;
+    ax_evnt_m1(&m1x, &m1y, &m1w, &m1h);
+    /* the buttons in GEM's or-mode (0x100): the left or the right pressed; two clicks the most */
+    e.mwhich = evnt_multi(MU_MESAG | MU_KEYBD | MU_BUTTON | MU_M1 | MU_TIMER, 0x102, 3, 3, 1, m1x, m1y, m1w, m1h,
+                          0, 0, 0, 0, 0, e.msg, (unsigned long)ax_evnt_timeout(), &e.mx, &e.my, &e.mbutton, &e.kstate,
+                          &e.key, &e.mclicks);
+    return ax_evnt(&e);
 }
 
 static void place(AxControl *form)
@@ -735,6 +942,8 @@ void ax_show(AxControl *c)
     else
         ax_look_focus(f->active);
     ax_form_paint(c, NULL);
+    if (f->menu)                            /* its main menu the menu bar (the system's own) */
+        ax_menu_bar_show(c);
     ax_fire(c, EV_SHOW);
 }
 
@@ -756,6 +965,13 @@ void ax_hide(AxControl *c)
     wind_close(f->whandle);
     wind_delete(f->whandle);
     f->whandle = 0;
+    if (ax_menu_bar_form() == c) {          /* the bar back to the main form's menu, or none */
+        AxControl *mf = ax_main_form();
+        if (mf && mf != c && mf->f->whandle && mf->f->menu)
+            ax_menu_bar_show(mf);
+        else
+            menu_bar(NULL, MENU_HIDE), ax_menu_bar_show(NULL);
+    }
     /* the focus's look to the form now on top */
     short top, d1, d2, d3;
     wind_get(0, WF_TOP, &top, &d1, &d2, &d3);

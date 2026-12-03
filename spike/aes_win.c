@@ -638,7 +638,7 @@ static LRESULT CALLBACK wproc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
         mouse_at(hw, lp);
         SetCapture(hw);
         g_mb |= 1;
-        post_button(g_mb, 1);
+        post_button(g_mb, (short)(m == WM_LBUTTONDBLCLK ? 2 : 1));   /* GEM's clicks: 2 the second of a double click */
         return 0;
     case WM_RBUTTONDOWN: case WM_RBUTTONDBLCLK:
         mouse_at(hw, lp);
@@ -663,6 +663,23 @@ static LRESULT CALLBACK wproc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
     case WM_MOUSEMOVE:
         mouse_at(hw, lp);
         return 0;
+    case WM_MOUSEWHEEL: case WM_MOUSEHWHEEL: {
+        /* the wheel: GemX's WM_WHEEL (XaAES's number, 345): msg[4], msg[5] the mouse, msg[6] the keyboard's state
+         * (0x100: the horizontal wheel), msg[7] the lines (Windows's 120 a notch, 3 lines a notch), down/right + */
+        if (!win_ok(h))
+            return 0;
+        int px = (short)LOWORD(lp), py = (short)HIWORD(lp);   /* screen coordinates */
+        int d = (short)HIWORD(wp), lines = -d * 3 / 120;
+        if (m == WM_MOUSEHWHEEL)
+            lines = -lines;
+        if (!lines)
+            lines = d > 0 ? -1 : 1;
+        post_msg(345, h, (struct rect){ (short)(px - g_ox), (short)(py - g_oy), 0, 0 });
+        short *wm = mq[(mq_head + mq_len - 1) % MQ].w;
+        wm[6] = (short)(kstate_now() | (m == WM_MOUSEHWHEEL ? 0x100 : 0));
+        wm[7] = (short)lines;
+        return 0;
+    }
     case WM_KEYDOWN: case WM_SYSKEYDOWN:
         for (size_t k = 0; k < sizeof(special) / sizeof(special[0]); k++)
             if (special[k].vk == wp) {
@@ -858,7 +875,9 @@ static int try_multi(struct gem_slot *s)
     }
     if (flags & AES_MU_BUTTON) {
         short mask = in[2], want = in[3];
-        while (bq_len && (bq[bq_head].state & mask) != (want & mask)) {     /* a change that is not the one asked for */
+        int any = (in[1] & 0x100) != 0;     /* GEM's or-mode: any button of the mask in its state will do */
+#define BQ_MATCH(st) (any ? ((~((st) ^ want)) & mask) != 0 : ((st) & mask) == (want & mask))
+        while (bq_len && !BQ_MATCH(bq[bq_head].state)) {     /* a change that is not the one asked for */
             bq_head = (bq_head + 1) % BQ;
             bq_len--;
         }
@@ -870,7 +889,7 @@ static int try_multi(struct gem_slot *s)
             bq_head = (bq_head + 1) % BQ;
             bq_len--;
             ev |= AES_MU_BUTTON;
-        } else if ((g_mb & mask) == (want & mask)) {      /* the buttons are in that state already */
+        } else if (BQ_MATCH(g_mb)) {      /* the buttons are in that state already */
             s->intout[6] = 1;
             ev |= AES_MU_BUTTON;
         }
@@ -1457,6 +1476,26 @@ static void inject_tick(void)
             g_mx = (short)(x + W[order[0]].work.x);
             g_my = (short)(y + W[order[0]].work.y);
             if (G) { G->mx = g_mx; G->my = g_my; }
+        }
+    } else if (!strncmp(step, "wheelw:", 7) || !strncmp(step, "rclickw:", 8)) {
+        /* wheelw:X,Y,LINES (the wheel turned with the mouse there), rclickw:X,Y (the right button), X and Y in
+         * the top window's work area */
+        int wheel = step[0] == 'w', x = 0, y = 0, n = 0;
+        sscanf(step + (wheel ? 7 : 8), "%d,%d,%d", &x, &y, &n);
+        if (norder) {
+            int h = order[0];
+            g_mx = (short)(x + W[h].work.x), g_my = (short)(y + W[h].work.y);
+            if (G) { G->mx = g_mx; G->my = g_my; }
+            if (wheel) {
+                post_msg(345, h, (struct rect){ g_mx, g_my, 0, 0 });
+                short *wm = mq[(mq_head + mq_len - 1) % MQ].w;
+                wm[6] = 0, wm[7] = (short)n;
+            } else {
+                g_mb = 2;
+                post_button(2, 1);
+                g_mb = 0;
+                post_button(0, 1);
+            }
         }
     } else if (!strncmp(step, "pick:", 5)) {   /* the next pop-up menu's item, by its place in the list */
         g_pick = atoi(step + 5);

@@ -1,0 +1,481 @@
+/* AESXCL: TMainMenu, TPopupMenu and TMenuItem -- GEM menu trees the AES shows, with each system's own menus
+ * (the shell: Windows's menu bar and pop-up menus; GemX: the AES's own).
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * A main menu is GEM's menu tree: the root; the bar, its active part and a title for each top item; the screen,
+ * a drop-down box for each title in the same order, then a box for each item that has items (a submenu),
+ * attached to it with menu_attach.  A pop-up menu is a tree whose first box holds its items, submenus after
+ * it.  The trees are built again whenever an item changes, and shown again (menu_bar).
+ *
+ * An item's text is GEM's way: two spaces, the caption, its shortcut after two spaces more ("  Open...  Ctrl+O"),
+ * which each shell turns into its own (Windows: the shortcut after a tab).  The shortcuts are AESXCL's to
+ * act on (ax_menu_key): GEM's menus have none of their own.
+ *
+ * The shell numbers a chosen item in the copy of the tree libaes makes for it -- the tree, then the tree again
+ * for each submenu (they are all this tree): the item's object is the number modulo the tree's size.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include "ax_int.h"
+
+struct menutree {
+    OBJECT *t;
+    AxControl **ctl;
+    char **text;
+    int n, cap;
+    short attached[64];                     /* the items with a submenu attached */
+    int nattached;
+    int dirty;
+};
+
+static AxControl *g_bar_form;               /* the form whose menu is the bar */
+
+static struct menutree *mt(AxControl *menu)
+{
+    if (!menu->menu)
+        menu->menu = calloc(1, sizeof(struct menutree));
+    return menu->menu;
+}
+
+static AxControl *menu_of(AxControl *c)
+{
+    while (c && c->kind == AX_MENUITEM)
+        c = c->parent;
+    return c && (c->kind == AX_MAINMENU || c->kind == AX_POPUPMENU) ? c : NULL;
+}
+
+static void tree_free(struct menutree *m)
+{
+    if (!m)
+        return;
+    for (int k = 0; k < m->nattached; k++)
+        menu_attach(ME_REMOVE, m->t, m->attached[k], NULL);
+    m->nattached = 0;
+    for (int i = 0; i < m->n; i++)
+        free(m->text[i]);
+    free(m->t);
+    free(m->ctl);
+    free(m->text);
+    m->t = NULL, m->ctl = NULL, m->text = NULL;
+    m->n = m->cap = 0;
+}
+
+static short add(struct menutree *m, unsigned type, AxControl *ctl, const char *text, long spec)
+{
+    if (m->n == m->cap) {
+        m->cap = m->cap ? m->cap * 2 : 32;
+        m->t = realloc(m->t, (size_t)m->cap * sizeof(OBJECT));
+        m->ctl = realloc(m->ctl, (size_t)m->cap * sizeof(AxControl *));
+        m->text = realloc(m->text, (size_t)m->cap * sizeof(char *));
+    }
+    short i = (short)m->n++;
+    OBJECT *o = &m->t[i];
+    memset(o, 0, sizeof(*o));
+    o->ob_next = o->ob_head = o->ob_tail = NIL;
+    o->ob_type = (unsigned short)type;
+    m->ctl[i] = ctl;
+    m->text[i] = text ? ax_strdup(text) : NULL;
+    if (text)
+        o->ob_spec.free_string = m->text[i];
+    else
+        o->ob_spec.index = spec;
+    return i;
+}
+
+/* child appended to parent's children (GEM's links: the last child's next is the parent) */
+static void adopt(struct menutree *m, short parent, short child)
+{
+    OBJECT *p = &m->t[parent];
+    if (p->ob_tail == NIL)
+        p->ob_head = child;
+    else
+        m->t[p->ob_tail].ob_next = child;
+    p->ob_tail = child;
+    m->t[child].ob_next = parent;
+}
+
+static int sep(const AxControl *c)
+{
+    return !strcmp(c->caption, "-");
+}
+
+/* "  Caption  Ctrl+O " */
+static char *item_text(const AxControl *c)
+{
+    static char s[512];
+    if (sep(c)) {
+        snprintf(s, sizeof(s), "--------------------");
+        return s;
+    }
+    if (c->shortcut && *c->shortcut)
+        snprintf(s, sizeof(s), "  %s  %s ", c->shown, c->shortcut);
+    else
+        snprintf(s, sizeof(s), "  %s ", c->shown);
+    return s;
+}
+
+static void item_state(struct menutree *m, short o, const AxControl *c)
+{
+    unsigned short st = 0;
+    if (!c->enabled || sep(c))
+        st |= OS_DISABLED;
+    if (c->checked)
+        st |= OS_CHECKED;
+    m->t[o].ob_state = st;
+    if (!c->visible)
+        m->t[o].ob_flags |= OF_HIDETREE;
+}
+
+/* a box of c's visible items, at (x, y) in its parent; the items with items get a box of their own later */
+static short box_of(struct menutree *m, short parent, AxControl *c, short x, short y, short *subs, AxControl **subc,
+                    int *nsub)
+{
+    int w = 0, n = 0;
+    for (int i = 0; i < c->nkids; i++) {
+        int tw = ax_text_width(item_text(c->kids[i])) + 24;
+        if (tw > w)
+            w = tw;
+        n++;
+    }
+    short box = add(m, G_BOX, NULL, NULL, 0x00FF1100L);
+    adopt(m, parent, box);
+    int ih = ax_line_height() + 4;
+    m->t[box].ob_x = x, m->t[box].ob_y = y, m->t[box].ob_width = (short)w, m->t[box].ob_height = (short)(n * ih);
+    int row = 0;
+    for (int i = 0; i < c->nkids; i++) {
+        AxControl *k = c->kids[i];
+        short o = add(m, G_STRING, k, item_text(k), 0);
+        adopt(m, box, o);
+        m->t[o].ob_x = 0, m->t[o].ob_y = (short)(row++ * ih), m->t[o].ob_width = (short)w,
+        m->t[o].ob_height = (short)ih;
+        item_state(m, o, k);
+        k->obj = o;
+        if (k->nkids && *nsub < 64) {
+            subs[*nsub] = o;
+            subc[(*nsub)++] = k;
+        }
+    }
+    return box;
+}
+
+/* the submenus' boxes, each under `under`, attached to their items */
+static void submenus(struct menutree *m, short under, short *subs, AxControl **subc, int nsub)
+{
+    for (int k = 0; k < nsub; k++) {
+        short more[64];
+        AxControl *morec[64];
+        int nmore = 0;
+        short box = box_of(m, under, subc[k], 0, 0, more, morec, &nmore);
+        m->t[subs[k]].ob_flags |= OF_SUBMENU;
+        subc[k]->obj = subs[k];
+        /* attached once the tree stands (its pointers final, attach_all): the item remembered, and the box
+         * knows its item */
+        if (m->nattached < 64)
+            m->attached[m->nattached++] = subs[k];
+        m->ctl[box] = subc[k];
+        if (nmore)
+            submenus(m, under, more, morec, nmore);
+    }
+}
+
+static void attach_all(struct menutree *m)
+{
+    int n = m->nattached;
+    m->nattached = 0;
+    for (int k = 0; k < n; k++) {
+        short item = m->attached[k];
+        short box = -1;
+        for (int i = 0; i < m->n; i++)          /* its box: the one that knows the item's control */
+            if (m->t[i].ob_type == G_BOX && m->ctl[i] == m->ctl[item] && i != item)
+                box = (short)i;
+        if (box < 0)
+            continue;
+        MENU md = { m->t, box, m->t[box].ob_head, 0, 0 };
+        if (menu_attach(ME_ATTACH, m->t, item, &md))
+            m->attached[m->nattached++] = item;
+    }
+}
+
+static void build_bar(AxControl *menu)
+{
+    struct menutree *m = mt(menu);
+    tree_free(m);
+    short dx, dy, dw, dh;
+    wind_get(0, WF_WORKXYWH, &dx, &dy, &dw, &dh);
+    short root = add(m, G_IBOX, NULL, NULL, 0);
+    m->t[root].ob_width = dw, m->t[root].ob_height = (short)(dy + dh);
+    short bar = add(m, G_BOX, NULL, NULL, 0x00001100L);
+    adopt(m, root, bar);
+    m->t[bar].ob_width = dw, m->t[bar].ob_height = 19;
+    short active = add(m, G_IBOX, NULL, NULL, 0);
+    adopt(m, bar, active);
+    m->t[active].ob_x = 2, m->t[active].ob_height = 19;
+    short tx = 0, titles[128];
+    int nt = 0;
+    for (int i = 0; i < menu->nkids && nt < 128; i++) {
+        AxControl *k = menu->kids[i];
+        char s[300];
+        snprintf(s, sizeof(s), " %s ", k->shown);
+        short o = add(m, G_TITLE, k, s, 0);
+        adopt(m, active, o);
+        short w = (short)(ax_text_width(s) + 4);
+        m->t[o].ob_x = tx, m->t[o].ob_width = w, m->t[o].ob_height = 19;
+        m->t[o].ob_state = k->enabled ? 0 : OS_DISABLED;
+        if (!k->visible)
+            m->t[o].ob_flags |= OF_HIDETREE;
+        k->obj = o;
+        titles[nt++] = o;
+        tx = (short)(tx + w);
+    }
+    m->t[active].ob_width = tx;
+    short screen = add(m, G_IBOX, NULL, NULL, 0);
+    adopt(m, root, screen);
+    m->t[screen].ob_y = 19, m->t[screen].ob_width = dw, m->t[screen].ob_height = dh;
+    short subs[64];
+    AxControl *subc[64];
+    int nsub = 0;
+    for (int t = 0; t < nt; t++)
+        box_of(m, screen, m->ctl[titles[t]], m->t[titles[t]].ob_x, 0, subs, subc, &nsub);
+    submenus(m, screen, subs, subc, nsub);
+    m->t[m->n - 1].ob_flags |= OF_LASTOB;
+    attach_all(m);
+    m->dirty = 0;
+}
+
+static void build_popup(AxControl *menu)
+{
+    struct menutree *m = mt(menu);
+    tree_free(m);
+    short root = add(m, G_IBOX, NULL, NULL, 0);
+    short subs[64];
+    AxControl *subc[64];
+    int nsub = 0;
+    short box = box_of(m, root, menu, 0, 0, subs, subc, &nsub);
+    m->t[root].ob_width = m->t[box].ob_width, m->t[root].ob_height = m->t[box].ob_height;
+    submenus(m, root, subs, subc, nsub);
+    m->t[m->n - 1].ob_flags |= OF_LASTOB;
+    attach_all(m);
+    m->dirty = 0;
+}
+
+void ax_menu_bar_show(AxControl *form)
+{
+    if (!form) {                            /* the bar given up (hidden by the caller) */
+        g_bar_form = NULL;
+        return;
+    }
+    AxControl *menu = form->f->menu;
+    if (!menu) {
+        if (g_bar_form == form && form) {
+            menu_bar(NULL, MENU_HIDE);
+            g_bar_form = NULL;
+        }
+        return;
+    }
+    build_bar(menu);
+    menu_bar(mt(menu)->t, MENU_SHOW);
+    g_bar_form = form;
+}
+
+AxControl *ax_menu_bar_form(void)
+{
+    return g_bar_form;
+}
+
+void ax_menu_changed(AxControl *c)
+{
+    AxControl *menu = menu_of(c);
+    if (!menu)
+        return;
+    mt(menu)->dirty = 1;
+    if (menu->kind == AX_MAINMENU && g_bar_form && g_bar_form->f->menu == menu)
+        ax_menu_bar_show(g_bar_form);
+}
+
+void ax_menu_free(AxControl *c)
+{
+    if (c->kind != AX_MAINMENU && c->kind != AX_POPUPMENU)
+        return;
+    if (g_bar_form && g_bar_form->f->menu == c) {
+        menu_bar(NULL, MENU_HIDE);
+        g_bar_form->f->menu = NULL;
+        g_bar_form = NULL;
+    }
+    for (int i = 0; i < ax_nforms; i++)
+        if (ax_forms[i]->f->menu == c)
+            ax_forms[i]->f->menu = NULL;
+    tree_free(c->menu);
+    free(c->menu);
+    c->menu = NULL;
+}
+
+AxControl *ax_menu_item_of(AxControl *menu, short obj)
+{
+    struct menutree *m = menu ? menu->menu : NULL;
+    if (!m || !m->n)
+        return NULL;
+    obj = (short)(obj % m->n);
+    AxControl *c = m->ctl[obj];
+    return c && c->kind == AX_MENUITEM && m->t[obj].ob_type != G_BOX ? c : NULL;
+}
+
+static void item_click(AxControl *c)
+{
+    if (!c || !c->enabled || sep(c) || c->nkids)
+        return;
+    ax_fire(c, EV_CLICK);
+}
+
+/* MN_SELECTED: the bar's item chosen */
+void ax_menu_selected(short title, short item)
+{
+    AxControl *form = g_bar_form;
+    if (!form || !form->f->menu)
+        return;
+    AxControl *menu = form->f->menu;
+    struct menutree *m = menu->menu;
+    if (m && m->t && title > 0 && title < m->n)
+        menu_tnormal(m->t, title, 1);
+    item_click(ax_menu_item_of(menu, item));
+}
+
+void ax_set_menu(AxControl *form, AxControl *menu)
+{
+    if (!form || form->kind != AX_FORM)
+        return;
+    form->f->menu = menu && menu->kind == AX_MAINMENU ? menu : NULL;
+    if (form->f->whandle || g_bar_form == form)
+        ax_menu_bar_show(form);
+}
+
+void ax_set_popup_menu(AxControl *c, AxControl *popup)
+{
+    if (c)
+        c->popup = popup && popup->kind == AX_POPUPMENU ? popup : NULL;
+}
+
+void ax_popup(AxControl *menu, int x, int y)
+{
+    if (!menu || menu->kind != AX_POPUPMENU)
+        return;
+    ax_fire(menu, EV_POPUP);
+    build_popup(menu);
+    struct menutree *m = menu->menu;
+    if (!m || m->n < 2 || m->t[1].ob_head == NIL)
+        return;
+    MENU in = { m->t, 1, m->t[1].ob_head, 0, 0 }, out;
+    memset(&out, 0, sizeof(out));
+    if (menu_popup(&in, (short)x, (short)y, &out) && out.mn_tree == m->t)
+        item_click(ax_menu_item_of(menu, out.mn_item));
+}
+
+/* ---- shortcuts --------------------------------------------------------------------------------------------- */
+
+static const struct { const char *name; unsigned char scan; } keys[] = {
+    { "F1", 0x3B }, { "F2", 0x3C }, { "F3", 0x3D }, { "F4", 0x3E }, { "F5", 0x3F }, { "F6", 0x40 }, { "F7", 0x41 },
+    { "F8", 0x42 }, { "F9", 0x43 }, { "F10", 0x44 }, { "F11", 0x57 }, { "F12", 0x58 }, { "Del", 0x53 },
+    { "Delete", 0x53 }, { "Ins", 0x52 }, { "Insert", 0x52 }, { "Esc", 0x01 }, { "Enter", 0x1C }, { "Home", 0x47 },
+    { "End", 0x4F }, { "PgUp", 0x49 }, { "PgDn", 0x51 }, { "Up", 0x48 }, { "Down", 0x50 }, { "Left", 0x4B },
+    { "Right", 0x4D }, { "Tab", 0x0F }, { "BkSp", 0x0E }, { "Space", 0x39 },
+};
+
+static int ieq(const char *a, const char *b)
+{
+    for (; *a && *b; a++, b++)
+        if (tolower((unsigned char)*a) != tolower((unsigned char)*b))
+            return 0;
+    return !*a && !*b;
+}
+
+void ax_set_short_cut(AxControl *c, const char *s)
+{
+    if (!c)
+        return;
+    free(c->shortcut);
+    c->shortcut = ax_strdup(s ? s : "");
+    c->sc_key = 0, c->sc_ks = 0;
+    char buf[64];
+    snprintf(buf, sizeof(buf), "%s", c->shortcut);
+    char *p = buf;
+    for (;;) {                              /* "Ctrl+Shift+X": the modifiers, then the key */
+        char *plus = strchr(p, '+');
+        if (!plus || !plus[1])
+            break;
+        *plus = 0;
+        if (ieq(p, "Ctrl"))
+            c->sc_ks |= AX_SSCTRL;
+        else if (ieq(p, "Shift"))
+            c->sc_ks |= AX_SSSHIFT;
+        else if (ieq(p, "Alt"))
+            c->sc_ks |= AX_SSALT;
+        p = plus + 1;
+    }
+    for (size_t k = 0; k < sizeof(keys) / sizeof(keys[0]); k++)
+        if (ieq(p, keys[k].name))
+            c->sc_key = (uint16_t)(keys[k].scan << 8);
+    if (!c->sc_key && p[0] && !p[1])
+        c->sc_key = (uint16_t)tolower((unsigned char)p[0]);
+    ax_menu_changed(c);
+}
+
+const char *ax_short_cut(const AxControl *c)
+{
+    return c && c->shortcut ? c->shortcut : "";
+}
+
+void ax_set_radio_item(AxControl *c, int on)
+{
+    if (c)
+        c->radio = on != 0;
+}
+
+static int matches(const AxControl *c, uint16_t key, int ks)
+{
+    if (!c->sc_key)
+        return 0;
+    int want = c->sc_ks, have = ks & (AX_SSCTRL | AX_SSALT | AX_SSSHIFT);
+    if ((want & AX_SSSHIFT) != (have & AX_SSSHIFT ? AX_SSSHIFT : 0) && (want & AX_SSSHIFT))
+        return 0;
+    if (((want & AX_SSCTRL) != 0) != ((have & AX_SSCTRL) != 0) || ((want & AX_SSALT) != 0) != ((have & AX_SSALT) != 0))
+        return 0;
+    if (!(want & AX_SSSHIFT) && (have & AX_SSSHIFT) && (c->sc_key >> 8))
+        return 0;
+    if (c->sc_key >> 8)                     /* a key by its scan code */
+        return (key >> 8) == (c->sc_key >> 8);
+    int a = key & 0xFF, letter = c->sc_key & 0xFF;
+    if ((want & AX_SSCTRL) && letter >= 'a' && letter <= 'z')
+        return a == letter - 'a' + 1 || tolower(a) == letter;     /* Ctrl's letters come as control characters */
+    return tolower(a) == letter;
+}
+
+static AxControl *find_key(AxControl *p, uint16_t key, int ks)
+{
+    for (int i = 0; i < p->nkids; i++) {
+        AxControl *c = p->kids[i];
+        if (!c->enabled || !c->visible)
+            continue;
+        if (c->kind == AX_MENUITEM && !c->nkids && matches(c, key, ks))
+            return c;
+        AxControl *in = c->nkids ? find_key(c, key, ks) : NULL;
+        if (in)
+            return in;
+    }
+    return NULL;
+}
+
+int ax_menu_key(AxControl *form, uint16_t key, int ks)
+{
+    if (!form)
+        return 0;
+    /* the form's main menu, then its pop-up menus (the VCL's IsShortCut) */
+    AxControl *hit = form->f->menu ? find_key(form->f->menu, key, ks) : NULL;
+    for (int i = 0; !hit && i < form->nkids; i++)
+        if (form->kids[i]->kind == AX_POPUPMENU)
+            hit = find_key(form->kids[i], key, ks);
+    if (!hit)
+        return 0;
+    item_click(hit);
+    return 1;
+}

@@ -109,7 +109,7 @@ static void make_form1(void)
 {
     Form1 = ax_create(AX_FORM, NULL, "Form1");
     ax_set_caption(Form1, "AESXCL: a C form");
-    ax_set_position(Form1, AX_POSCREENCENTER);
+    ax_set_form_position(Form1, AX_POSCREENCENTER);
     ax_set_client_size(Form1, 440, 330);
     ax_on_resize(Form1, Form1Resize, NULL);
     ax_on_close_query(Form1, Form1CloseQuery, NULL);

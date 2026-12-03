@@ -50,7 +50,19 @@ $saved = Get-Clipboard -Raw -ErrorAction SilentlyContinue
 Invoke-Case 'form-edit-anchors' 'wait:1000;key:4F00;type: two;key:1E01,4;key:2E03,4;key:4F00;type: three;key:1E01,4;key:2F16,4;wait:300;grow:100,60;wait:600;shot:t-form1c.png;clickw:479,362' @(
     'change: Edit1 "AESXCL two"', 'change: Edit1 "AESXCL two three"', 'resize: 540 x 390', 'click: ButtonClose',
     'ended: Edit1 "AESXCL two"') 'form1.exe'
-$clip = Get-Clipboard -Raw -ErrorAction SilentlyContinue
+$clip2 = Get-Clipboard -Raw -ErrorAction SilentlyContinue
+
+# A3a: lists.exe -- the timer, the list box (a click, the arrows, End), the check list box's box, the drop-down
+# list (opened, Down, Return), the editable combo box (typed, Down), the scroll bar (its arrow, its track), the
+# memo (Ctrl+End, typed, Return and a character: the VCL counts no empty last line), the pop-up menu on the right button, the main menu (an item, a submenu's item
+# as the shell numbers it), the shortcuts (Ctrl+N, F1, Ctrl+Q)
+Invoke-Case 'lists-menus' 'wait:1300;shot:t-lists.png;clickw:60,22;key:5000;key:5000;key:4F00;clickw:199,22;clickw:450,27;wait:400;key:5000;key:1C0D;wait:300;clickw:400,63;type:Fo;key:5000;clickw:530,100;wait:200;clickw:460,100;wait:200;clickw:100,200;key:4F00,4;type:!;key:1C0D;type:x;pick:0;rclickw:90,60;wait:600;menu:7;wait:200;menu:30;wait:200;key:310E,4;key:3B00;wait:200;key:1011,4' @(
+    'timer: tick 3', 'list: index 0 "Kiwi"', 'list: index 2 "Banana"', 'list: index 9 "Lemon"', 'check: 0 1',
+    'combo1: 1 "Green"', 'combo2: "Fo" index -1', 'combo2: "One" index 0', 'scroll: 1', 'scroll: 11',
+    'memo: 20 lines', 'memo: 21 lines', 'popup: Sort', 'menu: New', 'menu: One', 'menu: About', 'menu: Exit',
+    'ended: 10 items, memo 21 lines') 'lists.exe'
+
+$clip = $clip2
 if ($clip -eq 'AESXCL two') { Write-Host 'PASS edit-to-clipboard' } else { Write-Host "FAIL edit-to-clipboard: [$clip]"; $failed++ }
 if ($null -ne $saved) { Set-Clipboard -Value $saved }
 if ($failed) { Write-Host "$failed failed"; exit 1 }

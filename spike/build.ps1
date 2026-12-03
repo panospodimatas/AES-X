@@ -111,10 +111,11 @@ if ($Gfx -eq 'gdi') {
 $flags = @('--target=x86_64-w64-mingw32', '-O1', '-g', '-std=gnu11', '-w', '-include', "$here\compat\posix.h") + $inc
 $objs = @()
 $failed = @()
-function Compile($file, $name)
+function Compile($file, $name, $extra)
 {
     $o = Join-Path $obj ($name + '.o')
-    $log = & $clang @flags -c $file -o $o 2>&1 | Out-String
+    $more = @(); if ($extra) { $more = @($extra) }
+    $log = & $clang @flags @more -c $file -o $o 2>&1 | Out-String
     if ($LASTEXITCODE) { $script:failed += $name; Write-Host "FAILED $name"; ($log -split "`n" | Select-String 'error' | Select-Object -First 3) | ForEach-Object { Write-Host "   $_" }; return }
     $script:objs += $o
 }
@@ -126,7 +127,7 @@ foreach ($n in 'gemsys_win', 'prn_stub', 'aes_stub', 'aes_win', 'shot') {
 }
 if ($Gfx -eq 'gdi') {
     foreach ($n in 'cairo_gdi', 'gdi_text') { Compile "$here\gdi\$n.c" $n }
-    Compile "$here\look_win.c" 'look_win'
+    Compile "$here\look_win.c" "look_win" "-I$(Join-Path (Split-Path -Parent $here) 'aesxcl')"
 }
 # AESXCL (A2): the components, in the same library
 $repo = Split-Path -Parent $here

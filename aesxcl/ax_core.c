@@ -25,7 +25,9 @@
 AxControl *ax_forms[64];
 int ax_nforms;
 
-static char *str_dup(const char *s)
+#define str_dup ax_strdup
+
+char *ax_strdup(const char *s)
 {
     s = s ? s : "";
     size_t n = strlen(s) + 1;
@@ -134,8 +136,14 @@ AxControl *ax_create(AxKind kind, AxControl *parent, const char *name)
 {
     if ((kind == AX_FORM) != (parent == NULL))
         return NULL;
-    if (parent && parent->kind != AX_FORM && parent->kind != AX_PANEL && parent->kind != AX_GROUPBOX)
+    if (kind == AX_MENUITEM) {              /* a menu's, or another item's */
+        if (parent->kind != AX_MAINMENU && parent->kind != AX_POPUPMENU && parent->kind != AX_MENUITEM)
+            return NULL;
+    } else if (AX_NONVISUAL(kind)) {        /* a timer, a menu: the form's */
+        parent = parent->form;
+    } else if (parent && parent->kind != AX_FORM && parent->kind != AX_PANEL && parent->kind != AX_GROUPBOX) {
         return NULL;                        /* only these hold controls */
+    }
     if (kind == AX_FORM && ax_nforms >= 64)
         return NULL;
     AxControl *c = calloc(1, sizeof(*c));
@@ -183,12 +191,26 @@ AxControl *ax_create(AxKind kind, AxControl *parent, const char *name)
     case AX_GROUPBOX:
         c->width = 185, c->height = 105;
         break;
+    case AX_TIMER:
+        c->interval = 1000;
+        c->due = 0;
+        break;
+    default:
+        break;
     }
+    c->cls = ax_class_of(kind);
+    if (c->cls && c->cls->init)
+        c->cls->init(c);
     if (parent) {
         c->tab_order = parent->nkids;
         add_kid(parent, c);
-        c->form->f->dirty = 1;
-        ax_changed(c);
+        if (AX_NONVISUAL(kind)) {
+            if (kind == AX_MENUITEM)
+                ax_menu_changed(c);
+        } else {
+            c->form->f->dirty = 1;
+            ax_changed(c);
+        }
     }
     return c;
 }
@@ -197,6 +219,10 @@ static void free_one(AxControl *c)
 {
     for (int i = 0; i < c->nkids; i++)
         free_one(c->kids[i]);
+    if (c->cls && c->cls->fini)
+        c->cls->fini(c);
+    ax_menu_free(c);
+    free(c->shortcut);
     free(c->kids);
     if (c->xe)
         edit_delete(c->xe);
@@ -248,7 +274,13 @@ void ax_free(AxControl *c)
             p->nkids--;
             break;
         }
+    int nonvisual = AX_NONVISUAL(c->kind);
     free_one(c);
+    if (nonvisual) {
+        if (p->kind == AX_MENUITEM || p->kind == AX_MAINMENU || p->kind == AX_POPUPMENU)
+            ax_menu_changed(p);
+        return;
+    }
     form->f->dirty = 1;
     ax_changed(p);
 }
@@ -292,25 +324,31 @@ int ax_effectively_visible(const AxControl *c)
 
 /* ---- events -------------------------------------------------------------------------------------------- */
 
-static void set_ev(AxControl *c, int ev, void (*fn)(void), void *data)
+void ax_set_ev(AxControl *c, int ev, void (*fn)(void), void *data)
 {
     if (c)
         c->ev[ev].fn = fn, c->ev[ev].data = data;
 }
 
-void ax_on_click(AxControl *c, AxNotifyEvent fn, void *d) { set_ev(c, EV_CLICK, (void (*)(void))fn, d); }
-void ax_on_dbl_click(AxControl *c, AxNotifyEvent fn, void *d) { set_ev(c, EV_DBLCLICK, (void (*)(void))fn, d); }
-void ax_on_change(AxControl *c, AxNotifyEvent fn, void *d) { set_ev(c, EV_CHANGE, (void (*)(void))fn, d); }
-void ax_on_enter(AxControl *c, AxNotifyEvent fn, void *d) { set_ev(c, EV_ENTER, (void (*)(void))fn, d); }
-void ax_on_exit(AxControl *c, AxNotifyEvent fn, void *d) { set_ev(c, EV_EXIT, (void (*)(void))fn, d); }
-void ax_on_key_press(AxControl *c, AxKeyPressEvent fn, void *d) { set_ev(c, EV_KEYPRESS, (void (*)(void))fn, d); }
-void ax_on_key_down(AxControl *c, AxKeyEvent fn, void *d) { set_ev(c, EV_KEYDOWN, (void (*)(void))fn, d); }
-void ax_on_resize(AxControl *c, AxNotifyEvent fn, void *d) { set_ev(c, EV_RESIZE, (void (*)(void))fn, d); }
-void ax_on_show(AxControl *c, AxNotifyEvent fn, void *d) { set_ev(c, EV_SHOW, (void (*)(void))fn, d); }
-void ax_on_hide(AxControl *c, AxNotifyEvent fn, void *d) { set_ev(c, EV_HIDE, (void (*)(void))fn, d); }
-void ax_on_close(AxControl *c, AxCloseEvent fn, void *d) { set_ev(c, EV_CLOSE, (void (*)(void))fn, d); }
-void ax_on_close_query(AxControl *c, AxCloseQueryEvent fn, void *d) { set_ev(c, EV_CLOSEQUERY, (void (*)(void))fn, d); }
-
+void ax_on_click(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_CLICK, (void (*)(void))fn, d); }
+void ax_on_dbl_click(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_DBLCLICK, (void (*)(void))fn, d); }
+void ax_on_change(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_CHANGE, (void (*)(void))fn, d); }
+void ax_on_enter(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_ENTER, (void (*)(void))fn, d); }
+void ax_on_exit(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_EXIT, (void (*)(void))fn, d); }
+void ax_on_key_press(AxControl *c, AxKeyPressEvent fn, void *d) { ax_set_ev(c, EV_KEYPRESS, (void (*)(void))fn, d); }
+void ax_on_key_down(AxControl *c, AxKeyEvent fn, void *d) { ax_set_ev(c, EV_KEYDOWN, (void (*)(void))fn, d); }
+void ax_on_resize(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_RESIZE, (void (*)(void))fn, d); }
+void ax_on_show(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_SHOW, (void (*)(void))fn, d); }
+void ax_on_hide(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_HIDE, (void (*)(void))fn, d); }
+void ax_on_close(AxControl *c, AxCloseEvent fn, void *d) { ax_set_ev(c, EV_CLOSE, (void (*)(void))fn, d); }
+void ax_on_close_query(AxControl *c, AxCloseQueryEvent fn, void *d) { ax_set_ev(c, EV_CLOSEQUERY, (void (*)(void))fn, d); }
+void ax_on_timer(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_TIMER, (void (*)(void))fn, d); }
+void ax_on_select(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_SELECT, (void (*)(void))fn, d); }
+void ax_on_drop_down(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_DROPDOWN, (void (*)(void))fn, d); }
+void ax_on_close_up(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_CLOSEUP, (void (*)(void))fn, d); }
+void ax_on_click_check(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_CLICKCHECK, (void (*)(void))fn, d); }
+void ax_on_scroll(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_SCROLL, (void (*)(void))fn, d); }
+void ax_on_popup(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_POPUP, (void (*)(void))fn, d); }
 void ax_fire(AxControl *c, int ev)
 {
     if (c && c->ev[ev].fn)
@@ -352,7 +390,7 @@ void ax_realign(AxControl *p)
     /* Anchors: what the client grew or shrank by since each was placed */
     for (int i = 0; i < p->nkids; i++) {
         AxControl *k = p->kids[i];
-        if (k->align != AX_ALNONE)
+        if (k->align != AX_ALNONE || AX_NONVISUAL(k->kind))
             continue;
         if (k->base_w >= 0) {
             int dw = cw - k->base_w, dh = ch - k->base_h;
@@ -420,17 +458,19 @@ void ax_realign(AxControl *p)
         }
     }
     for (int i = 0; i < p->nkids; i++)
-        if (p->kids[i]->nkids)
+        if (p->kids[i]->nkids && !AX_NONVISUAL(p->kids[i]->kind))
             ax_realign(p->kids[i]);
 }
 
 /* ---- the objects --------------------------------------------------------------------------------------------- */
 
+/* (timers and menus have no object: they are left out of the tree) */
 static int count_tree(const AxControl *c)
 {
     int n = 1;
     for (int i = 0; i < c->nkids; i++)
-        n += count_tree(c->kids[i]);
+        if (!AX_NONVISUAL(c->kids[i]->kind))
+            n += count_tree(c->kids[i]);
     return n;
 }
 
@@ -439,19 +479,26 @@ static void number(AxControl *c, AxControl **objctl, int *at)
     c->obj = (short)*at;
     objctl[(*at)++] = c;
     for (int i = 0; i < c->nkids; i++)
-        number(c->kids[i], objctl, at);
+        if (!AX_NONVISUAL(c->kids[i]->kind))
+            number(c->kids[i], objctl, at);
 }
 
 static void link(AxControl *c, OBJECT *t)
 {
     OBJECT *o = &t[c->obj];
     o->ob_head = o->ob_tail = NIL;
+    AxControl *prev = NULL;
     for (int i = 0; i < c->nkids; i++) {
         AxControl *k = c->kids[i];
-        if (i == 0)
+        if (AX_NONVISUAL(k->kind))
+            continue;
+        if (!prev)
             o->ob_head = k->obj;
+        else
+            t[prev->obj].ob_next = k->obj;
         o->ob_tail = k->obj;
-        t[k->obj].ob_next = i + 1 < c->nkids ? c->kids[i + 1]->obj : c->obj;
+        t[k->obj].ob_next = c->obj;
+        prev = k;
         link(k, t);
     }
 }
@@ -561,6 +608,16 @@ void ax_obj_sync(AxControl *c)
         o->ob_spec.free_string = c->shown;
         state |= styled(0xFE);
         break;
+    case AX_LISTBOX:
+    case AX_CHECKLISTBOX:
+    case AX_COMBOBOX:
+    case AX_MEMO:
+    case AX_SCROLLBAR:                      /* self-drawn: its class draws it (ax_ud.c) */
+        o->ob_type = G_USERDEF;
+        c->ub.ub_code = ax_ud_draw;
+        c->ub.ub_parm = (intptr_t)c;
+        o->ob_spec.userblk = &c->ub;
+        break;
     case AX_PANEL:
         o->ob_type = G_BOXTEXT;
         memset(&c->ted, 0, sizeof(c->ted));
@@ -625,6 +682,10 @@ static void auto_size(AxControl *c)
 void ax_changed(AxControl *c)
 {
     AxControl *form = c->form;
+    if (AX_NONVISUAL(c->kind)) {            /* a menu's tree again; a timer: nothing to draw */
+        ax_menu_changed(c);
+        return;
+    }
     auto_size(c);
     if (!form->f->tree && !form->f->whandle)
         return;
@@ -698,7 +759,7 @@ int ax_anchors(const AxControl *c) { return c->anchors; }
 
 void ax_set_caption(AxControl *c, const char *s)
 {
-    if (c->kind == AX_EDIT) {
+    if (c->kind == AX_EDIT || c->kind == AX_MEMO || c->kind == AX_COMBOBOX) {
         ax_set_text(c, s);
         return;
     }
@@ -712,11 +773,21 @@ void ax_set_caption(AxControl *c, const char *s)
 
 const char *ax_caption(const AxControl *c)
 {
-    return c->kind == AX_EDIT ? c->ebuf : c->caption;
+    if (c->kind == AX_COMBOBOX)
+        return ax_combo_text((AxControl *)c);
+    return c->kind == AX_EDIT || c->kind == AX_MEMO ? c->ebuf : c->caption;
 }
 
 void ax_set_text(AxControl *c, const char *s)
 {
+    if (c->kind == AX_MEMO) {
+        ax_memo_set_text(c, s);
+        return;
+    }
+    if (c->kind == AX_COMBOBOX) {
+        ax_combo_set_text(c, s ? s : "");
+        return;
+    }
     if (c->kind != AX_EDIT) {
         ax_set_caption(c, s);
         return;
@@ -816,6 +887,16 @@ void ax_set_state(AxControl *c, int st)
     if (st == c->checked)
         return;
     c->checked = st;
+    if (c->kind == AX_MENUITEM) {           /* a menu item: shown checked, no OnClick; a radio item's group */
+        if (c->radio && st)
+            for (int i = 0; i < c->parent->nkids; i++) {
+                AxControl *o = c->parent->kids[i];
+                if (o != c && o->radio)
+                    o->checked = 0;
+            }
+        ax_menu_changed(c);
+        return;
+    }
     if (c->kind == AX_RADIOBUTTON && st == AX_CBCHECKED) {     /* the others in its parent let go */
         for (int i = 0; i < c->parent->nkids; i++) {
             AxControl *o = c->parent->kids[i];
@@ -994,8 +1075,8 @@ void ax_set_bevel_outer(AxControl *c, int b) { c->bevel_outer = b; ax_changed(c)
 int ax_bevel_outer(const AxControl *c) { return c->bevel_outer; }
 void ax_set_border_style(AxControl *form, int s) { if (form->f) form->f->border_style = s; }
 int ax_border_style(const AxControl *form) { return form->f ? form->f->border_style : 0; }
-void ax_set_position(AxControl *form, int p) { if (form->f) form->f->position = p; }
-int ax_position(const AxControl *form) { return form->f ? form->f->position : 0; }
+void ax_set_form_position(AxControl *form, int p) { if (form->f) form->f->position = p; }
+int ax_form_position(const AxControl *form) { return form->f ? form->f->position : 0; }
 void ax_set_key_preview(AxControl *form, int on) { if (form->f) form->f->key_preview = on != 0; }
 
 void ax_client_rect(const AxControl *c, int *x, int *y, int *w, int *h)

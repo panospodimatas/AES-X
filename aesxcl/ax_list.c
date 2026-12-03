@@ -1,0 +1,1033 @@
+/* AESXCL: TListBox, TCheckListBox and TComboBox -- self-drawn (G_USERDEF), their rows outside the object tree
+ * -- and the Items calls (a memo's Lines go to ax_memo.c).
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * A combo box's editable part (csDropDown) is the AES's editor object in a tree of its own, drawn inside the
+ * combo box's drawing (objc_draw within the USERDEF's) and given the keys while the combo box has the focus.
+ * Its drop-down list is shown where the AES shows what is drawn on the screen in no window (a pop-up menu's
+ * place: aes_screen_keep, the shell's overlay), and followed until a click chooses or leaves it.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include "ax_int.h"
+#include "aes_int.h"
+#include "look.h"
+
+struct listdata {
+    struct ax_strings it;
+    int index, top, item_h, multi, sorted, anchor;
+    struct ax_sb sb;
+    int sb_on, sb_drag;
+    /* a combo box */
+    int style, dropcount;
+    OBJECT pt[1];                           /* the editable part's own tree */
+    XEDITINFO *xe;
+    char *buf;
+    int pt_ready;
+    long changes;
+};
+
+static struct listdata *ld(const AxControl *c)
+{
+    return c && (c->kind == AX_LISTBOX || c->kind == AX_CHECKLISTBOX || c->kind == AX_COMBOBOX) ? c->ud : NULL;
+}
+
+struct ax_strings *ax_items_of(const AxControl *c)
+{
+    struct listdata *d = ld(c);
+    return d ? &d->it : NULL;
+}
+
+static int item_h(const struct listdata *d)
+{
+    return d->item_h > 0 ? d->item_h : ax_line_height() + 2;
+}
+
+static int focused(const AxControl *c)
+{
+    return c->form->f->active == c;
+}
+
+/* ---- the list box ---------------------------------------------------------------------------------------- */
+
+static void list_init(AxControl *c)
+{
+    struct listdata *d = calloc(1, sizeof(*d));
+    d->index = -1;
+    d->sb.vert = 1, d->sb.small = 1;
+    d->dropcount = 8;
+    c->ud = d;
+    c->tab_stop = 1;
+    if (c->kind == AX_COMBOBOX) {
+        c->width = 145, c->height = 23;
+        d->buf = calloc(1, AX_EDIT_ROOM);
+    } else {
+        c->width = 121, c->height = 97;
+    }
+}
+
+static void list_fini(AxControl *c)
+{
+    struct listdata *d = c->ud;
+    if (!d)
+        return;
+    ax_strings_clear(&d->it);
+    free(d->it.s);
+    free(d->it.fl);
+    if (d->xe)
+        edit_delete(d->xe);
+    free(d->buf);
+    free(d);
+}
+
+/* the rows shown and the scroll bar's place (control-relative) */
+static int layout(AxControl *c, struct listdata *d, int *iw)
+{
+    int ih = item_h(d), inner_h = c->height - 4, rows = inner_h / ih;
+    if (rows < 1)
+        rows = 1;
+    d->sb_on = d->it.n > rows;
+    short sw = ax_sb_size();
+    *iw = c->width - 4 - (d->sb_on ? sw : 0);
+    d->sb.x = (short)(c->width - 2 - sw), d->sb.y = 2, d->sb.w = sw, d->sb.h = (short)(c->height - 4);
+    d->sb.disabled = !ax_effectively_enabled(c);
+    d->sb.hover = ax_is_hot(c);
+    int maxtop = d->it.n - rows;
+    if (maxtop < 0)
+        maxtop = 0;
+    if (d->top > maxtop)
+        d->top = maxtop;
+    if (d->top < 0)
+        d->top = 0;
+    ax_sb_set(&d->sb, 0, d->it.n - 1, rows, d->top);
+    d->sb.large = rows;
+    return rows;
+}
+
+static int checks(const AxControl *c)
+{
+    return c->kind == AX_CHECKLISTBOX;
+}
+
+static void rows_draw(AxControl *c, struct listdata *d, short x, short y, short w, int top, int rows, int hot,
+                      int with_focus)
+{
+    int ih = item_h(d), foc = focused(c) && with_focus;
+    int sel_any = 0;
+    for (int i = top; i < d->it.n && i < top + rows + 1; i++) {
+        short ry = (short)(y + (i - top) * ih);
+        int sel = hot >= 0 ? i == hot : d->multi ? (d->it.fl[i] & AXI_SELECTED) != 0 : i == d->index;
+        sel_any |= sel;
+        if (sel)
+            ax_fill(x, ry, w, (short)ih, ax_pen(TC_SELECTED));
+        short tx = (short)(x + 2);
+        if (checks(c)) {
+            short bw = 13, bh = 13;
+            ax_look_size(AXP_CHECKBOX, 0, &bw, &bh);
+            int st = (d->it.fl[i] & AXI_CHECKED) ? AXS_SELECTED : 0;
+            if (!ax_effectively_enabled(c))
+                st |= AXS_DISABLED;
+            ax_part(AXP_CHECKBOX, st, tx, (short)(ry + (ih - bh) / 2), bw, bh);
+            tx = (short)(tx + bw + 4);
+        }
+        short ink = ax_pen(!ax_effectively_enabled(c) ? TC_MENU_DISABLED : sel ? TC_SELECTED_TEXT : TC_INK);
+        ax_draw_text(tx, (short)(ry + (ih - ax_line_height()) / 2), d->it.s[i], ink);
+        int fi = d->multi ? d->anchor : d->index;
+        if (foc && i == (fi >= 0 ? fi : 0))
+            ax_focus_rect(x, ry, w, (short)ih);
+    }
+    (void)sel_any;
+}
+
+static void list_draw(AxControl *c, short x, short y, short w, short h)
+{
+    struct listdata *d = c->ud;
+    int iw, rows = layout(c, d, &iw);
+    int st = (focused(c) ? AXS_FOCUSED : 0) | (ax_effectively_enabled(c) ? 0 : AXS_DISABLED);
+    ax_part(AXP_FIELD, st, x, y, w, h);
+    ax_clip_push((short)(x + 2), (short)(y + 2), (short)iw, (short)(h - 4));
+    rows_draw(c, d, (short)(x + 2), (short)(y + 2), (short)iw, d->top, rows, -1, 1);
+    ax_clip_pop();
+    if (d->sb_on)
+        ax_sb_draw(&d->sb, x, y);
+}
+
+static void selected_only(struct listdata *d, int i)
+{
+    for (int k = 0; k < d->it.n; k++)
+        d->it.fl[k] &= (unsigned char)~AXI_SELECTED;
+    if (i >= 0 && i < d->it.n)
+        d->it.fl[i] |= AXI_SELECTED;
+}
+
+static void show_row(AxControl *c, struct listdata *d, int i)
+{
+    int iw, rows = layout(c, d, &iw);
+    if (i < d->top)
+        d->top = i;
+    if (i >= d->top + rows)
+        d->top = i - rows + 1;
+    if (d->top < 0)
+        d->top = 0;
+}
+
+/* the user chose row i (ks: Shift a range, Ctrl one more): 1 the selection changed */
+static int choose(AxControl *c, struct listdata *d, int i, int ks, int toggle)
+{
+    if (i < 0 || i >= d->it.n)
+        return 0;
+    int was = d->index;
+    unsigned char *before = malloc((size_t)d->it.n + 1);
+    memcpy(before, d->it.fl, (size_t)d->it.n);
+    if (d->multi) {
+        if (ks & AX_SSSHIFT) {
+            int a = d->anchor < 0 ? 0 : d->anchor, lo = a < i ? a : i, hi = a < i ? i : a;
+            for (int k = 0; k < d->it.n; k++)
+                d->it.fl[k] = (unsigned char)((d->it.fl[k] & ~AXI_SELECTED) | (k >= lo && k <= hi ? AXI_SELECTED : 0));
+        } else if ((ks & AX_SSCTRL) || toggle) {
+            d->it.fl[i] ^= AXI_SELECTED;
+            d->anchor = i;
+        } else {
+            selected_only(d, i);
+            d->anchor = i;
+        }
+    } else {
+        selected_only(d, i);
+        d->anchor = i;
+    }
+    d->index = i;
+    int changed = was != i || memcmp(before, d->it.fl, (size_t)d->it.n);
+    free(before);
+    show_row(c, d, i);
+    return changed;
+}
+
+static void list_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
+{
+    struct listdata *d = c->ud;
+    int iw, rows = layout(c, d, &iw), ih = item_h(d);
+    (void)clicks;
+    if (ev == AXM_DOWN && d->sb_on && ax_sb_hit(&d->sb, x, y)) {
+        d->sb_drag = 1;
+    }
+    if (d->sb_drag) {
+        if (ax_sb_mouse(&d->sb, ev, x, y))
+            d->top = d->sb.pos;
+        if (ev == AXM_UP)
+            d->sb_drag = 0;
+        ax_invalidate(c);
+        return;
+    }
+    if (ev == AXM_UP)
+        return;
+    int row = d->top + (y - 2) / ih;
+    if (y < 2)
+        row = d->top - 1;
+    if (ev == AXM_HOLD) {                   /* dragged: the selection follows (one-item lists), scrolling at the ends */
+        if (d->multi)
+            return;
+        if (row < 0)
+            row = 0;
+        if (row >= d->it.n)
+            row = d->it.n - 1;
+        if (row >= d->top + rows)
+            row = d->top + rows;
+        if (row != d->index && choose(c, d, row, 0, 0)) {
+            ax_invalidate(c);
+            ax_fire(c, EV_CLICK);
+        }
+        return;
+    }
+    if (row < d->top || row >= d->it.n)
+        return;
+    if (checks(c) && x < 2 + 18) {          /* the check box */
+        d->it.fl[row] ^= AXI_CHECKED;
+        choose(c, d, row, 0, 0);
+        ax_invalidate(c);
+        ax_fire(c, EV_CLICKCHECK);
+        return;
+    }
+    if (choose(c, d, row, ks, 0)) {
+        ax_invalidate(c);
+        ax_fire(c, EV_CLICK);
+    } else {
+        ax_invalidate(c);
+    }
+}
+
+/* the next item from `from` whose text starts with the letter */
+static int by_letter(struct listdata *d, int from, uint32_t ch)
+{
+    if (ch >= 0x80 || !d->it.n)
+        return -1;
+    int lower = tolower((int)ch);
+    for (int k = 1; k <= d->it.n; k++) {
+        int i = (from + k + d->it.n) % d->it.n;
+        if (tolower((unsigned char)d->it.s[i][0]) == lower)
+            return i;
+    }
+    return -1;
+}
+
+static int list_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
+{
+    struct listdata *d = c->ud;
+    int iw, rows = layout(c, d, &iw), scan = key >> 8, at = d->multi ? d->anchor : d->index, to = -2;
+    if (!d->it.n)
+        return 0;
+    switch (scan) {
+    case 0x48: to = at - 1; break;
+    case 0x50: to = at + 1; break;
+    case 0x49: to = at - (rows - 1); break;
+    case 0x51: to = at + (rows - 1); break;
+    case 0x47: to = 0; break;
+    case 0x4F: to = d->it.n - 1; break;
+    }
+    if (to == -2 && ch == ' ' && at >= 0) {
+        if (checks(c)) {
+            d->it.fl[at] ^= AXI_CHECKED;
+            ax_invalidate(c);
+            ax_fire(c, EV_CLICKCHECK);
+            return 1;
+        }
+        if (d->multi) {
+            choose(c, d, at, AX_SSCTRL, 1);
+            ax_invalidate(c);
+            ax_fire(c, EV_CLICK);
+            return 1;
+        }
+    }
+    if (to == -2 && ch > ' ' && !(ks & (AX_SSCTRL | AX_SSALT)))
+        to = by_letter(d, at, ch);
+    if (to == -2 || to == -1)
+        return to == -1;
+    if (to < 0)
+        to = 0;
+    if (to >= d->it.n)
+        to = d->it.n - 1;
+    int ext = d->multi && (ks & AX_SSSHIFT) ? AX_SSSHIFT : 0;
+    if (choose(c, d, to, ext, 0)) {
+        ax_invalidate(c);
+        ax_fire(c, EV_CLICK);
+    } else {
+        ax_invalidate(c);
+    }
+    return 1;
+}
+
+static void list_wheel(AxControl *c, int lines, int ks)
+{
+    (void)ks;
+    struct listdata *d = c->ud;
+    d->top += lines;
+    int iw;
+    layout(c, d, &iw);
+    ax_invalidate(c);
+}
+
+static void list_focus(AxControl *c, int on)
+{
+    (void)on;
+    ax_invalidate(c);
+}
+
+const struct ax_class ax_listbox_class = { list_init, list_fini, list_draw, list_mouse, list_key, list_wheel,
+                                           list_focus, 1 };
+
+/* ---- the combo box --------------------------------------------------------------------------------------- */
+
+static int editable(const struct listdata *d)
+{
+    return d->style != AX_CSDROPDOWNLIST;
+}
+
+/* the editable part's tree, at the combo box's place on the screen */
+static void combo_edit_place(AxControl *c, struct listdata *d)
+{
+    if (!editable(d))
+        return;
+    if (!d->pt_ready) {
+        d->xe = edit_create();
+        memset(d->pt, 0, sizeof(d->pt));
+        d->pt[0].ob_next = d->pt[0].ob_head = d->pt[0].ob_tail = NIL;
+        d->pt[0].ob_type = G_EDIT;
+        d->pt[0].ob_flags = OF_LASTOB;
+        d->pt[0].ob_spec.indirect = d->xe;
+        edit_set_buf(d->pt, 0, d->buf, AX_EDIT_ROOM);
+        short pts, id = ax_ui_font(&pts);
+        edit_set_font(d->pt, 0, id, pts, (short)ax_line_height(), 0);
+        edit_x_set_text(d->pt, 0, NULL);
+        d->changes = edit_x_changes(d->pt, 0);
+        d->pt_ready = 1;
+    }
+    short ax, ay;
+    ax_abs_xy(c, &ax, &ay);
+    short bw = ax_sb_size();
+    d->pt[0].ob_x = (short)(ax + 3), d->pt[0].ob_y = (short)(ay + 2);
+    d->pt[0].ob_width = (short)(c->width - 5 - bw), d->pt[0].ob_height = (short)(c->height - 4);
+    edit_x_mode(d->pt, 0, (short)(EDIT_X_SINGLE | (ax_effectively_enabled(c) ? 0 : EDIT_X_DISABLED)), 0,
+                c->max_length);
+}
+
+static void combo_draw(AxControl *c, short x, short y, short w, short h)
+{
+    struct listdata *d = c->ud;
+    int dis = !ax_effectively_enabled(c), foc = focused(c);
+    int hot = ax_is_hot(c);
+    short bw = ax_sb_size();
+    if (editable(d)) {
+        ax_part(AXP_COMBO_FRAME, (dis ? AXS_DISABLED : 0) | (foc ? AXS_FOCUSED : 0) | (hot ? AXS_HOT : 0), x, y, w, h);
+        combo_edit_place(c, d);
+        short cx, cy, cw, ch;
+        aes_objc_clip(&cx, &cy, &cw, &ch);
+        objc_draw(d->pt, 0, 0, cx, cy, cw, ch);
+        ax_part(AXP_COMBO_BUTTON, (dis ? AXS_DISABLED : 0) | (hot ? AXS_HOT : 0), (short)(x + w - bw - 1),
+                (short)(y + 1), bw, (short)(h - 2));
+        return;
+    }
+    ax_part(AXP_COMBO, (dis ? AXS_DISABLED : 0) | (foc ? AXS_FOCUSED : 0) | (hot ? AXS_HOT : 0), x, y, w, h);
+    ax_part(AXP_COMBO_BUTTON, (dis ? AXS_DISABLED : 0) | (hot ? AXS_HOT : 0), (short)(x + w - bw - 1), (short)(y + 1),
+            bw, (short)(h - 2));
+    const char *s = d->index >= 0 && d->index < d->it.n ? d->it.s[d->index] : "";
+    short tx = (short)(x + 3), ty = (short)(y + 3), tw = (short)(w - bw - 6), th = (short)(h - 6);
+    if (foc && !dis)
+        ax_fill(tx, ty, tw, th, ax_pen(TC_SELECTED));
+    ax_clip_push(tx, ty, tw, th);
+    ax_draw_text_in((short)(tx + 2), ty, (short)(tw - 2), th, s,
+               ax_pen(dis ? TC_MENU_DISABLED : foc ? TC_SELECTED_TEXT : TC_INK), AX_TALEFTJUSTIFY);
+    ax_clip_pop();
+}
+
+/* the text an item puts in an editable combo box, and OnChange */
+static void combo_take(AxControl *c, struct listdata *d, int i, int fire)
+{
+    d->index = i;
+    if (editable(d) && d->pt_ready) {
+        edit_x_set_text(d->pt, 0, i >= 0 && i < d->it.n ? d->it.s[i] : "");
+        edit_x_select(d->pt, 0, 0, (long)strlen(d->buf));
+        d->changes = edit_x_changes(d->pt, 0);
+    } else if (editable(d)) {
+        snprintf(d->buf, AX_EDIT_ROOM, "%s", i >= 0 && i < d->it.n ? d->it.s[i] : "");
+    }
+    ax_invalidate(c);
+    if (fire) {
+        ax_fire(c, EV_CHANGE);
+        ax_fire(c, EV_SELECT);
+    }
+}
+
+/* ---- its drop-down list ---------------------------------------------------------------------------------- */
+
+struct drop {
+    AxControl *c;
+    struct listdata *d;
+    int hot, top, rows;
+    struct ax_sb sb;
+    int sb_on;
+    short x, y, w, h;
+};
+
+static struct drop *g_drop;
+
+static short drop_draw(PARMBLK *pb)
+{
+    struct drop *p = g_drop;
+    if (!p)
+        return 0;
+    short x = pb->pb_x, y = pb->pb_y, w = pb->pb_w, h = pb->pb_h;
+    ax_fill(x, y, w, h, ax_pen(TC_WINDOW));
+    ax_frame(x, y, w, h, ax_pen(TC_DARK));
+    short iw = (short)(w - 2 - (p->sb_on ? ax_sb_size() : 0));
+    ax_clip_push((short)(x + 1), (short)(y + 1), iw, (short)(h - 2));
+    rows_draw(p->c, p->d, (short)(x + 1), (short)(y + 1), iw, p->top, p->rows, p->hot, 0);
+    ax_clip_pop();
+    if (p->sb_on)
+        ax_sb_draw(&p->sb, x, y);
+    return 0;
+}
+
+static void drop_redraw(struct drop *p, OBJECT *t)
+{
+    objc_draw(t, 0, 0, p->x, p->y, p->w, p->h);
+}
+
+static int drop_row(struct drop *p, short mx, short my)
+{
+    if (mx < p->x || mx >= p->x + p->w - (p->sb_on ? ax_sb_size() : 0) || my < p->y + 1 || my >= p->y + p->h - 1)
+        return -1;
+    int r = p->top + (my - p->y - 1) / item_h(p->d);
+    return r < p->d->it.n ? r : -1;
+}
+
+static void drop_scroll_to(struct drop *p, int i)
+{
+    if (i < p->top)
+        p->top = i;
+    if (i >= p->top + p->rows)
+        p->top = i - p->rows + 1;
+    ax_sb_set(&p->sb, 0, p->d->it.n - 1, p->rows, p->top);
+    p->top = p->sb.pos;
+}
+
+void ax_set_dropped_down(AxControl *c, int on)
+{
+    struct listdata *d = ld(c);
+    if (!d || c->kind != AX_COMBOBOX || !on || !d->it.n || g_drop || !c->form->f->whandle)
+        return;
+    ax_fire(c, EV_DROPDOWN);
+    struct drop p;
+    memset(&p, 0, sizeof(p));
+    p.c = c, p.d = d, p.hot = d->index;
+    int ih = item_h(d);
+    p.rows = d->it.n < d->dropcount ? d->it.n : d->dropcount;
+    if (p.rows < 1)
+        p.rows = 1;
+    p.sb_on = d->it.n > p.rows;
+    short ax, ay;
+    ax_abs_xy(c, &ax, &ay);
+    p.w = (short)c->width, p.h = (short)(p.rows * ih + 2);
+    p.x = ax, p.y = (short)(ay + c->height);
+    if (p.y + p.h > aes_screen_height())
+        p.y = (short)(ay - p.h);
+    p.sb.vert = 1, p.sb.small = 1;
+    p.sb.x = (short)(p.w - 1 - ax_sb_size()), p.sb.y = 1, p.sb.w = ax_sb_size(), p.sb.h = (short)(p.h - 2);
+    p.top = 0;
+    drop_scroll_to(&p, p.hot >= 0 ? p.hot : 0);
+    OBJECT t[1];
+    USERBLK ub = { drop_draw, 0 };
+    memset(t, 0, sizeof(t));
+    t[0].ob_next = t[0].ob_head = t[0].ob_tail = NIL;
+    t[0].ob_type = G_USERDEF, t[0].ob_flags = OF_LASTOB;
+    t[0].ob_spec.userblk = &ub;
+    t[0].ob_x = p.x, t[0].ob_y = p.y, t[0].ob_width = p.w, t[0].ob_height = p.h;
+    g_drop = &p;
+    aes_screen_keep(p.x, p.y, p.w, p.h, 1);
+    drop_redraw(&p, t);
+    int chosen = -1;
+    short mx, my, mb, ks, key, clk, msg[16];
+    graf_mkstate(&mx, &my, &mb, &ks);
+    for (;;) {
+        short ev = evnt_multi(MU_BUTTON | MU_M1 | MU_KEYBD, 1, 1, 1, 1, mx, my, 1, 1, 0, 0, 0, 0, 0, msg, 0,
+                              &mx, &my, &mb, &ks, &key, &clk);
+        if (ev & MU_KEYBD) {
+            int scan = (key >> 8) & 0xFF, h = p.hot < 0 ? 0 : p.hot;
+            if (scan == 0x01)               /* Escape */
+                break;
+            if (scan == 0x1C || scan == 0x72 || (key & 0xFF) == '\t') {
+                chosen = p.hot;
+                break;
+            }
+            if (scan == 0x48 || scan == 0x50 || scan == 0x47 || scan == 0x4F || scan == 0x49 || scan == 0x51) {
+                h = scan == 0x48 ? h - 1 : scan == 0x50 ? h + 1 : scan == 0x47 ? 0 : scan == 0x4F ? d->it.n - 1
+                  : scan == 0x49 ? h - p.rows : h + p.rows;
+                if (h < 0)
+                    h = 0;
+                if (h >= d->it.n)
+                    h = d->it.n - 1;
+                p.hot = h;
+                drop_scroll_to(&p, h);
+                drop_redraw(&p, t);
+            }
+        }
+        if (ev & MU_M1) {
+            int r = drop_row(&p, mx, my);
+            if (r >= 0 && r != p.hot) {
+                p.hot = r;
+                drop_redraw(&p, t);
+            }
+        }
+        if (ev & MU_BUTTON) {
+            int inside = mx >= p.x && my >= p.y && mx < p.x + p.w && my < p.y + p.h;
+            if (!inside)
+                break;
+            if (p.sb_on && ax_sb_hit(&p.sb, mx - p.x, my - p.y)) {    /* the scroll bar, held */
+                ax_sb_mouse(&p.sb, AXM_DOWN, mx - p.x, my - p.y);
+                p.top = p.sb.pos;
+                drop_redraw(&p, t);
+                for (;;) {
+                    short e2 = evnt_multi(MU_BUTTON | MU_M1 | MU_TIMER, 1, 1, 0, 1, mx, my, 1, 1, 0, 0, 0, 0, 0, msg,
+                                          50, &mx, &my, &mb, &ks, &key, &clk);
+                    ax_sb_mouse(&p.sb, AXM_HOLD, mx - p.x, my - p.y);
+                    p.top = p.sb.pos;
+                    drop_redraw(&p, t);
+                    if (e2 & MU_BUTTON)
+                        break;
+                }
+                ax_sb_mouse(&p.sb, AXM_UP, 0, 0);
+                drop_redraw(&p, t);
+                continue;
+            }
+            chosen = drop_row(&p, mx, my);
+            break;
+        }
+    }
+    aes_screen_back();
+    g_drop = NULL;
+    if (chosen >= 0 && chosen != d->index)
+        combo_take(c, d, chosen, 1);
+    ax_fire(c, EV_CLOSEUP);
+    ax_invalidate(c);
+}
+
+static void combo_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
+{
+    struct listdata *d = c->ud;
+    if (ev != AXM_DOWN && !(editable(d) && x < c->width - ax_sb_size() - 1)) {
+        return;
+    }
+    if (editable(d) && x < c->width - ax_sb_size() - 1) {   /* the editable part: the cursor, the selection */
+        combo_edit_place(c, d);
+        short ax, ay;
+        ax_abs_xy(c, &ax, &ay);
+        if (ev != AXM_UP)
+            edit_x_point(d->pt, 0, c->form->f->whandle, (short)(ax + x), (short)(ay + y),
+                         (short)(ev == AXM_HOLD || (ks & AX_SSSHIFT)), (short)(ev == AXM_DOWN && clicks >= 2));
+        return;
+    }
+    ax_set_dropped_down(c, 1);
+}
+
+static int combo_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
+{
+    struct listdata *d = c->ud;
+    int scan = key >> 8;
+    if ((scan == 0x50 && (ks & AX_SSALT)) || scan == 0x3E) {    /* Alt+Down, F4: the list */
+        ax_set_dropped_down(c, 1);
+        return 1;
+    }
+    if (ks & AX_SSALT)
+        return 0;
+    int to = -2;
+    switch (scan) {
+    case 0x48: to = d->index - 1; break;
+    case 0x50: to = d->index + 1; break;
+    case 0x49: to = d->index - d->dropcount; break;
+    case 0x51: to = d->index + d->dropcount; break;
+    }
+    if (!editable(d)) {
+        if (scan == 0x47)
+            to = 0;
+        else if (scan == 0x4F)
+            to = d->it.n - 1;
+        else if (to == -2 && ch > ' ')
+            to = by_letter(d, d->index, ch);
+    }
+    if (to != -2) {
+        if (!d->it.n || to == -1)
+            return 1;
+        if (to < 0)
+            to = 0;
+        if (to >= d->it.n)
+            to = d->it.n - 1;
+        if (to != d->index)
+            combo_take(c, d, to, 1);
+        return 1;
+    }
+    if (!editable(d) || !d->pt_ready)
+        return 0;
+    combo_edit_place(c, d);
+    EVNT ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.mwhich = MU_KEYBD, ev.key = (short)key, ev.kstate = (short)ks;
+    long err = 0;
+    if (!edit_evnt(d->pt, 0, c->form->f->whandle, &ev, &err))
+        return 0;
+    long n = edit_x_changes(d->pt, 0);
+    if (n != d->changes) {                  /* typed: the item of that text, if there is one */
+        d->changes = n;
+        d->index = -1;
+        for (int i = 0; i < d->it.n; i++)
+            if (!strcmp(d->it.s[i], d->buf))
+                d->index = i;
+        ax_fire(c, EV_CHANGE);
+    }
+    return 1;
+}
+
+static void combo_focus(AxControl *c, int on)
+{
+    struct listdata *d = c->ud;
+    if (editable(d)) {
+        combo_edit_place(c, d);
+        if (on) {
+            edit_open(d->pt, 0);
+            edit_x_select(d->pt, 0, 0, (long)strlen(d->buf));
+        } else {
+            edit_close(d->pt, 0);
+        }
+    }
+    ax_invalidate(c);
+}
+
+static void combo_wheel(AxControl *c, int lines, int ks)
+{
+    (void)ks;
+    struct listdata *d = c->ud;
+    int to = d->index + (lines > 0 ? 1 : -1);
+    if (d->it.n && to >= 0 && to < d->it.n)
+        combo_take(c, d, to, 1);
+}
+
+const struct ax_class ax_combobox_class = { list_init, list_fini, combo_draw, combo_mouse, combo_key, combo_wheel,
+                                            combo_focus, 1 };
+
+const char *ax_combo_text(AxControl *c)
+{
+    struct listdata *d = c->ud;
+    if (editable(d))
+        return d->buf;
+    return d->index >= 0 && d->index < d->it.n ? d->it.s[d->index] : "";
+}
+
+void ax_combo_set_text(AxControl *c, const char *s)
+{
+    struct listdata *d = c->ud;
+    int i = ax_items_index_of(c, s);
+    if (editable(d)) {
+        if (d->pt_ready) {
+            edit_x_set_text(d->pt, 0, s);
+            d->changes = edit_x_changes(d->pt, 0);
+        } else {
+            snprintf(d->buf, AX_EDIT_ROOM, "%s", s);
+        }
+        d->index = i;
+    } else {
+        d->index = i;                       /* (a drop-down list's text is an item's, or none) */
+    }
+    ax_invalidate(c);
+    ax_fire(c, EV_CHANGE);
+}
+
+void ax_set_style(AxControl *c, int style)
+{
+    struct listdata *d = ld(c);
+    if (d && c->kind == AX_COMBOBOX) {
+        d->style = style == AX_CSSIMPLE ? AX_CSDROPDOWN : style;
+        ax_invalidate(c);
+    }
+}
+
+int ax_style(const AxControl *c)
+{
+    struct listdata *d = ld(c);
+    return d ? d->style : 0;
+}
+
+void ax_set_drop_down_count(AxControl *c, int n)
+{
+    struct listdata *d = ld(c);
+    if (d && n > 0)
+        d->dropcount = n;
+}
+
+/* ---- Items ------------------------------------------------------------------------------------------------ */
+
+void ax_list_changed(AxControl *c)
+{
+    struct listdata *d = ld(c);
+    if (!d)
+        return;
+    if (d->index >= d->it.n)
+        d->index = -1;
+    if (d->anchor >= d->it.n)
+        d->anchor = d->index;
+    ax_invalidate(c);
+}
+
+/* a memo's Lines: the text's lines, changed and put back (ax_memo.c) */
+static void memo_lines(AxControl *c, struct ax_strings *l)
+{
+    int n = ax_memo_line_count(c);
+    for (int i = 0; i < n; i++)
+        ax_strings_insert(l, i, ax_memo_line(c, i));
+}
+
+int ax_items_count(const AxControl *c)
+{
+    if (c && c->kind == AX_MEMO)
+        return ax_memo_line_count((AxControl *)c);
+    struct listdata *d = ld(c);
+    return d ? d->it.n : 0;
+}
+
+const char *ax_item(const AxControl *c, int i)
+{
+    if (c && c->kind == AX_MEMO)
+        return ax_memo_line((AxControl *)c, i);
+    struct listdata *d = ld(c);
+    return d && i >= 0 && i < d->it.n ? d->it.s[i] : "";
+}
+
+static int cmp_text(const char *a, const char *b)
+{
+    for (;; a++, b++) {
+        int x = tolower((unsigned char)*a), y = tolower((unsigned char)*b);
+        if (x != y || !x)
+            return x - y;
+    }
+}
+
+void ax_items_insert(AxControl *c, int i, const char *s)
+{
+    if (c && c->kind == AX_MEMO) {
+        struct ax_strings l = { 0 };
+        memo_lines(c, &l);
+        ax_strings_insert(&l, i, s ? s : "");
+        ax_memo_set_lines(c, &l);
+        ax_strings_clear(&l);
+        free(l.s), free(l.fl);
+        return;
+    }
+    struct listdata *d = ld(c);
+    if (!d)
+        return;
+    if (i <= d->index && d->index >= 0 && i >= 0 && i < d->it.n)
+        d->index++;
+    ax_strings_insert(&d->it, i, s ? s : "");
+    ax_list_changed(c);
+}
+
+int ax_items_add(AxControl *c, const char *s)
+{
+    struct listdata *d = ld(c);
+    int i = ax_items_count(c);
+    if (d && d->sorted)
+        for (i = 0; i < d->it.n && cmp_text(d->it.s[i], s ? s : "") <= 0; i++)
+            ;
+    ax_items_insert(c, i, s);
+    return i;
+}
+
+void ax_items_delete(AxControl *c, int i)
+{
+    if (c && c->kind == AX_MEMO) {
+        struct ax_strings l = { 0 };
+        memo_lines(c, &l);
+        ax_strings_delete(&l, i);
+        ax_memo_set_lines(c, &l);
+        ax_strings_clear(&l);
+        free(l.s), free(l.fl);
+        return;
+    }
+    struct listdata *d = ld(c);
+    if (!d || i < 0 || i >= d->it.n)
+        return;
+    ax_strings_delete(&d->it, i);
+    if (d->index == i)
+        d->index = -1;
+    else if (d->index > i)
+        d->index--;
+    ax_list_changed(c);
+}
+
+void ax_items_clear(AxControl *c)
+{
+    if (c && c->kind == AX_MEMO) {
+        ax_set_text(c, "");
+        return;
+    }
+    struct listdata *d = ld(c);
+    if (!d)
+        return;
+    ax_strings_clear(&d->it);
+    d->index = -1, d->top = 0, d->anchor = -1;
+    ax_list_changed(c);
+}
+
+void ax_set_item(AxControl *c, int i, const char *s)
+{
+    if (c && c->kind == AX_MEMO) {
+        struct ax_strings l = { 0 };
+        memo_lines(c, &l);
+        if (i >= 0 && i < l.n) {
+            free(l.s[i]);
+            l.s[i] = ax_strdup(s);
+        }
+        ax_memo_set_lines(c, &l);
+        ax_strings_clear(&l);
+        free(l.s), free(l.fl);
+        return;
+    }
+    struct listdata *d = ld(c);
+    if (!d || i < 0 || i >= d->it.n)
+        return;
+    free(d->it.s[i]);
+    d->it.s[i] = ax_strdup(s);
+    ax_list_changed(c);
+}
+
+int ax_items_index_of(const AxControl *c, const char *s)
+{
+    int n = ax_items_count(c);
+    for (int i = 0; i < n; i++)
+        if (!cmp_text(ax_item(c, i), s ? s : ""))
+            return i;
+    return -1;
+}
+
+void ax_set_items_text(AxControl *c, const char *lines)
+{
+    if (c && c->kind == AX_MEMO) {
+        ax_set_text(c, lines);
+        return;
+    }
+    struct listdata *d = ld(c);
+    if (!d)
+        return;
+    ax_strings_set_text(&d->it, lines);
+    d->index = -1, d->top = 0, d->anchor = -1;
+    if (d->sorted)
+        ax_set_sorted(c, 1);
+    ax_list_changed(c);
+}
+
+void ax_set_item_index(AxControl *c, int i)
+{
+    struct listdata *d = ld(c);
+    if (!d)
+        return;
+    if (i < -1 || i >= d->it.n)
+        i = -1;
+    if (c->kind == AX_COMBOBOX) {
+        combo_take(c, d, i, 0);             /* (the VCL's: no OnChange when the program sets ItemIndex) */
+        return;
+    }
+    d->index = i;
+    if (!d->multi)
+        selected_only(d, i);
+    d->anchor = i;
+    if (i >= 0)
+        show_row(c, d, i);
+    ax_invalidate(c);
+}
+
+int ax_item_index(const AxControl *c)
+{
+    struct listdata *d = ld(c);
+    return d ? d->index : -1;
+}
+
+void ax_set_selected(AxControl *c, int i, int on)
+{
+    struct listdata *d = ld(c);
+    if (!d || i < 0 || i >= d->it.n)
+        return;
+    if (!d->multi) {
+        ax_set_item_index(c, on ? i : (d->index == i ? -1 : d->index));
+        return;
+    }
+    if (on)
+        d->it.fl[i] |= AXI_SELECTED;
+    else
+        d->it.fl[i] &= (unsigned char)~AXI_SELECTED;
+    ax_invalidate(c);
+}
+
+int ax_selected(const AxControl *c, int i)
+{
+    struct listdata *d = ld(c);
+    if (!d || i < 0 || i >= d->it.n)
+        return 0;
+    return d->multi ? (d->it.fl[i] & AXI_SELECTED) != 0 : i == d->index;
+}
+
+int ax_sel_count(const AxControl *c)
+{
+    struct listdata *d = ld(c);
+    if (!d)
+        return 0;
+    if (!d->multi)
+        return d->index >= 0;               /* (the VCL's -1 for a single selection: here 0 or 1) */
+    int n = 0;
+    for (int i = 0; i < d->it.n; i++)
+        n += (d->it.fl[i] & AXI_SELECTED) != 0;
+    return n;
+}
+
+void ax_set_multi_select(AxControl *c, int on)
+{
+    struct listdata *d = ld(c);
+    if (d && c->kind != AX_COMBOBOX) {
+        d->multi = on != 0;
+        selected_only(d, d->index);
+        ax_invalidate(c);
+    }
+}
+
+static int by_text(const void *a, const void *b)
+{
+    return cmp_text(*(char *const *)a, *(char *const *)b);
+}
+
+void ax_set_sorted(AxControl *c, int on)
+{
+    struct listdata *d = ld(c);
+    if (!d)
+        return;
+    d->sorted = on != 0;
+    if (on && d->it.n > 1) {
+        qsort(d->it.s, (size_t)d->it.n, sizeof(*d->it.s), by_text);
+        memset(d->it.fl, 0, (size_t)d->it.n);
+        d->index = -1, d->anchor = -1;
+    }
+    ax_list_changed(c);
+}
+
+void ax_set_top_index(AxControl *c, int i)
+{
+    struct listdata *d = ld(c);
+    if (d) {
+        d->top = i;
+        ax_invalidate(c);
+    }
+}
+
+int ax_top_index(const AxControl *c)
+{
+    struct listdata *d = ld(c);
+    return d ? d->top : 0;
+}
+
+void ax_set_item_height(AxControl *c, int h)
+{
+    struct listdata *d = ld(c);
+    if (d) {
+        d->item_h = h;
+        ax_invalidate(c);
+    }
+}
+
+int ax_item_height(const AxControl *c)
+{
+    struct listdata *d = ld(c);
+    return d ? item_h(d) : 0;
+}
+
+void ax_set_item_checked(AxControl *c, int i, int on)
+{
+    struct listdata *d = ld(c);
+    if (!d || i < 0 || i >= d->it.n)
+        return;
+    if (on)
+        d->it.fl[i] |= AXI_CHECKED;
+    else
+        d->it.fl[i] &= (unsigned char)~AXI_CHECKED;
+    ax_invalidate(c);
+}
+
+int ax_item_checked(const AxControl *c, int i)
+{
+    struct listdata *d = ld(c);
+    return d && i >= 0 && i < d->it.n && (d->it.fl[i] & AXI_CHECKED) != 0;
+}
+
+int ax_item_at_pos(const AxControl *c, int x, int y)
+{
+    struct listdata *d = ld(c);
+    if (!d || x < 0 || x >= c->width)
+        return -1;
+    int i = d->top + (y - 2) / item_h(d);
+    return y >= 2 && i < d->it.n ? i : -1;
+}

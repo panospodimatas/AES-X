@@ -38,7 +38,18 @@ typedef enum AxKind {
     AX_CHECKBOX,            /* TCheckBox */
     AX_RADIOBUTTON,         /* TRadioButton */
     AX_PANEL,               /* TPanel */
-    AX_GROUPBOX             /* TGroupBox */
+    AX_GROUPBOX,            /* TGroupBox */
+    /* A3: drawn by AESXCL (G_USERDEF objects) */
+    AX_LISTBOX = 32,        /* TListBox */
+    AX_CHECKLISTBOX,        /* TCheckListBox */
+    AX_COMBOBOX,            /* TComboBox */
+    AX_MEMO,                /* TMemo */
+    AX_SCROLLBAR,           /* TScrollBar */
+    /* A3: no object of their own */
+    AX_TIMER = 64,          /* TTimer */
+    AX_MAINMENU,            /* TMainMenu: a form's menu bar */
+    AX_POPUPMENU,           /* TPopupMenu */
+    AX_MENUITEM             /* TMenuItem: a menu's, or another item's (a submenu) */
 } AxKind;
 
 /* TAlign */
@@ -97,6 +108,13 @@ void ax_on_show(AxControl *c, AxNotifyEvent fn, void *data);            /* a for
 void ax_on_hide(AxControl *c, AxNotifyEvent fn, void *data);
 void ax_on_close(AxControl *c, AxCloseEvent fn, void *data);
 void ax_on_close_query(AxControl *c, AxCloseQueryEvent fn, void *data);
+void ax_on_timer(AxControl *c, AxNotifyEvent fn, void *data);           /* a timer's */
+void ax_on_select(AxControl *c, AxNotifyEvent fn, void *data);          /* a combo box's item chosen */
+void ax_on_drop_down(AxControl *c, AxNotifyEvent fn, void *data);
+void ax_on_close_up(AxControl *c, AxNotifyEvent fn, void *data);
+void ax_on_click_check(AxControl *c, AxNotifyEvent fn, void *data);     /* a check list box's */
+void ax_on_scroll(AxControl *c, AxNotifyEvent fn, void *data);          /* a scroll bar's, as it moves */
+void ax_on_popup(AxControl *c, AxNotifyEvent fn, void *data);           /* a pop-up menu's, before it shows */
 
 /* ---- the application ------------------------------------------------------------------------------------- */
 
@@ -213,12 +231,100 @@ int ax_bevel_outer(const AxControl *c);
 
 void ax_set_border_style(AxControl *form, int style);  /* AX_BS* */
 int ax_border_style(const AxControl *form);
-void ax_set_position(AxControl *form, int pos);         /* AX_PO*, as it is shown */
-int ax_position(const AxControl *form);
+void ax_set_form_position(AxControl *form, int pos);    /* Position: AX_PO*, as it is shown */
+int ax_form_position(const AxControl *form);
 void ax_set_key_preview(AxControl *form, int on);
 int ax_show_modal(AxControl *form);         /* the ModalResult it closed with */
 void ax_close(AxControl *form);
 void ax_bring_to_front(AxControl *form);
+
+/* ---- lists: a list box's, a check list box's, a combo box's Items; a memo's Lines (TStrings) ------------- */
+
+int ax_items_count(const AxControl *c);
+const char *ax_item(const AxControl *c, int i);     /* good until the list changes */
+int ax_items_add(AxControl *c, const char *s);      /* its index (Sorted: where it went) */
+void ax_items_insert(AxControl *c, int i, const char *s);
+void ax_items_delete(AxControl *c, int i);
+void ax_items_clear(AxControl *c);
+void ax_set_item(AxControl *c, int i, const char *s);
+int ax_items_index_of(const AxControl *c, const char *s);
+void ax_set_items_text(AxControl *c, const char *lines);    /* Items.Text: one item a line */
+void ax_set_item_index(AxControl *c, int i);        /* ItemIndex; -1 none */
+int ax_item_index(const AxControl *c);
+void ax_set_selected(AxControl *c, int i, int on);  /* Selected[i] (MultiSelect) */
+int ax_selected(const AxControl *c, int i);
+int ax_sel_count(const AxControl *c);
+void ax_set_multi_select(AxControl *c, int on);
+void ax_set_sorted(AxControl *c, int on);
+void ax_set_top_index(AxControl *c, int i);
+int ax_top_index(const AxControl *c);
+void ax_set_item_height(AxControl *c, int h);
+int ax_item_height(const AxControl *c);
+void ax_set_item_checked(AxControl *c, int i, int on);    /* a check list box's Checked[i] */
+int ax_item_checked(const AxControl *c, int i);
+int ax_item_at_pos(const AxControl *c, int x, int y);      /* ItemAtPos: -1 none */
+
+/* ---- a combo box -------------------------------------------------------------------------------------- */
+
+enum { AX_CSDROPDOWN, AX_CSSIMPLE, AX_CSDROPDOWNLIST };    /* TComboBoxStyle (csSimple shows as csDropDown) */
+void ax_set_style(AxControl *c, int style);
+int ax_style(const AxControl *c);
+void ax_set_drop_down_count(AxControl *c, int n);
+void ax_set_dropped_down(AxControl *c, int on);
+
+/* ---- a memo ------------------------------------------------------------------------------------------- */
+
+enum { AX_SSNONE, AX_SSHORIZONTAL, AX_SSVERTICAL, AX_SSBOTH };   /* TScrollStyle */
+void ax_set_scroll_bars(AxControl *c, int ss);
+void ax_set_want_tabs(AxControl *c, int on);
+void ax_set_want_returns(AxControl *c, int on);     /* (True by default) */
+
+/* ---- a scroll bar ------------------------------------------------------------------------------------- */
+
+enum { AX_SBHORIZONTAL, AX_SBVERTICAL };            /* TScrollBarKind */
+void ax_set_sb_kind(AxControl *c, int kind);        /* Kind */
+void ax_set_min(AxControl *c, int v);
+void ax_set_max(AxControl *c, int v);
+void ax_set_position(AxControl *c, int v);          /* Position */
+int ax_min(const AxControl *c);
+int ax_max(const AxControl *c);
+int ax_position(const AxControl *c);
+void ax_set_page_size(AxControl *c, int v);
+void ax_set_small_change(AxControl *c, int v);
+void ax_set_large_change(AxControl *c, int v);
+
+/* ---- a timer ------------------------------------------------------------------------------------------ */
+
+void ax_set_interval(AxControl *c, int ms);         /* 1000 by default; Enabled starts and stops it */
+int ax_interval(const AxControl *c);
+
+/* ---- menus: TMainMenu, TPopupMenu and their TMenuItems (children: ax_create(AX_MENUITEM, menu, ...)) ------ */
+
+void ax_set_menu(AxControl *form, AxControl *main_menu);    /* a form's Menu */
+void ax_set_popup_menu(AxControl *c, AxControl *popup);     /* a control's PopupMenu: the right button shows it */
+void ax_set_short_cut(AxControl *item, const char *keys);   /* "Ctrl+O", "Shift+F5", "Alt+X", "Del"... */
+const char *ax_short_cut(const AxControl *item);
+void ax_set_radio_item(AxControl *item, int on);            /* Checked shown as a dot; one checked in its group */
+void ax_popup(AxControl *popup, int x, int y);              /* Popup(X, Y): the screen's (AES) coordinates */
+/* a menu item's Caption, Checked, Enabled, Visible, OnClick: the common calls (ax_set_caption...); "-" is a line */
+
+/* ---- the AES's own model ----------------------------------------------------------------------------------
+ * A program that keeps its own evnt_multi loop (as AES programs do) gives AESXCL each answer, as MagiC's window
+ * dialogs take theirs (wdlg_evnt): ax_evnt takes what is AESXCL's -- its windows' messages, the menu bar's
+ * items when its main menu is the bar, a click on its forms, a key when one of its forms is on top -- clears
+ * those bits, runs its timers, and leaves the rest to the program.  The program asks for MU_MESAG, MU_KEYBD,
+ * MU_BUTTON (0x102, 3, 3: either button), MU_M1 (ax_evnt_m1: the control under the mouse lights) and MU_TIMER
+ * (ax_evnt_timeout: the next timer's tick).  Its own windows and objects stay its own: AESXCL's forms are AES
+ * windows (ax_window) whose object trees (ax_tree) the program may read. */
+
+int ax_evnt(void *evnt);                    /* an EVNT (aes.h) filled from evnt_multi: 0 the program ends */
+long ax_evnt_timeout(void);                 /* the evnt_multi's milliseconds */
+void ax_evnt_m1(short *x, short *y, short *w, short *h);   /* its first mouse rectangle (leave) */
+void *ax_tree(const AxControl *form);       /* the form's OBJECT tree */
+short ax_object(const AxControl *c);        /* the control's object in it; -1 none */
+short ax_window(const AxControl *form);     /* the form's AES window; 0 not open */
+AxControl *ax_control_of(const AxControl *form, short obj);
+AxControl *ax_form_of_window(short handle);
 
 /* ---- tests: where a control is in its form's client area, and its object -------------------------------- */
 

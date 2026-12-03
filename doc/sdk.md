@@ -45,7 +45,7 @@ int main(int argc, char **argv)
     Form1 = ax_create(AX_FORM, NULL, "Form1");
     ax_set_caption(Form1, "Hello");
     ax_set_client_size(Form1, 300, 120);
-    ax_set_position(Form1, AX_POSCREENCENTER);
+    ax_set_form_position(Form1, AX_POSCREENCENTER);
     Button1 = ax_create(AX_BUTTON, Form1, "Button1");
     ax_set_caption(Button1, "&Click me");
     ax_set_bounds(Button1, 100, 45, 100, 28);

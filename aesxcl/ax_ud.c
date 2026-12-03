@@ -1,0 +1,354 @@
+/* AESXCL: the self-drawn components' plumbing -- a G_USERDEF object whose drawing is its class's -- the scroll
+ * bar every scrolling component has (and TScrollBar, one alone), and lists of strings (Items, Lines).
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#include <stdlib.h>
+#include <string.h>
+#include "ax_int.h"
+
+const struct ax_class *ax_class_of(AxKind kind)
+{
+    switch (kind) {
+    case AX_LISTBOX:
+    case AX_CHECKLISTBOX:
+        return &ax_listbox_class;
+    case AX_COMBOBOX:
+        return &ax_combobox_class;
+    case AX_MEMO:
+        return &ax_memo_class;
+    case AX_SCROLLBAR:
+        return &ax_scrollbar_class;
+    default:
+        return NULL;
+    }
+}
+
+/* the AES's call: the object drawn by its class */
+short ax_ud_draw(PARMBLK *pb)
+{
+    AxControl *c = (AxControl *)(intptr_t)pb->pb_parm;
+    if (c && c->cls && c->cls->draw)
+        c->cls->draw(c, pb->pb_x, pb->pb_y, pb->pb_w, pb->pb_h);
+    return 0;
+}
+
+/* ---- the scroll bar ------------------------------------------------------------------------------------ */
+
+int ax_sb_posmax(const struct ax_sb *s)
+{
+    int m = s->page > 0 ? s->max - s->page + 1 : s->max;
+    return m < s->min ? s->min : m;
+}
+
+void ax_sb_set(struct ax_sb *s, int min, int max, int page, int pos)
+{
+    s->min = min, s->max = max < min ? min : max, s->page = page < 0 ? 0 : page;
+    int pm = ax_sb_posmax(s);
+    s->pos = pos < min ? min : pos > pm ? pm : pos;
+    if (s->small <= 0)
+        s->small = 1;
+}
+
+/* its geometry: the arrows' length, the track, the thumb */
+static void geometry(const struct ax_sb *s, int *len, int *arrow, int *t0, int *tl, int *th0, int *thl)
+{
+    int L = s->vert ? s->h : s->w, B = s->vert ? s->w : s->h;
+    int a = B < L / 2 ? B : L / 2;
+    int track = L - 2 * a, span = s->max - s->min + 1, pm = ax_sb_posmax(s);
+    int thumb = s->page > 0 && span > 0 ? track * s->page / span : B;
+    if (thumb < 8)
+        thumb = 8;
+    if (thumb > track)
+        thumb = track;
+    int at = pm > s->min ? (track - thumb) * (s->pos - s->min) / (pm - s->min) : 0;
+    *len = L, *arrow = a, *t0 = a, *tl = track, *th0 = a + at, *thl = thumb;
+}
+
+void ax_sb_draw(struct ax_sb *s, short ox, short oy)
+{
+    int L, a, t0, tl, h0, hl;
+    geometry(s, &L, &a, &t0, &tl, &h0, &hl);
+    short x = (short)(ox + s->x), y = (short)(oy + s->y);
+    int dis = s->disabled || ax_sb_posmax(s) <= s->min ? AXS_DISABLED : 0;
+    int v = s->vert ? AXS_VERT : 0, over = s->hover ? AXS_HOVER : 0;
+#define ST(part) (dis | over | (s->pressed == (part) ? AXS_PRESSED : s->hot == (part) ? AXS_HOT : 0))
+    if (s->vert) {
+        ax_part(AXP_SCROLL_TRACK, v | dis, x, (short)(y + t0), s->w, (short)tl);
+        ax_part(AXP_SCROLL_ARROW, AXS_UP | ST(SBH_DEC), x, y, s->w, (short)a);
+        ax_part(AXP_SCROLL_ARROW, AXS_DOWN | ST(SBH_INC), x, (short)(y + L - a), s->w, (short)a);
+        if (!dis)
+            ax_part(AXP_SCROLL_THUMB, v | ST(SBH_THUMB), x, (short)(y + h0), s->w, (short)hl);
+    } else {
+        ax_part(AXP_SCROLL_TRACK, dis, (short)(x + t0), y, (short)tl, s->h);
+        ax_part(AXP_SCROLL_ARROW, AXS_LEFT | ST(SBH_DEC), x, y, (short)a, s->h);
+        ax_part(AXP_SCROLL_ARROW, AXS_RIGHT | ST(SBH_INC), (short)(x + L - a), y, (short)a, s->h);
+        if (!dis)
+            ax_part(AXP_SCROLL_THUMB, ST(SBH_THUMB), (short)(x + h0), y, (short)hl, s->h);
+    }
+#undef ST
+}
+
+int ax_sb_hit(const struct ax_sb *s, int x, int y)
+{
+    if (x < s->x || y < s->y || x >= s->x + s->w || y >= s->y + s->h)
+        return SBH_NONE;
+    int L, a, t0, tl, h0, hl;
+    geometry(s, &L, &a, &t0, &tl, &h0, &hl);
+    int p = s->vert ? y - s->y : x - s->x;
+    if (p < a)
+        return SBH_DEC;
+    if (p >= L - a)
+        return SBH_INC;
+    if (p < h0)
+        return SBH_PAGEDEC;
+    if (p >= h0 + hl)
+        return SBH_PAGEINC;
+    return SBH_THUMB;
+}
+
+static int step(struct ax_sb *s, int part)
+{
+    int was = s->pos, pm = ax_sb_posmax(s);
+    int large = s->large > 0 ? s->large : s->page > 0 ? s->page : 10;
+    switch (part) {
+    case SBH_DEC: s->pos -= s->small > 0 ? s->small : 1; break;
+    case SBH_INC: s->pos += s->small > 0 ? s->small : 1; break;
+    case SBH_PAGEDEC: s->pos -= large; break;
+    case SBH_PAGEINC: s->pos += large; break;
+    }
+    if (s->pos < s->min)
+        s->pos = s->min;
+    if (s->pos > pm)
+        s->pos = pm;
+    return s->pos != was;
+}
+
+/* the mouse on it: pressed on a part, held (moved, or the time passing: arrows and the track repeat), let go */
+int ax_sb_mouse(struct ax_sb *s, int ev, int x, int y)
+{
+    static long long next;
+    int was = s->pos;
+    if (s->disabled)
+        return 0;
+    if (ev == AXM_DOWN) {
+        s->pressed = ax_sb_hit(s, x, y);
+        if (s->pressed == SBH_THUMB) {
+            s->grab = s->vert ? y : x;
+            s->grab_pos = s->pos;
+        } else {
+            step(s, s->pressed);
+            next = ax_now_ms() + 400;       /* the first repeat after a pause, as Windows's */
+        }
+        return s->pos != was;
+    }
+    if (ev == AXM_UP) {
+        s->pressed = SBH_NONE;
+        return 0;
+    }
+    if (s->pressed == SBH_THUMB) {
+        int L, a, t0, tl, h0, hl;
+        geometry(s, &L, &a, &t0, &tl, &h0, &hl);
+        int room = tl - hl, pm = ax_sb_posmax(s), d = (s->vert ? y : x) - s->grab;
+        if (room > 0)
+            s->pos = s->grab_pos + (int)((long long)d * (pm - s->min) / room);
+        if (s->pos < s->min)
+            s->pos = s->min;
+        if (s->pos > pm)
+            s->pos = pm;
+    } else if (s->pressed != SBH_NONE && ax_now_ms() >= next && ax_sb_hit(s, x, y) == s->pressed) {
+        step(s, s->pressed);
+        next = ax_now_ms() + 50;
+    }
+    return s->pos != was;
+}
+
+/* ---- TScrollBar ------------------------------------------------------------------------------------------ */
+
+static void sb_init(AxControl *c)
+{
+    struct ax_sb *s = calloc(1, sizeof(*s));
+    s->max = 100, s->small = 1, s->large = 1;
+    c->ud = s;
+    c->tab_stop = 1;
+    c->width = 121, c->height = ax_sb_size();
+}
+
+static void sb_fini(AxControl *c)
+{
+    free(c->ud);
+}
+
+static void sb_place(AxControl *c)
+{
+    struct ax_sb *s = c->ud;
+    s->x = 0, s->y = 0, s->w = (short)c->width, s->h = (short)c->height;
+    s->disabled = !ax_effectively_enabled(c);
+    s->hover = ax_is_hot(c);
+}
+
+static void sb_draw(AxControl *c, short x, short y, short w, short h)
+{
+    (void)w, (void)h;
+    sb_place(c);
+    ax_sb_draw(c->ud, x, y);
+    if (c->form->f->active == c) {          /* focused: a thin frame, as Windows's thumb blinks */
+        struct ax_sb *s = c->ud;
+        (void)s;
+        ax_focus_rect(x, y, (short)c->width, (short)c->height);
+    }
+}
+
+static void sb_moved(AxControl *c)
+{
+    ax_invalidate(c);
+    ax_fire(c, EV_SCROLL);
+    ax_fire(c, EV_CHANGE);
+}
+
+static void sb_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
+{
+    (void)clicks, (void)ks;
+    sb_place(c);
+    struct ax_sb *s = c->ud;
+    int pressed = s->pressed;
+    if (ax_sb_mouse(s, ev, x, y))
+        sb_moved(c);
+    else if (pressed != s->pressed)
+        ax_invalidate(c);
+}
+
+static int sb_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
+{
+    (void)ks, (void)ch;
+    struct ax_sb *s = c->ud;
+    int scan = key >> 8, part = -1;
+    if (scan == (s->vert ? 0x48 : 0x4B))
+        part = SBH_DEC;
+    else if (scan == (s->vert ? 0x50 : 0x4D))
+        part = SBH_INC;
+    else if (scan == 0x49)
+        part = SBH_PAGEDEC;
+    else if (scan == 0x51)
+        part = SBH_PAGEINC;
+    else if (scan == 0x47 || scan == 0x4F) {
+        int was = s->pos;
+        s->pos = scan == 0x47 ? s->min : ax_sb_posmax(s);
+        if (s->pos != was)
+            sb_moved(c);
+        return 1;
+    }
+    if (part < 0)
+        return 0;
+    if (step(s, part))
+        sb_moved(c);
+    return 1;
+}
+
+static void sb_wheel(AxControl *c, int lines, int ks)
+{
+    (void)ks;
+    struct ax_sb *s = c->ud;
+    int was = s->pos;
+    ax_sb_set(s, s->min, s->max, s->page, s->pos + lines * (s->small > 0 ? s->small : 1));
+    if (s->pos != was)
+        sb_moved(c);
+}
+
+const struct ax_class ax_scrollbar_class = { sb_init, sb_fini, sb_draw, sb_mouse, sb_key, sb_wheel, NULL, 1 };
+
+static struct ax_sb *sb_of(const AxControl *c)
+{
+    return c && c->kind == AX_SCROLLBAR ? c->ud : NULL;
+}
+
+void ax_set_sb_kind(AxControl *c, int kind)
+{
+    struct ax_sb *s = sb_of(c);
+    if (!s || s->vert == (kind == AX_SBVERTICAL))
+        return;
+    s->vert = kind == AX_SBVERTICAL;
+    int w = c->width;                       /* the VCL's: Kind turns it */
+    c->width = c->height, c->height = w;
+    ax_changed(c);
+}
+
+void ax_set_min(AxControl *c, int v) { struct ax_sb *s = sb_of(c); if (s) { ax_sb_set(s, v, s->max, s->page, s->pos); ax_invalidate(c); } }
+void ax_set_max(AxControl *c, int v) { struct ax_sb *s = sb_of(c); if (s) { ax_sb_set(s, s->min, v, s->page, s->pos); ax_invalidate(c); } }
+void ax_set_page_size(AxControl *c, int v) { struct ax_sb *s = sb_of(c); if (s) { ax_sb_set(s, s->min, s->max, v, s->pos); ax_invalidate(c); } }
+void ax_set_small_change(AxControl *c, int v) { struct ax_sb *s = sb_of(c); if (s) s->small = v; }
+void ax_set_large_change(AxControl *c, int v) { struct ax_sb *s = sb_of(c); if (s) s->large = v; }
+int ax_min(const AxControl *c) { struct ax_sb *s = sb_of(c); return s ? s->min : 0; }
+int ax_max(const AxControl *c) { struct ax_sb *s = sb_of(c); return s ? s->max : 0; }
+int ax_position(const AxControl *c) { struct ax_sb *s = sb_of(c); return s ? s->pos : 0; }
+
+void ax_set_position(AxControl *c, int v)
+{
+    struct ax_sb *s = sb_of(c);
+    if (!s)
+        return;
+    int was = s->pos;
+    ax_sb_set(s, s->min, s->max, s->page, v);
+    if (s->pos != was) {
+        ax_invalidate(c);
+        ax_fire(c, EV_CHANGE);
+    }
+}
+
+/* ---- lists of strings -------------------------------------------------------------------------------------- */
+
+void ax_strings_clear(struct ax_strings *l)
+{
+    for (int i = 0; i < l->n; i++)
+        free(l->s[i]);
+    l->n = 0;
+}
+
+int ax_strings_insert(struct ax_strings *l, int i, const char *s)
+{
+    if (l->n == l->cap) {
+        l->cap = l->cap ? l->cap * 2 : 16;
+        l->s = realloc(l->s, (size_t)l->cap * sizeof(*l->s));
+        l->fl = realloc(l->fl, (size_t)l->cap);
+    }
+    if (i < 0 || i > l->n)
+        i = l->n;
+    memmove(&l->s[i + 1], &l->s[i], (size_t)(l->n - i) * sizeof(*l->s));
+    memmove(&l->fl[i + 1], &l->fl[i], (size_t)(l->n - i));
+    l->s[i] = ax_strdup(s);
+    l->fl[i] = 0;
+    l->n++;
+    return i;
+}
+
+void ax_strings_delete(struct ax_strings *l, int i)
+{
+    if (i < 0 || i >= l->n)
+        return;
+    free(l->s[i]);
+    memmove(&l->s[i], &l->s[i + 1], (size_t)(l->n - i - 1) * sizeof(*l->s));
+    memmove(&l->fl[i], &l->fl[i + 1], (size_t)(l->n - i - 1));
+    l->n--;
+}
+
+void ax_strings_set_text(struct ax_strings *l, const char *text)
+{
+    ax_strings_clear(l);
+    if (!text || !*text)
+        return;
+    const char *p = text;
+    for (;;) {
+        const char *e = p;
+        while (*e && *e != '\n' && *e != '\r')
+            e++;
+        char *one = malloc((size_t)(e - p + 1));
+        memcpy(one, p, (size_t)(e - p));
+        one[e - p] = 0;
+        ax_strings_insert(l, l->n, one);
+        free(one);
+        if (!*e)
+            break;
+        p = e + (e[0] == '\r' && e[1] == '\n' ? 2 : 1);
+        if (!*p)
+            break;
+    }
+}

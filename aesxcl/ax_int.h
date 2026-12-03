@@ -8,13 +8,16 @@
 #include <vdi.h>
 #include "aesx_edit.h"
 #include "aesxcl.h"
+#include "axlook.h"
 
 #ifndef SMALLER
 #define SMALLER         0x4000      /* the window's iconifier (MagiC's): Windows's minimize box */
 #endif
+#define WM_WHEEL        345         /* GemX's (XaAES's number): the mouse's wheel (the shell, A3) */
 
 enum { EV_CLICK, EV_DBLCLICK, EV_CHANGE, EV_ENTER, EV_EXIT, EV_KEYPRESS, EV_KEYDOWN, EV_RESIZE, EV_SHOW, EV_HIDE,
-       EV_CLOSE, EV_CLOSEQUERY, EV_COUNT };
+       EV_CLOSE, EV_CLOSEQUERY, EV_TIMER, EV_SELECT, EV_DROPDOWN, EV_CLOSEUP, EV_CLICKCHECK, EV_SCROLL, EV_POPUP,
+       EV_COUNT };
 
 struct ax_handler {
     void (*fn)(void);
@@ -22,8 +25,43 @@ struct ax_handler {
 };
 
 #define AX_EDIT_ROOM    32768       /* an edit field's buffer: bytes */
+#define AX_MEMO_ROOM    262144      /* a memo's */
 
 struct ax_form;
+
+/* what the mouse does to a self-drawn component (control-relative coordinates) */
+enum { AXM_DOWN, AXM_HOLD, AXM_UP };
+
+/* a self-drawn component's class: a G_USERDEF object whose drawing and events are these */
+struct ax_class {
+    void (*init)(AxControl *c);
+    void (*fini)(AxControl *c);
+    void (*draw)(AxControl *c, short x, short y, short w, short h);   /* where it is on the screen */
+    void (*mouse)(AxControl *c, int ev, int x, int y, int clicks, int ks);  /* AXM_HOLD: held there (moved, or time) */
+    int (*key)(AxControl *c, uint16_t key, int ks, uint32_t ch);      /* 1 taken */
+    void (*wheel)(AxControl *c, int lines, int ks);
+    void (*focus)(AxControl *c, int on);
+    int focusable;
+};
+
+/* a list of strings and their flags: Items, Lines */
+struct ax_strings {
+    char **s;
+    unsigned char *fl;              /* AXI_ */
+    int n, cap;
+};
+#define AXI_SELECTED    1
+#define AXI_CHECKED     2
+
+/* a scroll bar: AESXCL's own and every scrolling component's */
+struct ax_sb {
+    int vert, min, max, page, pos, small, large;
+    short x, y, w, h;               /* in the control */
+    int hot, pressed;               /* SBH_ */
+    int grab, grab_pos;             /* the thumb dragged: where it was taken */
+    int disabled, hover;            /* hover: the mouse over its control (ax_is_hot) */
+};
+enum { SBH_NONE, SBH_DEC, SBH_INC, SBH_PAGEDEC, SBH_PAGEINC, SBH_THUMB };
 
 struct AxControl {
     AxKind kind;
@@ -55,6 +93,20 @@ struct AxControl {
     char *ebuf;
     long changes;                   /* edit_x_changes as last seen */
     char *seltext;
+    /* A3: a self-drawn component */
+    const struct ax_class *cls;
+    void *ud;                       /* its own state */
+    USERBLK ub;
+    AxControl *popup;               /* PopupMenu */
+    /* A3: a timer */
+    int interval;
+    long long due;                  /* its next tick, ms */
+    /* A3: a menu, a menu item */
+    char *shortcut;
+    uint16_t sc_key;                /* the shortcut as GEM's key: its ASCII (lower case) or scan code, */
+    short sc_ks;                    /*   and the keyboard's state */
+    int radio;
+    void *menu;                     /* a TMainMenu's or TPopupMenu's tree (ax_menu.c) */
     /* where it is */
     short obj;                      /* its object in the form's tree; -1 none */
     struct ax_handler ev[EV_COUNT];
@@ -71,11 +123,15 @@ struct ax_form {
     int modal, closing;
     AxControl *active, *hot;
     int placed;                     /* its place chosen once */
+    AxControl *menu;                /* its TMainMenu */
 };
 
 /* the application's */
 extern AxControl *ax_forms[64];
 extern int ax_nforms;
+
+#define AX_NONVISUAL(k)  ((k) >= AX_TIMER)
+#define AX_DRAWN(k)      ((k) >= AX_LISTBOX && (k) < AX_TIMER)
 
 /* ax_core.c */
 void ax_tree_build(AxControl *form);
@@ -91,6 +147,8 @@ void ax_edit_setup(AxControl *c);
 int ax_effectively_enabled(const AxControl *c);
 int ax_effectively_visible(const AxControl *c);
 void ax_fire(AxControl *c, int ev);         /* a notify event */
+void ax_set_ev(AxControl *c, int ev, void (*fn)(void), void *data);
+char *ax_strdup(const char *s);
 
 /* ax_form.c */
 void ax_form_paint(AxControl *form, const GRECT *clip);   /* NULL: all */
@@ -99,6 +157,9 @@ void ax_form_place_root(AxControl *form);
 void ax_focus_to(AxControl *form, AxControl *c, int by_key);
 void ax_form_free(AxControl *form);
 void ax_do_click(AxControl *c);             /* a button's, a check box's, a radio's action, then OnClick */
+void ax_abs_xy(const AxControl *c, short *x, short *y);   /* where it is on the screen */
+int ax_is_hot(const AxControl *c);          /* the mouse over it */
+long long ax_now_ms(void);
 
 short ax_wkind(int border_style);           /* the AES window's parts for a TFormBorderStyle */
 void ax_set_state(AxControl *c, int state);
@@ -107,5 +168,51 @@ void ax_set_state(AxControl *c, int state);
 void ax_look_focus(AxControl *c);
 void ax_look_hot(AxControl *c);
 void ax_hints_again(AxControl *form);       /* the form's tree built again: the hints name its objects */
+
+/* ax_draw.c: drawing in the theme, on the AES's workstation, within the AES's clip */
+short ax_vh(void);
+short ax_pen(int tc);                       /* a theme colour's pen (TC_*) */
+void ax_fill(short x, short y, short w, short h, short pen);
+void ax_frame(short x, short y, short w, short h, short pen);
+void ax_draw_text(short x, short y, const char *s, short pen);         /* its top left */
+void ax_draw_text_in(short x, short y, short w, short h, const char *s, short pen, int just);   /* centred up and down */
+void ax_clip_push(short x, short y, short w, short h);          /* within the AES's */
+void ax_clip_pop(void);
+void ax_arrow(short x, short y, short w, short h, int dir, short pen);   /* dir: AXS_UP... */
+void ax_focus_rect(short x, short y, short w, short h);
+void ax_part(int part, int state, short x, short y, short w, short h);  /* the system's look, else the theme's */
+short ax_sb_size(void);                     /* a scroll bar's width */
+
+/* ax_ud.c: self-drawn components, scroll bars, string lists */
+const struct ax_class *ax_class_of(AxKind kind);
+short ax_ud_draw(PARMBLK *pb);
+void ax_sb_draw(struct ax_sb *s, short ox, short oy);
+int ax_sb_hit(const struct ax_sb *s, int x, int y);             /* control-relative */
+int ax_sb_mouse(struct ax_sb *s, int ev, int x, int y);         /* 1: pos changed */
+void ax_sb_set(struct ax_sb *s, int min, int max, int page, int pos);
+int ax_sb_posmax(const struct ax_sb *s);
+void ax_strings_clear(struct ax_strings *l);
+int ax_strings_insert(struct ax_strings *l, int i, const char *s);
+void ax_strings_delete(struct ax_strings *l, int i);
+void ax_strings_set_text(struct ax_strings *l, const char *text);
+struct ax_strings *ax_items_of(const AxControl *c);             /* NULL: none */
+
+/* ax_list.c, ax_memo.c, ax_menu.c */
+extern const struct ax_class ax_listbox_class, ax_combobox_class, ax_memo_class, ax_scrollbar_class;
+void ax_list_changed(AxControl *c);         /* its items changed: scroll bar, index */
+void ax_memo_lines_changed(AxControl *c);
+int ax_memo_line_count(AxControl *c);
+const char *ax_memo_line(AxControl *c, int i);
+void ax_memo_set_lines(AxControl *c, struct ax_strings *l);
+void ax_menu_changed(AxControl *c);         /* a menu or an item changed: its tree again */
+void ax_menu_free(AxControl *c);
+AxControl *ax_menu_item_of(AxControl *menu, short obj);
+int ax_menu_key(AxControl *form, uint16_t key, int ks);         /* a menu item's shortcut: 1 clicked */
+void ax_menu_bar_show(AxControl *form);
+AxControl *ax_menu_bar_form(void);
+void ax_menu_selected(short title, short item);
+const char *ax_combo_text(AxControl *c);
+void ax_combo_set_text(AxControl *c, const char *s);
+void ax_memo_set_text(AxControl *c, const char *s);
 
 #endif

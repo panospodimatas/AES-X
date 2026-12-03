@@ -310,6 +310,180 @@ int aes_native_draw(void *tree, short obj, unsigned type, unsigned flags, unsign
     return 1;
 }
 
+/* ---- AESXCL's parts (axlook.h) by the visual styles --------------------------------------------------------- */
+
+#include "axlook.h"
+
+static HTHEME part_theme(int part)
+{
+    static HTHEME th[16];
+    static const wchar_t *cls[16] = { L"LISTBOX", L"SCROLLBAR", L"COMBOBOX", L"TAB", L"PROGRESS", L"TRACKBAR",
+                                      L"SPIN", L"HEADER", L"Explorer::TreeView", L"STATUS", L"TOOLBAR",
+                                      L"Explorer::ListView", L"BUTTON" };
+    static int opened[16];
+    int k;
+    switch (part) {
+    case AXP_FIELD: k = 0; break;
+    case AXP_SCROLL_ARROW: case AXP_SCROLL_THUMB: case AXP_SCROLL_TRACK: case AXP_SCROLL_CORNER: k = 1; break;
+    case AXP_COMBO: case AXP_COMBO_FRAME: case AXP_COMBO_BUTTON: k = 2; break;
+    case AXP_TAB: case AXP_TAB_PANE: k = 3; break;
+    case AXP_PROGRESS: case AXP_PROGRESS_FILL: k = 4; break;
+    case AXP_TRACK: case AXP_TRACK_THUMB: k = 5; break;
+    case AXP_SPIN: k = 6; break;
+    case AXP_HEADER: k = 7; break;
+    case AXP_TREE_GLYPH: k = 8; break;
+    case AXP_STATUS: case AXP_STATUS_PANE: case AXP_STATUS_GRIPPER: k = 9; break;
+    case AXP_TOOL_BUTTON: k = 10; break;
+    case AXP_LIST_ITEM: k = 11; break;
+    case AXP_CHECKBOX: k = 12; break;
+    default: return NULL;
+    }
+    if (!styles())
+        return NULL;
+    if (!opened[k]) {
+        opened[k] = 1;
+        th[k] = OpenThemeData(NULL, cls[k]);
+    }
+    return th[k];
+}
+
+/* the part and state numbers of the visual styles for an AESXCL part and state */
+static int part_of(int part, int s, int *ps)
+{
+    int dis = (s & AXS_DISABLED) != 0, hot = (s & AXS_HOT) != 0, prs = (s & AXS_PRESSED) != 0;
+    int sel = (s & AXS_SELECTED) != 0, foc = (s & AXS_FOCUSED) != 0, vert = (s & AXS_VERT) != 0;
+    int v4 = dis ? 4 : prs ? 3 : hot ? 2 : 1;           /* normal, hot, pressed, disabled: the usual order */
+    switch (part) {
+    case AXP_FIELD:
+        *ps = dis ? 4 : foc ? 2 : hot ? 3 : 1;           /* LBPSN_ */
+        return 3;                                       /* LBCP_BORDER_NOSCROLL */
+    case AXP_SCROLL_ARROW: {
+        int dir = (s & AXS_DOWN) ? 1 : (s & AXS_LEFT) ? 2 : (s & AXS_RIGHT) ? 3 : 0;
+        if ((s & AXS_HOVER) && !dis && !hot && !prs)
+            *ps = ABS_UPHOVER + dir;                    /* the bar under the mouse: Windows 11 shows its arrows */
+        else
+            *ps = dir * 4 + v4;                         /* ABS_UPNORMAL... */
+        return SBP_ARROWBTN;
+    }
+    case AXP_SCROLL_THUMB:
+        *ps = (s & AXS_HOVER) && v4 == 1 ? SCRBS_HOT : v4;   /* (thick while the mouse is over the bar) */
+        return vert ? SBP_THUMBBTNVERT : SBP_THUMBBTNHORZ;
+    case AXP_SCROLL_TRACK:
+        *ps = v4;
+        return vert ? SBP_LOWERTRACKVERT : SBP_LOWERTRACKHORZ;
+    case AXP_SCROLL_CORNER:
+        *ps = 1;
+        return SBP_SIZEBOX;
+    case AXP_COMBO:
+        *ps = v4;
+        return CP_READONLY;
+    case AXP_COMBO_FRAME:
+        *ps = dis ? 4 : foc ? 3 : hot ? 2 : 1;          /* CBB_ */
+        return CP_BORDER;
+    case AXP_COMBO_BUTTON:
+        *ps = v4;
+        return CP_DROPDOWNBUTTONRIGHT;
+    case AXP_TAB:
+        *ps = dis ? TIS_DISABLED : sel ? TIS_SELECTED : hot ? TIS_HOT : foc ? TIS_FOCUSED : TIS_NORMAL;
+        return TABP_TABITEM;
+    case AXP_TAB_PANE:
+        *ps = 1;
+        return TABP_PANE;
+    case AXP_PROGRESS:
+        *ps = 1;
+        return vert ? PP_BARVERT : PP_BAR;
+    case AXP_PROGRESS_FILL:
+        *ps = 1;
+        return vert ? PP_FILLVERT : PP_FILL;
+    case AXP_TRACK:
+        *ps = 1;
+        return vert ? TKP_TRACKVERT : TKP_TRACK;
+    case AXP_TRACK_THUMB:
+        *ps = dis ? TUS_DISABLED : prs ? TUS_PRESSED : hot ? TUS_HOT : foc ? TUS_FOCUSED : TUS_NORMAL;
+        return vert ? TKP_THUMBRIGHT : TKP_THUMBBOTTOM;
+    case AXP_SPIN:
+        *ps = v4;
+        return (s & AXS_DOWN) ? SPNP_DOWN : (s & AXS_LEFT) ? SPNP_DOWNHORZ : (s & AXS_RIGHT) ? SPNP_UPHORZ : SPNP_UP;
+    case AXP_HEADER:
+        *ps = prs ? HIS_PRESSED : hot ? HIS_HOT : HIS_NORMAL;
+        return HP_HEADERITEM;
+    case AXP_TREE_GLYPH:
+        *ps = (s & AXS_OPEN) ? GLPS_OPENED : GLPS_CLOSED;
+        return hot ? TVP_HOTGLYPH : TVP_GLYPH;
+    case AXP_STATUS:
+        *ps = 0;
+        return 0;
+    case AXP_STATUS_PANE:
+        *ps = 0;
+        return SP_PANE;
+    case AXP_STATUS_GRIPPER:
+        *ps = 0;
+        return SP_GRIPPER;
+    case AXP_TOOL_BUTTON:
+        *ps = dis ? TS_DISABLED : sel ? (hot ? TS_HOTCHECKED : TS_CHECKED) : prs ? TS_PRESSED : hot ? TS_HOT : TS_NORMAL;
+        return TP_BUTTON;
+    case AXP_LIST_ITEM:
+        *ps = dis ? LISS_DISABLED : sel ? (hot ? LISS_HOTSELECTED : foc ? LISS_SELECTED : LISS_SELECTEDNOTFOCUS)
+            : hot ? LISS_HOT : LISS_NORMAL;
+        return LVP_LISTITEM;
+    case AXP_CHECKBOX:
+        *ps = (sel ? CBS_CHECKEDNORMAL : CBS_UNCHECKEDNORMAL) + (dis ? 3 : prs ? 2 : hot ? 1 : 0);
+        return BP_CHECKBOX;
+    }
+    return -1;
+}
+
+int ax_look_part(int part, int state, short x, short y, short w, short h)
+{
+    if (look_in() != 0)
+        return 0;
+    HTHEME th = part_theme(part);
+    int ps = 0, p = th ? part_of(part, state, &ps) : -1;
+    if (!th || p < 0 || (p > 0 && !IsThemePartDefined(th, p, 0)))
+        return 0;
+    RECT mark, r = { x, y, x + w, y + h };
+    HDC dc = begin(x, y, w, h, &mark);
+    if (!dc)
+        return 1;
+    if (p > 0 && IsThemeBackgroundPartiallyTransparent(th, p, ps))
+        FillRect(dc, &r, GetSysColorBrush(COLOR_BTNFACE));     /* the form's face under its corners */
+    if (part == AXP_FIELD) {                /* a list's frame, its inside the window's colour */
+        FillRect(dc, &r, GetSysColorBrush(state & AXS_DISABLED ? COLOR_BTNFACE : COLOR_WINDOW));
+        HRGN inside = CreateRectRgn(r.left + 2, r.top + 2, r.right - 2, r.bottom - 2);
+        ExtSelectClipRgn(dc, inside, RGN_DIFF);
+        DeleteObject(inside);
+    }
+    DrawThemeBackground(th, dc, p, ps, &r, NULL);
+    end(dc, &mark);
+    return 1;
+}
+
+int ax_look_size(int part, int state, short *w, short *h)
+{
+    if (part == AXP_SCROLL_ARROW || part == AXP_SCROLL_THUMB || part == AXP_SCROLL_TRACK) {
+        *w = (short)GetSystemMetrics(SM_CXVSCROLL);
+        *h = (short)GetSystemMetrics(SM_CYHSCROLL);
+        return 1;
+    }
+    if (part == AXP_COMBO_BUTTON) {
+        *w = (short)GetSystemMetrics(SM_CXVSCROLL);
+        *h = (short)GetSystemMetrics(SM_CYVSCROLL);
+        return 1;
+    }
+    HTHEME th = part_theme(part);
+    int ps = 0, p = th ? part_of(part, state, &ps) : -1;
+    if (!th || p <= 0)
+        return 0;
+    HDC dc = GetDC(NULL);
+    SIZE sz = { 0, 0 };
+    HRESULT r = GetThemePartSize(th, dc, p, ps, NULL, TS_TRUE, &sz);
+    ReleaseDC(NULL, dc);
+    if (FAILED(r) || sz.cx <= 0)
+        return 0;
+    *w = (short)sz.cx, *h = (short)sz.cy;
+    return 1;
+}
+
 /* an edit field's border and ground (the editor object's, editdraw.c): 1 drawn here; the inside left for the
  * text is *in (x, y, w, h) */
 int aes_native_edit(short x, short y, short w, short h, int focused, int disabled, int readonly, short *in)
