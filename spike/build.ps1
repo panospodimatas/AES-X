@@ -36,6 +36,7 @@ if (Test-Path "$here\aesx") { Copy-Item "$here\aesx\*" $aes -Force }
 function Patch($file, $old, $new)
 {
     $t = Get-Content $file -Raw
+    if ($t.Contains("`r`n")) { $old = $old.Replace("`r`n", "`n").Replace("`n", "`r`n"); $new = $new.Replace("`r`n", "`n").Replace("`n", "`r`n") }
     if (-not $t.Contains($old)) { throw "patch: '$old' not found in $file" }
     Set-Content $file $t.Replace($old, $new) -NoNewline
 }
@@ -49,6 +50,12 @@ if ($Gfx -eq 'gdi') {
         "        return;`n    if (magic_style(type, flags, state, sp, x, y, w, h))")
     Patch $p 'if (!strcmp(name, "Noto Sans")) {' 'if (!strcmp(name, look()->font[TF_UI].family)) {'
     Patch $p "        vst_point(vh, 10, &cw, &ch, &bw, &bh);" "        vst_point(vh, (short)(look()->font[TF_UI].points > 0 ? look()->font[TF_UI].points : 10), &cw, &ch, &bw, &bh);"
+    #    menus are the system's: menu_popup the shell's pop-up menu (aesx\menu_native.inc)
+    $p = Join-Path $aes 'menu.c'
+    $mninc = Get-Content "$here\aesx\menu_native.inc" -Raw
+    Patch $p "short aes_menu_popup(MENU *in, short x, short y, MENU *out)`n{`n    if (!in || !in->mn_tree || !out)`n        return 0;" ($mninc +
+        "short aes_menu_popup(MENU *in, short x, short y, MENU *out)`n{`n    if (!in || !in->mn_tree || !out)`n        return 0;`n" +
+        "    {`n        int nr = native_popup(in, x, y, out);`n        if (nr >= 0) {`n            if (!nr)`n                memset(out, 0, sizeof(*out));`n            return (short)nr;`n        }`n    }")
     $p = Join-Path $aes 'look.c'
     Patch $p "static struct theme the;" "void aes_native_theme(struct theme *t);`nstatic struct theme the;"
     Patch $p "    loaded = 1;" "    aes_native_theme(&the);`n    loaded = 1;"

@@ -462,6 +462,73 @@ static void menu_attach_all(void)
     }
 }
 
+/* menu_popup: the system's own pop-up menu (libaes's menu.c flattens the box, aesx\menu_native.inc) */
+struct aesw_mitem {
+    const char *text;
+    short state, kind;                      /* kind: 0 an item, 1 its submenu follows, 2 a submenu's end */
+};
+
+static int g_pick = -1, g_picked = -1;      /* a test script's choice for the next pop-up (AESW_INJECT pick:) */
+
+static HMENU pop_build(const struct aesw_mitem *it, int n, int *i, int depth)
+{
+    HMENU m = CreatePopupMenu();
+    while (*i < n) {
+        const struct aesw_mitem *e = &it[*i];
+        if (e->kind == 2) {
+            (*i)++;
+            break;
+        }
+        int idx = (*i)++;
+        wchar_t lab[256];
+        const wchar_t *l = item_label(e->text, lab, 256);
+        UINT f = MF_STRING | ((e->state & 0x8) ? MF_GRAYED : 0) | ((e->state & 0x4) ? MF_CHECKED : 0);
+        if (e->kind == 1) {
+            HMENU sub = pop_build(it, n, i, depth + 1);
+            if (l)
+                AppendMenuW(m, f | MF_POPUP, (UINT_PTR)sub, l);
+            else
+                DestroyMenu(sub);
+        } else if (!l) {
+            AppendMenuW(m, MF_SEPARATOR, 0, NULL);
+        } else {
+            AppendMenuW(m, f, (UINT_PTR)(idx + 1), l);
+        }
+    }
+    return m;
+}
+
+static VOID CALLBACK pick_now(HWND hw, UINT msg, UINT_PTR id, DWORD t)
+{
+    (void)msg, (void)t;
+    KillTimer(hw, id);
+    g_picked = g_pick;
+    g_pick = -1;
+    EndMenu();
+}
+
+int aesw_menu_popup(const struct aesw_mitem *it, int n, short x, short y)
+{
+    if (!norder || n <= 0)
+        return -2;                          /* no window of ours to own it: the AES's own */
+    int i = 0;
+    HMENU m = pop_build(it, n, &i, 0);
+    HWND owner = W[order[0]].hwnd;
+    g_picked = -1;
+    if (g_pick >= 0)
+        SetTimer(owner, 0xA5E1, 300, pick_now);
+    UINT r = (UINT)TrackPopupMenuEx(m, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN | TPM_LEFTBUTTON,
+                                    x + g_ox, y + g_oy, owner, NULL);
+    DestroyMenu(m);
+    g_mb = 0;                               /* the menu took the button's release */
+    if (g_picked >= 0) {
+        int p = g_picked;
+        g_picked = -1;
+        return p < n ? p : -1;
+    }
+    return r ? (int)r - 1 : -1;
+}
+
 static void menu_chosen(int item)
 {
     int title = item >= 0 && item < 4096 ? g_item_title[item] : 0;
@@ -1386,6 +1453,8 @@ static void inject_tick(void)
             g_my = (short)(y + W[order[0]].work.y);
             if (G) { G->mx = g_mx; G->my = g_my; }
         }
+    } else if (!strncmp(step, "pick:", 5)) {   /* the next pop-up menu's item, by its place in the list */
+        g_pick = atoi(step + 5);
     } else if (!strncmp(step, "grow:", 5)) {   /* the top window made wider and taller (its native frame's sizing) */
         int dw = 0, dh = 0;
         sscanf(step + 5, "%d,%d", &dw, &dh);

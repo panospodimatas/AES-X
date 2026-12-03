@@ -28,9 +28,9 @@ function Invoke-Case($name, $script, [string[]]$expect, $exe = 'hello.exe')
 Invoke-Case 'menus' 'wait:900;menu:7;wait:700;shot:t-alert.png;key:1C0D;wait:500;menu:12;wait:700;shot:t-dialog.png;key:1C0D;wait:500;menu:11;wait:600;key:1C0D;wait:400;menu:15' @(
     'menu_bar: 1', 'alert: 1', 'dialog: exit object 5, text "AESXCL"', 'alert: 2', 'ended')
 
-# menu_popup (the mouse moved onto its third item, then pressed), the Open dialog, the scrap to the clipboard
+# menu_popup (Windows's own pop-up menu: its third item picked), the Open dialog, the scrap to the clipboard
 $saved = Get-Clipboard -Raw -ErrorAction SilentlyContinue
-Invoke-Case 'popup-file-scrap' 'wait:900;menu:13;wait:700;movew:60,40;wait:200;movew:60,80;wait:300;press;wait:600;file:win.ini;menu:10;wait:2500;menu:15' @(
+Invoke-Case 'popup-file-scrap' 'wait:900;pick:2;menu:13;wait:900;file:win.ini;menu:10;wait:2500;menu:15' @(
     'popup: 1, item 12', 'fsel: button 1 path C:\Windows\*.ini file win.ini', 'ended')
 $clip = Get-Clipboard -Raw -ErrorAction SilentlyContinue
 if ($clip -eq 'AESXCL scrap test') { Write-Host 'PASS scrap-to-clipboard' } else { Write-Host "FAIL scrap-to-clipboard: [$clip]"; $failed++ }

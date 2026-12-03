@@ -174,7 +174,22 @@ they build unchanged:
    object has the focus and which is under the mouse. Dark mode on Windows waits (Win32's own
    controls have none); high DPI waits (A6).
 
-10. **The SDK (the user, 2026-12-03).** A program is written in any editor and built from the command
+10. **Menus: each OS's native menus (the user, 2026-12-03).** The program's menu stays GEM's menu
+    tree (`menu_bar`, `menu_popup`, `menu_attach`; AESXCL's `TMainMenu` and `TPopupMenu` make those
+    trees), and each shell shows it with the system's own menus:
+
+    | System | The menu bar | Pop-up menus |
+    |--------|--------------|--------------|
+    | Windows | the window's `HMENU` bar (A1a) | `TrackPopupMenuEx` (A2, `aesx\menu_native.inc` + `aes_win.c`) |
+    | macOS (A9) | the global menu bar (`NSMenu`), the application menu (About, Quit) added as macOS has it | `NSMenu popUpMenuPositioningItem` |
+    | Linux, BSD (A8) | the desktop's global menu where there is one (DBusMenu: KDE Plasma, others), else a bar in the window drawn in the desktop's style | a pop-up window in the desktop's style |
+    | GemX (A7) | the AES's own menu bar | the AES's own `menu_popup` |
+    | Web (A10) | a bar in the page, in the browser's style | a pop-up in the page |
+
+    Shortcuts keep GEM's text convention (`"  Open...   ^O"`: two spaces, then the key), which each
+    shell turns into its own (`Ctrl+O` after a tab on Windows, the key equivalent on macOS).
+
+11. **The SDK (the user, 2026-12-03).** A program is written in any editor and built from the command
     line: `aesxcl.h` (and later `aesxcl.hpp`, the Pascal units, the Basic forms), `libaesxcl.a`, and a
     build command (`aesxcl-cc`, a wrapper over clang with the include and library paths and the
     system libraries). Geany or any editor runs that command. AESBuilder, the IDE like NappBuilder
