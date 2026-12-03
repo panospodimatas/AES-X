@@ -789,7 +789,7 @@ int ax_anchors(const AxControl *c) { return c->anchors; }
 
 void ax_set_caption(AxControl *c, const char *s)
 {
-    if (c->kind == AX_EDIT || c->kind == AX_MEMO || c->kind == AX_COMBOBOX) {
+    if (c->kind == AX_EDIT || c->kind == AX_MEMO || c->kind == AX_COMBOBOX || (c->cls && c->cls->set_text)) {
         ax_set_text(c, s);
         return;
     }
@@ -805,6 +805,8 @@ const char *ax_caption(const AxControl *c)
 {
     if (c->kind == AX_COMBOBOX)
         return ax_combo_text((AxControl *)c);
+    if (c->cls && c->cls->get_text)
+        return c->cls->get_text((AxControl *)c);
     return c->kind == AX_EDIT || c->kind == AX_MEMO ? c->ebuf : c->caption;
 }
 
@@ -816,6 +818,10 @@ void ax_set_text(AxControl *c, const char *s)
     }
     if (c->kind == AX_COMBOBOX) {
         ax_combo_set_text(c, s ? s : "");
+        return;
+    }
+    if (c->cls && c->cls->set_text) {
+        c->cls->set_text(c, s ? s : "");
         return;
     }
     if (c->kind != AX_EDIT) {

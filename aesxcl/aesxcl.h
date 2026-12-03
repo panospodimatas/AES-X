@@ -59,6 +59,8 @@ typedef enum AxKind {
     AX_TREEVIEW,            /* TTreeView */
     AX_STRINGGRID,          /* TStringGrid */
     AX_DRAWGRID,            /* TDrawGrid (its cells drawn by the program: A6's canvas) */
+    /* units of their own (their header and their library) */
+    AX_CODEEDIT = 60,       /* TCodeEdit: Scintilla (axcode.h) */
     /* A3: no object of their own */
     AX_TIMER = 64,          /* TTimer */
     AX_MAINMENU,            /* TMainMenu: a form's menu bar */

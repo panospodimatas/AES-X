@@ -16,8 +16,8 @@
 #define WM_WHEEL        345         /* GemX's (XaAES's number): the mouse's wheel (the shell, A3) */
 
 enum { EV_CLICK, EV_DBLCLICK, EV_CHANGE, EV_ENTER, EV_EXIT, EV_KEYPRESS, EV_KEYDOWN, EV_RESIZE, EV_SHOW, EV_HIDE,
-       EV_CLOSE, EV_CLOSEQUERY, EV_TIMER, EV_SELECT, EV_DROPDOWN, EV_CLOSEUP, EV_CLICKCHECK, EV_SCROLL, EV_POPUP, EV_MOVED, EV_COLUMNCLICK, EV_SECTIONRESIZE, EV_EXPANDED, EV_COLLAPSED,
-       EV_COUNT };
+       EV_CLOSE, EV_CLOSEQUERY, EV_TIMER, EV_SELECT, EV_DROPDOWN, EV_CLOSEUP, EV_CLICKCHECK, EV_SCROLL, EV_POPUP, EV_MOVED,
+       EV_COLUMNCLICK, EV_SECTIONRESIZE, EV_EXPANDED, EV_COLLAPSED, EV_STATUS, EV_COUNT };
 
 struct ax_handler {
     void (*fn)(void);
@@ -42,7 +42,21 @@ struct ax_class {
     void (*wheel)(AxControl *c, int lines, int ks);
     void (*focus)(AxControl *c, int on);
     int focusable;
+    /* a component with a window of the system's own (TCodeEdit: Scintilla): its text, and its place kept with
+     * the control's after each painting of its form (shown 1: the control shows, at x, y on the AES's screen; 0 it
+     * is hidden; -1 its form's window goes) */
+    void (*set_text)(AxControl *c, const char *s);
+    const char *(*get_text)(AxControl *c);
+    void (*sync)(AxControl *c, int shown, short x, short y);
 };
+
+/* components outside the core library's own files, registered by their unit (axcode.h: AX_CODEEDIT) */
+#define AX_EXTRA_FIRST  60
+#define AX_EXTRA_COUNT  4
+extern const struct ax_class *ax_extra_class[AX_EXTRA_COUNT];
+/* a message for those components, from the system's side (a native window's news): m[3] the form's window */
+#define AX_WM_NATIVE    0x5A58
+extern void (*ax_native_msg)(short *m);
 
 /* a list of strings and their flags: Items, Lines */
 struct ax_strings {

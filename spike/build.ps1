@@ -6,6 +6,7 @@ param(
     [ValidateSet('gdi', 'cairo')][string]$Gfx = 'gdi',
     [string]$GemX = 'D:\claudelocal\wt\GemX',
     [string]$Llvm = 'D:\claudelocal\llvm-mingw\llvm-mingw-20261020-ucrt-x86_64',
+    [string]$Sci = 'D:\claudelocal\scintilla-llvm\x64',     # Scintilla and Lexilla (B1: TCodeEdit): include\, lib\
     [string]$Deps = 'D:\claudelocal\aesvcl-deps',      # -Gfx cairo: include\ (cairo, freetype2, fribidi, harfbuzz, pixman-1, fontconfig) and bin\ (the DLLs)
     [string[]]$SkipVdi = @('vdiprint.c', 'meta.c'),
     [string[]]$SkipAes = @('fsel.c', 'xlate.c', 'shel.c', 'pdlg.c')
@@ -132,7 +133,7 @@ if ($Gfx -eq 'gdi') {
 # AESXCL (A2): the components, in the same library
 $repo = Split-Path -Parent $here
 $avc = Join-Path $repo 'aesxcl'
-$flags += @("-I$avc")
+$flags += @("-I$avc", "-I$Sci\include")
 foreach ($f in Get-ChildItem "$avc\*.c") { Compile $f.FullName ("ax_" + $f.BaseName) }
 if ($failed.Count) { throw "compile failed: $($failed -join ', ')" }
 # the library: libaesxcl.a (the VDI, the AES, the shell, AESXCL), and its header beside it
@@ -142,7 +143,9 @@ Remove-Item $lib -ErrorAction SilentlyContinue
 & $ar rcs $lib @objs
 if ($LASTEXITCODE) { throw 'llvm-ar failed' }
 # the programs: hello (a plain AES program) and the AESXCL demos
-$libs = @('-lpthread', '-lgdi32', '-luser32', '-lcomdlg32', '-luxtheme', '-ldwmapi')
+# (Scintilla and Lexilla: only a program with a TCodeEdit takes them)
+$libs = @("-L$Sci\lib", '-llexilla', '-lscintilla', '-lc++', '-static', '-limm32', '-lole32', '-loleaut32', '-luuid', '-lmsimg32',
+          '-lpthread', '-lgdi32', '-luser32', '-lcomdlg32', '-luxtheme', '-ldwmapi')
 if ($Gfx -eq 'cairo') { $libs = @("$Deps\bin\libcairo-2.dll", "$Deps\bin\libfreetype-6.dll", "$Deps\bin\libfribidi-0.dll") + $libs }
 $progs = @(@{ name = 'hello'; src = "$here\hello.c" })
 foreach ($f in Get-ChildItem "$avc\demo\*.c") { $progs += @{ name = $f.BaseName; src = $f.FullName } }
@@ -166,8 +169,8 @@ Copy-Item "$GemX\fonts\unifont\unifont-18.0.01.otf" "$out\fonts\UNIFONT.OTF" -Fo
 if ($Gfx -eq 'gdi') {
     $sdk = Join-Path $out 'sdk'
     New-Item -ItemType Directory -Force "$sdk\include", "$sdk\lib", "$sdk\bin", "$sdk\fonts" | Out-Null
-    Copy-Item "$avc\aesxcl.h", "$aes\aes.h", "$vdi\vdi.h", "$aes\aesx_edit.h" "$sdk\include" -Force
-    Copy-Item $lib "$sdk\lib" -Force
+    Copy-Item "$avc\aesxcl.h", "$avc\axcode.h", "$aes\aes.h", "$vdi\vdi.h", "$aes\aesx_edit.h", "$Sci\include\Scintilla.h", "$Sci\include\Sci_Position.h" "$sdk\include" -Force
+    Copy-Item $lib, "$Sci\lib\libscintilla.a", "$Sci\lib\liblexilla.a" "$sdk\lib" -Force
     Copy-Item "$out\fonts\UNIFONT.OTF" "$sdk\fonts" -Force
     $cmd = (Get-Content "$repo\sdk\aesxcl-cc.cmd" -Raw).Replace('@LLVM@', $Llvm).Replace("`r`n", "`n").Replace("`n", "`r`n")   # cmd.exe's labels want CRLF
     Set-Content "$sdk\bin\aesxcl-cc.cmd" $cmd -NoNewline -Encoding ascii

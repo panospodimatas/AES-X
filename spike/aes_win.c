@@ -202,6 +202,7 @@ static DWORD style_of(int kind)
     } else {
         s |= WS_POPUP | WS_BORDER;
     }
+    s |= WS_CLIPCHILDREN;                   /* a native component's window (TCodeEdit) is not painted over */
     if (kind & AES_SIZER)
         s |= WS_THICKFRAME;
     if (kind & (AES_HSLIDE | AES_LFARROW | AES_RTARROW))
@@ -547,6 +548,43 @@ static void menu_chosen(int item)
 /* ---- the window procedure ---- */
 static int hwnd_handle(HWND h) { return (int)GetWindowLongPtrW(h, GWLP_USERDATA); }
 
+/* ---- native components: a window of the system's own inside an AES window (AESXCL's TCodeEdit: Scintilla) ----
+ * The component makes its window a child of the AES window's (aesw_window_hwnd: and where that window's work area
+ * is on the AES's screen) and keeps it at its control's place.  Its keys are its own, except those it gives the AES
+ * (aesw_child_keys: a menu's shortcut, F-keys, Escape), which go to the AES window as if typed there. */
+int (*aesw_child_keys)(void *hwnd, unsigned vk, int ks);
+
+void *aesw_window_hwnd(int wh, short *wx, short *wy)
+{
+    if (!win_ok(wh) || !W[wh].open)
+        return NULL;
+    if (wx)
+        *wx = W[wh].work.x;
+    if (wy)
+        *wy = W[wh].work.y;
+    return W[wh].hwnd;
+}
+
+/* a message to the program, as the AES sends one (a native component's news: AESXCL's AX_WM_NATIVE) */
+void aesw_post(short type, int wh, short a, short b, short c, short d)
+{
+    post_msg(type, wh, (struct rect){ a, b, c, d });
+}
+
+/* a key for a native child: 1 when the AES should have it (the message retargeted to the AES window) */
+static int child_key(MSG *m)
+{
+    if (!aesw_child_keys || (m->message != WM_KEYDOWN && m->message != WM_SYSKEYDOWN))
+        return 0;
+    HWND root = GetAncestor(m->hwnd, GA_ROOT);
+    if (!root || root == m->hwnd || !win_ok(hwnd_handle(root)))
+        return 0;
+    if (!aesw_child_keys(m->hwnd, (unsigned)m->wParam, kstate_now()))
+        return 0;
+    m->hwnd = root;
+    return 1;
+}
+
 static void mouse_at(HWND hw, LPARAM lp)
 {
     POINT p = { (short)LOWORD(lp), (short)HIWORD(lp) };
@@ -635,12 +673,16 @@ static LRESULT CALLBACK wproc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
         }
         return 0;
     case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK:
+        if (GetFocus() != hw && IsChild(hw, GetFocus()))
+            SetFocus(hw);                   /* a click beside a native component: the keys the AES's again */
         mouse_at(hw, lp);
         SetCapture(hw);
         g_mb |= 1;
         post_button(g_mb, (short)(m == WM_LBUTTONDBLCLK ? 2 : 1));   /* GEM's clicks: 2 the second of a double click */
         return 0;
     case WM_RBUTTONDOWN: case WM_RBUTTONDBLCLK:
+        if (GetFocus() != hw && IsChild(hw, GetFocus()))
+            SetFocus(hw);
         mouse_at(hw, lp);
         SetCapture(hw);
         g_mb |= 2;
@@ -841,6 +883,7 @@ static void pump(void)
             g_quit = 1;
             return;
         }
+        child_key(&m);                      /* a native child's key the AES should have: retargeted */
         TranslateMessage(&m);
         DispatchMessageW(&m);
     }
@@ -1508,6 +1551,42 @@ static void inject_tick(void)
             g_mb = down ? 1 : 0;
             post_button(g_mb, 1);
         }
+    } else if (!strncmp(step, "nclickw:", 8)) {
+        /* nclickw:X,Y -- a click on the native window there (a TCodeEdit's Scintilla), X and Y in the top window's
+         * work area */
+        int x = 0, y = 0;
+        sscanf(step + 8, "%d,%d", &x, &y);
+        if (norder) {
+            HWND hw = W[order[0]].hwnd, at;
+            POINT p = { x, y };
+            while ((at = ChildWindowFromPointEx(hw, p, CWP_SKIPINVISIBLE)) && at != hw) {
+                MapWindowPoints(hw, at, &p, 1);
+                hw = at;
+            }
+            LPARAM lp = MAKELPARAM(p.x, p.y);
+            SendMessageW(hw, WM_LBUTTONDOWN, MK_LBUTTON, lp);
+            SendMessageW(hw, WM_LBUTTONUP, 0, lp);
+        }
+    } else if (!strncmp(step, "ntype:", 6)) {  /* ntype:TEXT -- typed into the window with the keys (native) */
+        wchar_t wt[256];
+        int n = MultiByteToWideChar(CP_UTF8, 0, step + 6, -1, wt, 256);
+        HWND f = GetFocus();
+        for (int k = 0; f && k < n - 1; k++)
+            SendMessageW(f, WM_CHAR, wt[k], 1);
+    } else if (!strncmp(step, "nkey:", 5)) {
+        /* nkey:VK,KSTATE,WORD (hex, decimal, hex) -- a key in the window with the keys: the AES's (as WORD) when
+         * that native window gives it the AES, else the window's own WM_KEYDOWN */
+        unsigned vk = 0, word = 0;
+        int ks = 0;
+        sscanf(step + 5, "%x,%d,%x", &vk, &ks, &word);
+        HWND f = GetFocus();
+        if (f && aesw_child_keys && GetAncestor(f, GA_ROOT) != f && aesw_child_keys(f, vk, ks)) {
+            g_inj_ks = (short)ks;
+            post_key((uint16_t)word, word & 0xFF);
+            g_inj_ks = -1;
+        } else if (f) {
+            SendMessageW(f, WM_KEYDOWN, vk, 1);
+        }
     } else if (!strncmp(step, "pick:", 5)) {   /* the next pop-up menu's item, by its place in the list */
         g_pick = atoi(step + 5);
     } else if (!strncmp(step, "grow:", 5)) {   /* the top window made wider and taller (its native frame's sizing) */
@@ -1535,6 +1614,30 @@ static void inject_tick(void)
         fprintf(stderr, "AESW: shot %s\n", step + 5);
     } else if (!strncmp(step, "file:", 5)) {
         start_file_answer(step + 5);
+    } else if (!strncmp(step, "wshot:", 6) && norder) {
+        /* wshot:FILE -- the top window as Windows shows it, frame, menu and native children too (PrintWindow) */
+        extern int aesw_png_bgrx(const char *path, const unsigned char *fb, unsigned w, unsigned h);
+        flush_dirty();
+        HWND hw = W[order[0]].hwnd;
+        RECT r;
+        GetWindowRect(hw, &r);
+        int w = r.right - r.left, h = r.bottom - r.top;
+        BITMAPINFO bi;
+        memset(&bi, 0, sizeof(bi));
+        bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
+        bi.bmiHeader.biWidth = w, bi.bmiHeader.biHeight = -h;
+        bi.bmiHeader.biPlanes = 1, bi.bmiHeader.biBitCount = 32;
+        void *bits = NULL;
+        HDC dc = CreateCompatibleDC(NULL);
+        HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
+        HGDIOBJ old = SelectObject(dc, bm);
+        PrintWindow(hw, dc, 2);             /* PW_RENDERFULLCONTENT */
+        GdiFlush();
+        aesw_png_bgrx(step + 6, bits, (unsigned)w, (unsigned)h);
+        SelectObject(dc, old);
+        DeleteObject(bm);
+        DeleteDC(dc);
+        fprintf(stderr, "AESW: wshot %s\n", step + 6);
     }
 }
 
