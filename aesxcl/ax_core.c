@@ -229,10 +229,16 @@ AxControl *ax_create(AxKind kind, AxControl *parent, const char *name)
     return c;
 }
 
+static void (*g_free_hook)(AxControl *c);
+
+void ax_on_free(void (*fn)(AxControl *c)) { g_free_hook = fn; }
+
 static void free_one(AxControl *c)
 {
     for (int i = 0; i < c->nkids; i++)
         free_one(c->kids[i]);
+    if (g_free_hook)
+        g_free_hook(c);
     if (c->cls && c->cls->fini)
         c->cls->fini(c);
     if (c->kind >= AX_OPENDIALOG)
@@ -309,6 +315,70 @@ void ax_free(AxControl *c)
 
 AxKind ax_kind(const AxControl *c) { return c->kind; }
 const char *ax_name(const AxControl *c) { return c->name; }
+
+void ax_set_name(AxControl *c, const char *name)
+{
+    if (c)
+        snprintf(c->name, sizeof(c->name), "%s", name ? name : "");
+}
+
+static void set_form(AxControl *c, AxControl *form)
+{
+    c->form = form;
+    for (int i = 0; i < c->nkids; i++)
+        set_form(c->kids[i], form);
+}
+
+static int holds(const AxControl *p, AxKind k)        /* may p hold a control of kind k (as ax_create's rules) */
+{
+    if (AX_NONVISUAL(k))
+        return p->kind == AX_FORM;
+    if (k == AX_TABSHEET)
+        return p->kind == AX_PAGECONTROL;
+    if (k == AX_TOOLBUTTON)
+        return p->kind == AX_TOOLBAR;
+    return p->kind == AX_FORM || p->kind == AX_PANEL || p->kind == AX_GROUPBOX || p->kind == AX_TABSHEET ||
+           p->kind == AX_TABCONTROL || p->kind == AX_TOOLBAR;
+}
+
+void ax_set_parent(AxControl *c, AxControl *parent)
+{
+    if (!c || !parent || c->kind == AX_FORM || c->parent == parent || !holds(parent, c->kind))
+        return;
+    for (AxControl *a = parent; a; a = a->parent)   /* not into itself */
+        if (a == c)
+            return;
+    AxControl *old = c->parent, *oform = c->form;
+    if (oform->f->active)                   /* the old form's focus and hover, if they were in it */
+        for (AxControl *a = oform->f->active; a; a = a->parent)
+            if (a == c) {
+                oform->f->active = NULL;
+                break;
+            }
+    if (oform->f->hot)
+        for (AxControl *a = oform->f->hot; a; a = a->parent)
+            if (a == c) {
+                oform->f->hot = NULL;
+                break;
+            }
+    for (int i = 0; i < old->nkids; i++)
+        if (old->kids[i] == c) {
+            memmove(&old->kids[i], &old->kids[i + 1], (size_t)(old->nkids - i - 1) * sizeof(*old->kids));
+            old->nkids--;
+            break;
+        }
+    c->parent = parent;
+    c->tab_order = parent->nkids;
+    add_kid(parent, c);
+    set_form(c, parent->form);
+    if (AX_NONVISUAL(c->kind))
+        return;
+    oform->f->dirty = 1;
+    parent->form->f->dirty = 1;
+    if (oform != parent->form)
+        ax_changed(old);
+    ax_changed(c);
+}
 AxControl *ax_parent(const AxControl *c) { return c->parent; }
 AxControl *ax_form_of(const AxControl *c) { return c ? c->form : NULL; }
 int ax_count(const AxControl *c) { return c->nkids; }

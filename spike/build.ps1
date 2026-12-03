@@ -176,6 +176,21 @@ $avc = Join-Path $repo 'aesxcl'
 $flags += @("-I$avc", "-I$Sci\include")
 foreach ($f in Get-ChildItem "$avc\*.c") { Compile $f.FullName ("ax_" + $f.BaseName) }
 foreach ($f in Get-ChildItem "$avc\desc\*.c") { Compile $f.FullName ("axd_" + $f.BaseName) }   # NappBuilder's descriptors
+foreach ($f in Get-ChildItem "$avc\form\*.c") { Compile $f.FullName ("axf_" + $f.BaseName) }   # AESBuilder's form files
+# A4: the C++ layer -- the components' classes written from the descriptors (tools\axgen.c: aesxcl_comp.hpp), its run
+# time (cpp\*.cpp) in the same library; C++17 and __declspec(property) (-fdeclspec)
+$clangxx = Join-Path $Llvm 'bin\clang++.exe'
+$axgen = Join-Path $obj 'axgen.exe'
+& $clang --target=x86_64-w64-mingw32 -std=gnu11 "$avc\tools\axgen.c" "$avc\desc\ncdesc.c" -o $axgen
+if ($LASTEXITCODE) { throw 'axgen: not built' }
+& $axgen "$avc\aesxcl_comp.hpp"
+if ($LASTEXITCODE) { throw 'axgen failed' }
+$cxxflags = @('--target=x86_64-w64-mingw32', '-O1', '-g', '-std=c++17', '-fdeclspec', '-Wall', '-Wno-unknown-pragmas', "-I$avc")
+foreach ($f in Get-ChildItem "$avc\cpp\*.cpp") {
+    $o = Join-Path $obj ("axc_" + $f.BaseName + '.o')
+    $log = & $clangxx @cxxflags -c $f.FullName -o $o 2>&1 | Out-String
+    if ($LASTEXITCODE) { $failed += "axc_$($f.BaseName)"; Write-Host $log } else { $objs += $o; if ($log.Trim()) { Write-Host $log } }
+}
 if ($failed.Count) { throw "compile failed: $($failed -join ', ')" }
 # the library: libaesxcl.a (the VDI, the AES, the shell, AESXCL), and its header beside it
 $ar = Join-Path $Llvm 'bin\llvm-ar.exe'
@@ -198,7 +213,21 @@ foreach ($p in $progs) {
     # a Windows program, not a console one: no console window opens with it (its output still goes where it is sent)
     $ld = & $clang --target=x86_64-w64-mingw32 -mwindows $o $lib @libs -o $exe 2>&1 | Out-String
     if ($LASTEXITCODE) { Write-Host $ld; throw "link failed: $($p.name)" }
-}# the runtime DLLs beside the program: llvm-mingw's thread library; cairo's whole stack for -Gfx cairo
+}
+# the C++Builder-style demo (demo\cpp: Project1.cpp, Unit1.cpp, Unit1.h, Unit1.dfm): cppdemo.exe, its form beside it
+$cppobjs = @()
+foreach ($f in Get-ChildItem "$avc\demo\cpp\*.cpp") {
+    $o = Join-Path $obj ("cpp_" + $f.BaseName + '.o')
+    $log = & $clangxx @cxxflags -c $f.FullName -o $o 2>&1 | Out-String
+    if ($LASTEXITCODE) { Write-Host $log; throw "compile failed: $($f.Name)" }
+    if ($log.Trim()) { Write-Host $log }
+    $cppobjs += $o
+}
+$ld = & $clangxx --target=x86_64-w64-mingw32 -mwindows @cppobjs $lib @libs -o (Join-Path $out 'cppdemo.exe') 2>&1 | Out-String
+if ($LASTEXITCODE) { Write-Host $ld; throw 'link failed: cppdemo' }
+Copy-Item "$avc\demo\cpp\*.dfm" $out -Force
+$progs += @{ name = 'cppdemo' }
+# the runtime DLLs beside the program: llvm-mingw's thread library; cairo's whole stack for -Gfx cairo
 Copy-Item "$Llvm\x86_64-w64-mingw32\bin\libwinpthread-1.dll" $out -Force
 if ($Gfx -eq 'cairo') {
     foreach ($d in 'libc++.dll', 'libunwind.dll') { Copy-Item "$Llvm\x86_64-w64-mingw32\bin\$d" $out -Force }
@@ -211,10 +240,12 @@ Copy-Item "$GemX\fonts\unifont\unifont-18.0.01.otf" "$out\fonts\UNIFONT.OTF" -Fo
 if ($Gfx -eq 'gdi') {
     $sdk = Join-Path $out 'sdk'
     New-Item -ItemType Directory -Force "$sdk\include", "$sdk\lib", "$sdk\bin", "$sdk\fonts" | Out-Null
-    Copy-Item "$avc\aesxcl.h", "$avc\axcode.h", "$aes\aes.h", "$vdi\vdi.h", "$aes\aesx_edit.h", "$Sci\include\Scintilla.h", "$Sci\include\Sci_Position.h", "$Sci\include\SciLexer.h" "$sdk\include" -Force
+    Copy-Item "$avc\aesxcl.h", "$avc\aesxcl.hpp", "$avc\aesxcl_comp.hpp", "$avc\vcl.h", "$avc\axcode.h", "$aes\aes.h", "$vdi\vdi.h", "$aes\aesx_edit.h", "$Sci\include\Scintilla.h", "$Sci\include\Sci_Position.h", "$Sci\include\SciLexer.h" "$sdk\include" -Force
     Copy-Item $lib, "$Sci\lib\libscintilla.a", "$Sci\lib\liblexilla.a" "$sdk\lib" -Force
     Copy-Item "$out\fonts\UNIFONT.OTF" "$sdk\fonts" -Force
     $cmd = (Get-Content "$repo\sdk\aesxcl-cc.cmd" -Raw).Replace('@LLVM@', $Llvm).Replace("`r`n", "`n").Replace("`n", "`r`n")   # cmd.exe's labels want CRLF
     Set-Content "$sdk\bin\aesxcl-cc.cmd" $cmd -NoNewline -Encoding ascii
+    $cmd = (Get-Content "$repo\sdk\aesxcl-c++.cmd" -Raw).Replace('@LLVM@', $Llvm).Replace("`r`n", "`n").Replace("`n", "`r`n")
+    Set-Content "$sdk\bin\aesxcl-c++.cmd" $cmd -NoNewline -Encoding ascii
 }
 Write-Host "built $lib and $($progs.name -join ', ')"

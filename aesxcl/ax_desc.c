@@ -181,15 +181,20 @@ static int v_enum(const AxValue *v, const char *values)
     w[n] = 0;
     if (!strcmp(w, "ellipse"))
         snprintf(w, sizeof(w), "oval");
-    int k = 0;
+    int k = 0, best = -1;
+    size_t best_len = 0;
     for (const char *a = values; *a; k++) {
         size_t len = strcspn(a, "|");
-        if (len && !strncmp(w, a, len))     /* "leftjustify" is "left" */
+        if (len == strlen(w) && !strncmp(w, a, len))    /* the word itself */
             return k;
+        if (len > best_len && !strncmp(w, a, len))      /* else the longest word it starts with: "leftjustify" */
+            best = k, best_len = len;
         a += len;
         if (*a)
             a++;
     }
+    if (best >= 0)
+        return best;
     return isdigit((unsigned char)*s) || *s == '-' ? atoi(s) : -1;
 }
 
@@ -1098,6 +1103,217 @@ static void mask_check(const AxControl *c, char *clip, size_t room, int *complet
 static int arg_int(const AxValue *args, int nargs, int i, int dflt) { return i < nargs ? (int)v_int(&args[i]) : dflt; }
 static const char *arg_str(const AxValue *args, int nargs, int i) { return i < nargs ? v_str(&args[i]) : ""; }
 
+/* ---- the VCL's common members beyond the table: a form file's (Align, Anchors, ModalResult, a form's Position...),
+ *      and C++Builder's and Delphi's programs' ---------------------------------------------------------------- */
+
+/* "Ctrl+O", or Delphi's TShortCut number (scCtrl 0x4000, scShift 0x2000, scAlt 0x8000, a virtual key) */
+static const char *shortcut_text(const AxValue *v, char *buf, size_t room)
+{
+    if (v->type == AXV_STR && v->s && !isdigit((unsigned char)v->s[0]))
+        return v->s;
+    long long n = v_int(v);
+    int key = (int)(n & 0xFF);
+    char k[16];
+    if (!n)
+        return "";
+    if (key >= 0x70 && key <= 0x7B)
+        snprintf(k, sizeof(k), "F%d", key - 0x6F);
+    else if (key == 0x2E)
+        snprintf(k, sizeof(k), "Del");
+    else if (key == 0x2D)
+        snprintf(k, sizeof(k), "Ins");
+    else if (key == 0x0D)
+        snprintf(k, sizeof(k), "Enter");
+    else if (key == 0x1B)
+        snprintf(k, sizeof(k), "Esc");
+    else
+        snprintf(k, sizeof(k), "%c", key);
+    snprintf(buf, room, "%s%s%s%s", n & 0x4000 ? "Ctrl+" : "", n & 0x2000 ? "Shift+" : "", n & 0x8000 ? "Alt+" : "", k);
+    return buf;
+}
+
+/* a set: "[akLeft, akTop]" or "akLeft,akTop" -- each word's bit by its index in words (its prefix aside) */
+static int set_bits(const AxValue *v, const char *words, const int *bits)
+{
+    if (v->type != AXV_STR)
+        return (int)v_int(v);
+    int r = 0;
+    for (const char *p = v->s ? v->s : ""; *p;) {
+        while (*p == '[' || *p == ',' || *p == ' ')
+            p++;
+        size_t n = strcspn(p, ",] ");
+        if (!n)
+            break;
+        char w[48];
+        snprintf(w, sizeof(w), "%.*s", (int)n, p);
+        int i = v_enum(&(AxValue){ AXV_STR, 0, 0, w }, words);
+        if (i >= 0)
+            r |= bits ? bits[i] : 1 << i;
+        p += n;
+    }
+    return r;
+}
+
+static int shadow_int(AxControl *c, const char *m, const AxValue *in, AxValue *out, int v)
+{
+    char s[24];
+    if (in) {
+        snprintf(s, sizeof(s), "%d", v);
+        kept_set(c, m, s);
+    } else
+        out_int(out, strtol(kept_or(c, m, "0"), NULL, 10));
+    return AX_MEMBER_OK;
+}
+
+static int vcl_prop(AxControl *c, const char *m, const AxValue *in, AxValue *out)
+{
+#define IS(n) ieq(m, n)
+    AxKind k = c->kind;
+    struct { const char *n; void (*set)(AxControl *, int); int (*get)(const AxControl *); const char *words; int kinds; } t[] = {
+        /* kinds: 0 any; 1 a form; 2 a combo box; 3 a list; 4 a range; 5 a tool or speed button; 6 a list view;
+         * 7 a status bar; 8 a bit button; 9 a scroll bar; 10 a check box; 11 a menu item; 12 a tool bar */
+        { "Align", ax_set_align, ax_align, "none|top|bottom|left|right|client", 0 },
+        { "BevelOuter", ax_set_bevel_outer, ax_bevel_outer, "none|lowered|raised|space", 0 },
+        { "Default", ax_set_default, ax_default, NULL, 0 },
+        { "Cancel", ax_set_cancel, ax_cancel, NULL, 0 },
+        { "ModalResult", ax_set_modal_result, ax_modal_result, "none|ok|cancel|abort|retry|ignore|yes|no|close", 0 },
+        { "AutoSize", ax_set_auto_size, ax_auto_size, NULL, 0 },
+        { "BorderStyle", ax_set_border_style, ax_border_style, "none|single|sizeable|dialog|toolwindow|sizetoolwin", 1 },
+        { "Position", ax_set_form_position, ax_form_position,
+          "designed|default|defaultposonly|defaultsizeonly|screencenter|desktopcenter|mainformcenter|ownerformcenter", 1 },
+        { "KeyPreview", ax_set_key_preview, NULL, NULL, 1 },
+        { "Style", ax_set_style, ax_style, "dropdown|simple|dropdownlist", 2 },
+        { "DropDownCount", ax_set_drop_down_count, NULL, NULL, 2 },
+        { "Sorted", ax_set_sorted, NULL, NULL, 3 },
+        { "ItemHeight", ax_set_item_height, ax_item_height, NULL, 3 },
+        { "TopIndex", ax_set_top_index, ax_top_index, NULL, 3 },
+        { "Orientation", ax_set_orientation, ax_orientation, "horizontal|vertical", 4 },
+        { "Frequency", ax_set_frequency, NULL, NULL, 4 },
+        { "Increment", ax_set_increment, NULL, NULL, 4 },
+        { "Wrap", ax_set_wrap, NULL, NULL, 4 },
+        { "LineSize", ax_set_line_size, NULL, NULL, 4 },
+        { "PageSize", ax_set_page_size, NULL, NULL, 4 },
+        { "SmallChange", ax_set_small_change, NULL, NULL, 4 },
+        { "LargeChange", ax_set_large_change, NULL, NULL, 4 },
+        { "Step", ax_set_step, NULL, NULL, 4 },
+        { "Down", ax_set_down, ax_down, NULL, 5 },
+        { "GroupIndex", ax_set_group_index, NULL, NULL, 5 },
+        { "Grouped", ax_set_grouped, NULL, NULL, 5 },
+        { "AllowAllUp", ax_set_allow_all_up, NULL, NULL, 5 },
+        { "Flat", ax_set_flat, NULL, NULL, 5 },
+        { "ViewStyle", ax_set_view_style, NULL, "icon|smallicon|list|report", 6 },
+        { "RowSelect", ax_set_row_select, NULL, NULL, 6 },
+        { "GridLines", ax_set_grid_lines, NULL, NULL, 6 },
+        { "SimplePanel", ax_set_simple_panel, NULL, NULL, 7 },
+        { "SizeGrip", ax_set_size_grip, NULL, NULL, 7 },
+        { "Kind", ax_set_bitbtn_kind, NULL, "custom|ok|cancel|help|yes|no|close|abort|retry|ignore|all", 8 },
+        { "Kind", ax_set_sb_kind, NULL, "horizontal|vertical", 9 },
+        { "State", ax_set_state, ax_state, "unchecked|checked|grayed", 10 },
+        { "AllowGrayed", ax_set_allow_grayed, NULL, NULL, 10 },
+        { "RadioItem", ax_set_radio_item, NULL, NULL, 11 },
+        { "ShowCaptions", ax_set_show_captions, NULL, NULL, 12 },
+        { "ImageIndex", ax_set_image_index, NULL, NULL, 0 },
+        { "MaxLength", ax_set_max_length, ax_max_length, NULL, 0 },
+        { "ScrollBars", ax_set_scroll_bars, NULL, "none|horizontal|vertical|both", 13 },
+    };
+    for (size_t i = 0; i < sizeof(t) / sizeof(t[0]); i++) {
+        if (!IS(t[i].n))
+            continue;
+        int kinds = t[i].kinds, ok = kinds == 0 || (kinds == 1 && k == AX_FORM) ||
+            (kinds == 2 && k == AX_COMBOBOX) || (kinds == 3 && is_list(c)) || (kinds == 4 && is_range(c)) ||
+            (kinds == 5 && (k == AX_TOOLBUTTON || k == AX_SPEEDBUTTON)) || (kinds == 6 && k == AX_LISTVIEW) ||
+            (kinds == 7 && k == AX_STATUSBAR) || (kinds == 8 && k == AX_BITBTN) || (kinds == 9 && k == AX_SCROLLBAR) ||
+            (kinds == 10 && k == AX_CHECKBOX) || (kinds == 11 && k == AX_MENUITEM) || (kinds == 12 && k == AX_TOOLBAR) ||
+            (kinds == 13 && k == AX_MEMO);
+        if (!ok)
+            continue;
+        if (in) {
+            int v = t[i].words ? v_enum(in, t[i].words) : in->type == AXV_STR ? v_bool(in) : (int)v_int(in);
+            if (t[i].words && v < 0)
+                return AX_MEMBER_BADVALUE;
+            t[i].set(c, v);
+            if (!t[i].get)
+                shadow_int(c, m, in, NULL, v);
+        } else if (t[i].get) {
+            int v = t[i].get(c);
+            if (t[i].words)
+                out_enum(out, v, t[i].words);
+            else
+                out_int(out, v);
+        } else
+            shadow_int(c, m, NULL, out, 0);
+        return AX_MEMBER_OK;
+    }
+    if (IS("Anchors")) {
+        static const int bits[] = { AX_AKLEFT, AX_AKTOP, AX_AKRIGHT, AX_AKBOTTOM };
+        if (in)
+            ax_set_anchors(c, set_bits(in, "left|top|right|bottom", bits));
+        else
+            out_int(out, ax_anchors(c));
+        return AX_MEMBER_OK;
+    }
+    if (IS("Options") && (k == AX_STRINGGRID || k == AX_DRAWGRID)) {
+        static const int bits[] = { AX_GOFIXEDVERTLINE, AX_GOFIXEDHORZLINE, AX_GOVERTLINE, AX_GOHORZLINE,
+                                    AX_GORANGESELECT, AX_GODRAWFOCUSSELECTED, AX_GOCOLSIZING, AX_GOEDITING, AX_GOTABS,
+                                    AX_GOROWSELECT, AX_GOALWAYSSHOWEDITOR };
+        if (in)
+            ax_set_grid_options(c, set_bits(in, "fixedvertline|fixedhorzline|vertline|horzline|rangeselect|"
+                                                "drawfocusselected|colsizing|editing|tabs|rowselect|alwaysshoweditor", bits));
+        else
+            out_int(out, ax_grid_options(c));
+        return AX_MEMBER_OK;
+    }
+    if (IS("PasswordChar") && k == AX_EDIT) {
+        if (in) {
+            const char *s = in->type == AXV_STR ? v_str(in) : NULL;
+            ax_set_password_char(c, s ? (unsigned char)s[0] : (uint32_t)v_int(in));
+        } else {
+            char s[2] = { (char)ax_password_char(c), 0 };
+            out_str(out, s);
+        }
+        return AX_MEMBER_OK;
+    }
+    if (IS("ShortCut") && k == AX_MENUITEM) {
+        char buf[32];
+        if (in)
+            ax_set_short_cut(c, shortcut_text(in, buf, sizeof(buf)));
+        else
+            out_str(out, ax_short_cut(c));
+        return AX_MEMBER_OK;
+    }
+    if ((IS("ClientWidth") || IS("ClientHeight")) && !AX_NONVISUAL(k)) {
+        if (in)
+            ax_set_client_size(c, IS("ClientWidth") ? (int)v_int(in) : ax_client_width(c),
+                               IS("ClientHeight") ? (int)v_int(in) : ax_client_height(c));
+        else
+            out_int(out, IS("ClientWidth") ? ax_client_width(c) : ax_client_height(c));
+        return AX_MEMBER_OK;
+    }
+    if (IS("Interval") && k == AX_TIMER) {
+        if (in)
+            ax_set_interval(c, (int)v_int(in));
+        else
+            out_int(out, ax_interval(c));
+        return AX_MEMBER_OK;
+    }
+    if (IS("ReadOnly") && k == AX_MEMO) {
+        if (in)
+            ax_set_read_only(c, v_bool(in));
+        else
+            out_bool(out, ax_read_only(c));
+        return AX_MEMBER_OK;
+    }
+    if (IS("Lines") && (k == AX_MEMO)) {        /* TMemo.Lines: the text, a line each */
+        if (in)
+            ax_set_text(c, v_str(in));
+        else
+            out_str(out, ax_text(c));
+        return AX_MEMBER_OK;
+    }
+    return AX_MEMBER_NONE;
+#undef IS
+}
+
 /* a property: got (in NULL) or set */
 static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue *args, int nargs, const AxValue *in,
                 AxValue *out)
@@ -1516,6 +1732,8 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
     }
 
     /* numbers: a track bar, a progress bar, an up-down, a scroll bar */
+    if (k == AX_FORM && IS("Position"))
+        return vcl_prop(c, m, in, out);
     if (IS("Position") || IS("Min") || IS("Max")) {
         if (k == AX_SPLITTER && IS("Position")) {
             AxControl *t = ax_splitter_target(c);
@@ -2183,6 +2401,12 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
         }
     }
 
+    {                                       /* the VCL's common members beyond the table */
+        int r = vcl_prop(c, m, in, out);
+        if (r != AX_MEMBER_NONE)
+            return r;
+    }
+
     /* a web browser: its page is A6's */
     if (v == VAR_WEBBROWSER && IS("URL")) {
         if (in) {
@@ -2195,7 +2419,7 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
     }
 
     /* kept: what nothing shows yet (A6: fonts, colours, hints...) */
-    if (IS("Hint") || IS("Color") ||
+    if (IS("Hint") || IS("Color") || !strncmp(m, "Font.", 5) ||
         (mem && (IS("TextHint") || IS("FontSize") || IS("FontBold") || IS("MultiLine") || IS("WordWrap") || IS("Scrollbars") || IS("Style") ||
                  !strncmp(m, "Font.", 5) || !strncmp(m, "SelAttributes.", 14))))
         return kept_member(c, m, mem, in, out);

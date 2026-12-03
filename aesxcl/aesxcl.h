@@ -659,6 +659,26 @@ int ax_member_get(AxControl *c, const char *name, const AxValue *args, int nargs
 int ax_member_set(AxControl *c, const char *name, const AxValue *args, int nargs, const AxValue *value);
 int ax_member_call(AxControl *c, const char *name, const AxValue *args, int nargs, AxValue *out);
 
+/* ---- forms in Delphi's text form format (A4): AESBuilder's .xfm, Delphi's and C++Builder's text .dfm -------------
+ * Each object made by its class name, its properties set by name (the descriptors), its events ("OnClick =
+ * Button1Click") given to the binder, which finds the handler of that name; a table of them for C. */
+
+typedef void (*AxXfmBinder)(AxControl *c, const char *event, const char *handler, void *data);
+typedef struct AxXfmHandler {
+    const char *name;                       /* "Button1Click" */
+    void (*fn)(void);                       /* the event's type (AxNotifyEvent...), cast */
+    void *data;
+} AxXfmHandler;                             /* a table: the last {NULL} */
+AxControl *ax_form_load_xfm(AxControl *form, const char *path, AxXfmBinder bind, void *data);   /* form NULL: a new one */
+AxControl *ax_form_read_xfm(AxControl *form, const char *text, AxXfmBinder bind, void *data);
+AxControl *ax_form_load_xfm_table(const char *path, const AxXfmHandler *handlers);
+const char *ax_xfm_error(void);             /* why a form was not read */
+const char *ax_xfm_skipped(void);           /* what was not set ("Image1.Picture.Data; ..."), "" nothing */
+int ax_on_event(AxControl *c, const char *event, void (*fn)(void), void *data);   /* by its name ("OnClick"): 1 done */
+void ax_set_name(AxControl *c, const char *name);   /* Name */
+void ax_set_parent(AxControl *c, AxControl *parent);
+void ax_on_free(void (*fn)(AxControl *c));  /* told of each control as it is freed (the C++ layer's objects) */   /* Parent: moved, with its children, to another container or form */
+
 /* ---- GEM resources (A3r): a .RSC made in a GEM resource editor, its dialogs as forms and its menus as main menus
  * ax_rsc_load reads the resource with the AES's rsrc_load (it is the program's, as GEM's: rsrc_gaddr reaches its
  * free strings and alerts) and the editor's names from the file beside it: .RSO (ORCS), .HRD (Interface,
