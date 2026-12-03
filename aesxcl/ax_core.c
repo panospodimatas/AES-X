@@ -501,6 +501,10 @@ void ax_realign(AxControl *p)
             ax_toolbar_layout(p->kids[i]);
     if (p->kind == AX_TOOLBAR)
         ax_toolbar_layout(p);
+    if (p->variant == VAR_LAYOUT) {         /* a grid layout: its cells, not the anchors and aligns (A5) */
+        ax_layout_arrange(p);
+        goto kids;
+    }
     /* Anchors: what the client grew or shrank by since each was placed */
     for (int i = 0; i < p->nkids; i++) {
         AxControl *k = p->kids[i];
@@ -571,6 +575,7 @@ void ax_realign(AxControl *p)
                 k->height = 0;
         }
     }
+kids:
     for (int i = 0; i < p->nkids; i++)
         if (p->kids[i]->nkids && !AX_NONVISUAL(p->kids[i]->kind))
             ax_realign(p->kids[i]);

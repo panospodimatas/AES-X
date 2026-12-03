@@ -659,6 +659,23 @@ int ax_member_get(AxControl *c, const char *name, const AxValue *args, int nargs
 int ax_member_set(AxControl *c, const char *name, const AxValue *args, int nargs, const AxValue *value);
 int ax_member_call(AxControl *c, const char *name, const AxValue *args, int nargs, AxValue *out);
 
+/* ---- grid layouts (A5): TLayout, a .nform's grid of cells (NAppGUI's model) -----------------------------------
+ * Columns and rows as wide or high as their largest cell (or a size of their own), a margin after each, the extra
+ * space shared by expand weights (none: equally); each cell's control fills its line or sits at its natural size.
+ * A cell holds a control or another layout; a layout is a panel without a frame, or a group box (group: its title).
+ * It lays its cells out whenever its form does; a form sized to ax_layout_natural shows them all. */
+
+enum { AX_LA_START, AX_LA_CENTER, AX_LA_END, AX_LA_FILL };     /* a cell's alignment: left/top, centred, right/bottom, all */
+AxControl *ax_create_layout(AxControl *parent, const char *name, int ncols, int nrows, const char *group);
+void ax_layout_put(AxControl *layout, AxControl *c, int col, int row);  /* c moved into the cell (made in the layout) */
+AxControl *ax_layout_get(const AxControl *layout, int col, int row);
+void ax_layout_cell(AxControl *layout, int col, int row, int halign, int valign, int width, int height);  /* -1: the
+                                                                 * control's default alignment; 0: its natural size */
+void ax_layout_col(AxControl *layout, int col, int width, int margin, double expand);   /* width 0: natural */
+void ax_layout_row(AxControl *layout, int row, int height, int margin, double expand);
+void ax_layout_margins(AxControl *layout, int top, int right, int bottom, int left);
+void ax_layout_natural(AxControl *layout, int *width, int *height);   /* its cells' area (inside a group's frame) */
+
 /* ---- forms in Delphi's text form format (A4): AESBuilder's .xfm, Delphi's and C++Builder's text .dfm -------------
  * Each object made by its class name, its properties set by name (the descriptors), its events ("OnClick =
  * Button1Click") given to the binder, which finds the handler of that name; a table of them for C. */

@@ -94,6 +94,7 @@ static const char *kept_or(const AxControl *c, const char *name, const char *dfl
 
 void ax_kept_free(AxControl *c)
 {
+    ax_layout_free(c);                      /* (a grid layout's cells: ax_layout.c) */
     for (struct ax_kept *k = c->kept, *n; k; k = n) {
         n = k->next;
         free(k->name), free(k->value), free(k);
@@ -841,8 +842,9 @@ AxControl *ax_create_component(const char *class_name, AxControl *parent, const 
         ax_set_bevel_outer(c, AX_BVLOWERED);
         ax_set_bounds(c, c->left, c->top, 300, 150);
         break;
-    case VAR_LAYOUT:
+    case VAR_LAYOUT:                        /* a grid of one cell until its form says more (ax_layout.c) */
         ax_set_bevel_outer(c, AX_BVNONE);
+        ax_layout_init(c, 1, 1);
         break;
     case VAR_SCROLLBOX:
         ax_set_bevel_outer(c, AX_BVLOWERED);
