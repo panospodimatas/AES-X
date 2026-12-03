@@ -872,6 +872,7 @@ static void inject_tick(void);
 static void scrap_tick(void);
 static void scrap_to_clip(void);
 static void start_file_answer(const char *path);
+static void start_dlg_answer(int id);
 
 static void pump(void)
 {
@@ -1641,6 +1642,8 @@ static void inject_tick(void)
         fprintf(stderr, "AESW: shot %s\n", step + 5);
     } else if (!strncmp(step, "file:", 5)) {
         start_file_answer(step + 5);
+    } else if (!strncmp(step, "dlg:", 4)) {
+        start_dlg_answer(atoi(step + 4));
     } else if (!strncmp(step, "wshot:", 6) && norder) {
         /* wshot:FILE -- the top window as Windows shows it, frame, menu and native children too (PrintWindow) */
         extern int aesw_png_bgrx(const char *path, const unsigned char *fb, unsigned w, unsigned h);
@@ -1941,4 +1944,38 @@ static void start_file_answer(const char *path)
     HANDLE t = CreateThread(NULL, 0, file_answer, NULL, 0, NULL);
     if (t)
         CloseHandle(t);
+}
+
+/* dlg:ID -- the next dialog of Windows's (a message box, the colour or the font dialog) answered with that
+ * button: IDOK 1, IDCANCEL 2, IDYES 6, IDNO 7 */
+static DWORD WINAPI dlg_answer(LPVOID p)
+{
+    int id = (int)(intptr_t)p;
+    for (int k = 0; k < 100; k++) {
+        Sleep(100);
+        HWND dlg = NULL;
+        EnumThreadWindows(g_main_thread, find_dialog, (LPARAM)&dlg);
+        if (!dlg)
+            continue;
+        Sleep(300);
+        HWND b = GetDlgItem(dlg, id);
+        if (b)
+            PostMessageW(b, BM_CLICK, 0, 0);
+        else
+            PostMessageW(dlg, WM_COMMAND, (WPARAM)id, 0);
+        return 0;
+    }
+    return 0;
+}
+
+static void start_dlg_answer(int id)
+{
+    HANDLE t = CreateThread(NULL, 0, dlg_answer, (LPVOID)(intptr_t)id, 0, NULL);
+    if (t)
+        CloseHandle(t);
+}
+
+void *aesw_owner(void)                      /* the top AES window: what Windows's dialogs belong to */
+{
+    return norder ? W[order[0]].hwnd : NULL;
 }

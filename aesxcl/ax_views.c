@@ -170,6 +170,12 @@ struct lvdata {
     int hsb_on, drag;                       /* drag: 0 rows, 1 the header, 2 the vertical bar, 3 the horizontal */
 };
 
+/* a list view row's own: its sub-items (first: sub_of reads them as the list), its picture (+1; 0 none) */
+struct lvrow {
+    struct ax_strings subs;
+    int image;
+};
+
 static void subs_free(void *p)
 {
     struct ax_strings *s = p;
@@ -177,12 +183,19 @@ static void subs_free(void *p)
     free(s->s), free(s->fl), free(s->obj), free(s);
 }
 
+static struct lvrow *row_of_item(struct lvdata *d, int i)
+{
+    if (!d->l.it.obj[i])
+        d->l.it.obj[i] = calloc(1, sizeof(struct lvrow));
+    return d->l.it.obj[i];
+}
+
 static void lv_init(AxControl *c)
 {
     struct lvdata *d = calloc(1, sizeof(*d));
     d->l.index = -1, d->l.anchor = -1;
     d->l.sb.vert = 1, d->l.sb.small = 1;
-    d->l.it.free_obj = subs_free;
+    d->l.it.free_obj = subs_free;           /* (a struct lvrow: its sub-items first) */
     d->cols.clicked = d->cols.pressed = -1;
     d->hsb.small = 16;
     d->style = AX_VSREPORT, d->row_sel = 1;
@@ -276,6 +289,13 @@ static void lv_draw(AxControl *c, short x, short y, short w, short h)
             int st = (d->l.it.fl[i] & AXI_CHECKED) ? AXS_SELECTED : 0;
             ax_part(AXP_CHECKBOX, st | (dis ? AXS_DISABLED : 0), tx, (short)(yy + (ih - bh) / 2), bw, bh);
             tx = (short)(tx + bw + 4);
+        }
+        struct lvrow *rw_ = d->l.it.obj[i];
+        if (c->images && rw_ && rw_->image > 0) {      /* its picture (an image list's) */
+            int iw, ihh;
+            ax_images_size(c->images, &iw, &ihh);
+            ax_images_draw(c->images, rw_->image - 1, tx, (short)(yy + (ih - ihh) / 2), dis);
+            tx = (short)(tx + iw + 4);
         }
         short cx = x0;
         for (int k = 0; k < ncols; k++) {
@@ -495,9 +515,7 @@ void ax_set_sub_item(AxControl *c, int item, int sub, const char *s)
     struct lvdata *d = lv(c);
     if (!d || item < 0 || item >= d->l.it.n || sub < 0)
         return;
-    struct ax_strings *l = d->l.it.obj[item];
-    if (!l)
-        l = d->l.it.obj[item] = calloc(1, sizeof(*l));
+    struct ax_strings *l = &row_of_item(d, item)->subs;
     while (l->n <= sub)
         ax_strings_insert(l, l->n, "");
     free(l->s[sub]);
@@ -520,7 +538,7 @@ void ax_set_grid_lines(AxControl *c, int on) { struct lvdata *d = lv(c); if (d) 
 struct tnode {
     char *text;
     int parent, first, last, next, prev;
-    int expanded, used;
+    int expanded, used, image;              /* image: an image list's picture, -1 none */
     intptr_t data;
 };
 
@@ -641,8 +659,14 @@ static void tv_draw(AxControl *c, short x, short y, short w, short h)
         short ink = row_select(i == d->sel, foc, dis, (short)(x + 2), yy, rw, (short)ih);
         if (d->n[i].first >= 0)
             ax_part(AXP_TREE_GLYPH, d->n[i].expanded ? AXS_OPEN : 0, gx, yy, TV_INDENT, (short)ih);
-        ax_draw_text_in((short)(gx + TV_INDENT + 2), yy, (short)(x + 2 + rw - gx - TV_INDENT - 2), (short)ih,
-                        d->n[i].text, ink, AX_TALEFTJUSTIFY);
+        short tx = (short)(gx + TV_INDENT + 2);
+        if (c->images && d->n[i].image >= 0) {   /* its picture */
+            int iw, ihh;
+            ax_images_size(c->images, &iw, &ihh);
+            ax_images_draw(c->images, d->n[i].image, tx, (short)(yy + (ih - ihh) / 2), dis);
+            tx = (short)(tx + iw + 4);
+        }
+        ax_draw_text_in(tx, yy, (short)(x + 2 + rw - tx), (short)ih, d->n[i].text, ink, AX_TALEFTJUSTIFY);
         if (foc && i == d->sel)
             ax_focus_rect((short)(x + 2), yy, rw, (short)ih);
     }
@@ -787,7 +811,7 @@ AxNode ax_node_add(AxControl *c, AxNode parent, const char *text)
     }
     struct tnode *n = &d->n[i];
     memset(n, 0, sizeof(*n));
-    n->used = 1, n->text = ax_strdup(text), n->parent = parent, n->first = n->last = n->next = -1;
+    n->used = 1, n->text = ax_strdup(text), n->parent = parent, n->first = n->last = n->next = -1, n->image = -1;
     int *first = parent >= 0 ? &d->n[parent].first : &d->first, *last = parent >= 0 ? &d->n[parent].last : &d->last;
     n->prev = *last;
     if (*last >= 0)
@@ -894,3 +918,18 @@ AxNode ax_selected_node(const AxControl *c) { struct tvdata *d = tv(c); return d
 void ax_node_set_data(AxControl *c, AxNode i, intptr_t v) { struct tvdata *d = tv(c); if (d && ok(d, i)) d->n[i].data = v; }
 intptr_t ax_node_data(const AxControl *c, AxNode i) { struct tvdata *d = tv(c); return d && ok(d, i) ? d->n[i].data : 0; }
 AxNode ax_event_node(const AxControl *c) { struct tvdata *d = tv(c); return d ? d->evnode : -1; }
+
+void ax_set_item_image(AxControl *c, int item, int image)
+{
+    struct lvdata *d = lv(c);
+    if (d && item >= 0 && item < d->l.it.n) {
+        row_of_item(d, item)->image = image + 1;
+        ax_invalidate(c);
+        return;
+    }
+    struct tvdata *t = tv(c);
+    if (t && ok(t, item)) {
+        t->n[item].image = image;
+        ax_invalidate(c);
+    }
+}

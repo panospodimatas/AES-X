@@ -136,7 +136,10 @@ AxControl *ax_create(AxKind kind, AxControl *parent, const char *name)
 {
     if ((kind == AX_FORM) != (parent == NULL))
         return NULL;
-    if (kind == AX_MENUITEM) {              /* a menu's, or another item's */
+    if (kind == AX_ACTION) {                /* an action list's */
+        if (parent->kind != AX_ACTIONLIST)
+            return NULL;
+    } else if (kind == AX_MENUITEM) {       /* a menu's, or another item's */
         if (parent->kind != AX_MAINMENU && parent->kind != AX_POPUPMENU && parent->kind != AX_MENUITEM)
             return NULL;
     } else if (AX_NONVISUAL(kind)) {        /* a timer, a menu: the form's */
@@ -205,6 +208,8 @@ AxControl *ax_create(AxKind kind, AxControl *parent, const char *name)
     c->cls = ax_class_of(kind);
     if (c->cls && c->cls->init)
         c->cls->init(c);
+    if (kind >= AX_OPENDIALOG)              /* a dialog's, an image list's, an action's own state (A3d) */
+        ax_nonvisual_init(c);
     if (parent) {
         c->tab_order = parent->nkids;
         add_kid(parent, c);
@@ -225,6 +230,8 @@ static void free_one(AxControl *c)
         free_one(c->kids[i]);
     if (c->cls && c->cls->fini)
         c->cls->fini(c);
+    if (c->kind >= AX_OPENDIALOG)
+        ax_nonvisual_fini(c);
     ax_menu_free(c);
     free(c->shortcut);
     free(c->kids);
@@ -358,8 +365,16 @@ void ax_on_column_click(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, 
 void ax_on_section_resize(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_SECTIONRESIZE, (void (*)(void))fn, d); }
 void ax_on_expanded(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_EXPANDED, (void (*)(void))fn, d); }
 void ax_on_collapsed(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_COLLAPSED, (void (*)(void))fn, d); }
+void ax_on_find(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_FIND, (void (*)(void))fn, d); }
+void ax_on_replace(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_REPLACE, (void (*)(void))fn, d); }
+void ax_on_execute(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_EXECUTE, (void (*)(void))fn, d); }
+void ax_on_update(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_UPDATE, (void (*)(void))fn, d); }
 void ax_fire(AxControl *c, int ev)
 {
+    if (c && ev == EV_CLICK && c->action && !c->ev[EV_CLICK].fn) {   /* no OnClick of its own: its action */
+        ax_action_click(c);
+        return;
+    }
     if (c && c->ev[ev].fn)
         ((AxNotifyEvent)c->ev[ev].fn)(c, c->ev[ev].data);
 }
@@ -645,6 +660,9 @@ void ax_obj_sync(AxControl *c)
     case AX_DRAWGRID:
     case AX_PAINTBOX:
     case AX_CODEEDIT:                       /* self-drawn: its class draws it (ax_ud.c) */
+    case AX_MONTHCALENDAR:
+    case AX_DATETIMEPICKER:
+    case AX_COLORBOX:                       /* self-drawn: its class draws it (ax_ud.c) */
         o->ob_type = G_USERDEF;
         c->ub.ub_code = ax_ud_draw;
         c->ub.ub_parm = (intptr_t)c;
@@ -714,8 +732,11 @@ static void auto_size(AxControl *c)
 void ax_changed(AxControl *c)
 {
     AxControl *form = c->form;
-    if (AX_NONVISUAL(c->kind)) {            /* a menu's tree again; a timer: nothing to draw */
-        ax_menu_changed(c);
+    if (AX_NONVISUAL(c->kind)) {            /* a menu's tree again; an action's controls; a timer: nothing */
+        if (c->kind == AX_ACTION)
+            ax_action_changed(c);
+        else
+            ax_menu_changed(c);
         return;
     }
     auto_size(c);
@@ -805,7 +826,7 @@ void ax_set_caption(AxControl *c, const char *s)
 
 const char *ax_caption(const AxControl *c)
 {
-    if (c->kind == AX_COMBOBOX)
+    if (c->kind == AX_COMBOBOX || c->kind == AX_COLORBOX)
         return ax_combo_text((AxControl *)c);
     if (c->cls && c->cls->get_text)
         return c->cls->get_text((AxControl *)c);
@@ -818,7 +839,7 @@ void ax_set_text(AxControl *c, const char *s)
         ax_memo_set_text(c, s);
         return;
     }
-    if (c->kind == AX_COMBOBOX) {
+    if (c->kind == AX_COMBOBOX || c->kind == AX_COLORBOX) {
         ax_combo_set_text(c, s ? s : "");
         return;
     }
@@ -925,6 +946,10 @@ void ax_set_state(AxControl *c, int st)
     if (st == c->checked)
         return;
     c->checked = st;
+    if (c->kind == AX_ACTION) {             /* an action: its controls checked so; no OnExecute */
+        ax_action_changed(c);
+        return;
+    }
     if (c->kind == AX_MENUITEM) {           /* a menu item: shown checked, no OnClick; a radio item's group */
         if (c->radio && st)
             for (int i = 0; i < c->parent->nkids; i++) {

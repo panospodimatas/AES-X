@@ -59,6 +59,9 @@ typedef enum AxKind {
     AX_TREEVIEW,            /* TTreeView */
     AX_STRINGGRID,          /* TStringGrid */
     AX_DRAWGRID,            /* TDrawGrid (its cells drawn by the program: A6's canvas) */
+    AX_MONTHCALENDAR,       /* TMonthCalendar (A3d) */
+    AX_DATETIMEPICKER,      /* TDateTimePicker */
+    AX_COLORBOX,            /* TColorBox: a drop-down list of colours */
     AX_PAINTBOX = 56,       /* TPaintBox: the program draws it (OnPaint) and has its mouse (AESBuilder's designer) */
     /* units of their own (their header and their library) */
     AX_CODEEDIT = 60,       /* TCodeEdit: Scintilla (axcode.h) */
@@ -66,7 +69,16 @@ typedef enum AxKind {
     AX_TIMER = 64,          /* TTimer */
     AX_MAINMENU,            /* TMainMenu: a form's menu bar */
     AX_POPUPMENU,           /* TPopupMenu */
-    AX_MENUITEM             /* TMenuItem: a menu's, or another item's (a submenu) */
+    AX_MENUITEM,            /* TMenuItem: a menu's, or another item's (a submenu) */
+    AX_OPENDIALOG,          /* TOpenDialog (A3d): the system's own */
+    AX_SAVEDIALOG,          /* TSaveDialog */
+    AX_COLORDIALOG,         /* TColorDialog */
+    AX_FONTDIALOG,          /* TFontDialog */
+    AX_FINDDIALOG,          /* TFindDialog: an AESXCL form (modeless) */
+    AX_REPLACEDIALOG,       /* TReplaceDialog */
+    AX_IMAGELIST,           /* TImageList */
+    AX_ACTIONLIST,          /* TActionList: its children are TActions */
+    AX_ACTION               /* TAction */
 } AxKind;
 
 /* TAlign */
@@ -138,6 +150,10 @@ void ax_on_column_click(AxControl *c, AxNotifyEvent fn, void *data);    /* a lis
 void ax_on_section_resize(AxControl *c, AxNotifyEvent fn, void *data);  /* a header's, a list view's, a grid's */
 void ax_on_expanded(AxControl *c, AxNotifyEvent fn, void *data);        /* a tree view's node (ax_event_node) */
 void ax_on_collapsed(AxControl *c, AxNotifyEvent fn, void *data);
+void ax_on_find(AxControl *c, AxNotifyEvent fn, void *data);            /* a find or replace dialog's Find Next */
+void ax_on_replace(AxControl *c, AxNotifyEvent fn, void *data);         /* a replace dialog's Replace, Replace All */
+void ax_on_execute(AxControl *c, AxNotifyEvent fn, void *data);         /* an action's */
+void ax_on_update(AxControl *c, AxNotifyEvent fn, void *data);          /* an action's, when the program is idle */
 
 /* ---- the application ------------------------------------------------------------------------------------- */
 
@@ -435,6 +451,97 @@ int ax_col(const AxControl *c);
 int ax_row(const AxControl *c);
 /* OnSelectCell (ax_on_select): the current cell moved; OnSetEditText (ax_on_change): a cell's text typed in */
 
+/* ---- dates: a month calendar, a date-time picker (A3d) ---------------------------------------------------- */
+
+void ax_set_date(AxControl *c, int year, int month, int day);      /* Date (month 1-12) */
+void ax_date(const AxControl *c, int *year, int *month, int *day);
+void ax_set_time(AxControl *c, int hour, int minute, int second);  /* a picker's Time */
+void ax_time(const AxControl *c, int *hour, int *minute, int *second);
+enum { AX_DTKDATE, AX_DTKTIME };            /* TDateTimeKind */
+void ax_set_date_kind(AxControl *c, int kind);
+void ax_set_first_day_of_week(AxControl *c, int day);   /* 0 Monday ... 6 Sunday (the VCL's dowMonday...) */
+/* OnChange (ax_on_change): the date or the time changed */
+
+/* ---- a colour box ---------------------------------------------------------------------------------------- */
+/* colours are 0xRRGGBB; its items are the colours' names (ax_items_*) */
+
+void ax_set_selected_color(AxControl *c, uint32_t rgb);   /* Selected: a colour not in the list is added */
+uint32_t ax_selected_color(const AxControl *c);
+int ax_colors_add(AxControl *c, const char *name, uint32_t rgb);
+uint32_t ax_color_at(const AxControl *c, int i);           /* Colors[i] */
+
+/* ---- dialogs: Execute shows one, modal; 1 the user said OK ---------------------------------------------- */
+
+int ax_execute(AxControl *dialog);
+void ax_set_file_name(AxControl *d, const char *path);    /* an open or save dialog's FileName (in and out) */
+const char *ax_file_name(const AxControl *d);
+void ax_set_filter(AxControl *d, const char *filter);     /* "Text files (*.txt)|*.txt|All files|*.*" */
+void ax_set_filter_index(AxControl *d, int i);            /* 1 the first */
+int ax_filter_index(const AxControl *d);
+void ax_set_initial_dir(AxControl *d, const char *dir);
+void ax_set_default_ext(AxControl *d, const char *ext);   /* "txt" */
+void ax_set_title(AxControl *d, const char *title);
+#define AX_OFOVERWRITEPROMPT  0x0001        /* TOpenOptions, as a set */
+#define AX_OFFILEMUSTEXIST    0x0002
+#define AX_OFPATHMUSTEXIST    0x0004
+#define AX_OFALLOWMULTISELECT 0x0008
+void ax_set_options(AxControl *d, int options);
+void ax_set_color(AxControl *d, uint32_t rgb);            /* a colour dialog's Color (in and out) */
+uint32_t ax_color(const AxControl *d);
+void ax_set_font(AxControl *d, const char *name, int size, int style);  /* a font dialog's Font (in and out) */
+#define AX_FSBOLD       1                   /* TFontStyles */
+#define AX_FSITALIC     2
+#define AX_FSUNDERLINE  4
+#define AX_FSSTRIKEOUT  8
+const char *ax_font_name(const AxControl *d);
+int ax_font_size(const AxControl *d);
+int ax_font_style(const AxControl *d);
+/* a find or replace dialog: modeless, OnFind and OnReplace while it shows; FindText, ReplaceText, Options */
+void ax_set_find_text(AxControl *d, const char *s);
+const char *ax_find_text(const AxControl *d);
+void ax_set_replace_text(AxControl *d, const char *s);
+const char *ax_replace_text(const AxControl *d);
+#define AX_FRDOWN       0x0001              /* TFindOptions, as a set */
+#define AX_FRWHOLEWORD  0x0002
+#define AX_FRMATCHCASE  0x0004
+#define AX_FRREPLACE    0x0010              /* (OnReplace: Replace) */
+#define AX_FRREPLACEALL 0x0020              /* (OnReplace: Replace All) */
+void ax_set_find_options(AxControl *d, int options);
+int ax_find_options(const AxControl *d);
+void ax_close_dialog(AxControl *d);         /* CloseDialog */
+
+/* messages: the system's own message box (the AES's alert where there is none) */
+enum { AX_MTWARNING, AX_MTERROR, AX_MTINFORMATION, AX_MTCONFIRMATION, AX_MTCUSTOM };   /* TMsgDlgType */
+#define AX_MBYES        0x0001              /* TMsgDlgButtons */
+#define AX_MBNO         0x0002
+#define AX_MBOK         0x0004
+#define AX_MBCANCEL     0x0008
+#define AX_MBABORT      0x0010
+#define AX_MBRETRY      0x0020
+#define AX_MBIGNORE     0x0040
+void ax_show_message(const char *text);
+int ax_message_dlg(const char *text, int type, int buttons);    /* the AX_MR* of the button */
+int ax_input_query(const char *caption, const char *prompt, char *value, int room);   /* 1 OK; value in and out */
+
+/* ---- an image list: pictures of one size, by index (TImageList) ------------------------------------------- */
+
+void ax_set_image_size(AxControl *c, int width, int height);  /* Width, Height (16 by default): each added picture
+                                                               * is scaled to it */
+int ax_images_add_file(AxControl *c, const char *path);   /* a PNG, a BMP, a JPEG...: its index, -1 not read */
+int ax_images_add_rgba(AxControl *c, const uint32_t *pixels, int width, int height);  /* 0xAARRGGBB */
+int ax_images_count(const AxControl *c);
+void ax_images_delete(AxControl *c, int i);
+void ax_images_clear(AxControl *c);
+void ax_set_images(AxControl *c, AxControl *image_list);  /* a list view's, a tree view's, a menu's Images */
+void ax_set_image_index(AxControl *c, int i);             /* a menu item's, an action's ImageIndex */
+void ax_set_item_image(AxControl *c, int item, int image);   /* a list view row's, a tree node's ImageIndex */
+
+/* ---- actions: TActionList's TActions; a control or menu item with an Action takes its Caption, Enabled,
+ *      Checked, Visible, ShortCut and OnClick from it, and OnUpdate runs while the program is idle ---------- */
+
+void ax_set_action(AxControl *c, AxControl *action);
+AxControl *ax_action(const AxControl *c);
+void ax_execute_action(AxControl *action);  /* Execute: OnExecute */
 /* ---- a paint box (TPaintBox): its Canvas while OnPaint runs, in its own coordinates ------------------------ */
 
 typedef void (*AxMouseEvent)(AxControl *sender, int button, unsigned shift, int x, int y, void *data);
@@ -510,6 +617,8 @@ AxControl *ax_form_of_window(short handle);
  *   select_cell  a grid's cell (value: "col,row"); set_cell: typed into it ("col,row,text"; goEditing)
  *   check_item, uncheck_item   a check list box's item (value: its index or its text)
  *   set_position a scroll bar, a track bar, an up-down (value: the number)
+ *   set_date, set_time  a month calendar, a date-time picker ("2026-12-03", "14:30:00")
+ *   click        also an action: executed (OnExecute)
  *   close        a form */
 
 enum { AX_ACT_OK = 0, AX_ACT_NOTFOUND = -1, AX_ACT_REFUSED = -2, AX_ACT_BADACTION = -3, AX_ACT_BADVALUE = -4 };

@@ -17,7 +17,7 @@
 
 static struct listdata *ld(const AxControl *c)
 {
-    return c && (c->kind == AX_LISTBOX || c->kind == AX_CHECKLISTBOX || c->kind == AX_COMBOBOX || c->kind == AX_LISTVIEW)
+    return c && (c->kind == AX_LISTBOX || c->kind == AX_CHECKLISTBOX || (c->kind == AX_COMBOBOX || c->kind == AX_COLORBOX) || c->kind == AX_LISTVIEW)
                ? c->ud : NULL;
 }
 
@@ -47,9 +47,22 @@ static void list_init(AxControl *c)
     d->dropcount = 8;
     c->ud = d;
     c->tab_stop = 1;
-    if (c->kind == AX_COMBOBOX) {
+    if ((c->kind == AX_COMBOBOX || c->kind == AX_COLORBOX)) {
         c->width = 145, c->height = 23;
         d->buf = calloc(1, AX_EDIT_ROOM);
+        if (c->kind == AX_COLORBOX) {      /* the VCL's standard colours (cbStandardColors) */
+            static const struct { const char *name; uint32_t rgb; } std[16] = {
+                { "Black", 0x000000 }, { "Maroon", 0x800000 }, { "Green", 0x008000 }, { "Olive", 0x808000 },
+                { "Navy", 0x000080 }, { "Purple", 0x800080 }, { "Teal", 0x008080 }, { "Gray", 0x808080 },
+                { "Silver", 0xC0C0C0 }, { "Red", 0xFF0000 }, { "Lime", 0x00FF00 }, { "Yellow", 0xFFFF00 },
+                { "Blue", 0x0000FF }, { "Fuchsia", 0xFF00FF }, { "Aqua", 0x00FFFF }, { "White", 0xFFFFFF } };
+            d->style = AX_CSDROPDOWNLIST, d->colors = 1, d->dropcount = 10;
+            for (int i = 0; i < 16; i++) {
+                int k = ax_strings_insert(&d->it, d->it.n, std[i].name);
+                d->it.obj[k] = (void *)(uintptr_t)(std[i].rgb | 0x1000000u);
+            }
+            d->index = 0;
+        }
     } else {
         c->width = 121, c->height = 97;
     }
@@ -99,6 +112,16 @@ static int checks(const AxControl *c)
     return c->kind == AX_CHECKLISTBOX;
 }
 
+/* a colour's swatch: the colour in a frame (a pen tuned to it: the last of the theme's scratch ones) */
+static void swatch(short x, short y, short w, short h, uint32_t rgb)
+{
+    short vh = ax_vh(), pen = 255, lvl[3] = { (short)(((rgb >> 16) & 255) * 1000 / 255),
+                                             (short)(((rgb >> 8) & 255) * 1000 / 255), (short)((rgb & 255) * 1000 / 255) };
+    vs_color(vh, pen, lvl);
+    ax_fill(x, y, w, h, pen);
+    ax_frame(x, y, w, h, ax_pen(TC_INK));
+}
+
 static void rows_draw(AxControl *c, struct listdata *d, short x, short y, short w, int top, int rows, int hot,
                       int with_focus)
 {
@@ -119,6 +142,10 @@ static void rows_draw(AxControl *c, struct listdata *d, short x, short y, short 
                 st |= AXS_DISABLED;
             ax_part(AXP_CHECKBOX, st, tx, (short)(ry + (ih - bh) / 2), bw, bh);
             tx = (short)(tx + bw + 4);
+        }
+        if (d->colors && d->it.obj[i]) {         /* a colour box's swatch */
+            swatch(tx, (short)(ry + 3), 22, (short)(ih - 6), (uint32_t)(uintptr_t)d->it.obj[i]);
+            tx = (short)(tx + 28);
         }
         short ink = ax_pen(!ax_effectively_enabled(c) ? TC_MENU_DISABLED : sel ? TC_SELECTED_TEXT : TC_INK);
         ax_draw_text(tx, (short)(ry + (ih - ax_line_height()) / 2), d->it.s[i], ink);
@@ -390,6 +417,10 @@ static void combo_draw(AxControl *c, short x, short y, short w, short h)
     short tx = (short)(x + 3), ty = (short)(y + 3), tw = (short)(w - bw - 6), th = (short)(h - 6);
     if (foc && !dis)
         ax_fill(tx, ty, tw, th, ax_pen(TC_SELECTED));
+    if (d->colors && d->index >= 0 && d->index < d->it.n && d->it.obj[d->index]) {
+        swatch((short)(tx + 2), (short)(ty + 2), 22, (short)(th - 4), (uint32_t)(uintptr_t)d->it.obj[d->index]);
+        tx = (short)(tx + 28), tw = (short)(tw - 28);
+    }
     ax_clip_push(tx, ty, tw, th);
     ax_draw_text_in((short)(tx + 2), ty, (short)(tw - 2), th, s,
                ax_pen(dis ? TC_MENU_DISABLED : foc ? TC_SELECTED_TEXT : TC_INK), AX_TALEFTJUSTIFY);
@@ -470,7 +501,7 @@ static void drop_scroll_to(struct drop *p, int i)
 void ax_set_dropped_down(AxControl *c, int on)
 {
     struct listdata *d = ld(c);
-    if (!d || c->kind != AX_COMBOBOX || !on || !d->it.n || g_drop || !c->form->f->whandle)
+    if (!d || (c->kind != AX_COMBOBOX && c->kind != AX_COLORBOX) || !on || !d->it.n || g_drop || !c->form->f->whandle)
         return;
     ax_fire(c, EV_DROPDOWN);
     struct drop p;
@@ -702,7 +733,7 @@ void ax_combo_set_text(AxControl *c, const char *s)
 void ax_set_style(AxControl *c, int style)
 {
     struct listdata *d = ld(c);
-    if (d && c->kind == AX_COMBOBOX) {
+    if (d && (c->kind == AX_COMBOBOX || c->kind == AX_COLORBOX)) {
         d->style = style == AX_CSSIMPLE ? AX_CSDROPDOWN : style;
         ax_invalidate(c);
     }
@@ -934,7 +965,7 @@ void ax_set_item_index(AxControl *c, int i)
         return;
     if (i < -1 || i >= d->it.n)
         i = -1;
-    if (c->kind == AX_COMBOBOX) {
+    if ((c->kind == AX_COMBOBOX || c->kind == AX_COLORBOX)) {
         combo_take(c, d, i, 0);             /* (the VCL's: no OnChange when the program sets ItemIndex) */
         return;
     }
@@ -995,7 +1026,7 @@ int ax_sel_count(const AxControl *c)
 void ax_set_multi_select(AxControl *c, int on)
 {
     struct listdata *d = ld(c);
-    if (d && c->kind != AX_COMBOBOX) {
+    if (d && (c->kind != AX_COMBOBOX && c->kind != AX_COLORBOX)) {
         d->multi = on != 0;
         selected_only(d, d->index);
         ax_invalidate(c);
@@ -1076,4 +1107,43 @@ int ax_item_at_pos(const AxControl *c, int x, int y)
         return -1;
     int i = d->top + (y - 2) / item_h(d);
     return y >= 2 && i < d->it.n ? i : -1;
+}
+
+/* ---- the colour box's calls ---------------------------------------------------------------------------------- */
+
+uint32_t ax_color_at(const AxControl *c, int i)
+{
+    struct listdata *d = ld(c);
+    return d && d->colors && i >= 0 && i < d->it.n ? (uint32_t)(uintptr_t)d->it.obj[i] & 0xFFFFFF : 0;
+}
+
+int ax_colors_add(AxControl *c, const char *name, uint32_t rgb)
+{
+    struct listdata *d = ld(c);
+    if (!d || !d->colors)
+        return -1;
+    int k = ax_strings_insert(&d->it, d->it.n, name ? name : "");
+    d->it.obj[k] = (void *)(uintptr_t)((rgb & 0xFFFFFF) | 0x1000000u);
+    ax_invalidate(c);
+    return k;
+}
+
+uint32_t ax_selected_color(const AxControl *c)
+{
+    return ax_color_at(c, ax_item_index(c));
+}
+
+void ax_set_selected_color(AxControl *c, uint32_t rgb)
+{
+    struct listdata *d = ld(c);
+    if (!d || !d->colors)
+        return;
+    for (int i = 0; i < d->it.n; i++)
+        if (ax_color_at(c, i) == (rgb & 0xFFFFFF)) {
+            ax_set_item_index(c, i);
+            return;
+        }
+    char name[16];                          /* not in the list: added, by its number (the VCL's custom colour) */
+    snprintf(name, sizeof(name), "#%06X", (unsigned)(rgb & 0xFFFFFF));
+    ax_set_item_index(c, ax_colors_add(c, name, rgb));
 }

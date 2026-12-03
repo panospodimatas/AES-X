@@ -129,6 +129,7 @@ foreach ($n in 'gemsys_win', 'prn_stub', 'aes_stub', 'aes_win', 'shot') {
 if ($Gfx -eq 'gdi') {
     foreach ($n in 'cairo_gdi', 'gdi_text') { Compile "$here\gdi\$n.c" $n }
     Compile "$here\look_win.c" "look_win" "-I$(Join-Path (Split-Path -Parent $here) 'aesxcl')"
+    Compile "$here\dialogs_win.c" "dialogs_win"
 }
 # AESXCL (A2): the components, in the same library
 $repo = Split-Path -Parent $here

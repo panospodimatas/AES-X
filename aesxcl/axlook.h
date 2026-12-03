@@ -9,6 +9,8 @@
 #ifndef AXLOOK_H
 #define AXLOOK_H
 
+#include <stdint.h>
+
 enum {
     AXP_FIELD = 1,          /* a list's, a grid's, a memo's frame and ground */
     AXP_SCROLL_ARROW,       /* a scroll bar's arrow button (AXS_UP, DOWN, LEFT, RIGHT) */
@@ -52,6 +54,10 @@ enum {
 
 /* the part drawn in the system's look at (x, y, w, h), through the AES's clip: 1 drawn, 0 not (AESXCL draws it) */
 int ax_look_part(int part, int state, short x, short y, short w, short h);
+
+/* a picture (0xAARRGGBB, w by h) at (x, y), its transparency kept, through the AES's clip; disabled: greyed.
+ * 1 drawn, 0 not (no way to here yet) */
+int ax_look_image(const uint32_t *argb, int w, int h, short x, short y, int disabled);
 
 /* the part's own size in the system's look (a scroll bar's width, a check box's side): 1 known */
 int ax_look_size(int part, int state, short *w, short *h);

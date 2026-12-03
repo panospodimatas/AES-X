@@ -581,7 +581,7 @@ static void keyboard(short key, short ks)
         return;
     int scan = k >> 8, ascii = k & 0xFF;
     uint32_t ch = (uint32_t)ot_key_char((short)k);
-    if (ax_menu_key(form, k, ks))           /* a menu item's shortcut (the VCL's IsShortCut) */
+    if (ax_menu_key(form, k, ks) || ax_actions_key(form, k, ks))    /* a menu item's, an action's shortcut */
         return;
     if (ks & AX_SSALT) {                    /* Alt and a caption's letter */
         unsigned letter = ascii && ascii < 0x80 ? (unsigned)tolower(ascii) : 0;
@@ -842,6 +842,7 @@ int ax_evnt(void *evnt)
     }
     hot_at(e->mx, e->my);
     run_timers(1);
+    ax_actions_idle();                      /* the actions' OnUpdate */
     while (g_nfree)
         ax_free(g_free[--g_nfree]);
     return !g_terminate;
