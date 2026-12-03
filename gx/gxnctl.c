@@ -1,0 +1,183 @@
+/*
+ * gx (AES Everywhere A5): NappBuilder's NCtl API on AESXCL -- a member by the descriptors' name to
+ * ax_member_get/set/call, values NCVal to AxValue and back, AESXCL's results to VB6's error numbers (ncomprt.h),
+ * what the user does to the listener as NC_EV_ events (AESXCL's events by name, ax_on_event).
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "aesxcl.h"
+#include <ncomp/ncomprt.h>
+
+const NComp *gx_comp_of(AxControl *c);
+
+NCVal ncval_int(const int64_t i) { NCVal v = { NCT_INT, i, (double)i, NULL }; return v; }
+NCVal ncval_real(const double r) { NCVal v = { NCT_REAL, (int64_t)r, r, NULL }; return v; }
+NCVal ncval_bool(const int b) { NCVal v = { NCT_BOOL, b != 0, b != 0, NULL }; return v; }
+NCVal ncval_str(const char *s) { NCVal v = { NCT_STR, 0, 0, s ? s : "" }; return v; }
+
+void nctl_init(NCtl *ctl, const NComp *comp, AxControl *ax)
+{
+    memset(ctl, 0, sizeof(*ctl));
+    ctl->comp = comp ? comp : ax ? gx_comp_of(ax) : NULL;
+    ctl->ax = ax;
+}
+
+void nctl_fini(NCtl *ctl)
+{
+    ctl->ax = NULL;
+    ctl->fn = NULL;
+}
+
+AxControl *nctl_control(const NCtl *ctl) { return ctl ? ctl->ax : NULL; }
+
+static AxValue to_ax(const NCVal *v)
+{
+    AxValue a = { AXV_NONE, 0, 0, NULL };
+    switch (v->type) {
+    case NCT_STR: case NCT_TEXT: case NCT_FILE: case NCT_LIST: case NCT_ENUM:
+        a.type = v->s ? AXV_STR : AXV_INT, a.s = v->s, a.i = v->i;
+        break;
+    case NCT_BOOL: a.type = AXV_BOOL, a.i = v->i != 0; break;
+    case NCT_REAL: a.type = AXV_REAL, a.r = v->r, a.i = (long long)v->r; break;
+    default: a.type = AXV_INT, a.i = v->i, a.r = (double)v->i; break;     /* INT, COLOR (TColor) */
+    }
+    return a;
+}
+
+/* an AESXCL value as the member's type wants it */
+static NCVal from_ax(const AxValue *a, nctype_t t)
+{
+    NCVal v = { t, 0, 0, NULL };
+    switch (t) {
+    case NCT_STR: case NCT_TEXT: case NCT_FILE: case NCT_LIST:
+        v.s = a->type == AXV_STR ? (a->s ? a->s : "") : "";
+        if (a->type != AXV_STR) {           /* (a number asked for as text) */
+            static char b[32];
+            if (a->type == AXV_REAL)
+                snprintf(b, sizeof(b), "%g", a->r);
+            else
+                snprintf(b, sizeof(b), "%lld", a->i);
+            v.s = b;
+        }
+        break;
+    case NCT_ENUM:                          /* the word, and its index */
+        v.s = a->type == AXV_STR && a->s ? a->s : "";
+        v.i = a->i;
+        break;
+    case NCT_REAL:
+        v.r = a->type == AXV_REAL ? a->r : a->type == AXV_STR && a->s ? strtod(a->s, NULL) : (double)a->i;
+        v.i = (int64_t)v.r;
+        break;
+    default:
+        v.i = a->type == AXV_REAL ? (int64_t)a->r : a->type == AXV_STR && a->s ? strtoll(a->s, NULL, 0) : a->i;
+        v.r = (double)v.i;
+        break;
+    }
+    return v;
+}
+
+static int nc_of(int r)
+{
+    return r == AX_MEMBER_OK || r == AX_MEMBER_KEPT ? NC_OK : r == AX_MEMBER_BADVALUE ? NC_ERR_VALUE
+         : r == AX_MEMBER_READONLY ? NC_ERR_CALL : NC_ERR_MEMBER;
+}
+
+static const char *name_of(const NCMember *m) { return m->name ? m->name : m->basic; }
+
+#define MAXARGS 8
+
+int nctl_get(NCtl *ctl, const NCMember *m, const NCVal *args, const uint32_t nargs, NCVal *out)
+{
+    if (!ctl || !ctl->ax || !m)
+        return NC_ERR_MEMBER;
+    AxValue a[MAXARGS], o = { 0 };
+    for (uint32_t i = 0; i < nargs && i < MAXARGS; i++)
+        a[i] = to_ax(&args[i]);
+    int r = ax_member_get(ctl->ax, name_of(m), a, (int)nargs, &o);
+    if (out)
+        *out = from_ax(&o, m->type);
+    return nc_of(r);
+}
+
+int nctl_set(NCtl *ctl, const NCMember *m, const NCVal *value, uint32_t *event)
+{
+    if (event)
+        *event = NC_NOEVENT;
+    if (!ctl || !ctl->ax || !m || !value)
+        return NC_ERR_MEMBER;
+    AxValue v = to_ax(value);
+    return nc_of(ax_member_set(ctl->ax, name_of(m), NULL, 0, &v));
+}
+
+int nctl_call(NCtl *ctl, const NCMember *m, const NCVal *args, const uint32_t nargs, NCVal *out, uint32_t *event)
+{
+    if (event)
+        *event = NC_NOEVENT;
+    if (!ctl || !ctl->ax || !m)
+        return NC_ERR_MEMBER;
+    AxValue a[MAXARGS], o = { 0 };
+    for (uint32_t i = 0; i < nargs && i < MAXARGS; i++)
+        a[i] = to_ax(&args[i]);
+    int r = ax_member_call(ctl->ax, name_of(m), a, (int)nargs, &o);
+    if (out)
+        *out = from_ax(&o, m->type);
+    return nc_of(r);
+}
+
+int nctl_design(NCtl *ctl, const char *word, const char *value)
+{
+    return ctl && ctl->ax ? gx_design(ctl->ax, ctl->comp, word, value) : NC_ERR_MEMBER;
+}
+
+int nctl_tell(NCtl *ctl, const int r, const uint32_t *event)
+{
+    if (ctl && ctl->fn && event && *event != NC_NOEVENT)
+        ctl->fn(ctl->data, *event);
+    return r;
+}
+
+void nctl_start(NCtl *ctl, const int on) { (void)ctl, (void)on; }
+
+/* ---- what the user does: AESXCL's events to NC_EV_ numbers ---------------------------------------------------- */
+
+static void ev(NCtl *ctl, uint32_t e)
+{
+    if (ctl->fn && (ctl->listening & (1u << e)))
+        ctl->fn(ctl->data, e);
+}
+
+static void on_click(AxControl *s, void *d) { (void)s; ev(d, NC_EV_CLICK); }
+static void on_change(AxControl *s, void *d) { (void)s; ev(d, NC_EV_CHANGE); }
+static void on_timer(AxControl *s, void *d) { (void)s; ev(d, NC_EV_TIMER); }
+static void on_enter(AxControl *s, void *d) { (void)s; ev(d, NC_EV_GOTFOCUS); }
+static void on_exit(AxControl *s, void *d) { (void)s; ev(d, NC_EV_LOSTFOCUS); }
+static void on_dbl(AxControl *s, void *d) { (void)s; ev(d, NC_EV_DBLCLICK); }
+static void on_paint(AxControl *s, void *d) { (void)s; ev(d, NC_EV_PAINT); }
+static void on_find(AxControl *s, void *d) { (void)s; ev(d, NC_EV_FIND); }
+static void on_replace(AxControl *s, void *d) { (void)s; ev(d, NC_EV_REPLACE); }
+static void on_execute(AxControl *s, void *d) { (void)s; ev(d, NC_EV_EXECUTE); }
+static void on_keypress(AxControl *s, uint32_t *key, void *d) { (void)s, (void)key; ev(d, NC_EV_KEYPRESS); }
+static void on_mdown(AxControl *s, int b, unsigned sh, int x, int y, void *d) { (void)s, (void)b, (void)sh, (void)x, (void)y; ev(d, NC_EV_MOUSEDOWN); }
+static void on_mmove(AxControl *s, int b, unsigned sh, int x, int y, void *d) { (void)s, (void)b, (void)sh, (void)x, (void)y; ev(d, NC_EV_MOUSEMOVE); }
+static void on_mup(AxControl *s, int b, unsigned sh, int x, int y, void *d) { (void)s, (void)b, (void)sh, (void)x, (void)y; ev(d, NC_EV_MOUSEUP); }
+
+void nctl_listen(NCtl *ctl, void (*fn)(void *data, uint32_t event), void *data)
+{
+    if (!ctl || !ctl->ax)
+        return;
+    ctl->fn = fn, ctl->data = data;
+    ctl->listening = ctl->comp ? ncomp_events(ctl->comp) : 0xFFFFFFFFu;
+    static const struct { const char *name; void (*fn)(void); } map[] = {
+        { "OnClick", (void (*)(void))on_click }, { "OnChange", (void (*)(void))on_change },
+        { "OnTimer", (void (*)(void))on_timer }, { "OnEnter", (void (*)(void))on_enter },
+        { "OnExit", (void (*)(void))on_exit }, { "OnDblClick", (void (*)(void))on_dbl },
+        { "OnPaint", (void (*)(void))on_paint }, { "OnFind", (void (*)(void))on_find },
+        { "OnReplace", (void (*)(void))on_replace }, { "OnExecute", (void (*)(void))on_execute },
+        { "OnKeyPress", (void (*)(void))on_keypress }, { "OnMouseDown", (void (*)(void))on_mdown },
+        { "OnMouseMove", (void (*)(void))on_mmove }, { "OnMouseUp", (void (*)(void))on_mup },
+    };
+    for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
+        ax_on_event(ctl->ax, map[i].name, map[i].fn, ctl);
+}

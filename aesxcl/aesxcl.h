@@ -603,6 +603,8 @@ void ax_set_stretch(AxControl *image, int on);
 void ax_set_proportional(AxControl *image, int on);
 void ax_set_center(AxControl *image, int on);
 void ax_picture_size(const AxControl *image, int *width, int *height);
+uint32_t *ax_decode_picture(const void *data, int size, int *width, int *height);   /* a picture file's bytes in
+                                                             * memory as 0xAARRGGBB pixels, malloc'd (free it); NULL none */
 
 /* ---- a timer ------------------------------------------------------------------------------------------ */
 

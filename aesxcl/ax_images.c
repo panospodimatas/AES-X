@@ -94,6 +94,20 @@ uint32_t *ax_load_argb(const char *path, int *w, int *h)
     return px;
 }
 
+/* a picture file's bytes in memory (a PNG, a BMP...: one a program carries) as 0xAARRGGBB pixels, malloc'd; NULL none */
+uint32_t *ax_decode_picture(const void *data, int size, int *w, int *h)
+{
+    int n;
+    unsigned char *rgba = data && size > 0 ? stbi_load_from_memory(data, size, w, h, &n, 4) : NULL;
+    if (!rgba)
+        return NULL;
+    uint32_t *px = malloc((size_t)*w * *h * sizeof(uint32_t));
+    for (int i = 0; i < *w * *h; i++)
+        px[i] = (uint32_t)rgba[i * 4 + 3] << 24 | (uint32_t)rgba[i * 4] << 16 | (uint32_t)rgba[i * 4 + 1] << 8 | rgba[i * 4 + 2];
+    stbi_image_free(rgba);
+    return px;
+}
+
 int ax_images_add_file(AxControl *c, const char *path)
 {
     int w, h;
