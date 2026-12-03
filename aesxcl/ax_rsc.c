@@ -436,6 +436,28 @@ static void make_kids(AxControl *parent, OBJECT *t, short i, const struct ctx *x
         make_obj(parent, t, c, x, ox, oy);
 }
 
+/* GEM's rows (16 pixels: its 8x16 font's) are too low for the system's controls: a row is made as high as a
+ * control of the system's wants, and everything down a dialog with it; across, GEM's 8 pixels a character stay */
+static int g_row = 16;
+static int sy(int v) { return (v * g_row + (v >= 0 ? 8 : -8)) / 16; }
+
+/* a one-row control: its native height, in the middle of its row */
+static void fit_row(AxControl *c, int top, int rowh)
+{
+    if (!c)
+        return;
+    int lh = ax_line_height(), nh;
+    switch (ax_kind(c)) {
+    case AX_BUTTON: nh = rowh - 2 < 25 ? rowh - 2 : 25; break;
+    case AX_EDIT: case AX_PANEL: nh = rowh - 2 < 23 ? rowh - 2 : 23; break;
+    case AX_CHECKBOX: case AX_RADIOBUTTON: nh = lh + 4; break;
+    default: nh = lh + 2; break;
+    }
+    if (nh > rowh)
+        nh = rowh;
+    ax_set_bounds(c, ax_left(c), top + (rowh - nh) / 2, ax_width(c), nh);
+}
+
 static AxControl *put(AxKind k, AxControl *parent, const char *name, int l, int tp, int w, int h)
 {
     AxControl *c = ax_create(k, parent, name);
@@ -450,7 +472,8 @@ static AxControl *make_obj(AxControl *parent, OBJECT *t, short o, const struct c
     unsigned type = ob->ob_type & 0xFF, flags = ob->ob_flags, state = ob->ob_state;
     unsigned us = (state >> 8) & 0xFF;
     int magic = (state & OS_WHITEBAK) != 0;
-    int l = ox + ob->ob_x, tp = oy + ob->ob_y, w = ob->ob_width, h = ob->ob_height;
+    int l = ox + ob->ob_x, tp = oy + sy(ob->ob_y), w = ob->ob_width, h = sy(ob->ob_y + ob->ob_height) - sy(ob->ob_y);
+    int one_row = ob->ob_height <= 20;      /* (GEM's one row: a button, a field, a line of text) */
     char name[64];
     obj_name(x, o, name, sizeof(name));
     AxControl *c = NULL;
@@ -458,7 +481,10 @@ static AxControl *make_obj(AxControl *parent, OBJECT *t, short o, const struct c
     switch (type) {
     case G_BUTTON: {
         const char *s = ob->ob_spec.free_string;
-        if (magic && us == 0xFE) {          /* MagiC's group frame */
+        int frame = (magic && us == 0xFE) ||  /* MagiC's group frame; a button that is not clicked and higher
+                                               * than a row: WinDom's and FlyDials' frames, their title on top */
+                    (!(flags & (OF_SELECTABLE | OF_EXIT | OF_TOUCHEXIT | OF_DEFAULT)) && ob->ob_height > 24);
+        if (frame) {
             c = put(AX_GROUPBOX, parent, name, l, tp, w, h);
             char *cap = caption_of(s, -1);
             ax_set_caption(c, cap);
@@ -527,6 +553,8 @@ static AxControl *make_obj(AxControl *parent, OBJECT *t, short o, const struct c
                 char ln[80];
                 snprintf(ln, sizeof(ln), "%s_Label", name);
                 AxControl *lab = put(AX_LABEL, parent, ln, l, tp, fu * cw, h);
+                if (one_row)
+                    fit_row(lab, tp, h);
                 if (lab) {
                     ax_set_caption(lab, pre);
                     after = ax_left(lab) + ax_width(lab) + 6;
@@ -535,7 +563,7 @@ static AxControl *make_obj(AxControl *parent, OBJECT *t, short o, const struct c
             int el = l + (fu > 0 ? fu * cw : 0), ew = (lu >= fu ? lu - fu + 1 : cells) * cw + 8;
             if (el < after)
                 el = after;
-            c = put(AX_EDIT, parent, name, el, tp, ew < 40 ? 40 : ew, h < 20 ? 22 : h + 4);
+            c = put(AX_EDIT, parent, name, el, tp, ew < 40 ? 40 : ew, h);
             if (c) {
                 ax_set_max_length(c, cells);
                 ax_set_text(c, txt);       /* (its validation string, te_pvalid: not yet applied) */
@@ -610,6 +638,8 @@ static AxControl *make_obj(AxControl *parent, OBJECT *t, short o, const struct c
     }
     if (!c)
         return NULL;
+    if (one_row && type != G_IMAGE && type != G_ICON && type != G_CICON && ax_kind(c) != AX_GROUPBOX)
+        fit_row(c, tp, h);
     c->rsc_obj = o;
     if (state & OS_DISABLED)
         ax_set_enabled(c, 0);
@@ -624,6 +654,21 @@ static AxControl *make_obj(AxControl *parent, OBJECT *t, short o, const struct c
     return c;
 }
 
+/* the right and bottom edges of an object's children, in pixels from the root */
+static void extent(OBJECT *t, short i, int x, int y, int *r, int *b)
+{
+    for (short c = t[i].ob_head; c != NIL && c != i; c = t[c].ob_next) {
+        if (t[c].ob_flags & OF_HIDETREE)
+            continue;
+        int cx = x + t[c].ob_x, cy = y + t[c].ob_y;
+        if (cx + t[c].ob_width > *r)
+            *r = cx + t[c].ob_width;
+        if (cy + t[c].ob_height > *b)
+            *b = cy + t[c].ob_height;
+        extent(t, c, cx, cy, r, b);
+    }
+}
+
 static AxControl *form_of_tree(OBJECT *t, const char *name, const struct ctx *xin)
 {
     if (!t)
@@ -636,7 +681,12 @@ static AxControl *form_of_tree(OBJECT *t, const char *name, const struct ctx *xi
     ax_set_caption(f, name && *name ? name : "Dialog");
     ax_set_border_style(f, AX_BSDIALOG);
     ax_set_form_position(f, AX_POSCREENCENTER);
-    ax_set_client_size(f, t[0].ob_width, t[0].ob_height);
+    g_row = ax_line_height() + 9;           /* (Windows's 9-point UI font: 16, rows of 25) */
+    if (g_row < 16)
+        g_row = 16;
+    int ex = t[0].ob_width, ey = t[0].ob_height;   /* everything in it: some objects reach past the root's box */
+    extent(t, 0, 0, 0, &ex, &ey);
+    ax_set_client_size(f, ex + 6, sy(ey) + 8);
     f->rsc_obj = 0;
     f->f->exit_obj = -1;
     ax_begin_update(f);

@@ -454,7 +454,15 @@ static void menu_attach_all(void)
             continue;
         HMENU old = GetMenu(W[h].hwnd), m = g_menu_on ? build_bar() : NULL;
         struct rect was = W[h].work;
+        RECT c0, c1, wr;
+        GetClientRect(W[h].hwnd, &c0);
         SetMenu(W[h].hwnd, m);
+        GetClientRect(W[h].hwnd, &c1);
+        if (m && c1.bottom < c0.bottom) {   /* the bar takes its height (more when it wraps): the window grows */
+            GetWindowRect(W[h].hwnd, &wr);
+            SetWindowPos(W[h].hwnd, NULL, 0, 0, wr.right - wr.left, wr.bottom - wr.top + (c0.bottom - c1.bottom),
+                         SWP_NOZORDER | SWP_NOMOVE);
+        }
         if (old)
             DestroyMenu(old);
         sync_rects(h);
@@ -1132,6 +1140,14 @@ static void open_win(int h, struct rect outer)
         /* the menu bar takes height from the window, as wind_calc counted it: the window grows to keep its work area */
         SetMenu(w->hwnd, build_bar());
         SetWindowPos(w->hwnd, NULL, outer.x + g_ox, outer.y + g_oy, outer.w, outer.h, SWP_NOZORDER | SWP_FRAMECHANGED);
+        /* wind_calc counted a bar of one line: one that wraps (a narrow window, many titles) takes more, and the
+         * window grows by that too */
+        RECT fr = { 0, 0, 0, 0 }, cr;
+        AdjustWindowRectEx(&fr, style_of(w->kind), TRUE, 0);
+        GetClientRect(w->hwnd, &cr);
+        int want = outer.h - (fr.bottom - fr.top);
+        if (cr.bottom < want)
+            SetWindowPos(w->hwnd, NULL, 0, 0, outer.w, outer.h + (want - cr.bottom), SWP_NOZORDER | SWP_NOMOVE);
         sync_rects(h);
     }
     ShowWindow(w->hwnd, SW_SHOW);
