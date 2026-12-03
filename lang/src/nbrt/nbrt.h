@@ -331,9 +331,9 @@ extern const NBClass nb_collection_class;
 extern const NBClass nb_commondialog_class;
 
 /*
- * Forms (the nbgui library, on NAppGUI): a form's object starts with NBForm. gxbasic
- * writes an NBFormDef for each: its controls (by their path of cells in the layout that
- * nformc's code makes) and its handlers.
+ * Forms (gx's run time, on AESXCL): a form's object starts with NBForm. gxbasic writes an
+ * NBFormDef for each: its form (the .xfm's text, made by nb_form_xfm), its controls (found
+ * by their names) and its handlers. (gxPascal's forms still fill the paths and pictures.)
  */
 typedef enum _nbkind_t
 {
@@ -427,7 +427,7 @@ typedef struct nbevtdef_s
 typedef struct nbformdef_s
 {
     const char *title;
-    void *(*layout)(NBForm *f); /* nformc's <form>_layout() */
+    void *(*layout)(NBForm *f); /* the form: gxBasic's nb_form_xfm(its .xfm), gxPascal's nformc's <form>_layout() */
     int32_t nctl;
     const NBCtlDef *ctl;
     int32_t nevt;
@@ -450,6 +450,8 @@ struct nbform_s
 };
 
 void nb_form_init(NBForm *f, const NBFormDef *def);
+/* A form from its .xfm's text (AESXCL's form): what NBFormDef.layout gives */
+void *nb_form_xfm(const char *text);
 void nb_form_fini(NBForm *f);
 void nb_form_show(NBForm *f, int32_t modal);
 void nb_form_unload(NBObj *o);

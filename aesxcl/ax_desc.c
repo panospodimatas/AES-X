@@ -152,11 +152,33 @@ static uint32_t swap_rb(uint32_t x)
 }
 
 /* a colour: 0xRRGGBB, or a system colour (AX_CLSYSTEM) */
+/* Delphi's colour names: their TColor (0x00BBGGRR; the system's 0xFF0000nn); -1 not one */
+static long long cl_name(const char *s)
+{
+    static const struct { const char *n; uint32_t c; } names[] = {
+        { "clBlack", 0x000000 }, { "clMaroon", 0x000080 }, { "clGreen", 0x008000 }, { "clOlive", 0x008080 },
+        { "clNavy", 0x800000 }, { "clPurple", 0x800080 }, { "clTeal", 0x808000 }, { "clGray", 0x808080 },
+        { "clSilver", 0xC0C0C0 }, { "clRed", 0x0000FF }, { "clLime", 0x00FF00 }, { "clYellow", 0x00FFFF },
+        { "clBlue", 0xFF0000 }, { "clFuchsia", 0xFF00FF }, { "clAqua", 0xFFFF00 }, { "clWhite", 0xFFFFFF },
+        { "clMoneyGreen", 0xC0DCC0 }, { "clSkyBlue", 0xF0CAA6 }, { "clCream", 0xF0FBFF }, { "clMedGray", 0xA4A0A0 },
+        { "clScrollBar", 0xFF000000 }, { "clBackground", 0xFF000001 }, { "clActiveCaption", 0xFF000002 },
+        { "clInactiveCaption", 0xFF000003 }, { "clMenu", 0xFF000004 }, { "clWindow", 0xFF000005 },
+        { "clWindowFrame", 0xFF000006 }, { "clMenuText", 0xFF000007 }, { "clWindowText", 0xFF000008 },
+        { "clCaptionText", 0xFF000009 }, { "clHighlight", 0xFF00000D }, { "clHighlightText", 0xFF00000E },
+        { "clBtnFace", 0xFF00000F }, { "clBtnShadow", 0xFF000010 }, { "clGrayText", 0xFF000011 },
+        { "clBtnText", 0xFF000012 }, { "clBtnHighlight", 0xFF000014 }, { "clInfoText", 0xFF000017 },
+        { "clInfoBk", 0xFF000018 } };
+    for (size_t i = 0; s && i < sizeof(names) / sizeof(names[0]); i++)
+        if (ieq(s, names[i].n))
+            return (long long)(int32_t)names[i].c;
+    return -1;
+}
+
 static uint32_t v_color(const AxValue *v)
 {
     if (v->type == AXV_STR && v->s && v->s[0] == '#')
         return (uint32_t)strtoul(v->s + 1, NULL, 16) & 0xFFFFFF;
-    long long t = v_int(v);
+    long long t = v->type == AXV_STR && v->s && !strncmp(v->s, "cl", 2) && cl_name(v->s) != -1 ? cl_name(v->s) : v_int(v);
     if (t < 0 || (t & 0xFF000000))            /* VB6's system colours (&H800000xx) and Delphi's (clBtnFace...) */
         return AX_CLSYSTEM | (uint32_t)(t & 0xFF);
     return swap_rb((uint32_t)t);
@@ -528,6 +550,13 @@ void ax_pbx_picture(AxControl *c, const uint32_t *px, int w, int h)
         d->pw = w, d->ph = h;
     }
     ax_invalidate(c);
+}
+
+const uint32_t *ax_pbx_pixels(const AxControl *c, int *w, int *h)
+{
+    const struct pbxdata *d = c && c->variant == VAR_PICTUREBOX ? c->ud : NULL;
+    *w = d && d->pic ? d->pw : 0, *h = d && d->pic ? d->ph : 0;
+    return d ? d->pic : NULL;
 }
 
 static void pbx_draw(AxControl *c, short x, short y, short w, short h)
@@ -971,6 +1000,11 @@ static const NComp *comp_of(const AxControl *c)
     if (c->kind == AX_COMBOBOX && c->variant == VAR_DROPDOWNLIST)
         return ncomp_find("TDropDownList");
     return ncomp_find(ax_class_name(c));
+}
+
+const NComp *ax_desc_comp(const AxControl *c)
+{
+    return c ? comp_of(c) : NULL;
 }
 
 /* a member by its name in either language; with arguments, the one that takes them (VB6's List and List(i)) */
@@ -1855,6 +1889,7 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
                     ax_set_width(t, (int)v_int(in));
                 else
                     ax_set_height(t, (int)v_int(in));
+                ax_realign(c->parent);      /* (the splitter beside its neighbour now: it is found there again) */
                 ax_changed(c->parent);
             } else
                 out_int(out, horz ? ax_width(t) : ax_height(t));

@@ -12,8 +12,8 @@
  *   vbimport_destroy(&im);
  *
  * A VB6 form (.frm) becomes two files with its name: the code (.frm, its
- * header of controls left out) and the layout (.nform): the controls placed
- * in twips become rows of a grid, a Frame a titled layout. Modules (.bas) and
+ * header of controls left out) and the form (.xfm, AESBuilder's form file):
+ * the controls where VB6 placed them, a Frame a group box. Modules (.bas) and
  * classes (.cls) are copied in UTF-8; the project (.nproj) lists them all,
  * the startup form first. VB6 wrote its files in the ANSI code page: decode
  * makes UTF-8 of them (NULL: Windows-1252). Plain C, as the compiler.
@@ -46,7 +46,7 @@ void vbimport_run(VBImport *im);
 
 uint32_t vbimport_noutputs(const VBImport *im);
 
-/* A file name alone ("Main.frm", "Main.nform", "Project1.nproj") */
+/* A file name alone ("Main.frm", "Main.xfm", "Project1.nproj") */
 const char *vbimport_output_name(const VBImport *im, uint32_t index);
 
 const char *vbimport_output(const VBImport *im, uint32_t index, uint32_t *size);

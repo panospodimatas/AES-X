@@ -5701,27 +5701,6 @@ static void i_invoke(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits, V
 
 /*---------------------------------------------------------------------------*/
 
-/* nformc's names: login_dialog -> LoginDialog */
-static const char *i_camel(NBasic *nb, const char *name)
-{
-    char *s = ar_alloc(nb, strlen(name) + 1);
-    int up = 1, n = 0;
-    for (; *name != '\0'; ++name)
-    {
-        if (*name == '_')
-        {
-            up = 1;
-            continue;
-        }
-        s[n++] = (char)(up && *name >= 'a' && *name <= 'z' ? *name - 'a' + 'A' : *name);
-        up = 0;
-    }
-    s[n] = '\0';
-    return s;
-}
-
-/*---------------------------------------------------------------------------*/
-
 /* s as a C string literal */
 static const char *i_cquoted(NBasic *nb, const char *s)
 {
@@ -5761,7 +5740,7 @@ static int i_takes(const FCtl *c, int event)
 
 /*---------------------------------------------------------------------------*/
 
-/* A form's NBFormDef: its layout (nformc's), controls by their paths, handlers by their names */
+/* A form's NBFormDef: its .xfm (the form AESXCL makes), its controls by their names, handlers by their names */
 static void i_formdef(NBasic *nb, Module *mod, Buf *out)
 {
     static const char *events[] = {"Click", "Change", "Timer", "GotFocus", "LostFocus", "KeyPress", "DblClick", "Paint", "PathChange", "PatternChange", "Find", "Replace", "Execute", "DrawCell"};
@@ -5770,51 +5749,30 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
     Ctx cc;
     Sym *un, *rs;
     i_constctx(&cc, nb, mod);
-    buf_printf(out, "\nstatic void *%s__layout(NBForm *f)\n{\n    return %s_layout(&((%s)f)->nf);\n}\n", mod->name, mod->formname, mod->cptr);
-    if (mod->fmenus)
-        buf_printf(out, "\nstatic void *%s__menubar(NBForm *f)\n{\n    return %s_menubar(&((%s)f)->nf);\n}\n", mod->name, mod->formname, mod->cptr);
+    /* The form: its .xfm's text, which AESXCL makes into the form (its menus too) */
+    {
+        const char *p = mod->formtext != NULL ? mod->formtext : "";
+        buf_printf(out, "\nstatic const char %s__xfm[] =", mod->name);
+        while (*p != '\0')
+        {
+            const char *e = strchr(p, '\n');
+            size_t n = e != NULL ? (size_t)(e - p) + 1 : strlen(p);
+            buf_printf(out, "\n    %s", i_cquoted(nb, ar_strndup(nb, p, n)));
+            p += n;
+        }
+        buf_printf(out, "%s;\n", *(mod->formtext != NULL ? mod->formtext : "") == '\0' ? " \"\"" : "");
+    }
+    buf_printf(out, "\nstatic void *%s__layout(NBForm *f)\n{\n    (void)f;\n    return nb_form_xfm(%s__xfm);\n}\n", mod->name, mod->name);
     for (i = 0; i < mod->fctls.n; ++i)
     {
         FCtl *c = mod->fctls.p[i];
-        const char *path = "NULL", *item = "0", *picture = NULL, *props = "NULL";
         int first = i_first_ctl(mod, c->name) == c;
         const char *field = c->index > 0 ? ar_printf(nb, "c_%s__%d", c->name, c->index - 1) : ar_printf(nb, "c_%s", c->name);
         const char *array = c->index > 0 ? ar_printf(nb, "offsetof(struct %s_s, c_%s)", mod->name, c->name) : "0";
-        if (c->npath > 0)
-        {
-            /* A control of the layout: its path of cells */
-            buf_printf(out, "static const uint16_t %s__p%d[] = {", mod->name, i);
-            for (k = 0; k < c->npath; ++k)
-            {
-                /* In a splitter's half: from nformc's field of its halves */
-                if (k == 0 && c->path[0] == 0xC000 && c->split != NULL)
-                    buf_printf(out, "0xC000, (uint16_t)offsetof(struct %s_s, nf.%s_half)", mod->name, c->split);
-                else
-                    buf_printf(out, "%s%d, %d", k > 0 ? ", " : "", c->path[2 * k], c->path[2 * k + 1]);
-            }
-            buf_add(out, "};\n");
-            path = ar_printf(nb, "%s__p%d", mod->name, i);
-        }
-        if (c->picture)
-            picture = c->index > 0 ? ar_printf(nb, "%s_picture_%s_%d", mod->formname, c->name, c->index - 1) : ar_printf(nb, "%s_picture_%s", mod->formname, c->name);
-        if (c->props.n > 0)
-        {
-            /* Design properties the run time sets: word, value, ... */
-            buf_printf(out, "static const char *const %s__d%d[] = {", mod->name, i);
-            for (k = 0; k < c->props.n; ++k)
-                buf_printf(out, "%s%s", k > 0 ? ", " : "", i_cquoted(nb, (const char *)c->props.p[k]));
-            buf_add(out, "};\n");
-            props = ar_printf(nb, "%s__d%d", mod->name, i);
-        }
-        if (c->kind == NB_K_MENUITEM)
-            item = c->index > 0 ? ar_printf(nb, "offsetof(struct %s_s, nf.%s[%d])", mod->name, c->name, c->index - 1) : ar_printf(nb, "offsetof(struct %s_s, nf.%s)", mod->name, c->name);
-        /* One not in a cell (a timer too): nformc's NCtl for it, which nbgui puts away (it keeps its own) */
-        if (c->kind == NB_K_NONVISUAL || c->kind == NB_K_TIMER)
-            item = ar_printf(nb, "offsetof(struct %s_s, nf.nc_%s)", mod->name, c->name);
-        buf_printf(&ctl, "%s    {\"%s\", %d, %d, %s, offsetof(struct %s_s, %s), %d, %s, %d, %d, %s, %s, %s%s, %d, 0x%08Xu, 0x%08Xu, 0x%08Xu, (float)%g, %d, %s, %s, %d, %s}", i > 0 ? ",\n" : "",
-                   c->name, c->kind, c->npath, path, mod->name, field, !c->disabled, item, c->interval, c->index - 1, array, picture != NULL ? picture : "NULL",
-                   picture != NULL ? "&" : "NULL", picture != NULL ? ar_printf(nb, "%s_size", picture) : "", c->shape, c->color, c->fill, c->back, c->border, c->stretch,
-                   c->pattern != NULL ? i_cquoted(nb, c->pattern) : "NULL", c->comp != NULL ? i_cquoted(nb, c->comp->nform) : "NULL", c->props.n / 2, props);
+        /* Its name, kind, object, where Enabled starts, a timer's Interval, its array; the run time finds it by its
+         * name in the form the .xfm made (no path, no picture: the .xfm has them) */
+        buf_printf(&ctl, "%s    {\"%s\", %d, 0, NULL, offsetof(struct %s_s, %s), %d, 0, %d, %d, %s, NULL, NULL, 0, 0u, 0u, 0u, (float)0, 0, NULL, %s, 0, NULL}", i > 0 ? ",\n" : "",
+                   c->name, c->kind, mod->name, field, !c->disabled, c->interval, c->index - 1, array, c->comp != NULL ? i_cquoted(nb, c->comp->nform) : "NULL");
         for (k = 0; k < (int)(sizeof(events) / sizeof(events[0])); ++k)
         {
             Sym *h = scope_find(mod->scope, ar_printf(nb, "%s_%s", c->name, events[k]));
@@ -5918,7 +5876,7 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
     }
     buf_printf(out, ", %s__layout, %d, %s, %d, %s, NULL, %s, %s, %s};\n", mod->name, mod->fctls.n, mod->fctls.n > 0 ? ar_printf(nb, "%s__ctl", mod->name) : "NULL", nevt,
                nevt > 0 ? ar_printf(nb, "%s__evt", mod->name) : "NULL", un != NULL ? ar_printf(nb, "%s__unload", mod->name) : "NULL",
-               mod->fmenus ? ar_printf(nb, "%s__menubar", mod->name) : "NULL", rs != NULL ? ar_printf(nb, "%s__resize", mod->name) : "NULL");
+               "NULL", rs != NULL ? ar_printf(nb, "%s__resize", mod->name) : "NULL");
     buf_free(&ctl);
     buf_free(&evt);
 }
@@ -6014,8 +5972,8 @@ static void i_class_module(NBasic *nb, Module *mod, Buf *header, Buf *structs)
                 buf_printf(&ofree, "    nb_ofree(&p->c_%s__%d);\n", c->name, c->index - 1);
             }
         }
-        buf_printf(structs, "struct %s_s\n{\n    NBForm base;\n    %s nf;\n%s%s};\nextern const NBClass %s__class;\nextern %s %s__default;\n\n", mod->name,
-                   i_camel(nb, mod->formname), ctl.p != NULL ? ctl.p : "", fields.p != NULL ? fields.p : "", mod->name, mod->cptr, mod->name);
+        buf_printf(structs, "struct %s_s\n{\n    NBForm base;\n%s%s};\nextern const NBClass %s__class;\nextern %s %s__default;\n\n", mod->name,
+                   ctl.p != NULL ? ctl.p : "", fields.p != NULL ? fields.p : "", mod->name, mod->cptr, mod->name);
         buf_add(&ofree, "    nb_form_fini((NBForm *)o);\n");
         buf_free(&ctl);
     }
@@ -6091,7 +6049,7 @@ static void i_class_module(NBasic *nb, Module *mod, Buf *header, Buf *structs)
                mod->name, mod->name, mod->name, mod->name, mod->name, mod->ifaces.n > 0 ? ar_printf(nb, "%s__impl", mod->name) : "NULL");
     if (procs.p != NULL)
         buf_add(&out, procs.p);
-    /* A form's: not its layout's name (nformc's login.c is login.frm's Login.c on Windows) */
+    /* A form's: <name>_form.c, beside the program's other C files */
     nb_output(nb, ar_printf(nb, mod->is_form ? "%s_form.c" : "%s.c", mod->name), &out);
     buf_free(&out);
     buf_free(&procs);
@@ -6130,7 +6088,7 @@ void nb_emit(NBasic *nb)
         if (mod->is_class)
             mod->cptr = ar_printf(nb, "%s_t *", mod->name);
         if (mod->is_form && mod->formname == NULL)
-            em_err(&cc, 1, 1, "the form %s has no .nform (%s.nform beside its .frm)", mod->name, mod->name);
+            em_err(&cc, 1, 1, "the form %s has no .xfm (%s.xfm beside its .frm)", mod->name, mod->name);
     }
     for (i = 0; i < nb->modules.n; ++i)
         i_symbols(nb, nb->modules.p[i]);
@@ -6150,8 +6108,6 @@ void nb_emit(NBasic *nb)
         Module *mod = nb->modules.p[i];
         if (mod->is_class)
             buf_printf(&header, "typedef struct %s_s %s_t;\n", mod->name, mod->name);
-        if (mod->is_form)
-            buf_printf(&header, "#include \"%s.h\"\n", mod->formname);
     }
     buf_add(&header, "\n");
     for (i = 0; i < nb->udts.n; ++i)

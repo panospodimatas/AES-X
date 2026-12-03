@@ -1,0 +1,45 @@
+object arrays: TForm
+  Caption = 'Arrays and events'
+  ClientWidth = 175
+  ClientHeight = 103
+  object opt_0: TRadioButton
+    Index = 0
+    Left = 0
+    Top = 0
+    Width = 53
+    Height = 20
+    Caption = 'Small'
+  end
+  object opt_1: TRadioButton
+    Index = 1
+    Left = 53
+    Top = 0
+    Width = 69
+    Height = 20
+    Caption = 'Medium'
+  end
+  object opt_2: TRadioButton
+    Index = 2
+    Left = 122
+    Top = 0
+    Width = 53
+    Height = 20
+    Caption = 'Large'
+  end
+  object txt: TEdit
+    Left = 0
+    Top = 20
+    Width = 175
+    Height = 23
+    Text = 'abc'
+  end
+  object lst: TListBox
+    Left = 0
+    Top = 43
+    Width = 175
+    Height = 60
+    Items.Strings = (
+      'One'
+      'Two')
+  end
+end

@@ -1,0 +1,24 @@
+object Files: TForm
+  Caption = 'Files'
+  ClientWidth = 320
+  ClientHeight = 143
+  object Drive1: TDriveComboBox
+    Left = 0
+    Top = 0
+    Width = 160
+    Height = 23
+  end
+  object Dir1: TDirectoryListBox
+    Left = 0
+    Top = 23
+    Width = 160
+    Height = 120
+  end
+  object File1: TFileListBox
+    Left = 160
+    Top = 23
+    Width = 160
+    Height = 120
+    Mask = '*.txt'
+  end
+end

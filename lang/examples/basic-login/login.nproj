@@ -2,5 +2,5 @@ project login {
     target x64
     config debug
     file "login.frm"
-    file "login.nform"
+    file "login.xfm"
 }

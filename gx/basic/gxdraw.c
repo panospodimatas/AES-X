@@ -23,7 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "aesxcl.h"
-#include "nbbind.h"
+#include "gxbind.h"
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -38,7 +38,7 @@
 
 typedef struct _pic_t i_Pic;
 
-struct _nbgfx_t
+struct _gxdraw_t
 {
     int32_t kind;
     AxControl *c;
@@ -62,14 +62,6 @@ struct _pic_t
     uint32_t *px;
     int w, h;
 };
-
-/* A .nform colour (0xFF000000 | 0xRRGGBB) as VB6's, or def when not set */
-static int32_t i_vbcolor(uint32_t c, int32_t def)
-{
-    if (c == 0)
-        return def;
-    return (int32_t)(((c >> 16) & 0xFF) | (c & 0xFF00) | ((c & 0xFF) << 16));
-}
 
 /* ---- pictures ------------------------------------------------------------------------------------------------ */
 
@@ -147,7 +139,7 @@ static unsigned char *i_read(const char *path, long *size)
 }
 
 /* LoadPicture(path): PNG, JPEG, GIF, BMP; LoadPicture(): an empty picture */
-NBObj *nbgfx_loadpicture(NBStr path)
+NBObj *gxdraw_loadpicture(NBStr path)
 {
     const char *s = nb_cstr(path);
     long size = 0;
@@ -473,7 +465,7 @@ static void i_line(i_Lines *l, const char *item)
 }
 
 /* A folder list: the drive, the folders down to Path (two spaces deeper each), then Path's folders */
-static void i_dirfill(NBGfx *g)
+static void i_dirfill(GxDraw *g)
 {
     const char *p = g->path, *rest = p;
     char item[1100];
@@ -524,7 +516,7 @@ static void i_dirfill(NBGfx *g)
 }
 
 /* The folder of a folder list's row */
-static NBStr i_rowpath(NBGfx *g, int row)
+static NBStr i_rowpath(GxDraw *g, int row)
 {
     uint32_t depth = i_depth(ax_item(g->c, row)), d;
     char path[4096];
@@ -550,7 +542,7 @@ static NBStr i_rowpath(NBGfx *g, int row)
     return nb_snew(path, (int32_t)strlen(path));
 }
 
-static void i_filefill(NBGfx *g)
+static void i_filefill(GxDraw *g)
 {
     int32_t n = 0;
     char **files = i_entries(g->path, 0, g->pattern, g->hidden, g->system, &n);
@@ -563,7 +555,7 @@ static void i_filefill(NBGfx *g)
 }
 
 /* A folder list's double click on a row: that folder becomes Path (Change) */
-static void i_dir_open(NBGfx *g)
+static void i_dir_open(GxDraw *g)
 {
     int row = ax_item_index(g->c);
     if (row < 0 || row >= ax_items_count(g->c))
@@ -580,7 +572,7 @@ static void i_dir_open(NBGfx *g)
     }
 }
 
-int nbgfx_event(NBGfx *g, int32_t event)
+int gxdraw_event(GxDraw *g, int32_t event)
 {
     if (g != NULL && g->kind == NBK_DIRLIST && event == NBE_DBLCLICK)
     {
@@ -592,54 +584,83 @@ int nbgfx_event(NBGfx *g, int32_t event)
 
 /* ---- the controls -------------------------------------------------------------------------------------------- */
 
-NBGfx *nbgfx_create(const int32_t kind, AxControl *c, const NBCtlDef *def, void (*fire)(void *ctl, int32_t event), void *ctl)
+/* a member's whole number as the control has it (a TColor, an enumeration's index), def when it has none */
+static int32_t i_get(AxControl *c, const char *name, int32_t def)
 {
-    NBGfx *g = calloc(1, sizeof(NBGfx));
+    AxValue v = {0};
+    if (ax_member_get(c, name, NULL, 0, &v) < 0 || v.type == AXV_NONE)
+        return def;
+    return (int32_t)(v.type == AXV_REAL ? (long long)v.r : v.i);
+}
+
+GxDraw *gxdraw_create(const int32_t kind, AxControl *c, const NBCtlDef *def, void (*fire)(void *ctl, int32_t event), void *ctl)
+{
+    GxDraw *g = calloc(1, sizeof(GxDraw));
     g->kind = kind;
     g->c = c;
     g->fire = fire;
     g->ctl = ctl;
+    /* its picture: the form's (the .xfm's Picture.Data), or the table's (a form of gxPascal's) */
     if (def->picture != NULL && def->npicture != NULL)
-        g->pic = ax_decode_picture(def->picture, (int)*def->npicture, &g->pw, &g->ph);
-    switch (kind)
     {
-    case NBK_PICTURE:
+        g->pic = ax_decode_picture(def->picture, (int)*def->npicture, &g->pw, &g->ph);
         if (g->pic != NULL)
             ax_set_picture_rgba(c, g->pic, g->pw, g->ph);
-        break;
+    }
+    else
+    {
+        int w, h;
+        const uint32_t *px = ax_picture_pixels(c, &w, &h);
+        g->pic = i_copy(px, w, h);
+        g->pw = g->pic != NULL ? w : 0;
+        g->ph = g->pic != NULL ? h : 0;
+    }
+    switch (kind)
+    {
     case NBK_SHAPE:
-        g->shape = def->shape;
-        g->bordercolor = i_vbcolor(def->color, 0);
-        g->borderwidth = def->border > 0 ? (int32_t)def->border : 1;
+        /* VB6's properties, as the form made it (its .xfm's) */
+        g->shape = i_get(c, "Shape", 0);
+        g->bordercolor = i_get(c, "BorderColor", 0);
+        g->borderwidth = i_get(c, "BorderWidth", 1);
+        if (g->borderwidth < 1)
+            g->borderwidth = 1;
         g->borderstyle = 1;
-        g->fillcolor = i_vbcolor(def->fill, 0);
-        g->fillstyle = def->fill != 0 ? 0 : 1;
-        g->back = (int32_t)0x80000005;
-        g->backstyle = 0;
+        g->fillcolor = i_get(c, "FillColor", 0);
+        g->fillstyle = i_get(c, "FillStyle", 1);
+        g->back = i_get(c, "BackColor", (int32_t)0x80000005);
+        g->backstyle = i_get(c, "BackStyle", 0);
         break;
     case NBK_DRIVELIST:
         i_drives(c);
         break;
     case NBK_DIRLIST:
     case NBK_FILELIST:
+    {
+        AxValue m = {0};
         g->path = i_folder(".");
         if (g->path == NULL)
             g->path = strdup(".");
-        g->pattern = strdup(def->pattern != NULL ? def->pattern : "*.*");
+        if (def->pattern != NULL)
+            g->pattern = strdup(def->pattern);
+        else if (ax_member_get(c, "Mask", NULL, 0, &m) >= 0 && m.type == AXV_STR && m.s != NULL && m.s[0] != '\0')
+            g->pattern = strdup(m.s);
+        else
+            g->pattern = strdup("*.*");
         if (kind == NBK_DIRLIST)
             i_dirfill(g);
         else
             i_filefill(g);
         break;
+    }
     default:
         break;
     }
     return g;
 }
 
-void nbgfx_destroy(NBGfx **gfx)
+void gxdraw_destroy(GxDraw **gfx)
 {
-    NBGfx *g = *gfx;
+    GxDraw *g = *gfx;
     if (g == NULL)
         return;
     free(g->path);
@@ -668,7 +689,7 @@ static double i_num(AxControl *c, const char *name)
 }
 
 /* A point of a graphics method (Step, x, y): from CurrentX, CurrentY with Step; x, y missing: there */
-static void i_point(NBGfx *g, NBVar *args, double *x, double *y)
+static void i_point(GxDraw *g, NBVar *args, double *x, double *y)
 {
     int step = nb_v2ll(args[0]) != 0;
     *x = i_given(args[1]) ? nb_v2d(args[1]) : 0;
@@ -707,7 +728,7 @@ static void i_check(int r)
         nb_err(438);
 }
 
-static int i_picture_invoke(NBGfx *g, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result)
+static int i_picture_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result)
 {
     AxValue a[8];
     double x, y;
@@ -789,7 +810,7 @@ static int i_long(const char *name, int32_t kind, int32_t nargs, NBVar *args, NB
     return 0;
 }
 
-static int i_shape_invoke(NBGfx *g, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result)
+static int i_shape_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result)
 {
     static const char *props[] = {"Shape", "BorderColor", "BorderWidth", "BorderStyle", "FillColor", "FillStyle", "BackColor", "BackStyle", NULL};
     int32_t *vals[8] = {&g->shape, &g->bordercolor, &g->borderwidth, &g->borderstyle, &g->fillcolor, &g->fillstyle, &g->back, &g->backstyle};
@@ -822,7 +843,7 @@ static int i_shape_invoke(NBGfx *g, const char *name, int32_t kind, int32_t narg
 }
 
 /* A new Path: 0 when it is the same folder; error 76 when there is no such folder */
-static int i_newpath(NBGfx *g, NBVar v)
+static int i_newpath(GxDraw *g, NBVar v)
 {
     NBStr s = nb_v2s(v);
     char *f = i_folder(nb_cstr(s));
@@ -847,7 +868,7 @@ static void i_setstr(NBVar *result, const char *s)
 }
 
 /* ListIndex = i of a list whose ListIndex 0 is row first: VB6's Click */
-static void i_listindex(NBGfx *g, NBVar v, int32_t lo, int32_t first)
+static void i_listindex(GxDraw *g, NBVar v, int32_t lo, int32_t first)
 {
     int64_t i = nb_v2ll(v);
     if (i < lo || i + first >= (int64_t)ax_items_count(g->c))
@@ -859,7 +880,7 @@ static void i_listindex(NBGfx *g, NBVar v, int32_t lo, int32_t first)
 
 /* A folder list: Path, List (full paths; -1 Path, -2 the folder above ...), ListCount (Path's folders), ListIndex,
  * Refresh */
-static int i_dir_invoke(NBGfx *g, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result)
+static int i_dir_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result)
 {
     int32_t count = ax_items_count(g->c) - g->cur - 1;
     if (i_is(name, kind, NB_GET, nargs, 0, "Path"))
@@ -911,7 +932,7 @@ static int i_dir_invoke(NBGfx *g, const char *name, int32_t kind, int32_t nargs,
 }
 
 /* A file list: Path, Pattern, FileName, List, ListCount, ListIndex, Selected, Hidden, System, Refresh */
-static int i_file_invoke(NBGfx *g, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result)
+static int i_file_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result)
 {
     int32_t count = ax_items_count(g->c);
     if (i_is(name, kind, NB_GET, nargs, 0, "Path"))
@@ -1042,7 +1063,7 @@ static int i_file_invoke(NBGfx *g, const char *name, int32_t kind, int32_t nargs
     return 0;
 }
 
-static int i_drive_invoke(NBGfx *g, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result, int *change)
+static int i_drive_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result, int *change)
 {
     if (i_is(name, kind, NB_GET, nargs, 0, "Drive"))
     {
@@ -1091,7 +1112,7 @@ static int i_drive_invoke(NBGfx *g, const char *name, int32_t kind, int32_t narg
     return 0;
 }
 
-int nbgfx_invoke(NBGfx *g, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result, int *change)
+int gxdraw_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs, NBVar *args, NBVar *result, int *change)
 {
     /* Picture: a picture box's and an image's */
     if ((g->kind == NBK_PICTURE || g->kind == NBK_IMAGEVIEW) && i_is(name, kind, NB_GET, nargs, 0, "Picture"))

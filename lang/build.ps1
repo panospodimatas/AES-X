@@ -68,7 +68,7 @@ Build-Program 'gxpascal' @("$here\tools\gxpascal\gxpascal.c") @('-lgxpascal')
 Build-Program 'dfmimport' @("$here\tools\dfmimport\dfmimport.c", "$src\nform\nfplace.c") @('-lgxpascal')
 Build-Program 'chimport' @("$here\tools\chimport\chimport.c") @('-lgxpascal')
 # gxBasic: the compiler, the VB6 importer (it places controls with nfplace.c)
-$gxbasic = (Sources "$src\gxbasic") + $ncdesc + @("$src\nform\nfplace.c")
+$gxbasic = (Sources "$src\gxbasic") + $ncdesc + @("$src\nform\nfplace.c", "$repo\aesxcl\form\xfm.c")
 Build-Program 'gxbasic' ($gxbasic + @("$here\tools\gxbasic\gxbasic.c")) @()
 Build-Program 'vbimport' ($gxbasic + @("$here\tools\vbimport\vbimport.c")) @()
 # the components' C API (aesxcl\ncomp\ncompc.h) and gxPascal's units' classes are ncompgen's, from the table

@@ -1,13 +1,40 @@
 /*
- * gx (AES Everywhere A5): NappBuilder's compsc on AESXCL -- tests\basic\gui\comps.nform made by nformc -ax, its
- * components reached by ncompgen's typed functions (ncompc.h) over gx's NCtl. The checks are NappBuilder's
- * tests\compsc.c's; only NAppGUI's own calls (an edit's text, a radio's state...) are AESXCL's here. No window shows;
- * the timer ticks three times, then it ends. Prints "compsc: <n> failed" (0 when all is well).
+ * gx (AES Everywhere A5): compsc on AESXCL -- lang\tests\basic\gui\comps.xfm loaded by AESXCL, its components reached
+ * by ncompgen's typed functions (ncompc.h) over gx's NCtl. The checks are NappBuilder's tests\compsc.c's; only
+ * NAppGUI's own calls (an edit's text, a radio's state...) are AESXCL's here. No window shows; the timer ticks three
+ * times, then it ends. Prints "compsc: <n> failed" (0 when all is well).  compsc <comps.xfm>
  */
 #include <stdio.h>
 #include <string.h>
 #include "aesxcl.h"
-#include "comps.h"
+#include <ncomp/ncompc.h>
+
+/* the form's components as the program has them: each by its name in the form the .xfm made */
+#define COMPS(X) X(volume) X(done) X(todo) X(plain) X(note) X(top) X(opts) X(more) X(deep) X(tools) X(ok) X(who) \
+    X(framed) X(bar) X(sizes) X(book) X(second) X(line) X(heads) X(grid) X(props) X(cal) X(when) X(paint) X(strip) \
+    X(phone) X(board) X(tree) X(rich) X(pop) X(split) X(lefty) X(righty) X(tick) X(late) X(find) X(swap) X(open) \
+    X(store) X(folder) X(font) X(pick) X(icons) X(acts)
+typedef struct
+{
+#define FIELD(n) NCtl nc_##n; AxControl *n;
+    COMPS(FIELD)
+    AxControl *go, *popCut, *popAll, *split_half[2];
+} Comps;
+
+static int comps_load(Comps *f, const char *path)
+{
+    AxControl *form = ax_form_load_xfm(NULL, path, NULL, NULL);
+    if (form == NULL)
+    {
+        printf("compsc: %s: %s\n", path, ax_xfm_error());
+        return 0;
+    }
+#define FIND(n) f->n = ax_find(form, #n); nctl_init(&f->nc_##n, NULL, f->n);
+    COMPS(FIND)
+    f->go = ax_find(form, "go"), f->popCut = ax_find(form, "popCut"), f->popAll = ax_find(form, "popAll");
+    f->split_half[0] = ax_find(form, "split_half0"), f->split_half[1] = ax_find(form, "split_half1");
+    return 1;
+}
 
 static uint32_t i_FAILS = 0, i_EXECUTED = 0, i_TICKS = 0;
 static int i_DONE;
@@ -183,7 +210,8 @@ int main(int argc, char **argv)
     setvbuf(stdout, NULL, _IONBF, 0);
     if (ax_init(argc, argv))
         return 1;
-    comps_layout(&form);
+    if (argc < 2 || !comps_load(&form, argv[1]))
+        return 1;
     i_test(&form);
     {
         /* The splitter's halves side by side (a 2 x 1 layout): in one row */
@@ -196,7 +224,6 @@ int main(int argc, char **argv)
     nctl_start(&form.nc_late, TRUE);
     while (!i_DONE && ax_process_messages())
         ;
-    comps_fini(&form);
     ax_done();
     return 0;
 }

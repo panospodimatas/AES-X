@@ -4,7 +4,7 @@
  *
  *   NBasic *nb = nbasic_create();
  *   nbasic_source(nb, "Module1.bas", text, size);     every module of the program
- *   nbasic_form(nb, "login.nform", text, size);        the layout of login.frm's form
+ *   nbasic_form(nb, "login.xfm", text, size);          login.frm's form
  *   if (nbasic_compile(nb) == 0)                       number of errors
  *       nbasic_output(nb, i, &size) ...                the C files, by nbasic_output_name()
  *   nbasic_destroy(&nb);
@@ -35,7 +35,7 @@ void nbasic_define(NBasic *nb, const char *name, int64_t value);
 
 void nbasic_source(NBasic *nb, const char *pathname, const char *text, uint32_t size);
 
-/* The .nform of a form whose code (name.frm) came by nbasic_source: same name, before it */
+/* The .xfm of a form whose code (name.frm) came by nbasic_source: same name, after it */
 void nbasic_form(NBasic *nb, const char *pathname, const char *text, uint32_t size);
 
 uint32_t nbasic_compile(NBasic *nb);

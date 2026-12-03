@@ -1,5 +1,0 @@
-project bgidemo {
-    target x64
-    config debug
-    file "main.c"
-}

@@ -1,7 +1,7 @@
 /*
- * gx (AES Everywhere A5): NappBasic's forms on AESXCL -- NappBuilder's src/nbgui/nbgui.c with AESXCL in NAppGUI's
- * place: a form is gx's (nformc -ax's tables made into an AESXCL form), its controls objects over their components
- * (nbbind.c), MsgBox and InputBox, the program's loop (gxmain.c's osmain).
+ * gx (AES Everywhere A5): gxBasic's forms on AESXCL -- NappBuilder's nbgui.c (NappBasic's, on NAppGUI) with AESXCL
+ * in NAppGUI's place: a form is its .xfm (AESXCL makes it, nb_form_xfm), its controls objects over their
+ * components (gxbind.c), MsgBox and InputBox, the program's loop (gxmain.c's osmain).
  *
  * NBRT_GUI_HIDDEN=1 shows no window (tests): forms are made and their handlers run, MsgBox prints and answers its
  * first button, InputBox gives its default, and the program ends after its Sub Main or first form's Load.
@@ -19,9 +19,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "aesxcl.h"
-#include <gx/gxform.h>
 #include <osapp/osmain.h>
-#include "nbbind.h"
+#include "gxbind.h"
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -56,7 +55,7 @@ struct _ctl_t
 {
     NBObj base;
     NBForm *form;       /* the control lives as long as its form: no reference */
-    NBBind b;
+    GxBind b;
     int32_t index;
     int32_t aindex;     /* its index in a control array, -1 none */
 };
@@ -233,7 +232,7 @@ static int i_ctl_invoke(NBObj *o, const char *name, int32_t kind, int32_t nargs,
 
 static void i_ctl_fields(NBObj *o)
 {
-    nbbind_fini(&((i_Ctl *)o)->b);
+    gxbind_fini(&((i_Ctl *)o)->b);
 }
 
 static const NBClass i_CONTROL = {"Control", sizeof(i_Ctl), NULL, NULL, i_ctl_fields, i_ctl_invoke, NULL};
@@ -318,6 +317,17 @@ NBObj *nb_forms(void)
     return c;
 }
 
+/* A form from its .xfm's text: AESXCL makes it, every property as written (gxBasic's NBFormDef.layout) */
+void *nb_form_xfm(const char *text)
+{
+    AxControl *form = ax_form_read_xfm(NULL, text, NULL, NULL);
+    if (form == NULL)
+        nb_errtext(5, ax_xfm_error()[0] != '\0' ? ax_xfm_error() : "the form could not be made");
+    if (getenv("GX_DEBUG") && ax_xfm_skipped()[0] != '\0')
+        fprintf(stderr, "gx: the form's .xfm: not set: %s\n", ax_xfm_skipped());
+    return form;
+}
+
 void nb_form_init(NBForm *f, const NBFormDef *def)
 {
     i_Ext *x = calloc(1, sizeof(i_Ext));
@@ -325,16 +335,14 @@ void nb_form_init(NBForm *f, const NBFormDef *def)
     int32_t i;
     f->def = def;
     f->binds = x;
-    f->layout = def->layout(f);             /* gx's form, made from nformc -ax's tables */
-    form = gx_form_of_layout(f->layout);
+    form = def->layout(f);                  /* the form its .xfm makes (nb_form_xfm) */
+    f->layout = form;
     f->window = form;
     if (form == NULL)
         nb_errtext(5, "the form could not be made");
     if (def->title != NULL)
         ax_set_caption(form, def->title);
     x->caption = nb_snew(ax_caption(form), (int32_t)strlen(ax_caption(form)));
-    if (def->menubar != NULL)
-        def->menubar(f);                    /* (made with the form: its items are its fields already) */
     ax_on_close_query(form, i_OnCloseQuery, f);
     ax_on_close(form, i_OnClose, f);
 
@@ -346,7 +354,7 @@ void nb_form_init(NBForm *f, const NBFormDef *def)
         c->form = f;
         c->index = i;
         c->aindex = d->index;
-        nbbind_init(&c->b, d, f, form, i_ctl_fire, c);
+        gxbind_init(&c->b, d, f, form, i_ctl_fire, c);
         *(NBObj **)((char *)f + d->field) = (NBObj *)c;
         if (d->index >= 0)
         {
@@ -369,7 +377,7 @@ void nb_form_init(NBForm *f, const NBFormDef *def)
         b->control = e->control;
         b->event = e->event;
         b->fn = e->fn;
-        nbbind_want(&c->b, e->event);
+        gxbind_want(&c->b, e->event);
     }
 
     /* Form_Resize: when the form shows, and as its window changes size */
@@ -378,7 +386,7 @@ void nb_form_init(NBForm *f, const NBFormDef *def)
 
     /* What the user does is listened to; the timers tick from now on (in the loop, after Form_Load) */
     for (i = 0; i < def->nctl; ++i)
-        nbbind_listen(&(*(i_Ctl **)((char *)f + def->ctl[i].field))->b);
+        gxbind_listen(&(*(i_Ctl **)((char *)f + def->ctl[i].field))->b);
 }
 
 void nb_form_fini(NBForm *f)
@@ -390,7 +398,7 @@ void nb_form_fini(NBForm *f)
         i_Ctl *c = *(i_Ctl **)((char *)f + f->def->ctl[i].field);
         if (c != NULL)
         {
-            nbbind_stop(&c->b);
+            gxbind_stop(&c->b);
             nctl_fini(&c->b.nc);            /* (a control's object may outlive its form) */
         }
     }
@@ -664,7 +672,7 @@ static int i_ctl_invoke(NBObj *o, const char *name, int32_t kind, int32_t nargs,
     if (c->b.gfx != NULL && !nb_ieq(name, "Enabled") && !nb_ieq(name, "Visible"))
     {
         int change = 0;
-        if (nbgfx_invoke(c->b.gfx, name, kind, nargs, args, result, &change))
+        if (gxdraw_invoke(c->b.gfx, name, kind, nargs, args, result, &change))
         {
             if (change)
                 i_fire(c, NBE_CHANGE);
@@ -740,7 +748,7 @@ void nb_gui_init(void)
     i_CONSOLE_MSGBOX = nb_msgbox_fn;
     nb_msgbox_fn = i_msgbox;
     nb_inputbox_fn = i_inputbox;
-    nb_loadpicture_fn = nbgfx_loadpicture;
+    nb_loadpicture_fn = gxdraw_loadpicture;
 }
 
 /* After Sub Main: with no form shown, the program is over */

@@ -443,8 +443,8 @@ struct _enumdef_t
 
 typedef struct _scope_t Scope;
 
-/* A named control of a form's .nform */
-/* nbrt.h's nbkind_t that the compiler names: the descriptors' kinds (ncomp.h), nform's, then a menu item and a timer */
+/* A named control of a form's .xfm */
+/* nbrt.h's nbkind_t that the compiler names: the descriptors' kinds (ncomp.h), then a menu item and a timer */
 #define NB_K_IMAGEVIEW NC_KIND_IMAGEVIEW
 #define NB_K_PICTURE NC_KIND_PICTURE
 #define NB_K_SHAPE NC_KIND_SHAPE
@@ -461,23 +461,11 @@ struct _fctl_t
 {
     const char *name;
     int kind; /* nbkind_t */
-    int npath;
-    uint16_t path[64]; /* col, row of each layout */
     int line;
-    int disabled; /* the .nform says so: Enabled starts False */
-    int interval; /* a timer's milliseconds */
-    int index;    /* an element of a control array: its index + 1; 0 none */
-    int picture;  /* it has a picture: nformc's <form>_picture_<name> */
-    int shape;    /* a shape's, a picture's and an image's: as the .nform has them */
-    uint32_t color;
-    uint32_t fill;
-    uint32_t back;
-    double border;
-    int stretch;
-    const char *pattern; /* a file list's */
-    const NComp *comp;   /* its component */
-    Vec props;           /* design properties the run time sets (NCM_EXTRA): word, value, ... (const char *) */
-    const char *split;   /* path[0] 0xC000: the splitter whose halves (nformc's <split>_half) the path starts in */
+    int disabled;      /* the .xfm says so: Enabled starts False */
+    int interval;      /* a timer's milliseconds */
+    int index;         /* an element of a control array: its index + 1; 0 none */
+    const NComp *comp; /* its component; NULL a menu item's, a timer's (by its kind) */
 };
 
 /* Type ... End Type */
@@ -516,12 +504,13 @@ struct _module_t
     Vec implements; /* Tok: Implements Name */
     int is_iface;   /* a class some other Implements: calls on it go by name */
     Vec ifaces;     /* Module: what Implements names */
-    int is_form;    /* a .frm: a class with a window, its layout from a .nform */
-    const char *nfpath;
-    const char *formname;  /* nformc's: <formname>.h, <formname>_layout() */
+    int is_form;    /* a .frm: a class with a window, its form from the .xfm beside it */
+    const char *nfpath;    /* the .xfm's */
+    const char *formname;  /* the .xfm's root object's name */
     const char *formtitle;
+    const char *formtext;  /* the .xfm's text: the program carries it */
     Vec fctls;  /* FCtl */
-    int fmenus; /* the .nform has a menu bar */
+    int fmenus; /* the .xfm has a menu bar */
     Vec procs;
     Scope *scope;
 };

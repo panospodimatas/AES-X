@@ -1,0 +1,50 @@
+object menus: TForm
+  Caption = 'Menus and timers'
+  ClientWidth = 32
+  ClientHeight = 16
+  Menu = MainMenu
+  object status: TLabel
+    Left = 0
+    Top = 0
+    Width = 32
+    Height = 16
+    Caption = 'Ready'
+  end
+  object tmrTick: TTimer
+    Interval = 30
+  end
+  object tmrOff: TTimer
+    Enabled = False
+    Interval = 10
+  end
+  object MainMenu: TMainMenu
+    object mnuFile: TMenuItem
+      Caption = '&File'
+      object mnuOpen: TMenuItem
+        Caption = '&Open...'
+        ShortCut = 'Ctrl+O'
+      end
+      object mnuAuto: TMenuItem
+        Caption = '&Autosave'
+        Checked = True
+      end
+      object MenuItem1: TMenuItem
+        Caption = '-'
+      end
+      object mnuExit: TMenuItem
+        Caption = 'E&xit'
+      end
+    end
+    object mnuRecent: TMenuItem
+      Caption = '&Recent'
+      object mnuMRU_0: TMenuItem
+        Index = 0
+        Caption = 'One'
+      end
+      object mnuMRU_1: TMenuItem
+        Index = 1
+        Caption = 'Two'
+      end
+    end
+  end
+end

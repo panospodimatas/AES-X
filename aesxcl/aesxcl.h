@@ -606,6 +606,8 @@ void ax_set_stretch(AxControl *image, int on);
 void ax_set_proportional(AxControl *image, int on);
 void ax_set_center(AxControl *image, int on);
 void ax_picture_size(const AxControl *image, int *width, int *height);
+const uint32_t *ax_picture_pixels(const AxControl *c, int *width, int *height);  /* an image's, a button's glyph, a
+                                                             * picture box's picture: 0xAARRGGBB; NULL none */
 uint32_t *ax_decode_picture(const void *data, int size, int *width, int *height);   /* a picture file's bytes in
                                                              * memory as 0xAARRGGBB pixels, malloc'd (free it); NULL none */
 
@@ -698,6 +700,10 @@ AxControl *ax_form_load_xfm(AxControl *form, const char *path, AxXfmBinder bind,
 AxControl *ax_form_read_xfm(AxControl *form, const char *text, AxXfmBinder bind, void *data);
 AxControl *ax_form_load_xfm_table(const char *path, const AxXfmHandler *handlers);
 const char *ax_xfm_error(void);             /* why a form was not read */
+/* the form as .xfm text (malloc'd): its controls, places and design properties (ax_xfmw.c); class_of: a control's
+ * VCL class where its own does not say it (NULL: AESXCL's); save: 1 written */
+char *ax_form_write_xfm(AxControl *form, const char *(*class_of)(AxControl *c));
+int ax_form_save_xfm(AxControl *form, const char *path, const char *(*class_of)(AxControl *c));
 const char *ax_xfm_skipped(void);           /* what was not set ("Image1.Picture.Data; ..."), "" nothing */
 int ax_on_event(AxControl *c, const char *event, void (*fn)(void), void *data);   /* by its name ("OnClick"): 1 done */
 void ax_set_name(AxControl *c, const char *name);   /* Name */

@@ -2,5 +2,5 @@ project graphics {
     target x64
     config debug
     file "Form1.frm"
-    file "Form1.nform"
+    file "Form1.xfm"
 }

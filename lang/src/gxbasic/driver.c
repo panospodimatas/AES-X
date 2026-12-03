@@ -352,7 +352,7 @@ void nbasic_form(NBasic *nb, const char *pathname, const char *text, uint32_t si
         Module where;
         memset(&where, 0, sizeof(where));
         where.path = pathname;
-        nb_error(nb, &where, 1, 1, "no form's code (%s.frm) for this .nform", base);
+        nb_error(nb, &where, 1, 1, "no form's code (%s.frm) for this .xfm", base);
     }
 }
 

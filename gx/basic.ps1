@@ -1,10 +1,9 @@
 # gx (A5c): gxBasic's forms on AESXCL -- lang\tests\basic\gui programs and lang\tests\basic\vb6 projects, as
-# NappBuilder's basic.ps1 ran them, built with nformc -ax (NappBuilder's, until .xfm) and gxbasic, linked with gx's
-# run time (libgxnb, libgx), lang's libnbrt and AESXCL; run with NBRT_GUI_HIDDEN (no window)
-# and their output compared with their .out.  lang\build.ps1 and build.ps1 first.
-#   .\basic.ps1 [-NappBuilder D:\claudelocal\wt\NappBuilder-ax] [-Only name,...] [-Keep]
+# NappBuilder's basic.ps1 ran them: gxbasic (each form its .xfm), clang, linked with gx's run time (libgxbasic,
+# libgx), lang's libnbrt and AESXCL; run with NBRT_GUI_HIDDEN (no window) and their output compared with their .out.
+# lang\build.ps1 and build.ps1 first.
+#   .\basic.ps1 [-Only name,...]
 param(
-    [string]$NappBuilder = 'D:\claudelocal\wt\NappBuilder-ax',
     [string]$Llvm = 'D:\claudelocal\llvm-mingw\llvm-mingw-20261020-ucrt-x86_64',
     [string[]]$Only = @()
 )
@@ -17,13 +16,12 @@ $work = Join-Path $out 'basic'
 $bin = "$NappBuilder\out\mingw\x64\Release"
 $langout = "$repo\spike\out\lang"
 $tests = "$repo\lang\tests\basic"
-$nformc = "$bin\bin\nformc.exe"
 $gxbasic = "$langout\bin\gxbasic.exe"
 $vbimport = "$langout\bin\vbimport.exe"
-foreach ($f in $nformc, $gxbasic, "$langout\lib\libnbrt.a", "$out\libgxnb.a") { if (-not (Test-Path $f)) { throw "missing $f (NappBuilder's build-mingw.ps1 for nformc, lang\build.ps1, then gx\build.ps1)" } }
+foreach ($f in $gxbasic, "$langout\lib\libnbrt.a", "$out\libgxbasic.a") { if (-not (Test-Path $f)) { throw "missing $f (lang\build.ps1, then gx\build.ps1)" } }
 $clang = Join-Path $Llvm 'bin\clang.exe'
 $flags = @('--target=x86_64-w64-mingw32', '-std=gnu11', '-O1', '-w', "-I$out\include", "-I$sdk\include", "-I$repo\lang\src")
-$libs = @("-L$out", '-lgxnb', '-lgx', "-L$langout\lib", '-lnbrt', "-L$sdk\lib", '-laesxcl', '-llexilla', '-lscintilla', '-lc++', '-static',
+$libs = @("-L$out", '-lgxbasic', '-lgx', "-L$langout\lib", '-lnbrt', "-L$sdk\lib", '-laesxcl', '-llexilla', '-lscintilla', '-lc++', '-static',
           '-limm32', '-lole32', '-loleaut32', '-luuid', '-lmsimg32', '-lpthread', '-lgdi32', '-luser32', '-lcomdlg32', '-luxtheme',
           '-ldwmapi', '-lshell32', '-lshlwapi', '-lwinmm', '-mwindows')
 
@@ -39,12 +37,8 @@ function Remove-TrailingEmpty([string[]] $lines) {
     return @($lines[0..($n - 1)])
 }
 
-# A program with forms: nformc -ax for each .frm's .nform, gxbasic, clang; $null or what went wrong
+# A program with forms (each .frm's form the .xfm beside it): gxbasic, clang; $null or what went wrong
 function Build-Gui([string] $name, [string] $dir, [string[]] $sources) {
-    foreach ($src in $sources | Where-Object { $_ -like '*.frm' }) {
-        $r = Invoke-Native $nformc @('-ax', '-o', $dir, [System.IO.Path]::ChangeExtension($src, '.nform'))
-        if ($r.Code -ne 0) { return @('nformc:') + $r.Text }
-    }
     $r = Invoke-Native $gxbasic (@('-o', $dir) + $sources)
     if ($r.Code -ne 0) { return @('gxbasic:') + $r.Text }
     $c = @(Get-ChildItem "$dir\*.c" | ForEach-Object FullName)
@@ -101,7 +95,7 @@ foreach ($case in $cases) {
         $r = Invoke-Native $vbimport @('-o', $dir, $case.Vbp.FullName)
         if ($r.Code -ne 0) { "basic: $($case.What) FAIL (vbimport)"; $fails++; continue }
         $nproj = Get-ChildItem "$dir\*.nproj" | Select-Object -First 1
-        $sources = @(Select-String -Path $nproj.FullName -Pattern '^\s*file "(.*)"' | ForEach-Object { "$dir\$($_.Matches[0].Groups[1].Value)" } | Where-Object { $_ -notlike '*.nform' })
+        $sources = @(Select-String -Path $nproj.FullName -Pattern '^\s*file "(.*)"' | ForEach-Object { "$dir\$($_.Matches[0].Groups[1].Value)" } | Where-Object { $_ -notlike '*.xfm' })
     }
     $err = Build-Gui $case.Name $dir $sources
     if ($err) { "basic: $($case.What) does not build"; $err | Select-Object -First 15; $fails++; continue }

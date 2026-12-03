@@ -7,8 +7,8 @@
  * Writes <dir>/<Module>.c for every module, nbprog.h and nbmain.c (main(),
  * which calls Sub Main), and leaves files untouched when nothing changed.
  * Build them with src on the include path and the nbrt library. A form is
- * name.frm (its code) with name.nform beside it (its layout, which nformc
- * turns into C); a program with forms links nbgui and NAppGUI too.
+ * name.frm (its code) with name.xfm beside it (the form, AESBuilder's and
+ * AESXCL's); a program with forms links gx's run time and AESXCL too.
  */
 
 #include <gxbasic/gxbasic.h>
@@ -141,13 +141,13 @@ int main(int argc, char **argv)
             nbasic_source(nb, argv[i], text, size);
             free(text);
             nfiles++;
-            /* A form's code: its layout is the .nform beside it */
+            /* A form's code: its form is the .xfm beside it */
             if (strlen(argv[i]) > 4 && (strcmp(argv[i] + strlen(argv[i]) - 4, ".frm") == 0 || strcmp(argv[i] + strlen(argv[i]) - 4, ".FRM") == 0))
             {
                 size_t n = strlen(argv[i]);
-                char *nf = malloc(n + 3);
+                char *nf = malloc(n + 1);
                 memcpy(nf, argv[i], n - 4);
-                strcpy(nf + n - 4, ".nform");
+                strcpy(nf + n - 4, ".xfm");
                 text = i_read(nf, &size);
                 if (text != NULL)
                 {

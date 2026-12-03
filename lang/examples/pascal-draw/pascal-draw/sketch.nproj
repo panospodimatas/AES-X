@@ -1,7 +1,0 @@
-project sketch {
-    target x64
-    config debug
-    file "sketch.dpr"
-    file "sketchform.pas"
-    file "sketchform.nform"
-}

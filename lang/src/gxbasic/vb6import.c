@@ -4,17 +4,15 @@
  *
  * A VB6 form's header is a tree of Begin <type> <name> ... End blocks with
  * "Key = Value" lines; positions and sizes are in twips (15 to a pixel at
- * 96 dpi). NAppGUI places controls in grids, so the controls of a container
- * are sorted into rows (those that overlap by half their height share one),
- * each row left to right. Rows with as many controls, their columns lined up,
- * make one grid (labels beside edits); otherwise each row is a layout of its
- * own. The gaps between become the margins. Menus become the form's menu bar,
- * Timers its timers.
+ * 96 dpi). Each form becomes its code (name.frm) and its form (name.xfm, the
+ * form file AESBuilder writes, Delphi's text format): each control an object
+ * of its VCL class where VB6 had it, in pixels; Menus the form's TMainMenu,
+ * Timers its TTimers.
  */
 
 #include "gxbasic.inl"
 #include "vb6import.h"
-#include "../nform/nfplace.h"
+#include "form/xfm.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -56,7 +54,7 @@ struct _vbimport_t
     int noted_ocx;
 };
 
-/* Words nform keeps for itself, and C's */
+/* Words a form's controls may not be named (the run time's, C's) */
 static const char *i_RESERVED[] = {"margin", "group", "col", "row", "cell", "auto", "break", "case", "char", "const", "continue",
                                    "default", "do", "double", "else", "enum", "extern", "float", "for", "goto", "if", "inline", "int",
                                    "long", "register", "restrict", "return", "short", "signed", "sizeof", "static", "struct", "switch",
@@ -599,7 +597,6 @@ struct _fout_t
 {
     VBImport *im;
     const char *file;
-    Buf b;
     SList names;   /* given so far */
     SList dialogs; /* the CommonDialogs: objects of the form's code */
     int noted_frx;
@@ -607,90 +604,43 @@ struct _fout_t
 
 /*---------------------------------------------------------------------------*/
 
-/* The nform control for a VB6 one, NULL for none */
-static const char *i_kind(const Ctl *c)
+/* The VCL class for a VB6 control (the descriptors' class), NULL for none */
+static const char *i_class(const Ctl *c)
 {
     const char *t = c->type;
     if (nb_eq(t, "VB.Label"))
-        return "label";
+        return "TLabel";
     if (nb_eq(t, "VB.CommandButton"))
-        return "button";
+        return "TButton";
     if (nb_eq(t, "VB.TextBox"))
-        return "edit";
+        return "TEdit";
     if (nb_eq(t, "VB.CheckBox"))
-        return "check";
+        return "TCheckBox";
     if (nb_eq(t, "VB.OptionButton"))
-        return "radio";
+        return "TRadioButton";
     if (nb_eq(t, "VB.ComboBox"))
-        return i_num(c, "Style", 0) == 2 ? "popup" : "combo";
+        return i_num(c, "Style", 0) == 2 ? "TDropDownList" : "TComboBox";
     if (nb_eq(t, "VB.ListBox"))
-        return "listbox";
+        return "TListBox";
     if (nb_eq(t, "VB.DirListBox"))
-        return "dirlist";
+        return "TDirectoryListBox";
     if (nb_eq(t, "VB.FileListBox"))
-        return "filelist";
+        return "TFileListBox";
     if (nb_eq(t, "VB.HScrollBar") || nb_eq(t, "VB.VScrollBar"))
-        return "slider";
+        return "TTrackBar";
     if (nb_eq(t, "VB.Frame"))
-        return "layout";
+        return "TGroupBox";
     if (nb_eq(t, "VB.PictureBox"))
-        return c->nkids > 0 ? "layout" : "picture";
+        return c->nkids > 0 ? "TPanel" : "TPictureBox";
     if (nb_eq(t, "VB.Image"))
-        return "imageview";
+        return "TImage";
     if (nb_eq(t, "VB.Shape"))
-        return "shape";
+        return "TShape";
     if (nb_eq(t, "VB.DriveListBox"))
-        return "drivelist";
+        return "TDriveComboBox";
     if (nb_eq(t, "VB.Line"))
-        return c->width >= c->height ? "hline" : "vline";
+        return c->width >= c->height ? "THLine" : "TVLine";
     return NULL;
-}
-
-/*---------------------------------------------------------------------------*/
-
-static void i_ind(Buf *b, int depth)
-{
-    int i;
-    for (i = 0; i < depth; ++i)
-        buf_add(b, "    ");
-}
-
-/*---------------------------------------------------------------------------*/
-
-static void i_qstr(Buf *b, const char *s)
-{
-    buf_add(b, "\"");
-    for (; *s != '\0'; ++s)
-    {
-        if (*s == '"' || *s == '\\')
-            buf_addn(b, "\\", 1), buf_addn(b, s, 1);
-        else if (*s == '\n')
-            buf_add(b, "\\n");
-        else if (*s == '\r')
-            buf_add(b, "\\r");
-        else if (*s == '\t')
-            buf_add(b, "\\t");
-        else
-            buf_addn(b, s, 1);
-    }
-    buf_add(b, "\"");
-}
-
-/*---------------------------------------------------------------------------*/
-
-/* VB6's & before an access key: the text without it ("&&" is an "&") */
-static char *i_caption(const char *s)
-{
-    char *d = malloc(strlen(s) + 1), *w = d;
-    for (; *s != '\0'; ++s)
-    {
-        if (*s == '&' && s[1] == '&')
-            *w++ = *s++;
-        else if (*s != '&')
-            *w++ = *s;
-    }
-    *w = '\0';
-    return d;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -708,7 +658,8 @@ static int i_reserved(const char *name)
 
 /*---------------------------------------------------------------------------*/
 
-/* The control's name in the .nform: a C name, unique; the elements of a control array share theirs */
+/* The control's name in the form: a C name, unique; an element of a control array is <name>_<index> (its Index
+ * says so), the array's name shared */
 static char *i_name(FOut *f, const Ctl *c)
 {
     char name[160];
@@ -716,13 +667,13 @@ static char *i_name(FOut *f, const Ctl *c)
     snprintf(name, sizeof(name), "%s", c->name);
     if (i_prop(c, "Index") != NULL && !i_reserved(name))
     {
-        for (i = 0; i < f->names.n; ++i)
-        {
-            if (nb_eq(f->names.p[i], name))
-                return i_strdup(f->names.p[i]);
-        }
-        i_add(&f->names, i_strdup(name));
-        return i_strdup(name);
+        char el[200];
+        for (i = 0; i < f->names.n && !nb_eq(f->names.p[i], name); ++i)
+            ;
+        if (i == f->names.n)
+            i_add(&f->names, i_strdup(name));
+        snprintf(el, sizeof(el), "%s_%d", name, i_num(c, "Index", 0));
+        return i_strdup(el);
     }
     if (i_reserved(name))
     {
@@ -746,195 +697,156 @@ static char *i_name(FOut *f, const Ctl *c)
 
 /*---------------------------------------------------------------------------*/
 
-static void i_layout(FOut *f, Ctl **items, int n, int depth, const Ctl *frame, int width);
+/* A design property by its descriptor word (the component's Delphi name for it), its value as the .xfm writes it */
+static void i_word(XfmObj *o, const char *word, const char *value)
+{
+    const NComp *comp = ncomp_find(o->cls);
+    const NCMember *m = comp != NULL ? ncomp_design(comp, word) : NULL;
+    if (m != NULL && m->name != NULL)
+        xfm_set(o, m->name, value);
+}
 
-/* A colour property (&H00BBGGRR&) as " <word> \"#RRGGBB\""; nothing for a system colour (&H800000nn&) or none */
-static void i_color(Buf *props, const Ctl *c, const char *key, const char *word)
+/* A string property */
+static void i_text(XfmObj *o, const char *name, const char *s)
+{
+    char *q = xfm_quote(s);
+    xfm_set(o, name, q);
+    free(q);
+}
+
+/* A colour property (&H00BBGGRR&, VB6's TColor; a system colour &H800000nn&) as Delphi's $00BBGGRR, or -n */
+static void i_color(XfmObj *o, const Ctl *c, const char *key, const char *name)
 {
     const char *v = i_prop(c, key);
     unsigned long n;
+    char b[24];
     if (v == NULL || (v[0] != '&' || (v[1] != 'H' && v[1] != 'h')))
         return;
     n = strtoul(v + 2, NULL, 16);
     if ((n & 0xFF000000ul) != 0)
-        return;
-    buf_printf(props, " %s \"#%02X%02X%02X\"", word, (unsigned)(n & 0xFF), (unsigned)((n >> 8) & 0xFF), (unsigned)((n >> 16) & 0xFF));
+        snprintf(b, sizeof(b), "%ld", (long)(int32_t)(0xFF000000ul | (n & 0xFF)));
+    else
+        snprintf(b, sizeof(b), "$%08lX", n);
+    xfm_set(o, name, b);
 }
 
 /*---------------------------------------------------------------------------*/
 
-/* One control after its cell's start: <kind> <name> { properties }, or a layout of a container's */
-static void i_cell(FOut *f, Ctl *c, int depth)
+static void i_controls(FOut *f, XfmObj *parent, Ctl **items, int n);
+
+/* One control: its object in parent, where VB6 had it (pixels), its properties */
+static void i_control(FOut *f, XfmObj *parent, Ctl *c)
 {
-    Buf *b = &f->b;
-    const char *kind = i_kind(c), *v;
-    char *name = NULL;
-    Buf props = {NULL, 0, 0};
-
-    if (strcmp(kind, "layout") == 0)
-    {
-        i_layout(f, c->kids, c->nkids, depth, c, c->width);
-        return;
-    }
-
-    name = i_name(f, c);
-    buf_printf(b, "%s %s", kind, name);
+    const char *cls = i_class(c), *v;
+    char *name = i_name(f, c);
+    XfmObj *o = xfm_new(cls, name);
+    char b[64];
+    xfm_add(parent, o, -1);
     if (i_prop(c, "Index") != NULL)
-        buf_printf(&props, " index %d", i_num(c, "Index", 0));
-
-    /* The text: a Caption, or a TextBox's and a ComboBox's Text */
-    v = i_prop(c, (strcmp(kind, "edit") == 0 || strcmp(kind, "combo") == 0) ? "Text" : "Caption");
-    if (v != NULL && *v != '\0' && strcmp(kind, "popup") != 0 && strcmp(kind, "listbox") != 0)
     {
-        char *text = strcmp(kind, "edit") == 0 ? i_strdup(v) : i_caption(v);
-        buf_add(&props, " text ");
-        i_qstr(&props, text);
-        free(text);
+        snprintf(b, sizeof(b), "%d", i_num(c, "Index", 0));
+        xfm_set(o, "Index", b);
     }
+    xfm_set_int(o, "Left", i_px(c->left));
+    xfm_set_int(o, "Top", i_px(c->top));
+    xfm_set_int(o, "Width", i_px(c->width));
+    xfm_set_int(o, "Height", i_px(c->height));
+
+    /* The text: a Caption (its '&' kept: the access key), or a TextBox's and a ComboBox's Text */
+    v = i_prop(c, (nb_eq(c->type, "VB.TextBox") || strcmp(cls, "TComboBox") == 0) ? "Text" : "Caption");
+    if (v != NULL && *v != '\0' && strcmp(cls, "TDropDownList") != 0 && strcmp(cls, "TListBox") != 0 && strcmp(cls, "TPanel") != 0)
+        i_text(o, (nb_eq(c->type, "VB.TextBox") || strcmp(cls, "TComboBox") == 0) ? "Text" : "Caption", v);
     if ((i_has_frx(c, "Text") || i_has_frx(c, "List") || i_has_frx(c, "Picture") || i_has_frx(c, "Caption")) && !f->noted_frx)
     {
         i_note(f->im, "%s: %s: what VB6 kept in the .frx (lists, pictures, long texts) is left out", f->file, c->name);
         f->noted_frx = 1;
     }
     v = i_prop(c, "ToolTipText");
-    if (v != NULL && *v != '\0' && strcmp(kind, "label") != 0 && strcmp(kind, "listbox") != 0 && strcmp(kind, "imageview") != 0 && strcmp(kind, "hline") != 0 && strcmp(kind, "vline") != 0 &&
-        strcmp(kind, "shape") != 0 && strcmp(kind, "dirlist") != 0 && strcmp(kind, "filelist") != 0)
-    {
-        buf_add(&props, " tooltip ");
-        i_qstr(&props, v);
-    }
-
-    if (strcmp(kind, "label") == 0 || strcmp(kind, "button") == 0 || strcmp(kind, "check") == 0 || strcmp(kind, "radio") == 0 || strcmp(kind, "edit") == 0 || strcmp(kind, "combo") == 0)
-    {
-        if (c->width > 0)
-            buf_printf(&props, " width %d", i_px(c->width));
-    }
-    if (strcmp(kind, "listbox") == 0 || strcmp(kind, "view") == 0 || strcmp(kind, "imageview") == 0 || strcmp(kind, "picture") == 0 || strcmp(kind, "shape") == 0 ||
-        strcmp(kind, "dirlist") == 0 || strcmp(kind, "filelist") == 0)
-        buf_printf(&props, " size %d %d", i_px(c->width), i_px(c->height));
+    if (v != NULL && *v != '\0')
+        i_text(o, "Hint", v);
     v = i_prop(c, "Pattern");
-    if (strcmp(kind, "filelist") == 0 && v != NULL && *v != '\0' && strcmp(v, "*.*") != 0)
+    if (strcmp(cls, "TFileListBox") == 0 && v != NULL && *v != '\0' && strcmp(v, "*.*") != 0)
     {
-        buf_add(&props, " pattern ");
-        i_qstr(&props, v);
+        char *q = xfm_quote(v);
+        i_word(o, "pattern", q);
+        free(q);
     }
-    if (strcmp(kind, "filelist") == 0 && i_num(c, "MultiSelect", 0) != 0)
-        buf_add(&props, " multisel");
-    if (strcmp(kind, "imageview") == 0 && i_true(c, "Stretch"))
-        buf_add(&props, " stretch");
-    if (strcmp(kind, "picture") == 0)
+    if ((strcmp(cls, "TFileListBox") == 0 || strcmp(cls, "TListBox") == 0) && i_num(c, "MultiSelect", 0) != 0)
+        i_word(o, "multisel", "True");
+    if (strcmp(cls, "TImage") == 0 && i_true(c, "Stretch"))
+        xfm_set(o, "Stretch", "True");
+    if (strcmp(cls, "TPictureBox") == 0)
     {
-        i_color(&props, c, "ForeColor", "color");
-        i_color(&props, c, "BackColor", "back");
+        i_color(o, c, "ForeColor", "Font.Color");
+        i_color(o, c, "BackColor", "Color");
     }
-    if (strcmp(kind, "shape") == 0)
+    if (strcmp(cls, "TShape") == 0)
     {
-        /* VB6's Shape 0-5; a solid FillStyle's FillColor, else an opaque BackStyle's BackColor */
+        /* VB6's Shape 0-5 (rectangle, square, oval, circle, rounded rectangle, rounded square), its colours, its
+         * FillStyle and BackStyle (VB6's own words: the member layer has them) */
         static const char *shapes[] = {"rectangle", "square", "oval", "circle", "roundrect", "roundsquare"};
         int sh = i_num(c, "Shape", 0);
-        if (sh > 0 && sh <= 5)
-            buf_printf(&props, " shape %s", shapes[sh]);
-        i_color(&props, c, "BorderColor", "color");
-        if (i_prop(c, "FillStyle") != NULL && i_num(c, "FillStyle", 1) == 0)
-            i_color(&props, c, "FillColor", "fill");
-        else if (i_num(c, "BackStyle", 0) == 1)
-            i_color(&props, c, "BackColor", "fill");
-        if (i_num(c, "BorderWidth", 1) > 1)
-            buf_printf(&props, " border %d", i_num(c, "BorderWidth", 1));
+        xfm_set(o, "Shape", shapes[sh >= 0 && sh <= 5 ? sh : 0]);
+        i_color(o, c, "BorderColor", "Pen.Color");
+        i_color(o, c, "FillColor", "Brush.Color");
+        i_color(o, c, "BackColor", "BackColor");
+        xfm_set_int(o, "FillStyle", i_num(c, "FillStyle", 1));
+        xfm_set_int(o, "BackStyle", i_num(c, "BackStyle", 0));
+        xfm_set_int(o, "Pen.Width", i_num(c, "BorderWidth", 1));
     }
-    if (strcmp(kind, "hline") == 0 || strcmp(kind, "vline") == 0)
-        buf_printf(&props, " length %d", i_px(strcmp(kind, "hline") == 0 ? c->width : c->height));
-
-    if ((strcmp(kind, "label") == 0 || strcmp(kind, "edit") == 0) && i_num(c, "Alignment", 0) != 0)
-        buf_add(&props, i_num(c, "Alignment", 0) == 1 ? " align right" : " align center");
-    if (strcmp(kind, "edit") == 0)
+    if ((strcmp(cls, "TLabel") == 0 || strcmp(cls, "TEdit") == 0) && i_num(c, "Alignment", 0) != 0)
+        xfm_set(o, "Alignment", i_num(c, "Alignment", 0) == 1 ? "taRightJustify" : "taCenter");
+    if (strcmp(cls, "TEdit") == 0)
     {
         if (i_true(c, "MultiLine"))
-            buf_printf(&props, " height %d multiline", i_px(c->height));
+            i_word(o, "multiline", "True");
         v = i_prop(c, "PasswordChar");
         if (v != NULL && *v != '\0')
-            buf_add(&props, " password");
+            i_word(o, "password", "True");
         if (i_true(c, "Locked"))
-            buf_add(&props, " readonly");
+            i_word(o, "readonly", "True");
     }
-    if ((strcmp(kind, "check") == 0 && i_num(c, "Value", 0) == 1) || (strcmp(kind, "radio") == 0 && i_true(c, "Value")))
-        buf_add(&props, " checked");
-    if (strcmp(kind, "listbox") == 0 && i_num(c, "MultiSelect", 0) != 0)
-        buf_add(&props, " multisel");
-    if (strcmp(kind, "slider") == 0 && nb_eq(c->type, "VB.VScrollBar"))
-        buf_add(&props, " vertical");
+    if ((strcmp(cls, "TCheckBox") == 0 && i_num(c, "Value", 0) == 1) || (strcmp(cls, "TRadioButton") == 0 && i_true(c, "Value")))
+        xfm_set(o, "Checked", "True");
+    if (strcmp(cls, "TTrackBar") == 0 && nb_eq(c->type, "VB.VScrollBar"))
+        xfm_set(o, "Orientation", "trVertical");
 
     /* The font: its size when not VB6's 8.25 points, bold, italic */
-    if (strcmp(kind, "label") == 0 || strcmp(kind, "button") == 0 || strcmp(kind, "check") == 0 || strcmp(kind, "radio") == 0 || strcmp(kind, "edit") == 0)
+    v = i_prop(c, "Font.Size");
+    if (v != NULL && atof(v) > 0 && (atof(v) < 8.2 || atof(v) > 8.3))
+        xfm_set_int(o, "Font.Size", (int)(atof(v) + 0.5));
+    if (i_num(c, "Font.Weight", 400) >= 700)
+        xfm_set(o, "Font.Bold", "True");
+    if (i_true(c, "Font.Italic"))
+        xfm_set(o, "Font.Italic", "True");
+    if (i_prop(c, "Enabled") != NULL && !i_true(c, "Enabled"))
+        xfm_set(o, "Enabled", "False");
+    if (strcmp(cls, "TGroupBox") == 0 || strcmp(cls, "TPanel") == 0)
     {
-        v = i_prop(c, "Font.Size");
-        if (v != NULL && atof(v) > 0 && (atof(v) < 8.2 || atof(v) > 8.3))
-            buf_printf(&props, " fontsize %d", (int)(atof(v) + 0.5));
-        if (i_num(c, "Font.Weight", 400) >= 700)
-            buf_add(&props, " bold");
-        if (i_true(c, "Font.Italic"))
-            buf_add(&props, " italic");
+        if (strcmp(cls, "TPanel") == 0)
+        {
+            xfm_set(o, "BevelOuter", "bvNone");
+            xfm_set(o, "Caption", "''");
+        }
+        i_controls(f, o, c->kids, c->nkids);
     }
-    if (i_prop(c, "Enabled") != NULL && !i_true(c, "Enabled") && strcmp(kind, "progress") != 0 && strcmp(kind, "view") != 0 && strcmp(kind, "imageview") != 0 && strcmp(kind, "hline") != 0 && strcmp(kind, "vline") != 0 &&
-        strcmp(kind, "picture") != 0 && strcmp(kind, "shape") != 0)
-        buf_add(&props, " disabled");
-
-    if (props.p != NULL)
-        buf_printf(b, " {%s }", props.p);
-    buf_add(b, "\n");
-    buf_free(&props);
     free(name);
 }
 
-/*---------------------------------------------------------------------------*/
-
-/* nfplace's: the text, and a control after its cell's start */
-typedef struct _place_t Place;
-struct _place_t
+/* The controls of a container (the form, a frame), in its object */
+static void i_controls(FOut *f, XfmObj *parent, Ctl **items, int n)
 {
-    FOut *f;
-    Ctl **kept;
-};
-
-static void i_place_add(void *ctx, const char *text)
-{
-    buf_add(&((Place *)ctx)->f->b, text);
-}
-
-static void i_place_cell(void *ctx, int item, int depth)
-{
-    Place *p = ctx;
-    i_cell(p->f, p->kept[item], depth);
-}
-
-/*---------------------------------------------------------------------------*/
-
-/*
- * "layout <cols> <rows> { ... }" for the controls of a container (the form,
- * or frame with its group title) width twips wide, and the rest of its cell
- * line before it
- */
-static void i_layout(FOut *f, Ctl **items, int n, int depth, const Ctl *frame, int width)
-{
-    Ctl **kept = malloc(sizeof(Ctl *) * (size_t)(n > 0 ? n : 1));
-    NFRect *rects = malloc(sizeof(NFRect) * (size_t)(n > 0 ? n : 1));
-    Place place;
-    NFPlace pl;
-    char *title = NULL;
-    int nk = 0, i;
-
+    int i;
     for (i = 0; i < n; ++i)
     {
         Ctl *c = items[i];
-        if (i_kind(c) != NULL)
+        if (i_class(c) != NULL)
         {
-            NFRect r = {c->left, c->top, c->width, c->height};
-            rects[nk] = r;
-            kept[nk++] = c;
+            i_control(f, parent, c);
         }
         else if (nb_eq(c->type, "VB.Menu") || nb_eq(c->type, "VB.Timer"))
         {
-            /* The form's menu bar and timers: i_menus(), i_timers() */
+            /* The form's menu bar and timers: i_menu(), i_timers() */
         }
         else if (nb_eq(c->type, "MSComDlg.CommonDialog"))
         {
@@ -947,24 +859,11 @@ static void i_layout(FOut *f, Ctl **items, int n, int depth, const Ctl *frame, i
             i_note(f->im, "%s: %s: a %s has no gxBasic control (left out)", f->file, c->name, c->type);
         }
     }
-
-    if (frame != NULL && nb_eq(frame->type, "VB.Frame"))
-        title = i_caption(i_prop(frame, "Caption") != NULL ? i_prop(frame, "Caption") : "");
-    place.f = f;
-    place.kept = kept;
-    pl.ctx = &place;
-    pl.unit = 15;
-    pl.add = i_place_add;
-    pl.cell = i_place_cell;
-    nfplace_layout(&pl, rects, nk, depth, width, title);
-    free(title);
-    free(rects);
-    free(kept);
 }
 
 /*---------------------------------------------------------------------------*/
 
-/* VB6's Shortcut (^O, +^S, %{F4}, {DEL}) as the .nform has it (Ctrl+O ...); NULL for none */
+/* VB6's Shortcut (^O, +^S, %{F4}, {DEL}) as text (Ctrl+O ...); NULL for none */
 static char *i_shortcut(const char *s)
 {
     static const char *KEYS[][2] = {{"DEL", "Del"}, {"DELETE", "Del"}, {"INSERT", "Ins"}, {"INS", "Ins"}, {"BKSP", "Back"}, {"BACKSPACE", "Back"}};
@@ -997,73 +896,51 @@ static char *i_shortcut(const char *s)
 
 /*---------------------------------------------------------------------------*/
 
-/* A VB.Menu: a menu when it has menus inside (or it is on the bar), else an item; "-" a separator */
-static void i_menu(FOut *f, Ctl *c, int depth, int bar)
+/* A VB.Menu: a TMenuItem (its items inside), "-" a separator */
+static void i_menu(FOut *f, XfmObj *parent, Ctl *c)
 {
-    Buf *b = &f->b;
     const char *caption = i_prop(c, "Caption");
-    char *name = NULL, *text = NULL;
+    char *name = NULL, *key = NULL;
+    XfmObj *o;
     int i;
-    i_ind(b, depth);
-    if (!bar && caption != NULL && strcmp(caption, "-") == 0)
+    if (caption != NULL && strcmp(caption, "-") == 0)
     {
-        buf_add(b, "separator\n");
+        char sep[64];
+        xfm_unique_name(parent, "TMenuItem", sep, sizeof(sep));
+        o = xfm_new("TMenuItem", sep);
+        xfm_add(parent, o, -1);
+        xfm_set(o, "Caption", "'-'");
         return;
     }
     name = i_name(f, c);
+    o = xfm_new("TMenuItem", name);
+    xfm_add(parent, o, -1);
+    if (i_prop(c, "Index") != NULL)
+        xfm_set_int(o, "Index", i_num(c, "Index", 0));
     /* The access key stays: '&' marks it in a menu too */
-    text = i_strdup(caption != NULL ? caption : "");
-    if (bar || c->nkids > 0)
+    i_text(o, "Caption", caption != NULL ? caption : "");
+    key = i_prop(c, "Shortcut") != NULL ? i_shortcut(i_prop(c, "Shortcut")) : NULL;
+    if (key != NULL)
+        i_text(o, "ShortCut", key);
+    if (i_true(c, "Checked"))
+        xfm_set(o, "Checked", "True");
+    if (i_prop(c, "Enabled") != NULL && !i_true(c, "Enabled"))
+        xfm_set(o, "Enabled", "False");
+    for (i = 0; i < c->nkids; ++i)
     {
-        buf_printf(b, "menu %s {\n", name);
-        i_ind(b, depth + 1);
-        buf_add(b, "text ");
-        i_qstr(b, text);
-        buf_add(b, "\n");
-        if (i_prop(c, "Enabled") != NULL && !i_true(c, "Enabled"))
-        {
-            i_ind(b, depth + 1);
-            buf_add(b, "disabled\n");
-        }
-        for (i = 0; i < c->nkids; ++i)
-        {
-            if (nb_eq(c->kids[i]->type, "VB.Menu"))
-                i_menu(f, c->kids[i], depth + 1, 0);
-        }
-        i_ind(b, depth);
-        buf_add(b, "}\n");
-    }
-    else
-    {
-        char *key = i_prop(c, "Shortcut") != NULL ? i_shortcut(i_prop(c, "Shortcut")) : NULL;
-        buf_printf(b, "item %s {", name);
-        /* An element of a menu array: itm(0), itm(1) ... */
-        if (i_prop(c, "Index") != NULL)
-            buf_printf(b, " index %d", i_num(c, "Index", 0));
-        buf_add(b, " text ");
-        i_qstr(b, text);
-        if (key != NULL)
-        {
-            buf_add(b, " key ");
-            i_qstr(b, key);
-        }
-        if (i_true(c, "Checked"))
-            buf_add(b, " checked");
-        if (i_prop(c, "Enabled") != NULL && !i_true(c, "Enabled"))
-            buf_add(b, " disabled");
-        buf_add(b, " }\n");
-        free(key);
+        if (nb_eq(c->kids[i]->type, "VB.Menu"))
+            i_menu(f, o, c->kids[i]);
     }
     if (i_prop(c, "Visible") != NULL && !i_true(c, "Visible"))
         i_note(f->im, "%s: %s: a hidden menu is shown (set its Visible in Form_Load)", f->file, name);
-    free(text);
+    free(key);
     free(name);
 }
 
 /*---------------------------------------------------------------------------*/
 
-/* The Timers of a container and those inside it: timer <name> { interval <ms> [disabled] } */
-static void i_timers(FOut *f, Ctl *c)
+/* The Timers of a container and those inside it: TTimer objects of the form */
+static void i_timers(FOut *f, XfmObj *form, Ctl *c)
 {
     int i;
     for (i = 0; i < c->nkids; ++i)
@@ -1072,23 +949,16 @@ static void i_timers(FOut *f, Ctl *c)
         if (nb_eq(t->type, "VB.Timer"))
         {
             char *name = i_name(f, t);
-            int interval = i_num(t, "Interval", 0);
-            int off = i_prop(t, "Enabled") != NULL && !i_true(t, "Enabled");
-            i_ind(&f->b, 1);
-            buf_printf(&f->b, "timer %s", name);
-            if (interval > 0 || off)
-            {
-                buf_add(&f->b, " {");
-                if (interval > 0)
-                    buf_printf(&f->b, " interval %d", interval);
-                buf_add(&f->b, off ? " disabled }" : " }");
-            }
-            buf_add(&f->b, "\n");
+            XfmObj *o = xfm_new("TTimer", name);
+            xfm_add(form, o, -1);
+            xfm_set_int(o, "Interval", i_num(t, "Interval", 0));
+            if (i_prop(t, "Enabled") != NULL && !i_true(t, "Enabled"))
+                xfm_set(o, "Enabled", "False");
             free(name);
         }
         else if (t->nkids > 0 && !nb_eq(t->type, "VB.Menu"))
         {
-            i_timers(f, t);
+            i_timers(f, form, t);
         }
     }
 }
@@ -1120,7 +990,7 @@ static void i_dialogs(Buf *out, const char *code, const SList *dialogs)
 
 /*---------------------------------------------------------------------------*/
 
-/* A VB6 form: name.frm (its code) and name.nform (its layout); *vbname the form's name */
+/* A VB6 form: name.frm (its code) and name.xfm (its form, as AESBuilder writes one); *vbname the form's name */
 static void i_form(VBImport *im, const char *file, const char *text, char **vbname)
 {
     const char *code = NULL;
@@ -1128,7 +998,9 @@ static void i_form(VBImport *im, const char *file, const char *text, char **vbna
     char base[256];
     FOut f;
     Buf out = {NULL, 0, 0};
+    XfmObj *form;
     const char *dot = strrchr(i_filename(file), '.');
+    int i, menus = 0;
     snprintf(base, sizeof(base), "%.*s", dot != NULL ? (int)(dot - i_filename(file)) : (int)strlen(i_filename(file)), i_filename(file));
     *vbname = NULL;
     if (root == NULL)
@@ -1144,38 +1016,38 @@ static void i_form(VBImport *im, const char *file, const char *text, char **vbna
     if (nb_eq(root->type, "VB.MDIForm"))
         i_note(im, "%s: an MDI form becomes a form of its own", f.file);
 
-    buf_add(&f.b, "form ");
-    buf_add(&f.b, i_reserved(root->name) ? "vbform" : root->name);
-    buf_add(&f.b, " {\n");
+    form = xfm_new("TForm", i_reserved(root->name) ? "vbform" : root->name);
     if (i_prop(root, "Caption") != NULL)
+        i_text(form, "Caption", i_prop(root, "Caption"));
+    xfm_set_int(form, "ClientWidth", i_px(i_num(root, "ClientWidth", root->width)));
+    xfm_set_int(form, "ClientHeight", i_px(i_num(root, "ClientHeight", root->height)));
+    i_controls(&f, form, root->kids, root->nkids);
+    i_timers(&f, form, root);
+    for (i = 0; i < root->nkids; ++i)
+        menus |= nb_eq(root->kids[i]->type, "VB.Menu");
+    if (menus)
     {
-        buf_add(&f.b, "    title ");
-        i_qstr(&f.b, i_prop(root, "Caption"));
-        buf_add(&f.b, "\n");
-    }
-    {
-        int i;
+        XfmObj *bar = xfm_new("TMainMenu", "MainMenu1");
+        xfm_add(form, bar, -1);
+        xfm_set(form, "Menu", "MainMenu1");
         for (i = 0; i < root->nkids; ++i)
         {
             if (nb_eq(root->kids[i]->type, "VB.Menu"))
-                i_menu(&f, root->kids[i], 1, 1);
+                i_menu(&f, bar, root->kids[i]);
         }
     }
-    i_timers(&f, root);
-    i_ind(&f.b, 1);
-    i_layout(&f, root->kids, root->nkids, 1, root, i_num(root, "ClientWidth", root->width));
-    buf_add(&f.b, "}\n");
     {
         char name[300];
-        snprintf(name, sizeof(name), "%s.nform", base);
-        i_output(im, name, i_strndup(f.b.p, f.b.len));
+        char *xfm = xfm_write(form);
+        snprintf(name, sizeof(name), "%s.xfm", base);
+        i_output(im, name, xfm);
         snprintf(name, sizeof(name), "%s.frm", base);
         i_dialogs(&out, code, &f.dialogs);
         i_output(im, name, i_strndup(out.p != NULL ? out.p : "", out.len));
     }
     *vbname = i_strdup(root->name);
+    xfm_free(form);
     buf_free(&out);
-    buf_free(&f.b);
     i_free(&f.names);
     i_free(&f.dialogs);
     i_ctl_free(root);
@@ -1262,7 +1134,7 @@ void vbimport_run(VBImport *im)
             int at = f < 0 ? start : f;
             if (at < 0 || (f >= 0 && f == start))
                 continue;
-            buf_printf(&b, "    file \"%s.frm\"\n    file \"%s.nform\"\n", forms.p[at], forms.p[at]);
+            buf_printf(&b, "    file \"%s.frm\"\n    file \"%s.xfm\"\n", forms.p[at], forms.p[at]);
         }
         for (f = 0; f < others.n; ++f)
             buf_printf(&b, "    file \"%s\"\n", others.p[f]);

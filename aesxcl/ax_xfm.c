@@ -80,6 +80,10 @@ static int value_of(const char *text, AxValue *v, char **owned)
         v->type = AXV_BOOL, v->i = ieq(text, "True");
         return 1;
     }
+    if (*text == '$' && isxdigit((unsigned char)text[1])) {     /* Delphi's hex ($00FF0000: a TColor) */
+        v->type = AXV_INT, v->i = (long long)(int32_t)strtoul(text + 1, NULL, 16), v->r = (double)v->i;
+        return 1;
+    }
     if (isdigit((unsigned char)*text) || ((*text == '-' || *text == '+') && isdigit((unsigned char)text[1]))) {
         if (strpbrk(text, ".eE")) {
             v->type = AXV_REAL, v->r = strtod(text, NULL), v->i = (long long)v->r;
@@ -147,6 +151,55 @@ static void collection(AxControl *c, const XfmObj *o, const char *prop, const ch
     }
 }
 
+/* Picture.Data, Glyph.Data: Delphi's {hex}, a graphic's class name (Picture's: a length byte and the name), its
+ * size (a bitmap's: 4 bytes), then the file's bytes (BMP, PNG, JPEG, GIF); 1 when it was a picture and set */
+static int picture_data(AxControl *c, const char *prop, const char *text)
+{
+    size_t n = strlen(prop);
+    int glyph = n >= 10 && !strcmp(prop + n - 10, "Glyph.Data");
+    if (!glyph && !(n >= 12 && !strcmp(prop + n - 12, "Picture.Data")))
+        return 0;
+    unsigned char *b = malloc(strlen(text) / 2 + 1);
+    size_t k = 0;
+    int hi = -1;
+    for (const char *p = text; *p && *p != '}'; p++) {
+        int d = isdigit((unsigned char)*p) ? *p - '0' : isxdigit((unsigned char)*p) ? tolower((unsigned char)*p) - 'a' + 10 : -1;
+        if (d < 0)
+            continue;
+        if (hi < 0)
+            hi = d;
+        else
+            b[k++] = (unsigned char)(hi << 4 | d), hi = -1;
+    }
+    size_t at = 0;
+    if (!glyph && k > 0 && b[0] > 0 && b[0] < 64 && (size_t)b[0] + 1 <= k && isalpha(b[1]))
+        at = 1 + b[0];                      /* (TPngImage, TBitmap, TJPEGImage...) */
+    uint32_t *px = NULL;
+    int w = 0, h = 0;
+    for (int tries = 0; tries < 2 && !px && at < k; tries++, at += 4)   /* (a bitmap's size before its file) */
+        px = ax_decode_picture(b + at, (int)(k - at), &w, &h);
+    free(b);
+    if (!px)
+        return 0;
+    if (glyph)
+        ax_set_glyph_rgba(c, px, w, h);
+    else
+        ax_set_picture_rgba(c, px, w, h);
+    free(px);
+    return 1;
+}
+
+/* what a value depends on the others for: set after them */
+static int is_late(const char *n)
+{
+    static const char *names[] = { "Position", "ItemIndex", "Value", "Selected", "Row", "Col", "ActivePageIndex",
+                                   "TabIndex", "FilterIndex", "SelStart", "SelLength", NULL };
+    for (int i = 0; names[i]; i++)
+        if (!strcmp(n, names[i]))
+            return 1;
+    return 0;
+}
+
 /* the designer's own, nothing at run time */
 static int designers(const char *n)
 {
@@ -202,13 +255,16 @@ static void apply(AxControl *c, const XfmObj *o, AxXfmBinder bind, void *data)
             skip_note(o, p->name);
         free(lines);
     }
-    for (int i = 0; i < o->nprops; i++) {
-        const XfmProp *p = &o->props[i];
+    /* then the rest; what depends on them (a position in its range, an index into a list) last */
+    for (int i = 0; i < 2 * o->nprops; i++) {
+        const XfmProp *p = &o->props[i % o->nprops];
+        if ((i < o->nprops) == is_late(p->name))
+            continue;
         const char *v = p->value;
         while (*v == ' ')
             v++;
-        if (*v == '(' || designers(p->name))
-            continue;
+        if (*v == '(' || (designers(p->name) && !(c->kind == AX_FONTDIALOG && !strncmp(p->name, "Font.", 5))))
+            continue;                       /* (a font dialog's Font is its value, not the designer's) */
         if (AX_NONVISUAL(c->kind) && (!strcmp(p->name, "Left") || !strcmp(p->name, "Top")))
             continue;                       /* (where the designer shows a timer, a menu, a dialog) */
         if (!strncmp(p->name, "On", 2) && isupper((unsigned char)p->name[2])) {
@@ -220,8 +276,9 @@ static void apply(AxControl *c, const XfmObj *o, AxXfmBinder bind, void *data)
             collection(c, o, p->name, v);
             continue;
         }
-        if (*v == '{') {                    /* binary data (a picture, a glyph): A6 */
-            skip_note(o, p->name);
+        if (*v == '{') {                    /* binary data: a picture, a glyph (others: skipped) */
+            if (!picture_data(c, p->name, v))
+                skip_note(o, p->name);
             continue;
         }
         if (is_ref(p->name)) {

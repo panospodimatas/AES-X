@@ -1,0 +1,41 @@
+object Form1: TForm
+  Caption = 'Files in gxBasic'
+  ClientWidth = 640
+  ClientHeight = 291
+  object Drive1: TDriveComboBox
+    Left = 10
+    Top = 10
+    Width = 410
+    Height = 23
+  end
+  object cboPattern: TComboBox
+    Left = 430
+    Top = 10
+    Width = 200
+    Height = 23
+    Text = '*.*'
+    Items.Strings = (
+      '*.*'
+      '*.txt'
+      '*.bas;*.frm;*.cls'
+      '*.png;*.jpg')
+  end
+  object Dir1: TDirectoryListBox
+    Left = 10
+    Top = 39
+    Width = 410
+    Height = 220
+  end
+  object File1: TFileListBox
+    Left = 430
+    Top = 39
+    Width = 200
+    Height = 220
+  end
+  object lblFile: TLabel
+    Left = 10
+    Top = 265
+    Width = 410
+    Height = 16
+  end
+end

@@ -460,6 +460,19 @@ void ax_set_stretch(AxControl *c, int on) { struct tooldata *d = td(c); if (d) {
 void ax_set_proportional(AxControl *c, int on) { struct tooldata *d = td(c); if (d) { d->proportional = on != 0; ax_invalidate(c); } }
 void ax_set_center(AxControl *c, int on) { struct tooldata *d = td(c); if (d) { d->center = on != 0; ax_invalidate(c); } }
 
+/* its picture's pixels (an image's Picture, a button's Glyph; a picture box's: ax_desc.c), NULL none */
+const uint32_t *ax_picture_pixels(const AxControl *c, int *w, int *h)
+{
+    struct tooldata *d = td(c);
+    *w = *h = 0;
+    if (c && c->kind == AX_PAINTBOX)
+        return ax_pbx_pixels(c, w, h);
+    if (!d || !d->glyph.px)
+        return NULL;
+    *w = d->glyph.w, *h = d->glyph.h;
+    return d->glyph.px;
+}
+
 void ax_picture_size(const AxControl *c, int *w, int *h)
 {
     struct tooldata *d = td(c);
