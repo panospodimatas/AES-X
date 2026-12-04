@@ -426,14 +426,14 @@ void ax_set_bitbtn_kind(AxControl *c, int kind)
     if (!d || c->kind != AX_BITBTN)
         return;
     static const struct { const char *caption; int mr; } k[] = {
-        { NULL, 0 }, { "OK", AX_MROK }, { "Cancel", AX_MRCANCEL }, { "&Help", 0 }, { "&Yes", AX_MRYES },
-        { "&No", AX_MRNO }, { "&Close", 0 }, { "Abort", AX_MRABORT }, { "&Retry", AX_MRRETRY }, { "&Ignore", AX_MRIGNORE },
-        { "&All", 12 } };
+        { NULL, 0 }, { "AX_OK", AX_MROK }, { "AX_CANCEL", AX_MRCANCEL }, { "AX_HELP", 0 }, { "AX_YES", AX_MRYES },
+        { "AX_NO", AX_MRNO }, { "AX_CLOSE", 0 }, { "AX_ABORT", AX_MRABORT }, { "AX_RETRY", AX_MRRETRY }, { "AX_IGNORE", AX_MRIGNORE },
+        { "AX_ALL", 12 } };                 /* (their words: ax_tr, A6d) */
     if (kind < 0 || kind > AX_BKALL)
         return;
     d->kind = kind;
     if (k[kind].caption)
-        ax_set_caption(c, k[kind].caption);
+        ax_set_caption(c, ax_tr(k[kind].caption));
     c->modal_result = k[kind].mr;
     if (kind == AX_BKOK)
         ax_set_default(c, 1);

@@ -246,6 +246,7 @@ foreach ($f in Get-ChildItem "$avc\demo\cpp\*.cpp") {
 $ld = & $clangxx --target=x86_64-w64-mingw32 -mwindows @cppobjs $lib @libs -o (Join-Path $out 'cppdemo.exe') 2>&1 | Out-String
 if ($LASTEXITCODE) { Write-Host $ld; throw 'link failed: cppdemo' }
 Copy-Item "$avc\demo\cpp\*.dfm" $out -Force
+Copy-Item "$avc\demo\lang" $out -Recurse -Force             # (A6d: lang.exe's pack and form)
 $progs += @{ name = 'cppdemo' }
 # the runtime DLLs beside the program: llvm-mingw's thread library; cairo's whole stack for -Gfx cairo
 Copy-Item "$Llvm\x86_64-w64-mingw32\bin\libwinpthread-1.dll" $out -Force

@@ -213,6 +213,15 @@ static void i_OnResize(AxControl *sender, void *data)
         i_run(f, f->def->resize, NULL);
 }
 
+/* A6d: the program's language changed (its .xfm words already are in it): Form_LanguageChange */
+static void i_OnLanguageChange(AxControl *sender, void *data)
+{
+    GxForm *f = data;
+    (void)sender;
+    if (f->def->language != NULL)
+        i_run(f, f->def->language, NULL);
+}
+
 static void i_fire_key(i_Ctl *c, int32_t event, int16_t *key);
 
 /* What the control's binding hands out: its handlers; then what they let go is let go (a timer's, in the loop) */
@@ -386,6 +395,8 @@ void gx_form_init(GxForm *f, const GxFormDef *def)
     /* Form_Resize: when the form shows, and as its window changes size */
     if (def->resize != NULL)
         ax_on_resize(form, i_OnResize, f);
+    if (def->language != NULL)
+        ax_on_language_change(form, i_OnLanguageChange, f);
 
     /* What the user does is listened to; the timers tick from now on (in the loop, after Form_Load) */
     for (i = 0; i < def->nctl; ++i)
@@ -771,6 +782,10 @@ void gx_gui_init(void)
     gx_clip_setdata_fn = gxdraw_clip_set;   /* (A6c: pictures on the clipboard) */
     gx_clip_getdata_fn = gxdraw_clip_get;
     gx_clip_haspic_fn = gxdraw_clip_has;
+    gx_tr_fn = ax_tr;                       /* (A6d: AESXCL's language packs) */
+    gx_langpack_fn = ax_lang_load;
+    gx_language_fn = ax_language;
+    gx_setlanguage_fn = ax_set_language;
 }
 
 /* After Sub Main: with no form shown, the program is over */

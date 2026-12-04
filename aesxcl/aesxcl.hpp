@@ -869,6 +869,7 @@ public:
     AX_EVENT_PROP(OnHide, TNotifyEvent)
     AX_EVENT_PROP(OnClose, TCloseEvent)
     AX_EVENT_PROP(OnCloseQuery, TCloseQueryEvent)
+    AX_EVENT_PROP(OnLanguageChange, TNotifyEvent)  /* (A6d: the language changed; its form file's words are already) */
 };
 typedef TForm TCustomForm;
 
@@ -918,6 +919,13 @@ extern TApplication *Application;
 void ShowMessage(const String &msg);
 int MessageDlg(const String &msg, TMsgDlgType type, TMsgDlgButtons buttons, int help = 0);
 bool InputQuery(const String &caption, const String &prompt, String &value);
+
+/* languages (A6d; aesxcl.h's ax_lang_*): a program's words by id from a pack folder (strings.msg, po\LL.po), the
+ * form files' words translated as they load, the language changed while it runs (each form's OnLanguageChange) */
+inline int LoadLanguagePack(const String &dir) { return ax_lang_load(dir.c_str()); }
+inline String Tr(const String &id) { return String(ax_tr(id.c_str())); }
+inline String GetLanguage() { return String(ax_language()); }
+inline void SetLanguage(const String &lang) { ax_set_language(lang.c_str()); }  /* "": the system's */
 String InputBox(const String &caption, const String &prompt, const String &def);
 
 /* a form file's control's object, of its class (generated: the components' classes) */

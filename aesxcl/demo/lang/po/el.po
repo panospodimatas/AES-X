@@ -1,0 +1,58 @@
+# lang.exe, el: its words from GemX Notepad's pack (the free desktops' translators, # from:); a format of
+# figures alone, and one whose conversions are not its English's (a test: it must not be used)
+# SPDX-License-Identifier: GPL-2.0-or-later
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: el\n"
+
+# from: GTK 3
+#. File
+msgid "TXT_FILE"
+msgstr "Αρχείο"
+
+# from: GTK 3
+#. Edit
+msgid "TXT_EDIT"
+msgstr "Επεξεργασία"
+
+# from: Geany
+#. View
+msgid "TXT_VIEW"
+msgstr "Προβολή"
+
+#. Not in any language
+msgid "TXT_UNTRANSLATED"
+msgstr ""
+
+#. Line %d of %d
+msgid "TXT_LINES"
+msgstr "%d / %d"
+
+#. %s files
+msgid "TXT_BAD"
+msgstr "%d"
+
+# a fuzzy one is not used
+#, fuzzy
+#. New
+msgid "TXT_NEW"
+msgstr "Νέο"
+
+# the form's (LangForm.xfm): from: GTK 3, Geany
+msgid "LangForm.FileButton.Caption"
+msgstr "Αρχείο"
+
+msgid "LangForm.EditLabel.Caption"
+msgstr "Επεξεργασία"
+
+msgid "LangForm.FileButton.Hint"
+msgstr "Αποθήκευση"
+
+msgid "LangForm.Kinds.Items"
+msgstr ""
+"Νέο\n"
+"Άνοιγμα..."
+
+msgid "LangForm.MenuView.Caption"
+msgstr "Προβολή"

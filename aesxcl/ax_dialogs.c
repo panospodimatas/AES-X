@@ -28,6 +28,7 @@ struct dlgdata {
     char *find_text, *replace_text;
     int find_options;
     AxControl *form;                        /* a find or replace dialog's */
+    char lang[32];                          /*   made in that language (A6d) */
 };
 
 static int is_dialog(const AxControl *c)
@@ -139,39 +140,39 @@ static void fd_make(AxControl *c)
     int rep = c->kind == AX_REPLACEDIALOG;
     AxControl *f = ax_create(AX_FORM, NULL, rep ? "ReplaceDialog" : "FindDialog");
     d->form = f;
-    ax_set_caption(f, rep ? "Replace" : "Find");
+    ax_set_caption(f, ax_tr(rep ? "AX_REPLACE_TITLE" : "AX_FIND_TITLE"));
     ax_set_border_style(f, AX_BSDIALOG);
     ax_set_form_position(f, AX_POMAINFORMCENTER);
     ax_set_client_size(f, 400, rep ? 150 : 120);
-    AxControl *l = put(AX_LABEL, f, "FindLabel", "Fi&nd what:", 10, 14, -1, -1);
+    AxControl *l = put(AX_LABEL, f, "FindLabel", ax_tr("AX_FIND_WHAT"), 10, 14, -1, -1);
     AxControl *e = put(AX_EDIT, f, "FindEdit", NULL, 100, 10, 186, 23);
     ax_set_focus_control(l, e);
     int y = 44;
     if (rep) {
-        l = put(AX_LABEL, f, "ReplaceLabel", "Re&place with:", 10, 48, -1, -1);
+        l = put(AX_LABEL, f, "ReplaceLabel", ax_tr("AX_REPLACE_WITH"), 10, 48, -1, -1);
         e = put(AX_EDIT, f, "ReplaceEdit", NULL, 100, 44, 186, 23);
         ax_set_focus_control(l, e);
         y = 80;
     }
-    put(AX_CHECKBOX, f, "WholeWord", "Match &whole word only", 10, y, 170, 20);
-    put(AX_CHECKBOX, f, "MatchCase", "Match &case", 10, y + 24, 170, 20);
+    put(AX_CHECKBOX, f, "WholeWord", ax_tr("AX_WHOLE_WORD"), 10, y, 170, 20);
+    put(AX_CHECKBOX, f, "MatchCase", ax_tr("AX_MATCH_CASE"), 10, y + 24, 170, 20);
     if (!rep) {
-        AxControl *g = put(AX_GROUPBOX, f, "Direction", "Direction", 186, 40, 100, 66);
-        put(AX_RADIOBUTTON, g, "Up", "&Up", 10, 20, 80, 20);
-        put(AX_RADIOBUTTON, g, "Down", "&Down", 10, 40, 80, 20);
+        AxControl *g = put(AX_GROUPBOX, f, "Direction", ax_tr("AX_DIRECTION"), 186, 40, 100, 66);
+        put(AX_RADIOBUTTON, g, "Up", ax_tr("AX_UP"), 10, 20, 80, 20);
+        put(AX_RADIOBUTTON, g, "Down", ax_tr("AX_DOWN"), 10, 40, 80, 20);
     }
-    AxControl *b = put(AX_BUTTON, f, "FindNextButton", "&Find Next", 300, 10, 90, 26);
+    AxControl *b = put(AX_BUTTON, f, "FindNextButton", ax_tr("AX_FIND_NEXT"), 300, 10, 90, 26);
     ax_set_default(b, 1);
     ax_on_click(b, FindNextClick, c);
     int by = 42;
     if (rep) {
-        b = put(AX_BUTTON, f, "ReplaceButton", "&Replace", 300, by, 90, 26);
+        b = put(AX_BUTTON, f, "ReplaceButton", ax_tr("AX_REPLACE"), 300, by, 90, 26);
         ax_on_click(b, ReplaceClick, c);
-        b = put(AX_BUTTON, f, "ReplaceAllButton", "Replace &All", 300, by + 32, 90, 26);
+        b = put(AX_BUTTON, f, "ReplaceAllButton", ax_tr("AX_REPLACE_ALL"), 300, by + 32, 90, 26);
         ax_on_click(b, ReplaceClick, c);
         by += 64;
     }
-    b = put(AX_BUTTON, f, "CancelButton", "Cancel", 300, by, 90, 26);
+    b = put(AX_BUTTON, f, "CancelButton", ax_tr("AX_CANCEL"), 300, by, 90, 26);
     ax_set_cancel(b, 1);
     ax_on_click(b, CancelClick, c);
 }
@@ -179,8 +180,14 @@ static void fd_make(AxControl *c)
 static void fd_show(AxControl *c)
 {
     struct dlgdata *d = c->ud;
-    if (!d->form)
+    if (d->form && strcmp(d->lang, ax_language())) {  /* (the language changed: its words made again) */
+        ax_free(d->form);
+        d->form = NULL;
+    }
+    if (!d->form) {
         fd_make(c);
+        snprintf(d->lang, sizeof(d->lang), "%s", ax_language());
+    }
     AxControl *f = d->form;
     ax_set_text(ax_find(f, "FindEdit"), d->find_text);
     AxControl *re = ax_find(f, "ReplaceEdit");
@@ -326,14 +333,20 @@ int ax_message_dlg(const char *text, int type, int buttons)
 #else
     /* the AES's alert: [icon][text|lines][buttons] */
     static const struct { int bit, mr; const char *word; } b[] = {
-        { AX_MBYES, AX_MRYES, "Yes" }, { AX_MBNO, AX_MRNO, "No" }, { AX_MBOK, AX_MROK, "OK" },
-        { AX_MBCANCEL, AX_MRCANCEL, "Cancel" }, { AX_MBABORT, AX_MRABORT, "Abort" }, { AX_MBRETRY, AX_MRRETRY, "Retry" },
-        { AX_MBIGNORE, AX_MRIGNORE, "Ignore" } };
+        { AX_MBYES, AX_MRYES, "AX_YES" }, { AX_MBNO, AX_MRNO, "AX_NO" }, { AX_MBOK, AX_MROK, "AX_OK" },
+        { AX_MBCANCEL, AX_MRCANCEL, "AX_CANCEL" }, { AX_MBABORT, AX_MRABORT, "AX_ABORT" }, { AX_MBRETRY, AX_MRRETRY, "AX_RETRY" },
+        { AX_MBIGNORE, AX_MRIGNORE, "AX_IGNORE" } };   /* (their words: ax_tr, the '&'s out) */
     char alert[1024], words[128] = "";
     int mr[8], n = 0;
     for (size_t k = 0; k < sizeof(b) / sizeof(b[0]) && n < 3; k++)
         if ((buttons ? buttons : AX_MBOK) & b[k].bit) {
-            snprintf(words + strlen(words), sizeof(words) - strlen(words), "%s%s", n ? "|" : "", b[k].word);
+            size_t at = strlen(words);
+            if (n && at + 1 < sizeof(words))
+                words[at++] = '|';
+            for (const char *w = ax_tr(b[k].word); *w && at + 1 < sizeof(words); w++)
+                if (*w != '&')
+                    words[at++] = *w;
+            words[at] = 0;
             mr[n++] = b[k].mr;
         }
     char body[700];
@@ -362,10 +375,10 @@ int ax_input_query(const char *caption, const char *prompt, char *value, int roo
     put(AX_LABEL, f, "Prompt", prompt ? prompt : "", 10, 12, -1, -1);
     AxControl *e = put(AX_EDIT, f, "Value", NULL, 10, 34, 300, 23);
     ax_set_text(e, value ? value : "");
-    AxControl *b = put(AX_BUTTON, f, "OKButton", "OK", 140, 72, 80, 28);
+    AxControl *b = put(AX_BUTTON, f, "OKButton", ax_tr("AX_OK"), 140, 72, 80, 28);
     ax_set_default(b, 1);
     ax_set_modal_result(b, AX_MROK);
-    b = put(AX_BUTTON, f, "CancelButton", "Cancel", 230, 72, 80, 28);
+    b = put(AX_BUTTON, f, "CancelButton", ax_tr("AX_CANCEL"), 230, 72, 80, 28);
     ax_set_cancel(b, 1);
     ax_set_modal_result(b, AX_MRCANCEL);
     int r = ax_show_modal(f) == AX_MROK;

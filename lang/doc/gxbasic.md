@@ -101,7 +101,19 @@ End Sub
 
 Every control has Name, Enabled, Visible and SetFocus. A form has Caption,
 Show, Hide, `Controls`, and the events `Form_Load`, `Form_Initialize`,
-`Form_Resize` and `Form_Unload(Cancel)`. `Unload Me` closes it.
+`Form_Resize`, `Form_Unload(Cancel)` and `Form_LanguageChange`. `Unload Me`
+closes it.
+
+**Languages (A6d):** a program's words by id, from a pack folder as GemX's
+apps keep theirs: `strings.msg` the English (`TXT_OPEN_DOTS  Open...` a
+line), `po\el.po` each language's (gettext's `.po`, msgid the id).
+`App.LoadLanguagePack(App.Path & "\lang")` reads it; `LoadResString(id)`
+gives a word in the language (an id is a name or a number, as VB6's
+`LoadResString(101)`; none: the id itself). `App.Language` is the language
+(`"en"`, `"el"`; the system's at first: LANG, else Windows's); set while the
+program runs, every form's `.xfm` words (their ids `Form1.Command1.Caption`,
+in the same `.po` files) are translated again, then each form's
+`Form_LanguageChange` sets what the program made in code.
 
 **Control arrays:** controls of one name with an `index` share a handler that
 gets the index, as in VB6. `opt(2).Caption`, `opt.Count`, `opt.UBound` and
@@ -112,7 +124,8 @@ click adds a menu to the menu bar, an item to the selected menu, or a timer.
 
 **VB6's objects:**
 
-- `App`: Path, EXEName, Title, hInstance, ThreadID, PrevInstance.
+- `App`: Path, EXEName, Title, hInstance, ThreadID, PrevInstance; Language
+  and LoadLanguagePack (A6d, above).
 - `Screen`: Width, Height (twips), TwipsPerPixelX/Y, MousePointer.
 - `Clipboard`: GetText, SetText, Clear, GetFormat (text).
 - `Forms`: the forms shown, a Collection.

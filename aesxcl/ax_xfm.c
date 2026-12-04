@@ -39,7 +39,7 @@ static const struct { const char *name; int ev; } g_events[] = {
     { "OnSectionResize", EV_SECTIONRESIZE }, { "OnExpanded", EV_EXPANDED }, { "OnCollapsed", EV_COLLAPSED },
     { "OnFind", EV_FIND }, { "OnReplace", EV_REPLACE }, { "OnExecute", EV_EXECUTE }, { "OnUpdate", EV_UPDATE },
     { "OnPaint", EV_PAINT }, { "OnMouseDown", EV_MOUSEDOWN }, { "OnMouseMove", EV_MOUSEMOVE }, { "OnMouseUp", EV_MOUSEUP },
-    { "OnSetEditText", EV_CHANGE }, { "OnDrawCell", EV_DRAWCELL },
+    { "OnSetEditText", EV_CHANGE }, { "OnDrawCell", EV_DRAWCELL }, { "OnLanguageChange", EV_LANGUAGE },
 };
 
 /* an event's handler by the event's name ("OnClick"): the function's type is the event's (AxNotifyEvent,
@@ -268,6 +268,8 @@ static void apply(AxControl *c, const XfmObj *o, AxXfmBinder bind, void *data)
             *dot = 0;
         char *lines = xfm_strings(o, p->name);
         AxValue val = { AXV_STR, 0, 0, lines ? lines : "" };
+        if (lines && ax_lang_translatable(base))     /* (A6d: Items in the language) */
+            val.s = (char *)ax_lang_form_text(c, base, lines);
         int r = ax_member_set(c, base, NULL, 0, &val);
         if (r == AX_MEMBER_NONE && !strcmp(base, "Lines"))
             r = ax_member_set(c, "Text", NULL, 0, &val);
@@ -320,6 +322,8 @@ static void apply(AxControl *c, const XfmObj *o, AxXfmBinder bind, void *data)
             skip_note(o, p->name);
             continue;
         }
+        if (owned && ax_lang_translatable(p->name))  /* (A6d: a quoted word in the language) */
+            val.s = (char *)ax_lang_form_text(c, p->name, owned);
         int r = ax_member_set(c, p->name, NULL, 0, &val);
         if (r == AX_MEMBER_NONE && (!strncmp(p->name, "Font.", 5) || !strncmp(p->name, "Parent", 6)))
             r = AX_MEMBER_KEPT;             /* (a component with no font, no colour: nothing to set) */

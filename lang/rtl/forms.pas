@@ -71,6 +71,7 @@ type
     FOnKeyDown: TKeyEvent;
     FOnKeyUp: TKeyEvent;
     FOnKeyPress: TKeyPressEvent;
+    FOnLanguageChange: TNotifyEvent;
     procedure SetColor(Value: TColor);
     function GetClientWidth: Integer;
     function GetClientHeight: Integer;
@@ -141,6 +142,8 @@ type
     property OnHide: TNotifyEvent read FOnHide write FOnHide;
     property OnClose: TCloseEvent read FOnClose write FOnClose;
     property OnCloseQuery: TCloseQueryEvent read FOnCloseQuery write FOnCloseQuery;
+    { A6d: the language changed (LangPacks.SetLanguage); the .xfm's words already are in it }
+    property OnLanguageChange: TNotifyEvent read FOnLanguageChange write FOnLanguageChange;
   end;
 
   TApplication = class(TComponent)
@@ -323,6 +326,9 @@ begin
   Result := 0;
   case Event of
     neClose: Close;
+    neLanguage:
+      if Assigned(FOnLanguageChange) then
+        FOnLanguageChange(Self);
     nePaint: Paint;
     neClick: Click;
     neDblClick: DblClick;

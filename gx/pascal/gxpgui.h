@@ -34,7 +34,8 @@ enum
 {
     NPG_E_CLOSE = 100,
     NPG_E_KEYDOWN = 101,                    /* a form's surface's keys: Delphi's virtual key (VK_), which OnKeyDown may change */
-    NPG_E_KEYUP = 102
+    NPG_E_KEYUP = 102,
+    NPG_E_LANGUAGE = 103                    /* A6d: the program's language changed (its .xfm words already are) */
 };
 
 typedef int32_t (*NPGDispatch)(void *obj, int32_t event, int16_t *key);

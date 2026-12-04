@@ -1,0 +1,17 @@
+object LangForm: TForm
+  Caption = 'Languages'
+  ClientWidth = 220
+  ClientHeight = 90
+  object Button1: TButton
+    Left = 8
+    Top = 8
+    Width = 100
+    Height = 26
+    Caption = 'Edit'
+  end
+  object Label1: TLabel
+    Left = 8
+    Top = 50
+    Caption = ''
+  end
+end

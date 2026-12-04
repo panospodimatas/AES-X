@@ -54,6 +54,12 @@ void __fastcall TForm1::FormCreate(TObject *Sender)
         c->Brush->Color = State.Contains(gdSelected) ? clHighlight : clWindow;
         c->FillRect(Rect);
     };
+    // A6d: the language changed while it runs (this form's OnLanguageChange), a word by id (none: the id)
+    OnLanguageChange = [](TObject *) { std::printf("language changed: %s\n", GetLanguage().c_str()); };
+    String was = GetLanguage();
+    SetLanguage("de");
+    SetLanguage(was);
+    std::printf("word: %s\n", Tr("TXT_NO_SUCH_WORD").c_str());
     ListBox1->Items->Add("Margaret");
     ComboBox1->Items->Add("Greetings");
     std::printf("created: %d components, list %d, combo \"%s\", memo \"%s\"\n", ComponentCount,

@@ -1,0 +1,45 @@
+object LangForm: TForm
+  Left = 0
+  Top = 0
+  Caption = 'Languages'
+  ClientHeight = 150
+  ClientWidth = 360
+  Menu = MainMenu1
+  OnLanguageChange = LangFormLanguageChange
+  object FileButton: TButton
+    Left = 12
+    Top = 12
+    Width = 120
+    Height = 28
+    Caption = 'File'
+    Hint = 'Save'
+  end
+  object EditLabel: TLabel
+    Left = 150
+    Top = 18
+    Caption = 'Edit'
+  end
+  object Kinds: TComboBox
+    Left = 12
+    Top = 56
+    Width = 160
+    Height = 24
+    Style = csDropDownList
+    Items.Strings = (
+      'New'
+      'Open...')
+    ItemIndex = 1
+  end
+  object CodeLabel: TLabel
+    Left = 12
+    Top = 100
+    Caption = ''
+  end
+  object MainMenu1: TMainMenu
+    Left = 300
+    Top = 100
+    object MenuView: TMenuItem
+      Caption = 'View'
+    end
+  end
+end

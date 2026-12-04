@@ -1,0 +1,22 @@
+object Langs: TLangs
+  Caption = 'Languages'
+  ClientWidth = 240
+  ClientHeight = 90
+  object FileButton: TButton
+    Left = 8
+    Top = 8
+    Width = 100
+    Height = 26
+    Caption = 'File'
+  end
+  object EditLabel: TLabel
+    Left = 120
+    Top = 12
+    Caption = 'Edit'
+  end
+  object CodeLabel: TLabel
+    Left = 8
+    Top = 50
+    Caption = ''
+  end
+end

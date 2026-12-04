@@ -135,6 +135,13 @@ Invoke-Case 'fonts' 'wait:1200;wshot:t-fonts.png;movew:80,120;wait:1400;movew:30
     'label sized by its font: ok', 'parent font: ok', 'own font: ok', 'own colour: ok', "group's font to its label: ok", 'word wrap: ok', 'check box font: ok', 'form colour: ok',
     'member Color: ok', 'member Font: ok', 'member TextHint, Alignment: ok', 'member Hint: ok', 'member Font.Style: ok',
     'tip: Button1 "A button in a font of its own|its long hint"', "tip: Memo1 ""The memo's hint""", 'deep: clicked', 'ended') 'fonts.exe' $null @('FAIL')
+# A6d: lang.exe -- a pack folder as GemX's apps keep theirs (strings.msg, po\el.po, po\de.po), the system's language
+# from LANG (el_GR: the el pack), a fuzzy and a wrong format not used, a .xfm form in Greek as it loads, then German,
+# English and the system's again while it runs (its words, a list's items with its index, OnLanguageChange's)
+Invoke-Case 'lang' 'wait:400;wshot:t-lang-el.png;wait:700;wshot:t-lang-de.png;wait:2400' @(
+    'system language: ok', 'pack read: ok', 'words: ok', 'fuzzy not used: ok', 'formats: ok', 'added: ok', 'el: form: ok',
+    'el: items: ok', 'de: form: ok', 'de: items, index kept: ok', 'de: in code: ok', 'de: words: ok', 'en: form: ok',
+    'en: in code: ok', 'en: own words: ok', 'system again: ok', 'ended') 'lang.exe' $null @('FAIL')
 # A3e: tools.exe -- the tool bar (a button; Bold, a check button, down and up; Center of a group of three),
 # speed buttons in a group, the bitmap buttons (OK by a click and by Return as the default; Close closes)
 Invoke-Case 'tools' 'wait:1200;clickw:13,14;clickw:90,14;wait:150;clickw:90,14;wait:150;clickw:167,14;wait:150;clickw:60,73;wait:150;clickw:150,73;wait:150;clickw:60,114;wait:150;key:1C0D;wait:200;clickw:150,114;wait:300' @(
@@ -190,7 +197,7 @@ foreach ($fmt in 'hrd', 'def', 'dfn') {
 # A4: a C++Builder project (demo\cpp: Project1.cpp, Unit1.cpp/.h/.dfm) -- its form file loaded, its fields and
 # handlers bound by name, a component made in code, closures, String, TStrings, the close event
 Invoke-Case 'cpp-form' 'wait:1500;clickw:300,23;wait:300;clickw:40,56;wait:200;clickw:300,23;wait:300;clickw:380,320;wait:200;wshot:t-cpp.png;clickw:470,320' @(
-    'bitmap: 0000FF FFFFFF FF0000 000000', 'clipboard picture: 1 20x20 FF0000', 'clipboard text: "C++ clipboard" 1 0', 'created: 28 components, list 4, combo "Hello", memo "Greetings appear here."', 'greeted: Hello, World! x1 (from Button1)',
+    'bitmap: 0000FF FFFFFF FF0000 000000', 'clipboard picture: 1 20x20 FF0000', 'clipboard text: "C++ clipboard" 1 0', 'language changed: de', 'word: TXT_NO_SUCH_WORD', 'created: 28 components, list 4, combo "Hello", memo "Greetings appear here."', 'greeted: Hello, World! x1 (from Button1)',
     'upper case: 1', 'greeted: HELLO, WORLD! x1 (from Button1)', 'cleared: 0 lines', 'closed: 2 greetings, memo 0 lines, repeat Once') 'cppdemo.exe'
 # A5a: a grid layout (a .nform's): natural sizes, margins, the expanding column and row, alignments, a nested
 # layout and a framed group, at the natural size and grown

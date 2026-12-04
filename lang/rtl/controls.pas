@@ -71,6 +71,8 @@ const
   { a form's own (one that draws on itself) }
   neKeyDown = 101;
   neKeyUp = 102;
+  { the program's language changed (A6d): the form's .xfm words are translated, OnLanguageChange the rest }
+  neLanguage = 103;
 
   { the keys' codes (Windows' virtual keys, Delphi's from its Windows unit): OnKeyDown's Key }
   VK_BACK = 8;

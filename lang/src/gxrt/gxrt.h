@@ -194,6 +194,16 @@ GxObj *gx_clip_getdata(int32_t format);
 extern void (*gx_clip_setdata_fn)(GxObj *pic);
 extern GxObj *(*gx_clip_getdata_fn)(void);
 extern int (*gx_clip_haspic_fn)(void);
+/* Languages (A6d): LoadResString(id) (a name or a number), App.LoadLanguagePack(dir), App.Language; a program with
+ * forms has AESXCL's packs (gx/basic sets the hooks), one without the id itself and English */
+GxStr gx_loadresstring(GxVar id);
+int32_t gx_app_langpack(GxStr dir);
+GxStr gx_app_language(void);
+void gx_app_setlanguage(GxStr lang);
+extern const char *(*gx_tr_fn)(const char *id);
+extern int (*gx_langpack_fn)(const char *dir);
+extern const char *(*gx_language_fn)(void);
+extern void (*gx_setlanguage_fn)(const char *lang);
 int32_t gx_screen_tpp(void);
 float gx_screen_size(int32_t height);
 int32_t gx_screen_pointer(void);
@@ -452,6 +462,7 @@ typedef struct gxformdef_s
     void (*unload)(GxForm *f, int16_t *cancel);
     void *(*menubar)(GxForm *f); /* nformc's <form>_menubar(), NULL: no menus */
     void (*resize)(GxForm *f, int16_t *key); /* Form_Resize, or NULL */
+    void (*language)(GxForm *f, int16_t *key); /* Form_LanguageChange (A6d), or NULL */
 } GxFormDef;
 
 struct gxform_s

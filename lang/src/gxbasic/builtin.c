@@ -62,6 +62,7 @@ typedef enum _bi_t
     BI_IIF,
     BI_COMMAND,
     BI_ENVIRON,
+    BI_LOADRESSTRING,
     BI_DOEVENTS,
     BI_NOW,
     BI_DATE,
@@ -202,6 +203,7 @@ static const Builtin i_BUILTINS[] = {
     {"IIf", BI_IIF, 3, 3, 0},
     {"Command", BI_COMMAND, 0, 0, 1},
     {"Environ", BI_ENVIRON, 1, 1, 1},
+    {"LoadResString", BI_LOADRESSTRING, 1, 1, 0},
     {"DoEvents", BI_DOEVENTS, 0, 0, 0},
     {"Now", BI_NOW, 0, 0, 0},
     {"Date", BI_DATE, 0, 0, 1},
@@ -1063,6 +1065,11 @@ static X i_call(Args *a, int id)
         const char *s = i_argk(a, 0, TY_STRING, NULL);
         return i_owned(a, "gx_environ(%s)", s);
     }
+    case BI_LOADRESSTRING:                  /* (A6d: a word by its id, a name or a number, in the language) */
+    {
+        const char *s = i_argk(a, 0, TY_VARIANT, NULL);
+        return i_owned(a, "gx_loadresstring(%s)", s);
+    }
     case BI_DOEVENTS:
         return em_value(TY_INTEGER, "gx_doevents()");
     case BI_NOW:
@@ -1416,6 +1423,16 @@ X em_vbobj(Ctx *ctx, const char *obj, const char *member, Vec *args, Expr *rhs, 
     a.suffix = 0;
     if (gx_eq(obj, "App"))
     {
+        if (rhs != NULL && gx_eq(member, "Language"))     /* (A6d: the language; "" the system's) */
+        {
+            X v = em_conv(ctx, em_ex(ctx, rhs), TY_STRING, rhs->line, rhs->col);
+            return v.ok ? em_value(TY_NONE, ar_printf(ctx->nb, "gx_app_setlanguage(%s)", v.c)) : em_bad();
+        }
+        if (rhs == NULL && gx_eq(member, "LoadLanguagePack") && a.n == 1)
+        {
+            const char *d = i_argk(&a, 0, TY_STRING, NULL);
+            return a.ok ? em_value(TY_LONG, ar_printf(ctx->nb, "gx_app_langpack(%s)", d)) : em_bad();
+        }
         if (rhs != NULL && gx_eq(member, "Title"))
         {
             X v = em_conv(ctx, em_ex(ctx, rhs), TY_STRING, rhs->line, rhs->col);
@@ -1429,6 +1446,8 @@ X em_vbobj(Ctx *ctx, const char *obj, const char *member, Vec *args, Expr *rhs, 
                 return em_owned(ctx, "gx_app_exename()");
             if (gx_eq(member, "Title"))
                 return em_owned(ctx, "gx_app_title()");
+            if (gx_eq(member, "Language"))
+                return em_owned(ctx, "gx_app_language()");
             if (gx_eq(member, "hInstance"))
             {
                 X x = em_value(TY_LONGLONG, "gx_app_hinstance()");

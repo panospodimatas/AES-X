@@ -278,6 +278,7 @@ void ax_free(AxControl *c)
                 ax_nforms--;
                 break;
             }
+        ax_lang_forget(c);
         free(c->f->tree);
         free(c->f->objctl);
         free(c->f);

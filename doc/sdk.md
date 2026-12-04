@@ -124,6 +124,27 @@ The names are the VCL's: `ax_set_caption` is `Caption`, `AX_ALCLIENT` is `alClie
 `ax_on_click` is `OnClick`. `aesxcl\demo\form1.c` is a larger form (labels, edit fields, a password
 field, a group of radio buttons, check boxes, a panel, anchored buttons, a modal form).
 
+## Languages (A6d)
+
+A program's words are kept by id in a pack folder, as GemX's apps keep theirs:
+
+```
+lang\strings.msg      TXT_OPEN_DOTS     Open...          (the English; C comments)
+lang\po\el.po         msgid "TXT_OPEN_DOTS"  msgstr "Άνοιγμα..."   (gettext's .po, one per language)
+```
+
+`ax_lang_load("lang")` reads it; `ax_tr("TXT_OPEN_DOTS")` is the word in the language (its English
+if the language has none; the id if neither). The language is the system's (LC_ALL, LC_MESSAGES,
+LANG; else Windows's); `ax_set_language("de")` changes it while the program runs. A form loaded
+from a `.xfm` is translated as it loads: its Caption, Hint, TextHint, Title, Filter and Items, by
+the ids `Form1.Caption`, `Form1.Button1.Caption`..., from the same `.po` files; when the language
+changes they are translated again, then each form's `OnLanguageChange` runs (`ax_on_language_change`,
+or `OnLanguageChange = FormLanguageChange` in the `.xfm`) for what the program made in code. A word
+may be a `printf` format: a translation whose conversions differ from its English's is not used.
+C++: `Tr`, `SetLanguage`, `GetLanguage`, `LoadLanguagePack`, `TForm::OnLanguageChange`; Pascal: unit
+`LangPacks`; Basic: `LoadResString`, `App.Language`, `App.LoadLanguagePack`, `Form_LanguageChange`.
+`aesxcl\demo\lang.c` and `demo\lang\` are an example.
+
 ## A code editor: TCodeEdit (B1, for AESBuilder)
 
 `axcode.h` adds `AX_CODEEDIT`, a source-code editor as Delphi's `TSynEdit`: Scintilla, with Lexilla's

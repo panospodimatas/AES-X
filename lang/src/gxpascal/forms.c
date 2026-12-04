@@ -576,7 +576,7 @@ static void i_binder(NPascal *np, Unit *u)
     static const char *const formevents[][2] = {{"FormCreate", "OnCreate"}, {"FormShow", "OnShow"}, {"FormHide", "OnHide"}, {"FormClose", "OnClose"}, {"FormCloseQuery", "OnCloseQuery"}, {"FormDestroy", "OnDestroy"},
                                                 {"FormPaint", "OnPaint"}, {"FormClick", "OnClick"}, {"FormDblClick", "OnDblClick"}, {"FormMouseDown", "OnMouseDown"},
                                                 {"FormMouseMove", "OnMouseMove"}, {"FormMouseUp", "OnMouseUp"}, {"FormKeyDown", "OnKeyDown"}, {"FormKeyUp", "OnKeyUp"},
-                                                {"FormKeyPress", "OnKeyPress"}};
+                                                {"FormKeyPress", "OnKeyPress"}, {"FormLanguageChange", "OnLanguageChange"}};
 
     u->nformdone = 1;
     /* '*': the unit's own file name */

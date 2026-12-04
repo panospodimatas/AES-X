@@ -18,7 +18,7 @@
 enum { EV_CLICK, EV_DBLCLICK, EV_CHANGE, EV_ENTER, EV_EXIT, EV_KEYPRESS, EV_KEYDOWN, EV_RESIZE, EV_SHOW, EV_HIDE,
        EV_CLOSE, EV_CLOSEQUERY, EV_TIMER, EV_SELECT, EV_DROPDOWN, EV_CLOSEUP, EV_CLICKCHECK, EV_SCROLL, EV_POPUP, EV_MOVED,
        EV_COLUMNCLICK, EV_SECTIONRESIZE, EV_EXPANDED, EV_COLLAPSED, EV_STATUS, EV_FIND, EV_REPLACE, EV_EXECUTE,
-       EV_UPDATE, EV_PAINT, EV_MOUSEDOWN, EV_MOUSEMOVE, EV_MOUSEUP, EV_DRAWCELL, EV_COUNT };
+       EV_UPDATE, EV_PAINT, EV_MOUSEDOWN, EV_MOUSEMOVE, EV_MOUSEUP, EV_DRAWCELL, EV_LANGUAGE, EV_COUNT };
 
 struct ax_handler {
     void (*fn)(void);
@@ -164,6 +164,8 @@ struct ax_form {
     int locked, pending;            /* ax_begin_update's count; a paint held (pending 2: the whole form's) */
     GRECT pend;                     /* the held paints' area (pending 1) */
     short exit_obj;                 /* a resource's form: the EXIT button's object it closed with; -1 */
+    struct ax_lang_prop *lang;      /* A6d: its .xfm's words, translated again when the language changes */
+    int nlang;
 };
 
 /* the application's */
@@ -212,6 +214,10 @@ int ax_effectively_visible(const AxControl *c);
 void ax_fire(AxControl *c, int ev);         /* a notify event */
 void ax_set_ev(AxControl *c, int ev, void (*fn)(void), void *data);
 char *ax_strdup(const char *s);
+/* A6d (ax_lang.c): a form's word from its .xfm, its id remembered; the translation (else en) */
+int ax_lang_translatable(const char *prop);
+const char *ax_lang_form_text(AxControl *c, const char *prop, const char *en);
+void ax_lang_forget(AxControl *form);
 
 /* ax_form.c */
 void ax_form_paint(AxControl *form, const GRECT *clip);   /* NULL: all */

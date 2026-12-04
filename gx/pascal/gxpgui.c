@@ -108,6 +108,12 @@ static void i_OnCloseQuery(AxControl *sender, int *can_close, void *data)
     i_send(data, NPG_E_CLOSE, NULL);
 }
 
+static void i_OnLanguageChange(AxControl *sender, void *data)
+{
+    (void)sender;
+    i_send(data, NPG_E_LANGUAGE, NULL);
+}
+
 void *npg_window(void *obj, void *layout, GxStr title, void *menubar)
 {
     AxControl *form = layout;
@@ -117,8 +123,23 @@ void *npg_window(void *obj, void *layout, GxStr title, void *menubar)
     if (gx_cstr(title) != NULL && *gx_cstr(title))
         ax_set_caption(form, gx_cstr(title));
     ax_on_close_query(form, i_OnCloseQuery, i_hook(obj));
+    ax_on_language_change(form, i_OnLanguageChange, i_hook(obj));
     return form;
 }
+
+/* ---- languages (A6d): the LangPacks unit's ------------------------------------------------------------------- */
+
+static GxStr i_str(const char *s)
+{
+    return gx_snew(s, (int32_t)strlen(s));
+}
+
+int32_t npl_load(GxStr dir) { return ax_lang_load(gx_cstr(dir) != NULL ? gx_cstr(dir) : ""); }
+GxStr npl_tr(GxStr id) { return i_str(ax_tr(gx_cstr(id) != NULL ? gx_cstr(id) : "")); }
+GxStr npl_language(void) { return i_str(ax_language()); }
+GxStr npl_system_language(void) { return i_str(ax_system_language()); }
+void npl_set_language(GxStr lang) { ax_set_language(gx_cstr(lang)); }
+void npl_add(GxStr id, GxStr english) { ax_lang_add(gx_cstr(id), gx_cstr(english)); }
 
 /* a form's without a .xfm: 300 x 200 */
 void *npg_layout_empty(void)

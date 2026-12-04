@@ -271,6 +271,26 @@ void ax_clipboard_clear(void);
 void ax_cut_to_clipboard(AxControl *c);
 void ax_paste_from_clipboard(AxControl *c);
 
+/* ---- languages (A6d) ------------------------------------------------------------------------------------ */
+
+/* A program's words by id, as GemX's apps keep them: <dir>/strings.msg the English ("TXT_OPEN_DOTS  Open...", C
+ * comments), <dir>/po/LL.po (or <dir>/LL.po) each language's, msgid the id (gettext's .po; "pt_BR", then "pt").  A
+ * form's words from its .xfm are translated as it loads, their ids "Form1.Caption", "Form1.Button1.Caption"
+ * (Caption, Hint, TextHint, Title, Filter, Items), in the same .po.  The language is the system's (LC_ALL,
+ * LC_MESSAGES, LANG; else Windows's), or the program's; changed while it runs, every form's words are translated
+ * again, then each form's OnLanguageChange (what the program made in code).  A translation whose printf
+ * conversions differ from its English's is not used (ax_lang_rejected counts them), so a word may be a format.
+ * AESXCL's own words (AX_OK, AX_CANCEL, AX_YES, AX_NO, AX_ABORT, AX_RETRY, AX_IGNORE, AX_CLOSE, AX_HELP: a message
+ * dialog's buttons) are the system's in its language. */
+int ax_lang_load(const char *dir);          /* the words read (the English's, else the language's); -1 none */
+void ax_lang_add(const char *id, const char *english);     /* an English word of the program's own */
+const char *ax_tr(const char *id);          /* the word in the language, else its English, else the id; stays valid */
+const char *ax_language(void);              /* the language in effect: "en", "el", "pt_BR" */
+const char *ax_system_language(void);
+void ax_set_language(const char *lang);     /* NULL or "": the system's */
+int ax_lang_rejected(void);                 /* translations not used: formats unlike their English's */
+void ax_on_language_change(AxControl *form, AxNotifyEvent fn, void *data);
+
 /* ---- a label ------------------------------------------------------------------------------------------- */
 
 void ax_set_alignment(AxControl *c, int a);         /* AX_TA* (a panel's caption too) */

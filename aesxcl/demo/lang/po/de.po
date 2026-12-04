@@ -1,0 +1,48 @@
+# lang.exe, de: its words from GemX Notepad's pack (the free desktops' translators, # from:)
+# SPDX-License-Identifier: GPL-2.0-or-later
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: de\n"
+
+# from: GTK 3
+#. File
+msgid "TXT_FILE"
+msgstr "Datei"
+
+# from: GTK 3
+#. Edit
+msgid "TXT_EDIT"
+msgstr "Bearbeiten"
+
+# from: Geany
+#. View
+msgid "TXT_VIEW"
+msgstr "Ansicht"
+
+# from: GTK 3
+#. New
+msgid "TXT_NEW"
+msgstr "Neu"
+
+#. Line %d of %d
+msgid "TXT_LINES"
+msgstr "%d / %d"
+
+# the form's (LangForm.xfm): from: GTK 3, Geany
+msgid "LangForm.FileButton.Caption"
+msgstr "Datei"
+
+msgid "LangForm.EditLabel.Caption"
+msgstr "Bearbeiten"
+
+msgid "LangForm.FileButton.Hint"
+msgstr "Speichern"
+
+msgid "LangForm.Kinds.Items"
+msgstr ""
+"Neu\n"
+"Öffnen..."
+
+msgid "LangForm.MenuView.Caption"
+msgstr "Ansicht"

@@ -316,12 +316,27 @@ gxbool gx_app_previnstance(void)
 
 /*---------------------------------------------------------------------------*/
 
+#if defined(_WIN32)
+/* the clipboard opened: another program (a clipboard listener, Windows's history) may hold it a moment */
+static int i_open_clip(void)
+{
+    int i;
+    for (i = 0; i < 10; ++i)
+    {
+        if (OpenClipboard(NULL))
+            return 1;
+        Sleep(10);
+    }
+    return 0;
+}
+#endif
+
 /* Clipboard.GetText: its text, "" when it has none */
 GxStr gx_clip_gettext(void)
 {
     GxStr s = NULL;
 #if defined(_WIN32)
-    if (OpenClipboard(NULL))
+    if (i_open_clip())
     {
         HANDLE h = GetClipboardData(CF_UNICODETEXT);
         const wchar_t *w = h != NULL ? GlobalLock(h) : NULL;
@@ -377,7 +392,7 @@ void gx_clip_settext(GxStr text)
 #if defined(_WIN32)
     wchar_t *w = i_utf16(text);
     size_t n = (wcslen(w) + 1) * sizeof(wchar_t);
-    if (OpenClipboard(NULL))
+    if (i_open_clip())
     {
         HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, n);
         EmptyClipboard();
@@ -419,7 +434,7 @@ void gx_clip_settext(GxStr text)
 void gx_clip_clear(void)
 {
 #if defined(_WIN32)
-    if (OpenClipboard(NULL))
+    if (i_open_clip())
     {
         EmptyClipboard();
         CloseClipboard();
@@ -484,6 +499,44 @@ GxObj *gx_clip_getdata(int32_t format)
     if (format != 2 && format != 8 && format != 0)
         gx_err(5);
     return gx_clip_getdata_fn != NULL ? gx_clip_getdata_fn() : NULL;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Languages (A6d): LoadResString(id), App.LoadLanguagePack(dir), App.Language -- a program with forms has AESXCL's
+ * packs (gx/basic sets these); one without: the id itself, English */
+const char *(*gx_tr_fn)(const char *id);
+int (*gx_langpack_fn)(const char *dir);
+const char *(*gx_language_fn)(void);
+void (*gx_setlanguage_fn)(const char *lang);
+
+static GxStr i_cnew(const char *s)
+{
+    return gx_snew(s, (int32_t)strlen(s));
+}
+
+GxStr gx_loadresstring(GxVar id)
+{
+    GxStr s = gx_v2s(id);                   /* (a number's id: its digits, "101") */
+    GxStr r = gx_tr_fn != NULL ? i_cnew(gx_tr_fn(gx_cstr(s) != NULL ? gx_cstr(s) : "")) : gx_sref(s);
+    gx_sfree(&s);
+    return r;
+}
+
+int32_t gx_app_langpack(GxStr dir)
+{
+    return gx_langpack_fn != NULL ? gx_langpack_fn(gx_cstr(dir) != NULL ? gx_cstr(dir) : "") : -1;
+}
+
+GxStr gx_app_language(void)
+{
+    return i_cnew(gx_language_fn != NULL ? gx_language_fn() : "en");
+}
+
+void gx_app_setlanguage(GxStr lang)
+{
+    if (gx_setlanguage_fn != NULL)
+        gx_setlanguage_fn(gx_cstr(lang));
 }
 
 /*---------------------------------------------------------------------------*/

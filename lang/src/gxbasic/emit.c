@@ -5747,7 +5747,7 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
     Buf ctl = {NULL, 0, 0}, evt = {NULL, 0, 0};
     int i, k, nevt = 0;
     Ctx cc;
-    Sym *un, *rs;
+    Sym *un, *rs, *lc;
     i_constctx(&cc, nb, mod);
     /* The form: its .xfm's text, which AESXCL makes into the form (its menus too) */
     {
@@ -5843,6 +5843,21 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
             buf_printf(out, "static void %s__resize(GxForm *f, int16_t *key)\n{\n    (void)key;\n    %s((%s)f);\n}\n", mod->name, rs->proc->cname, mod->cptr);
         }
     }
+    lc = scope_find(mod->scope, "Form_LanguageChange");    /* (A6d: the program's language changed) */
+    if (lc != NULL && lc->kind == SY_PROC)
+    {
+        if (lc->proc->is_func || lc->proc->params.n > 0)
+        {
+            em_err(&cc, lc->proc->line, lc->proc->col, "Form_LanguageChange is a Sub without parameters");
+            lc = NULL;
+        }
+        else
+        {
+            buf_printf(out, "static void %s__language(GxForm *f, int16_t *key)\n{\n    (void)key;\n    %s((%s)f);\n}\n", mod->name, lc->proc->cname, mod->cptr);
+        }
+    }
+    else
+        lc = NULL;
     un = scope_find(mod->scope, "Form_Unload");
     if (un != NULL && un->kind == SY_PROC)
     {
@@ -5874,9 +5889,9 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
     {
         buf_add(out, "NULL");
     }
-    buf_printf(out, ", %s__layout, %d, %s, %d, %s, NULL, %s, %s, %s};\n", mod->name, mod->fctls.n, mod->fctls.n > 0 ? ar_printf(nb, "%s__ctl", mod->name) : "NULL", nevt,
+    buf_printf(out, ", %s__layout, %d, %s, %d, %s, NULL, %s, %s, %s, %s};\n", mod->name, mod->fctls.n, mod->fctls.n > 0 ? ar_printf(nb, "%s__ctl", mod->name) : "NULL", nevt,
                nevt > 0 ? ar_printf(nb, "%s__evt", mod->name) : "NULL", un != NULL ? ar_printf(nb, "%s__unload", mod->name) : "NULL",
-               "NULL", rs != NULL ? ar_printf(nb, "%s__resize", mod->name) : "NULL");
+               "NULL", rs != NULL ? ar_printf(nb, "%s__resize", mod->name) : "NULL", lc != NULL ? ar_printf(nb, "%s__language", mod->name) : "NULL");
     buf_free(&ctl);
     buf_free(&evt);
 }
