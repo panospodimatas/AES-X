@@ -203,7 +203,9 @@ Invoke-Case 'cpp-form' 'wait:1500;clickw:300,23;wait:300;clickw:40,56;wait:200;c
 # layout and a framed group, at the natural size and grown
 Invoke-Case 'layout' 'wait:1200;wshot:t-layout.png;close' @(
     'natural: client 241x177', '  Name 71,10 160x23', '  Buttons 95,142 136x25', 'grown: client 341x217',
-    '  Name 71,10 260x23', '  Group 71,68 260x106', '  Large 10,70 53x20', '  Buttons 195,182 136x25') 'layout.exe'
+    '  Name 71,10 260x23', '  Group 71,68 260x106', '  Large 10,70 53x20', '  Buttons 195,182 136x25',
+    'margins: ok', 'columns: ok', 'expanding column: ok', 'expanding row: ok', 'buttons on the right: ok',
+    'nested row: ok', 'group: ok') 'layout.exe'
 $clip = $clip2
 if ($clip -eq 'AESXCL two') { Write-Host 'PASS edit-to-clipboard' } else { Write-Host "FAIL edit-to-clipboard: [$clip]"; $failed++ }
 if ($null -ne $saved) { Set-Clipboard -Value $saved }

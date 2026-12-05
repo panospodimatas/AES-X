@@ -1079,8 +1079,9 @@ int ax_process_messages(void)
     memset(&e, 0, sizeof(e));
     short m1x, m1y, m1w, m1h;
     ax_evnt_m1(&m1x, &m1y, &m1w, &m1h);
-    /* the buttons in GEM's or-mode (0x100): the left or the right pressed; two clicks the most */
-    e.mwhich = evnt_multi(MU_MESAG | MU_KEYBD | MU_BUTTON | MU_M1 | MU_TIMER, 0x102, 3, 3, 1, m1x, m1y, m1w, m1h,
+    /* the buttons with bit 8 of the clicks (TOS 4's, MagiC's): (buttons & 3) NOT 0, the left or the right pressed;
+     * two clicks the most */
+    e.mwhich = evnt_multi(MU_MESAG | MU_KEYBD | MU_BUTTON | MU_M1 | MU_TIMER, 0x102, 3, 0, 1, m1x, m1y, m1w, m1h,
                           0, 0, 0, 0, 0, e.msg, (unsigned long)ax_evnt_timeout(), &e.mx, &e.my, &e.mbutton, &e.kstate,
                           &e.key, &e.mclicks);
     return ax_evnt(&e);

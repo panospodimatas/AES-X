@@ -18,6 +18,14 @@ int aesw_folder_dialog(const char *title, const char *initial_dir, char *path, i
 int aesw_font_dialog(char *name, int room, int *size, int *style);
 int aesw_message_box(const char *text, const char *caption, int type, int buttons);
 #endif
+#if !defined(_WIN32)                        /* (A7b) GemX's AES's own: ax_dialogs_gemx.c */
+#define AX_SHELL_DIALOGS
+int aesw_color_dialog(uint32_t *rgb);
+int aesw_folder_dialog(const char *title, const char *initial_dir, char *path, int room);
+int aesw_font_dialog(char *name, int room, int *size, int *style);
+#elif defined(AESXCL_GDI)
+#define AX_SHELL_DIALOGS
+#endif
 
 struct dlgdata {
     char *file_name, *filter, *initial_dir, *def_ext, *title;
@@ -291,17 +299,27 @@ int ax_execute(AxControl *c)
         set_str(&d->file_name, path);
         return 1;
 #else
+#ifdef AX_SHELL_DIALOGS
+        if (c->variant == VAR_FOLDERDIALOG) {   /* (GemX) */
+            char path[1024];
+            snprintf(path, sizeof(path), "%s", d->file_name);
+            if (!aesw_folder_dialog(d->title, d->initial_dir, path, sizeof(path)))
+                return 0;
+            set_str(&d->file_name, path);
+            return 1;
+        }
+#endif
         return fsel_dialog(d);
 #endif
     }
     case AX_COLORDIALOG:
-#ifdef AESXCL_GDI
+#ifdef AX_SHELL_DIALOGS
         return aesw_color_dialog(&d->color);
 #else
         return 0;
 #endif
     case AX_FONTDIALOG:
-#ifdef AESXCL_GDI
+#ifdef AX_SHELL_DIALOGS
         return aesw_font_dialog(d->font_name, sizeof(d->font_name), &d->font_size, &d->font_style);
 #else
         return 0;

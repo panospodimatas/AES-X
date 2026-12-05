@@ -94,20 +94,27 @@ static void bitmap_tests(void)
         for (int y = 2; y < 2 + h1; y++)
             ink += ax_cv_pixel(t, x, y) != 0xFFFFFF;
     check("text drawn", ink > 10);
-    ax_cv_text_rect(t, 0, 20, 60, 60, "one two three four five six", AX_TFWORDBREAK);
-    int rows = 0;                           /* the lines it took: rows of the rectangle with ink */
-    for (int y = 20; y < 60; y++) {
-        int any = 0;
-        for (int x = 0; x < 60; x++)
-            any |= ax_cv_pixel(t, x, y) != 0xFFFFFF;
-        rows += any && (y == 20 || 1);
-    }
-    check("text wrapped", rows > h1 + 2);
-    int inkright = 0;
-    for (int y = 20; y < 60; y++)
-        for (int x = 60; x < 120; x++)
-            inkright += ax_cv_pixel(t, x, y) != 0xFFFFFF;
+    /* wrapped: ink in the second and the third line's band, whatever the font's height (a system's own) */
+    int lh = ax_cv_text_height(t, "");
+    AxCanvas *wr = ax_cv_new(120, 4 * lh);
+    ax_cv_font(wr, "", 0, 0, 0x000000);
+    ax_cv_brush(wr, 0xFFFFFF, AX_BSCLEAR);
+    ax_cv_text_rect(wr, 0, 0, 60, 4 * lh, "one two three four five six", AX_TFWORDBREAK);
+    int band[4] = { 0 }, inkright = 0;
+    for (int y = 0; y < 4 * lh; y++)
+        for (int x = 0; x < 120; x++)
+            if (ax_cv_pixel(wr, x, y) != 0xFFFFFF) {
+                if (x < 60)
+                    band[y / lh]++;
+                else
+                    inkright++;
+            }
+    check("text wrapped", band[0] && band[1] && band[2]);
+    if (!(band[0] && band[1] && band[2]))
+        printf("  (line height %d, ink by line %d %d %d %d, \"one two\" %d wide)\n", lh, band[0], band[1], band[2], band[3],
+               ax_cv_text_width(wr, "one two"));
     check("text clipped", inkright == 0);
+    ax_cv_free(wr);
     ax_cv_free(t);
     ax_cv_free(b);
 }

@@ -16,13 +16,46 @@ static void dump(const char *when)
     }
 }
 
+/* the layout's rules, whatever the fonts' sizes (the numbers above are a system's own) */
+typedef struct { int cw, ch, x[10], y[10], w[10], h[10]; } Places;
+
+static void places(Places *p)
+{
+    p->cw = ax_client_width(Form1), p->ch = ax_client_height(Form1);
+    for (int i = 0; i < 10; i++) {
+        AxControl *c = ax_find(Form1, names[i]);
+        p->x[i] = ax_left(c), p->y[i] = ax_top(c), p->w[i] = ax_width(c), p->h[i] = ax_height(c);
+    }
+}
+
+static void check(const char *what, int ok)
+{
+    printf("%s: %s\n", what, ok ? "ok" : "FAIL");
+}
+
+enum { NAMEL, NAME, PASSL, PASS, GROUP, SMALL, LARGE, BUTTONS, OK, CANCEL };
+
 static void Grow(AxControl *s, void *d)
 {
     (void)d;
+    Places a, b;
     ax_set_enabled(s, 0);
     dump("natural");
+    places(&a);
     ax_set_client_size(Form1, ax_client_width(Form1) + 100, ax_client_height(Form1) + 40);
     dump("grown");
+    places(&b);
+    check("margins", a.x[NAMEL] == 10 && a.y[NAME] == 10 && a.x[NAME] + a.w[NAME] + 10 == a.cw &&
+                     a.y[BUTTONS] + a.h[BUTTONS] + 10 == a.ch);
+    check("columns", a.x[NAME] == a.x[PASS] && a.x[NAME] == a.x[GROUP] && a.x[NAME] >= a.x[NAMEL] + a.w[NAMEL] + 8 &&
+                     a.x[NAME] >= a.x[PASSL] + a.w[PASSL] + 8);
+    check("expanding column", b.w[NAME] == a.w[NAME] + 100 && b.w[PASS] == a.w[PASS] + 100 &&
+                              b.w[GROUP] == a.w[GROUP] + 100 && b.w[NAMEL] == a.w[NAMEL]);
+    check("expanding row", b.h[GROUP] == a.h[GROUP] + 40 && b.y[BUTTONS] == a.y[BUTTONS] + 40 && b.y[NAME] == a.y[NAME]);
+    check("buttons on the right", a.x[BUTTONS] + a.w[BUTTONS] == a.x[NAME] + a.w[NAME] &&
+                                  b.x[BUTTONS] + b.w[BUTTONS] == b.x[NAME] + b.w[NAME] && b.w[BUTTONS] == a.w[BUTTONS]);
+    check("nested row", a.x[OK] == 0 && a.x[CANCEL] == a.w[OK] + 8 && a.w[BUTTONS] == a.x[CANCEL] + a.w[CANCEL]);
+    check("group", a.y[SMALL] > 0 && a.y[LARGE] > a.y[SMALL] + a.h[SMALL] - 1 && b.x[SMALL] == a.x[SMALL]);
 }
 
 int main(int argc, char **argv)

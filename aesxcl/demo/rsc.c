@@ -102,6 +102,8 @@ int main(int argc, char **argv)
         return 1;
     }
     const char *nf = ax_rsc_names_file(), *slash = strrchr(nf, '\\');
+    if (strrchr(nf, '/') > slash)
+        slash = strrchr(nf, '/');           /* (GemX's paths) */
     printf("rsc: %d trees, names from %s\n", ax_rsc_tree_count(), *nf ? (slash ? slash + 1 : nf) : "(none)");
     static const char *kinds[] = { "unknown", "free", "menu", "dialog", "alert", "string", "image" };
     if (list)

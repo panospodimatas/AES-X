@@ -953,8 +953,9 @@ static int try_multi(struct gem_slot *s)
     }
     if (flags & AES_MU_BUTTON) {
         short mask = in[2], want = in[3];
-        int any = (in[1] & 0x100) != 0;     /* GEM's or-mode: any button of the mask in its state will do */
-#define BQ_MATCH(st) (any ? ((~((st) ^ want)) & mask) != 0 : ((st) & mask) == (want & mask))
+        /* bit 8 of the clicks (TOS 4's, MagiC's, GemX's AES): the buttons NOT in the state -- with 3, 0 any pressed */
+        int any = (in[1] & 0x100) != 0;
+#define BQ_MATCH(st) (any ? ((st) & mask) != (want & mask) : ((st) & mask) == (want & mask))
         while (bq_len && !BQ_MATCH(bq[bq_head].state)) {     /* a change that is not the one asked for */
             bq_head = (bq_head + 1) % BQ;
             bq_len--;

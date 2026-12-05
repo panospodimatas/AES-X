@@ -9,6 +9,7 @@ The order agreed with GemX: A7a, A7b, then GemX's TWebBrowser and TCodeEdit (A6g
 | A7a | **The build.** GemX's `tools/aesxcl.py` (branch `aesxcl` of GemX): `libaesxcl.so.0`, the SDK's headers and commands, the demos, from AES-X at a pinned commit (`git archive` of a clone). The AES's additions AESXCL needs go into GemX's `gem/lib/aes`. `AXTRACE=1` lines for GemX's gate ax0. |
 | | **A7a done 2026-12-05.** See below. |
 | A7b | **The rest of GemX's side:** a Hint's tool tip drawn (the AES's own window or an overlay); the colour and font dialogs as GemX's AES has them (`colorsel.c`, `fnts.c`); a folder dialog; the canvas's text by the VDI's own font engine (one cache, the same faces as the controls'); a control's `Font` by the VDI's font ids on GemX (A6b's `ax_font.c`); what ax0 finds. |
+| | **A7b1 (2026-12-05): ax0's first findings, the tool tip, the dialogs.** See below. A7b2: the canvas's text and a control's `Font` by the VDI's fonts. |
 
 ## A7a
 
@@ -68,3 +69,34 @@ is the form's and the control's; texts are quoted (`\"`, `\\` inside).
 
 **Not yet on GemX** (A7b, A6g): the tool tip drawn; the colour, font and folder dialogs (Execute gives 0); TCodeEdit;
 a rich edit; text shaping. Built and linked (`--no-undefined`) against GemX's libraries; run first by GemX's ax0.
+
+## A7b1
+
+ax0's first run on GemX (GemX main 9edf77f, AESXCL 4a595bf): 10 of 24 checks. What it found, and A7b's first parts:
+
+- **Clicks.** AESXCL's loop asked for the buttons with bit 8 of the clicks set (TOS 4's, MagiC's) as "the left or the
+  right in its state" (0x102, 3, 3), as Windows's spike AES took it. GemX's AES takes bit 8 as the real AESs do: the
+  buttons NOT in the state (WinDom's 258, 3, 0). Asked 3, 3 that way, a press and its release were both "wanted", so
+  no press counted while the program waited (only one made before it asked). Now 0x102, 3, 0 (any pressed), and
+  `aes_win.c` reads bit 8 as GemX's AES does.
+- **RSC demo:** the names file's name without its folder for `/` too. **Descriptors:** a sample's paths with the
+  system's separator; TDriveComboBox on a system with one root: `Drive` is `/`, its list `/` alone.
+- **Layout:** the numbers are a system's own (its fonts); the demo also checks the layout's rules -- `margins`,
+  `columns`, `expanding column`, `expanding row`, `buttons on the right`, `nested row`, `group` -- "ok" anywhere.
+- **Canvas:** "text wrapped" by the lines' bands of the font's own height (it assumed Windows's in 40 pixels); on
+  a FAIL it prints the numbers.
+- **The tool tip** (`ax_gemx.c`): drawn over the screen in the theme's menu colours, the AES's font, a line a `\n`,
+  kept on the screen; gone by GEM.PRG drawing the place again (op 51, FMD_FINISH with nothing kept).
+- **The dialogs** (`ax_dialogs_gemx.c`): TColorDialog by `ot_color_do` (the colour it had among the swatches);
+  TFontDialog by `fnts_do` (name, size, bold and italic from the face's style; underline and strike out kept);
+  TSelectDirectoryDialog by the file selector (the folder it is in at OK, or the folder named).
+- **AXTRACE** for ax0's menus: when the bar is shown, a line per item of each title --
+  `AESXCL: menu item 7 "New" at 10,20 120x19, title "File" at 8,0 40x19` -- the object being a test's `menu:N`; before
+  a pop-up, a line per item -- `AESXCL: popup item 2 "Sort" at x,y wxh` -- its place being a test's `pick:N`.
+
+**ax0's steps on GemX** (test.ps1's, Windows's AES answers them itself): `menu:N` -- a click on the title, then on the
+item, by its `menu item N` line; `pick:N` -- a click on the `popup item N` line's place once it is printed; `dlg:N`
+(Windows's button ids: 1 OK, 2 Cancel, 6 Yes, 7 No) -- with `GEMTRACE=1` GemX's alert prints `AES: alert button K
+"word" at x,y wxh`: a click on the one with that word; `file:NAME` -- the file selector starts in its name field:
+Escape (the field cleared), the name, Return; `grow:DW,DH` -- a drag of the window's sizer from the form line's
+bottom right corner by DW, DH; `n*` (a TCodeEdit's) -- none on GemX until A6g.

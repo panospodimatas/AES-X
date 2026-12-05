@@ -39,6 +39,16 @@ static void write_bmp(const char *path)
     fclose(f);
 }
 
+#ifdef _WIN32
+#define ROOT_DRIVE "C"
+#define DIR_SEP "\\"
+#define ONE_ROOT 0
+#else
+#define ROOT_DRIVE "/"                      /* a system with one root: its drive list is "/" alone */
+#define DIR_SEP "/"
+#define ONE_ROOT 1
+#endif
+
 static int is(const char *a, const char *b) { return a && b && !strcmp(a, b); }
 
 static AxValue S(const char *s) { AxValue v = { AXV_STR, 0, 0, s }; return v; }
@@ -60,7 +70,7 @@ static int sample(AxControl *c, const NComp *comp, const NCMember *m, AxValue *v
     switch (m->type) {
     case NCT_STR:
     case NCT_TEXT:
-        if (is(n, "Drive")) *v = S("C");
+        if (is(n, "Drive")) *v = S(ROOT_DRIVE);
         else if (is(n, "Directory")) *v = S(g_dir);
         else if (is(n, "Date")) *v = S("2026-12-03");
         else if (is(n, "Time")) *v = S("14:30:00");
@@ -77,7 +87,7 @@ static int sample(AxControl *c, const NComp *comp, const NCMember *m, AxValue *v
         else if (is(n, "FileName") && is(comp->name, "TFileListBox")) {
             AxValue first, i0 = I(0);
             ax_member_get(c, "List", &i0, 1, &first);
-            snprintf(buf, sizeof(buf), "%s\\%s", g_dir, first.s ? first.s : "");
+            snprintf(buf, sizeof(buf), "%s" DIR_SEP "%s", g_dir, first.s ? first.s : "");
             *v = S(buf);
         } else if (is(n, "FileName")) *v = S("C:\\Temp\\sample.txt");
         else if (m->type == NCT_TEXT && is(comp->name, "TMemo")) *v = S("One\nTwo");
@@ -100,6 +110,7 @@ static int sample(AxControl *c, const NComp *comp, const NCMember *m, AxValue *v
         else if (is(n, "Second")) *v = I(15);
         else if (is(n, "FillStyle")) *v = I(0);
         else if (is(n, "DrawWidth")) *v = I(2);
+        else if (is(n, "ItemIndex") && is(comp->name, "TDriveComboBox")) *v = I(ONE_ROOT ? 0 : 1);   /* ("/" alone) */
         else *v = I(1);
         return 1;
     case NCT_REAL:
@@ -331,7 +342,7 @@ int main(int argc, char **argv)
         return 1;
     if (!getcwd(g_dir, sizeof(g_dir)))
         strcpy(g_dir, ".");
-    snprintf(g_pic, sizeof(g_pic), "%s\\desc-sample.bmp", g_dir);
+    snprintf(g_pic, sizeof(g_pic), "%s" DIR_SEP "desc-sample.bmp", g_dir);
     write_bmp(g_pic);
     Form1 = ax_create(AX_FORM, NULL, "Form1");
     ax_set_caption(Form1, "AESXCL: every component of NappBuilder's table");

@@ -779,8 +779,12 @@ static void fs_refresh(AxControl *c)
         char *d = ax_fs_drives();
         fill_lines(c, d);
         free(d);
+#ifdef _WIN32
         char want[3] = { (char)toupper((unsigned char)dir[0]), ':', 0 };
         ax_set_item_index(c, ax_items_index_of(c, want));
+#else
+        ax_set_item_index(c, 0);            /* "/", the one root */
+#endif
         break;
     }
     case VAR_DIRLIST: {
@@ -1830,7 +1834,13 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
     /* the file system's lists */
     if (IS("Drive") && v == VAR_DRIVELIST) {
         if (in) {
+#ifdef _WIN32
             char d[4] = { (char)toupper((unsigned char)v_str(in)[0]), ':', SEP, 0 };
+#else
+            if (v_str(in)[0] != '/')
+                return AX_MEMBER_BADVALUE;  /* one root, "/" */
+            char d[2] = "/";
+#endif
             kept_set(c, "Directory", d);
             fs_refresh(c);
             ax_fire(c, EV_CHANGE);

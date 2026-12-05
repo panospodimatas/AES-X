@@ -284,8 +284,28 @@ void ax_menu_bar_show(AxControl *form)
             if (menu->kids[i]->visible)
                 n += snprintf(line + n, sizeof(line) - (size_t)n, " %s", ax_trace_q(menu->kids[i]->shown));
         static char last[1024];             /* (shown again unchanged: one line) */
-        if (strcmp(line, last))
+        if (strcmp(line, last)) {
             ax_trace("%s", line);
+            /* (A7b) each title's items: their object (a test's menu:N) and where the AES has them -- its menu_bar
+             * puts the places it draws them at in the tree (GemX's server moves the titles and their drop-downs) */
+            OBJECT *t = mt(menu)->t;
+            for (int i = 0; i < menu->nkids; i++) {
+                AxControl *k = menu->kids[i];
+                if (!k->visible || k->obj <= 0)
+                    continue;
+                short tx, ty, ix, iy;
+                objc_offset(t, k->obj, &tx, &ty);
+                for (int j = 0; j < k->nkids; j++) {
+                    AxControl *it = k->kids[j];
+                    if (!it->visible || it->obj <= 0 || it->kind != AX_MENUITEM)
+                        continue;
+                    objc_offset(t, it->obj, &ix, &iy);
+                    ax_trace("menu item %d %s at %d,%d %dx%d, title %s at %d,%d %dx%d", it->obj,
+                             ax_trace_q(it->shown), ix, iy, t[it->obj].ob_width, t[it->obj].ob_height,
+                             ax_trace_q(k->shown), tx, ty, t[k->obj].ob_width, t[k->obj].ob_height);
+                }
+            }
+        }
         snprintf(last, sizeof(last), "%s", line);
     }
 }
@@ -378,6 +398,26 @@ void ax_popup(AxControl *menu, int x, int y)
         return;
     MENU in = { m->t, 1, m->t[1].ob_head, 0, 0 }, out;
     memset(&out, 0, sizeof(out));
+    if (ax_tracing()) {
+        /* (A7b) its items by place (a test's pick:N, 0 the first) and where they will be: the box with its first item
+         * at x, y, kept on the screen below the bar -- as the AES's menu_popup puts it (GemX's menu.c) */
+        short sx, sy, sw, sh, bx, by, fx, fy;
+        wind_get(0, WF_CURRXYWH, &sx, &sy, &sw, &sh);
+        objc_offset(m->t, 1, &bx, &by);
+        objc_offset(m->t, in.mn_item, &fx, &fy);
+        int nx = x - (fx - bx), ny = y - (fy - by), bw = m->t[1].ob_width, bh = m->t[1].ob_height;
+        if (nx + bw > sx + sw)
+            nx = sx + sw - bw;
+        if (ny + bh > sy + sh)
+            ny = sy + sh - bh;
+        nx = nx < 0 ? 0 : nx, ny = ny < 19 ? 19 : ny;
+        int k = 0;
+        for (short o = m->t[1].ob_head; o != NIL && o != 1; o = m->t[o].ob_next, k++) {
+            AxControl *it = m->ctl[o];
+            ax_trace("popup item %d %s at %d,%d %dx%d", k, ax_trace_q(it ? it->shown : ""), nx + m->t[o].ob_x,
+                     ny + m->t[o].ob_y, m->t[o].ob_width, m->t[o].ob_height);
+        }
+    }
     if (menu_popup(&in, (short)x, (short)y, &out) && out.mn_tree == m->t)
         item_click(ax_menu_item_of(menu, out.mn_item));
 }
