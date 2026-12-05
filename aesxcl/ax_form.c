@@ -581,6 +581,7 @@ static void tip_tick(void)
         short mx, my, mb, mk;
         graf_mkstate(&mx, &my, &mb, &mk);
         aesw_tooltip(t, mx, (short)(my + 22));
+        ax_trace("hint %s %s at %d,%d", ax_trace_name(g_tipc), ax_trace_q(t), mx, my + 22);
         g_tip_state = 1, g_tip_since = now;
     } else if (g_tip_state == 1 && now - g_tip_since >= 5000)
         tip_hide(1);
@@ -852,6 +853,27 @@ static int message(short *m)
             ax_native_msg(m);
         return 1;
     }
+#ifdef AP_LANG
+    if (m[0] == AP_LANG) {                  /* GemX (A7a): the language chosen again, msg[4-7] its locale ("el_GR");
+                                             * the AES has set LANG.  The program's words follow (its forms, then
+                                             * each form's OnLanguageChange) */
+        char loc[9];
+        memcpy(loc, &m[4], 8);
+        loc[8] = 0;
+        ax_set_language(loc[0] ? loc : ax_system_language());
+        return 0;                           /* (the program's own loop may want it too) */
+    }
+#endif
+#ifdef AP_THEME
+    if (m[0] == AP_THEME) {                 /* GemX (A7a): the theme chosen again -- the AES has read it; every
+                                             * form drawn again in it */
+        ax_trace("theme %s", look()->name);
+        for (int i = 0; i < ax_nforms; i++)
+            if (ax_forms[i]->f->whandle)
+                ax_form_paint(ax_forms[i], NULL);
+        return 0;
+    }
+#endif
     AxControl *form = form_of_handle(m[3]);
     if (!form)
         return 0;
@@ -899,6 +921,7 @@ static int message(short *m)
         ax_form_place_root(form);
         ax_form_paint(form, NULL);
         ax_fire(form, EV_RESIZE);
+        ax_trace_form(form);
         break;
     }
     return 1;
@@ -1029,9 +1052,9 @@ AxControl *ax_form_of_window(short handle)
 
 int ax_init(int argc, char **argv)
 {
-    (void)argc, (void)argv;
     if (g_ready)
         return 0;
+    ax_trace_program(argc > 0 && argv ? argv[0] : NULL);
     if (appl_init() < 0)
         return -1;
     short d1, d2;
@@ -1146,6 +1169,7 @@ void ax_show(AxControl *c)
     ax_form_paint(c, NULL);
     if (f->menu)                            /* its main menu the menu bar (the system's own) */
         ax_menu_bar_show(c);
+    ax_trace_form(c);
     ax_fire(c, EV_SHOW);
 }
 
@@ -1169,6 +1193,7 @@ void ax_hide(AxControl *c)
     wind_close(f->whandle);
     wind_delete(f->whandle);
     f->whandle = 0;
+    ax_trace("form %s closed", ax_trace_name(c));
     if (ax_menu_bar_form() == c) {          /* the bar back to the main form's menu, or none */
         AxControl *mf = ax_main_form();
         if (mf && mf != c && mf->f->whandle && mf->f->menu)
@@ -1285,7 +1310,9 @@ void ax_done(void)
         fprintf(stderr, "AXSTATS: %ld whole forms painted, %ld parts\n", ax_nfull, ax_npart);
     while (ax_nforms)
         ax_free(ax_forms[ax_nforms - 1]);
-    if (g_ready)
+    if (g_ready) {
+        ax_trace("ended");
         appl_exit();
+    }
     g_ready = 0;
 }

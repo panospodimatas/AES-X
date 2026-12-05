@@ -145,6 +145,22 @@ C++: `Tr`, `SetLanguage`, `GetLanguage`, `LoadLanguagePack`, `TForm::OnLanguageC
 `LangPacks`; Basic: `LoadResString`, `App.Language`, `App.LoadLanguagePack`, `Form_LanguageChange`.
 `aesxcl\demo\lang.c` and `demo\lang\` are an example.
 
+## On GemX (A7a)
+
+GemX builds AESXCL itself (its `tools/aesxcl.py`, from this repository at a pinned commit); its developer
+component has the same SDK: the headers in `/System/GEM/include/aesxcl`, `libaesxcl.so` in `/System/GEM/lib`, and
+
+```
+aesxcl-cc hello.c -O1 -o HELLO.PRG
+aesxcl-c++ Project1.cpp Unit1.cpp -o PROJECT1.PRG
+```
+
+the same sources as on Windows. GemX's look is its theme; the clipboard is GEM's scrap folder (`SCRAP.TXT`);
+the file dialogs are the AES's file selector; GemX's language and theme changes reach the program by themselves
+(`AP_LANG`: the forms' words again and `OnLanguageChange`; `AP_THEME`: drawn again). Not yet there: the colour,
+font and folder dialogs, tool tips, TCodeEdit (`doc/a7-plan.md`). `AXTRACE=1` writes what the forms do on the
+standard output, on every system (`AESXCL: form ...`, `AESXCL: control ...`, `AESXCL: click ...`).
+
 ## A code editor: TCodeEdit (B1, for AESBuilder)
 
 `axcode.h` adds `AX_CODEEDIT`, a source-code editor as Delphi's `TSynEdit`: Scintilla, with Lexilla's

@@ -6,6 +6,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include "aesxcl.h"
+#ifndef _WIN32
+#define _putenv putenv                      /* (A7a) GemX's */
+#endif
 
 static AxControl *Form;
 static int changes;

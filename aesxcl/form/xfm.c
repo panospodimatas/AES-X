@@ -6,6 +6,11 @@
 #include <string.h>
 #include <ctype.h>
 #include "xfm.h"
+#ifndef _WIN32                              /* (A7a) GemX: POSIX's names */
+#include <strings.h>
+#define _stricmp strcasecmp
+#define _strdup strdup
+#endif
 
 /* ---- objects ---------------------------------------------------------------------------------------------- */
 

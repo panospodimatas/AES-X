@@ -532,7 +532,7 @@ void ax_set_dropped_down(AxControl *c, int on)
     t[0].ob_spec.userblk = &ub;
     t[0].ob_x = p.x, t[0].ob_y = p.y, t[0].ob_width = p.w, t[0].ob_height = p.h;
     g_drop = &p;
-    aes_screen_keep(p.x, p.y, p.w, p.h, 1);
+    AX_SCREEN_KEEP(p.x, p.y, p.w, p.h, 1);
     drop_redraw(&p, t);
     int chosen = -1;
     short mx, my, mb, ks, key, clk, msg[16];

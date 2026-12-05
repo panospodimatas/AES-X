@@ -1,0 +1,70 @@
+# A7: AESXCL on GemX
+
+GemX's apps move from NAppGUI to AESXCL (GemX's X22, D49). A7 is AESXCL built for GemX, over GemX's own
+`libaes`, `libvdi` and `libtos`, with GemX's look: its theme, its fonts, its scrap folder, its file selector.
+The order agreed with GemX: A7a, A7b, then GemX's TWebBrowser and TCodeEdit (A6g), then A6e/A6f.
+
+| Step | What |
+|------|------|
+| A7a | **The build.** GemX's `tools/aesxcl.py` (branch `aesxcl` of GemX): `libaesxcl.so.0`, the SDK's headers and commands, the demos, from AES Everywhere at a pinned commit (`git archive` of a clone). The AES's additions AESXCL needs go into GemX's `gem/lib/aes`. `AXTRACE=1` lines for GemX's gate ax0. |
+| | **A7a done 2026-12-05.** See below. |
+| A7b | **The rest of GemX's side:** a Hint's tool tip drawn (the AES's own window or an overlay); the colour and font dialogs as GemX's AES has them (`colorsel.c`, `fnts.c`); a folder dialog; the canvas's text by the VDI's own font engine (one cache, the same faces as the controls'); a control's `Font` by the VDI's font ids on GemX (A6b's `ax_font.c`); what ax0 finds. |
+
+## A7a
+
+**GemX's side** (GemX's branch `aesxcl`, `D:\claudelocal\wt\GemX-aesxcl`; GemX's session merges it, gates and pushes):
+
+- `tools/aesxcl.py [lib|sdk|demos|all]`: AES Everywhere's `aesxcl/` at `COMMIT` from a clone (`AESXCL_REPO`, default
+  `ClaudeSpace\AES-Everywhere`), or a working folder as it is (`AESXCL_TREE`, unpinned). Into `out\gemx\aesxcl`, or
+  `AESXCL_BUILD`'s `out` and `obj` (a build apart, which writes nothing of GemX's; `aes` there builds the tree's own
+  `libaes` to link with):
+  - `lib/libaesxcl.so.0` (`-laesxcl`): AESXCL's C but the Windows files (`*_win.c`) and TCodeEdit (`ax_code.c`, A6g),
+    its descriptors (`ncomp/`), form files (`form/`) and C++Builder layer (`cpp/`, libc++). NEEDED: libaes, libvdi,
+    libtos, libfreetype, libc++.
+  - `include/aesxcl/`: `aesxcl.h`, `aesxcl.hpp`, `aesxcl_comp.hpp`, `vcl.h`, `xfm.h`, `tchar.h` (`axcode.h` with
+    TCodeEdit, A6g);
+    `bin/aesxcl-cc`, `bin/aesxcl-c++`: `cc`/`c++` with `-I/System/GEM/include/aesxcl ... -laesxcl -laes -lvdi -ltos`.
+  - `demos/`: `FORM1.PRG`, `LISTS.PRG`, `LAYOUT.PRG`, `VIEWS.PRG`, `TOOLS.PRG`, `BARS.PRG`, `DATES.PRG`, `CANVAS.PRG`,
+    `PAINT.PRG`, `FONTS.PRG`, `RSC.PRG`, `DESC.PRG`, `LANG.PRG` (with `lang/`), `CPPDEMO.PRG` (with `Unit1.dfm`).
+- `gem/lib/aes`: the editor object's additions (`aesx_edit.h`'s `edit_x_*`: one line scrolled by pixels, a selection,
+  the scrap, a password character, read-only, a field's frame, a hint, alignment: `edit.c`, `editdraw.c`,
+  `editint.h` as AES Everywhere's `spike/aesx`), an object's own font and colours (`aes_obfont.h`, its hook in
+  `objc.c`'s `draw_one`), and children drawn within their parent's box (`objc.c`'s `draw_tree`, as `objc_find`
+  finds them). These were `spike/aesx` and `build.ps1`'s patches; Windows's build still applies them to its copy.
+
+**AES Everywhere's side** (branch `a3`):
+
+- `aesxcl/ax_clip_gemx.c`: the clipboard is GEM's scrap folder as GemX's GTK side has it (`scrp_read`'s folder, else
+  `~/.local/share/gemx/clipboard`): `SCRAP.TXT` (UTF-8), `SCRAP.PNG` a picture; written after `scrp_clear`.
+- `aesxcl/ax_text_gemx.c`: a canvas's text by FreeType over `/System/Fonts` and `~/Fonts` (a family by name, the
+  theme's UI font for none; bold and italic faces, else made), kerned, no shaping; `ax_sys_color` from the theme.
+- `aesxcl/ax_look_gemx.c`: GemX's look is its theme, which AESXCL's own drawing follows: no part drawn by the system;
+  a picture laid over the screen by its alpha (`vro_cpyfm`, through the AES's clip).
+- `aesxcl/ax_gemx.c`: a Hint's tool tip (not drawn yet: A7b).
+- `aesxcl/ax_trace.c` (every system): `AXTRACE=1`.
+- GemX's messages in AESXCL's loop: `AP_LANG` (the AES has set `LANG`) is `ax_set_language` with its locale: the forms'
+  words, then each form's `OnLanguageChange`; `AP_THEME` paints every form again.
+- The file selector: GemX's paths (`/`, the filter's pattern, `*` for all).
+- `stb_image.h` (and `spike/stb_image_write.h`) are AES Everywhere's own now, not taken from GemX's NAppGUI.
+- C++Builder projects: `vcl.h` makes `_tWinMain` the program's `main`, `posix/tchar.h`; a form file beside the program
+  by `/proc/self/exe`.
+
+**AXTRACE=1** (stdout, one line each; every system):
+
+```
+AESXCL: form Form1 "Notepad" at 120,80 640x480, work 121,100 638x459
+AESXCL: control Form1.Button1 TButton "OK" at 300,400 75x25
+AESXCL: menu bar "notepad" "File" "Edit" "Help"
+AESXCL: click Form1.Button1
+AESXCL: hint Form1.Button1 "Saves the file" at 310,440
+AESXCL: language "el_GR"
+AESXCL: theme TOS4
+AESXCL: form Form1 closed
+AESXCL: ended
+```
+
+A form's controls follow its line when it opens, is sized, or its language changes; places are the screen's. A name
+is the form's and the control's; texts are quoted (`\"`, `\\` inside).
+
+**Not yet on GemX** (A7b, A6g): the tool tip drawn; the colour, font and folder dialogs (Execute gives 0); TCodeEdit;
+a rich edit; text shaping. Built and linked (`--no-undefined`) against GemX's libraries; run first by GemX's ax0.

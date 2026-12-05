@@ -212,21 +212,56 @@ void ax_close_dialog(AxControl *c)
 /* ---- Execute ---------------------------------------------------------------------------------------------- */
 
 #ifndef AESXCL_GDI
+#ifdef _WIN32
+#define FSEP '\\'
+#define FSEPS "\\"
+#define FALL "*.*"
+#else                                       /* GemX's: the system's paths, '/' between folders (its fsel.c) */
+#define FSEP '/'
+#define FSEPS "/"
+#define FALL "*"
+#endif
+/* the filter's pattern by its index, 1 up ("Text files (*.txt)|*.txt|All files|*"); the first of "*.c;*.h" */
+static void filter_mask(const struct dlgdata *d, char *out, size_t room)
+{
+    snprintf(out, room, FALL);
+    const char *s = d->filter;
+    int want = d->filter_index > 0 ? d->filter_index : 1;
+    for (int i = 1, part = 0; s && *s; part++) {
+        const char *bar = strchr(s, '|');
+        size_t n = bar ? (size_t)(bar - s) : strlen(s);
+        if (part & 1) {
+            if (i == want) {
+                size_t k = strcspn(s, ";|");
+                if (k > 0 && k < room)
+                    memcpy(out, s, k), out[k] = 0;
+                return;
+            }
+            i++;
+        }
+        s = bar ? bar + 1 : s + n;
+    }
+}
+
 /* the AES's file selector (GEM's path: a folder and a pattern) */
 static int fsel_dialog(struct dlgdata *d)
 {
-    char path[256], file[128] = "";
-    snprintf(path, sizeof(path), "%s%s*.*", d->initial_dir, d->initial_dir[0] ? "\\" : "");
-    const char *slash = strrchr(d->file_name, '\\');
+    char path[512], file[256] = "", mask[64];
+    filter_mask(d, mask, sizeof(mask));
+    size_t dl = strlen(d->initial_dir);
+    snprintf(path, sizeof(path), "%s%s%s", d->initial_dir, dl && d->initial_dir[dl - 1] != FSEP ? FSEPS : "", mask);
+    const char *slash = strrchr(d->file_name, FSEP);
     snprintf(file, sizeof(file), "%s", slash ? slash + 1 : d->file_name);
     short button = 0;
     fsel_exinput(path, file, &button, d->title[0] ? d->title : NULL);
     if (!button)
         return 0;
-    char *star = strrchr(path, '\\');
+    char *star = strrchr(path, FSEP);
     if (star)
         star[1] = 0;
-    char full[400];
+    else
+        path[0] = 0;                        /* (the current folder's: the name alone) */
+    char full[800];
     snprintf(full, sizeof(full), "%s%s", path, file);
     set_str(&d->file_name, full);
     return 1;

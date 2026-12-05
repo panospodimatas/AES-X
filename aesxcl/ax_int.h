@@ -219,6 +219,23 @@ int ax_lang_translatable(const char *prop);
 const char *ax_lang_form_text(AxControl *c, const char *prop, const char *en);
 void ax_lang_forget(AxControl *form);
 
+/* what is drawn on the screen in no window (a drop-down: kind 1) kept, to be put back by aes_screen_back
+ * (aes_int.h's): Windows's shell is told the kind (it shows it in an overlay window); GemX's AES keeps it as it is */
+#ifdef _WIN32
+#define AX_SCREEN_KEEP(x, y, w, h, kind) aes_screen_keep(x, y, w, h, kind)
+#else
+#define AX_SCREEN_KEEP(x, y, w, h, kind) aes_screen_keep(x, y, w, h)
+#endif
+
+/* AXTRACE=1 (A7a, ax_trace.c): "AESXCL: ..." lines on the standard output */
+int ax_tracing(void);
+void ax_trace(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+const char *ax_trace_q(const char *s);
+const char *ax_trace_name(const AxControl *c);
+void ax_trace_program(const char *argv0);
+const char *ax_trace_program_name(void);
+void ax_trace_form(AxControl *form);
+
 /* ax_form.c */
 void ax_form_paint(AxControl *form, const GRECT *clip);   /* NULL: all */
 void ax_invalidate(AxControl *c);

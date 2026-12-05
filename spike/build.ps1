@@ -68,6 +68,8 @@ if ($Gfx -eq 'gdi') {
     Patch $p "    loaded = 1;" "    aes_native_theme(&the);`n    loaded = 1;"
 }
 $p = Join-Path $aes 'objc.c'
+# (A7a: GemX's own objc.c has the next two once its branch aesxcl is merged: then they are not patched in again)
+if (-not (Get-Content $p -Raw).Contains('aes_obfont_hook')) {
 #  - A6b: an object's own font and colours (aesx\aes_obfont.h: AESXCL's controls' Font and Color), asked for as
 #    each object is drawn: its text in that font and ink, its ground (a label's, a panel's) in that colour
 Patch $p "static short vh;`n" ("static short vh;`n#include `"aes_obfont.h`"`nint (*aes_obfont_hook)(void *tree, short obj, struct aes_obfont *f);`n" +
@@ -119,6 +121,7 @@ $new = @'
 }
 '@
 Patch $p $old.Replace("`r`n", "`n") $new.Replace("`r`n", "`n")
+}
 #  - pointer-sized fields are `long` in libaes (64 bit on GemX, 32 bit on Windows): intptr_t
 $p = Join-Path $aes 'aes.h'
 (Get-Content $p -Raw).Replace('long ub_parm;', 'intptr_t ub_parm;').Replace('long pb_parm;', 'intptr_t pb_parm;') | Set-Content $p -NoNewline
@@ -160,7 +163,7 @@ if ($Gfx -eq 'cairo') {
     Remove-Item $t
 }
 
-$inc = @("-I$here\compat", "-I$vdi", "-I$aes", "-I$theme", "-I$sys", "-I$tos", "-I$GemX\gem\nappgui\draw2d")
+$inc = @("-I$here\compat", "-I$vdi", "-I$aes", "-I$theme", "-I$sys", "-I$tos")     # (stb_image.h: aesxcl's own)
 if ($Gfx -eq 'gdi') {
     $inc = @("-I$here\gdi") + $inc + @('-DAESXCL_GDI')
 } else {
@@ -194,7 +197,9 @@ if ($Gfx -eq 'gdi') {
 $repo = Split-Path -Parent $here
 $avc = Join-Path $repo 'aesxcl'
 $flags += @("-I$avc", "-I$Sci\include")
-foreach ($f in Get-ChildItem "$avc\*.c") { Compile $f.FullName ("ax_" + $f.BaseName) }
+foreach ($f in Get-ChildItem "$avc\*.c") {          # (GemX's own: *_gemx.c, GemX's tools/aesxcl.py builds them)
+    if ($f.Name -notlike '*_gemx.c') { Compile $f.FullName ("ax_" + $f.BaseName) }
+}
 foreach ($f in Get-ChildItem "$avc\ncomp\*.c") { Compile $f.FullName ("axd_" + $f.BaseName) }   # NappBuilder's descriptors
 foreach ($f in Get-ChildItem "$avc\form\*.c") { Compile $f.FullName ("axf_" + $f.BaseName) }   # AESBuilder's form files
 # A4: the C++ layer -- the components' classes written from the descriptors (tools\axgen.c: aesxcl_comp.hpp), its run

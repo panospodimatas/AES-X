@@ -7,6 +7,8 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#elif defined(__linux__)
+#include <unistd.h>
 #endif
 
 // ---- String ----------------------------------------------------------------------------------------------------
@@ -651,6 +653,12 @@ static String beside_program(const String &file)
     while (n && p[n - 1] != '\\' && p[n - 1] != '/')
         n--;
     return String(p, n) + file;
+#elif defined(__linux__)
+    char p[1024];                           // (A7a) GemX: the program's file's folder
+    ssize_t n = readlink("/proc/self/exe", p, sizeof(p) - 1);
+    while (n > 0 && p[n - 1] != '/')
+        n--;
+    return n > 0 ? String(p, (size_t)n) + file : file;
 #else
     return file;
 #endif

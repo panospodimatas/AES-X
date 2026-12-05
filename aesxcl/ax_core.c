@@ -458,6 +458,8 @@ void ax_on_execute(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_EX
 void ax_on_update(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_UPDATE, (void (*)(void))fn, d); }
 void ax_fire(AxControl *c, int ev)
 {
+    if (c && ev == EV_CLICK)
+        ax_trace("click %s", ax_trace_name(c));
     if (c && ev == EV_CLICK && c->action && !c->ev[EV_CLICK].fn) {   /* no OnClick of its own: its action */
         ax_action_click(c);
         return;

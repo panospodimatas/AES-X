@@ -594,6 +594,11 @@ void ax_set_language(const char *lang)
         relabel(ax_forms[i]);
     for (int i = 0; i < ax_nforms; i++)     /* (then what each made in code) */
         ax_fire(ax_forms[i], EV_LANGUAGE);
+    if (ax_tracing()) {                     /* (A7a) the new words where they are */
+        ax_trace("language %s", ax_trace_q(g_lang));
+        for (int i = 0; i < ax_nforms; i++)
+            ax_trace_form(ax_forms[i]);
+    }
 }
 
 void ax_on_language_change(AxControl *form, AxNotifyEvent fn, void *data)

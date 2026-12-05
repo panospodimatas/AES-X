@@ -409,7 +409,7 @@ static void dp_drop(AxControl *c)
     tr[0].ob_x = x, tr[0].ob_y = y, tr[0].ob_width = w, tr[0].ob_height = h;
     g_drop = &v;
     ax_fire(c, EV_DROPDOWN);
-    aes_screen_keep(x, y, w, h, 1);
+    AX_SCREEN_KEEP(x, y, w, h, 1);
     objc_draw(tr, 0, 0, x, y, w, h);
     int chosen = 0;
     short mx, my, mb, ks, key, clk, msg[16];

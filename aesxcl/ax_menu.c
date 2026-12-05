@@ -277,6 +277,17 @@ void ax_menu_bar_show(AxControl *form)
     build_bar(menu);
     menu_bar(mt(menu)->t, MENU_SHOW);
     g_bar_form = form;
+    if (ax_tracing()) {                     /* (A7a) the bar's titles: the program's name first, as GEM shows it */
+        char line[1024];
+        int n = snprintf(line, sizeof(line), "menu bar %s", ax_trace_q(ax_trace_program_name()));
+        for (int i = 0; i < menu->nkids && n < (int)sizeof(line) - 1; i++)
+            if (menu->kids[i]->visible)
+                n += snprintf(line + n, sizeof(line) - (size_t)n, " %s", ax_trace_q(menu->kids[i]->shown));
+        static char last[1024];             /* (shown again unchanged: one line) */
+        if (strcmp(line, last))
+            ax_trace("%s", line);
+        snprintf(last, sizeof(last), "%s", line);
+    }
 }
 
 AxControl *ax_menu_bar_form(void)

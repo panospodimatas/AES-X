@@ -79,7 +79,7 @@ static int names_rso(const unsigned char *b, size_t n)
         return 0;
     size_t p = be32(b + 4);
 #define SKIP_CMNT() for (; p < n;) { unsigned l = b[p++]; if (!l) break; p += l; }
-#define NAME(dst, len) do { len = p < n ? b[p++] : 0; dst = (const char *)b + p; p += len; } while (0)
+#define RSO_NAME(dst, len) do { len = p < n ? b[p++] : 0; dst = (const char *)b + p; p += len; } while (0)
     SKIP_CMNT();
     while (p + 2 <= n) {
         unsigned tree = be16(b + p);
@@ -90,7 +90,7 @@ static int names_rso(const unsigned char *b, size_t n)
         p += 2;
         const char *s;
         unsigned len;
-        NAME(s, len);
+        RSO_NAME(s, len);
         if (p > n)
             break;
         name_add((int)tree, -1, rt_of((int)type), s, (int)len);
@@ -100,7 +100,7 @@ static int names_rso(const unsigned char *b, size_t n)
             p += 2;
             if (obj == 0xFFFF)
                 break;
-            NAME(s, len);
+            RSO_NAME(s, len);
             if (p > n)
                 break;
             name_add((int)tree, (int)obj, 0, s, (int)len);
@@ -108,7 +108,7 @@ static int names_rso(const unsigned char *b, size_t n)
         }
     }
 #undef SKIP_CMNT
-#undef NAME
+#undef RSO_NAME
     return 1;
 }
 
