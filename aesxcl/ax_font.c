@@ -44,6 +44,21 @@ short ax_font_id(const char *family)
         if (ieq(name, family))
             id = f;
     }
+    /* (A7b2) by its family: a VDI with every style a font of its own (GemX's, D99: "Noto Sans Bold" a name) -- the
+     * family's regular, upright, normal width face nearest; bold and italic are the VDI's effects (its bold face) */
+    if (!id) {
+        int best = -1;
+        for (short k = 2; k <= nfonts; k++) {
+            char fam[50] = "", sty[50] = "";
+            short wt = 400, wd = 5, it = 0, mono = 0;
+            short f = vqt_xname(vh, k, fam, sty, &wt, &wd, &it, &mono);
+            if (f <= 0 || !ieq(fam, family))
+                continue;
+            int score = (wt > 400 ? wt - 400 : 400 - wt) + (wd > 5 ? wd - 5 : 5 - wd) * 100 + (it ? 1000 : 0);
+            if (best < 0 || score < best)
+                best = score, id = f;
+        }
+    }
     if (!id)
         id = ax_ui_font(&pts);
     int i = ncache < 32 ? ncache++ : 31;

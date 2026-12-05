@@ -9,7 +9,7 @@ The order agreed with GemX: A7a, A7b, then GemX's TWebBrowser and TCodeEdit (A6g
 | A7a | **The build.** GemX's `tools/aesxcl.py` (branch `aesxcl` of GemX): `libaesxcl.so.0`, the SDK's headers and commands, the demos, from AES-X at a pinned commit (`git archive` of a clone). The AES's additions AESXCL needs go into GemX's `gem/lib/aes`. `AXTRACE=1` lines for GemX's gate ax0. |
 | | **A7a done 2026-12-05.** See below. |
 | A7b | **The rest of GemX's side:** a Hint's tool tip drawn (the AES's own window or an overlay); the colour and font dialogs as GemX's AES has them (`colorsel.c`, `fnts.c`); a folder dialog; the canvas's text by the VDI's own font engine (one cache, the same faces as the controls'); a control's `Font` by the VDI's font ids on GemX (A6b's `ax_font.c`); what ax0 finds. |
-| | **A7b1 (2026-12-05): ax0's first findings, the tool tip, the dialogs.** See below. A7b2: the canvas's text and a control's `Font` by the VDI's fonts. |
+| | **A7b1 (2026-12-05): ax0's first findings, the tool tip, the dialogs.** See below. **A7b2 (2026-12-05): a control's `Font` by its family on GemX's VDI**; the canvas's text stays FreeType's (see A7b2). |
 
 ## A7a
 
@@ -100,3 +100,13 @@ item, by its `menu item N` line; `pick:N` -- a click on the `popup item N` line'
 "word" at x,y wxh`: a click on the one with that word; `file:NAME` -- the file selector starts in its name field:
 Escape (the field cleared), the name, Return; `grow:DW,DH` -- a drag of the window's sizer from the form line's
 bottom right corner by DW, DH; `n*` (a TCodeEdit's) -- none on GemX until A6g.
+
+## A7b2
+
+- **A control's `Font` on GemX** (`ax_font.c`'s `ax_font_id`): GemX's VDI has every style of a family as a font of its
+  own (D99), named "Noto Sans Bold" and so on, so a family by `vqt_name` alone was found only when a face was named
+  as the family. Now, when no font is named so, the family by `vqt_xname`: its regular, upright, normal-width face
+  (bold and italic are the VDI's effects, which take the bold face). Windows's VDI answers by name as before.
+- **The canvas's text** stays `ax_text_gemx.c`'s, FreeType over `/System/Fonts`: the same files GemX's VDI loads
+  (vditext.c's `font_dirs`), so the canvas and the controls have the same faces already. Drawing it by the VDI
+  instead (into a `v_opnbm` bitmap, its coverage read back) would only share one cache; not done.
