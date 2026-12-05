@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxrt: conversions between numbers, strings and booleans
  */
 

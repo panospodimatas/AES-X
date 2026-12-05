@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxPascal: Delphi projects into gxPascal's files
  *
  * A form's .dfm (text or binary) becomes its .xfm, Delphi's text form format

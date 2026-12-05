@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxPascal: what the compiler's parts share
  *
  * The compiler reads Pascal the way Pascal was made to be read: in one pass,

@@ -1,5 +1,5 @@
 /*
- * gx (AES Everywhere A5): osmain() (NAppGUI's, as gxBasic's and gxPascal's generated main calls it) on AESXCL --
+ * gx (AES-X A5): osmain() (NAppGUI's, as gxBasic's and gxPascal's generated main calls it) on AESXCL --
  * the program's create function, AESXCL's loop until osapp_finish(), then its destroy function.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */

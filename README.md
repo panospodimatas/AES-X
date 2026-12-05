@@ -1,4 +1,6 @@
-# AES Everywhere
+# AES-X
+
+GEM's AES, extended, everywhere (named AES Everywhere until 2026-12-05).
 
 A compiler suite on LLVM, an AES-based GUI library (AESXCL, the AES eXtra Component Library), and
 later an IDE (AESBuilder), so that one source program runs natively on Windows, Linux, macOS and the
@@ -60,7 +62,7 @@ GEMSUBS/AUXSUBS and ObjectGEM (an object-oriented GEM framework).
 - A5 (in progress): gxBasic and gxPascal on AESXCL. gxBasic's forms run on AESXCL (`gx/`); the two
   compilers, their run times, units and tests moved here from NappBuilder (`lang/`, 2026-12-03). Forms
   will be `.xfm` (the user, 2026-12-03): `.nform` goes, and in the end NappBuilder, NAppGUI and NappAES go
-  too; GemX's NAppGUI programs get rewritten on the AES Everywhere SDK.
+  too; GemX's NAppGUI programs get rewritten on the AES-X SDK.
 - The plan: `doc/proposal.md`.
 
 ## Related

@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxBasic: VB6 projects into gxBasic's files
  *
  *   VBImport *im = vbimport_create(decode);

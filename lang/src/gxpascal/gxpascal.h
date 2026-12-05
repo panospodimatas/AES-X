@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxPascal: a compiler from Object Pascal (Delphi style, and the Atari ST's
  * Pure Pascal, ST Pascal Plus and Personal Pascal as modes) to C. The C calls
  * nprt (src/nprt) and gxrt (src/gxrt).

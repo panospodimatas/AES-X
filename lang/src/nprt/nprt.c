@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * nprt: the program, memory, numbers, strings, dynamic arrays
  */
 

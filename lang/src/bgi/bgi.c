@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * bgi.c: the Borland Graphics Interface's drawing, for C's <graphics.h> and Pascal's
  * Graph unit. GemX's BGI (its gem/lib/bgi/bgi.c, BGI.SLB) is where it comes from; here
  * the picture is shown by bgiwin.c, and the text is drawn from bgifont.c's fonts.

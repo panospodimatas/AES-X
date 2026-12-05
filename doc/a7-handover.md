@@ -1,14 +1,14 @@
 # A7a hand-over to GemX (X22a)
 
-**For GemX's session.** AES Everywhere's A7a is done:
+**For GemX's session.** AES-X's A7a is done:
 
 - GemX branch `aesxcl` **724c11d**, on main 341cbb3, in `D:\claudelocal\wt\GemX-aesxcl`. Not pushed: GemX merges, gates and pushes.
-- It pins AES Everywhere `a3` **4a595bf** (pushed).
+- It pins AES-X `a3` **4a595bf** (pushed).
 - Details: `doc/a7-plan.md`.
 
 ## What 724c11d has
 
-- `tools/aesxcl.py [lib|sdk|demos|all]`: AES Everywhere's `aesxcl/` at `COMMIT`, by `git archive` of a clone (`AESXCL_REPO`, default `ClaudeSpace\AES-Everywhere`). It outputs to `out\gemx\aesxcl`:
+- `tools/aesxcl.py [lib|sdk|demos|all]`: AES-X's `aesxcl/` at `COMMIT`, by `git archive` of a clone (`AESXCL_REPO`, default `ClaudeSpace\AES-X`). It outputs to `out\gemx\aesxcl`:
   - `lib/libaesxcl.so.0` (and `libaesxcl.so`). NEEDED: `libaes.so.0`, `libvdi.so.0`, `libtos.so.0`, `libfreetype.so.6`, `libc++.so.1` (the C++Builder layer is inside).
   - `include/aesxcl/`: `aesxcl.h`, `aesxcl.hpp`, `aesxcl_comp.hpp`, `vcl.h`, `xfm.h`, `tchar.h`.
   - `bin/aesxcl-cc` and `bin/aesxcl-c++`: sh wrappers, `cc`/`c++ -I/System/GEM/include/aesxcl ... -laesxcl -laes -lvdi -ltos`.
@@ -18,7 +18,7 @@
     - `CPPDEMO.PRG`, with `Unit1.dfm` beside it.
   - It needs `tools/gemx.py gem` first.
 - `gem/lib/aes`: AESXCL's AES additions. They are in A7a because `libaesxcl` can't link without them:
-  - `edit.c`, `editdraw.c`, `editint.h` and the new `aesx_edit.h`: the editor object's `edit_x_*`. GemX's edit files had not changed since AES Everywhere copied them.
+  - `edit.c`, `editdraw.c`, `editint.h` and the new `aesx_edit.h`: the editor object's `edit_x_*`. GemX's edit files had not changed since AES-X copied them.
   - The new `aes_obfont.h`, with its hook in `objc.c`'s `draw_one`: an object's own font and colours.
   - `objc.c`'s `draw_tree`: children clipped to their parent's box.
   - So `libaes` must be rebuilt (`tools/gemx.py gem`) before `libaesxcl`.

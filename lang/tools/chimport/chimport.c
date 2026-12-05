@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * chimport: a C header as a gxPascal unit
  *
  *   chimport [-o <unit.pas>] [-u <Unit>] [-clang <clang.exe>] [-I <dir>]... [-D <name[=value]>]... <header.h>

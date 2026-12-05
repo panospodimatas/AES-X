@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxBasic: objects (Set, members of objects, late binding)
  */
 

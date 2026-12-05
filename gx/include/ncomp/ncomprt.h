@@ -1,5 +1,5 @@
 /*
- * gx (AES Everywhere A5): the components at run time on AESXCL -- NappBuilder's ncomprt.h API (nctl_get, nctl_set,
+ * gx (AES-X A5): the components at run time on AESXCL -- NappBuilder's ncomprt.h API (nctl_get, nctl_set,
  * nctl_call by the descriptors' members), so its generated ncompc.h and NappBasic's and NappPascal's run times reach
  * AESXCL's controls as they reached NAppGUI's.  An NCtl is a component of a form: its AESXCL control.
  * SPDX-License-Identifier: GPL-2.0-or-later

@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxPascal: classes and Turbo Pascal's objects: their declarations, members,
  * virtual tables and properties
  *

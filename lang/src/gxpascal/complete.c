@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxPascal for the editor: errors without the C, completions, definitions
  *
  * The program is compiled as for a build, without writing its C. For a

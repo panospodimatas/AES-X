@@ -2,7 +2,7 @@
 #   nb_x -> gx_x, NB..._ -> GX..._ (NB_GET, NBV_LONG, NBE_CLICK, NBRT_LEAKS), NBVar/NBStr/NBForm... -> GxVar/GxStr/
 #   GxForm..., nbbool -> gxbool, nbrt -> gxrt (the folder, gxrt.h, gxrt.inl, libgxrt, the leak message), the run
 #   time's nbapp.c... -> gxapp.c..., the program's nbprog.h and nbmain.c -> gxprog.h and gxprog_main.c.
-# It changes lang\ (not lang\third_party) and gx\ of the repository it is in, or -Root's: the AES Everywhere session
+# It changes lang\ (not lang\third_party) and gx\ of the repository it is in, or -Root's: the AES-X session
 # ran it on a3; a branch with work of its own runs it too, then merges a3 (the same lines changed the same way).
 #   .\rename-gxrt.ps1 [-Root <repository>]
 param([string]$Root = '')

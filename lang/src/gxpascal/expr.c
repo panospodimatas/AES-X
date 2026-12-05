@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxPascal: expressions, calls, built-in routines, conversions, constants
  */
 

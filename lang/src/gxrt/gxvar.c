@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxrt: Variant and Currency
  *
  * VB6's rules: Null goes through arithmetic (and & takes it as ""), Empty is 0 or "",

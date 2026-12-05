@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * npaux.c: Personal Pascal's AUXSUBS (PASAUX) and ST Pascal Plus's TRIXSUBS (PASTRIX) routines
  * the program declares EXTERNAL, by their names (EXTERNAL's are the C names, as written):
  * rtl/auxsubs.pas declares them, as a program may itself (ST-Computer's Knigge: LPeek, WPoke,

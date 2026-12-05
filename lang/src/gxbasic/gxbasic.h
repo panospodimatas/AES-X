@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxBasic: a compiler from the VB6 language to C (it calls gxrt, src/gxrt)
  *
  *   NBasic *nb = nbasic_create();

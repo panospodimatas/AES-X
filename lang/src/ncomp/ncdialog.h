@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * ncdialog: the system's own dialogs, for every language: open and save a file, choose a
  * folder, a colour or a font
  *

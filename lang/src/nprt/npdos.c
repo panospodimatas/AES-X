@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * nprt: what Turbo Pascal's Dos unit asks of the system (rtl/dos.pas declares these
  * as its externals; their C types are the ones gxPascal gives those declarations),
  * and System's GetDir, ChDir, MkDir and RmDir. Names are UTF-8 C strings; the

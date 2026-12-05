@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * ncompc.h - the components for C programs; made by ncompgen from the descriptors (ncomp.h), do not edit
  *
  * A form whose controls are components (nformc gives it an NCtl, nc_<name>, for each named one)

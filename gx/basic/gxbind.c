@@ -1,5 +1,5 @@
 /*
- * gx (AES Everywhere A5): a form's component as a program has it (gxbind.h says what it does; NappBuilder's nbbind was the model).  What the user does comes
+ * gx (AES-X A5): a form's component as a program has it (gxbind.h says what it does; NappBuilder's nbbind was the model).  What the user does comes
  * from AESXCL's events through gx's nctl_listen (NC_EV_ numbers, NappBasic's GXE_ ones too); a KeyPress straight
  * from AESXCL's OnKeyPress, so its key can be changed or taken back.  What a program's change makes happen (VB6's)
  * is gx's nctl_set's to say.

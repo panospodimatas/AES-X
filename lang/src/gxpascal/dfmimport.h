@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxPascal: Delphi projects into gxPascal's files
  *
  *   DfmImport *im = dfmimport_create(decode);

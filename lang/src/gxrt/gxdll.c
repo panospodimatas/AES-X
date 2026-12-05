@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxrt: Declare, the functions of DLLs
  *
  * A Declare's C wrapper (made by the compiler) finds its function on the first

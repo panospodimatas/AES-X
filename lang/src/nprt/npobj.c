@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * nprt: objects of classes, and exceptions
  *
  * Raising walks the frames: each cleanup frame releases what its routine

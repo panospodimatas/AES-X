@@ -1,5 +1,5 @@
 /*
- * AES Everywhere -- made by tools/mkbgifont.py: do not edit
+ * AES-X -- made by tools/mkbgifont.py: do not edit
  * bgifont.c: the BGI's fonts. DEFAULT_FONT: Daniel Hepper's font8x8 (public domain), in code
  * page 437's order, a few characters drawn by mkbgifont.py. The stroked fonts: the Hershey
  * fonts, created by Dr. A. V. Hershey while working at the U. S. National Bureau of Standards;

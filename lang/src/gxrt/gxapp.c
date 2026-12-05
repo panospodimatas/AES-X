@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxrt: VB6's App, Clipboard and Screen objects, Shell and Beep
  *
  * On Linux the Clipboard, the Screen and Beep are GTK's, once a form has started

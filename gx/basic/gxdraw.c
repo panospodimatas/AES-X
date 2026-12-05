@@ -1,5 +1,5 @@
 /*
- * gx (AES Everywhere A5): NappBuilder's nbdraw.c on AESXCL -- what VB6's PictureBox, Image, Shape, DriveListBox,
+ * gx (AES-X A5): NappBuilder's nbdraw.c on AESXCL -- what VB6's PictureBox, Image, Shape, DriveListBox,
  * DirListBox and FileListBox have beyond their components' members, and LoadPicture's pictures.  nbdraw.c's rules,
  * AESXCL's controls:
  *

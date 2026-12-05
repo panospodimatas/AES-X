@@ -1,4 +1,4 @@
-# AES Everywhere: proposal (2026-12-02, revised the same day)
+# AES-X (then AES Everywhere): proposal (2026-12-02, revised the same day)
 
 One widget library on the AES. It holds the VCL toolkit's widgets, in C first, then for gxPascal
 and gxBasic (NappPascal and NappBasic carried over). It starts on Windows and moves to GemX when it is mature. NAppGUI is dropped at
@@ -61,7 +61,7 @@ Later decisions (the user, 2026-12-03):
 memory, and the objects, resources, forms and editor of `libaes` run in the program too. Only
 the windows, menus, events and other programs need the server. On Windows the server is not
 needed: a program is alone, and its windows can be Win32's. So the portability layer is the AES
-itself, and "AES Everywhere" is literal: the same `libaes` and `libvdi` on Windows and on GemX.
+itself, and the name it had then, "AES Everywhere", was literal: the same `libaes` and `libvdi` on Windows and on GemX.
 
 **This replaces the port interface the first proposal had** (about 30 functions and a small
 object renderer for the hosts). The widget library is written against the AES and VDI calls

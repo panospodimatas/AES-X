@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * nprt: SysUtils' C part: errors as exceptions, Format, numbers as text and
  * back (in the locale's way, as gxrt's), files and folders, the environment
  */

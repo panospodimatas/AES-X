@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxPascal: a unit's form, {$R *.xfm}
  *
  * The .xfm is AESBuilder's and AESXCL's form file (Delphi's text form format, as a

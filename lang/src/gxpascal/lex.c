@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxPascal: the arena, text and arrays, and the lexer (with {$...} directives,
  * conditional compilation and {$I} includes)
  */

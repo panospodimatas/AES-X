@@ -1,5 +1,5 @@
 unit LangPacks;
-{ gxPascal's languages (AES Everywhere A6d): a program's words by id from a pack folder as
+{ gxPascal's languages (AES-X A6d): a program's words by id from a pack folder as
   GemX's apps keep theirs -- <Dir>/strings.msg the English ("TXT_OPEN_DOTS  Open..."),
   <Dir>/po/LL.po each language's, msgid the id (gettext's .po). A form's .xfm words are
   translated as it loads (their ids "Form1.Button1.Caption", in the same .po files). The

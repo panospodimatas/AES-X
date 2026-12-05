@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxBasic: the file statements (Open, Close, Write #, Input #, Line Input #, Get, Put, Seek, Name)
  */
 

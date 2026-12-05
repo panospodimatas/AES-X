@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxBasic: VB6 projects into gxBasic's files
  *
  * A VB6 form's header is a tree of Begin <type> <name> ... End blocks with

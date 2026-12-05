@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxPascal: Delphi's form files (.dfm), as read for the importer
  */
 

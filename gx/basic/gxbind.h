@@ -1,5 +1,5 @@
 /*
- * gx (AES Everywhere A5): a component of a form as a program has it, for gxBasic's forms (gxgui.c) and gxPascal's: its NCtl (gx's, its AESXCL control), the events the program wants
+ * gx (AES-X A5): a component of a form as a program has it, for gxBasic's forms (gxgui.c) and gxPascal's: its NCtl (gx's, its AESXCL control), the events the program wants
  * (gxevent_t, the components' NC_EV_ numbers) to fire(data, event, key): a KeyPress with its key, which the handler
  * may change or, as 0, take back; the others with NULL.  NappBuilder's nbbind.h (on NAppGUI) was the model: the same
  * calls, a form's AESXCL control where NAppGUI's layout and window were.

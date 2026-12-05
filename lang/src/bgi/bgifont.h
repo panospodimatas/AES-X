@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * bgifont.h: the BGI's fonts (bgifont.c, made by tools/mkbgifont.py)
  */
 

@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxPascal: a C header as a Pascal unit
  *
  *   CHImport *im = chimport_create("C:/lib/point.h");

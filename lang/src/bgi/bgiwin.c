@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * bgiwin.c: the BGI's window, its keys and its mouse; the tests' frames.
  *
  * Windows: initgraph opens a window of its own, on a thread of its own, which shows

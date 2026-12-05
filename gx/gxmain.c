@@ -1,5 +1,5 @@
 /*
- * gx (AES Everywhere A5): the program's loop for NappBuilder's generated main (osapp/osmain.h): AESXCL started,
+ * gx (AES-X A5): the program's loop for NappBuilder's generated main (osapp/osmain.h): AESXCL started,
  * the program's create function, AESXCL's rounds of events until osapp_finish() (or a time given: a test's), then
  * its destroy function and AESXCL's end.
  * SPDX-License-Identifier: GPL-2.0-or-later

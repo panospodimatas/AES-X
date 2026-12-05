@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxPascal: a C header as a Pascal unit
  *
  * Clang's JSON is read as it comes: the translation unit's declarations one

@@ -1,5 +1,5 @@
 unit Clipbrd;
-{ gxPascal's Clipbrd (AES Everywhere A6c): TClipboard and Clipboard, the system's
+{ gxPascal's Clipbrd (AES-X A6c): TClipboard and Clipboard, the system's
   clipboard -- its text (AsText), whether it holds a format (HasFormat: CF_TEXT,
   CF_BITMAP), a picture copied in (Clipboard.Assign(Bitmap or Picture)) or pasted
   out (Bitmap.Assign(Clipboard)), and Clear. Pictures keep their transparency. }

@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxPascal: Delphi's form files (.dfm), text and binary, as a tree
  *
  * The text form: "object Name: TClass" (or inherited, inline), "Key = Value"

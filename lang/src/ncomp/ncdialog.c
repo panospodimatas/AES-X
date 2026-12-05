@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * ncdialog: the system's own dialogs (ncdialog.h); moved here from gxBasic's CommonDialog
  */
 

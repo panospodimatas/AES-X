@@ -1,5 +1,5 @@
 /*
- * gx (AES Everywhere A5d, A6a): gxPascal's TCanvas (Graphics: TCanvas, TBitmap) -- NappBuilder's npcanvas.c's calls
+ * gx (AES-X A5d, A6a): gxPascal's TCanvas (Graphics: TCanvas, TBitmap) -- NappBuilder's npcanvas.c's calls
  * (npc_*) on AESXCL's canvases (ax_cv_*, aesxcl.h has the rules: GDI's).  Colours come as TColor ($00BBGGRR; the
  * system's $FF0000nn as a light theme's, as Delphi's tests expect); a canvas draws on its own picture, or on the one
  * a control lends it while it paints (a draw grid's cell: the grid's canvas, gxpgui.c's npg_canvas_begin).

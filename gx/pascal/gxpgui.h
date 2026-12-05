@@ -1,5 +1,5 @@
 /*
- * gx (AES Everywhere A5d): gxPascal's forms on AESXCL -- what the Pascal units Controls, StdCtrls, ComCtrls, Menus,
+ * gx (AES-X A5d): gxPascal's forms on AESXCL -- what the Pascal units Controls, StdCtrls, ComCtrls, Menus,
  * ExtCtrls, Forms, Dialogs and Graphics call (external routines: NappBuilder's npgui.h's calls, npg_* and npc_*,
  * kept as the units have them).
  *

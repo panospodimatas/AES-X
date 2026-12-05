@@ -21,6 +21,6 @@
 
 ## Order
 
-P20 (code-page `AnsiString`s, from the gxPascal session's efe2ec0) is finished first; P20b after AES Everywhere's A7a
+P20 (code-page `AnsiString`s, from the gxPascal session's efe2ec0) is finished first; P20b after AES-X's A7a
 (AESXCL on GemX), as nothing of GemX's apps or AESBuilder waits for it; P20c after P20b, when an imported Delphi
 project needs it.

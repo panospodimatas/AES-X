@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * npstgem.c: ST Pascal Plus's and Personal Pascal's GEM library (PASGEM: rtl/gemsubs.pas) on
  * GemX's AES and VDI. Personal Pascal's manual (section 7) is the reference: its routines,
  * their parameters and what they do. The Pascal side declares each EXTERNAL NAME 'npg_...';

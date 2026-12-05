@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * bgiint.h: what bgi.c (the drawing) and bgiwin.c (the window, the keys, the tests)
  * share
  */

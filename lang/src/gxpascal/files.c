@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxPascal: finding units on the disk, and a target's {$IFDEF} symbols
  *
  * Without a loader of its own (npascal_loader), the compiler looks for a unit

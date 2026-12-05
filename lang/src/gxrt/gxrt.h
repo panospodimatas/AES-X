@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxrt: the runtime of gxBasic programs (the C that gxbasic writes calls it)
  *
  * Strings are UTF-8, counted and shared: a string variable holds a reference,

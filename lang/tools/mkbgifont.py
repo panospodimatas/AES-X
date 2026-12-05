@@ -1,5 +1,5 @@
 """
-AES Everywhere
+AES-X
 mkbgifont.py: src/bgi/bgifont.c, the BGI's fonts as C tables, from third_party:
   - DEFAULT_FONT: an 8 by 8 font in code page 437's order, from Daniel Hepper's font8x8
     (public domain); the characters it has not, drawn here
@@ -145,7 +145,7 @@ def main():
         print('no glyph for:', ', '.join(missing))
     o = []
     o.append('/*')
-    o.append(' * AES Everywhere -- made by tools/mkbgifont.py: do not edit')
+    o.append(' * AES-X -- made by tools/mkbgifont.py: do not edit')
     o.append(' * bgifont.c: the BGI\'s fonts. DEFAULT_FONT: Daniel Hepper\'s font8x8 (public domain), in code')
     o.append(' * page 437\'s order, a few characters drawn by mkbgifont.py. The stroked fonts: the Hershey')
     o.append(' * fonts, created by Dr. A. V. Hershey while working at the U. S. National Bureau of Standards;')

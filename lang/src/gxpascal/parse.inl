@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxPascal: what the parser's two halves share (parse.c: units, declarations,
  * types, statements; expr.c: expressions, built-in routines, conversions)
  */

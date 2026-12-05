@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * nprt: the runtime of gxPascal programs (the C that gxpascal writes calls it)
  *
  * It builds on gxrt, gxBasic's runtime: AnsiStrings are gxrt's GxStr (UTF-8,

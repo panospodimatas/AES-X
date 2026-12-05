@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * ncompgen: what the components' descriptors (ncomp.h) give each language
  *
  *     ncompgen -o src/ncomp/ncompc.h          the C header: typed functions over ncomprt.h
@@ -266,7 +266,7 @@ static void i_member(Out *o, const NComp *comp, const NCMember *m, char done[][4
 static void i_header(Out *o)
 {
     uint32_t i, j, n = 0;
-    o_add(o, "/*\n * AES Everywhere\n * ncompc.h - the components for C programs; made by ncompgen from the descriptors (ncomp.h), do not edit\n *\n");
+    o_add(o, "/*\n * AES-X\n * ncompc.h - the components for C programs; made by ncompgen from the descriptors (ncomp.h), do not edit\n *\n");
     o_add(o, " * A form whose controls are components (nformc gives it an NCtl, nc_<name>, for each named one)\n");
     o_add(o, " * reaches their members with these: ncomp_<component>_<member>(c, value) sets a property,\n");
     o_add(o, " * ncomp_<component>_get_<member>(c) reads it, ncomp_<component>_<method>(c, ...) calls a method.\n");

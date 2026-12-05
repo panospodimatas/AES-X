@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxPascal: C from the typed trees
  *
  * Every unit becomes <Unit>.h (its types, variables and routines) and <Unit>.c;

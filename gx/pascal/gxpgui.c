@@ -1,5 +1,5 @@
 /*
- * gx (AES Everywhere A5d): gxPascal's forms on AESXCL (gxpgui.h says what each part does) -- NappBuilder's npgui.c
+ * gx (AES-X A5d): gxPascal's forms on AESXCL (gxpgui.h says what each part does) -- NappBuilder's npgui.c
  * with AESXCL in NAppGUI's place: a form is its .xfm's AESXCL form, a component its control found by name
  * (gxbind.c, as gxBasic's forms have them); what the user does goes to the Pascal object through the dispatcher.
  * SPDX-License-Identifier: GPL-2.0-or-later

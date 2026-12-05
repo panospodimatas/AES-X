@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * nprt: text files, typed and untyped files, Write and Read, Str and Val
  *
  * I/O errors are Turbo Pascal's numbers: 2 file not found, 3 path not found,

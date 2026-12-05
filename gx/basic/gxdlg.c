@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * nbgui: CommonDialog, what VB6's MSComDlg control did (Dim cd As New CommonDialog):
  * ShowOpen, ShowSave, ShowColor and ShowFont with the system's own dialogs (ncomp's
  * ncdialog.h, which the dialog components use too). Where a system has no such dialog

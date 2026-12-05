@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxPascal: the System unit's Pascal part, which every unit uses: TObject,
  * Exception. nprt counts on two things here: Destroy is TObject's first
  * virtual method (slot 0), and Exception's first field is FMessage.

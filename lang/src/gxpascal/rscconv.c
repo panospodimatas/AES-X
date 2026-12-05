@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * rscconv.c: an Atari resource (.RSC, as Pure Pascal's {$L file.o} objects carry one) made into
  * one of a 64-bit GEM's layouts -- GemX's: the same 18-word header in this machine's byte order,
  * then objects of 32 bytes (ob_spec 64 bits), TEDINFOs of 40, ICONBLKs of 48, BITBLKs of 24, the

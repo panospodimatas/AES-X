@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxBasic: the compiler's memory, messages and outputs; the API
  */
 

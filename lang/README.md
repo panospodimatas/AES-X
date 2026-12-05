@@ -1,12 +1,12 @@
 # gxBasic and gxPascal
 
-The two compilers of AES Everywhere besides C/C++ (LLVM): **gxBasic**, the language of Visual Basic 6, and
+The two compilers of AES-X besides C/C++ (LLVM): **gxBasic**, the language of Visual Basic 6, and
 **gxPascal**, Object Pascal (Delphi's, Free Pascal's and Turbo Pascal's, with the Atari dialects). Both
 translate to C, which clang builds with their run-time libraries. Programs with forms use AESXCL through gx
 (`gx/`): gxBasic programs in VB6's style, gxPascal programs in Delphi's.
 
 They came from NappBuilder (main `0fc6438`, 2026-12-03), where they were NappBasic and NappPascal. Their
-history before that is NappBuilder's. Here they get the AES Everywhere names. NappBuilder, NAppGUI and NappAES
+history before that is NappBuilder's. Here they get the AES-X names. NappBuilder, NAppGUI and NappAES
 are being left behind. A form is an `.xfm`, the form file AESBuilder writes and the C++ layer loads: gxBasic reads
 `name.xfm` beside `name.frm` for its controls, the program carries its text, and AESXCL makes the form from it.
 vbimport writes VB6 forms as `.xfm`, dfmimport Delphi's; gxPascal's units name theirs with `{$R *.xfm}`. (NappBuilder's

@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * npthread.c: threads for gxPascal -- System's BeginThread and the rest, critical sections,
  * events, interlocked operations, and Classes' Synchronize queue (the main thread runs what a
  * thread hands it in CheckSynchronize). Windows' threads or POSIX's.

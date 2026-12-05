@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxbasic: C from the modules of a gxBasic program
  *
  *   gxbasic [-o <dir>] <module.bas>...

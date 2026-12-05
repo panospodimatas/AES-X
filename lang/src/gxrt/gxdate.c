@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxrt: dates
  *
  * A Date is VB6's: days since 30 December 1899, the fraction the time of day.

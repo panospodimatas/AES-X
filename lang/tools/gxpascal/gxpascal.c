@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxpascal: C from a gxPascal program and its units
  *
  *   gxpascal [-o <dir>] [-I <dir>]... [-F <dir>]... [-D name]... [-U name]... [-T target] [-M mode] <program.dpr>
@@ -12,7 +12,7 @@
  * text did not change are left alone. Build them with src on the include path,
  * the nprt and gxrt libraries, and -fwrapv (Pascal's integers wrap).
  * A unit with a form ({$R *.xfm}) also gets <Unit>.nf.c (the form's text and its
- * components). A program that uses Forms links AES Everywhere's gx libraries too
+ * components). A program that uses Forms links AES-X's gx libraries too
  * (libgxpgui, libgxbasic, libgx) and AESXCL's.
  * -T gives a target's {$IFDEF} symbols, as AESBuilder names it: x64, x86, arm64,
  * linux-x64, linux-x86, linux-arm64, linux-arm, linux-riscv64, web, gemx-x64.

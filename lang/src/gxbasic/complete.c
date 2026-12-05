@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxBasic: what the editor asks, from the parsed modules (no C made)
  *
  * The text of the line up to the caret says what is wanted: a word alone

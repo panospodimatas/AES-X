@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxBasic: what a form's .xfm says that its code needs -- the form's name and caption, and its named controls: each
  * one's component (by its VCL class, the descriptors' ncomp_find), its kind, its index in a control array, where
  * Enabled starts, a timer's Interval, its menus' items.

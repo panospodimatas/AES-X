@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * dfmimport: a Delphi project as a gxPascal project
  *
  *   dfmimport [-o <dir>] <project.dpr>

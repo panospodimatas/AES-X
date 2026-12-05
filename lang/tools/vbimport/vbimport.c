@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * vbimport: a VB6 project as a gxBasic project
  *
  *   vbimport [-o <dir>] <project.vbp>

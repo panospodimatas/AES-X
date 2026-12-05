@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * <graphics.h>: Turbo C's Borland Graphics Interface (BGI). Link with -lbgi (AESBuilder
  * does).
  *

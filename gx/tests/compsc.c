@@ -1,5 +1,5 @@
 /*
- * gx (AES Everywhere A5): compsc on AESXCL -- lang\tests\basic\gui\comps.xfm loaded by AESXCL, its components reached
+ * gx (AES-X A5): compsc on AESXCL -- lang\tests\basic\gui\comps.xfm loaded by AESXCL, its components reached
  * by ncompgen's typed functions (ncompc.h) over gx's NCtl. The checks are NappBuilder's tests\compsc.c's; only
  * NAppGUI's own calls (an edit's text, a radio's state...) are AESXCL's here. No window shows; the timer ticks three
  * times, then it ends. Prints "compsc: <n> failed" (0 when all is well).  compsc <comps.xfm>

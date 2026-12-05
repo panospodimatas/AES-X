@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * gxrt: the locale, as VB6 follows it
  *
  * CStr, Print, Format, CDbl and CDate use the system's (the user's) locale:

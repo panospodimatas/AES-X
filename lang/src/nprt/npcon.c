@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * nprt: the text screen, keys and mouse of a console program, for gxPascal's
  * Video, Keyboard and Mouse units (Free Vision's Drivers sit on them) and Crt.
  *

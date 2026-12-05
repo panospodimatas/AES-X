@@ -1,5 +1,5 @@
 /*
- * gx (AES Everywhere A5): gxBasic's forms on AESXCL -- NappBuilder's nbgui.c (NappBasic's, on NAppGUI) with AESXCL
+ * gx (AES-X A5): gxBasic's forms on AESXCL -- NappBuilder's nbgui.c (NappBasic's, on NAppGUI) with AESXCL
  * in NAppGUI's place: a form is its .xfm (AESXCL makes it, gx_form_xfm), its controls objects over their
  * components (gxbind.c), MsgBox and InputBox, the program's loop (gxmain.c's osmain).
  *

@@ -1,5 +1,5 @@
 /*
- * gx (AES Everywhere A5): NappBuilder's NCtl API on AESXCL -- a member by the descriptors' name to
+ * gx (AES-X A5): NappBuilder's NCtl API on AESXCL -- a member by the descriptors' name to
  * ax_member_get/set/call, values NCVal to AxValue and back, AESXCL's results to VB6's error numbers (ncomprt.h),
  * what the user does to the listener as NC_EV_ events (AESXCL's events by name, ax_on_event).
  * SPDX-License-Identifier: GPL-2.0-or-later

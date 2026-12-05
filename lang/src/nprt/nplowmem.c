@@ -1,5 +1,5 @@
 /*
- * AES Everywhere
+ * AES-X
  * nplowmem.c: the Atari's system variables ($0..$1FFF), for its Pascals' programs (var hz200:
  * LongInt absolute $4BA; ObjectGEM reads them through Supexec): a page of them, made when first
  * read. Its addresses fit in 32 bits where the system can place it there (GemX, Linux x86-64:
