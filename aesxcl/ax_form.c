@@ -1308,7 +1308,8 @@ void ax_run(void)
     if (!main)
         return;
     ax_show(main);
-    while (!g_terminate && main->f->whandle)
+    while (!g_terminate)                    /* (as the VCL's Application.Run: until the main form is closed or
+                                             * Terminate -- a main form hidden for a while keeps the program) */
         ax_process_messages();
 }
 
