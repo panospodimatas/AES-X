@@ -665,6 +665,27 @@ static AxControl *over_at(AxControl *form, short mx, short my)
     return c && c->ev[EV_MOUSEOVER].fn && ax_effectively_enabled(c) ? c : NULL;
 }
 
+static AxControl *g_over;                   /* the control OnMouseOver last told, until the mouse leaves it */
+
+/* C still one of the forms' controls (the one the mouse left may have gone meanwhile) */
+static int alive_in(const AxControl *p, const AxControl *c)
+{
+    if (p == c)
+        return 1;
+    for (int i = 0; i < p->nkids; i++)
+        if (alive_in(p->kids[i], c))
+            return 1;
+    return 0;
+}
+
+static int alive(const AxControl *c)
+{
+    for (int i = 0; i < ax_nforms; i++)
+        if (alive_in(ax_forms[i], c))
+            return 1;
+    return 0;
+}
+
 static void mouse_over(AxControl *form, short mx, short my)
 {
     static short lx = -1, ly = -1;
@@ -674,8 +695,16 @@ static void mouse_over(AxControl *form, short mx, short my)
     lx = mx, ly = my;
     graf_mkstate(&x, &y, &b, &k);
     AxControl *c = b ? NULL : over_at(form, mx, my);
+    if (g_over && g_over != c) {            /* the mouse left it: told once, x = y = -1 */
+        AxControl *o = g_over;
+        g_over = NULL;
+        if (alive(o) && o->ev[EV_MOUSEOVER].fn)
+            ((AxMouseEvent)o->ev[EV_MOUSEOVER].fn)(o, AX_MBNONE, (unsigned)(k & 0xFF), -1, -1,
+                                                   o->ev[EV_MOUSEOVER].data);
+    }
     if (!c)
         return;
+    g_over = c;
     ax_abs_xy(c, &x, &y);
     ((AxMouseEvent)c->ev[EV_MOUSEOVER].fn)(c, AX_MBNONE, (unsigned)(k & 0xFF), mx - x, my - y,
                                            c->ev[EV_MOUSEOVER].data);
@@ -897,7 +926,8 @@ static void wheel(AxControl *form, short mx, short my, int lines, int ks)
             short x, y;
             int handled = 1;
             ax_abs_xy(c, &x, &y);
-            ((AxMouseWheelEvent)c->ev[EV_MOUSEWHEEL].fn)(c, (unsigned)(ks & 0x1FF), lines, mx - x, my - y, &handled,
+            ((AxMouseWheelEvent)c->ev[EV_MOUSEWHEEL].fn)(c, (unsigned)(ks & (0xFF | AX_SSHWHEEL)), lines, mx - x,
+                                                          my - y, &handled,
                                                           c->ev[EV_MOUSEWHEEL].data);
             if (handled)
                 return;

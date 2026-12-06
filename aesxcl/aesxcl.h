@@ -122,6 +122,7 @@ enum { AX_CANONE, AX_CAHIDE, AX_CAFREE, AX_CAMINIMIZE };
 #define AX_SSSHIFT      3
 #define AX_SSCTRL       4
 #define AX_SSALT        8
+#define AX_SSHWHEEL     0x100       /* (OnMouseWheel's: the horizontal wheel) */
 
 /* ---- events: the handler and a pointer of the program's -------------------------------------------------- */
 
@@ -622,12 +623,14 @@ int ax_mouse_clicks(void);         /* in OnMouseDown: 1, 2 the second press of a
 void ax_on_mouse_move(AxControl *c, AxMouseEvent fn, void *data);  /* with the button held */
 void ax_on_mouse_up(AxControl *c, AxMouseEvent fn, void *data);
 /* the mouse over it with no button held (the VCL's OnMouseMove without one): button AX_MBNONE, in its
- * coordinates, once each time the mouse moves there */
+ * coordinates, once each time the mouse moves there; once more with x = y = -1 as the mouse leaves it (to another
+ * control, another window, or as a button is pressed) -- the VCL's OnMouseLeave */
 #define AX_MBNONE (-1)
 void ax_on_mouse_over(AxControl *c, AxMouseEvent fn, void *data);
 /* OnMouseWheel: any control, or the nearest of its parents with one, before the control's own scrolling;
- * lines > 0 down (towards the user), < 0 up, shift & 0x100 the horizontal wheel; x, y the mouse in its coordinates; *handled 1 (as it comes): the
- * control's own scrolling not done, 0 let it scroll too */
+ * lines: the wheel's notches (as the AES counts them: one each), > 0 down (towards the user), < 0 up; shift has
+ * AX_SSHWHEEL for the horizontal wheel (> 0 right); x, y the mouse in its coordinates; *handled 1 (as it comes):
+ * the control's own scrolling not done, 0 let it scroll too */
 typedef void (*AxMouseWheelEvent)(AxControl *sender, unsigned shift, int lines, int x, int y, int *handled,
                                   void *data);
 void ax_on_mouse_wheel(AxControl *c, AxMouseWheelEvent fn, void *data);
