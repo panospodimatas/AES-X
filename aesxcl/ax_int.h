@@ -18,7 +18,10 @@
 enum { EV_CLICK, EV_DBLCLICK, EV_CHANGE, EV_ENTER, EV_EXIT, EV_KEYPRESS, EV_KEYDOWN, EV_RESIZE, EV_SHOW, EV_HIDE,
        EV_CLOSE, EV_CLOSEQUERY, EV_TIMER, EV_SELECT, EV_DROPDOWN, EV_CLOSEUP, EV_CLICKCHECK, EV_SCROLL, EV_POPUP, EV_MOVED,
        EV_COLUMNCLICK, EV_SECTIONRESIZE, EV_EXPANDED, EV_COLLAPSED, EV_STATUS, EV_FIND, EV_REPLACE, EV_EXECUTE,
-       EV_UPDATE, EV_PAINT, EV_MOUSEDOWN, EV_MOUSEMOVE, EV_MOUSEUP, EV_DRAWCELL, EV_LANGUAGE, EV_COUNT };
+       EV_UPDATE, EV_PAINT, EV_MOUSEDOWN, EV_MOUSEMOVE, EV_MOUSEUP, EV_DRAWCELL, EV_LANGUAGE, EV_MOUSEWHEEL,
+       EV_MOUSEOVER, EV_COUNT };
+/* the button a self-drawn component's mouse is about (AX_MBLEFT, AX_MBRIGHT): ax_form.c's, as it calls it */
+extern int ax_mouse_button;
 
 struct ax_handler {
     void (*fn)(void);
@@ -324,7 +327,12 @@ struct listdata {
     char *buf;
     int pt_ready;
     long changes;
+    uint32_t ink[63];                       /* the rows' own colours: an item's flags >> AXI_INK_SHIFT, 1 the first */
+    int nink;
 };
+#define AXI_INK_SHIFT   2
+/* the pen a row is written in: its own colour (a pen tuned to it), else PEN */
+short ax_list_ink(struct listdata *d, int i, short pen);
 int ax_list_choose(AxControl *c, struct listdata *d, int i, int ks, int toggle);   /* the user's: 1 changed */
 
 /* ax_dates.c, ax_dialogs.c, ax_actions.c (A3d) */

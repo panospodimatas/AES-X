@@ -452,24 +452,52 @@ void ax_abs_xy(const AxControl *c, short *x, short *y)
     *x = (short)(wx + cx), *y = (short)(wy + cy);
 }
 
-/* a self-drawn component's mouse: pressed, held (moved, or every 50 ms: its repeats), let go */
-static void ud_mouse(AxControl *c, short mx, short my, short clicks, short ks)
+int ax_mouse_button = AX_MBLEFT;
+static int g_clicks = 1;
+static long long run_timers(int fire);
+
+int ax_mouse_clicks(void)
+{
+    return g_clicks;
+}
+
+/* a self-drawn component's mouse: pressed, held (moved, or every 50 ms: its repeats), let go (the left button, or
+ * the right: BUTTON) */
+static void ud_mouse(AxControl *c, short mx, short my, short clicks, short ks, int button)
 {
     short x, y, mb, key, clk, msg[16];
+    short mask = button == AX_MBRIGHT ? 2 : 1;
+    ax_mouse_button = button;
+    g_clicks = clicks > 0 ? clicks : 1;
     ax_abs_xy(c, &x, &y);
     c->cls->mouse(c, AXM_DOWN, mx - x, my - y, clicks, ks);
+    g_clicks = 1;
     for (;;) {
         if (!c->form->f->whandle)
-            return;
-        short ev = evnt_multi(MU_BUTTON | MU_M1 | MU_TIMER, 1, 1, 0, 1, mx, my, 1, 1, 0, 0, 0, 0, 0, msg, 50, &mx, &my,
-                              &mb, &ks, &key, &clk);
+            break;
+        short ev = evnt_multi(MU_BUTTON | MU_M1 | MU_TIMER, 1, mask, 0, 1, mx, my, 1, 1, 0, 0, 0, 0, 0, msg, 50, &mx,
+                              &my, &mb, &ks, &key, &clk);
         ax_abs_xy(c, &x, &y);
         if (ev & MU_BUTTON) {
             c->cls->mouse(c, AXM_UP, mx - x, my - y, 1, ks);
-            return;
+            break;
         }
         c->cls->mouse(c, AXM_HOLD, mx - x, my - y, 1, ks);
+        if (c->cls == &ax_paintbox_class)   /* (the program's timers go on while a button is held on it: the VCL's) */
+            run_timers(1);
     }
+    ax_mouse_button = AX_MBLEFT;
+}
+
+/* the right button on a paint box with OnMouseDown and no PopupMenu (its own or a parent's): its mouse */
+static int right_to_paintbox(AxControl *c)
+{
+    if (c->cls != &ax_paintbox_class || !c->ev[EV_MOUSEDOWN].fn)
+        return 0;
+    for (AxControl *p = c; p; p = p->parent)
+        if (p->popup)
+            return 0;
+    return 1;
 }
 
 /* the right button: the control's PopupMenu, or its parent's, at the mouse */
@@ -495,13 +523,16 @@ static void click(short mx, short my, short mb, short clicks, short ks)
     if ((mb & 2) && !(mb & 1)) {
         if (takes_focus(c))
             ax_focus_to(form, c, 0);
-        context_menu(c, mx, my);
+        if (right_to_paintbox(c))
+            ud_mouse(c, mx, my, clicks, ks, AX_MBRIGHT);
+        else
+            context_menu(c, mx, my);
         return;
     }
     if (c->cls && c->cls->mouse) {
         if (takes_focus(c) && c->cls->focusable)
             ax_focus_to(form, c, 0);
-        ud_mouse(c, mx, my, clicks, ks);
+        ud_mouse(c, mx, my, clicks, ks, AX_MBLEFT);
         if (clicks >= 2)
             ax_fire(c, EV_DBLCLICK);
         return;
@@ -625,10 +656,36 @@ const char *ax_text_hint(const AxControl *c) { return c && c->hint_text ? c->hin
 
 /* ---- the control under the mouse ------------------------------------------------------------------------ */
 
+/* the control under the mouse with OnMouseOver (no button held), or NULL */
+static AxControl *over_at(AxControl *form, short mx, short my)
+{
+    if (!form || !form->f->tree || (g_nmodal && form != modal_top()))
+        return NULL;
+    AxControl *c = control_at(form, mx, my);
+    return c && c->ev[EV_MOUSEOVER].fn && ax_effectively_enabled(c) ? c : NULL;
+}
+
+static void mouse_over(AxControl *form, short mx, short my)
+{
+    static short lx = -1, ly = -1;
+    short b, k, x, y;
+    if (mx == lx && my == ly)
+        return;
+    lx = mx, ly = my;
+    graf_mkstate(&x, &y, &b, &k);
+    AxControl *c = b ? NULL : over_at(form, mx, my);
+    if (!c)
+        return;
+    ax_abs_xy(c, &x, &y);
+    ((AxMouseEvent)c->ev[EV_MOUSEOVER].fn)(c, AX_MBNONE, (unsigned)(k & 0xFF), mx - x, my - y,
+                                           c->ev[EV_MOUSEOVER].data);
+}
+
 static void hot_at(short mx, short my)
 {
     AxControl *form = form_at(mx, my), *c = NULL;
     tip_at(form, mx, my);
+    mouse_over(form, mx, my);
     if (form && form->f->tree && (!g_nmodal || form == modal_top())) {
         c = control_at(form, mx, my);
         if (c && (!(c->kind == AX_BUTTON || c->kind == AX_CHECKBOX || c->kind == AX_RADIOBUTTON || c->cls) ||
@@ -831,7 +888,19 @@ static void wheel(AxControl *form, short mx, short my, int lines, int ks)
 {
     if (g_nmodal && form != modal_top())
         return;
-    for (AxControl *c = control_at(form, mx, my); c; c = c->parent)
+    AxControl *under = control_at(form, mx, my);
+    for (AxControl *c = under; c; c = c->parent)
+        if (c->ev[EV_MOUSEWHEEL].fn && ax_effectively_enabled(c)) {
+            short x, y;
+            int handled = 1;
+            ax_abs_xy(c, &x, &y);
+            ((AxMouseWheelEvent)c->ev[EV_MOUSEWHEEL].fn)(c, (unsigned)(ks & 0x1FF), lines, mx - x, my - y, &handled,
+                                                          c->ev[EV_MOUSEWHEEL].data);
+            if (handled)
+                return;
+            break;
+        }
+    for (AxControl *c = under; c; c = c->parent)
         if (c->cls && c->cls->wheel && ax_effectively_enabled(c)) {
             c->cls->wheel(c, lines, ks & 0xFF);
             return;
@@ -997,6 +1066,8 @@ void ax_evnt_m1(short *x, short *y, short *w, short *h)
     short gb, gk;
     graf_mkstate(x, y, &gb, &gk);
     *w = *h = 1;
+    if (over_at(form_at(*x, *y), *x, *y))
+        return;
     if (g_hot && g_hot->form->f->tree && g_hot->obj >= 0) {   /* until the mouse leaves the hot control */
         ax_form_place_root(g_hot->form);
         objc_offset(g_hot->form->f->tree, g_hot->obj, x, y);

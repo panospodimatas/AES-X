@@ -15,20 +15,27 @@
 struct sections {
     struct ax_strings text;
     int *width;
+    signed char *align, *sort;      /* each one's Alignment (AX_TA*); its arrow: 1 up, -1 down, 0 none */
     int clicked, pressed, sizing, size_x0, size_w0;
 };
 
 static void sections_free(struct sections *s)
 {
     ax_strings_clear(&s->text);
-    free(s->text.s), free(s->text.fl), free(s->text.obj), free(s->width);
+    free(s->text.s), free(s->text.fl), free(s->text.obj), free(s->width), free(s->align), free(s->sort);
 }
 
 static int sections_add(struct sections *s, const char *t, int w)
 {
     int i = ax_strings_insert(&s->text, s->text.n, t ? t : "");
     s->width = realloc(s->width, (size_t)s->text.n * sizeof(int));
+    s->align = realloc(s->align, (size_t)s->text.n);
+    s->sort = realloc(s->sort, (size_t)s->text.n);
+    memmove(&s->width[i + 1], &s->width[i], (size_t)(s->text.n - 1 - i) * sizeof(int));
+    memmove(&s->align[i + 1], &s->align[i], (size_t)(s->text.n - 1 - i));
+    memmove(&s->sort[i + 1], &s->sort[i], (size_t)(s->text.n - 1 - i));
     s->width[i] = w > 0 ? w : 50;
+    s->align[i] = AX_TALEFTJUSTIFY, s->sort[i] = 0;
     return i;
 }
 
@@ -54,8 +61,17 @@ static void sections_draw(const struct sections *s, short x, short y, short w, s
     for (int i = 0; i < s->text.n; i++) {
         short sw = (short)s->width[i];
         ax_part(AXP_HEADER, s->pressed == i ? AXS_PRESSED : 0, sx, y, sw, h);
-        ax_clip_push((short)(sx + 6), y, (short)(sw - 10), h);
-        ax_draw_text_in((short)(sx + 6), y, (short)(sw - 10), h, s->text.s[i], ink, AX_TALEFTJUSTIFY);
+        short room = (short)(sw - 10);
+        if (s->sort[i]) {                   /* the sort's arrow at its right */
+            const char *ar = s->sort[i] > 0 ? "\xe2\x96\xb2" : "\xe2\x96\xbc";
+            short aw = (short)ax_text_width(ar);
+            ax_clip_push((short)(sx + 6), y, room, h);
+            ax_draw_text_in((short)(sx + 6), y, room, h, ar, ink, AX_TARIGHTJUSTIFY);
+            ax_clip_pop();
+            room = (short)(room - aw - 4);
+        }
+        ax_clip_push((short)(sx + 6), y, room, h);
+        ax_draw_text_in((short)(sx + 6), y, room, h, s->text.s[i], ink, s->align[i]);
         ax_clip_pop();
         sx = (short)(sx + sw);
     }
@@ -304,7 +320,10 @@ static void lv_draw(AxControl *c, short x, short y, short w, short h)
             short room = (short)(cx + cw - ox - 4);
             ax_clip_push(ox, yy, room, (short)ih);
             short pen = d->row_sel || k == 0 ? ink : ax_pen(dis ? TC_MENU_DISABLED : TC_INK);
-            ax_draw_text_in(ox, yy, room, (short)ih, k == 0 ? d->l.it.s[i] : sub_of(d, i, k - 1), pen, AX_TALEFTJUSTIFY);
+            if (!sel && !dis)
+                pen = ax_list_ink(&d->l, i, pen);
+            ax_draw_text_in(ox, yy, room, (short)ih, k == 0 ? d->l.it.s[i] : sub_of(d, i, k - 1), pen,
+                            report(d) ? d->cols.align[k] : AX_TALEFTJUSTIFY);
             ax_clip_pop();
             cx = (short)(cx + cw);
             if (d->grid)
@@ -475,7 +494,7 @@ void ax_sections_clear(AxControl *c)
         return;
     sections_free(s);
     memset(&s->text, 0, sizeof(s->text));
-    s->width = NULL;
+    s->width = NULL, s->align = s->sort = NULL;
     s->clicked = -1;
     ax_invalidate(c);
 }
@@ -492,6 +511,34 @@ void ax_set_section_width(AxControl *c, int i, int w)
     struct sections *s = sections_of(c);
     if (s && i >= 0 && i < s->text.n) {
         s->width[i] = w;
+        ax_invalidate(c);
+    }
+}
+
+void ax_set_section_text(AxControl *c, int i, const char *text)
+{
+    struct sections *s = sections_of(c);
+    if (s && i >= 0 && i < s->text.n) {
+        free(s->text.s[i]);
+        s->text.s[i] = ax_strdup(text ? text : "");
+        ax_invalidate(c);
+    }
+}
+
+void ax_set_section_alignment(AxControl *c, int i, int align)
+{
+    struct sections *s = sections_of(c);
+    if (s && i >= 0 && i < s->text.n) {
+        s->align[i] = (signed char)align;
+        ax_invalidate(c);
+    }
+}
+
+void ax_set_section_sort(AxControl *c, int i, int dir)
+{
+    struct sections *s = sections_of(c);
+    if (s && i >= 0 && i < s->text.n) {
+        s->sort[i] = (signed char)(dir > 0 ? 1 : dir < 0 ? -1 : 0);
         ax_invalidate(c);
     }
 }

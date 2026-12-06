@@ -338,6 +338,9 @@ int ax_top_index(const AxControl *c);
 void ax_set_item_height(AxControl *c, int h);
 int ax_item_height(const AxControl *c);
 void ax_set_item_checked(AxControl *c, int i, int on);    /* a check list box's Checked[i] */
+/* a list box's, a check list box's, a list view's row i in its own colour (0xRRGGBB; AX_CLNONE the theme's ink)
+ * while it is not selected; up to 63 colours in one list */
+void ax_set_item_color(AxControl *c, int i, uint32_t color);
 int ax_item_checked(const AxControl *c, int i);
 int ax_item_at_pos(const AxControl *c, int x, int y);      /* ItemAtPos: -1 none */
 
@@ -422,6 +425,9 @@ int ax_sections_add(AxControl *c, const char *text, int width);    /* its index 
 int ax_sections_count(const AxControl *c);
 const char *ax_section_text(const AxControl *c, int i);
 void ax_set_section_width(AxControl *c, int i, int width);
+void ax_set_section_text(AxControl *c, int i, const char *text);  /* a section's, a column's Caption */
+void ax_set_section_alignment(AxControl *c, int i, int align);    /* a column's Alignment (AX_TA*): its cells too */
+void ax_set_section_sort(AxControl *c, int i, int dir);   /* its header's arrow: 1 up (ascending), -1 down, 0 none */
 int ax_section_width(const AxControl *c, int i);
 int ax_clicked_section(const AxControl *c);         /* OnColumnClick's, OnSectionResize's: which; -1 none */
 
@@ -612,8 +618,19 @@ typedef void (*AxMouseEvent)(AxControl *sender, int button, unsigned shift, int 
 enum { AX_MBLEFT, AX_MBRIGHT, AX_MBMIDDLE };                /* TMouseButton */
 void ax_on_paint(AxControl *c, AxNotifyEvent fn, void *data);
 void ax_on_mouse_down(AxControl *c, AxMouseEvent fn, void *data);
+int ax_mouse_clicks(void);         /* in OnMouseDown: 1, 2 the second press of a double click (the AES's count) */
 void ax_on_mouse_move(AxControl *c, AxMouseEvent fn, void *data);  /* with the button held */
 void ax_on_mouse_up(AxControl *c, AxMouseEvent fn, void *data);
+/* the mouse over it with no button held (the VCL's OnMouseMove without one): button AX_MBNONE, in its
+ * coordinates, once each time the mouse moves there */
+#define AX_MBNONE (-1)
+void ax_on_mouse_over(AxControl *c, AxMouseEvent fn, void *data);
+/* OnMouseWheel: any control, or the nearest of its parents with one, before the control's own scrolling;
+ * lines > 0 down (towards the user), < 0 up, shift & 0x100 the horizontal wheel; x, y the mouse in its coordinates; *handled 1 (as it comes): the
+ * control's own scrolling not done, 0 let it scroll too */
+typedef void (*AxMouseWheelEvent)(AxControl *sender, unsigned shift, int lines, int x, int y, int *handled,
+                                  void *data);
+void ax_on_mouse_wheel(AxControl *c, AxMouseWheelEvent fn, void *data);
 /* colours: 0xRRGGBB, or the system's (its theme's) */
 #define AX_CLSYSTEM     0x80000000u
 #define AX_CLWINDOW     (AX_CLSYSTEM | 0)

@@ -122,6 +122,42 @@ static void swatch(short x, short y, short w, short h, uint32_t rgb)
     ax_frame(x, y, w, h, ax_pen(TC_INK));
 }
 
+short ax_list_ink(struct listdata *d, int i, short pen)
+{
+    int k = d->it.fl[i] >> AXI_INK_SHIFT;
+    if (!k || k > d->nink)
+        return pen;
+    uint32_t rgb = d->ink[k - 1];
+    short lvl[3] = { (short)(((rgb >> 16) & 255) * 1000 / 255), (short)(((rgb >> 8) & 255) * 1000 / 255),
+                     (short)((rgb & 255) * 1000 / 255) };
+    vs_color(ax_vh(), 254, lvl);            /* (a scratch pen of the theme's, as the swatches' 255) */
+    return 254;
+}
+
+void ax_set_item_color(AxControl *c, int i, uint32_t color)
+{
+    struct listdata *d = ld(c);
+    if (!d || i < 0 || i >= d->it.n)
+        return;
+    int k = 0;
+    if (color != AX_CLNONE) {
+        color &= 0xFFFFFF;
+        while (k < d->nink && d->ink[k] != color)
+            k++;
+        if (k == d->nink) {
+            if (d->nink == 63)
+                return;
+            d->ink[d->nink++] = color;
+        }
+        k++;
+    }
+    unsigned char fl = (unsigned char)((d->it.fl[i] & ((1 << AXI_INK_SHIFT) - 1)) | (k << AXI_INK_SHIFT));
+    if (fl != d->it.fl[i]) {
+        d->it.fl[i] = fl;
+        ax_invalidate(c);
+    }
+}
+
 static void rows_draw(AxControl *c, struct listdata *d, short x, short y, short w, int top, int rows, int hot,
                       int with_focus)
 {
@@ -148,6 +184,8 @@ static void rows_draw(AxControl *c, struct listdata *d, short x, short y, short 
             tx = (short)(tx + 28);
         }
         short ink = ax_pen(!ax_effectively_enabled(c) ? TC_MENU_DISABLED : sel ? TC_SELECTED_TEXT : TC_INK);
+        if (!sel && ax_effectively_enabled(c))
+            ink = ax_list_ink(d, i, ink);
         ax_draw_text(tx, (short)(ry + (ih - ax_line_height()) / 2), d->it.s[i], ink);
         int fi = d->multi ? d->anchor : d->index;
         if (foc && i == (fi >= 0 ? fi : 0))

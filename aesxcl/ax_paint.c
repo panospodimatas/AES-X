@@ -1,5 +1,6 @@
 /* AESXCL: TPaintBox -- a G_USERDEF object whose drawing is the program's (OnPaint, on its Canvas) and whose mouse
- * is the program's (OnMouseDown, OnMouseMove with a button held, OnMouseUp).  It draws nothing of its own, so what
+ * is the program's (OnMouseDown, OnMouseMove with a button held, OnMouseUp; the left button or the right, when
+ * no PopupMenu has it; OnMouseOver with none, OnMouseWheel: ax_form.c's).  It draws nothing of its own, so what
  * is under it shows (the VCL's: a graphic control is transparent).  With TabStop set it takes the focus when
  * clicked, and its keys come as OnKeyDown and OnKeyPress (AESBuilder's form designer: Delete, the arrows).
  * The Canvas is ax_canvas.c's (A6a), in the control's coordinates; it draws only while OnPaint runs, on a picture
@@ -15,6 +16,7 @@
 
 struct paintdata {
     int lx, ly;                     /* the mouse's last place, held */
+    int button;                     /* the one held */
 };
 
 static void pb_init(AxControl *c)
@@ -62,16 +64,17 @@ static void pb_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
     switch (ev) {
     case AXM_DOWN:
         d->lx = x, d->ly = y;
-        fire_mouse(c, EV_MOUSEDOWN, AX_MBLEFT, ks, x, y);
+        d->button = ax_mouse_button;
+        fire_mouse(c, EV_MOUSEDOWN, d->button, ks, x, y);
         break;
     case AXM_HOLD:
         if (x != d->lx || y != d->ly) {
             d->lx = x, d->ly = y;
-            fire_mouse(c, EV_MOUSEMOVE, AX_MBLEFT, ks, x, y);
+            fire_mouse(c, EV_MOUSEMOVE, d->button, ks, x, y);
         }
         break;
     case AXM_UP:
-        fire_mouse(c, EV_MOUSEUP, AX_MBLEFT, ks, x, y);
+        fire_mouse(c, EV_MOUSEUP, d->button, ks, x, y);
         break;
     }
 }
@@ -88,3 +91,8 @@ void ax_on_paint(AxControl *c, AxNotifyEvent fn, void *data) { ax_set_ev(c, EV_P
 void ax_on_mouse_down(AxControl *c, AxMouseEvent fn, void *data) { ax_set_ev(c, EV_MOUSEDOWN, (void (*)(void))fn, data); }
 void ax_on_mouse_move(AxControl *c, AxMouseEvent fn, void *data) { ax_set_ev(c, EV_MOUSEMOVE, (void (*)(void))fn, data); }
 void ax_on_mouse_up(AxControl *c, AxMouseEvent fn, void *data) { ax_set_ev(c, EV_MOUSEUP, (void (*)(void))fn, data); }
+void ax_on_mouse_over(AxControl *c, AxMouseEvent fn, void *data) { ax_set_ev(c, EV_MOUSEOVER, (void (*)(void))fn, data); }
+void ax_on_mouse_wheel(AxControl *c, AxMouseWheelEvent fn, void *data)
+{
+    ax_set_ev(c, EV_MOUSEWHEEL, (void (*)(void))fn, data);
+}
