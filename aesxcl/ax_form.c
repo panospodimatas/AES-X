@@ -795,7 +795,10 @@ static void keyboard(short key, short ks)
         return;
     int scan = k >> 8, ascii = k & 0xFF;
     uint32_t ch = (uint32_t)ot_key_char((short)k);
-    if (ax_menu_key(form, k, ks) || ax_actions_key(form, k, ks))    /* a menu item's, an action's shortcut */
+    /* a menu item's, an action's shortcut; GEM's Ctrl+Left and Ctrl+Right (73h, 74h, no character) as the arrows
+     * with Ctrl, as a shortcut has them ("Ctrl+Right") */
+    uint16_t sk = (uint16_t)(!ascii && scan == 0x73 ? 0x4B00 : !ascii && scan == 0x74 ? 0x4D00 : k);
+    if (ax_menu_key(form, sk, ks) || ax_actions_key(form, sk, ks))
         return;
     if (ks & AX_SSALT) {                    /* Alt and a caption's letter */
         unsigned letter = ascii && ascii < 0x80 ? (unsigned)tolower(ascii) : 0;
@@ -1022,6 +1025,8 @@ static void timers(AxControl *p, long long now, long long *soonest, int fire)
             if (fire && now >= c->due) {
                 c->due = now + c->interval;
                 ax_fire(c, EV_TIMER);
+                if (c->due)                 /* due again from its handler's end: a slow one does not spin */
+                    c->due = ax_now_ms() + c->interval;
             }
             long long left = c->due - now;
             if (*soonest < 0 || left < *soonest)
