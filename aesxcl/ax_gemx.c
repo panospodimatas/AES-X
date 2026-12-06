@@ -3,10 +3,13 @@
  * A Hint's tool tip: GemX's AES has none of its own, so it is drawn here, on the screen over whatever is there, in the
  * theme's menu colours and the AES's font (a line a '\n'), kept on the screen; it goes by GEM.PRG drawing that place
  * again (every window there and the desktop sent their redraws), so nothing under it is kept or put back by hand.
+ *
+ * GemX's keys as a PC's (ax_key_norm): End, and Alt with a letter.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include <stdio.h>
 #include <string.h>
+#include <osbind.h>                         /* (Keytbl: the layout's tables) */
 #include "ax_int.h"
 #include "aes_int.h"
 #include "look.h"
@@ -65,4 +68,27 @@ void aesw_tooltip(const char *s, short x, short y)
     graf_mouse(M_ON, NULL);
     wind_update(END_UPDATE);
     g_tip[0] = x, g_tip[1] = y, g_tip[2] = w, g_tip[3] = h;
+}
+
+/* A key word as a PC's (ax_int.h's ax_key_norm): GemX's AES gives End as the ST's Undo (61h) -- a PC has no Undo key,
+ * and AESXCL's controls know End (4Fh) -- and Alt with a letter or a digit as TOS does, no character (a digit of the top
+ * row its scan code plus 76h): the layout's unshifted character (Keytbl's, else the US layout's), as the VCL's
+ * shortcuts (Alt and a caption's letter) want it */
+uint16_t ax_key_norm(uint16_t k, short ks)
+{
+    unsigned scan = k >> 8, ascii = k & 0xFF;
+    if (scan == 0x61 && !ascii)
+        return 0x4F00;
+    if (!(ks & AX_SSALT) || ascii)
+        return k;
+    if (scan >= 0x78 && scan <= 0x83)
+        scan -= 0x76;
+    static const char us[0x36] = "\0\0331234567890-=\b\tqwertyuiop[]\r\0asdfghjkl;'`\0\\zxcvbnm,./";
+    const unsigned char *const *t = Keytbl((void *)-1, (void *)-1, (void *)-1);
+    unsigned char c = scan < 128 && (long)t > 0 && t[0] ? t[0][scan] : 0;      /* (an error is negative) */
+    if (!c && scan < sizeof(us))
+        c = (unsigned char)us[scan];
+    if (c < 0x20 || c >= 0x7F)
+        return k;
+    return (uint16_t)(scan << 8 | c);
 }

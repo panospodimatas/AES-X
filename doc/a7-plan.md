@@ -9,7 +9,7 @@ The order agreed with GemX: A7a, A7b, then GemX's TWebBrowser and TCodeEdit (A6g
 | A7a | **The build.** GemX's `tools/aesxcl.py` (branch `aesxcl` of GemX): `libaesxcl.so.0`, the SDK's headers and commands, the demos, from AES-X at a pinned commit (`git archive` of a clone). The AES's additions AESXCL needs go into GemX's `gem/lib/aes`. `AXTRACE=1` lines for GemX's gate ax0. |
 | | **A7a done 2026-12-05.** See below. |
 | A7b | **The rest of GemX's side:** a Hint's tool tip drawn (the AES's own window or an overlay); the colour and font dialogs as GemX's AES has them (`colorsel.c`, `fnts.c`); a folder dialog; the canvas's text by the VDI's own font engine (one cache, the same faces as the controls'); a control's `Font` by the VDI's font ids on GemX (A6b's `ax_font.c`); what ax0 finds. |
-| | **A7b1 (2026-12-05): ax0's first findings, the tool tip, the dialogs.** See below. **A7b2 (2026-12-05): a control's `Font` by its family on GemX's VDI**; the canvas's text stays FreeType's (see A7b2). |
+| | **A7b1 (2026-12-05): ax0's first findings, the tool tip, the dialogs.** See below. **A7b2 (2026-12-05): a control's `Font` by its family on GemX's VDI**; the canvas's text stays FreeType's (see A7b2). **A7b3 (2026-12-06): ax0's second run** (24 of 30): see A7b3. |
 
 ## A7a
 
@@ -110,3 +110,28 @@ bottom right corner by DW, DH; `n*` (a TCodeEdit's) -- none on GemX until A6g.
 - **The canvas's text** stays `ax_text_gemx.c`'s, FreeType over `/System/Fonts`: the same files GemX's VDI loads
   (vditext.c's `font_dirs`), so the canvas and the controls have the same faces already. Drawing it by the VDI
   instead (into a `v_opnbm` bitmap, its coverage read back) would only share one cache; not done.
+
+## A7b3
+
+ax0's second run on GemX (GemX main 6856cf9, AESXCL 5caa375): 24 of 30 checks. What the six found:
+
+- **Keys** (form-keys, form-edit-anchors, lists-menus): GemX's AES gives a PC's End as the ST's Undo (61h), and Alt
+  with a letter as TOS does, without its character. `ax_key_norm` (`ax_gemx.c`; Windows's keys as they are) makes
+  them a PC's -- End 4Fh, Alt and the layout's unshifted letter (`Keytbl`'s, else the US layout's) -- for the form's
+  keys and the drop-downs' loops: an edit's End, a list's End, Alt and a caption's letter.
+- **Drop-downs** (lists-menus's combo box): GemX's AES answers an `evnt_multi` for one press at once while the
+  buttons already are as asked, as TOS's does; the drop-down list and the date picker's calendar asked for a press
+  with the one that opened them still held, and closed. Now a held press's release first (let go on a row of the
+  list: that row, the VCL's drag into it).
+- **Forms on the desktop** (descriptors): a form larger than GemX's screen (1064 x 796 on 1024 x 768) was centred
+  at x -20, its closer off the screen. A form is now as large as the desktop at most, and on it.
+- **The file selector** (dates-dialogs): an `InitialDir` that is no folder (`C:\Windows` on GemX) or none is the
+  current folder, so the name chosen comes with its folder.
+- **AXTRACE**: `AESXCL: dialog Form1.ColorDialog1 color` (`open`, `save`, `folder`, `font`) before a system dialog:
+  GemX's colour, font and file dialogs are forms of its AES, not alerts, so ax0's `dlg:N` answers them by this line
+  (Return for OK and Yes, Escape for Cancel and No); a submenu's items too, numbered as the shells number them
+  (the item's object plus the tree's size for each copy of the tree before its submenu's: LISTS's "One" 30), where
+  GemX's AES opens the submenu (to the right of its item), and the item to rest on first:
+  `AESXCL: menu item 30 "One.txt" at x,y wxh, title "File" at x,y wxh, via "Recent" at x,y wxh`.
+- **paint-box**: GemX's side -- ax0's pointer was one pixel short (QEMU's tablet scaled down, GEM.PRG's scaled back,
+  both rounding down); its `pointer` now rounds up.

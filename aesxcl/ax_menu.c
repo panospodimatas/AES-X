@@ -260,6 +260,40 @@ static void build_popup(AxControl *menu)
     m->dirty = 0;
 }
 
+/* (A7b, AXTRACE) a bar item's submenu's items: numbered as the shells number them (the item's object in the tree's copy
+ * for that submenu: the object plus the tree's size for each copy before it), where GemX's AES opens the submenu --
+ * to the right of its item, kept on the screen -- and the item to rest on first ("via") */
+static void sub_trace(struct menutree *m, AxControl *it, AxControl *title, short ix, short iy, short tx, short ty)
+{
+    if (!it->nkids)
+        return;
+    int copy = -1;
+    for (int k = 0; k < m->nattached; k++)
+        if (m->attached[k] == it->obj)
+            copy = k;
+    short box = -1;
+    for (int i = 0; i < m->n; i++)          /* its box: the one that knows the item's control (attach_all's) */
+        if (m->t[i].ob_type == G_BOX && m->ctl[i] == it && i != it->obj)
+            box = (short)i;
+    if (copy < 0 || box < 0)
+        return;
+    OBJECT *t = m->t;
+    short sx, sy, sw, sh;
+    wind_get(0, WF_CURRXYWH, &sx, &sy, &sw, &sh);
+    short bx = (short)(ix + t[it->obj].ob_width), by = iy;
+    if (bx + t[box].ob_width > sx + sw)
+        bx = (short)(sx + sw - t[box].ob_width);
+    for (int j = 0; j < it->nkids; j++) {
+        AxControl *s = it->kids[j];
+        if (!s->visible || s->obj <= 0 || s->kind != AX_MENUITEM)
+            continue;
+        ax_trace("menu item %d %s at %d,%d %dx%d, title %s at %d,%d %dx%d, via %s at %d,%d %dx%d",
+                 s->obj + m->n * (copy + 1), ax_trace_q(s->shown), bx + t[s->obj].ob_x, by + t[s->obj].ob_y,
+                 t[s->obj].ob_width, t[s->obj].ob_height, ax_trace_q(title->shown), tx, ty, t[title->obj].ob_width,
+                 t[title->obj].ob_height, ax_trace_q(it->shown), ix, iy, t[it->obj].ob_width, t[it->obj].ob_height);
+    }
+}
+
 void ax_menu_bar_show(AxControl *form)
 {
     if (!form) {                            /* the bar given up (hidden by the caller) */
@@ -303,6 +337,7 @@ void ax_menu_bar_show(AxControl *form)
                     ax_trace("menu item %d %s at %d,%d %dx%d, title %s at %d,%d %dx%d", it->obj,
                              ax_trace_q(it->shown), ix, iy, t[it->obj].ob_width, t[it->obj].ob_height,
                              ax_trace_q(k->shown), tx, ty, t[k->obj].ob_width, t[k->obj].ob_height);
+                    sub_trace(mt(menu), it, k, ix, iy, tx, ty);
                 }
             }
         }

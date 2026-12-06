@@ -413,10 +413,19 @@ static void dp_drop(AxControl *c)
     objc_draw(tr, 0, 0, x, y, w, h);
     int chosen = 0;
     short mx, my, mb, ks, key, clk, msg[16];
+    /* a press still held (the one that opened it, a month's arrow): its release first -- an AES answers "pressed" at
+     * once while it is (GemX's) */
+    graf_mkstate(&mx, &my, &mb, &ks);
+    int held = mb & 1;
     for (;;) {
-        short ev = evnt_multi(MU_BUTTON | MU_KEYBD, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, msg, 0, &mx, &my, &mb, &ks,
-                              &key, &clk);
+        short ev = evnt_multi(MU_BUTTON | MU_KEYBD, 1, 1, (short)(held ? 0 : 1), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, msg, 0,
+                              &mx, &my, &mb, &ks, &key, &clk);
+        if ((ev & MU_BUTTON) && held) {
+            held = 0;
+            ev &= ~MU_BUTTON;
+        }
         if (ev & MU_KEYBD) {
+            key = (short)ax_key_norm((uint16_t)key, ks);
             int scan = (key >> 8) & 0xFF;
             if (scan == 0x01)
                 break;
@@ -431,6 +440,7 @@ static void dp_drop(AxControl *c)
             if (mx < x || my < y || mx >= x + w || my >= y + h)
                 break;
             int dy, dm, dd, hit = cal_hit(&v, w, h, mx - x, my - y, &dy, &dm, &dd);
+            held = 1;
             if (hit == 1 || hit == 2) {
                 add_months(&v.vy, &v.vm, NULL, hit == 1 ? -1 : 1);
                 objc_draw(tr, 0, 0, x, y, w, h);

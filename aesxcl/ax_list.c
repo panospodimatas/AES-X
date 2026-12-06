@@ -537,10 +537,24 @@ void ax_set_dropped_down(AxControl *c, int on)
     int chosen = -1;
     short mx, my, mb, ks, key, clk, msg[16];
     graf_mkstate(&mx, &my, &mb, &ks);
+    /* the press that opened it still held: its release first (an AES answers "pressed" at once while it is, as
+     * GemX's does); let go on a row, that row (a drag into the list, the VCL's) */
+    int held = mb & 1;
     for (;;) {
-        short ev = evnt_multi(MU_BUTTON | MU_M1 | MU_KEYBD, 1, 1, 1, 1, mx, my, 1, 1, 0, 0, 0, 0, 0, msg, 0,
-                              &mx, &my, &mb, &ks, &key, &clk);
+        short ev = evnt_multi(MU_BUTTON | MU_M1 | MU_KEYBD, 1, 1, (short)(held ? 0 : 1), 1, mx, my, 1, 1, 0, 0, 0, 0,
+                              0, msg, 0, &mx, &my, &mb, &ks, &key, &clk);
+        if ((ev & MU_BUTTON) && held) {
+            held = 0;
+            int r = mx >= p.x && my >= p.y && mx < p.x + p.w && my < p.y + p.h &&
+                    !(p.sb_on && ax_sb_hit(&p.sb, mx - p.x, my - p.y)) ? drop_row(&p, mx, my) : -1;
+            if (r >= 0) {
+                chosen = r;
+                break;
+            }
+            ev &= ~MU_BUTTON;
+        }
         if (ev & MU_KEYBD) {
+            key = (short)ax_key_norm((uint16_t)key, ks);
             int scan = (key >> 8) & 0xFF, h = p.hot < 0 ? 0 : p.hot;
             if (scan == 0x01)               /* Escape */
                 break;

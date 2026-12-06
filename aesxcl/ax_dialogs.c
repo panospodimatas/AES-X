@@ -7,6 +7,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if !defined(_WIN32)
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 #include "ax_int.h"
 #include "look.h"
 
@@ -256,8 +260,15 @@ static int fsel_dialog(struct dlgdata *d)
 {
     char path[512], file[256] = "", mask[64];
     filter_mask(d, mask, sizeof(mask));
-    size_t dl = strlen(d->initial_dir);
-    snprintf(path, sizeof(path), "%s%s%s", d->initial_dir, dl && d->initial_dir[dl - 1] != FSEP ? FSEPS : "", mask);
+    char dir[400];
+    snprintf(dir, sizeof(dir), "%s", d->initial_dir);
+#if !defined(_WIN32)
+    struct stat st;                         /* none, or no folder (a Windows path): the current folder, the VCL's */
+    if ((!dir[0] || stat(dir, &st) != 0 || !S_ISDIR(st.st_mode)) && !getcwd(dir, sizeof(dir)))
+        dir[0] = 0;
+#endif
+    size_t dl = strlen(dir);
+    snprintf(path, sizeof(path), "%s%s%s", dir, dl && dir[dl - 1] != FSEP ? FSEPS : "", mask);
     const char *slash = strrchr(d->file_name, FSEP);
     snprintf(file, sizeof(file), "%s", slash ? slash + 1 : d->file_name);
     short button = 0;
@@ -281,6 +292,11 @@ int ax_execute(AxControl *c)
     struct dlgdata *d = dlg(c);
     if (!d)
         return 0;
+    /* (AXTRACE) the system's dialog about to be up: a test answers it (GemX's ax0: dlg:1 Return, dlg:2 Escape) */
+    if (c->kind != AX_FINDDIALOG && c->kind != AX_REPLACEDIALOG)    /* (those two: AESXCL's forms, traced as forms) */
+        ax_trace("dialog %s %s", ax_trace_name(c), c->kind == AX_COLORDIALOG ? "color"
+                 : c->kind == AX_FONTDIALOG ? "font" : c->kind == AX_SAVEDIALOG ? "save"
+                 : c->variant == VAR_FOLDERDIALOG ? "folder" : "open");
     switch (c->kind) {
     case AX_OPENDIALOG:
     case AX_SAVEDIALOG: {

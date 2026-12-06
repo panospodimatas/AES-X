@@ -731,7 +731,7 @@ static void keyboard(short key, short ks)
         return;
     struct ax_form *f = form->f;
     AxControl *a = f->active;
-    uint16_t k = (uint16_t)key;
+    uint16_t k = ax_key_norm((uint16_t)key, ks);    /* (GemX's End, Alt and a letter: a PC's) */
     if (f->key_preview && !key_down(form, &k, ks))
         return;
     if (a && !key_down(a, &k, ks))
@@ -1123,6 +1123,18 @@ static void place(AxControl *form)
     default:
         break;
     }
+    /* on the desktop: a form larger than it as large as it (its frame's closer and sizer reachable: GemX's screen
+     * can be smaller than the form's designer's) */
+    if (form->width > dw)
+        form->width = dw;
+    if (form->height > dh)
+        form->height = dh;
+    if (form->left + form->width > dx + dw)
+        form->left = dx + dw - form->width;
+    if (form->left < dx)
+        form->left = dx;
+    if (form->top + form->height > dy + dh)
+        form->top = dy + dh - form->height;
     if (form->top < dy)
         form->top = dy;
 }

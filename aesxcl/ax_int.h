@@ -236,6 +236,14 @@ void ax_trace_program(const char *argv0);
 const char *ax_trace_program_name(void);
 void ax_trace_form(AxControl *form);
 
+/* a key word as AESXCL reads it: GemX's keys as a PC's (ax_gemx.c) -- End, which GemX's AES gives as the ST's Undo
+ * (61h); Alt and a letter or a digit, which it gives without its character (TOS's), the layout's unshifted one */
+#if defined(_WIN32)
+#define ax_key_norm(k, ks) (k)
+#else
+uint16_t ax_key_norm(uint16_t k, short ks);
+#endif
+
 /* ax_form.c */
 void ax_form_paint(AxControl *form, const GRECT *clip);   /* NULL: all */
 void ax_invalidate(AxControl *c);
