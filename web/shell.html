@@ -1,0 +1,40 @@
+<!doctype html>
+<!-- AESXCL for the web (A10): a program's page -- the screen a canvas the page's size; the program's output on the
+     console, and, when served by web\serve.py with ?log, each line POSTed to /__log and the end to /__exit.
+     SPDX-License-Identifier: GPL-2.0-or-later -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AESXCL</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; }
+  #screen { display: block; outline: none; }
+  #status { position: fixed; left: 8px; bottom: 8px; font: 12px sans-serif; color: #666; }
+</style>
+</head>
+<body>
+<canvas id="screen" tabindex="0"></canvas>
+<div id="status">Loading...</div>
+<script>
+  var axwLog = new URLSearchParams(location.search).has('log');
+  var axwQueue = Promise.resolve();
+  function axwPost(path, text) {
+    if (!axwLog) return;
+    axwQueue = axwQueue.then(function () {
+      return fetch(path, { method: 'POST', body: text }).catch(function () {});
+    });
+  }
+  var Module = {
+    canvas: document.getElementById('screen'),
+    print: function (s) { console.log(s); axwPost('/__log', s); },
+    printErr: function (s) { console.warn(s); axwPost('/__log', s); },
+    setStatus: function (s) { document.getElementById('status').textContent = s; },
+    onExit: function (code) { axwPost('/__exit', String(code)); },
+    onRuntimeInitialized: function () { document.getElementById('status').textContent = ''; }
+  };
+  window.addEventListener('error', function (e) { axwPost('/__log', 'error: ' + e.message); });
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>
