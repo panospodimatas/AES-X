@@ -93,6 +93,17 @@ ax0's first run on GemX (GemX main 9edf77f, AESXCL 4a595bf): 10 of 24 checks. Wh
 - **AXTRACE** for ax0's menus: when the bar is shown, a line per item of each title --
   `AESXCL: menu item 7 "New" at 10,20 120x19, title "File" at 8,0 40x19` -- the object being a test's `menu:N`; before
   a pop-up, a line per item -- `AESXCL: popup item 2 "Sort" at x,y wxh` -- its place being a test's `pick:N`.
+- **The program's menu** (A7b8, `ax_menu.c`): GEM's bar begins with the program's own menu -- GemX's server makes the
+  first title the program's name, as Atari's Desk -- so AESXCL puts one there before the main menu's items:
+  `About NAME...` (a message), a line, `Quit NAME` (the main form closed, as its closer); the words `AX_ABOUT_APP`
+  and `AX_QUIT_APP`.  The main menu's first item (File) is then a title of its own: Lists shows `Lists File Help`,
+  not File's items under the program's name.  A main menu whose first item is the program's menu already -- a
+  GEM resource's bar's first title (its Desk), or the program's name (NetSurf's "NetSurf": Open, Location, Quit) --
+  gets none: `menu program own "Desk"`.  Its objects come after the main menu's, linked in
+  first, so every
+  number a program and test.ps1 know stays; a submenu item's `menu item N` line counts the tree without them.
+  Windows's shell has no such menu (its bar is the main menu's).  Traced as `menu item N "  About Lists... "`,
+  `menu program about`, `menu program quit`.
 
 **ax0's steps on GemX** (test.ps1's, Windows's AES answers them itself): `menu:N` -- a click on the title, then on the
 item, by its `menu item N` line; `pick:N` -- a click on the `popup item N` line's place once it is printed; `dlg:N`

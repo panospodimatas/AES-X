@@ -221,6 +221,8 @@ static const struct { const char *id, *en; } g_own[] = {
     { "AX_OK", "OK" }, { "AX_CANCEL", "Cancel" }, { "AX_ABORT", "&Abort" }, { "AX_RETRY", "&Retry" },
     { "AX_IGNORE", "&Ignore" }, { "AX_YES", "&Yes" }, { "AX_NO", "&No" }, { "AX_CLOSE", "&Close" }, { "AX_HELP", "&Help" },
     { "AX_ALL", "&All" },
+    /* the program's menu, first in GEM's bar (ax_menu.c) */
+    { "AX_ABOUT_APP", "About %s..." }, { "AX_QUIT_APP", "Quit %s" },
     /* the find and replace dialogs' (English, else a program's pack) */
     { "AX_FIND_TITLE", "Find" }, { "AX_REPLACE_TITLE", "Replace" }, { "AX_FIND_WHAT", "Fi&nd what:" },
     { "AX_REPLACE_WITH", "Re&place with:" }, { "AX_WHOLE_WORD", "Match &whole word only" },

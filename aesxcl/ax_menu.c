@@ -13,6 +13,13 @@
  *
  * The shell numbers a chosen item in the copy of the tree libaes makes for it -- the tree, then the tree again
  * for each submenu (they are all this tree): the item's object is the number modulo the tree's size.
+ *
+ * GEM's bar begins with the program's own menu (GemX's D83, D123: the first title becomes the program's name, as
+ * Atari's Desk): AESXCL puts one there -- About NAME..., a line, Quit NAME -- before the main menu's items, so the
+ * first of them (File) stays a menu of its own; unless that first item is the program's menu already -- a GEM
+ * resource's bar's first title (its Desk, ax_rsc.c), or the program's name (NetSurf's "NetSurf").  Its objects come
+ * after the program's, linked in first, so every
+ * number the program and its tests know stays (Windows's shell has no such menu: its bar is the main menu's).
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,6 +35,8 @@ struct menutree {
     short attached[64];                     /* the items with a submenu attached */
     int nattached;
     int dirty;
+    short prog_title, prog_about, prog_quit;    /* (GEM) the program's menu: its title and items, 0 none */
+    int extra;                              /* its objects, after the main menu's */
 };
 
 static AxControl *g_bar_form;               /* the form whose menu is the bar */
@@ -60,6 +69,8 @@ static void tree_free(struct menutree *m)
     free(m->text);
     m->t = NULL, m->ctl = NULL, m->text = NULL;
     m->n = m->cap = 0;
+    m->prog_title = m->prog_about = m->prog_quit = 0;
+    m->extra = 0;
 }
 
 static short add(struct menutree *m, unsigned type, AxControl *ctl, const char *text, long spec)
@@ -198,6 +209,95 @@ static void attach_all(struct menutree *m)
     }
 }
 
+/* the program's name, as GEM's bar shows it: its file's, a name in capitals only (an 8.3 file's) as a word */
+static const char *prog_name(void)
+{
+    static char s[64];
+    const char *n = ax_trace_program_name();
+    snprintf(s, sizeof(s), "%s", n && *n ? n : "Program");
+    int upper = 1;
+    for (char *c = s; *c; c++)
+        if (islower((unsigned char)*c))
+            upper = 0;
+    for (char *c = s + 1; upper && *c; c++)
+        *c = (char)tolower((unsigned char)*c);
+    return s;
+}
+
+#ifndef _WIN32
+/* the main menu's first item the program's menu already: a GEM resource's first title (GEM's Desk), or its
+ * caption the program's name */
+static int own_prog_menu(AxControl *menu)
+{
+    if (!menu->nkids || !menu->kids[0]->visible)
+        return 0;
+    if (menu->kids[0]->rsc_obj > 0)
+        return 1;
+    const char *a = menu->kids[0]->shown, *b = prog_name();
+    while (*a == ' ')
+        a++;
+    size_t n = strlen(b);
+    for (size_t i = 0; i < n; i++)
+        if (tolower((unsigned char)a[i]) != tolower((unsigned char)b[i]))
+            return 0;
+    for (a += n; *a == ' '; a++)
+        ;
+    return *a == 0;
+}
+
+static void link_first(struct menutree *m, short parent, short child)
+{
+    OBJECT *p = &m->t[parent];
+    m->t[child].ob_next = p->ob_head == NIL ? parent : p->ob_head;
+    if (p->ob_tail == NIL)
+        p->ob_tail = child;
+    p->ob_head = child;
+}
+
+/* the program's menu (GEM's first): its title at the bar's left, its box first on the screen -- objects added last */
+static void prog_menu(struct menutree *m, short active, short screen, short w)
+{
+    char title[96], about[160], quit[160], f[96];
+    const char *name = prog_name();
+    int n0 = m->n;
+    snprintf(title, sizeof(title), " %s ", name);
+    m->prog_title = add(m, G_TITLE, NULL, title, 0);
+    link_first(m, active, m->prog_title);
+    m->t[m->prog_title].ob_width = w, m->t[m->prog_title].ob_height = 19;
+    snprintf(f, sizeof(f), "%s", ax_tr("AX_ABOUT_APP"));
+    snprintf(about, sizeof(about), "  ");
+    snprintf(about + 2, sizeof(about) - 2, strstr(f, "%s") ? f : "%s", name);
+    strncat(about, " ", sizeof(about) - strlen(about) - 1);
+    snprintf(f, sizeof(f), "%s", ax_tr("AX_QUIT_APP"));
+    snprintf(quit, sizeof(quit), "  ");
+    snprintf(quit + 2, sizeof(quit) - 2, strstr(f, "%s") ? f : "%s", name);
+    strncat(quit, " ", sizeof(quit) - strlen(quit) - 1);
+    const char *lines[3] = { about, "--------------------", quit };
+    int bw = 0;
+    for (int i = 0; i < 3; i++) {
+        int tw = ax_text_width(lines[i]) + 24;
+        if (tw > bw)
+            bw = tw;
+    }
+    short box = add(m, G_BOX, NULL, NULL, 0x00FF1100L);
+    link_first(m, screen, box);
+    int ih = ax_line_height() + 4;
+    m->t[box].ob_width = (short)bw, m->t[box].ob_height = (short)(3 * ih);
+    for (int i = 0; i < 3; i++) {
+        short o = add(m, G_STRING, NULL, lines[i], 0);
+        adopt(m, box, o);
+        m->t[o].ob_y = (short)(i * ih), m->t[o].ob_width = (short)bw, m->t[o].ob_height = (short)ih;
+        if (i == 1)
+            m->t[o].ob_state = OS_DISABLED;
+        if (i == 0)
+            m->prog_about = o;
+        if (i == 2)
+            m->prog_quit = o;
+    }
+    m->extra = m->n - n0;
+}
+#endif
+
 static void build_bar(AxControl *menu)
 {
     struct menutree *m = mt(menu);
@@ -214,6 +314,13 @@ static void build_bar(AxControl *menu)
     m->t[active].ob_x = 2, m->t[active].ob_height = 19;
     short tx = 0, titles[128];
     int nt = 0;
+#ifndef _WIN32
+    char pt[96];                            /* (the program's title first: room for it) */
+    snprintf(pt, sizeof(pt), " %s ", prog_name());
+    int prog = !own_prog_menu(menu);
+    short pw = prog ? (short)(ax_text_width(pt) + 4) : 0;
+    tx = pw;
+#endif
     for (int i = 0; i < menu->nkids && nt < 128; i++) {
         AxControl *k = menu->kids[i];
         char s[300];
@@ -239,6 +346,10 @@ static void build_bar(AxControl *menu)
     for (int t = 0; t < nt; t++)
         box_of(m, screen, m->ctl[titles[t]], m->t[titles[t]].ob_x, 0, subs, subc, &nsub);
     submenus(m, screen, subs, subc, nsub);
+#ifndef _WIN32
+    if (prog)
+        prog_menu(m, active, screen, pw);
+#endif
     m->t[m->n - 1].ob_flags |= OF_LASTOB;
     attach_all(m);
     m->dirty = 0;
@@ -288,7 +399,7 @@ static void sub_trace(struct menutree *m, AxControl *it, AxControl *title, short
         if (!s->visible || s->obj <= 0 || s->kind != AX_MENUITEM)
             continue;
         ax_trace("menu item %d %s at %d,%d %dx%d, title %s at %d,%d %dx%d, via %s at %d,%d %dx%d",
-                 s->obj + m->n * (copy + 1), ax_trace_q(s->shown), bx + t[s->obj].ob_x, by + t[s->obj].ob_y,
+                 s->obj + (m->n - m->extra) * (copy + 1), ax_trace_q(s->shown), bx + t[s->obj].ob_x, by + t[s->obj].ob_y,
                  t[s->obj].ob_width, t[s->obj].ob_height, ax_trace_q(title->shown), tx, ty, t[title->obj].ob_width,
                  t[title->obj].ob_height, ax_trace_q(it->shown), ix, iy, t[it->obj].ob_width, t[it->obj].ob_height);
     }
@@ -338,6 +449,23 @@ void ax_menu_bar_show(AxControl *form)
                              ax_trace_q(it->shown), ix, iy, t[it->obj].ob_width, t[it->obj].ob_height,
                              ax_trace_q(k->shown), tx, ty, t[k->obj].ob_width, t[k->obj].ob_height);
                     sub_trace(mt(menu), it, k, ix, iy, tx, ty);
+                }
+            }
+            struct menutree *pm = mt(menu);         /* the program's menu: its items' own numbers */
+#ifndef _WIN32
+            if (pm->prog_title <= 0 && menu->nkids)  /* (or the main menu's first item, the program's own) */
+                ax_trace("menu program own %s", ax_trace_q(menu->kids[0]->shown));
+#endif
+            if (pm->prog_title > 0) {
+                short tx, ty, ix, iy;
+                objc_offset(t, pm->prog_title, &tx, &ty);
+                const short items[2] = { pm->prog_about, pm->prog_quit };
+                for (int i = 0; i < 2; i++) {
+                    objc_offset(t, items[i], &ix, &iy);
+                    ax_trace("menu item %d %s at %d,%d %dx%d, title %s at %d,%d %dx%d", items[i],
+                             ax_trace_q(t[items[i]].ob_spec.free_string), ix, iy, t[items[i]].ob_width,
+                             t[items[i]].ob_height, ax_trace_q(prog_name()), tx, ty, t[pm->prog_title].ob_width,
+                             t[pm->prog_title].ob_height);
                 }
             }
         }
@@ -404,6 +532,23 @@ void ax_menu_selected(short title, short item)
     struct menutree *m = menu->menu;
     if (m && m->t && title > 0 && title < m->n)
         menu_tnormal(m->t, title, 1);
+    short o = m && m->n ? (short)(item % m->n) : -1;
+    if (m && o > 0 && o == m->prog_about) {         /* the program's menu: About, Quit */
+        char s[160];
+        snprintf(s, sizeof(s), "%s\n\nAESXCL", prog_name());
+        if (ax_tracing())
+            ax_trace("menu program about");
+        ax_show_message(s);
+        return;
+    }
+    if (m && o > 0 && o == m->prog_quit) {
+        if (ax_tracing())
+            ax_trace("menu program quit");
+        AxControl *mf = ax_main_form();
+        if (mf)
+            ax_close(mf);
+        return;
+    }
     item_click(ax_menu_item_of(menu, item));
 }
 
