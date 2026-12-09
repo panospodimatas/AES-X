@@ -108,6 +108,18 @@ def vendor():
     mn = os.path.join(a, 'menu.c')
     patch(mn, 'aes_screen_keep((short)(nx - 3), (short)(ny - 3), (short)(br.g_w + 6), (short)(br.g_h + 6));',
           'aes_screen_keep((short)(nx - 3), (short)(ny - 3), (short)(br.g_w + 6), (short)(br.g_h + 6), 1);')
+    #  - L3: form_alert's buttons told to the shell (where they are, their words), for its tests' dlg:N (as GemX's
+    #    gate ax0 reads GEMTRACE's "AES: alert button" lines)
+    patch(fm, '    if (getenv("GEMTRACE")) {                   /* C9b5d: where its buttons are, for the gates */',
+          '    {                                           /* (AES-X linux\build.py: the buttons, for the shell) */\n'
+          '        void aesw_alert_buttons(int n, const char *words, int room, const short *xywh);\n'
+          '        short r_[4 * 8];\n'
+          '        for (int k = 0; k < nb && k < 8; k++)\n'
+          '            r_[4 * k] = (short)(x + t[firstbut + k].ob_x), r_[4 * k + 1] = (short)(y + t[firstbut + k].ob_y),\n'
+          '            r_[4 * k + 2] = t[firstbut + k].ob_width, r_[4 * k + 3] = t[firstbut + k].ob_height;\n'
+          '        aesw_alert_buttons(nb < 8 ? nb : 8, &buttons[0][0], ALERT_BUTTON_B, r_);\n'
+          '    }\n'
+          '    if (getenv("GEMTRACE")) {                   /* C9b5d: where its buttons are, for the gates */')
     #  - menu_popup is the shell's pop-up menu, the menu bar's own (spike\aesx\menu_native.inc, as on Windows)
     inc = open(os.path.join(REPO, 'spike', 'aesx', 'menu_native.inc'), encoding='utf-8').read().replace('\r\n', '\n')
     head = 'short aes_menu_popup(MENU *in, short x, short y, MENU *out)\n{\n    if (!in || !in->mn_tree || !out)\n        return 0;'
@@ -119,6 +131,11 @@ def vendor():
         shutil.copy(os.path.join(REPO, 'web', n), os.path.join(SRC, 'web', n))
     os.makedirs(os.path.join(SRC, 'spike'))
     shutil.copy(os.path.join(REPO, 'spike', 'hello.c'), os.path.join(SRC, 'spike', 'hello.c'))
+    # L3: AESXCL (aesxcl\: its C, the GemX side ax_*_gemx.c, ncomp\, form\, the C++Builder layer cpp\, the demos) and
+    # the files the demos read (spike\testdata\rsc: the GEM resources)
+    shutil.copytree(os.path.join(REPO, 'aesxcl'), os.path.join(SRC, 'aesxcl'),
+                    ignore=shutil.ignore_patterns('*.exe', '*.o', '*.a'))
+    shutil.copytree(os.path.join(REPO, 'spike', 'testdata'), os.path.join(SRC, 'spike', 'testdata'))
     os.makedirs(os.path.join(SRC, 'fonts'))
     for n in FONTS:
         shutil.copy(os.path.join(FONTSRC, n), os.path.join(SRC, 'fonts', n))
@@ -137,7 +154,7 @@ def send():
             for f in files:
                 p = os.path.join(root, f)
                 data = open(p, 'rb').read()
-                if f.endswith(('.c', '.h', '.sh', '.txt', '.inc')):
+                if f.endswith(('.c', '.h', '.sh', '.txt', '.inc', '.cpp', '.hpp')):
                     data = data.replace(b'\r\n', b'\n')
                 info = tarfile.TarInfo(os.path.relpath(p, SRC).replace(os.sep, '/'))
                 info.size = len(data)

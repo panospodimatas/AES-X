@@ -101,3 +101,36 @@ and titled (`vditest-xfce.png`, QEMU's monitor's screen dump).
 
 **Done 2026-12-09 (L2).**  Not yet: the frame's scroll bars (`HSLIDE`, `VSLIDE` and their arrows; Windows has the
 system's), an `INCR` (large) selection, the menu bar's keys (F10, Alt), a second monitor's work area.
+
+## L3
+
+- AESXCL built in the VM (`linux\build.sh`): `libaxxcl.a` -- AESXCL's C but the Windows files (`*_win.c`) and
+  TCodeEdit's `ax_code.c` (Scintilla: later), its GemX side (`ax_*_gemx.c`: GemX's AES's dialogs, the text drawn with
+  FreeType), NappBuilder's descriptors (`ncomp\`), AESBuilder's form files (`form\`) and the C++Builder layer
+  (`cpp\ax_vcl.cpp`) -- the same set as GemX's `tools\aesxcl.py` and the web build.  The C++ needs clang
+  (`__declspec(property)`, `-fdeclspec`; GCC has none) and a new one: Debian 12's clang 14 refuses the
+  two-dimensional properties (`Pixels[][]`, `Cells[][]`), its `clang-19` takes them.  The demos (form1, lists, layout,
+  views, tools, bars, dates, canvas, paint, fonts, lang, desc, rsc, and the C++Builder project `cppdemo`) go to
+  `out/demos/` as `ax*` (fonts, lang and rsc are also the folders they read), with `fonts/`, `lang/`, `Unit1.dfm` and
+  the resources (`spike\testdata\rsc`) beside them.
+- AESXCL itself, for X11 (`-DAESXCL_X11`): its drop-downs tell the shell their kind (`AX_SCREEN_KEEP`, as Windows's:
+  each an overlay window); the menu bar as Windows's (no program menu first, GemX's D83 way); its text's fonts also
+  in the program's `fonts/` (`ax_text_gemx.c`: the VDI's folder; GemX's `/System/Fonts` is not there).  The shell
+  answers XBIOS's `Keytbl` with the X layout's own tables (the keycode the scan code plus 8; unshifted, shifted, Caps
+  Lock), for AESXCL's Alt and a caption's letter.
+- The shell's test steps gain `dlg:N` and `file:NAME`, as GemX's gate ax0 plays them: the next modal box answered
+  -- an alert's button with Windows's id's word (1 OK, 2 Cancel, 6 Yes, 7 No; libaes's `form_alert` tells the shell
+  its buttons' words and places, `linux\build.py`'s patch), a dialog of the AES's (GemX's colour, font dialogs)
+  Return or Escape, the file selector its name (Escape, the name, Return).
+- `linux\test.py` (on the host): the build, then each case on one Xvfb in the VM (no window manager), its demo run
+  with `AXTRACE=1`, `GEMTRACE=1` and its script as `AESW_INJECT`; every expected line must come, none of the absent
+  ones, no step unknown, and it must end.  The cases are gate ax0's -- GemX's `tests\qemu\ax0cases.py`, which is
+  `spike\test.ps1` as GemX's own AES answers it (read, not changed) -- the names files (`.HRD`, `.DEF`, `.DFN`) made
+  as ax0 makes them, and test.ps1's two of hello's (`menus`, `popup-file-scrap`: the scrap checked in its file).
+  Their output and pictures go to `D:\claudelocal\aesxcl-linux\out\test`.
+
+**Done 2026-12-09 (L3): all 27 cases pass** (menus, popup-file-scrap, form-keys, form-edit-anchors, lists-menus,
+combo-keys, ai-view, bars-tabs, views, views-ai, paint-box, dates-dialogs, canvas, fonts, lang, tools, descriptors,
+rsc-list, -rso, -windom, -noname, -dialog, -hrd, -def, -dfn, cpp-form, layout).  Not here: code-edit (TCodeEdit:
+Scintilla, Windows's `n*` steps).  Not yet: the desktop's fonts (fontconfig: L4's), `shot:`'s pictures are the
+framebuffer's (the native menu bar is in `wshot:`'s).

@@ -23,6 +23,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 #include <unistd.h>
 #include <sys/ipc.h>
@@ -33,6 +34,7 @@
 #include <X11/Xutil.h>
 #include <X11/Xatom.h>
 #include <X11/keysym.h>
+#include <X11/XKBlib.h>
 #include <X11/extensions/XShm.h>
 #include <cairo.h>
 #include <cairo-ft.h>
@@ -673,6 +675,10 @@ static void bar_layout(void)
         x += g_t[g_nt].w;
         g_nt++;
     }
+    for (int k = 0; k < g_nt; k++) {        /* each item's title (MN_SELECTED's), its menu not yet opened */
+        g_nml = 0, g_nmi = 0;
+        ml_from_box(g_t[k].box, g_t[k].obj, 0);
+    }
 }
 
 static int g_bar_hot = -1;                  /* the title whose menu is open */
@@ -1199,6 +1205,26 @@ static const struct { KeySym ks; uint16_t word; } special[] = {
 
 void axl_set_shift(long s);                 /* (tos_posix.c: Kbshift's) */
 
+/* L3: XBIOS's Keytbl(-1, -1, -1) -- the keyboard's tables, a scan code's character unshifted, shifted, with Caps Lock:
+ * the X layout's own (its keycode the scan code plus 8), Latin-1's characters only, as TOS's tables hold them.
+ * AESXCL's ax_key_norm reads it: Alt and a caption's letter on the layout in force */
+void *Keytbl(void *unshift, void *shift, void *caps)
+{
+    (void)unshift, (void)shift, (void)caps;
+    static unsigned char t[3][128];
+    static unsigned char *p[3] = { t[0], t[1], t[2] };
+    if (!D)
+        return NULL;
+    for (int s = 1; s < 128; s++)
+        for (int l = 0; l < 2; l++) {
+            KeySym k = XkbKeycodeToKeysym(D, (KeyCode)(s + 8), 0, l);
+            t[l][s] = k >= 0x20 && k <= 0xFF ? (unsigned char)k : 0;
+        }
+    for (int s = 1; s < 128; s++)       /* (Caps Lock: a letter shifted, the rest as they are) */
+        t[2][s] = t[0][s] >= 'a' && t[0][s] <= 'z' ? t[1][s] : t[0][s];
+    return p;
+}
+
 static void ks_now(short k)
 {
     g_ks = k;
@@ -1508,9 +1534,83 @@ static void scrap_tick(void)
     scrap_to_clip();
 }
 
+/* ---- a test's answers to the next modal box (AESW_INJECT dlg:N, file:NAME) ---- */
+/* the alert's buttons, as libaes's form_alert tells them (linux\build.py's patch): their words and places */
+static struct { char word[64]; struct rect r; } g_ab[8];
+static int g_nab, g_ab_new;
+
+void aesw_alert_buttons(int n, const char *words, int room, const short *xywh)
+{
+    g_nab = n < 8 ? n : 8;
+    for (int k = 0; k < g_nab; k++) {
+        snprintf(g_ab[k].word, sizeof(g_ab[k].word), "%s", words + (size_t)k * room);
+        g_ab[k].r = (struct rect){ xywh[4 * k], xywh[4 * k + 1], xywh[4 * k + 2], xywh[4 * k + 3] };
+    }
+    g_ab_new = 1;
+}
+
+static int g_dlg = -1;                      /* dlg:N -- Windows's button id: 1 OK, 2 Cancel, 6 Yes, 7 No */
+static char g_file[256];                    /* file:NAME -- the file selector's name */
+static int g_file_on;
+static int64_t g_answer_at;                 /* the answer's time: the box up a moment */
+static int g_answer_alert;                  /* that box an alert (its buttons told), else a dialog of the AES's */
+
+static void answer_arm(void)
+{
+    if ((g_dlg >= 0 || g_file_on) && !g_answer_at) {
+        g_answer_at = now_ms() + 400;
+        g_answer_alert = g_ab_new;
+    }
+    g_ab_new = 0;
+}
+
+/* the alert's button with the id's word clicked (as GemX's gate ax0 does, by GEMTRACE's lines); a dialog's (GemX's
+ * colour, font, file dialogs) Return for OK and Yes, Escape for Cancel and No; the file selector: its name field
+ * cleared (Escape), the name typed, Return */
+static void answer_tick(void)
+{
+    if (!g_answer_at || now_ms() < g_answer_at)
+        return;
+    g_answer_at = 0;
+    if (g_file_on) {
+        g_file_on = 0;
+        post_key(0x011B, 0x1B);
+        for (const char *p = g_file; *p;) {
+            uint32_t c = utf8_next(&p);
+            post_key((uint16_t)(c < 0x80 ? c : 0x7F), c);
+        }
+        post_key(0x1C0D, 0x0D);
+        return;
+    }
+    int id = g_dlg;
+    g_dlg = -1;
+    const char *word = id == 1 ? "OK" : id == 2 ? "Cancel" : id == 6 ? "Yes" : id == 7 ? "No" : "";
+    if (g_answer_alert)
+        for (int k = 0; k < g_nab; k++) {
+            const char *w = g_ab[k].word;
+            while (*w == ' ')
+                w++;
+            size_t n = strlen(word);
+            if (n && !strncasecmp(w, word, n) && (w[n] == 0 || w[n] == ' ')) {
+                mouse_to((short)(g_ab[k].r.x + g_ab[k].r.w / 2), (short)(g_ab[k].r.y + g_ab[k].r.h / 2));
+                g_mb = 1;
+                post_button(1, 1);
+                g_mb = 0;
+                post_button(0, 1);
+                return;
+            }
+        }
+    if (id == 1 || id == 6)
+        post_key(0x1C0D, 0x0D);
+    else
+        post_key(0x011B, 0x1B);
+}
+
 /* ---- overlays ---- */
 static void ovl_open(int kind, struct rect r)
 {
+    if (kind == 0)
+        answer_arm();
     if (novl == OMAX || !D || r.w <= 0 || r.h <= 0)
         return;
     XSetWindowAttributes a;
@@ -2558,8 +2658,8 @@ void aes_xlate_out(short *msg) { (void)msg; }
 void aes_xlate_in(short *msg) { (void)msg; }
 
 /* ---- scripted input, for tests: AESW_INJECT="wait:500;key:1C0D;click:100,80;menu:12;close;shot:a.png" ----
- * spike\aes_win.c's steps, those of the windows of the system's own (nclickw:, ntype:, nkey:, the native dialogs'
- * file:, dlg:, dlgshot:) aside; and mbar:N, the bar's Nth title opened (its menu's item then as pick: says), mshot:FILE
+ * spike\aes_win.c's steps, those of the windows of the system's own (nclickw:, ntype:, nkey:) aside, dlg:N and
+ * file:NAME answering the AES's own boxes (an alert, GemX's dialogs and file selector) as GemX's gate ax0 does; and mbar:N, the bar's Nth title opened (its menu's item then as pick: says), mshot:FILE
  * the next menu's picture, drag:DX,DY the top window moved as its frame moves it, scrap the clipboard read into the
  * scrap (its text written to stderr), scrapw:TEXT the scrap written (then the clipboard's) */
 static char inj[8192];
@@ -2576,6 +2676,7 @@ static void inject_tick(void)
         inj_at = inj;
         inj_next = now_ms() + 300;
     }
+    answer_tick();
     if (!*inj_at || now_ms() < inj_next)
         return;
     char *step = inj_at, *end = strchr(step, ';');
@@ -2639,6 +2740,15 @@ static void inject_tick(void)
         }
     } else if (!strncmp(step, "pick:", 5)) {   /* the next menu's item, by its place in the list */
         g_pick = atoi(step + 5);
+    } else if (!strncmp(step, "dlg:", 4)) {    /* the next modal box answered (answer_tick) */
+        g_dlg = atoi(step + 4);
+        g_answer_at = 0;
+    } else if (!strncmp(step, "file:", 5)) {   /* the next file selector given this name */
+        snprintf(g_file, sizeof(g_file), "%s", step + 5);
+        g_file_on = 1;
+        g_answer_at = 0;
+    } else if (!strncmp(step, "dlgshot:", 8)) {
+        /* (a native dialog's picture on Windows: the AES's dialogs here are in the screen's shots) */
     } else if (!strncmp(step, "mshot:", 6)) {
         snprintf(g_mshot, sizeof(g_mshot), "%s", step + 6);
     } else if (!strncmp(step, "mbar:", 5)) {   /* the bar's title N opened, as a click on it opens it */

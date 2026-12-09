@@ -86,6 +86,9 @@ static void fonts(void)
         g_ft = NULL;
         return;
     }
+#ifdef AESXCL_X11
+    scan("fonts");                          /* (A8: the program's own, the VDI's folder: linux\build.sh's) */
+#endif
     scan("/System/Fonts");
     const char *home = getenv("HOME");
     if (home && *home) {

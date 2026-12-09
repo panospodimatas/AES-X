@@ -4,7 +4,7 @@
  * As web\gemsys_web.c's and spike\gemsys_win.c's: a font folder searched (Fsetdta, Fsfirst, Fsnext; its pattern's case
  * ignored, as on a FAT disk), no MOUSE: device (Fopen), no shared libraries (Slbopen), the shift keys as the shell's
  * last event had them (Kbshift: axl_set_shift); the basepage (_base) libaes's shel_read reads the command line from.
- * The rest of gemsys.h is GemX's own gemsys.c, which is Linux's already (its calls to GEM.PRG linuxes_x11.c's). */
+ * The rest of gemsys.h is GemX's own gemsys.c, which is Linux's already (its calls to GEM.PRG linux\aes_x11.c's). */
 #include <dirent.h>
 #include <fnmatch.h>
 #include <poll.h>

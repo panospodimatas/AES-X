@@ -223,8 +223,9 @@ const char *ax_lang_form_text(AxControl *c, const char *prop, const char *en);
 void ax_lang_forget(AxControl *form);
 
 /* what is drawn on the screen in no window (a drop-down: kind 1) kept, to be put back by aes_screen_back
- * (aes_int.h's): Windows's shell is told the kind (it shows it in an overlay window); GemX's AES keeps it as it is */
-#ifdef _WIN32
+ * (aes_int.h's): Windows's shell is told the kind (it shows it in an overlay window), and X11's (A8:
+ * AESXCL_X11, linux\build.sh's); GemX's AES keeps it as it is */
+#if defined(_WIN32) || defined(AESXCL_X11)
 #define AX_SCREEN_KEEP(x, y, w, h, kind) aes_screen_keep(x, y, w, h, kind)
 #else
 #define AX_SCREEN_KEEP(x, y, w, h, kind) aes_screen_keep(x, y, w, h)

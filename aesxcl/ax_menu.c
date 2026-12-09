@@ -224,7 +224,7 @@ static const char *prog_name(void)
     return s;
 }
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(AESXCL_X11)   /* (A8: X11's bar as Windows's) */
 /* the main menu's first item the program's menu already: a GEM resource's first title (GEM's Desk), or its
  * caption the program's name */
 static int own_prog_menu(AxControl *menu)
@@ -314,7 +314,7 @@ static void build_bar(AxControl *menu)
     m->t[active].ob_x = 2, m->t[active].ob_height = 19;
     short tx = 0, titles[128];
     int nt = 0;
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(AESXCL_X11)   /* (A8: X11's bar as Windows's) */
     char pt[96];                            /* (the program's title first: room for it) */
     snprintf(pt, sizeof(pt), " %s ", prog_name());
     int prog = !own_prog_menu(menu);
@@ -346,7 +346,7 @@ static void build_bar(AxControl *menu)
     for (int t = 0; t < nt; t++)
         box_of(m, screen, m->ctl[titles[t]], m->t[titles[t]].ob_x, 0, subs, subc, &nsub);
     submenus(m, screen, subs, subc, nsub);
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(AESXCL_X11)   /* (A8: X11's bar as Windows's) */
     if (prog)
         prog_menu(m, active, screen, pw);
 #endif
@@ -452,7 +452,7 @@ void ax_menu_bar_show(AxControl *form)
                 }
             }
             struct menutree *pm = mt(menu);         /* the program's menu: its items' own numbers */
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(AESXCL_X11)   /* (A8: X11's bar as Windows's) */
             if (pm->prog_title <= 0 && menu->nkids)  /* (or the main menu's first item, the program's own) */
                 ax_trace("menu program own %s", ax_trace_q(menu->kids[0]->shown));
 #endif

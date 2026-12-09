@@ -1,0 +1,181 @@
+# test.py - AESXCL on Linux (A8 L3): its demos and the spike's hello in the VM, on Xvfb, played by AESW_INJECT
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+#   py -I linux\test.py [-only NAME,...] [-nobuild]
+#
+# linux\build.py first (the sources sent, everything built: -nobuild skips it).  Then on one Xvfb in the VM (no window
+# manager), each case its program in out/demos with AXTRACE=1 and GEMTRACE=1 and its script as AESW_INJECT (the X11
+# shell plays it, linux\aes_x11.c: test.ps1's steps, dlg:N and file:NAME answering the AES's own boxes as GemX's gate
+# ax0 does), until it ends or its time; then every expected line must be among its output's lines (~TEXT: a line
+# holding TEXT), none of the absent ones, no step unknown ("AESX11: step ...: not here").
+# The cases are gate ax0's -- GemX's tests\qemu\ax0cases.py (AXL_GEMX's): spike\test.ps1 as GemX's own AES answers it,
+# read, not changed -- and test.ps1's two of hello's (menus, popup-file-scrap) that ax0 has not.  Their output goes to
+# AXL_TOP\out\test\NAME.out, their pictures (shot:, wshot:) to AXL_TOP\out\test\.
+import io, os, re, shlex, sys, tarfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import build  # noqa: E402
+
+OUT = os.path.join(build.TOP, 'out', 'test')
+DISPLAY = ':9'
+DEMOS = '~/axl/out/demos'
+
+# ax0's programs as this build names them (linux\build.sh: out/demos/ax*)
+EXES = {'FORM1.PRG': 'axform1', 'LISTS.PRG': 'axlists', 'BARS.PRG': 'axbars', 'VIEWS.PRG': 'axviews',
+        'PAINT.PRG': 'axpaint', 'DATES.PRG': 'axdates', 'CANVAS.PRG': 'axcanvas', 'FONTS.PRG': 'axfonts',
+        'LANG.PRG': 'axlang', 'TOOLS.PRG': 'axtools', 'DESC.PRG': 'axdesc', 'RSC.PRG': 'axrsc',
+        'CPPDEMO.PRG': 'axcppdemo', 'LAYOUT.PRG': 'axlayout'}
+
+# test.ps1's hello cases (hello.c: spike's, in out/bin): menu_popup's third item, the file selector (its name given),
+# the scrap written -- here SCRAP.TXT in the scrap folder, the clipboard's (aes_x11.c)
+HELLO = [
+    {'name': 'menus', 'exe': '../bin/hello', 'arg': [],
+     'script': 'wait:900;dlg:1;menu:7;wait:1200;menu:12;wait:700;shot:t-dialog.png;key:1C0D;wait:500;dlg:7;menu:11;'
+               'wait:1200;menu:15',
+     'expect': ['menu_bar: 1', 'alert: 1', 'dialog: exit object 5, text "AESXCL"', 'alert: 2', 'ended'], 'absent': []},
+    {'name': 'popup-file-scrap', 'exe': '../bin/hello', 'arg': [],
+     'script': 'wait:900;pick:2;menu:13;wait:900;file:win.ini;menu:10;wait:2500;menu:15',
+     'expect': ['popup: 1, item 12', '~fsel: button 1 path ', '~ file win.ini', 'ended',
+                'AESX11: scrap file "AESXCL scrap test"'], 'absent': []},
+]
+
+
+def ssh(cmd, data=None, timeout=None):
+    r = build.subprocess.run(build.SSH + [cmd], input=data, capture_output=True, timeout=timeout)
+    return r.returncode, r.stdout.decode('utf-8', 'replace') + r.stderr.decode('utf-8', 'replace')
+
+
+def ax_cases():
+    d = os.path.join(build.GEMX, 'tests', 'qemu')
+    if not os.path.exists(os.path.join(d, 'ax0cases.py')):
+        sys.exit('test: no %s (AXL_GEMX)' % os.path.join(d, 'ax0cases.py'))
+    sys.path.insert(0, d)
+    try:
+        import ax0cases
+    finally:
+        sys.path.remove(d)
+    return [dict(c) for c in ax0cases.CASES if c['exe'] in EXES]
+
+
+def names_files():
+    """cfdemo.rsc's names files as test.ps1 makes them (ORCS's readers' layouts): .HRD, .DEF, .DFN (ax0.py's)"""
+    names = [(0, -1, 2, 'MENUTREE'), (1, -1, 3, 'ABOUT'), (2, -1, 3, 'OBJDIAL'), (2, 4, 0, 'RADIO1'),
+             (2, 5, 0, 'RADIO2'), (2, 7, 0, 'CHECKBUT'), (2, 8, 0, 'EXITBUT'), (2, 14, 0, 'EDIT1')]
+    out = {}
+    b = bytearray((0, 1, 0, 1, 0, 1, 0, 0))
+    for tree, ob, kind, name in names:
+        k = 5 if ob >= 0 else 1 if kind == 2 else 0
+        b += bytes((k, 0, 0, tree, 0, max(ob, 0))) + name.encode('ascii') + b'\0'
+    out['hrd'] = bytes(b + bytes((6, 0, 0, 0, 0, 0, 0)))
+    for fmt in ('def', 'dfn'):
+        b = bytearray()
+        for tree, ob, kind, name in names:
+            t = ob < 0
+            if fmt == 'def':
+                r = (0, len(names), 0, 0, 0 if t else tree, tree if t else ob, 0 if t else 1, kind if t else 0)
+            else:
+                r = (len(names), 0, tree if t else ob, 0 if t else tree, kind if t else 0, 0 if t else 1)
+            b += bytes(r) + name.encode('ascii')[:8].ljust(8, b'\0')
+        out[fmt] = bytes(b)
+    return out
+
+
+def setup():
+    """the files the cases read, in out/demos: the names files beside cfdemo.rsc, win.ini (file:win.ini's)"""
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode='w') as t:
+        def add(name, data):
+            i = tarfile.TarInfo(name)
+            i.size = len(data)
+            t.addfile(i, io.BytesIO(data))
+        cfdemo = open(os.path.join(build.REPO, 'spike', 'testdata', 'rsc', 'cfdemo.rsc'), 'rb').read()
+        for fmt, data in names_files().items():
+            add('rscnames/%s/names.rsc' % fmt, cfdemo)
+            add('rscnames/%s/names.%s' % (fmt, fmt), data)
+        add('win.ini', b'[ax0]\nfile=win.ini\n')
+    r, out = ssh('cd %s && tar xf -' % DEMOS, buf.getvalue(), 60)
+    if r:
+        sys.exit('test: the files not put in: ' + out)
+    r, home = ssh('cd %s && pwd' % DEMOS, timeout=30)
+    return home.strip()
+
+
+def run_case(case, home):
+    name = case['name']
+    exe = case['exe'] if case['exe'].startswith('../') else EXES[case['exe']]
+    args = ' '.join(shlex.quote(a) for a in case['arg'])
+    log = '~/axl/out/test/%s.out' % name
+    cmd = ('mkdir -p ~/axl/out/test && cd %s && rm -f t-*.png && rm -rf ~/.cache/AESXCL/scrap && '
+           'DISPLAY=%s AXTRACE=1 GEMTRACE=1 AESW_INJECT=%s timeout 90 stdbuf -oL ./%s %s >%s 2>&1; echo "exit $?"; '
+           'cat %s; f=~/.cache/AESXCL/scrap/SCRAP.TXT; [ -f $f ] && echo "AESX11: scrap file \\"$(cat $f)\\""'
+           % (DEMOS, DISPLAY, shlex.quote(case['script']), exe, args, log, log))
+    r, out = ssh(cmd, timeout=150)
+    m = re.match(r'exit (\d+)\n', out)
+    code = int(m.group(1)) if m else -1
+    text = out[m.end():] if m else out
+    lines = text.splitlines()
+    io.open(os.path.join(OUT, name + '.out'), 'w', encoding='utf-8').write(text)
+    # (ax0's folder, ~/axdemos, is out/demos here)
+    expect = [e.replace('/home/gate/axdemos/', home + '/') for e in case['expect']]
+
+    def has(want):
+        if want.startswith('~'):
+            return any(want[1:] in l for l in lines)
+        return want in lines
+    missing = [e for e in expect if not has(e)]
+    present = [a for a in case['absent'] if any(a in l for l in lines)]
+    unknown = [l for l in lines if re.match(r'AESX11: step .*: not here', l)]
+    why = []
+    if code == 124:
+        why.append('did not end in 90 s')
+    elif code > 128 or code < 0:
+        why.append('exit %d' % code)
+    if missing:
+        why.append('missing: ' + ' | '.join(missing))
+    if present:
+        why.append('present: ' + ' | '.join(present))
+    if unknown:
+        why.append(' | '.join(unknown))
+    ok = not why
+    print('%s %s%s' % ('PASS' if ok else 'FAIL', name, '' if ok else '  (' + '; '.join(why) + ')'), flush=True)
+    if not ok:
+        print('    ' + '\n    '.join(lines[-15:]), flush=True)
+    return ok
+
+
+def shots():
+    """the cases' pictures (t-*.png, out/demos's) to AXL_TOP\\out\\test"""
+    r = build.subprocess.run(build.SSH + ['cd %s && tar cf - t-*.png 2>/dev/null' % DEMOS], capture_output=True)
+    if r.stdout:
+        with tarfile.open(fileobj=io.BytesIO(r.stdout)) as t:
+            t.extractall(OUT, filter='data')
+
+
+def main(argv):
+    only = None
+    if '-only' in argv:
+        only = argv[argv.index('-only') + 1].split(',')
+    if '-nobuild' not in argv:
+        build.build()
+    os.makedirs(OUT, exist_ok=True)
+    home = setup()
+    ssh('pkill -x Xvfb; (Xvfb %s -screen 0 1024x768x24 -nolisten tcp >/dev/null 2>&1 &); sleep 1' % DISPLAY, timeout=30)
+    cases = HELLO + ax_cases()
+    failed = []
+    try:
+        for c in cases:
+            if only and c['name'] not in only:
+                continue
+            if not run_case(c, home):
+                failed.append(c['name'])
+            shots()
+    finally:
+        ssh('pkill -x Xvfb', timeout=30)
+    print('all passed' if not failed else '%d failed: %s' % (len(failed), ' '.join(failed)))
+    return 1 if failed else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))
