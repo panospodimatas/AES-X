@@ -23,6 +23,9 @@ VM = os.environ.get('AXL_VM', r'D:\98.VMs\Qemu\x64\Debian12')
 PORT = os.environ.get('AXL_PORT', '2223')
 USER = os.environ.get('AXL_USER', 'panos')
 SRC = os.path.join(TOP, 'stage')
+PKG = os.environ.get('AXL_PKG', r'D:\claudelocal\gemx\src\pkg')     # GemX's unpacked sources (its tools\pkg.py)
+LEXERS = ('LexCPP', 'LexMarkdown', 'LexPython', 'LexMake', 'LexProps', 'LexBash', 'LexBatch', 'LexDiff', 'LexAsm',
+          'LexNull')                    # (Notepad's: GemX's tools\axnotepad.py's, as web\build.py's)
 FONTS = ('UNIFONT.OTF', 'NOTOSANS.TTF', 'NOTOSANB.TTF', 'FIRACODE.TTF', 'FIRACODB.TTF',
          'OFL-UNIFONT.TXT', 'OFL-NOTO.TXT', 'OFL-FIRA.TXT')
 COMPAT = ('osbind.h', 'mintbind.h', 'sound.h')  # spike\compat's TOS headers: the calls linux\tos_posix.c makes;
@@ -139,7 +142,7 @@ def vendor():
           '            if (!nr)\n                memset(out, 0, sizeof(*out));\n            return (short)nr;\n        }\n    }')
     shutil.copytree(HERE, os.path.join(SRC, 'linux'), ignore=shutil.ignore_patterns('*.py', '__pycache__'))
     os.makedirs(os.path.join(SRC, 'web'))
-    for n in ('vditest.c', 'aestest.c'):
+    for n in ('vditest.c', 'aestest.c', 'axfolder.c'):   # (L5: axfolder.c, a folder chosen)
         shutil.copy(os.path.join(REPO, 'web', n), os.path.join(SRC, 'web', n))
     os.makedirs(os.path.join(SRC, 'spike'))
     shutil.copy(os.path.join(REPO, 'spike', 'hello.c'), os.path.join(SRC, 'spike', 'hello.c'))
@@ -148,6 +151,21 @@ def vendor():
     shutil.copytree(os.path.join(REPO, 'aesxcl'), os.path.join(SRC, 'aesxcl'),
                     ignore=shutil.ignore_patterns('*.exe', '*.o', '*.a'))
     shutil.copytree(os.path.join(REPO, 'spike', 'testdata'), os.path.join(SRC, 'spike', 'testdata'))
+    # L5: GemX's Notepad (AXL_GEMX's apps\notepad, as it is) and what it is made of: Scintilla and Lexilla (GemX's
+    # package cache, AXL_PKG: their sources and the lexers Notepad's kind has, as web\build.py takes them)
+    shutil.copytree(os.path.join(GEMX, 'apps', 'notepad'), os.path.join(SRC, 'apps', 'notepad'))
+    os.makedirs(os.path.join(SRC, 'gem', 'lib', 'vdi'))      # (charset.c's "../../gem/lib/vdi/codepages.h": GemX's tree's)
+    shutil.copy(os.path.join(GEMX, 'gem', 'lib', 'vdi', 'codepages.h'), os.path.join(SRC, 'gem', 'lib', 'vdi'))
+    sci, lex = os.path.join(PKG, 'scintilla'), os.path.join(PKG, 'lexilla')
+    if not os.path.isdir(sci) or not os.path.isdir(lex):
+        die('no %s or %s (AXL_PKG: GemX\'s src\\pkg, its scintilla and lexilla unpacked)' % (sci, lex))
+    for d in ('include', 'src'):
+        shutil.copytree(os.path.join(sci, d), os.path.join(SRC, 'sci', 'scintilla', d))
+    for d in ('include', 'lexlib'):
+        shutil.copytree(os.path.join(lex, d), os.path.join(SRC, 'sci', 'lexilla', d))
+    os.makedirs(os.path.join(SRC, 'sci', 'lexilla', 'lexers'))
+    for n in LEXERS:
+        shutil.copy(os.path.join(lex, 'lexers', n + '.cxx'), os.path.join(SRC, 'sci', 'lexilla', 'lexers', n + '.cxx'))
     os.makedirs(os.path.join(SRC, 'fonts'))
     for n in FONTS:
         shutil.copy(os.path.join(FONTSRC, n), os.path.join(SRC, 'fonts', n))
@@ -166,7 +184,7 @@ def send():
             for f in files:
                 p = os.path.join(root, f)
                 data = open(p, 'rb').read()
-                if f.endswith(('.c', '.h', '.sh', '.txt', '.inc', '.cpp', '.hpp')):
+                if f.endswith(('.c', '.h', '.sh', '.txt', '.inc', '.cpp', '.hpp', '.cxx', '.cc')):
                     data = data.replace(b'\r\n', b'\n')
                 info = tarfile.TarInfo(os.path.relpath(p, SRC).replace(os.sep, '/'))
                 info.size = len(data)

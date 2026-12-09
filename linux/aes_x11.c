@@ -2197,6 +2197,31 @@ static void look_tick(void)
     }
 }
 
+/* ---- L5: the desktop's own dialogs (portal_x11.c's file chooser) over the program's windows ---- */
+/* the program's top window (the dialog's parent: "x11:XID") */
+unsigned long aesx_top_xid(void)
+{
+    return D && norder ? (unsigned long)W[order[0]].xw : 0;
+}
+
+/* while the dialog is up: the program's windows kept drawn (what was under it put back, the framebuffer's), the
+ * clipboard answered; the keys and the mouse not the program's (the dialog is modal to it) */
+void aesx_modal_pump(void)
+{
+    if (!D)
+        return;
+    flush_dirty();
+    while (XPending(D)) {
+        XEvent e;
+        XNextEvent(D, &e);
+        if (e.type == KeyPress || e.type == KeyRelease || e.type == ButtonPress || e.type == ButtonRelease ||
+            e.type == MotionNotify)
+            continue;
+        handle_event(&e);
+    }
+    XFlush(D);
+}
+
 /* ---- the event loop ---- */
 static void inject_tick(void);
 

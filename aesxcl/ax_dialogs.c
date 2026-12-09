@@ -22,6 +22,10 @@ int aesw_folder_dialog(const char *title, const char *initial_dir, char *path, i
 int aesw_font_dialog(char *name, int room, int *size, int *style);
 int aesw_message_box(const char *text, const char *caption, int type, int buttons);
 #endif
+#ifdef AESXCL_X11                           /* (A8 L5) the desktop portal's file chooser: 1, 0 cancelled, -1 none */
+int aesx_file_dialog(int kind, const char *title, const char *filter, int *filter_index, const char *file_name,
+                     const char *initial_dir, char *path, int room);
+#endif
 #if !defined(_WIN32)                        /* (A7b) GemX's AES's own: ax_dialogs_gemx.c */
 #define AX_SHELL_DIALOGS
 int aesw_color_dialog(uint32_t *rgb);
@@ -339,6 +343,19 @@ int ax_execute(AxControl *c)
                 return 0;
             set_str(&d->file_name, got);
             return 1;
+        }
+#endif
+#ifdef AESXCL_X11
+        {                                   /* (A8 L5) Linux's, the BSDs': the desktop's own -- the portal's file chooser
+                                             * (linux\portal_x11.c); none there: GemX's, below */
+            char got[4096];
+            int r = aesx_file_dialog(c->variant == VAR_FOLDERDIALOG ? 2 : c->kind == AX_SAVEDIALOG, d->title, d->filter,
+                                     &d->filter_index, d->file_name, d->initial_dir, got, sizeof(got));
+            if (r >= 0) {
+                if (r)
+                    set_str(&d->file_name, got);
+                return r;
+            }
         }
 #endif
 #ifdef AX_SHELL_DIALOGS

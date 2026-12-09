@@ -24,7 +24,7 @@ mkdir -p out/lib out/bin
 # compile each source in the background, at most $(nproc) at once; a failure stops the build
 compile() {     # SRC OBJ (C with $CC; C++ with $CXX, clang's: AESXCL's C++ layer has __declspec(property))
     case "$1" in
-    *.cpp) $CXX $CXXFLAGS $INC $AXINC -c "$1" -o "$2" 2> "$2.log" ;;
+    *.cpp|*.cxx) $CXX $CXXFLAGS $INC $AXINC -c "$1" -o "$2" 2> "$2.log" ;;
     *)     $CC $CFLAGS $INC $AXINC -c "$1" -o "$2" 2> "$2.log" ;;
     esac || { echo "build: failed: $1"; cat "$2.log"; return 1; }
 }
@@ -52,8 +52,8 @@ ar rcs out/lib/libaxvdi.a out/obj/vdi/*.o
 echo "build: out/lib/libaxvdi.a ($(ls out/obj/vdi/*.o | wc -l) objects)"
 
 # L2: libaxaes.a -- GemX's libaes (xlate.c aside: one process) and its theme, the X11 shell (aes_x11.c); L4: the
-# desktop's look (look_x11.c)
-objects aes $(ls src/lib/aes/*.c | grep -v /xlate.c) src/lib/theme/*.c linux/aes_x11.c linux/look_x11.c
+# desktop's look (look_x11.c); L5: the desktop portal (portal_x11.c: its settings, its file chooser)
+objects aes $(ls src/lib/aes/*.c | grep -v /xlate.c) src/lib/theme/*.c linux/aes_x11.c linux/look_x11.c linux/portal_x11.c
 ar rcs out/lib/libaxaes.a out/obj/aes/*.o
 echo "build: out/lib/libaxaes.a ($(ls out/obj/aes/*.o | wc -l) objects)"
 
@@ -82,8 +82,26 @@ for n in form1 lists layout views tools bars dates canvas paint fonts lang desc 
     objects demo_$n aesxcl/demo/$n.c
     $CXX out/obj/demo_$n/*.o $AXLIBS -o out/demos/ax$n
 done
+objects demo_axfolder web/axfolder.c          # (L5: the web's folder test, a TSelectDirectoryDialog)
+$CXX out/obj/demo_axfolder/*.o $AXLIBS -o out/demos/axfolder
 objects demo_cppdemo aesxcl/demo/cpp/Project1.cpp aesxcl/demo/cpp/Unit1.cpp
 $CXX out/obj/demo_cppdemo/*.o $AXLIBS -o out/demos/axcppdemo
+# L5: GemX's Notepad, as GemX's tools\axnotepad.py and the web build it: libaxsci.a (Scintilla and Lexilla, as they
+# are), its C and C++ with AESXCL; its bundle out/apps/Notepad.gbx (the program, its words in lang/ beside it: it
+# finds them by its own path, /proc/self/exe), fonts/ in it
+SCI="-Isci/scintilla/include -Isci/scintilla/src -Isci/lexilla/include -Isci/lexilla/lexlib"
+AXINC="$AXINC $SCI"
+objects sci sci/scintilla/src/*.cxx sci/lexilla/lexlib/*.cxx sci/lexilla/lexers/*.cxx
+ar rcs out/lib/libaxsci.a out/obj/sci/*.o
+echo "build: out/lib/libaxsci.a ($(ls out/obj/sci/*.o | wc -l) objects)"
+objects notepad apps/notepad/*.c apps/notepad/*.cxx
+rm -rf out/apps/Notepad.gbx
+mkdir -p out/apps/Notepad.gbx/lang/po
+$CXX out/obj/notepad/*.o out/lib/libaxsci.a $AXLIBS $(pkg-config --libs fontconfig) -o out/apps/Notepad.gbx/Notepad   # (PlatGemX.cxx: fontconfig)
+cp apps/notepad/res/res_notepad/strings.msg out/apps/Notepad.gbx/lang/
+cp apps/notepad/po/*.po out/apps/Notepad.gbx/lang/po/
+cp -r fonts out/apps/Notepad.gbx/fonts
+echo "build: out/apps/Notepad.gbx/Notepad"
 cp -r fonts out/bin/fonts
 cp -r fonts out/demos/fonts
 cp -r aesxcl/demo/lang out/demos/lang

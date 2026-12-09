@@ -13,15 +13,14 @@
  * Drawn as AESXCL's own Adwaita (GNOME's libadwaita colours, and every other desktop's: Xfce, MATE, Cinnamon) or
  * Breeze (KDE's: XDG_CURRENT_DESKTOP; kdeglobals's own colours where it has them) -- no GTK, no Qt.
  *
- * The portal is asked over D-Bus with libdbus, loaded when it is there (dlopen: no build dependency; no D-Bus, no
- * portal: the next source).  XSettings is read from its manager's window (_XSETTINGS_S0's owner), on a connection of
+ * The portal is asked over D-Bus (portal_x11.c: libdbus, loaded when it is there; no D-Bus, no portal: the next
+ * source).  XSettings is read from its manager's window (_XSETTINGS_S0's owner), on a connection of
  * its own.  linux\aes_x11.c watches that window: a change there (the desktop's theme chosen again, as GNOME and Xfce
  * and KDE's kde-gtk-config set it) reads the look again and tells the program (AP_THEME).
  *
  * AXL_LOOK=gemx: GemX's own theme.  AXL_SCHEME=light|dark: that scheme.  AXTRACE=1: "AESX11: look ..." says what was
  * read. */
 #include <ctype.h>
-#include <dlfcn.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -45,127 +44,24 @@ struct desk {
     char from[160];                         /* what said what, for AXTRACE */
 };
 
-/* ---- the settings portal, over D-Bus (libdbus-1, loaded) ------------------------------------------------------ */
+/* ---- the settings portal (portal_x11.c) ---------------------------------------------------------------------- */
 
-typedef struct DBusConnection DBusConnection;
-typedef struct DBusMessage DBusMessage;
-typedef struct { void *a; void *b; unsigned c : 1; void *d; } DBusError;          /* (libdbus's own layout) */
-typedef union { char room[128]; void *align_p; double align_d; } DBusMessageIter;  /* (its 70-odd bytes, and room) */
-
-static struct {
-    int tried, ok;
-    void (*error_init)(DBusError *);
-    void (*error_free)(DBusError *);
-    DBusConnection *(*bus_get_private)(int, DBusError *);
-    void (*set_exit_on_disconnect)(DBusConnection *, unsigned);
-    void (*close)(DBusConnection *);
-    void (*conn_unref)(DBusConnection *);
-    DBusMessage *(*new_method_call)(const char *, const char *, const char *, const char *);
-    unsigned (*append_args)(DBusMessage *, int, ...);
-    DBusMessage *(*send_block)(DBusConnection *, DBusMessage *, int, DBusError *);
-    void (*msg_unref)(DBusMessage *);
-    unsigned (*iter_init)(DBusMessage *, DBusMessageIter *);
-    int (*iter_type)(DBusMessageIter *);
-    void (*iter_recurse)(DBusMessageIter *, DBusMessageIter *);
-    void (*iter_basic)(DBusMessageIter *, void *);
-    unsigned (*iter_next)(DBusMessageIter *);
-} db;
-
-static int dbus_load(void)
-{
-    if (db.tried)
-        return db.ok;
-    db.tried = 1;
-    void *l = dlopen("libdbus-1.so.3", RTLD_NOW | RTLD_LOCAL);
-    if (!l)
-        return 0;
-#define F(field, name) if (!(*(void **)&db.field = dlsym(l, name))) return 0
-    F(error_init, "dbus_error_init");
-    F(error_free, "dbus_error_free");
-    F(bus_get_private, "dbus_bus_get_private");
-    F(set_exit_on_disconnect, "dbus_connection_set_exit_on_disconnect");
-    F(close, "dbus_connection_close");
-    F(conn_unref, "dbus_connection_unref");
-    F(new_method_call, "dbus_message_new_method_call");
-    F(append_args, "dbus_message_append_args");
-    F(send_block, "dbus_connection_send_with_reply_and_block");
-    F(msg_unref, "dbus_message_unref");
-    F(iter_init, "dbus_message_iter_init");
-    F(iter_type, "dbus_message_iter_get_arg_type");
-    F(iter_recurse, "dbus_message_iter_recurse");
-    F(iter_basic, "dbus_message_iter_get_basic");
-    F(iter_next, "dbus_message_iter_next");
-#undef F
-    db.ok = 1;
-    return 1;
-}
-
-/* Settings.Read(namespace, key): its value, through the variants it comes in (Read's v of a v); its type's letter,
- * the iterator at it */
-static int portal_read(DBusConnection *c, const char *key, DBusMessageIter *it, DBusMessage **reply)
-{
-    DBusMessage *m = db.new_method_call("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
-                                        "org.freedesktop.portal.Settings", "Read");
-    if (!m)
-        return 0;
-    const char *ns = "org.freedesktop.appearance";
-    db.append_args(m, 's', &ns, 's', &key, 0);
-    DBusError e;
-    db.error_init(&e);
-    *reply = db.send_block(c, m, 700, &e);
-    db.msg_unref(m);
-    db.error_free(&e);
-    if (!*reply || !db.iter_init(*reply, it))
-        return 0;
-    int t;
-    while ((t = db.iter_type(it)) == 'v') {
-        DBusMessageIter in;
-        db.iter_recurse(it, &in);
-        *it = in;
-    }
-    return t;
-}
+int axl_portal_appearance(int *scheme, double rgb[3]);
 
 static void portal(struct desk *d)
 {
-    if (!getenv("DBUS_SESSION_BUS_ADDRESS") || !dbus_load())
-        return;
-    DBusError e;
-    db.error_init(&e);
-    DBusConnection *c = db.bus_get_private(0 /* DBUS_BUS_SESSION */, &e);
-    db.error_free(&e);
-    if (!c)
-        return;
-    db.set_exit_on_disconnect(c, 0);
-    DBusMessageIter it;
-    DBusMessage *r = NULL;
-    if (portal_read(c, "color-scheme", &it, &r) == 'u') {
-        uint32_t v = 0;
-        db.iter_basic(&it, &v);
-        if (v == 1 || v == 2) {
-            d->scheme = v == 1;
-            snprintf(d->from + strlen(d->from), sizeof(d->from) - strlen(d->from), " portal:%s", v == 1 ? "dark" : "light");
-        }
+    double v[3];
+    int scheme;
+    if (axl_portal_appearance(&scheme, v)) {
+        d->accent = (struct theme_rgba){ (unsigned char)(v[0] * 255 + .5), (unsigned char)(v[1] * 255 + .5),
+                                         (unsigned char)(v[2] * 255 + .5), 255 };
+        d->have_accent = 1;
+        snprintf(d->from + strlen(d->from), sizeof(d->from) - strlen(d->from), " portal-accent");
     }
-    if (r)
-        db.msg_unref(r), r = NULL;
-    if (portal_read(c, "accent-color", &it, &r) == 'r') {
-        DBusMessageIter s;
-        double v[3] = { -1, -1, -1 };
-        db.iter_recurse(&it, &s);
-        for (int k = 0; k < 3 && db.iter_type(&s) == 'd'; k++, db.iter_next(&s))
-            db.iter_basic(&s, &v[k]);
-        if (v[0] >= 0 && v[0] <= 1 && v[1] >= 0 && v[1] <= 1 && v[2] >= 0 && v[2] <= 1) {
-            d->accent = (struct theme_rgba){ (unsigned char)(v[0] * 255 + .5), (unsigned char)(v[1] * 255 + .5),
-                                             (unsigned char)(v[2] * 255 + .5), 255 };
-            d->have_accent = 1;
-            snprintf(d->from + strlen(d->from), sizeof(d->from) - strlen(d->from), " portal-accent");
-        }
+    if (scheme == 1 || scheme == 2) {
+        d->scheme = scheme == 1;
+        snprintf(d->from + strlen(d->from), sizeof(d->from) - strlen(d->from), " portal:%s", scheme == 1 ? "dark" : "light");
     }
-    if (r)
-        db.msg_unref(r);
-    db.close(c);
-    db.conn_unref(c);
 }
 
 /* ---- XSettings (the manager's _XSETTINGS_SETTINGS) ------------------------------------------------------------ */

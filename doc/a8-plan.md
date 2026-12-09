@@ -165,3 +165,32 @@ framebuffer's (the native menu bar is in `wshot:`'s).
 `fonts/`: Noto Sans; fontconfig's files later), the portal's change signal (`SettingChanged`: a change the desktop
 makes through the portal alone, not XSettings, is seen at the next start), KDE's own parts (Breeze's scroll bars,
 tabs: AESXCL's own shapes in Breeze's colours).
+
+## L5
+
+- The file and folder dialogs are the desktop's own: `linux\portal_x11.c` asks the desktop portal's file chooser
+  (`org.freedesktop.portal.FileChooser`: `OpenFile`, `SaveFile`, `OpenFile` with `directory` for a folder), over
+  D-Bus with libdbus loaded (`dlopen`, as L4's settings, which now live there too).  The dialog is the program's
+  window's (its parent `x11:XID`, modal); AESXCL's filter is the chooser's (each part's name and patterns, `*.*` as
+  `*`, the current one; the one the person had comes back as `FilterIndex`), its file name and folder its own
+  (`current_name`, `current_folder`).  Its answer (the request's `Response` signal) is waited for while the shell
+  keeps the program's windows drawn and drops their input (`aesx_modal_pump`); the URI is the path.  No D-Bus
+  session, no portal or no file chooser in it: GemX's own file selector, as before (`AXL_PORTAL=0`: always).
+  AESXCL's `ax_dialogs.c` asks it first under `AESXCL_X11`, as the web's asks the browser.
+- Colour and font: GemX's AES's own dialogs (AESXCL's `ax_dialogs_gemx.c`, as on GemX), unchanged.  AESXCL's folder
+  dialog on GemX's selector now starts in the current folder when it is given none, so its answer is a whole path
+  (it was the name alone).
+- GemX's Notepad, unchanged (`AXL_GEMX`'s `apps\notepad`), built as GemX's `tools\axnotepad.py` and the web build it:
+  `libaxsci.a` (Scintilla and Lexilla from GemX's package cache, `AXL_PKG`; the lexers Notepad has), its C and C++
+  with AESXCL, `-lfontconfig` (its Scintilla platform's).  Its bundle `out/apps/Notepad.gbx`: the program `Notepad`,
+  its words in `lang/` (`strings.msg`, `po/*.po`: it finds them by `/proc/self/exe`), `fonts/`.
+- Tests (`linux\test.py`): `notepad` (on Xvfb, GemX's selector: typed, saved, a file opened, quit) and `folder` (the
+  web's `axfolder`: a folder chosen, its files listed, a file written there); with `-desktop`, on the VM's Xfce (its
+  session's display and D-Bus), the portal's GTK chooser answered by xdotool as a person would (the location typed,
+  Return): `portal-open` (dates's Open), `portal-notepad` (Notepad's Save as and Open), `portal-folder`.  The Xvfb
+  cases leave D-Bus out (the ssh session has one: a portal's dialog would come up on the desktop, not the Xvfb).
+  Pictures: `D:\claudelocal\aesxcl-linux\out\test\portal-open.png`, `portal-save.png`, `portal-folder.png` (the
+  desktop with the chooser over the program), `t-notepad.png`.
+
+**Done 2026-12-09 (L5): all 34 cases pass** (31 on Xvfb, 3 on the desktop).  Not yet: the save dialog's
+`DefaultExt` (the chooser's name is taken as it is), a Wayland parent (`wayland:` handles, with the Wayland shell).

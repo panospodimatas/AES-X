@@ -8,6 +8,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #include "ax_int.h"
 
 /* *rgb 0xRRGGBB in and out (the one it had among the swatches, as Windows's custom colours) */
@@ -76,8 +77,10 @@ static int is_dir(const char *p)
 /* a folder: the file selector's, OK in it (or a folder's name typed) */
 int aesw_folder_dialog(const char *title, const char *initial_dir, char *path, int room)
 {
-    char p[512], file[256] = "";
+    char p[512], file[256] = "", cwd[400];
     const char *d = initial_dir && *initial_dir ? initial_dir : path;
+    if ((!d || !*d) && getcwd(cwd, sizeof(cwd)))   /* (none: the current folder, the VCL's -- the folder's whole path) */
+        d = cwd;
     size_t dl = strlen(d);
     snprintf(p, sizeof(p), "%s%s*", d, dl && d[dl - 1] != '/' ? "/" : "");
     short button = 0;

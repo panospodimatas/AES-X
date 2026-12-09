@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-#   py -I linux\test.py [-only NAME,...] [-nobuild]
+#   py -I linux\test.py [-only NAME,...] [-nobuild] [-desktop]
 #
 # linux\build.py first (the sources sent, everything built: -nobuild skips it).  Then on one Xvfb in the VM (no window
 # manager), each case its program in out/demos with AXTRACE=1 and GEMTRACE=1 and its script as AESW_INJECT (the X11
@@ -12,7 +12,8 @@
 # The cases are gate ax0's -- GemX's tests\qemu\ax0cases.py (AXL_GEMX's): spike\test.ps1 as GemX's own AES answers it,
 # read, not changed -- and test.ps1's two of hello's (menus, popup-file-scrap) that ax0 has not.  Their output goes to
 # AXL_TOP\out\test\NAME.out, their pictures (shot:, wshot:) to AXL_TOP\out\test\.  And L4's: the desktop's look
-# (look-xsettings, look-kde).
+# (look-xsettings, look-kde).  L5's: Notepad (GemX's, out/apps) and a folder chosen, by GemX's file selector; with
+# -desktop, the desktop portal's file chooser on the VM's own desktop (portal-open, portal-notepad, portal-folder).
 import io, os, re, shlex, sys, tarfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -67,6 +68,58 @@ LOOK = [
      'expect': ['~AESX11: look breeze-dark accent #e9643d font 10 pt (kdeglobals:BreezeDark;', 'AESXCL: ended'],
      'absent': []},
 ]
+
+# L5: GemX's Notepad (out/apps/Notepad.gbx) -- typed into, saved (Ctrl+S), a file opened (Ctrl+O), ended (Ctrl+Q) --
+# and a folder chosen (the web's axfolder), by GemX's file selector (no desktop: the portal's not asked)
+NP = '../apps/Notepad.gbx/Notepad'
+APPS = [
+    {'name': 'notepad', 'exe': NP, 'arg': [],
+     'pre': 'rm -rf /tmp/axl-np && mkdir -p /tmp/axl-np && cp ~/axl/out/apps/Notepad.gbx/lang/strings.msg /tmp/axl-np/; ',
+     'env': 'HOME=/tmp/axl-np',
+     'script': 'wait:2000;clickw:200,100;type:GemX linux;key:1C0D;type:line two;wait:300;file:web.txt;key:1F13,4;'
+               'wait:1500;file:strings.msg;key:180F,4;wait:1500;wshot:t-notepad.png;key:1011,4',
+     'expect': ['~NOTEPAD: ready', 'AESXCL: dialog NotepadForm.SaveDialog save', 'NOTEPAD: saved /tmp/axl-np/web.txt, 19 bytes',
+                '~NOTEPAD: opened /tmp/axl-np/strings.msg, ', 'NOTEPAD: ended'], 'absent': []},
+    {'name': 'folder', 'exe': 'axfolder', 'arg': [],
+     'pre': 'rm -rf pick && mkdir pick && touch pick/a.txt; ',
+     'script': 'wait:1500;file:pick;clickw:60,74;wait:1500;close',
+     'expect': ['AESXCL: dialog Form1.FolderDialog1 folder', 'folder: /home/gate/axdemos/pick', 'folder: 1 files: a.txt',
+                'folder: wrote NOTE.TXT'], 'absent': []},
+]
+
+# -desktop: the same on the VM's desktop (its session's display and D-Bus: Xfce's), the dialogs the desktop portal's
+# (xdg-desktop-portal-gtk's GTK file chooser), answered as a person does (xdotool: the location typed, Return); the
+# desktop's pictures in /tmp/axl-portal-*.png
+ANSWER = (r"""answer() { W=$(timeout 40 xdotool search --sync --onlyvisible --name "$1" | head -1); [ -z "$W" ] && return; """
+          r"""sleep 1.5; import -window root "/tmp/axl-portal-$3.png"; xdotool windowactivate --sync $W; """
+          r"""xdotool key --window $W ctrl+l; sleep 0.4; xdotool key ctrl+a; xdotool type --delay 30 "$2"; sleep 0.5; """
+          r"""xdotool key Return; sleep 1; W=$(xdotool search --onlyvisible --name "$1" | head -1); """
+          r"""[ -n "$W" ] && { xdotool windowactivate --sync $W; xdotool key Return; }; }; """)
+DESKTOP = [
+    {'name': 'portal-open', 'exe': 'DATES.PRG', 'arg': [], 'desktop': True,
+     'pre': ANSWER + "printf '[ax0]\\nfile=win.ini\\n' > win.ini; (answer 'Open a settings file' $PWD/win.ini open) & ",
+     'script': 'wait:1500;clickw:295,121;wait:1500;close',
+     'expect': ['~AESX11: portal open "Open a settings file" (parent x11:', 'AESX11: portal answer 0 /home/gate/axdemos/win.ini',
+                'open: /home/gate/axdemos/win.ini (filter 1)'], 'absent': []},
+    {'name': 'portal-notepad', 'exe': NP, 'arg': [], 'desktop': True,
+     'pre': ANSWER + 'rm -rf /tmp/axl-np && mkdir -p /tmp/axl-np && cp ~/axl/out/apps/Notepad.gbx/lang/strings.msg '
+            "/tmp/axl-np/; (answer 'Save as' /tmp/axl-np/portal.txt save; answer Open /tmp/axl-np/strings.msg open) & ",
+     'script': 'wait:2000;clickw:200,100;type:via the portal;wait:300;key:1F13,4;wait:500;key:180F,4;wait:1500;'
+               'wshot:t-portal-notepad.png;key:1011,4',
+     'expect': ['AESX11: portal answer 0 /tmp/axl-np/portal.txt', 'NOTEPAD: saved /tmp/axl-np/portal.txt, 14 bytes',
+                'AESX11: portal answer 0 /tmp/axl-np/strings.msg', '~NOTEPAD: opened /tmp/axl-np/strings.msg, ',
+                'NOTEPAD: ended'], 'absent': []},
+    {'name': 'portal-folder', 'exe': 'axfolder', 'arg': [], 'desktop': True,
+     'pre': ANSWER + "rm -rf pick && mkdir pick && touch pick/a.txt; (answer 'Choose a folder' $PWD/pick/ folder) & ",
+     'script': 'wait:1500;clickw:60,74;wait:1500;close',
+     'expect': ['AESX11: portal answer 0 /home/gate/axdemos/pick', 'folder: /home/gate/axdemos/pick',
+                'folder: 1 files: a.txt', 'folder: wrote NOTE.TXT'], 'absent': []},
+]
+# the desktop session's display, D-Bus and desktop (its xfce4-session's, any desktop's session process)
+SESSION = ('P=$(pgrep -u "$(id -u)" -x xfce4-session || pgrep -u "$(id -u)" -x gnome-session-binary || '
+           'pgrep -u "$(id -u)" -x plasmashell); P=$(echo $P | cut -d" " -f1); [ -z "$P" ] && { echo "exit 99"; exit; }; '
+           'export $(tr "\\0" "\\n" < /proc/$P/environ | grep -E "^(DBUS_SESSION_BUS_ADDRESS|DISPLAY|XAUTHORITY|'
+           'XDG_CURRENT_DESKTOP)=" | xargs); ')
 
 
 def ssh(cmd, data=None, timeout=None):
@@ -131,13 +184,14 @@ def setup():
 
 def run_case(case, home):
     name = case['name']
-    exe = case['exe'] if case['exe'].startswith('../') else EXES[case['exe']]
+    exe = EXES.get(case['exe'], case['exe'])
     args = ' '.join(shlex.quote(a) for a in case['arg'])
     log = '~/axl/out/test/%s.out' % name
     cmd = ('mkdir -p ~/axl/out/test && cd %s && rm -f t-*.png && rm -rf ~/.cache/AESXCL/scrap && '
-           'export DISPLAY=%s; %s%s AXTRACE=1 GEMTRACE=1 AESW_INJECT=%s timeout 90 stdbuf -oL ./%s %s >%s 2>&1; '
+           '%s%s%s AXTRACE=1 GEMTRACE=1 AESW_INJECT=%s timeout 90 stdbuf -oL ./%s %s >%s 2>&1; '
            'echo "exit $?"; %s; cat %s; f=~/.cache/AESXCL/scrap/SCRAP.TXT; [ -f $f ] && echo "AESX11: scrap file \\"$(cat $f)\\""'
-           % (DEMOS, DISPLAY, case.get('pre', ''), case.get('env', '') + ' ' if case.get('env') else '',
+           % (DEMOS, SESSION if case.get('desktop') else 'export DISPLAY=%s; unset DBUS_SESSION_BUS_ADDRESS; ' % DISPLAY,
+              case.get('pre', ''), case.get('env', '') + ' ' if case.get('env') else '',
               shlex.quote(case['script']), exe, args, log, case.get('post', 'true'), log))
     r, out = ssh(cmd, timeout=150)
     m = re.match(r'exit (\d+)\n', out)
@@ -158,6 +212,8 @@ def run_case(case, home):
     why = []
     if code == 124:
         why.append('did not end in 90 s')
+    elif code == 99:
+        why.append('no desktop session in the VM')
     elif code > 128 or code < 0:
         why.append('exit %d' % code)
     if missing:
@@ -190,7 +246,7 @@ def main(argv):
     os.makedirs(OUT, exist_ok=True)
     home = setup()
     ssh('pkill -x Xvfb; (Xvfb %s -screen 0 1024x768x24 -nolisten tcp >/dev/null 2>&1 &); sleep 1' % DISPLAY, timeout=30)
-    cases = HELLO + ax_cases() + LOOK
+    cases = HELLO + ax_cases() + LOOK + APPS + (DESKTOP if '-desktop' in argv else [])
     failed = []
     try:
         for c in cases:
