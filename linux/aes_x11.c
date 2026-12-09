@@ -41,6 +41,10 @@
 #include "gemshm.h"
 #include "gemsys.h"
 #include "gemmenu.h"
+#include "theme.h"
+
+const struct theme *look(void);              /* libaes's look.c: the AES's theme (L4: the desktop's) */
+void look_reload(void);
 
 /* ---- the AES's constants ---- */
 enum { AES_NAME = 1, AES_CLOSER = 2, AES_FULLER = 4, AES_MOVER = 8, AES_INFO = 0x10, AES_SIZER = 0x20,
@@ -117,6 +121,11 @@ static int root_longs(Atom prop, Atom type, long *out, int max)
 
 static void frame_extents_learn(void);
 
+static void xsettings_watch(void);
+static Window g_xs_win;                     /* L4: XSettings's manager's window, watched (look_tick) */
+static Atom A_XSS;
+static int64_t g_look_due;
+
 static void x_open(void)
 {
     if (D || !getenv("DISPLAY"))
@@ -166,6 +175,7 @@ static void x_open(void)
     g_wm = root_longs(A_WM_CHECK, XA_WINDOW, &wm, 1) == 1 && wm != 0;
     g_im = XOpenIM(D, NULL, NULL, NULL);
     frame_extents_learn();
+    xsettings_watch();
 }
 
 static void screen_init(void)
@@ -553,9 +563,23 @@ static void rgb(cairo_t *c, unsigned v)
     cairo_set_source_rgb(c, ((v >> 16) & 0xFF) / 255.0, ((v >> 8) & 0xFF) / 255.0, (v & 0xFF) / 255.0);
 }
 
-/* the menus' colours (L4 makes them the desktop's) */
+/* the menus' colours: the AES's theme's (L4: the desktop's, look_x11.c), read again before each drawing */
 static unsigned C_BAR = 0xF0F0F0, C_BOX = 0xFFFFFF, C_TEXT = 0x202020, C_GRAY = 0xA0A0A0, C_HOT = 0x3584E4,
-                C_HOTTEXT = 0xFFFFFF, C_LINE = 0xC8C8C8;
+                C_HOTTEXT = 0xFFFFFF, C_LINE = 0xC8C8C8, C_FRAME = 0xC8C8C8, C_BARTEXT = 0x202020;
+
+static unsigned c24(struct theme_rgba c)
+{
+    return (unsigned)c.r << 16 | (unsigned)c.g << 8 | c.b;
+}
+
+static void colours_now(void)
+{
+    const struct theme *t = look();
+    C_BAR = c24(t->color[TC_BAR]), C_BARTEXT = c24(t->color[TC_BAR_TEXT]);
+    C_BOX = c24(t->color[TC_MENU]), C_TEXT = c24(t->color[TC_MENU_TEXT]), C_GRAY = c24(t->color[TC_MENU_DISABLED]);
+    C_HOT = c24(t->color[TC_SELECTION]), C_HOTTEXT = c24(t->color[TC_SELECTION_TEXT]);
+    C_LINE = c24(t->color[TC_MENU_SEPARATOR]), C_FRAME = c24(t->color[TC_MENU_FRAME]);
+}
 
 /* ---- menus: the bar's (libaes's copy of the program's tree, gemmenu.h) and menu_popup's, as one kind of list ---- */
 static struct gem_menu *g_copy;             /* the program's menu, flattened by libaes's menu.c */
@@ -690,6 +714,7 @@ static void bar_paint(int h)
         return;
     if (g_copy && g_copy->seq != g_copy_seq)
         bar_layout();
+    colours_now();
     cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_RGB24, w->client.w, w->bar);
     cairo_t *c = cairo_create(s);
     rgb(c, C_BAR);
@@ -708,7 +733,7 @@ static void bar_paint(int h)
             cairo_rectangle(c, g_t[k].x, 1, g_t[k].w, w->bar - 3);
             cairo_fill(c);
         }
-        rgb(c, hot ? C_HOTTEXT : g_t[k].off ? C_GRAY : C_TEXT);
+        rgb(c, hot ? C_HOTTEXT : g_t[k].off ? C_GRAY : C_BARTEXT);
         cairo_move_to(c, g_t[k].x + 9, base);
         cairo_show_text(c, g_t[k].label);
     }
@@ -731,11 +756,12 @@ static const int ITEM_H = 24, SEP_H = 9, PAD = 4;
 
 static void box_paint(struct mbox *b)
 {
+    colours_now();
     cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_RGB24, b->w, b->h);
     cairo_t *c = cairo_create(s);
     rgb(c, C_BOX);
     cairo_paint(c);
-    rgb(c, C_GRAY);
+    rgb(c, C_FRAME);
     cairo_rectangle(c, 0.5, 0.5, b->w - 1, b->h - 1);
     cairo_set_line_width(c, 1);
     cairo_stroke(c);
@@ -2026,6 +2052,8 @@ static void handle_event(XEvent *e)
     case PropertyNotify:
         if (h && e->xproperty.atom == A_FRAME)
             frame_extents_read(W[h].xw);
+        else if (g_xs_win && e->xproperty.window == g_xs_win && e->xproperty.atom == A_XSS)
+            g_look_due = now_ms() + 150;    /* (the desktop's settings come in a burst: read once) */
         break;
     case FocusIn:
         if (h && (e->xfocus.mode == NotifyNormal || e->xfocus.mode == NotifyWhileGrabbed) &&
@@ -2126,6 +2154,49 @@ static void handle_event(XEvent *e)
     }
 }
 
+/* ---- L4: the desktop's look changed (look_x11.c) ---- */
+unsigned long look_xsettings_window(Display *x);
+static int x_ignore(Display *d, XErrorEvent *e)
+{
+    (void)d, (void)e;
+    return 0;
+}
+
+static void xsettings_watch(void)
+{
+    A_XSS = atom("_XSETTINGS_SETTINGS");
+    g_xs_win = look_xsettings_window(D);
+    if (!g_xs_win)
+        return;
+    XSync(D, False);
+    XErrorHandler old = XSetErrorHandler(x_ignore);   /* (another program's window: it may be gone) */
+    XSelectInput(D, g_xs_win, PropertyChangeMask | StructureNotifyMask);
+    XSync(D, False);
+    XSetErrorHandler(old);
+}
+
+/* the look read again, the program told (AP_THEME: its AES reads the look again, aes.c; AESXCL draws its forms anew),
+ * every window drawn again, its bar too -- as GemX's server does when the theme is chosen (gem.c's theme_again) */
+static void look_tick(void)
+{
+    if (!g_look_due || now_ms() < g_look_due)
+        return;
+    g_look_due = 0;
+    look_reload();
+    short *m = post_msg(0x4154 /* AP_THEME */, 0, (struct rect){ 0, 0, 0, 0 });
+    m[3] = 0;
+    for (int k = 0; k < norder; k++) {
+        int h = order[k];
+        if (W[h].bar)
+            bar_paint(h);
+        post_redraw(h, W[h].work);
+    }
+    if (getenv("AXTRACE")) {
+        fprintf(stderr, "AESX11: theme %s\n", look()->name);
+        fflush(stderr);
+    }
+}
+
 /* ---- the event loop ---- */
 static void inject_tick(void);
 
@@ -2133,6 +2204,7 @@ static void pump(void)
 {
     inject_tick();
     scrap_tick();
+    look_tick();
     if (!D)
         return;
     while (XPending(D)) {
@@ -2661,7 +2733,8 @@ void aes_xlate_in(short *msg) { (void)msg; }
  * spike\aes_win.c's steps, those of the windows of the system's own (nclickw:, ntype:, nkey:) aside, dlg:N and
  * file:NAME answering the AES's own boxes (an alert, GemX's dialogs and file selector) as GemX's gate ax0 does; and mbar:N, the bar's Nth title opened (its menu's item then as pick: says), mshot:FILE
  * the next menu's picture, drag:DX,DY the top window moved as its frame moves it, scrap the clipboard read into the
- * scrap (its text written to stderr), scrapw:TEXT the scrap written (then the clipboard's) */
+ * scrap (its text written to stderr), scrapw:TEXT the scrap written (then the clipboard's), look the desktop's look
+ * read again (L4) */
 static char inj[8192];
 static char *inj_at;
 static int64_t inj_next;
@@ -2790,6 +2863,8 @@ static void inject_tick(void)
             fclose(f);
         }
         g_scrap_check = 0;
+    } else if (!strcmp(step, "look")) {        /* the desktop's look read again, as a change of it does */
+        g_look_due = now_ms();
     } else if (!strcmp(step, "press")) {       /* the left button pressed and let go where the mouse is */
         g_mb = 1;
         post_button(1, 1);

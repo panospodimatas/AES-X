@@ -51,8 +51,9 @@ objects vdi $(ls src/lib/vdi/*.c | grep -v -e /vdiprint.c -e /meta.c) src/lib/sy
 ar rcs out/lib/libaxvdi.a out/obj/vdi/*.o
 echo "build: out/lib/libaxvdi.a ($(ls out/obj/vdi/*.o | wc -l) objects)"
 
-# L2: libaxaes.a -- GemX's libaes (xlate.c aside: one process) and its theme, the X11 shell (aes_x11.c)
-objects aes $(ls src/lib/aes/*.c | grep -v /xlate.c) src/lib/theme/*.c linux/aes_x11.c
+# L2: libaxaes.a -- GemX's libaes (xlate.c aside: one process) and its theme, the X11 shell (aes_x11.c); L4: the
+# desktop's look (look_x11.c)
+objects aes $(ls src/lib/aes/*.c | grep -v /xlate.c) src/lib/theme/*.c linux/aes_x11.c linux/look_x11.c
 ar rcs out/lib/libaxaes.a out/obj/aes/*.o
 echo "build: out/lib/libaxaes.a ($(ls out/obj/aes/*.o | wc -l) objects)"
 

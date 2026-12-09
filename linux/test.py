@@ -11,7 +11,8 @@
 # holding TEXT), none of the absent ones, no step unknown ("AESX11: step ...: not here").
 # The cases are gate ax0's -- GemX's tests\qemu\ax0cases.py (AXL_GEMX's): spike\test.ps1 as GemX's own AES answers it,
 # read, not changed -- and test.ps1's two of hello's (menus, popup-file-scrap) that ax0 has not.  Their output goes to
-# AXL_TOP\out\test\NAME.out, their pictures (shot:, wshot:) to AXL_TOP\out\test\.
+# AXL_TOP\out\test\NAME.out, their pictures (shot:, wshot:) to AXL_TOP\out\test\.  And L4's: the desktop's look
+# (look-xsettings, look-kde).
 import io, os, re, shlex, sys, tarfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -39,6 +40,32 @@ HELLO = [
      'script': 'wait:900;pick:2;menu:13;wait:900;file:win.ini;menu:10;wait:2500;menu:15',
      'expect': ['popup: 1, item 12', '~fsel: button 1 path ', '~ file win.ini', 'ended',
                 'AESX11: scrap file "AESXCL scrap test"'], 'absent': []},
+]
+
+# L4: the desktop's look (look_x11.c) -- XSettings's theme (xsettingsd's, on the Xvfb) dark at the start, then light
+# while the program runs (the shell watches it: AP_THEME, AESXCL draws its forms anew); KDE's kdeglobals (Breeze Dark,
+# an accent of its own) with XDG_CURRENT_DESKTOP=KDE
+XS = "printf 'Net/ThemeName \"%s\"\\nGtk/FontName \"Cantarell 11\"\\n' > /tmp/axl-xs.conf"
+KDEGLOBALS = ('[Colors:Button]\nBackgroundNormal=41,44,48\nForegroundNormal=252,252,252\n[Colors:Header]\n'
+              'BackgroundNormal=46,51,56\n[Colors:Selection]\nBackgroundNormal=61,174,233\nForegroundNormal=252,252,252\n'
+              '[Colors:View]\nBackgroundNormal=20,22,24\nForegroundNormal=252,252,252\n[Colors:Window]\n'
+              'BackgroundNormal=32,35,38\nForegroundInactive=161,169,177\nForegroundNormal=252,252,252\n[General]\n'
+              'AccentColor=233,100,61\nColorScheme=BreezeDark\nfont=Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n')
+LOOK = [
+    {'name': 'look-xsettings', 'exe': 'CPPDEMO.PRG', 'arg': [],
+     'pre': (XS % 'Adwaita-dark') + '; xsettingsd -c /tmp/axl-xs.conf >/dev/null 2>&1 & XS=$!; sleep 0.5; '
+            '(sleep 3; ' + (XS % 'Adwaita') + '; kill -HUP $XS) & ',
+     'post': 'kill $XS',
+     'script': 'wait:1500;wshot:t-look-1.png;mshot:t-look-m1.png;pick:0;mbar:0;wait:2500;wshot:t-look-2.png;'
+               'mshot:t-look-m2.png;pick:0;mbar:0;wait:300;close',
+     'expect': ['AESX11: look adwaita-dark accent #3584e4 font 11 pt (xsettings:Adwaita-dark;Cantarell 11)',
+                'AESX11: theme adwaita-light', 'AESXCL: theme adwaita-light', 'AESXCL: ended'], 'absent': []},
+    {'name': 'look-kde', 'exe': 'CPPDEMO.PRG', 'arg': [],
+     'pre': 'mkdir -p /tmp/axl-kde && printf %%s %s > /tmp/axl-kde/kdeglobals; ' % shlex.quote(KDEGLOBALS),
+     'env': 'XDG_CONFIG_HOME=/tmp/axl-kde XDG_CURRENT_DESKTOP=KDE',
+     'script': 'wait:1500;wshot:t-kde-1.png;mshot:t-kde-m1.png;pick:0;mbar:0;wait:300;close',
+     'expect': ['~AESX11: look breeze-dark accent #e9643d font 10 pt (kdeglobals:BreezeDark;', 'AESXCL: ended'],
+     'absent': []},
 ]
 
 
@@ -108,9 +135,10 @@ def run_case(case, home):
     args = ' '.join(shlex.quote(a) for a in case['arg'])
     log = '~/axl/out/test/%s.out' % name
     cmd = ('mkdir -p ~/axl/out/test && cd %s && rm -f t-*.png && rm -rf ~/.cache/AESXCL/scrap && '
-           'DISPLAY=%s AXTRACE=1 GEMTRACE=1 AESW_INJECT=%s timeout 90 stdbuf -oL ./%s %s >%s 2>&1; echo "exit $?"; '
-           'cat %s; f=~/.cache/AESXCL/scrap/SCRAP.TXT; [ -f $f ] && echo "AESX11: scrap file \\"$(cat $f)\\""'
-           % (DEMOS, DISPLAY, shlex.quote(case['script']), exe, args, log, log))
+           'export DISPLAY=%s; %s%s AXTRACE=1 GEMTRACE=1 AESW_INJECT=%s timeout 90 stdbuf -oL ./%s %s >%s 2>&1; '
+           'echo "exit $?"; %s; cat %s; f=~/.cache/AESXCL/scrap/SCRAP.TXT; [ -f $f ] && echo "AESX11: scrap file \\"$(cat $f)\\""'
+           % (DEMOS, DISPLAY, case.get('pre', ''), case.get('env', '') + ' ' if case.get('env') else '',
+              shlex.quote(case['script']), exe, args, log, case.get('post', 'true'), log))
     r, out = ssh(cmd, timeout=150)
     m = re.match(r'exit (\d+)\n', out)
     code = int(m.group(1)) if m else -1
@@ -162,7 +190,7 @@ def main(argv):
     os.makedirs(OUT, exist_ok=True)
     home = setup()
     ssh('pkill -x Xvfb; (Xvfb %s -screen 0 1024x768x24 -nolisten tcp >/dev/null 2>&1 &); sleep 1' % DISPLAY, timeout=30)
-    cases = HELLO + ax_cases()
+    cases = HELLO + ax_cases() + LOOK
     failed = []
     try:
         for c in cases:

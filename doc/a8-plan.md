@@ -134,3 +134,34 @@ combo-keys, ai-view, bars-tabs, views, views-ai, paint-box, dates-dialogs, canva
 rsc-list, -rso, -windom, -noname, -dialog, -hrd, -def, -dfn, cpp-form, layout).  Not here: code-edit (TCodeEdit:
 Scintilla, Windows's `n*` steps).  Not yet: the desktop's fonts (fontconfig: L4's), `shot:`'s pictures are the
 framebuffer's (the native menu bar is in `wshot:`'s).
+
+## L4
+
+- `linux\look_x11.c` (`aes_native_theme`, as `look_web.c`; `look.c` patched to call it, as the web's): the AES's
+  theme made from the desktop's settings, no GTK, no Qt.  The scheme: the settings portal
+  (`org.freedesktop.portal.Settings`, `org.freedesktop.appearance` `color-scheme`) over D-Bus -- libdbus loaded when
+  it is there (`dlopen`: no build dependency) -- else XSettings's theme name (`Net/ThemeName`: "...-dark"), else KDE's
+  `kdeglobals` (its scheme's name, else its window colour).  The accent: the portal's `accent-color`, else
+  `kdeglobals`'s (`AccentColor`, else the selection's).  The font's size: XSettings's `Gtk/FontName`, else
+  `kdeglobals`'s `font=`.  Drawn as AESXCL's own Adwaita (libadwaita's colours: GNOME, Xfce, MATE, Cinnamon -- the
+  suggested action in the accent, round buttons, no frames) or Breeze (KDE, by `XDG_CURRENT_DESKTOP`: `kdeglobals`'s
+  own colours where it has them, framed buttons, the default's ring the accent).  `AXL_LOOK=gemx` keeps GemX's
+  theme, `AXL_SCHEME=light|dark` sets the scheme; `AXTRACE=1` says what was read ("AESX11: look ...").
+- Live: the shell watches XSettings's manager window (`_XSETTINGS_SETTINGS`; GNOME, Xfce and KDE's kde-gtk-config set
+  it when the theme is chosen); a change reads the look again and does what GemX's server does: `AP_THEME` to the
+  program (its AES reads the look again, `aes.c`; AESXCL draws its forms anew), every window and its bar drawn
+  again.  The shell's own menu bar and menus are in the theme's colours (`TC_BAR`, `TC_MENU`, `TC_SELECTION`, ...).
+  The step `look` reads it again as a change does.
+- libaes's copy: an editor object with no frame (AESXCL's memo) in the theme's colours, as a framed one already is
+  (its `WHITE` the window's ground, its `BLACK` the ink; a dark look's memo was white).  GemX's own AES would want it
+  too in a dark theme.
+- Tests: `linux\test.py`'s `look-xsettings` (xsettingsd on the Xvfb: Adwaita-dark at the start, Adwaita while the
+  program runs -- "AESXCL: theme adwaita-light") and `look-kde` (Breeze Dark's `kdeglobals`, an orange accent); the
+  portal on the VM's Xfce (`gsettings` `color-scheme` `prefer-dark`, answered by xdg-desktop-portal-gtk: "portal:dark"
+  over xfsettingsd's "Xfce, Sans 10"; the setting put back).  Pictures: `D:\claudelocal\aesxcl-linux\out\test\t-look-1.png` (dark),
+  `t-look-2.png` (light after the change), `t-kde-1.png`.
+
+**Done 2026-12-09 (L4): all 29 cases pass.**  Not yet: the desktop's font family (the VDI draws with its own folder's,
+`fonts/`: Noto Sans; fontconfig's files later), the portal's change signal (`SettingChanged`: a change the desktop
+makes through the portal alone, not XSettings, is seen at the next start), KDE's own parts (Breeze's scroll bars,
+tabs: AESXCL's own shapes in Breeze's colours).

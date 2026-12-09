@@ -108,6 +108,18 @@ def vendor():
     mn = os.path.join(a, 'menu.c')
     patch(mn, 'aes_screen_keep((short)(nx - 3), (short)(ny - 3), (short)(br.g_w + 6), (short)(br.g_h + 6));',
           'aes_screen_keep((short)(nx - 3), (short)(ny - 3), (short)(br.g_w + 6), (short)(br.g_h + 6), 1);')
+    #  - L4: the desktop's look (linux\look_x11.c) over the theme look() reads, as web\build.py puts the browser's
+    lk = os.path.join(s, 'lib', 'aes', 'look.c')
+    patch(lk, 'static struct theme the;', 'void aes_native_theme(struct theme *t);\nstatic struct theme the;')
+    patch(lk, '    loaded = 1;', '    aes_native_theme(&the);\n    loaded = 1;')
+    #  - L4: an editor object with no frame (AESXCL's memo) in the theme's colours, as a framed one is already: its WHITE
+    #    the window's ground, its BLACK the ink (a dark look's memo was white)
+    ed = os.path.join(a, 'editdraw.c')
+    patch(ed, '        fill(vh, x, y, w, h, e ? e->bcolour : WHITE);',
+          '        fill(vh, x, y, w, h, e && e->bcolour != WHITE ? e->bcolour : LOOK_PEN(TC_WINDOW));')
+    patch(ed, '                                                                      : LOOK_PEN(TC_INK)) : e->tcolour;',
+          '                                                                      : LOOK_PEN(TC_INK))\n'
+          '                        : e->tcolour != BLACK ? e->tcolour : LOOK_PEN(TC_INK);')
     #  - L3: form_alert's buttons told to the shell (where they are, their words), for its tests' dlg:N (as GemX's
     #    gate ax0 reads GEMTRACE's "AES: alert button" lines)
     patch(fm, '    if (getenv("GEMTRACE")) {                   /* C9b5d: where its buttons are, for the gates */',
