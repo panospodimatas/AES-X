@@ -17,11 +17,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AESXCL</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; }
+  :root { color-scheme: light dark; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: Canvas; color: CanvasText; }
   #screen { display: block; outline: none; }
-  #status { position: fixed; left: 8px; bottom: 8px; font: 12px sans-serif; color: #666; }
-  .axw-ask { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); background: #fff; color: #000;
-             border: 1px solid #000; box-shadow: 3px 3px 0 #000; padding: 12px 16px; font: 14px sans-serif; z-index: 10; }
+  #status { position: fixed; left: 8px; bottom: 8px; font: 12px sans-serif; color: GrayText; }
+  .axw-ask { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); background: Canvas; color: CanvasText;
+             border: 1px solid ButtonBorder; border-radius: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, .3); padding: 12px 16px;
+             font: menu; z-index: 10; }
   .axw-ask div { margin-bottom: 12px; }
   .axw-ask input { display: block; margin-bottom: 12px; font: inherit; }
 </style>
@@ -105,6 +107,51 @@
   };
   window.addEventListener('error', function (e) { axwPost('/__log', 'error: ' + e.message); });
 
+  // ---- the browser's look (W5), for web\look_web.c ----
+  // CSS's system colours under the page's scheme (?scheme=light|dark, else the browser's prefers-color-scheme), the
+  // accent (AccentColor where the browser has it, else the one Chromium's form controls draw with) and the form
+  // controls' font (a button's), as "key=value;...".  ?look=gemx: none (GemX's own theme).
+  function axwScheme() {
+    var s = axwArgs.get('scheme');
+    if (s === 'light' || s === 'dark') return s;
+    return window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  function axwSchemeSet() { document.documentElement.style.colorScheme = axwScheme(); }
+  axwSchemeSet();
+  Module.axwLook = function () {
+    if (axwArgs.get('look') === 'gemx') return '';
+    var dark = axwScheme() === 'dark';
+    var p = document.createElement('div');
+    p.style.colorScheme = dark ? 'dark' : 'light';
+    p.style.display = 'none';
+    document.body.appendChild(p);
+    function c(v) { p.style.color = ''; p.style.color = v; return getComputedStyle(p).color; }
+    var out = ['scheme=' + (dark ? 'dark' : 'light'),
+               'canvas=' + c('Canvas'), 'text=' + c('CanvasText'), 'face=' + c('ButtonFace'),
+               'face-text=' + c('ButtonText'), 'border=' + c('ButtonBorder'), 'field=' + c('Field'),
+               'field-text=' + c('FieldText'), 'hi=' + c('Highlight'), 'hi-text=' + c('HighlightText'),
+               'gray=' + c('GrayText')];
+    if (window.CSS && CSS.supports('color', 'AccentColor'))
+      out.push('accent=' + c('AccentColor'), 'accent-text=' + c('AccentColorText'));
+    else
+      out.push('accent=' + (dark ? '#99c8ff' : '#0075ff'));      // (Chromium's: accent-color auto)
+    var b = document.createElement('button');             // the form controls' font (Edge's: Arial 13.33 px)
+    p.appendChild(b);
+    var cs = getComputedStyle(b);
+    out.push('family=' + cs.fontFamily.split(',')[0].replace(/["']/g, '').trim(), 'px=' + parseFloat(cs.fontSize));
+    document.body.removeChild(p);
+    var s = out.join(';');
+    console.log('AXW look ' + s);
+    axwLine('AXW look ' + s);
+    return s;
+  };
+  // the browser's scheme changed while the program runs: the AES's server reloads the look and draws all anew
+  if (window.matchMedia && !axwArgs.get('scheme'))
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () {
+      axwSchemeSet();
+      if (axwArgs.get('look') !== 'gemx') Module.axwInput.push([5, 0, 0, 0, 0]);
+    });
+
   // ---- the mouse and the keys, as GEM's ----
   (function () {
     var c = document.getElementById('screen');
@@ -177,7 +224,7 @@
   //   wait:MS  until:TEXT (an output line with it; 15 s)  move:X,Y | move:NAME  click:X,Y | click:NAME  (NAME a
   //   place the output named)  down:X,Y  up  key:CODE (KeyboardEvent.code, +shift +ctrl +alt before it: key:ctrl+KeyQ)
   //   type:TEXT  shot:NAME (the canvas's picture to the server)  -- each as the browser's own events on the canvas, so
-  //   the page's handlers take them as a person's
+  //   the page's handlers take them as a person's.  scheme:light|dark (W5): the browser's colour scheme changed
   function axwSteps(text) {
     var steps = text.split(';').filter(function (s) { return s.length; }), k = 0, seen = 0;
     var c = document.getElementById('screen');
@@ -267,6 +314,11 @@
           window.dispatchEvent(new KeyboardEvent('keydown', o));
           window.dispatchEvent(new KeyboardEvent('keyup', o));
         }
+        break;
+      case 'scheme':                // (W5) the browser's scheme changed to A (light, dark), as its own change event does
+        axwArgs.set('scheme', a);
+        axwSchemeSet();
+        Module.axwInput.push([5, 0, 0, 0, 0]);
         break;
       default:
         axwLine('steps: unknown step "' + s + '"');

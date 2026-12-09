@@ -136,7 +136,38 @@ resources, the C++Builder form, the layout).  Sizes: a demo's `.wasm` about 3.0 
   writing one log); `web\test.py` ends Edge with all its processes (`taskkill /T`: its page's process outlived the
   first one's end).
 
-**Done 2026-12-09:** Notepad as a page (`out\notepad`): typed into, saved by the Save dialog (17 bytes, a download),
+**Done 2026-12-09 (W4):** Notepad as a page (`out\notepad`): typed into, saved by the Save dialog (17 bytes, a download),
 a file opened by the Open dialog (its own word pack, in its bundle), ended by Ctrl+Q -- case `notepad`; Scintilla's
 editor in Fira Code, Notepad's menus in the browser's language (Greek here: its el.po).  Its `.wasm` 4.5 MB.
 All cases pass: vditest, aestest, notepad and the 22 ax cases.
+
+## W5
+
+- The browser's look, as Windows's (A2, `spike\look_win.c`): `web\look_web.c`'s `aes_native_theme()`, called by
+  `look()` (GemX's `lib\aes\look.c`, patched by `web\build.py` as `spike\build.ps1` patches it), on the program's side
+  and the server's, which are one in a page.  The page measures (`web\shell.html`'s `Module.axwLook`, its line
+  "AXW look ...") CSS's system colours under the page's scheme -- Canvas, CanvasText, ButtonFace, ButtonText,
+  ButtonBorder, Field, FieldText, Highlight, HighlightText, GrayText and AccentColor (Chromium 156 has it: its form
+  controls' `#0075ff`; a browser without it, Chromium's `#0075ff` and `#99c8ff`) -- and the form controls' font (a
+  button's).
+- A page's form is the page's: its paper Canvas, its fields Field, its buttons ButtonFace in ButtonBorder, the
+  chosen radio and box, a menu's lit item and the default button's ring the accent; the desktop behind the windows a
+  shade of Canvas; flat (no bevels, no trough's dots, no title lines).  Dark: Chromium's dark ButtonBorder is white,
+  so the frames are taken halfway to the ground.
+- The font: the VDI draws with the page's fonts alone, so the controls' family where the page has it (Noto Sans,
+  Fira Code, Unifont), else Noto Sans; its size the browser's -- Edge's controls are Arial 13.33 px, 10 pt, GemX's own
+  size (`font: menu`, the system's, is Segoe UI 12 px: not what a page's controls are).  `objc.c` patched as for
+  Windows: the AES's objects in the theme's UI font, not Noto Sans 10 pt by name.
+- The scheme: `?scheme=light|dark`, else the browser's `prefers-color-scheme`; a change while the program runs is
+  input 5 to the server (`web\gem_web.c`'s `look_again`): the look read again, the program told by AP_THEME (as
+  GemX's own server tells its programs), the screen drawn anew -- AESXCL draws its forms again in it.  The tests'
+  step `scheme:dark` plays the change.  `?look=gemx`: GemX's own theme, as before W5.
+
+**Done 2026-12-09 (W5):** in Edge, all 26 cases pass with the browser's look: vditest, aestest, notepad, the 22 ax
+cases and `look` (form1 in light, its scheme changed to dark and back while it runs: "GEM: theme web-dark", AESXCL's
+"theme web-dark" and "theme web-light"; pictures `out\look-1.png`, `look-2.png`).  Seen, not fixed: in dark, an
+up-down's lower arrow is drawn on a light square.  Notepad's page was not rebuilt for W5 (it keeps W4's build, GemX's
+own theme): on this PC GemX's package cache (`D:\claudelocal\gemx\src\pkg`, Scintilla's and Lexilla's folders among
+them) came over readable by the administrators alone.
+Left for later: the page resized; the clipboard (the browser's, text); text put in without key presses (an input
+method's, a paste); the wheel (GemX's AES has none yet); the file selector's folders.

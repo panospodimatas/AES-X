@@ -58,6 +58,16 @@ CASES.append(('notepad', 'env=AXTRACE=1&name=notepad&inject=' + NOTEPAD_SCRIPT,
                'AXW file dialog: open /System/Apps/Notepad.gbx/lang/strings.msg',
                '~NOTEPAD: opened /System/Apps/Notepad.gbx/lang/strings.msg, ', 'NOTEPAD: ended', 'GEM: ended'],
               ['~inject: unknown', '~error:', '~AXW save failed'], 90, None, 'GEM: ended'))
+# W5: the browser's look -- form1 in the browser's light scheme, then its scheme changed to dark and back while it
+# runs (the look read again, AESXCL told by AP_THEME, the form drawn anew); the pictures look-1 (light), look-2 (dark)
+LOOK_STEPS = ';'.join([
+    'until:AESXCL: form Form1', 'wait:400', 'shot:look-1',
+    'scheme:dark', 'until:AESXCL: theme web-dark', 'wait:400', 'shot:look-2',
+    'scheme:light', 'until:AESXCL: theme web-light', 'wait:200', 'click:ButtonClose', 'until:ended'])
+CASES.append(('look', 'env=AXTRACE=1&scheme=light&steps=' + LOOK_STEPS,
+              ['~AXW look scheme=light;canvas=', '~AXW look scheme=dark;canvas=', 'GEM: theme web-dark',
+               'AESXCL: theme web-dark', 'AESXCL: theme web-light', 'click: ButtonClose', 'GEM: ended'],
+              ['~steps: timeout', '~steps: no place', '~error:'], 90, 'form1', 'GEM: ended'))
 
 
 AX_PAGES = {'FORM1.PRG': 'form1', 'LISTS.PRG': 'lists', 'BARS.PRG': 'bars', 'VIEWS.PRG': 'views', 'PAINT.PRG': 'paint',

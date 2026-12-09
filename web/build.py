@@ -129,6 +129,15 @@ def vendor():
     patch(m, 'static void status_paint(short from)\n{\n',
           'static void status_paint(short from)\n{\n    if (from >= (short)gs->width)              /* (a page: no system status) */\n'
           '        return;\n')
+    # W5: the browser's look (web\look_web.c) over the theme look() reads, as spike\build.ps1 puts Windows's
+    lk = os.path.join(SRC, 'lib', 'aes', 'look.c')
+    patch(lk, 'static struct theme the;', 'void aes_native_theme(struct theme *t);\nstatic struct theme the;')
+    patch(lk, '    loaded = 1;', '    aes_native_theme(&the);\n    loaded = 1;')
+    #   the AES's objects in the browser's controls' font (the theme's UI font), not Noto Sans 10pt by name
+    ob = os.path.join(SRC, 'lib', 'aes', 'objc.c')
+    patch(ob, 'if (!strcmp(name, "Noto Sans")) {', 'if (!strcmp(name, look()->font[TF_UI].family)) {')
+    patch(ob, '        vst_point(vh, 10, &cw, &ch, &bw, &bh);',
+          '        vst_point(vh, (short)(look()->font[TF_UI].points > 0 ? look()->font[TF_UI].points : 10), &cw, &ch, &bw, &bh);')
 
 
 def includes():
@@ -295,7 +304,8 @@ def main(argv):
                    os.path.join(REPO, 'spike', 'prn_stub.c')])
     aes = library(env, 'libaxaes', cfiles(os.path.join(lib, 'aes'), SKIP_AES) + cfiles(os.path.join(lib, 'theme')) +
                   [os.path.join(SRC, 'server', n) for n in SERVER] +
-                  [os.path.join(HERE, 'gem_web.c'), os.path.join(HERE, 'aes_stub_web.c')])
+                  [os.path.join(HERE, 'gem_web.c'), os.path.join(HERE, 'aes_stub_web.c'),
+                   os.path.join(HERE, 'look_web.c')])     # (W5: the browser's look)
     fd = fonts()
     only = [a for a in argv if a in DEMOS or a in APPS or a in ('vditest', 'aestest')]
     if not only or 'vditest' in only:

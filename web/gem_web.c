@@ -126,7 +126,8 @@ void gem_message(int to, const int16_t m[8])
 /* ---- the page's input --------------------------------------------------------------------------- */
 
 /* what web/shell.html queued since the last look, five numbers an event: 1 the buttons (a); 2 the mouse at (a, b);
- * 3 a key (its word a, the shift keys b, its Unicode c, 0 none); 4 the shift keys alone (b) */
+ * 3 a key (its word a, the shift keys b, its Unicode c, 0 none); 4 the shift keys alone (b); 5 the browser's colour
+ * scheme changed (W5) */
 EM_JS(int, axw_input_poll, (int *out, int max), {
     var q = Module.axwInput || [], n = 0;
     while (q.length && n + 5 <= max) {
@@ -163,6 +164,21 @@ EM_JS(void, axw_cursor_set, (const short *f, int hidden), {
 });
 
 static void button(int16_t b);
+
+/* 5 (W5): the browser's scheme changed -- the look read again (web\look_web.c), the program told (AP_THEME, as GemX's
+ * server tells its programs: gem.c's theme_again) and the screen drawn anew */
+static void look_again(void)
+{
+    look_reload();
+    look_pens(vh);
+    int16_t m[8] = { 0x4154, 0, 0, 0, 0, 0, 0, 0 };     /* AP_THEME (aes.h) */
+    for (int k = 1; k < GEM_SLOTS; k++)
+        if (alive(k))
+            gem_message(k, m);
+    wind_redraw_screen();
+    printf("GEM: theme %s\n", look()->name);
+    fflush(stdout);
+}
 
 static void take_input(void)
 {
@@ -207,6 +223,9 @@ static void take_input(void)
             case 4:
                 gs->kstate = (int16_t)(b & 0x0F);
                 axw_set_shift(b & 0x1F);
+                break;
+            case 5:
+                look_again();
                 break;
             }
             for (int i = 1; i < GEM_SLOTS; i++)
