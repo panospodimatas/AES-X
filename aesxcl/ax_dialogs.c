@@ -255,9 +255,25 @@ static void filter_mask(const struct dlgdata *d, char *out, size_t room)
     }
 }
 
+#ifdef __EMSCRIPTEN__
+/* (A10 W4) a web page's: the browser's own -- open: its file picker, the file copied into the page; save: its save
+ * picker (the file written back as the program closes it) or a download (web\files_web.c, web\shell.html) */
+int axw_file_dialog(int save, const char *title, const char *filter, int filter_index, const char *file_name,
+                    char *path, int room);
+#endif
+
 /* the AES's file selector (GEM's path: a folder and a pattern) */
-static int fsel_dialog(struct dlgdata *d)
+static int fsel_dialog(struct dlgdata *d, int save)
 {
+#ifdef __EMSCRIPTEN__
+    {
+        char got[1024];
+        if (!axw_file_dialog(save, d->title, d->filter, d->filter_index, d->file_name, got, sizeof(got)))
+            return 0;
+        set_str(&d->file_name, got);
+        return 1;
+    }
+#endif
     char path[512], file[256] = "", mask[64];
     filter_mask(d, mask, sizeof(mask));
     char dir[400];
@@ -325,7 +341,7 @@ int ax_execute(AxControl *c)
             return 1;
         }
 #endif
-        return fsel_dialog(d);
+        return fsel_dialog(d, c->kind == AX_SAVEDIALOG);
 #endif
     }
     case AX_COLORDIALOG:

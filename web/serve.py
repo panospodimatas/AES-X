@@ -10,6 +10,8 @@
 # /__shot?NAME is written to DIR/NAME.png.  Only on localhost.
 import argparse, base64, http.server, os, re, sys, threading
 
+WRITING = threading.Lock()      # (one POST's taking at a time: the log's lines in their order)
+
 TOP = os.environ.get('AXWEB_TOP', r'D:\claudelocal\aesxcl-web')
 
 
@@ -27,8 +29,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get('Content-Length') or 0)
         text = self.rfile.read(n).decode('utf-8', 'replace')
+        with WRITING:               # (written, then answered: the page sends its next line on the answer -- answered
+            self.take(text)         # first, two threads wrote one log at once and its lines came out mixed)
         self.send_response(204)
         self.end_headers()
+
+    def take(self, text):
         srv = self.server
         m = re.match(r'^/__shot\?([A-Za-z0-9_-]+)$', self.path)
         if m and text.startswith('data:image/png;base64,'):

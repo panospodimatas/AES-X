@@ -135,9 +135,14 @@ EM_JS(void, axw_page_name, (char *out, int n), {
 
 const char *gemsys_own_path(void)
 {
-    static char path[128];
-    if (!path[0])
-        axw_page_name(path, sizeof(path));
+    static char path[512];
+    if (!path[0]) {
+        ssize_t n = readlink("/proc/self/exe", path, sizeof(path) - 1);    /* (W4) an app's, in its bundle */
+        if (n > 0)
+            path[n] = 0;
+        else
+            axw_page_name(path, sizeof(path));
+    }
     return path;
 }
 

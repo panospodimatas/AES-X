@@ -45,6 +45,19 @@ CASES = [
       'alert: 1', '~dialog: OK, check off, text "AESXCL web"', '~moved: ok', 'closed', 'ended: 0 failed'],
      ['~FAIL', '~steps: timeout', '~steps: no place', '~error:'], 90),
 ]
+# W4: GemX's Notepad as a page -- typed into, saved (Ctrl+S: the browser's save dialog, named by the test), a file
+# opened (Ctrl+O: its own word pack, in its bundle), ended (Ctrl+Q); spike's script language (?inject=)
+NOTEPAD_SCRIPT = ';'.join([
+    'wait:1500', 'clickw:200,100', 'type:GemX web', 'key:1C0D', 'type:line two', 'wait:200', 'shot',
+    'file:web.txt', 'key:1F13,4', 'wait:800',
+    'file:/System/Apps/Notepad.gbx/lang/strings.msg', 'key:180F,4', 'wait:1000', 'shot',
+    'key:1011,4'])
+CASES.append(('notepad', 'env=AXTRACE=1&name=notepad&inject=' + NOTEPAD_SCRIPT,
+              ['~NOTEPAD: ready', 'AXW file dialog: save /home/web_user/web.txt',
+               'NOTEPAD: saved /home/web_user/web.txt, 17 bytes', 'AXW saved web.txt 17 bytes (a download)',
+               'AXW file dialog: open /System/Apps/Notepad.gbx/lang/strings.msg',
+               '~NOTEPAD: opened /System/Apps/Notepad.gbx/lang/strings.msg, ', 'NOTEPAD: ended', 'GEM: ended'],
+              ['~inject: unknown', '~error:', '~AXW save failed'], 90, None, 'GEM: ended'))
 
 
 AX_PAGES = {'FORM1.PRG': 'form1', 'LISTS.PRG': 'lists', 'BARS.PRG': 'bars', 'VIEWS.PRG': 'views', 'PAINT.PRG': 'paint',
@@ -77,6 +90,17 @@ def ax_cases():
         out.append(('ax:' + c['name'], q, expect + ['GEM: ended'],
                     list(c['absent']) + ['~inject: unknown', '~error:'], 90, AX_PAGES[c['exe']], 'GEM: ended'))
     return out
+
+
+def end_edge(edge):
+    """Edge ended with all its processes: its page's own lives on after the first one's end, and, the next case on
+    the same port, its lines went into that case's (2026-12-09)"""
+    subprocess.run(['taskkill', '/T', '/F', '/PID', str(edge.pid)], stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL)
+    try:
+        edge.wait(10)
+    except subprocess.TimeoutExpired:
+        edge.kill()
 
 
 def free_port():
@@ -125,8 +149,7 @@ def run_case(name, query, expect, absent, secs, page=None, until='ended'):
                              '--user-data-dir=' + profile, '--window-size=1024,768', url],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     ended = srv.done.wait(secs)
-    edge.kill()
-    edge.wait()
+    end_edge(edge)
     srv.shutdown()
     if ended and 'shot' not in query and os.environ.get('AXWEB_SHOTS', '1') != '0':
         shot(page, png, profile)

@@ -3,6 +3,10 @@
      console, and, when served by web\serve.py with ?log, each line POSTed to /__log and the end to /__exit.
        ?env=NAME=value;NAME=value   the program's environment (getenv)
        ?steps=...                   input played to the program, for the tests (W2): see axwSteps below
+       ?inject=SCRIPT&name=NAME     spike's test scripts (W3): see axwInject below
+       ?args=A B C                  the program's arguments (W3)
+     The program's files (W4): its home /home/web_user, its working folder; an app's bundle in /System/Apps; the
+     Open and Save dialogs the browser's own (axwFileDialog below).
      The mouse and the keys (W2) go to the AES's server in the program (web\gem_web.c) through Module.axwInput: five
      numbers an event -- 1 the buttons; 2 the mouse at x, y; 3 a key: GEM's key word (the ST's scan code over its
      character), the shift keys, its Unicode; 4 the shift keys alone.
@@ -16,6 +20,10 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; }
   #screen { display: block; outline: none; }
   #status { position: fixed; left: 8px; bottom: 8px; font: 12px sans-serif; color: #666; }
+  .axw-ask { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); background: #fff; color: #000;
+             border: 1px solid #000; box-shadow: 3px 3px 0 #000; padding: 12px 16px; font: 14px sans-serif; z-index: 10; }
+  .axw-ask div { margin-bottom: 12px; }
+  .axw-ask input { display: block; margin-bottom: 12px; font: inherit; }
 </style>
 </head>
 <body>
@@ -70,6 +78,17 @@
     onExit: function (code) { axwLine('GEM: ended'); axwPost('/__exit', String(code)); },
     preRun: [function () {
       if (Module.FS) Module.FS.chdir('/home/web_user');   // (W3) the program's working folder: its home, as GemX's
+      if (Module.FS && Module.axwProgram)                 // (W4) an app's file, in its bundle: /proc/self/exe, as Linux's
+        try { Module.FS.symlink(Module.axwProgram, '/proc/self/exe'); } catch (e) { console.warn('/proc/self/exe: ' + e); }
+      if (Module.FS) {                                    // (W4) a file the program saves to, written and closed: out
+        var close = Module.FS.close;
+        Module.FS.close = function (stream) {
+          var p = stream && stream.path, wrote = stream && (stream.flags & 3) !== 0;
+          var r = close.apply(this, arguments);
+          if (wrote && p && axwSaveTo[p]) axwSaved(p);
+          return r;
+        };
+      }
       var e = axwArgs.get('env');
       if (e && Module.ENV)
         e.split(';').forEach(function (kv) {
@@ -129,6 +148,7 @@
              (e.getModifierState && e.getModifierState('CapsLock') ? 16 : 0);
     }
     function key(e) {
+      if (e.target && /^(BUTTON|INPUT)$/.test(e.target.tagName)) return;    // (the page's own: axwAsk's buttons)
       var ks = kstate(e);
       if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'AltGraph'].indexOf(e.key) >= 0) {
         Module.axwInput.push([4, 0, ks, 0, 0]);
@@ -263,8 +283,8 @@
   //   clickw:X,Y rclickw downw movew upw (in the top form's work area)  close (its closer)  grow:DW,DH (its sizer
   //   dragged)  menu:N (its title, then the item: "menu item N ... at" -- a submenu's "via" rested on between)
   //   pick:N (the pop-up's item N, once it is up)  dlg:N (the alert's button: 1 OK, 2 Cancel, 6 Yes, 7 No; or a
-  //   dialog of AESXCL's: Return for 1 and 6, Escape for 2 and 7)  file:NAME (after the next step opens the file
-  //   selector: Escape, the name, Return)  shot:/wshot: (the canvas to the server, NAME-1.png ...)
+  //   dialog of AESXCL's: Return for 1 and 6, Escape for 2 and 7)  file:NAME (the next Open or Save dialog's
+  //   file, in the home: W4's dialogs are the browser's)  shot:/wshot: (the canvas to the server, NAME-1.png ...)
   // Its end: "inject: done", and any step it did not know "inject: unknown ..."
   function axwInject(script, label) {
     var c = document.getElementById('screen');
@@ -383,7 +403,11 @@
       for (var k = 0; k < steps.length; k++) {
         var s = steps[k], at = s.indexOf(':'), op = at < 0 ? s : s.substring(0, at), a = at < 0 ? '' : s.substring(at + 1);
         var f, v, m;
-        if (op === 'pick' || op === 'dlg' || op === 'file') {
+        if (op === 'file') {                     // (W4) the next Open or Save dialog's file: the browser's own dialog
+          Module.axwNextFile = a;                // has no keys to type into, the page takes the name instead
+          continue;
+        }
+        if (op === 'pick' || op === 'dlg') {
           pending.push(arm(op, a));
           await resolve(0);
           continue;
@@ -460,6 +484,123 @@
       axwLine('inject: done');
     }
     run();
+  }
+
+  // ---- the files (W4): AESXCL's Open and Save dialogs as the browser's own (web\files_web.c) --
+  //   open: the file picker (showOpenFilePicker, else an <input type=file>); the file copied to the home, its path
+  //         the program's -- and, picked by the File System Access API, written back when the program saves it
+  //   save: the save picker (showSaveFilePicker): written to the person's file as the program closes it; elsewhere
+  //         a download by the name asked for
+  // A test names the file instead: Module.axwNextFile (?inject='s file:NAME); then no picker, no download, and
+  // "AXW file dialog: ...", "AXW saved NAME N bytes" lines say what happened
+  var axwHome = '/home/web_user', axwSaveTo = {};    // a path the program saves to: its file's handle, or 'download'
+  function axwTypes(filter) {   // "Text files (*.txt)|*.txt;*.md|All files|*": the pickers' types, <input>'s accept
+    var parts = (filter || '').split('|'), types = [], exts = [];
+    for (var i = 0; i + 1 < parts.length; i += 2) {
+      var e = parts[i + 1].split(';').map(function (s) { return s.trim(); })
+        .filter(function (s) { return /^\*\.[^*?.]+$/.test(s); }).map(function (s) { return s.substring(1); });
+      if (e.length) {
+        types.push({ description: parts[i], accept: { 'application/octet-stream': e } });
+        exts = exts.concat(e);
+      }
+    }
+    return { types: types, accept: exts.join(',') };
+  }
+  // the page's own little box: TEXT, OK and Cancel -- (the browser shows a picker only right after a click or a key)
+  // a button pressed first; with VALUE, a name asked for too (a save where the browser has no save picker)
+  function axwAsk(text, value) {
+    return new Promise(function (resolve) {
+      var box = document.createElement('div');
+      box.className = 'axw-ask';
+      box.innerHTML = '<div></div>' + (value !== undefined ? '<input size="32">' : '') +
+                      '<button>OK</button> <button>Cancel</button>';
+      box.firstChild.textContent = text;
+      var b = box.querySelectorAll('button'), inp = box.querySelector('input');
+      function done(ok) {
+        box.remove();
+        document.getElementById('screen').focus();
+        resolve(value !== undefined ? (ok ? inp.value.trim() : '') : ok);
+      }
+      b[0].onclick = function () { done(true); };
+      b[1].onclick = function () { done(false); };
+      box.onkeydown = function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); done(true); }
+        else if (e.key === 'Escape') { e.preventDefault(); done(false); }
+      };
+      document.body.appendChild(box);
+      if (inp) {
+        inp.value = value;
+        inp.focus();
+        inp.setSelectionRange(0, value.lastIndexOf('.') > 0 ? value.lastIndexOf('.') : value.length);
+      } else {
+        b[0].focus();
+      }
+    });
+  }
+  Module.axwFileDialog = async function (save, title, filter, index, fileName) {
+    var FS = Module.FS, base = (fileName || '').split('/').pop(), p;
+    if (Module.axwNextFile) {                         // a test's name
+      p = Module.axwNextFile.charAt(0) === '/' ? Module.axwNextFile : axwHome + '/' + Module.axwNextFile;
+      Module.axwNextFile = null;
+      if (save) axwSaveTo[p] = 'download';
+      axwLine('AXW file dialog: ' + (save ? 'save ' : 'open ') + p);
+      return p;
+    }
+    var t = axwTypes(filter);
+    if (save && !window.showSaveFilePicker) {         // no save picker: a download, by the name asked for here
+      var name = await axwAsk(title || 'Save as', base || 'untitled.txt');
+      if (!name) return '';
+      p = axwHome + '/' + name.split(/[\\\/]/).pop();
+      axwSaveTo[p] = 'download';
+      return p;
+    }
+    if (!(navigator.userActivation && navigator.userActivation.isActive) &&
+        !(await axwAsk(title || (save ? 'Save as' : 'Open'))))
+      return '';
+    if (!save) {
+      var file = null, handle = null;
+      if (window.showOpenFilePicker) {
+        try { handle = (await window.showOpenFilePicker({ types: t.types }))[0]; } catch (e) { return ''; }
+        file = await handle.getFile();
+      } else {
+        file = await new Promise(function (resolve) {
+          var inp = document.createElement('input');
+          inp.type = 'file';
+          if (t.accept) inp.accept = t.accept;
+          inp.onchange = function () { resolve(inp.files[0] || null); };
+          inp.oncancel = function () { resolve(null); };
+          inp.click();
+        });
+        if (!file) return '';
+      }
+      p = axwHome + '/' + file.name;
+      FS.writeFile(p, new Uint8Array(await file.arrayBuffer()));
+      if (handle) axwSaveTo[p] = handle; else delete axwSaveTo[p];
+      return p;
+    }
+    var h;
+    try { h = await window.showSaveFilePicker({ suggestedName: base || 'untitled.txt', types: t.types }); }
+    catch (e) { return ''; }
+    p = axwHome + '/' + h.name;
+    axwSaveTo[p] = h;
+    return p;
+  };
+  function axwSaved(p) {        // the program closed a file it wrote, one it saves to: to the person's file
+    var data = Module.FS.readFile(p), to = axwSaveTo[p], name = p.split('/').pop();
+    axwLine('AXW saved ' + name + ' ' + data.length + ' bytes' + (to === 'download' ? ' (a download)' : ''));
+    if (to === 'download') {
+      if (axwArgs.get('inject') !== null || axwArgs.get('steps')) return;     // (a test's: no download)
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([data]));
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+    } else {
+      to.createWritable().then(function (w) { return w.write(data).then(function () { return w.close(); }); })
+        .catch(function (e) { axwLine('AXW save failed: ' + name + ': ' + e); });
+    }
   }
 </script>
 {{{ SCRIPT }}}

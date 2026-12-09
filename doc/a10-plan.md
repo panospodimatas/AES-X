@@ -12,7 +12,7 @@ program (`aes_web.c`, as `spike\aes_win.c`); AESXCL on top, unchanged.
 | W1 | **The VDI in a page.** Emscripten (`D:\claudelocal\emsdk`); zlib, libpng, FreeType, FriBidi, pixman and cairo for it from GemX's package cache (`web\deps.py`); GemX's `libvdi` with `web\gemsys_web.c` (the screen a framebuffer in WebAssembly's memory, the marked tiles copied to a canvas; the TOS calls over Emscripten's file system); the fonts preloaded in `/System/Fonts`; `web\vditest.c` draws and checks its pixels; `web\test.py` runs the pages in a headless Edge. |
 | W2 | **The AES.** GemX's own `libaes` and its server's window manager, menu bar and shell (`gem\server\wind.c`, `menu.c`, `shel.c`) in the page, `web\gem_web.c` in place of the server's `gem.c`: GEM's frames and menu bar drawn on the one screen as on GemX; the page's mouse and keys (`web\shell.html`); `evnt_multi` waiting by ASYNCIFY; `web\aestest.c` with input played by the page's steps. Still to do: the wheel, the page resized, the clipboard (the browser's, text), the file selector's folders. |
 | W3 | **AESXCL.** The library (`lib\libaxxcl.a`: its C, the GemX side, `ncomp\`, `form\`, the C++Builder layer) and its 14 demos, a page each; spike\test.ps1's cases in the browser as GemX's gate ax0 plays them (`?inject=`). |
-| W4 | **A GemX app.** `aesxcl-cc` for the web (an `emcc` wrapper), an app's files (forms, language packs, icons) packed into the page, the file dialogs as the browser's (open: a file picker; save: a download); Notepad first. |
+| W4 | **A GemX app.** `web\aesxcl-cc.py` (a GemX program's sources to a page), an app's bundle (its words, its forms) preloaded where the app finds it, the Open and Save dialogs the browser's (open: its file picker; save: its save picker, else a download); GemX's Notepad, unchanged, as a page. |
 | W5 | **The browser's look** (`look_web.c`: `prefers-color-scheme`, the accent colour, the system font), and what is left. |
 
 **The look:** GemX's own theme first, as the AES draws every object anyway; the browser's look (the proposal's) in W5.
@@ -102,3 +102,41 @@ pixel row under the title) -- `menu.c`'s `redraw_obj` draws the title's box, not
 and AESXCL's dialogs, canvas, fonts and hints, languages, tool bars, the 62 components' descriptors, the GEM
 resources, the C++Builder form, the layout).  Sizes: a demo's `.wasm` about 3.0 MB (aestest 2.5 MB), the fonts'
 `.data` 7.2 MB; `libaxxcl.a` 0.9 MB.
+
+## W4
+
+- GemX's apps build as pages from AXWEB_GEMX's `apps\NAME`, read as they are: `web\build.py`'s APPS (Notepad first),
+  as GemX's `tools\axapps.py` and `tools\axnotepad.py` build them.  Notepad's Scintilla and Lexilla come from GemX's
+  package cache (AXWEB_PKG, its unpacked `scintilla` and `lexilla`): `lib\libaxsci.a`, compiled once and kept,
+  with `-DPTRDIFF_DOESNT_ALIAS_INT` (WebAssembly's `ptrdiff_t` is a `long` as wide as an `int`: Scintilla's own
+  switch for it, RunStyles.cxx).
+- An app's bundle (`out\bundles\Name.gbx`: `lang\strings.msg`, `lang\po`, its forms) is preloaded at
+  `/System/Apps/Name.gbx`, and the page makes `/proc/self/exe` a link to `Name.prg` there (a `--pre-js`'s
+  `Module.thisProgram`, `web\shell.html`): an app finds its words beside its program as on GemX, and its name is its
+  own on the menu bar (`gemsys_own_path`).
+- fontconfig: `web\compat\fontconfig\fontconfig.h` and `web\fc_web.c` -- what GemX's programs ask of it (a face's
+  file for a family and a weight: Notepad's PlatGemX.cxx) answered from the page's fonts (Noto Sans, Fira Code,
+  Unifont).
+- The Open and Save dialogs (`aesxcl\ax_dialogs.c` under `__EMSCRIPTEN__`, `web\files_web.c`, `web\shell.html`'s
+  `axwFileDialog`), the program waiting for them by ASYNCIFY:
+  - open: the browser's file picker (`showOpenFilePicker`, else an `<input type=file>`); the file is copied into the
+    page's home and its path given back.  Picked by the File System Access API, it is written back when the program
+    saves it;
+  - save: the browser's save picker (`showSaveFilePicker`: Edge, Chrome): the program writes the path given, and the
+    page writes the person's file as the program closes it (`FS.close`); elsewhere the page asks the name in a box of
+    its own and the file is a download;
+  - a browser shows a picker only right after a click or a key: without one, the page's box (OK, Cancel) first.
+  - a test names the file (`file:NAME`): no picker, no download; "AXW file dialog: ..." and "AXW saved ..." lines.
+- `web\aesxcl-cc.py`: `-o DIR -n NAME -b BUNDLE -f HOST@PATH -I -D --sci SOURCE...`, a GemX program to a page with
+  web\build.py's libraries -- Notepad built by it as by build.py.
+- The keys: a page takes key presses (keydown); text put in without them (an input method's, a paste into the page)
+  does not reach the program yet.
+- The tests under load (the whole suite after a full build) lost and mixed lines; two fixes: `web\serve.py` writes a
+  line, then answers (answered first, the page sent its next line while the last was being written, two threads
+  writing one log); `web\test.py` ends Edge with all its processes (`taskkill /T`: its page's process outlived the
+  first one's end).
+
+**Done 2026-12-09:** Notepad as a page (`out\notepad`): typed into, saved by the Save dialog (17 bytes, a download),
+a file opened by the Open dialog (its own word pack, in its bundle), ended by Ctrl+Q -- case `notepad`; Scintilla's
+editor in Fira Code, Notepad's menus in the browser's language (Greek here: its el.po).  Its `.wasm` 4.5 MB.
+All cases pass: vditest, aestest, notepad and the 22 ax cases.

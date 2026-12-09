@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-#   py -I web\build.py [DEMO...]  the libraries, the fonts and the pages (DEMO...: those of AESXCL's demos alone)
+#   py -I web\build.py [PAGE...]  the libraries, the fonts and the pages (PAGE...: those of the demos and apps alone)
 #
 # As spike\build.ps1 does for Windows: GemX's sources (AXWEB_GEMX, default D:\claudelocal\wt\GemX) are copied into the
 # build -- gem\lib\{vdi,aes,theme,sys} and gem\server as lib\... and server\, GemX's own layout, so that their own
@@ -14,7 +14,10 @@
 #                    menu.c, shel.c) with web\gem_web.c in place of its gem.c: the AES's server inside the page
 #   lib\libaxxcl.a   W3: AESXCL (aesxcl\: its C, the GemX side ax_*_gemx.c, ncomp\, form\ and the C++Builder layer
 #                    cpp\), as GemX's tools\aesxcl.py builds it
-#   fonts\, and a folder a page (index.html, its .js, .wasm and .data); web\serve.py serves them.  The pages: vditest,
+#   lib\libaxsci.a   W4: Scintilla and Lexilla (GemX's package cache, AXWEB_PKG), for Notepad: kept between builds
+#   bundles\NAME.gbx  W4: a GemX app's bundle as GemX makes it (its words, its forms), preloaded into the page at
+#                    /System/Apps/NAME.gbx, where the app finds it beside its program (/proc/self/exe)
+#   sysfonts\, and a folder a page (index.html, its .js, .wasm and .data); web\serve.py serves them.  The pages: vditest,
 #   aestest, and AESXCL's demos (aesxcl\demo, one page each, files they read preloaded where they look).
 import concurrent.futures, os, shutil, subprocess, sys
 
@@ -27,6 +30,7 @@ GEMX = os.environ.get('AXWEB_GEMX', r'D:\claudelocal\wt\GemX')
 TOP = os.environ.get('AXWEB_TOP', r'D:\claudelocal\aesxcl-web')
 DEPS = os.environ.get('AXWEB_DEPS', os.path.join(TOP, 'deps', 'usr'))
 FONTSRC = os.environ.get('AXWEB_FONTS', r'D:\claudelocal\gemx\out\disk\base0\slot\System\Fonts')
+PKG = os.environ.get('AXWEB_PKG', r'D:\claudelocal\gemx\src\pkg')     # GemX's unpacked sources (tools\pkg.py)
 OUT = os.path.join(TOP, 'out')
 SRC = os.path.join(OUT, 'src')
 OBJ = os.path.join(OUT, 'obj')
@@ -55,6 +59,13 @@ DEMOS['desc'] = ([os.path.join(AX, 'demo', 'desc.c')],    # (its file list's Ite
                  ((os.path.join(AX, 'demo', 'desc.c'), '/home/web_user/desc.c'),))   # picture it writes, as ax0's folder has)
 # (a page's working folder is /home/web_user, its HOME (web\shell.html): the files where the demos look, as
 # ax0's ~/axdemos)
+
+# W4: GemX's apps (AXWEB_GEMX's apps\NAME, read as they are), as GemX's tools\axapps.py builds them: NAME -> its natural
+# name (the bundle's, NAME.gbx\NAME.prg) and whether it is Notepad's kind (Scintilla, Lexilla: tools\axnotepad.py)
+APPS = {'notepad': ('Notepad', True)}
+LEXERS = ['LexCPP', 'LexMarkdown', 'LexPython', 'LexMake', 'LexProps', 'LexBash', 'LexBatch', 'LexDiff', 'LexAsm',
+          'LexNull']                    # (tools\axnotepad.py's)
+SCI_FLAGS = ['-DPTRDIFF_DOESNT_ALIAS_INT']      # (WebAssembly's ptrdiff_t: a long as wide as an int, RunStyles.cxx's case)
 
 
 def die(msg):
@@ -137,7 +148,7 @@ def library(env, name, srcs, extra=()):
     objs, failed = [], []
     for s in srcs:
         o = os.path.join(od, os.path.basename(os.path.dirname(s)) + '_' + os.path.splitext(os.path.basename(s))[0] + '.o')
-        cxx = s.endswith('.cpp')
+        cxx = s.endswith(('.cpp', '.cxx'))
         if run([tools['em++' if cxx else 'emcc']] + (CXXFLAGS if cxx else CFLAGS) + includes() + list(extra) +
                ['-c', s, '-o', o], env):
             objs.append(o)
@@ -171,20 +182,22 @@ def fonts():
     return d
 
 
-def page(name, sources, libs, fontdir, env, extra=(), files=()):
+def page(name, sources, libs, fontdir, env, extra=(), files=(), program=None, where=None):
     """a page: index.html (web\\shell.html), the program's .js, .wasm and the fonts' .data; FILES (host path, the page's
-    path) preloaded too.  Its sources compiled apart (C with emcc, C++ with em++), linked with em++ when AESXCL's C++
-    is in"""
+    path) preloaded too; PROGRAM: the program's file in the page (argv[0], /proc/self/exe).  Its sources compiled apart
+    (C with emcc, C++ with em++), linked with em++ when AESXCL's C++ is in.  WHERE: its folder, made if need be and
+    not emptied (aesxcl-cc.py's -o); else OUT\\NAME, made anew"""
     tools = emenv.tools()
-    d = os.path.join(OUT, name)
-    shutil.rmtree(d, ignore_errors=True)
-    os.makedirs(d)
+    d = where or os.path.join(OUT, name)
+    if not where:
+        shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d, exist_ok=True)
     od = os.path.join(OBJ, 'page_' + name)
     shutil.rmtree(od, ignore_errors=True)
     os.makedirs(od)
     objs = []
     for s in sources:
-        cxx = s.endswith('.cpp')
+        cxx = s.endswith(('.cpp', '.cxx'))
         o = os.path.join(od, os.path.splitext(os.path.basename(s))[0] + '.o')
         if not run([tools['em++' if cxx else 'emcc']] + (CXXFLAGS if cxx else CFLAGS) + includes() + list(extra) +
                    ['-c', s, '-o', o], env):
@@ -193,7 +206,11 @@ def page(name, sources, libs, fontdir, env, extra=(), files=()):
     pre = []
     for host, there in files:
         pre += ['--preload-file', host.replace('\\', '/') + '@' + there]
-    link = 'em++' if any(s.endswith('.cpp') for s in sources) or any('axxcl' in l for l in libs) else 'emcc'
+    if program:                     # (web\shell.html: /proc/self/exe made a link to it)
+        js = os.path.join(od, 'program.js')
+        open(js, 'w').write("Module['thisProgram'] = Module['axwProgram'] = '%s';\n" % program)
+        pre += ['--pre-js', js]
+    link = 'em++' if any(s.endswith(('.cpp', '.cxx')) for s in sources) or any('axxcl' in l for l in libs) else 'emcc'
     cmd = ([tools[link], '-O2', '-g0'] + objs + list(libs) + ['-L' + os.path.join(DEPS, 'lib')] + DEPLIBS +
            ['-sASYNCIFY', '-sALLOW_MEMORY_GROWTH', '-sINITIAL_MEMORY=64MB', '-sSTACK_SIZE=1MB',
             '-sASYNCIFY_STACK_SIZE=65536', '-sEXPORTED_RUNTIME_METHODS=ENV,FS', '-sEXIT_RUNTIME',
@@ -205,6 +222,68 @@ def page(name, sources, libs, fontdir, env, extra=(), files=()):
     print('build: %s' % os.path.join(d, 'index.html'))
 
 
+def sci_library(env):
+    """lib\\libaxsci.a: Scintilla's and Lexilla's sources as they are (GemX's package cache), compiled once and kept"""
+    tools = emenv.tools()
+    sci, lex = os.path.join(PKG, 'scintilla'), os.path.join(PKG, 'lexilla')
+    if not os.path.isdir(sci) or not os.path.isdir(lex):
+        die('no %s or %s (AXWEB_PKG: GemX\'s src\\pkg, its scintilla and lexilla unpacked)' % (sci, lex))
+    srcs = [os.path.join(sci, 'src', f) for f in sorted(os.listdir(os.path.join(sci, 'src'))) if f.endswith('.cxx')]
+    srcs += [os.path.join(lex, 'lexlib', f) for f in sorted(os.listdir(os.path.join(lex, 'lexlib'))) if f.endswith('.cxx')]
+    srcs += [os.path.join(lex, 'lexers', l + '.cxx') for l in LEXERS]
+    lib = os.path.join(OUT, 'lib', 'libaxsci.a')
+    if os.path.exists(lib) and os.path.getmtime(lib) > max(os.path.getmtime(s) for s in srcs):
+        return lib
+    od = os.path.join(OBJ, 'libaxsci')
+    os.makedirs(od, exist_ok=True)
+
+    def one(s):
+        o = os.path.join(od, os.path.splitext(os.path.basename(s))[0] + '.o')
+        if not run([tools['em++']] + CXXFLAGS + sci_includes() + ['-c', s, '-o', o], env):
+            die('libaxsci: ' + os.path.basename(s))
+        return o
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        objs = list(pool.map(one, srcs))
+    os.makedirs(os.path.dirname(lib), exist_ok=True)
+    if os.path.exists(lib):
+        os.remove(lib)
+    if not run([tools['emar'], 'rcs', lib] + objs, env):
+        die('emar libaxsci')
+    print('build: %s (%d objects)' % (lib, len(objs)))
+    return lib
+
+
+def sci_includes():
+    sci, lex = os.path.join(PKG, 'scintilla'), os.path.join(PKG, 'lexilla')
+    return SCI_FLAGS + ['-I' + os.path.join(sci, 'include'), '-I' + os.path.join(sci, 'src'),
+                        '-I' + os.path.join(lex, 'include'), '-I' + os.path.join(lex, 'lexlib')]
+
+
+def app_page(name, libs, fd, env):
+    """GemX's apps\\NAME as a page: its C and C++ with AESXCL (Notepad's kind: Scintilla's too), its bundle (its
+    words: lang\\strings.msg, lang\\po; its forms) preloaded at /System/Apps/Nat.gbx, the program Nat.prg there"""
+    nat, sci = APPS[name]
+    d = os.path.join(GEMX, 'apps', name)
+    srcs = [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.endswith(('.c', '.cxx'))]
+    b = os.path.join(OUT, 'bundles', nat + '.gbx')
+    shutil.rmtree(b, ignore_errors=True)
+    os.makedirs(b)
+    msg = os.path.join(d, 'res', 'res_' + name, 'strings.msg')
+    if os.path.exists(msg):
+        os.makedirs(os.path.join(b, 'lang', 'po'))
+        shutil.copyfile(msg, os.path.join(b, 'lang', 'strings.msg'))
+        po = os.path.join(d, 'po')
+        for f in sorted(os.listdir(po)) if os.path.isdir(po) else []:
+            if f.endswith('.po'):
+                shutil.copyfile(os.path.join(po, f), os.path.join(b, 'lang', 'po', f))
+    for f in sorted(os.listdir(d)):
+        if f.endswith('.xfm'):
+            shutil.copyfile(os.path.join(d, f), os.path.join(b, f))
+    gbx = '/System/Apps/%s.gbx' % nat
+    page(name, srcs, libs, fd, env, AX_INC + ['-I' + d, '-I' + os.path.join(GEMX, 'gem', 'desktop')] +
+         (sci_includes() if sci else []), ((b, gbx),), program=gbx + '/' + nat + '.prg')
+
+
 def main(argv):
     env = emenv.environ()
     if not os.path.exists(os.path.join(DEPS, 'lib', 'libcairo.a')):
@@ -212,21 +291,28 @@ def main(argv):
     vendor()
     lib = os.path.join(SRC, 'lib')
     vdi = library(env, 'libaxvdi', cfiles(os.path.join(lib, 'vdi'), SKIP_VDI) +
-                  [os.path.join(HERE, 'gemsys_web.c'), os.path.join(REPO, 'spike', 'prn_stub.c')])
+                  [os.path.join(HERE, 'gemsys_web.c'), os.path.join(HERE, 'fc_web.c'),
+                   os.path.join(REPO, 'spike', 'prn_stub.c')])
     aes = library(env, 'libaxaes', cfiles(os.path.join(lib, 'aes'), SKIP_AES) + cfiles(os.path.join(lib, 'theme')) +
                   [os.path.join(SRC, 'server', n) for n in SERVER] +
                   [os.path.join(HERE, 'gem_web.c'), os.path.join(HERE, 'aes_stub_web.c')])
     fd = fonts()
-    page('vditest', [os.path.join(HERE, 'vditest.c')], [vdi], fd, env)
-    page('aestest', [os.path.join(HERE, 'aestest.c')], [aes, vdi], fd, env)
+    only = [a for a in argv if a in DEMOS or a in APPS or a in ('vditest', 'aestest')]
+    if not only or 'vditest' in only:
+        page('vditest', [os.path.join(HERE, 'vditest.c')], [vdi], fd, env)
+    if not only or 'aestest' in only:
+        page('aestest', [os.path.join(HERE, 'aestest.c')], [aes, vdi], fd, env)
     ax = library(env, 'libaxxcl', [s for s in cfiles(AX, AX_SKIP) if not s.endswith('_win.c')] +
                  cfiles(os.path.join(AX, 'ncomp')) + cfiles(os.path.join(AX, 'form')) +
-                 [os.path.join(AX, 'cpp', f) for f in sorted(os.listdir(os.path.join(AX, 'cpp'))) if f.endswith('.cpp')],
+                 [os.path.join(AX, 'cpp', f) for f in sorted(os.listdir(os.path.join(AX, 'cpp'))) if f.endswith('.cpp')] +
+                 [os.path.join(HERE, 'files_web.c')],     # (W4: its Open and Save dialogs, the browser's)
                  AX_INC)
-    only = [a for a in argv if a in DEMOS]
+    sci = sci_library(env) if not only or any(APPS[a][1] for a in only if a in APPS) else None
     with concurrent.futures.ThreadPoolExecutor(4) as pool:     # (a page's link, ASYNCIFY's, is most of a minute)
         jobs = [pool.submit(page, n, srcs, [ax, aes, vdi], fd, env, AX_INC, files)
                 for n, (srcs, files) in sorted(DEMOS.items()) if not only or n in only]
+        jobs += [pool.submit(app_page, n, ([ax, sci] if APPS[n][1] else [ax]) + [aes, vdi], fd, env)
+                 for n in sorted(APPS) if not only or n in only]
         for j in jobs:
             j.result()
 
