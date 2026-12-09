@@ -6,8 +6,9 @@
 #
 # Serves DIR (default AXWEB_TOP\out); a page opened with ?log POSTs its output's lines to /__log (each appended to
 # FILE, and printed) and its end to /__exit.  --until: stop once a line starts with TEXT (or /__exit came); --timeout:
-# stop after S seconds anyway (exit code 2).  Only on localhost.
-import argparse, http.server, os, sys, threading
+# stop after S seconds anyway (exit code 2).  A page's picture (its steps' shot:NAME, web/shell.html) POSTed to
+# /__shot?NAME is written to DIR/NAME.png.  Only on localhost.
+import argparse, base64, http.server, os, re, sys, threading
 
 TOP = os.environ.get('AXWEB_TOP', r'D:\claudelocal\aesxcl-web')
 
@@ -29,7 +30,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_response(204)
         self.end_headers()
         srv = self.server
-        if self.path == '/__log':
+        m = re.match(r'^/__shot\?([A-Za-z0-9_-]+)$', self.path)
+        if m and text.startswith('data:image/png;base64,'):
+            with open(os.path.join(self.directory, m.group(1) + '.png'), 'wb') as f:
+                f.write(base64.b64decode(text.split(',', 1)[1]))
+        elif self.path == '/__log':
             print(text, flush=True)
             if srv.logfile:
                 with open(srv.logfile, 'a', encoding='utf-8') as f:

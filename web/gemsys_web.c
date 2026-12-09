@@ -5,7 +5,7 @@
  * the VDI draws into with cairo; libvdi marks the tiles it draws (struct gem_dirty) and axw_present() copies the
  * marked ones to the page's canvas (#screen), its pixels' bytes put in the canvas's order (B, G, R, X to R, G, B, A).
  * The TOS calls libvdi makes are POSIX's here (Emscripten's file system: the fonts preloaded in /System/Fonts).
- * The AES's server (gemsys_gem, gemsys_ask ...) is aes_web.c's (W2); without it a program has none. */
+ * The AES's server (gemsys_gem, gemsys_ask ...) is gem_web.c's (W2, libaxaes.a); a page without it has none. */
 #include <ctype.h>
 #include <dirent.h>
 #include <fcntl.h>
@@ -115,14 +115,39 @@ void axw_present(void)
         }
 }
 
-/* ---- the AES's server: aes_web.c's (W2); none without it ---- */
+/* ---- the AES's server: gem_web.c's (W2); none without it ---- */
 
 __attribute__((weak)) struct gem_state *gemsys_gem(int *slot) { if (slot) *slot = -1; return NULL; }
 __attribute__((weak)) int gemsys_ask(void) { return -1; }
 __attribute__((weak)) int gemsys_wait(void) { return -1; }
 __attribute__((weak)) void gemsys_wake(void) { }
 
-const char *gemsys_own_path(void) { return "/program.prg"; }
+/* the program's file, as GEM's programs know theirs (appl_find's name, the menu bar's first title: GemX's D127): the
+ * page's own name -- its folder's, "aestest" for /aestest/index.html -- as a program in the file system's root */
+EM_JS_DEPS(axw_page_name_deps, "$stringToUTF8");
+EM_JS(void, axw_page_name, (char *out, int n), {
+    var parts = location.pathname.split("/").filter(function (s) { return s.length; });
+    if (parts.length && /^index\.html?$/i.test(parts[parts.length - 1]))
+        parts.pop();                                    /* a folder's index.html: the folder's name */
+    var name = parts.length ? parts[parts.length - 1].replace(/\.html?$/i, "") : "";
+    stringToUTF8("/" + (name || "program") + ".prg", out, n);
+});
+
+const char *gemsys_own_path(void)
+{
+    static char path[128];
+    if (!path[0])
+        axw_page_name(path, sizeof(path));
+    return path;
+}
+
+/* TOS's basepage: libaes's shel_read takes the command line from it -- a page's is empty */
+#include "basepage.h"
+static BASEPAGE page_base;
+BASEPAGE *_base = &page_base;
+
+/* _IDT, the date and time format: none set (the menu bar's clock as the locale has it) */
+long gemsys_idt_get(void) { return -1; }
 
 /* ---- named shared memory, within the one process (libaes's menu copy, "GEM MENU 01") ---- */
 

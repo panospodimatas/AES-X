@@ -6,9 +6,10 @@
 #
 # Each case: a page of web\build.py's (AXWEB_TOP\out\NAME), served by web\serve.py's handler on a free port and opened
 # with ?log in Edge (AXWEB_EDGE; headless, its own profile, the window's size given), until its "ended" line or the
-# case's time; then every expected line must be among the page's lines (~TEXT: a line holding TEXT), none of the absent
-# ones.  The lines go to AXWEB_TOP\out\NAME.log, and a picture of the page to NAME.png.
+# case's time; then every expected line must be among the page's lines (~TEXT: a line holding TEXT; TEXT~: one starting
+# with it), none of the absent ones.  The lines go to AXWEB_TOP\out\NAME.log, and pictures of the page to NAME*.png.
 import os, shutil, socket, subprocess, sys, tempfile, threading, time, http.server
+from urllib.parse import quote
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -18,11 +19,26 @@ TOP = serve.TOP
 OUT = os.path.join(TOP, 'out')
 EDGE = os.environ.get('AXWEB_EDGE', r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe')
 
-# name, expected lines, absent ones, seconds
+# name, the page's query (?log added; steps: web/shell.html's), expected lines, absent ones, seconds.  A case whose
+# steps take the page's picture (shot:NAME) has it from them; the others from a second run of Edge's (shot())
+AESTEST_STEPS = ';'.join([
+    'until:redraw: ok', 'shot:aestest-1',
+    'type:hi', 'until:key: i',                                  # keys to the window's owner
+    'click:work', 'until:button: 1',                            # a click in the work area
+    'click:File', 'until:drop-down', 'shot:aestest-2',          # GemX's menu bar: a drop-down
+    'click:Alert...', 'wait:500', 'shot:aestest-3', 'key:Enter', 'until:alert: 1',
+    'click:File', 'until:drop-down', 'click:Dialog...', 'until:AXW at dlgcancel', 'wait:300',
+    'click:dlgcheck', 'type: web', 'wait:200', 'shot:aestest-4', 'click:dlgok', 'until:dialog:',
+    'down:title', 'move:400,200', 'move:500,260', 'up', 'until:moved:',     # the window dragged by its title
+    'wait:300', 'shot:aestest-5', 'click:closer', 'until:ended'])
 CASES = [
-    ('vditest', ['workstation: ok', 'screen size: ok', 'fonts loaded: ok', 'red bar: ok', 'green bar: ok', 'blue bar: ok',
-                 'line: ok', 'rounded box: ok', 'ellipse: ok', 'system font text: ok', 'outline font text: ok',
-                 'ended: 0 failed'], ['~FAIL'], 60),
+    ('vditest', '', ['workstation: ok', 'screen size: ok', 'fonts loaded: ok', 'red bar: ok', 'green bar: ok',
+                     'blue bar: ok', 'line: ok', 'rounded box: ok', 'ellipse: ok', 'system font text: ok',
+                     'outline font text: ok', 'ended: 0 failed'], ['~FAIL'], 60),
+    ('aestest', 'env=GEMTRACE_MENU=1&steps=' + AESTEST_STEPS,
+     ['appl_init: ok (1)', 'window: ok (1)', 'redraw: ok', '~key: h (0x2368', '~key: i (0x1769', 'button: 1 at ~',
+      'alert: 1', '~dialog: OK, check off, text "AESXCL web"', '~moved: ok', 'closed', 'ended: 0 failed'],
+     ['~FAIL', '~steps: timeout', '~steps: no place', '~error:'], 90),
 ]
 
 
@@ -53,7 +69,7 @@ def shot(name, png, profile):
     srv.shutdown()
 
 
-def run_case(name, expect, absent, secs):
+def run_case(name, query, expect, absent, secs):
     log = os.path.join(OUT, name + '.log')
     if os.path.exists(log):
         os.remove(log)
@@ -64,7 +80,7 @@ def run_case(name, expect, absent, secs):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     profile = tempfile.mkdtemp(prefix='axweb-edge-')
     png = os.path.join(OUT, name + '.png')
-    url = 'http://localhost:%d/%s/index.html?log' % (port, name)
+    url = 'http://localhost:%d/%s/index.html?log' % (port, name) + ('&' + quote(query, safe='=&;:') if query else '')
     edge = subprocess.Popen([EDGE, '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
                              '--user-data-dir=' + profile, '--window-size=1024,768', url],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -72,13 +88,17 @@ def run_case(name, expect, absent, secs):
     edge.kill()
     edge.wait()
     srv.shutdown()
-    if ended and os.environ.get('AXWEB_SHOTS', '1') != '0':
+    if ended and 'shot:' not in query and os.environ.get('AXWEB_SHOTS', '1') != '0':
         shot(name, png, profile)
     shutil.rmtree(profile, ignore_errors=True)
     lines = open(log, encoding='utf-8').read().splitlines() if os.path.exists(log) else []
 
     def has(want):
-        return any(want[1:] in l for l in lines) if want.startswith('~') else want in lines
+        if want.startswith('~'):
+            return any(want[1:] in l for l in lines)
+        if want.endswith('~'):
+            return any(l.startswith(want[:-1]) for l in lines)
+        return want in lines
     missing = [w for w in expect if not has(w)]
     present = [w for w in absent if has(w)]
     ok = ended and not missing and not present

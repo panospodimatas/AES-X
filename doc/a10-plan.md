@@ -10,7 +10,7 @@ program (`aes_web.c`, as `spike\aes_win.c`); AESXCL on top, unchanged.
 | Step | What |
 |------|------|
 | W1 | **The VDI in a page.** Emscripten (`D:\claudelocal\emsdk`); zlib, libpng, FreeType, FriBidi, pixman and cairo for it from GemX's package cache (`web\deps.py`); GemX's `libvdi` with `web\gemsys_web.c` (the screen a framebuffer in WebAssembly's memory, the marked tiles copied to a canvas; the TOS calls over Emscripten's file system); the fonts preloaded in `/System/Fonts`; `web\vditest.c` draws and checks its pixels; `web\test.py` runs the pages in a headless Edge. |
-| W2 | **The AES.** `web\aes_web.c`: the server for one program -- windows (each a canvas, or GEM's frames drawn by the AES on one screen), events from the page (mouse, keys, wheel, the page's size), `evnt_multi` waiting by ASYNCIFY, menus, the clipboard (the browser's, text), alerts; `hello.c` and the RSC demos. |
+| W2 | **The AES.** GemX's own `libaes` and its server's window manager, menu bar and shell (`gem\server\wind.c`, `menu.c`, `shel.c`) in the page, `web\gem_web.c` in place of the server's `gem.c`: GEM's frames and menu bar drawn on the one screen as on GemX; the page's mouse and keys (`web\shell.html`); `evnt_multi` waiting by ASYNCIFY; `web\aestest.c` with input played by the page's steps. Still to do: the wheel, the page resized, the clipboard (the browser's, text), the file selector's folders. |
 | W3 | **AESXCL.** The library and its demos; spike\test.ps1's cases in the browser (AESW_INJECT's steps from the page). |
 | W4 | **A GemX app.** `aesxcl-cc` for the web (an `emcc` wrapper), an app's files (forms, language packs, icons) packed into the page, the file dialogs as the browser's (open: a file picker; save: a download); Notepad first. |
 | W5 | **The browser's look** (`look_web.c`: `prefers-color-scheme`, the accent colour, the system font), and what is left. |
@@ -45,3 +45,32 @@ Activity and Screenshot stay GemX's.
 checks (the workstation, its size, 4 fonts loaded, the bars, line, rounded box, ellipse, Unifont and Noto Sans text,
 Greek and bold) and the screenshot `out\vditest.png` right. The page: `index.wasm` 2.1 MB, `index.js` 74 KB,
 `index.data` (the fonts) 7 MB, of which Unifont 5.3 MB -- W4 can choose the fonts an app needs.
+
+## W2
+
+- The server is GemX's, not a new one: `wind.c`, `menu.c` and `shel.c` as they are, built with libaes into
+  `libaxaes.a`; `web\gem_web.c` is its `gem.c` for a page -- the calls' answers and the events (`handle`, `try_event`,
+  `button`, `gem_message` ...) taken from `gem.c`, its Linux parts (the socket, epoll, threads, starting programs, the
+  display) left out.  libaes asks it as it asks GEM.PRG: slot 1 of the shared state, `gemsys_ask()` (answered at once,
+  or held), `gemsys_wait()` (the page's loop: input, held calls, the tiles to the canvas, `emscripten_sleep`).
+- A program whose calls are all answered at once (an `evnt_multi` for the button down while it is held) never waits;
+  on GemX the server and the input go on beside it.  Here the browser is given its turn every 16 ms in `gemsys_ask`.
+- `web\build.py` copies GemX's tree in its own layout (`lib\...`, `server\`) and changes, in the copy: the object
+  library's four hooks GEM.PRG's `menu.c` has for itself (`wind_get_grect`, `aes_screen_handle`, `_width`,
+  `_height`) renamed, libaes's being the page's; the bar's right side (the keyboard, the network, the sound, the
+  clock -- GemX's system status) none: a page is one program, its bar that program's menus (the user, 2026-12-09).
+  `web\compat\sound\asound.h`: the ALSA names `menu.c` takes (no sound card in a page).  Not built: `xlate.c`
+  (pointers between processes; `web\aes_stub_web.c`).
+- The cursor is the browser's: the AES's mouse form drawn as the canvas's CSS cursor, none while hidden.
+- The program's name is the page's (`/aestest/index.html`: `aestest`), the bar's first title (GemX's D127).
+- `web\shell.html`: the mouse (left, right) and the keys as GEM's -- the ST's scan code by `KeyboardEvent.code` over the
+  character (Ctrl+letter 1-26, Alt+letter none, as TOS's), the shift keys, the Unicode; `?env=` the environment;
+  `?steps=` input played as the browser's own events (`until:`, `click:NAME` for places the output names -- GemX's
+  `GEMTRACE_MENU` lines and a program's `AXW at NAME x,y` -- `type:`, `key:`, `down:`/`move:`/`up`, `shot:` a picture
+  to `web\serve.py`).
+- `web\aestest.c`: a menu bar, a window with a dialog's objects, an alert, `form_do`; `web\test.py` plays keys, a
+  click, the menus, the alert (Return), the dialog (a check box, text typed, OK), a drag of the title and the closer.
+
+**Done 2026-12-09:** vditest and aestest pass in Edge (`py -I web\test.py`); pictures `out\aestest-1..5.png`.
+Seen, not fixed (GemX's own drawing): after a menu closes, its title's highlight stays on the bar's rule line (one
+pixel row under the title) -- `menu.c`'s `redraw_obj` draws the title's box, not the rule.

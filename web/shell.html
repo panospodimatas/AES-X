@@ -1,6 +1,11 @@
 <!doctype html>
 <!-- AESXCL for the web (A10): a program's page -- the screen a canvas the page's size; the program's output on the
      console, and, when served by web\serve.py with ?log, each line POSTed to /__log and the end to /__exit.
+       ?env=NAME=value;NAME=value   the program's environment (getenv)
+       ?steps=...                   input played to the program, for the tests (W2): see axwSteps below
+     The mouse and the keys (W2) go to the AES's server in the program (web\gem_web.c) through Module.axwInput: five
+     numbers an event -- 1 the buttons; 2 the mouse at x, y; 3 a key: GEM's key word (the ST's scan code over its
+     character), the shift keys, its Unicode; 4 the shift keys alone.
      SPDX-License-Identifier: GPL-2.0-or-later -->
 <html lang="en">
 <head>
@@ -17,23 +22,215 @@
 <canvas id="screen" tabindex="0"></canvas>
 <div id="status">Loading...</div>
 <script>
-  var axwLog = new URLSearchParams(location.search).has('log');
+  var axwArgs = new URLSearchParams(location.search);
+  var axwLog = axwArgs.has('log');
   var axwQueue = Promise.resolve();
+  var axwLines = [];                        // the output so far, for the steps' "until"
+  var axwPoints = {};                       // places the output named, for the steps' "click:NAME"
   function axwPost(path, text) {
     if (!axwLog) return;
     axwQueue = axwQueue.then(function () {
       return fetch(path, { method: 'POST', body: text }).catch(function () {});
     });
   }
+  // a line's places: GemX's menu bar traces (GEMTRACE_MENU) -- "GEM: the bar's titles: "File" 40,10; ..." and a
+  // drop-down's rows -- and a program's own "AXW at NAME x,y"
+  function axwLearn(s) {
+    var m;
+    if (/^GEM: (the bar's titles|drop-down)/.test(s)) {
+      var re = /"([^"]*)" (-?\d+),(-?\d+);/g;
+      while ((m = re.exec(s)) !== null)
+        axwPoints[m[1]] = [+m[2], +m[3]];
+    } else if ((m = /^AXW at (\S+) (-?\d+),(-?\d+)/.exec(s)) !== null)
+      axwPoints[m[1]] = [+m[2], +m[3]];
+  }
+  function axwLine(s) {
+    axwLines.push(s);
+    axwLearn(s);
+    axwPost('/__log', s);
+  }
   var Module = {
     canvas: document.getElementById('screen'),
-    print: function (s) { console.log(s); axwPost('/__log', s); },
-    printErr: function (s) { console.warn(s); axwPost('/__log', s); },
+    axwInput: [],
+    print: function (s) { console.log(s); axwLine(s); },
+    printErr: function (s) { console.warn(s); axwLine(s); },
     setStatus: function (s) { document.getElementById('status').textContent = s; },
     onExit: function (code) { axwPost('/__exit', String(code)); },
-    onRuntimeInitialized: function () { document.getElementById('status').textContent = ''; }
+    preRun: [function () {
+      var e = axwArgs.get('env');
+      if (e && Module.ENV)
+        e.split(';').forEach(function (kv) {
+          var at = kv.indexOf('=');
+          if (at > 0) Module.ENV[kv.substring(0, at)] = kv.substring(at + 1);
+        });
+    }],
+    onRuntimeInitialized: function () {
+      document.getElementById('status').textContent = '';
+      document.getElementById('screen').focus();
+      if (axwArgs.get('steps')) axwSteps(axwArgs.get('steps'));
+    }
   };
   window.addEventListener('error', function (e) { axwPost('/__log', 'error: ' + e.message); });
+
+  // ---- the mouse and the keys, as GEM's ----
+  (function () {
+    var c = document.getElementById('screen');
+    function at(e) {
+      var r = c.getBoundingClientRect();
+      return [Math.floor((e.clientX - r.left) * c.width / r.width), Math.floor((e.clientY - r.top) * c.height / r.height)];
+    }
+    function buttons(b) { return (b & 1 ? 1 : 0) | (b & 2 ? 2 : 0); }   // left, right
+    c.addEventListener('mousemove', function (e) { var p = at(e); Module.axwInput.push([2, p[0], p[1], 0, 0]); });
+    c.addEventListener('mousedown', function (e) {
+      var p = at(e);
+      c.focus();
+      Module.axwInput.push([2, p[0], p[1], 0, 0], [1, buttons(e.buttons), 0, 0, 0]);
+      e.preventDefault();
+    });
+    window.addEventListener('mouseup', function (e) {
+      Module.axwInput.push([1, buttons(e.buttons), 0, 0, 0]);
+    });
+    c.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+    // the ST's scan codes, by the key's place (KeyboardEvent.code); End, Page Up and Page Down the PC's, as GemX's
+    var scan = { Escape: 1, Minus: 0x0C, Equal: 0x0D, Backspace: 0x0E, Tab: 0x0F, BracketLeft: 0x1A, BracketRight: 0x1B,
+      Enter: 0x1C, Semicolon: 0x27, Quote: 0x28, Backquote: 0x29, Backslash: 0x2B, Comma: 0x33, Period: 0x34,
+      Slash: 0x35, Space: 0x39, Home: 0x47, ArrowUp: 0x48, PageUp: 0x49, ArrowLeft: 0x4B, ArrowRight: 0x4D,
+      End: 0x4F, ArrowDown: 0x50, PageDown: 0x51, Insert: 0x52, Delete: 0x53, IntlBackslash: 0x60, F11: 0x62,
+      F12: 0x61, NumpadEnter: 0x72, NumpadDivide: 0x65, NumpadMultiply: 0x66, NumpadSubtract: 0x4A,
+      NumpadAdd: 0x4E, NumpadDecimal: 0x71 };
+    var rows = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'], first = [2, 0x10, 0x1E, 0x2C];
+    rows.forEach(function (r, k) {
+      for (var i = 0; i < r.length; i++)
+        scan[(k ? 'Key' : 'Digit') + r[i]] = first[k] + i;
+    });
+    for (var f = 1; f <= 10; f++) scan['F' + f] = 0x3A + f;
+    var pad = [0x70, 0x6D, 0x6E, 0x6F, 0x6A, 0x6B, 0x6C, 0x67, 0x68, 0x69];
+    for (var d = 0; d < 10; d++) scan['Numpad' + d] = pad[d];
+    var named = { Enter: 13, Backspace: 8, Tab: 9, Escape: 27, Delete: 127 };
+    function kstate(e) {
+      return (e.shiftKey ? 2 : 0) | (e.ctrlKey ? 4 : 0) | (e.altKey ? 8 : 0) |
+             (e.getModifierState && e.getModifierState('CapsLock') ? 16 : 0);
+    }
+    function key(e) {
+      var ks = kstate(e);
+      if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'AltGraph'].indexOf(e.key) >= 0) {
+        Module.axwInput.push([4, 0, ks, 0, 0]);
+        return;
+      }
+      if (e.key === 'F5' || (e.ctrlKey && e.shiftKey && e.code === 'KeyI')) return;   // the browser's own
+      var sc = scan[e.code] || 0, ch = 0, uc = 0;
+      if (named[e.key] !== undefined)
+        ch = uc = named[e.key];
+      else if (e.key.length === 1 || (e.key.length === 2 && e.key.codePointAt(0) > 0xFFFF)) {
+        uc = e.key.codePointAt(0);
+        if (e.ctrlKey && /^[a-z]$/i.test(e.key)) ch = uc & 0x1F;     // Ctrl+letter: 1-26, as TOS's
+        else if (!e.altKey) ch = uc < 0x80 ? uc : 0;                 // Alt+letter: none, as TOS's
+      }
+      Module.axwInput.push([3, (sc << 8) | ch, ks, uc, 0]);
+      e.preventDefault();
+    }
+    window.addEventListener('keydown', key);
+    window.addEventListener('keyup', function (e) {
+      if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'AltGraph'].indexOf(e.key) >= 0)
+        Module.axwInput.push([4, 0, kstate(e), 0, 0]);
+    });
+  })();
+
+  // ---- the tests' input (W2): ?steps=, steps apart by ';' --
+  //   wait:MS  until:TEXT (an output line with it; 15 s)  move:X,Y | move:NAME  click:X,Y | click:NAME  (NAME a
+  //   place the output named)  down:X,Y  up  key:CODE (KeyboardEvent.code, +shift +ctrl +alt before it: key:ctrl+KeyQ)
+  //   type:TEXT  shot:NAME (the canvas's picture to the server)  -- each as the browser's own events on the canvas, so
+  //   the page's handlers take them as a person's
+  function axwSteps(text) {
+    var steps = text.split(';').filter(function (s) { return s.length; }), k = 0, seen = 0;
+    var c = document.getElementById('screen');
+    function place(a) {
+      if (axwPoints[a]) return axwPoints[a];
+      var m = /^(-?\d+),(-?\d+)$/.exec(a);
+      return m ? [+m[1], +m[2]] : null;
+    }
+    function mouse(type, p, b) {
+      var r = c.getBoundingClientRect();
+      (type === 'mouseup' ? window : c).dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: r.left + p[0],
+        clientY: r.top + p[1], buttons: b, button: 0 }));
+    }
+    function keyEv(code, keyName, mods) {
+      var o = { bubbles: true, code: code, key: keyName, shiftKey: mods.indexOf('shift') >= 0,
+                ctrlKey: mods.indexOf('ctrl') >= 0, altKey: mods.indexOf('alt') >= 0 };
+      window.dispatchEvent(new KeyboardEvent('keydown', o));
+      window.dispatchEvent(new KeyboardEvent('keyup', o));
+    }
+    function keyName(code, shift) {
+      var m;
+      if ((m = /^Key([A-Z])$/.exec(code))) return shift ? m[1] : m[1].toLowerCase();
+      if ((m = /^Digit(\d)$/.exec(code))) return m[1];
+      if (code === 'Space') return ' ';
+      return code;               // Enter, Escape, Tab, Backspace, ArrowUp, F1 ... are their codes
+    }
+    function codeOf(ch) {
+      if (/^[a-z]$/i.test(ch)) return 'Key' + ch.toUpperCase();
+      if (/^\d$/.test(ch)) return 'Digit' + ch;
+      return { ' ': 'Space', '.': 'Period', ',': 'Comma', '-': 'Minus', '/': 'Slash' }[ch] || '';
+    }
+    var last = [0, 0];
+    function next() {
+      if (k >= steps.length) { axwLine('steps: done'); return; }
+      var s = steps[k++], at = s.indexOf(':'), op = at < 0 ? s : s.substring(0, at), a = at < 0 ? '' : s.substring(at + 1);
+      var p;
+      switch (op) {
+      case 'wait':
+        setTimeout(next, +a);
+        return;
+      case 'until':
+        var t0 = Date.now();
+        (function look() {
+          for (; seen < axwLines.length; seen++)
+            if (axwLines[seen].indexOf(a) >= 0) { seen++; setTimeout(next, 0); return; }
+          if (Date.now() - t0 > 15000) { axwLine('steps: timeout waiting for "' + a + '"'); return; }
+          setTimeout(look, 20);
+        })();
+        return;
+      case 'move': case 'click': case 'down':
+        p = place(a);
+        if (!p) { axwLine('steps: no place "' + a + '"'); return; }
+        mouse('mousemove', p, 0);
+        last = p;
+        if (op === 'click' || op === 'down') {
+          setTimeout(function () {
+            mouse('mousedown', p, 1);
+            if (op === 'down') { setTimeout(next, 60); return; }
+            setTimeout(function () { mouse('mouseup', p, 0); setTimeout(next, 120); }, 80);
+          }, 60);
+          return;
+        }
+        break;
+      case 'up':
+        mouse('mouseup', last, 0);
+        break;
+      case 'shot':                  // the canvas as it is, to web\serve.py: DIR\NAME.png
+        axwPost('/__shot?' + a, c.toDataURL('image/png'));
+        break;
+      case 'key':
+        var parts = a.split('+'), code = parts.pop();
+        keyEv(code, keyName(code, parts.indexOf('shift') >= 0), parts);
+        break;
+      case 'type':
+        for (var i = 0; i < a.length; i++) {
+          var up = a[i] !== a[i].toLowerCase();
+          var o = { bubbles: true, code: codeOf(a[i]), key: a[i], shiftKey: up };
+          window.dispatchEvent(new KeyboardEvent('keydown', o));
+          window.dispatchEvent(new KeyboardEvent('keyup', o));
+        }
+        break;
+      default:
+        axwLine('steps: unknown step "' + s + '"');
+        return;
+      }
+      setTimeout(next, 80);
+    }
+    next();
+  }
 </script>
 {{{ SCRIPT }}}
 </body>
