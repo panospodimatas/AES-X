@@ -11,7 +11,7 @@ program (`aes_web.c`, as `spike\aes_win.c`); AESXCL on top, unchanged.
 |------|------|
 | W1 | **The VDI in a page.** Emscripten (`D:\claudelocal\emsdk`); zlib, libpng, FreeType, FriBidi, pixman and cairo for it from GemX's package cache (`web\deps.py`); GemX's `libvdi` with `web\gemsys_web.c` (the screen a framebuffer in WebAssembly's memory, the marked tiles copied to a canvas; the TOS calls over Emscripten's file system); the fonts preloaded in `/System/Fonts`; `web\vditest.c` draws and checks its pixels; `web\test.py` runs the pages in a headless Edge. |
 | W2 | **The AES.** GemX's own `libaes` and its server's window manager, menu bar and shell (`gem\server\wind.c`, `menu.c`, `shel.c`) in the page, `web\gem_web.c` in place of the server's `gem.c`: GEM's frames and menu bar drawn on the one screen as on GemX; the page's mouse and keys (`web\shell.html`); `evnt_multi` waiting by ASYNCIFY; `web\aestest.c` with input played by the page's steps. Still to do: the wheel, the page resized, the clipboard (the browser's, text), the file selector's folders. |
-| W3 | **AESXCL.** The library and its demos; spike\test.ps1's cases in the browser (AESW_INJECT's steps from the page). |
+| W3 | **AESXCL.** The library (`lib\libaxxcl.a`: its C, the GemX side, `ncomp\`, `form\`, the C++Builder layer) and its 14 demos, a page each; spike\test.ps1's cases in the browser as GemX's gate ax0 plays them (`?inject=`). |
 | W4 | **A GemX app.** `aesxcl-cc` for the web (an `emcc` wrapper), an app's files (forms, language packs, icons) packed into the page, the file dialogs as the browser's (open: a file picker; save: a download); Notepad first. |
 | W5 | **The browser's look** (`look_web.c`: `prefers-color-scheme`, the accent colour, the system font), and what is left. |
 
@@ -74,3 +74,31 @@ Greek and bold) and the screenshot `out\vditest.png` right. The page: `index.was
 **Done 2026-12-09:** vditest and aestest pass in Edge (`py -I web\test.py`); pictures `out\aestest-1..5.png`.
 Seen, not fixed (GemX's own drawing): after a menu closes, its title's highlight stays on the bar's rule line (one
 pixel row under the title) -- `menu.c`'s `redraw_obj` draws the title's box, not the rule.
+
+## W3
+
+- `web\build.py` builds AESXCL as GemX's `tools\aesxcl.py` does -- `aesxcl\*.c` but the Windows files and `ax_code.c`
+  (TCodeEdit: Scintilla, later), `ncomp\`, `form\`, `cpp\ax_vcl.cpp` with em++ -- into `lib\libaxxcl.a`, and a page for
+  each demo of `aesxcl\demo` (form1, lists, layout, views, tools, bars, dates, canvas, paint, fonts, desc, lang, rsc,
+  and cppdemo, the C++Builder project), four linked at a time.  A page's sources are compiled apart (C with emcc,
+  C++ with em++) and linked with em++.  Nothing in AESXCL changed for the web: its GemX side runs as it is.
+- A page's working folder is `/home/web_user`, its home; the files a demo reads are preloaded there (lang's pack
+  folder, cppdemo's `Unit1.dfm`, rsc's resources from `spike\testdata\rsc`, a second file beside desc's picture).
+  The fonts are preloaded from `out\sysfonts` (`out\fonts` is the fonts demo's page).
+- `web\compat\osbind.h`: spike's TOS calls and `Keytbl` (XBIOS 16), which `ax_gemx.c` asks for the layout's tables;
+  a page has none (`gemsys_web.c`: NULL, so AESXCL takes the US layout's).
+- `web\shell.html`: `?args=` the program's arguments; the program's end (EXIT_RUNTIME) is "GEM: ended" and
+  `/__exit`; `?steps=` knows AXTRACE's controls by name (`click:Button1`, `click:Form1.Button1`) and `clickw:X,Y`
+  (in the last form's work area), `rclick`, `dclick`; `?inject=SCRIPT` plays spike's own script language
+  (AESW_INJECT's: `key:SSAA,MODS`, `clickw`, `downw`/`movew`/`upw`, `close`, `grow`, `menu:N`, `pick:N`, `dlg:N`,
+  `file:NAME`, `shot`) by the program's AXTRACE=1 and GEMTRACE=1 lines, as GemX's `tests\qemu\ax0.py` plays it.
+- `web\test.py` runs GemX's `tests\qemu\ax0cases.py` (spike\test.ps1's cases as GemX's own AES answers them; read
+  from AXWEB_GEMX, not changed) as cases `ax:NAME`: `py -I web\test.py -only ax`.  Not run: rsc-hrd, rsc-def, rsc-dfn
+  (their names files are made by ax0.py), code-edit (TCodeEdit).
+- The mouse wheel: GemX's AES has none yet (no wheel in its server or libaes), so a page has none either.
+
+**Done 2026-12-09:** in Edge, vditest, aestest and all 22 ax cases pass -- the same cases GemX's ax0 passes in QEMU
+(form keys and anchors, lists and menus, the combo box's keys, the AI view, bars and tabs, views, the paint box, dates
+and AESXCL's dialogs, canvas, fonts and hints, languages, tool bars, the 62 components' descriptors, the GEM
+resources, the C++Builder form, the layout).  Sizes: a demo's `.wasm` about 3.0 MB (aestest 2.5 MB), the fonts'
+`.data` 7.2 MB; `libaxxcl.a` 0.9 MB.

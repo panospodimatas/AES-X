@@ -27,6 +27,8 @@
   var axwQueue = Promise.resolve();
   var axwLines = [];                        // the output so far, for the steps' "until"
   var axwPoints = {};                       // places the output named, for the steps' "click:NAME"
+  var axwWork = [0, 0];                     // the last AESXCL form's work area (AXTRACE): clickw:'s origin
+  var axwKeyCode = {};                      // a scan code's key (KeyboardEvent.code)
   function axwPost(path, text) {
     if (!axwLog) return;
     axwQueue = axwQueue.then(function () {
@@ -41,8 +43,16 @@
       var re = /"([^"]*)" (-?\d+),(-?\d+);/g;
       while ((m = re.exec(s)) !== null)
         axwPoints[m[1]] = [+m[2], +m[3]];
-    } else if ((m = /^AXW at (\S+) (-?\d+),(-?\d+)/.exec(s)) !== null)
+    } else if ((m = /^AXW at (\S+) (-?\d+),(-?\d+)/.exec(s)) !== null) {
       axwPoints[m[1]] = [+m[2], +m[3]];
+    } else if ((m = /^AESXCL: control (\S+) \S+ (?:"(?:[^"\\]|\\.)*" )?at (-?\d+),(-?\d+) (\d+)x(\d+)/.exec(s)) !== null) {
+      // (W3) AXTRACE's controls: Form1.Button1 and Button1, the middle of it
+      var mid = [+m[2] + (m[4] >> 1), +m[3] + (m[5] >> 1)];
+      axwPoints[m[1]] = mid;
+      axwPoints[m[1].substring(m[1].indexOf('.') + 1)] = mid;
+    } else if ((m = /^AESXCL: form (\S+) .* work (-?\d+),(-?\d+) /.exec(s)) !== null) {
+      axwWork = [+m[2], +m[3]];   // the last form shown: clickw:'s 0,0
+    }
   }
   function axwLine(s) {
     axwLines.push(s);
@@ -55,8 +65,11 @@
     print: function (s) { console.log(s); axwLine(s); },
     printErr: function (s) { console.warn(s); axwLine(s); },
     setStatus: function (s) { document.getElementById('status').textContent = s; },
-    onExit: function (code) { axwPost('/__exit', String(code)); },
+    // ?args=A B C: the program's arguments (W3: rsc's file and its acts)
+    arguments: (axwArgs.get('args') || '').split(' ').filter(function (s) { return s.length; }),
+    onExit: function (code) { axwLine('GEM: ended'); axwPost('/__exit', String(code)); },
     preRun: [function () {
+      if (Module.FS) Module.FS.chdir('/home/web_user');   // (W3) the program's working folder: its home, as GemX's
       var e = axwArgs.get('env');
       if (e && Module.ENV)
         e.split(';').forEach(function (kv) {
@@ -68,6 +81,7 @@
       document.getElementById('status').textContent = '';
       document.getElementById('screen').focus();
       if (axwArgs.get('steps')) axwSteps(axwArgs.get('steps'));
+      if (axwArgs.get('inject') !== null) axwInject(axwArgs.get('inject'), axwArgs.get('name') || 'inject');
     }
   };
   window.addEventListener('error', function (e) { axwPost('/__log', 'error: ' + e.message); });
@@ -107,6 +121,8 @@
     for (var f = 1; f <= 10; f++) scan['F' + f] = 0x3A + f;
     var pad = [0x70, 0x6D, 0x6E, 0x6F, 0x6A, 0x6B, 0x6C, 0x67, 0x68, 0x69];
     for (var d = 0; d < 10; d++) scan['Numpad' + d] = pad[d];
+    for (var name in scan)                      // (the scripts' scan codes back to the keys: axwInject's key:)
+      if (!axwKeyCode[scan[name]] || !/^Numpad/.test(name)) axwKeyCode[scan[name]] = name;
     var named = { Enter: 13, Backspace: 8, Tab: 9, Escape: 27, Delete: 127 };
     function kstate(e) {
       return (e.shiftKey ? 2 : 0) | (e.ctrlKey ? 4 : 0) | (e.altKey ? 8 : 0) |
@@ -150,10 +166,10 @@
       var m = /^(-?\d+),(-?\d+)$/.exec(a);
       return m ? [+m[1], +m[2]] : null;
     }
-    function mouse(type, p, b) {
+    function mouse(type, p, b, right) {
       var r = c.getBoundingClientRect();
       (type === 'mouseup' ? window : c).dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: r.left + p[0],
-        clientY: r.top + p[1], buttons: b, button: 0 }));
+        clientY: r.top + p[1], buttons: b, button: right ? 2 : 0 }));
     }
     function keyEv(code, keyName, mods) {
       var o = { bubbles: true, code: code, key: keyName, shiftKey: mods.indexOf('shift') >= 0,
@@ -191,17 +207,26 @@
           setTimeout(look, 20);
         })();
         return;
-      case 'move': case 'click': case 'down':
+      case 'move': case 'click': case 'down': case 'rclick': case 'dclick':
+      case 'clickw': case 'rclickw': case 'dclickw':
         p = place(a);
+        if (p && op.charAt(op.length - 1) === 'w' && !axwPoints[a])
+          p = [axwWork[0] + p[0], axwWork[1] + p[1]];   // clickw:X,Y -- in the last form's work area, as spike's
         if (!p) { axwLine('steps: no place "' + a + '"'); return; }
         mouse('mousemove', p, 0);
         last = p;
-        if (op === 'click' || op === 'down') {
-          setTimeout(function () {
-            mouse('mousedown', p, 1);
-            if (op === 'down') { setTimeout(next, 60); return; }
-            setTimeout(function () { mouse('mouseup', p, 0); setTimeout(next, 120); }, 80);
-          }, 60);
+        if (op !== 'move') {
+          var right = op.charAt(0) === 'r', times = op.charAt(0) === 'd' ? 2 : 1, b = right ? 2 : 1;
+          (function press(n) {
+            setTimeout(function () {
+              mouse('mousedown', p, b, right);
+              if (op === 'down') { setTimeout(next, 60); return; }
+              setTimeout(function () {
+                mouse('mouseup', p, 0, right);
+                if (n > 1) press(n - 1); else setTimeout(next, 120);
+              }, times > 1 ? 40 : 80);
+            }, times > 1 && n < times ? 40 : 60);
+          })(times);
           return;
         }
         break;
@@ -230,6 +255,211 @@
       setTimeout(next, 80);
     }
     next();
+  }
+
+  // ---- spike's scripts (W3): ?inject=SCRIPT, AES-X's spike\test.ps1 steps (AESW_INJECT) as GemX's gate ax0 plays
+  // them (its tests\qemu\ax0.py), by the program's AXTRACE=1 and GEMTRACE=1 lines:
+  //   wait:MS  key:SSAA[,MODS] (a PC scan code, its character; MODS 4 Control, 8 Alt, 1|2 Shift)  type:TEXT
+  //   clickw:X,Y rclickw downw movew upw (in the top form's work area)  close (its closer)  grow:DW,DH (its sizer
+  //   dragged)  menu:N (its title, then the item: "menu item N ... at" -- a submenu's "via" rested on between)
+  //   pick:N (the pop-up's item N, once it is up)  dlg:N (the alert's button: 1 OK, 2 Cancel, 6 Yes, 7 No; or a
+  //   dialog of AESXCL's: Return for 1 and 6, Escape for 2 and 7)  file:NAME (after the next step opens the file
+  //   selector: Escape, the name, Return)  shot:/wshot: (the canvas to the server, NAME-1.png ...)
+  // Its end: "inject: done", and any step it did not know "inject: unknown ..."
+  function axwInject(script, label) {
+    var c = document.getElementById('screen');
+    var Q = '"(?:[^"\\\\]|\\\\.)*"', N = '(-?\\d+)', BOX = N + ',' + N + ' (\\d+)x(\\d+)';
+    var FORM = new RegExp('^AESXCL: form (\\S+) ' + Q + ' at ' + BOX + ', work ' + N + ',' + N + ' ');
+    var MENU = new RegExp('^AESXCL: menu item (\\d+) ' + Q + ' at ' + BOX + ', title ' + Q + ' at ' + BOX +
+                          '(?:, via ' + Q + ' at ' + BOX + ')?$');
+    var DLG = { '1': 'OK', '2': 'Cancel', '6': 'Yes', '7': 'No' };
+    var shots = 0;
+    function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+    function mouse(type, x, y, b, right) {
+      var r = c.getBoundingClientRect();
+      (type === 'mouseup' ? window : c).dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: r.left + x,
+        clientY: r.top + y, buttons: b, button: right ? 2 : 0 }));
+    }
+    async function click(x, y, right) {
+      mouse('mousemove', x, y, 0);
+      await sleep(80);
+      mouse('mousedown', x, y, right ? 2 : 1, right);
+      await sleep(100);
+      mouse('mouseup', x, y, 0, right);
+      await sleep(60);
+    }
+    function clickBox(v) { return click(+v[0] + (v[2] >> 1), +v[1] + (v[3] >> 1)); }
+    function topForm() {                      // the last form line of a form not closed since: frame, work
+      var open = {}, order = [];
+      axwLines.forEach(function (l) {
+        var m = FORM.exec(l);
+        if (m) {
+          open[m[1]] = m.slice(2, 8).map(Number);
+          order = order.filter(function (n) { return n !== m[1]; }).concat([m[1]]);
+        } else if ((m = /^AESXCL: form (\S+) closed$/.exec(l)) && open[m[1]]) {
+          delete open[m[1]];
+          order = order.filter(function (n) { return n !== m[1]; });
+        }
+      });
+      return order.length ? open[order[order.length - 1]] : null;
+    }
+    function hits(re) {
+      var out = [];
+      axwLines.forEach(function (l) { var m = re.exec(l); if (m) out.push(m); });
+      return out;
+    }
+    function keyName(code, shift, ch) {
+      var m;
+      if ((m = /^Key([A-Z])$/.exec(code))) return shift ? m[1] : m[1].toLowerCase();
+      if ((m = /^Digit(\d)$/.exec(code))) return m[1];
+      if (code === 'Space') return ' ';
+      if (ch >= 0x20 && ch < 0x7F) return String.fromCharCode(ch);
+      return { ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown' }[code] || code;
+    }
+    function press(code, ch, mods) {
+      var o = { bubbles: true, code: code, key: keyName(code, !!(mods & 3), ch), shiftKey: !!(mods & 3),
+                ctrlKey: !!(mods & 4), altKey: !!(mods & 8) };
+      window.dispatchEvent(new KeyboardEvent('keydown', o));
+      window.dispatchEvent(new KeyboardEvent('keyup', o));
+    }
+    function typeText(t) {
+      var shifted = { '!': 'Digit1', '@': 'Digit2', '#': 'Digit3', '$': 'Digit4', '%': 'Digit5', '^': 'Digit6',
+                      '&': 'Digit7', '*': 'Digit8', '(': 'Digit9', ')': 'Digit0', '_': 'Minus', '+': 'Equal',
+                      ':': 'Semicolon', '"': 'Quote', '<': 'Comma', '>': 'Period', '?': 'Slash' };
+      var plain = { ' ': 'Space', '-': 'Minus', '=': 'Equal', ';': 'Semicolon', "'": 'Quote', ',': 'Comma',
+                    '.': 'Period', '/': 'Slash', '\\': 'Backslash' };
+      for (var i = 0; i < t.length; i++) {
+        var ch = t[i], up = /[A-Z]/.test(ch) || !!shifted[ch];
+        var code = /[a-z]/i.test(ch) ? 'Key' + ch.toUpperCase() : /\d/.test(ch) ? 'Digit' + ch : shifted[ch] || plain[ch] || '';
+        window.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code: code, key: ch, shiftKey: up }));
+        window.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, code: code, key: ch, shiftKey: up }));
+      }
+    }
+    function alertRe(word) { return new RegExp('^AES: alert button \\d+ "' + word + '" at ' + BOX + '$'); }
+    function popupRe(n) { return new RegExp('^AESXCL: popup item ' + n + ' ' + Q + ' at ' + BOX + '$'); }
+    var DIALOG = /^AESXCL: dialog \S+ (\w+)$/;
+    function arm(op, arg) {
+      var p = { op: op, arg: arg, after: 0 };
+      if (op !== 'file') {
+        p.re = op === 'pick' ? popupRe(arg) : alertRe(DLG[arg] || '?');
+        p.seen = hits(p.re).length;
+        p.dialogs = hits(DIALOG).length;
+      }
+      return p;
+    }
+    var pending = [];
+    async function resolve(secs) {               // the pending steps whose box is up (secs: how long to look)
+      for (var i = 0; i < pending.length; i++) {
+        var p = pending[i], done = false;
+        if (p.op === 'file') {
+          if (p.after < 1) continue;
+          await sleep(1000);
+          press('Escape', 0x1B, 0);
+          await sleep(200);
+          typeText(p.arg);
+          await sleep(200);
+          press('Enter', 0x0D, 0);
+          done = true;
+        } else {
+          for (var t = 0; t < Math.max(1, secs * 5) && !done; t++) {
+            var h = hits(p.re);
+            if (h.length > p.seen) {
+              await clickBox(h[h.length - 1].slice(1, 5));
+              done = true;
+            } else if (p.op === 'dlg' && hits(DIALOG).length > p.dialogs) {
+              await sleep(600);
+              press(p.arg === '1' || p.arg === '6' ? 'Enter' : 'Escape', p.arg === '1' || p.arg === '6' ? 13 : 27, 0);
+              done = true;
+            } else if (secs) {
+              await sleep(200);
+            }
+          }
+        }
+        if (done) { pending.splice(i, 1); i--; }
+      }
+    }
+    async function run() {
+      var steps = script.split(';').filter(function (s) { return s.length; });
+      for (var k = 0; k < steps.length; k++) {
+        var s = steps[k], at = s.indexOf(':'), op = at < 0 ? s : s.substring(0, at), a = at < 0 ? '' : s.substring(at + 1);
+        var f, v, m;
+        if (op === 'pick' || op === 'dlg' || op === 'file') {
+          pending.push(arm(op, a));
+          await resolve(0);
+          continue;
+        }
+        switch (op) {
+        case 'wait':
+          await sleep(+a);
+          break;
+        case 'key':
+          v = a.split(',');
+          var word = parseInt(v[0], 16), code = axwKeyCode[word >> 8];
+          if (!code) { axwLine('inject: unknown key ' + s); break; }
+          press(code, word & 0xFF, v.length > 1 ? +v[1] : 0);
+          break;
+        case 'type':
+          typeText(a);
+          break;
+        case 'clickw': case 'rclickw': case 'downw': case 'movew': case 'upw':
+          f = topForm();
+          if (!f) { axwLine('inject: unknown ' + s + ' (no form open)'); break; }
+          v = a.split(',').map(Number);
+          var x = f[4] + v[0], y = f[5] + v[1];
+          if (op === 'clickw' || op === 'rclickw') await click(x, y, op === 'rclickw');
+          else {
+            mouse('mousemove', x, y, op === 'movew' ? 1 : 0);
+            if (op === 'downw') mouse('mousedown', x, y, 1);
+            if (op === 'upw') mouse('mouseup', x, y, 0);
+          }
+          break;
+        case 'close':
+          f = topForm();
+          if (!f) { axwLine('inject: unknown close (no form open)'); break; }
+          await click(f[0] + 9, f[1] + 9);
+          break;
+        case 'grow':
+          f = topForm();
+          if (!f) { axwLine('inject: unknown ' + s + ' (no form open)'); break; }
+          v = a.split(',').map(Number);
+          var gx = f[0] + f[2] - 4, gy = f[1] + f[3] - 4;
+          mouse('mousemove', gx, gy, 0);
+          await sleep(200);
+          mouse('mousedown', gx, gy, 1);
+          for (var j = 1; j <= 5; j++) {
+            await sleep(100);
+            mouse('mousemove', gx + Math.round(v[0] * j / 5), gy + Math.round(v[1] * j / 5), 1);
+          }
+          await sleep(100);
+          mouse('mouseup', gx + v[0], gy + v[1], 0);
+          break;
+        case 'menu':
+          m = hits(MENU).filter(function (h) { return h[1] === a; });
+          if (!m.length) { axwLine('inject: unknown ' + s + ' (no menu item line)'); break; }
+          m = m[m.length - 1];
+          await clickBox(m.slice(6, 10));          // the title: its menu drops
+          await sleep(600);
+          if (m[10] !== undefined) {               // a submenu's item: its item rested on, the submenu opens
+            mouse('mousemove', +m[10] + (m[12] >> 1), +m[11] + (m[13] >> 1), 0);
+            await sleep(600);
+          }
+          await clickBox(m.slice(2, 6));           // the item
+          break;
+        case 'shot': case 'wshot':
+          axwPost('/__shot?' + label + '-' + (++shots), c.toDataURL('image/png'));
+          break;
+        default:
+          axwLine('inject: unknown step ' + s);
+        }
+        await sleep(150);
+        pending.forEach(function (p) { p.after++; });
+        if (pending.length) await resolve(3);
+      }
+      if (pending.length) await resolve(10);
+      pending.forEach(function (p) { axwLine('inject: unknown ' + p.op + ':' + p.arg + ' (nothing to answer)'); });
+      axwLine('inject: done');
+    }
+    run();
   }
 </script>
 {{{ SCRIPT }}}

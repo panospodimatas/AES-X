@@ -4,6 +4,10 @@
 #
 #   py -I web\test.py [-only NAME,...]
 #
+# W3: also AESXCL's demos by gate ax0's cases -- GemX's tests\qemu\ax0cases.py (AXWEB_GEMX's: AES-X's spike\test.ps1
+# as GemX's own AES answers it, read, not changed), each its script played by the page (?inject=, web\shell.html)
+# with AXTRACE=1 and GEMTRACE=1, its arguments ?args=, until the program ends ("GEM: ended") -- named ax:CASE.
+# Not here: the rsc-hrd, -def, -dfn cases (their names files are made by ax0.py).
 # Each case: a page of web\build.py's (AXWEB_TOP\out\NAME), served by web\serve.py's handler on a free port and opened
 # with ?log in Edge (AXWEB_EDGE; headless, its own profile, the window's size given), until its "ended" line or the
 # case's time; then every expected line must be among the page's lines (~TEXT: a line holding TEXT; TEXT~: one starting
@@ -14,6 +18,7 @@ from urllib.parse import quote
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import serve  # noqa: E402
+GEMX = os.environ.get('AXWEB_GEMX', r'D:\claudelocal\wt\GemX')
 
 TOP = serve.TOP
 OUT = os.path.join(TOP, 'out')
@@ -40,6 +45,38 @@ CASES = [
       'alert: 1', '~dialog: OK, check off, text "AESXCL web"', '~moved: ok', 'closed', 'ended: 0 failed'],
      ['~FAIL', '~steps: timeout', '~steps: no place', '~error:'], 90),
 ]
+
+
+AX_PAGES = {'FORM1.PRG': 'form1', 'LISTS.PRG': 'lists', 'BARS.PRG': 'bars', 'VIEWS.PRG': 'views', 'PAINT.PRG': 'paint',
+            'DATES.PRG': 'dates', 'CANVAS.PRG': 'canvas', 'FONTS.PRG': 'fonts', 'LANG.PRG': 'lang', 'TOOLS.PRG': 'tools',
+            'DESC.PRG': 'desc', 'RSC.PRG': 'rsc', 'CPPDEMO.PRG': 'cppdemo', 'LAYOUT.PRG': 'layout'}
+AX_SKIP = ('rsc-hrd', 'rsc-def', 'rsc-dfn')
+
+
+def ax_cases():
+    """gate ax0's cases as this file's: (name, the page's query, expected, absent, seconds, page, the end's line)"""
+    d = os.path.join(GEMX, 'tests', 'qemu')
+    if not os.path.exists(os.path.join(d, 'ax0cases.py')):
+        print('test: no %s (AXWEB_GEMX): no ax: cases' % os.path.join(d, 'ax0cases.py'))
+        return []
+    sys.path.insert(0, d)
+    try:
+        import ax0cases
+    finally:
+        sys.path.remove(d)
+    out = []
+    for c in ax0cases.CASES:
+        if c['name'] in AX_SKIP or c['exe'] not in AX_PAGES:
+            continue
+        q = 'env=' + quote('AXTRACE=1;GEMTRACE=1', safe='') + '&name=' + quote('ax-' + c['name'], safe='')
+        q += '&inject=' + quote(c['script'], safe='')
+        if c['arg']:
+            q += '&args=' + quote(' '.join(c['arg']), safe='')
+        # (ax0's folder, ~/axdemos, is the page's working folder: /home/web_user)
+        expect = [e.replace('/home/gate/axdemos/', '/home/web_user/') for e in c['expect']]
+        out.append(('ax:' + c['name'], q, expect + ['GEM: ended'],
+                    list(c['absent']) + ['~inject: unknown', '~error:'], 90, AX_PAGES[c['exe']], 'GEM: ended'))
+    return out
 
 
 def free_port():
@@ -69,18 +106,21 @@ def shot(name, png, profile):
     srv.shutdown()
 
 
-def run_case(name, query, expect, absent, secs):
-    log = os.path.join(OUT, name + '.log')
+def run_case(name, query, expect, absent, secs, page=None, until='ended'):
+    page = page or name
+    log = os.path.join(OUT, name.replace(':', '-') + '.log')
     if os.path.exists(log):
         os.remove(log)
     port = free_port()
     handler = lambda *x, **k: serve.Handler(*x, directory=OUT, **k)
     srv = http.server.ThreadingHTTPServer(('127.0.0.1', port), handler)
-    srv.logfile, srv.until, srv.done = log, 'ended', threading.Event()
+    srv.logfile, srv.until, srv.done = log, until, threading.Event()
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     profile = tempfile.mkdtemp(prefix='axweb-edge-')
-    png = os.path.join(OUT, name + '.png')
-    url = 'http://localhost:%d/%s/index.html?log' % (port, name) + ('&' + quote(query, safe='=&;:') if query else '')
+    png = os.path.join(OUT, name.replace(':', '-') + '.png')
+    if query and not name.startswith('ax:'):
+        query = quote(query, safe='=&;:')
+    url = 'http://localhost:%d/%s/index.html?log' % (port, page) + ('&' + query if query else '')
     edge = subprocess.Popen([EDGE, '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
                              '--user-data-dir=' + profile, '--window-size=1024,768', url],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -88,8 +128,8 @@ def run_case(name, query, expect, absent, secs):
     edge.kill()
     edge.wait()
     srv.shutdown()
-    if ended and 'shot:' not in query and os.environ.get('AXWEB_SHOTS', '1') != '0':
-        shot(name, png, profile)
+    if ended and 'shot' not in query and os.environ.get('AXWEB_SHOTS', '1') != '0':
+        shot(page, png, profile)
     shutil.rmtree(profile, ignore_errors=True)
     lines = open(log, encoding='utf-8').read().splitlines() if os.path.exists(log) else []
 
@@ -121,7 +161,9 @@ def main(argv):
         only = argv[argv.index('-only') + 1].split(',')
     if not os.path.exists(EDGE):
         sys.exit('test: no Edge at %s (AXWEB_EDGE)' % EDGE)
-    failed = [c[0] for c in CASES if (not only or c[0] in only) and not run_case(*c)]
+    cases = CASES + ax_cases()
+    failed = [c[0] for c in cases if (not only or c[0] in only or (c[0].startswith('ax:') and 'ax' in only))
+              and not run_case(*c)]
     print('all passed' if not failed else '%d failed: %s' % (len(failed), ' '.join(failed)))
     return 1 if failed else 0
 

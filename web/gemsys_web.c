@@ -148,6 +148,7 @@ BASEPAGE *_base = &page_base;
 
 /* _IDT, the date and time format: none set (the menu bar's clock as the locale has it) */
 long gemsys_idt_get(void) { return -1; }
+void *Keytbl(void *unshift, void *shift, void *caps) { (void)unshift, (void)shift, (void)caps; return NULL; }
 
 /* ---- named shared memory, within the one process (libaes's menu copy, "GEM MENU 01") ---- */
 
