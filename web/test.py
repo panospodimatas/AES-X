@@ -35,14 +35,17 @@ AESTEST_STEPS = ';'.join([
     'click:File', 'until:drop-down', 'click:Dialog...', 'until:AXW at dlgcancel', 'wait:300',
     'click:dlgcheck', 'type: web', 'wait:200', 'shot:aestest-4', 'click:dlgok', 'until:dialog:',
     'down:title', 'move:400,200', 'move:500,260', 'up', 'until:moved:',     # the window dragged by its title
-    'wait:300', 'shot:aestest-5', 'click:closer', 'until:ended'])
+    'wait:300', 'shot:aestest-5',
+    'wheel:work,300', 'until:wheel: 9 lines', 'wheel:work,0,-100', 'until:wheel: -3 lines across',   # (W7) the wheel
+    'click:closer', 'until:ended'])
 CASES = [
     ('vditest', '', ['workstation: ok', 'screen size: ok', 'fonts loaded: ok', 'red bar: ok', 'green bar: ok',
                      'blue bar: ok', 'line: ok', 'rounded box: ok', 'ellipse: ok', 'system font text: ok',
                      'outline font text: ok', 'ended: 0 failed'], ['~FAIL'], 60),
     ('aestest', 'env=GEMTRACE_MENU=1&steps=' + AESTEST_STEPS,
      ['appl_init: ok (1)', 'window: ok (1)', 'redraw: ok', '~key: h (0x2368', '~key: i (0x1769', 'button: 1 at ~',
-      'alert: 1', '~dialog: OK, check off, text "AESXCL web"', '~moved: ok', 'closed', 'ended: 0 failed'],
+      'alert: 1', '~dialog: OK, check off, text "AESXCL web"', '~moved: ok', '~wheel: 9 lines at ',
+      '~wheel: -3 lines across at ', 'closed', 'ended: 0 failed'],
      ['~FAIL', '~steps: timeout', '~steps: no place', '~error:'], 90),
 ]
 # W4: GemX's Notepad as a page -- typed into, saved (Ctrl+S: the browser's save dialog, named by the test), a file
@@ -67,6 +70,14 @@ LOOK_STEPS = ';'.join([
 CASES.append(('look', 'env=AXTRACE=1&scheme=light&steps=' + LOOK_STEPS,
               ['~AXW look scheme=light;canvas=', '~AXW look scheme=dark;canvas=', 'GEM: theme web-dark',
                'AESXCL: theme web-dark', 'AESXCL: theme web-light', 'click: ButtonClose', 'GEM: ended'],
+              ['~steps: timeout', '~steps: no place', '~error:'], 90, 'form1', 'GEM: ended'))
+# W7: text without keys -- form1's name: " wörld" put in as the browser's insertText (a tool's typing, dictation), then
+# an input method's "日本語" (its composition ended); each character the program's, the non-ASCII ones by Unicode alone
+TEXT_STEPS = ';'.join([
+    'until:AESXCL: form Form1', 'wait:400', 'key:End', 'insert: wörld', 'until:AXW text: 6 characters',
+    'compose:日本語', 'until:AXW text: 3 characters', 'wait:400', 'shot:text-1', 'click:ButtonClose', 'until:ended'])
+CASES.append(('text', 'env=AXTRACE=1&scheme=light&steps=' + TEXT_STEPS,
+              ['AXW text: 6 characters', 'AXW text: 3 characters', 'ended: Edit1 "AESXCL wörld日本語"', 'GEM: ended'],
               ['~steps: timeout', '~steps: no place', '~error:'], 90, 'form1', 'GEM: ended'))
 # W6: Notepad's own copy and paste (Scintilla's text through AESXCL's clipboard, GEM's scrap): typed, Ctrl+A, Ctrl+C,
 # " and paste" pasted after it; the case ends with its steps (Notepad would ask to save the change)

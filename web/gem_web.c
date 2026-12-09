@@ -38,6 +38,7 @@ void axw_set_shift(long s);
 void gemsys_view(unsigned *w, unsigned *h);
 void axw_view_set(unsigned *w, unsigned *h);
 void wind_screen_size(int w, int h);            /* (web\build.py's, in wind.c) */
+int wind_at_owner(int16_t x, int16_t y, int16_t *handle);   /* (web\build.py's, in wind.c: W7) */
 
 struct gem_state *gs;
 short vh;                                   /* the server's own workstation: the frames', the menu bar's */
@@ -130,7 +131,7 @@ void gem_message(int to, const int16_t m[8])
 
 /* what web/shell.html queued since the last look, five numbers an event: 1 the buttons (a); 2 the mouse at (a, b);
  * 3 a key (its word a, the shift keys b, its Unicode c, 0 none); 4 the shift keys alone (b); 5 the browser's colour
- * scheme changed (W5); 6 the page resized to a by b (W6) */
+ * scheme changed (W5); 6 the page resized to a by b (W6); 7 the wheel, a lines, b 1 across (W7) */
 EM_JS(int, axw_input_poll, (int *out, int max), {
     var q = Module.axwInput || [], n = 0;
     while (q.length && n + 5 <= max) {
@@ -200,6 +201,25 @@ static void page_resized(unsigned w, unsigned h)
     fflush(stdout);
 }
 
+/* 7 (W7): the wheel turned, LINES (down/right +), ACROSS the horizontal one -- GemX's WM_WHEEL (XaAES's number, 345,
+ * as spike\aes_win.c sends it on Windows) to the owner of the window under the mouse: msg[3] the window, 4 and 5 the
+ * mouse, 6 the shift keys (0x100: across), 7 the lines.  GemX's own server has no wheel yet; AESXCL takes the message
+ * (a control's OnMouseWheel, a list's or a memo's scrolling).  None while a menu is down or the mouse is held */
+static void wheel(int16_t lines, int16_t across)
+{
+    if (!lines || wind_mouse_owner() >= 0)
+        return;
+    int16_t h;
+    int owner = wind_at_owner(gs->mx, gs->my, &h);
+    if (getenv("GEMTRACE_INPUT"))
+        printf("GEM: wheel %d%s at %d,%d: window %d of slot %d\n", lines, across ? " across" : "", gs->mx, gs->my, h,
+               owner);
+    if (owner < 0)
+        return;
+    int16_t m[8] = { 345, 0, 0, h, gs->mx, gs->my, (int16_t)((gs->kstate & 0xFF) | (across ? 0x100 : 0)), lines };
+    gem_message(owner, m);
+}
+
 static void take_input(void)
 {
     int ev[5 * 64];
@@ -249,6 +269,9 @@ static void take_input(void)
                 break;
             case 6:
                 page_resized((unsigned)(uint16_t)a, (unsigned)(uint16_t)b);
+                break;
+            case 7:
+                wheel(a, b);
                 break;
             }
             for (int i = 1; i < GEM_SLOTS; i++)

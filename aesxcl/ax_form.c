@@ -733,11 +733,14 @@ static void hot_at(short mx, short my)
 
 /* ---- keys ----------------------------------------------------------------------------------------------- */
 
+/* OnKeyDown: 0 the handler took the key (set it 0).  A key word 0 is a character with no byte of the program's set
+ * and no key of GEM's (日, an input method's text; GemX's N9e) -- its Unicode alone: not taken for that (W7) */
 static int key_down(AxControl *c, uint16_t *k, short ks)
 {
+    uint16_t was = *k;
     if (c && c->ev[EV_KEYDOWN].fn)
         ((AxKeyEvent)c->ev[EV_KEYDOWN].fn)(c, k, (unsigned)ks, c->ev[EV_KEYDOWN].data);
-    return *k != 0;
+    return *k != 0 || !was;
 }
 
 static int key_press(AxControl *c, uint32_t *ch)

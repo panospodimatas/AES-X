@@ -231,6 +231,12 @@ int main(void)
         case WM_FULLED:
             printf("fulled\n");
             break;
+        case 345:                           /* (W7) WM_WHEEL, GemX's (XaAES's number): the mouse at 4, 5; the keys and
+                                             * 0x100 the horizontal wheel at 6; the lines at 7, down/right + */
+            printf("wheel: %d lines%s at %d,%d, window %s\n", msg[7], msg[6] & 0x100 ? " across" : "", msg[4], msg[5],
+                   msg[3] == wh ? "ok" : "FAIL");
+            failed += msg[3] != wh;
+            break;
         case WM_CLOSED:
             printf("closed\n");
             done = 1;

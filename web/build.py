@@ -146,6 +146,12 @@ def vendor():
           '    screen = (struct wrect){ 0, 0, (int16_t)w, (int16_t)h };\n'
           '    desk = deskall = (struct wrect){ 0, WF_MENU_H, (int16_t)w, (int16_t)(h - WF_MENU_H) };\n}\n\n'
           'void wind_init(int w, int h)\n{\n')
+    # W7: the wheel -- the window under the mouse and its owner, for web\gem_web.c's WM_WHEEL (wind_find's window_at)
+    patch(wd, 'int wind_mouse_owner(void)\n{\n',
+          'int wind_at_owner(int16_t x, int16_t y, int16_t *handle)   /* (AES-X web\\build.py: the wheel) */\n{\n'
+          '    int h = window_at(x, y);\n    *handle = (int16_t)h;\n'
+          '    return h > 0 && !win[h].hidden && gem_alive(win[h].owner) ? win[h].owner : -1;\n}\n\n'
+          'int wind_mouse_owner(void)\n{\n')
     #   the AES's screen (form_center's, a pop-up's room) is the page's view, not the VDI's framebuffer
     ae = os.path.join(SRC, 'lib', 'aes', 'aes.c')
     for side in ('width', 'height'):

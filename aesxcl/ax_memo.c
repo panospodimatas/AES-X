@@ -11,6 +11,8 @@
 struct memodata {
     OBJECT pt[1];
     int ready, ss, want_tabs, want_returns, sb_drag, sb_on;
+    int mode_set, h_set;                    /* (A10 W7) the mode and height the editor was given last, -1 none */
+    long maxlen_set;
     struct ax_sb sb;
     char *line;
 };
@@ -25,6 +27,7 @@ static void memo_init(AxControl *c)
     struct memodata *d = calloc(1, sizeof(*d));
     d->want_returns = 1;
     d->sb.vert = 1, d->sb.small = 1;
+    d->mode_set = d->h_set = -1;
     c->ud = d;
     c->tab_stop = 1;
     c->width = 185, c->height = 89;
@@ -71,7 +74,12 @@ static void place(AxControl *c, struct memodata *d)
         mode |= EDIT_X_READONLY;
     if (!ax_effectively_enabled(c))
         mode |= EDIT_X_DISABLED;
-    edit_x_mode(d->pt, 0, mode, 0, c->max_length);
+    /* (A10 W7) only when the mode or the height changes: edit_x_mode brings the cursor into view, which undid the
+     * wheel's and the scroll bar's scrolling at the next painting */
+    if (mode != d->mode_set || c->max_length != d->maxlen_set || d->pt[0].ob_height != d->h_set) {
+        edit_x_mode(d->pt, 0, mode, 0, c->max_length);
+        d->mode_set = mode, d->maxlen_set = c->max_length, d->h_set = d->pt[0].ob_height;
+    }
     if (d->sb_on) {
         long lines = 0, first = 0;
         short shown = 0;

@@ -15,6 +15,7 @@ program (`aes_web.c`, as `spike\aes_win.c`); AESXCL on top, unchanged.
 | W4 | **A GemX app.** `web\aesxcl-cc.py` (a GemX program's sources to a page), an app's bundle (its words, its forms) preloaded where the app finds it, the Open and Save dialogs the browser's (open: its file picker; save: its save picker, else a download); GemX's Notepad, unchanged, as a page. |
 | W5 | **The browser's look** (`look_web.c`: `prefers-color-scheme`, the accent colour, the system font). |
 | W6 | **The page's window.** The page resized: the AES's screen the page's size, the desktop and the bar laid out again (the framebuffer the display's, fixed); the clipboard, text, both ways (GEM's scrap and the browser's: a paste into the page, a copy out of the program). |
+| W7 | **Input without keys.** The wheel (GemX's WM_WHEEL to the window under the mouse: AESXCL's lists, memos, OnMouseWheel); text that comes without key presses (an input method's, the browser's insertText) through a hidden text field that has the keyboard. |
 
 **The look:** GemX's own theme first, as the AES draws every object anyway; the browser's look (the proposal's) in W5.
 
@@ -206,3 +207,39 @@ permission is denied); the scrap's side is proven ("copied N characters"), the b
 Left: text put in without key presses (an input method's, a browser's insertText -- the app's pane's typing is that,
 so its `type` reaches nothing; a hidden text field would take it); the windows kept on a smaller page; the wheel
 (GemX's AES has none yet); the file selector's folders.
+
+## W7
+
+- The wheel: GemX's server has none yet, but AESXCL takes GemX's `WM_WHEEL` (345, XaAES's number, as
+  `spike\aes_win.c` sends it on Windows: the window at 3, the mouse at 4 and 5, the shift keys at 6 with 0x100 the
+  horizontal wheel, the lines at 7, down and right +) -- a control's OnMouseWheel, else a list's or a memo's own
+  scrolling.  The page's wheel event is input 7 (`web\shell.html`: three lines a notch, Chromium's notch 100 pixels;
+  a touchpad's pixels kept until they make a line); `web\gem_web.c`'s `wheel` sends the message to the owner of the
+  window under the mouse (`wind_at_owner`, added to the build's `wind.c` beside `wind_find`'s `window_at`), none while
+  a menu is down or the mouse is held.  "GEM: wheel N at X,Y: window H of slot S" with `GEMTRACE_INPUT`.
+- Text without keys: the keyboard is a hidden text field's (`#axw-ime`), not the canvas's -- an input method works
+  only in a text field; it is put at the last click, where an input method shows its window.  The keys go on as
+  before; a key an input method has (`isComposing`, 229) or a dead key is left to the field.  Its text -- the
+  composition ended, or the browser's `insertText` (dictation, an on-screen keyboard, a tool's typing) -- goes to the
+  program a character at a time: ASCII with its key's scan code (the US layout's), any other character its Unicode
+  alone with key word 0 (GemX's N9e, as a VNC viewer's Greek letter comes), new lines Return, tabs Tab;
+  "AXW text: N characters".  The Basic Multilingual Plane only, as GemX's server (`ukeys`): an emoji is dropped.
+- AESXCL: a key word 0 reached no field -- `ax_form.c`'s `key_down` took a key that was 0 for one an OnKeyDown
+  handler had taken, so a character with no byte in the program's code page (日; and on GemX a VNC viewer's Greek
+  letter) was dropped; é came, as 0x82.  Now a key word 0 goes on (`key_down`: 0 only when a handler made it 0).
+- AESXCL: a memo did not scroll by the wheel, nor stay where its scroll bar put it -- `ax_memo.c`'s `place`, at each
+  painting, gave the editor its mode again (`edit_x_mode`), and GemX's `edit_x_mode` brings the cursor into view.
+  Now only when the mode, the longest text or the height changes.  Both AESXCL fixes are GemX's too (not yet run
+  there).
+- Tests' steps: `insert:TEXT`, `compose:TEXT`, `wheel:PLACE,DY[,DX]` (PLACE a name or X,Y; 100 a notch); aestest's
+  wheel ("wheel: 9 lines", "wheel: -3 lines across", the window its own), case `text` (form1's name: " wörld" put in,
+  then "日本語" composed: "AESXCL wörld日本語").
+
+**Done 2026-12-09 (W7):** in Edge, all 29 cases pass: the 28 before (aestest now with its wheel) and `text`.  In the
+app's browser pane: the wheel over lists' list box (three lines a notch) and its memo (Line 7 at the top, the scroll
+bar with it); the pane's own typing -- the browser's insertText, which reached nothing before W7 -- into the memo,
+"héllo 日本" with the accent and the CJK.  Seen: keys that come in the same moment as a click (a tool's click and
+typing in one go) go to the control that had the focus before it -- AESXCL takes an answer's keys as older than its click;
+a person's typing comes after.  Left: the file selector's folders (a TSelectDirectoryDialog in a page opens the
+browser's file picker: a folder picked -- `showDirectoryPicker`, else `<input webkitdirectory>` -- copied into the page
+and written back); the windows kept on a smaller page; the wheel in GemX's own server (GemX's step, not the page's).

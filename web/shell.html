@@ -26,10 +26,15 @@
              font: menu; z-index: 10; }
   .axw-ask div { margin-bottom: 12px; }
   .axw-ask input { display: block; margin-bottom: 12px; font: inherit; }
+  /* (W7) the text field that has the keyboard: an input method's text and text put in without keys come to it */
+  #axw-ime { position: fixed; left: 0; top: 0; width: 1px; height: 1em; padding: 0; border: 0; margin: 0; opacity: 0;
+             resize: none; overflow: hidden; outline: none; caret-color: transparent; font: 16px sans-serif; z-index: -1; }
 </style>
 </head>
 <body>
 <canvas id="screen" tabindex="0"></canvas>
+<textarea id="axw-ime" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+          aria-label="keyboard input"></textarea>
 <div id="status">Loading...</div>
 <script>
   var axwArgs = new URLSearchParams(location.search);
@@ -101,7 +106,7 @@
     }],
     onRuntimeInitialized: function () {
       document.getElementById('status').textContent = '';
-      document.getElementById('screen').focus();
+      axwFocus();
       if (axwArgs.get('steps')) axwSteps(axwArgs.get('steps'));
       if (axwArgs.get('inject') !== null) axwInject(axwArgs.get('inject'), axwArgs.get('name') || 'inject');
     }
@@ -194,13 +199,21 @@
     axwPasteKey = null;
   }
   document.addEventListener('paste', function (e) {
-    if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;    // (the page's own boxes)
+    if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName) && e.target.id !== 'axw-ime') return;   // (axwAsk's)
     var t = e.clipboardData && e.clipboardData.getData('text/plain');
     e.preventDefault();
     if (t && Module.FS) axwScrapPut(t);
     if (axwPasteKey) axwPasteGo();
     else if (t) Module.axwInput.push([3, 0x2F16, 4, 0x76, 0]);    // a paste with no key (the browser's menu): Ctrl+V
   });
+
+  // (W7) the keyboard to the hidden text field (#axw-ime), not the canvas: an input method works only in a text field;
+  // placed at the last click (X, Y), where an input method shows its window
+  function axwFocus(x, y) {
+    var t = document.getElementById('axw-ime');
+    if (x !== undefined) { t.style.left = Math.max(0, x) + 'px'; t.style.top = Math.max(0, y) + 'px'; }
+    t.focus({ preventScroll: true });
+  }
 
   // ---- the mouse and the keys, as GEM's ----
   (function () {
@@ -213,10 +226,26 @@
     c.addEventListener('mousemove', function (e) { var p = at(e); Module.axwInput.push([2, p[0], p[1], 0, 0]); });
     c.addEventListener('mousedown', function (e) {
       var p = at(e);
-      c.focus();
+      axwFocus(e.clientX, e.clientY);       // (W7) an input method's window by the click
       Module.axwInput.push([2, p[0], p[1], 0, 0], [1, buttons(e.buttons), 0, 0, 0]);
       e.preventDefault();
     });
+    // (W7) the wheel: GemX's WM_WHEEL to the window under the mouse (web\gem_web.c's input 7) -- three lines a
+    // notch, as Windows's (Chromium's notch 100 px: a line 33 px); a touchpad's pixels kept until they make a line
+    var LINE = 100 / 3, wacc = [0, 0];
+    c.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      var p = at(e), f = e.deltaMode === 1 ? LINE : e.deltaMode === 2 ? LINE * 15 : 1;
+      Module.axwInput.push([2, p[0], p[1], 0, 0]);
+      [e.deltaY, e.deltaX].forEach(function (d, k) {
+        wacc[k] += d * f;
+        var n = Math.trunc(wacc[k] / LINE);
+        if (n) {
+          wacc[k] -= n * LINE;
+          Module.axwInput.push([7, n, k, 0, 0]);
+        }
+      });
+    }, { passive: false });
     window.addEventListener('mouseup', function (e) {
       Module.axwInput.push([1, buttons(e.buttons), 0, 0, 0]);
     });
@@ -246,6 +275,8 @@
     }
     function key(e) {
       if (e.target && /^(BUTTON|INPUT)$/.test(e.target.tagName)) return;    // (the page's own: axwAsk's buttons)
+      if (e.isComposing || e.keyCode === 229) return;   // (W7) an input method's: its text comes when it is done
+      if (e.key === 'Dead') return;                     // (W7) an accent to come: the text field's input brings it
       var ks = kstate(e);
       if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'AltGraph'].indexOf(e.key) >= 0) {
         Module.axwInput.push([4, 0, ks, 0, 0]);
@@ -273,6 +304,36 @@
       e.preventDefault();
     }
     window.addEventListener('keydown', key);
+
+    // (W7) text that comes without keys -- an input method's (its composition ended), the browser's own insertText
+    // (dictation, an on-screen keyboard, a tool's typing) -- to the program a character at a time: ASCII with its
+    // key's scan code where the US layout has it; any other character its Unicode alone, word 0 (GemX's N9e, as a
+    // VNC viewer's Greek letter comes); a new line Return, a tab Tab
+    var ime = document.getElementById('axw-ime');
+    function textKeys(s) {
+      var n = 0;
+      for (var ch of s || '') {
+        var u = ch.codePointAt(0), code = '', up = false;
+        if (u === 10 || u === 13) { Module.axwInput.push([3, 0x1C0D, 0, 13, 0]); n++; continue; }
+        if (u === 9) { Module.axwInput.push([3, 0x0F09, 0, 9, 0]); n++; continue; }
+        if (u < 0x20 || u === 0x7F) continue;
+        if (/^[a-z]$/i.test(ch)) code = 'Key' + ch.toUpperCase(), up = ch !== ch.toLowerCase();
+        else if (/^\d$/.test(ch)) code = 'Digit' + ch;
+        else if (ch === ' ') code = 'Space';
+        var sc = u < 0x80 ? scan[code] || 0 : 0;
+        Module.axwInput.push([3, u < 0x80 ? (sc << 8) | u : 0, up ? 2 : 0, u, 0]);
+        n++;
+      }
+      if (n) axwLine('AXW text: ' + n + ' characters');
+    }
+    ime.addEventListener('compositionend', function (e) { textKeys(e.data); ime.value = ''; });
+    ime.addEventListener('input', function (e) {
+      if (e.isComposing || e.inputType === 'insertCompositionText') return;
+      if (/^insert(Text|ReplacementText|LineBreak|Paragraph)$/.test(e.inputType))
+        textKeys(/^insert(LineBreak|Paragraph)$/.test(e.inputType) ? '\n' : e.data !== null ? e.data : ime.value);
+      ime.value = '';
+    });
+    Module.axwText = textKeys;
     window.addEventListener('keyup', function (e) {
       if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'AltGraph'].indexOf(e.key) >= 0)
         Module.axwInput.push([4, 0, kstate(e), 0, 0]);
@@ -284,7 +345,9 @@
   //   place the output named)  down:X,Y  up  key:CODE (KeyboardEvent.code, +shift +ctrl +alt before it: key:ctrl+KeyQ)
   //   type:TEXT  shot:NAME (the canvas's picture to the server)  -- each as the browser's own events on the canvas, so
   //   the page's handlers take them as a person's.  scheme:light|dark (W5): the browser's colour scheme changed.
-  //   paste:TEXT (W6): Ctrl+V and the browser's paste event with TEXT.  resize:W,H (W6): the page that size
+  //   paste:TEXT (W6): Ctrl+V and the browser's paste event with TEXT.  resize:W,H (W6): the page that size.
+  //   insert:TEXT (W7): TEXT put in without keys.  compose:TEXT (W7): an input method's TEXT.  wheel:PLACE,DY[,DX]
+  //   (W7): the wheel turned there (PLACE a name or X,Y; DY, DX pixels, 100 a notch)
   function axwSteps(text) {
     var steps = text.split(';').filter(function (s) { return s.length; }), k = 0, seen = 0;
     var c = document.getElementById('screen');
@@ -389,6 +452,27 @@
       case 'resize':                // (W6) the page resized to W,H (the window's own size can't be changed from in it)
         var wh = a.split(',');
         Module.axwInput.push([6, +wh[0], +wh[1], 0, 0]);
+        break;
+      case 'insert':                // (W7) TEXT put in without keys (the browser's insertText), into the text field
+        var t = document.getElementById('axw-ime');
+        t.value = a;
+        t.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: a, bubbles: true }));
+        break;
+      case 'compose':               // (W7) an input method's TEXT: its composition, then its end
+        var ti = document.getElementById('axw-ime');
+        ti.dispatchEvent(new CompositionEvent('compositionstart', { data: '', bubbles: true }));
+        ti.value = a;
+        ti.dispatchEvent(new InputEvent('input', { inputType: 'insertCompositionText', data: a, isComposing: true,
+                                                   bubbles: true }));
+        ti.dispatchEvent(new CompositionEvent('compositionend', { data: a, bubbles: true }));
+        break;
+      case 'wheel':                 // (W7) the wheel turned at PLACE (a name or X,Y), DY pixels down[, DX right]
+        var wa = a.split(','), named = !/^-?\d+$/.test(wa[0]);     // NAME,DY[,DX] or X,Y,DY[,DX]
+        var wp = place(named ? wa[0] : wa[0] + ',' + wa[1]), wd = wa.slice(named ? 1 : 2);
+        if (!wp) { axwLine('steps: no place "' + a + '"'); return; }
+        var wr = c.getBoundingClientRect();
+        c.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: wr.left + wp[0],
+          clientY: wr.top + wp[1], deltaY: +(wd[0] || 0), deltaX: +(wd[1] || 0), deltaMode: 0 }));
         break;
       default:
         axwLine('steps: unknown step "' + s + '"');
@@ -640,7 +724,7 @@
       var b = box.querySelectorAll('button'), inp = box.querySelector('input');
       function done(ok) {
         box.remove();
-        document.getElementById('screen').focus();
+        axwFocus();
         resolve(value !== undefined ? (ok ? inp.value.trim() : '') : ok);
       }
       b[0].onclick = function () { done(true); };
