@@ -16,6 +16,7 @@ program (`aes_web.c`, as `spike\aes_win.c`); AESXCL on top, unchanged.
 | W5 | **The browser's look** (`look_web.c`: `prefers-color-scheme`, the accent colour, the system font). |
 | W6 | **The page's window.** The page resized: the AES's screen the page's size, the desktop and the bar laid out again (the framebuffer the display's, fixed); the clipboard, text, both ways (GEM's scrap and the browser's: a paste into the page, a copy out of the program). |
 | W7 | **Input without keys.** The wheel (GemX's WM_WHEEL to the window under the mouse: AESXCL's lists, memos, OnMouseWheel); text that comes without key presses (an input method's, the browser's insertText) through a hidden text field that has the keyboard. |
+| W8 | **Folders and windows.** A TSelectDirectoryDialog the browser's folder picker (the folder copied into the page, a file written there written back); the windows that run past a page made smaller asked back in (`WM_MOVED`). |
 
 **The look:** GemX's own theme first, as the AES draws every object anyway; the browser's look (the proposal's) in W5.
 
@@ -240,6 +241,32 @@ app's browser pane: the wheel over lists' list box (three lines a notch) and its
 bar with it); the pane's own typing -- the browser's insertText, which reached nothing before W7 -- into the memo,
 "héllo 日本" with the accent and the CJK.  Seen: keys that come in the same moment as a click (a tool's click and
 typing in one go) go to the control that had the focus before it -- AESXCL takes an answer's keys as older than its click;
-a person's typing comes after.  Left: the file selector's folders (a TSelectDirectoryDialog in a page opens the
-browser's file picker: a folder picked -- `showDirectoryPicker`, else `<input webkitdirectory>` -- copied into the page
-and written back); the windows kept on a smaller page; the wheel in GemX's own server (GemX's step, not the page's).
+a person's typing comes after.  Left: the file selector's folders (a TSelectDirectoryDialog in a page opens GemX's
+own folder dialog, the page's folders alone; W8); the windows kept on a smaller page (W8); the wheel in GemX's own
+server (GemX's step, not the page's).
+
+## W8
+
+- A folder chosen: a TSelectDirectoryDialog in a page is the browser's folder picker (`aesxcl\ax_dialogs.c`, under
+  `__EMSCRIPTEN__`, before GemX's own folder dialog, which lists the page's folders alone): `web\files_web.c`'s dialog
+  with save 2; `web\shell.html`'s `axwFolder` -- `showDirectoryPicker` (Edge, Chrome; read and write), else an
+  `<input webkitdirectory>` (Firefox, Safari: a copy, read only).  The folder's files are copied into the page's home
+  as `/home/web_user/NAME/...` (at most 2000 files, 256 MB: the rest left out and said so) and its path is the
+  program's: "AXW folder: PATH, N files, B bytes".  A file the program writes in it and closes is written back to the
+  person's folder through the picker's handle (`axwFolderOut`, in the close hook: "AXW folder: wrote PATH N bytes");
+  a file deleted or renamed in the page stays in the person's folder.
+- The windows kept on a smaller page: after the page is made smaller, each open window that runs past the desktop is
+  asked back -- GEM's `WM_MOVED`, the program moving it with `wind_set` as for a drag -- to where it fits, its size
+  kept; one larger than the desktop to its top left (`wind_keep_in`, added to the build's `wind.c`; `web\gem_web.c`'s
+  `page_resized`: "GEM: N windows asked back in").
+- Tests: `web\axfolder.c` (the web's own test program, page `axfolder`: a TSelectDirectoryDialog, the folder's files
+  listed, NOTE.TXT written there); steps `file:NAME` (as `?inject=`'s), `folderwrite:ROOT` (ROOT written back as a
+  picked folder is, to a stand-in for the picker's handle over the page's `/tmp/axw-person`); case `folder`
+  (lang's folder: "folder: 3 files: LangForm.xfm, po, strings.msg", "AXW folder: wrote /home/web_user/lang/NOTE.TXT
+  32 bytes"); aestest's page made 480x300 ("GEM: 1 window asked back in", "moved: ok").
+
+**Done 2026-12-09 (W8):** in Edge, all 30 cases pass: the 29 before (aestest now with its page made 480x300: its
+window asked back in, wholly inside, picture `out\aestest-6.png`) and `folder` (picture `out\folder-1.png`).  Not
+proven: the browser's own folder picker and its writing back -- the test names the folder and stands in for the
+picker's handle; a person's Edge or Chrome is the proof.  Left: a file deleted or renamed in a picked folder (the
+person's folder keeps it); the wheel in GemX's own server (GemX's step, not the page's).

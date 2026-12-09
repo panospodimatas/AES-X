@@ -93,6 +93,7 @@
           var p = stream && stream.path, wrote = stream && (stream.flags & 3) !== 0;
           var r = close.apply(this, arguments);
           if (wrote && p && axwSaveTo[p]) axwSaved(p);
+          if (wrote && p && !axwSaveTo[p]) axwFolderOut(p);   // (W8) in a folder picked: the person's folder's too
           if (wrote && p && /\/scrap\.txt$/i.test(p) && !axwScrapIn) axwScrapOut(p);   // (W6) a copy: the browser's too
           return r;
         };
@@ -347,7 +348,8 @@
   //   the page's handlers take them as a person's.  scheme:light|dark (W5): the browser's colour scheme changed.
   //   paste:TEXT (W6): Ctrl+V and the browser's paste event with TEXT.  resize:W,H (W6): the page that size.
   //   insert:TEXT (W7): TEXT put in without keys.  compose:TEXT (W7): an input method's TEXT.  wheel:PLACE,DY[,DX]
-  //   (W7): the wheel turned there (PLACE a name or X,Y; DY, DX pixels, 100 a notch)
+  //   (W7): the wheel turned there (PLACE a name or X,Y; DY, DX pixels, 100 a notch).  file:NAME (W8): the next file
+  //   or folder dialog's answer.  folderwrite:ROOT (W8): ROOT written back as a picked folder is, to /tmp/axw-person
   function axwSteps(text) {
     var steps = text.split(';').filter(function (s) { return s.length; }), k = 0, seen = 0;
     var c = document.getElementById('screen');
@@ -453,6 +455,12 @@
         var wh = a.split(',');
         Module.axwInput.push([6, +wh[0], +wh[1], 0, 0]);
         break;
+      case 'file':                  // (W8) the next Open, Save or folder dialog's answer, as ?inject='s file:
+        Module.axwNextFile = a;
+        break;
+      case 'folderwrite':           // (W8) the folder ROOT written back as a picked one is: to a stand-in for the
+        axwFolders[a] = axwTestFolder(axwPersonDir + a.substring(a.lastIndexOf('/')));   // picker's handle, the
+        break;                      // person's folder in the page's /tmp/axw-person
       case 'insert':                // (W7) TEXT put in without keys (the browser's insertText), into the text field
         var t = document.getElementById('axw-ime');
         t.value = a;
@@ -748,10 +756,12 @@
     if (Module.axwNextFile) {                         // a test's name
       p = Module.axwNextFile.charAt(0) === '/' ? Module.axwNextFile : axwHome + '/' + Module.axwNextFile;
       Module.axwNextFile = null;
-      if (save) axwSaveTo[p] = 'download';
-      axwLine('AXW file dialog: ' + (save ? 'save ' : 'open ') + p);
+      if (save === 2) axwMkdirs(p);                   // (W8) a folder: made if it is not there
+      else if (save) axwSaveTo[p] = 'download';
+      axwLine('AXW file dialog: ' + (save === 2 ? 'folder ' : save ? 'save ' : 'open ') + p);
       return p;
     }
+    if (save === 2) return axwFolder(title);
     var t = axwTypes(filter);
     if (save && !window.showSaveFilePicker) {         // no save picker: a download, by the name asked for here
       var name = await axwAsk(title || 'Save as', base || 'untitled.txt');
@@ -791,6 +801,107 @@
     axwSaveTo[p] = h;
     return p;
   };
+  // ---- (W8) a folder: the folder picker (showDirectoryPicker, Edge and Chrome; else an <input webkitdirectory>), its
+  // files copied into the page's home as /home/web_user/NAME/... (at most AXW_FOLDER_FILES files, AXW_FOLDER_BYTES
+  // bytes: the rest left out, said so); a file the program writes in it and closes is written back to the person's
+  // folder through the picker's handle (the <input>'s copy is read only).  Files deleted or renamed in the page stay
+  // in the person's folder
+  var AXW_FOLDER_FILES = 2000, AXW_FOLDER_BYTES = 256 * 1024 * 1024, axwFolders = {};   // a root's path: its handle
+  function axwMkdirs(p) {
+    var at = '';
+    p.split('/').forEach(function (s) {
+      if (!s) return;
+      at += '/' + s;
+      try { Module.FS.mkdir(at); } catch (e) { }       // (there already)
+    });
+  }
+  async function axwFolder(title) {
+    if (!(navigator.userActivation && navigator.userActivation.isActive) &&
+        !(await axwAsk(title || 'Choose a folder')))
+      return '';
+    var FS = Module.FS, n = 0, bytes = 0, left = 0, root = '';
+    function put(path, data) {
+      if (n >= AXW_FOLDER_FILES || bytes + data.length > AXW_FOLDER_BYTES) { left++; return; }
+      FS.writeFile(path, data);
+      n++;
+      bytes += data.length;
+    }
+    if (window.showDirectoryPicker) {
+      var h;
+      try { h = await window.showDirectoryPicker({ mode: 'readwrite' }); } catch (e) { return ''; }
+      root = axwHome + '/' + h.name;
+      axwMkdirs(root);
+      var copy = async function (dh, at) {
+        for await (var e of dh.values()) {
+          if (e.kind === 'directory') {
+            axwMkdirs(at + '/' + e.name);
+            await copy(e, at + '/' + e.name);
+          } else {
+            var f = await e.getFile();
+            if (n >= AXW_FOLDER_FILES || bytes + f.size > AXW_FOLDER_BYTES) { left++; continue; }
+            put(at + '/' + e.name, new Uint8Array(await f.arrayBuffer()));
+          }
+        }
+      };
+      await copy(h, root);
+      axwFolders[root] = h;
+    } else {
+      var files = await new Promise(function (resolve) {
+        var inp = document.createElement('input');
+        inp.type = 'file';
+        inp.webkitdirectory = true;
+        inp.onchange = function () { resolve(inp.files); };
+        inp.oncancel = function () { resolve(null); };
+        inp.click();
+      });
+      if (!files || !files.length) return '';
+      root = axwHome + '/' + files[0].webkitRelativePath.split('/')[0];
+      for (var i = 0; i < files.length; i++) {
+        var p = axwHome + '/' + files[i].webkitRelativePath;
+        axwMkdirs(p.substring(0, p.lastIndexOf('/')));
+        if (n >= AXW_FOLDER_FILES || bytes + files[i].size > AXW_FOLDER_BYTES) { left++; continue; }
+        put(p, new Uint8Array(await files[i].arrayBuffer()));
+      }
+      axwMkdirs(root);
+    }
+    axwLine('AXW folder: ' + root + ', ' + n + ' files, ' + bytes + ' bytes' + (left ? ', ' + left + ' left out' : '') +
+            (axwFolders[root] ? '' : ', read only'));
+    return root;
+  }
+  // (a test's: a folder handle's stand-in, the File System Access API's calls axwFolderOut makes, over the page's own
+  // files at DIR -- "the person's folder" that a test reads back)
+  var axwPersonDir = '/tmp/axw-person';
+  function axwTestFolder(dir) {
+    axwMkdirs(dir);
+    return {
+      getDirectoryHandle: async function (name) { return axwTestFolder(dir + '/' + name); },
+      getFileHandle: async function (name) {
+        return { createWritable: async function () {
+          var got = new Uint8Array(0);
+          return { write: async function (d) { got = d; },
+                   close: async function () { Module.FS.writeFile(dir + '/' + name, got); } };
+        } };
+      }
+    };
+  }
+  function axwFolderOut(p) {    // a file the program wrote and closed: in a picked folder, to the person's folder too
+    for (var root in axwFolders) {
+      if (p.indexOf(root + '/') !== 0) continue;
+      var parts = p.substring(root.length + 1).split('/'), data = Module.FS.readFile(p);   // (read now, as it closes)
+      (async function (dh) {
+        try {
+          for (var i = 0; i + 1 < parts.length; i++) dh = await dh.getDirectoryHandle(parts[i], { create: true });
+          var w = await (await dh.getFileHandle(parts[parts.length - 1], { create: true })).createWritable();
+          await w.write(data);
+          await w.close();
+          axwLine('AXW folder: wrote ' + p + ' ' + data.length + ' bytes');
+        } catch (e) {
+          axwLine('AXW folder: not written ' + p + ': ' + e);
+        }
+      })(axwFolders[root]);
+      return;
+    }
+  }
   function axwSaved(p) {        // the program closed a file it wrote, one it saves to: to the person's file
     var data = Module.FS.readFile(p), to = axwSaveTo[p], name = p.split('/').pop();
     axwLine('AXW saved ' + name + ' ' + data.length + ' bytes' + (to === 'download' ? ' (a download)' : ''));

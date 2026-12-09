@@ -6,8 +6,11 @@
  *   save: the browser's save picker (Edge, Chrome: the File System Access API) -- the program writes the path given
  *         and the page writes the file back to the person's file as the program closes it; elsewhere a download of
  *         it, by the name asked for
+ *   folder (save 2, W8): the browser's folder picker (showDirectoryPicker; else an <input webkitdirectory>) -- the
+ *         folder's files copied into the page's home (/home/web_user/NAME/...) and its path given back; a file the
+ *         program writes in it and closes is written back to the person's folder (the picker's alone)
  *
- * The person picks; a test names the file instead (?inject='s file:NAME, Module.axwNextFile).
+ * The person picks; a test names the file instead (?inject='s or ?steps='s file:NAME, Module.axwNextFile).
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include <stdio.h>

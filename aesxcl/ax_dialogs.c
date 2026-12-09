@@ -331,6 +331,16 @@ int ax_execute(AxControl *c)
         set_str(&d->file_name, path);
         return 1;
 #else
+#ifdef __EMSCRIPTEN__
+        if (c->variant == VAR_FOLDERDIALOG) {   /* (A10 W8) a web page's: the browser's folder picker, the folder
+                                                 * copied into the page (web\files_web.c, web\shell.html) */
+            char got[1024];
+            if (!axw_file_dialog(2, d->title, "", 0, d->file_name, got, sizeof(got)))
+                return 0;
+            set_str(&d->file_name, got);
+            return 1;
+        }
+#endif
 #ifdef AX_SHELL_DIALOGS
         if (c->variant == VAR_FOLDERDIALOG) {   /* (GemX) */
             char path[1024];

@@ -37,6 +37,7 @@ AESTEST_STEPS = ';'.join([
     'down:title', 'move:400,200', 'move:500,260', 'up', 'until:moved:',     # the window dragged by its title
     'wait:300', 'shot:aestest-5',
     'wheel:work,300', 'until:wheel: 9 lines', 'wheel:work,0,-100', 'until:wheel: -3 lines across',   # (W7) the wheel
+    'resize:480,300', 'until:GEM: 1 window asked back in', 'until:moved: ok', 'wait:300', 'shot:aestest-6',  # (W8)
     'click:closer', 'until:ended'])
 CASES = [
     ('vditest', '', ['workstation: ok', 'screen size: ok', 'fonts loaded: ok', 'red bar: ok', 'green bar: ok',
@@ -45,7 +46,7 @@ CASES = [
     ('aestest', 'env=GEMTRACE_MENU=1&steps=' + AESTEST_STEPS,
      ['appl_init: ok (1)', 'window: ok (1)', 'redraw: ok', '~key: h (0x2368', '~key: i (0x1769', 'button: 1 at ~',
       'alert: 1', '~dialog: OK, check off, text "AESXCL web"', '~moved: ok', '~wheel: 9 lines at ',
-      '~wheel: -3 lines across at ', 'closed', 'ended: 0 failed'],
+      '~wheel: -3 lines across at ', 'GEM: screen 480x300', 'GEM: 1 window asked back in', 'closed', 'ended: 0 failed'],
      ['~FAIL', '~steps: timeout', '~steps: no place', '~error:'], 90),
 ]
 # W4: GemX's Notepad as a page -- typed into, saved (Ctrl+S: the browser's save dialog, named by the test), a file
@@ -79,6 +80,16 @@ TEXT_STEPS = ';'.join([
 CASES.append(('text', 'env=AXTRACE=1&scheme=light&steps=' + TEXT_STEPS,
               ['AXW text: 6 characters', 'AXW text: 3 characters', 'ended: Edit1 "AESXCL wörld日本語"', 'GEM: ended'],
               ['~steps: timeout', '~steps: no place', '~error:'], 90, 'form1', 'GEM: ended'))
+# W8: a folder chosen (web\axfolder.c's TSelectDirectoryDialog): the page's lang folder named for the picker, written
+# back as a picked folder is (folderwrite: a stand-in for the picker's handle); its files listed, NOTE.TXT written there
+FOLDER_STEPS = ';'.join([
+    'until:AESXCL: form Form1', 'wait:400', 'folderwrite:/home/web_user/lang', 'file:lang', 'click:ButtonFolder',
+    'until:AXW folder: wrote', 'wait:300', 'shot:folder-1', 'click:ButtonClose', 'until:ended'])
+CASES.append(('folder', 'env=AXTRACE=1&scheme=light&steps=' + FOLDER_STEPS,
+              ['AXW file dialog: folder /home/web_user/lang', 'folder: /home/web_user/lang',
+               'folder: 3 files: LangForm.xfm, po, strings.msg', 'folder: wrote NOTE.TXT',
+               'AXW folder: wrote /home/web_user/lang/NOTE.TXT 32 bytes', 'ended'],
+              ['~steps: timeout', '~steps: no place', '~error:', '~not written'], 60, 'axfolder', 'AESXCL: ended'))
 # W6: Notepad's own copy and paste (Scintilla's text through AESXCL's clipboard, GEM's scrap): typed, Ctrl+A, Ctrl+C,
 # " and paste" pasted after it; the case ends with its steps (Notepad would ask to save the change)
 NOTEPAD_CLIP_STEPS = ';'.join([

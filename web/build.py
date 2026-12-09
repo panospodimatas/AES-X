@@ -57,6 +57,8 @@ DEMOS['cppdemo'] = ([os.path.join(AX, 'demo', 'cpp', n) for n in ('Project1.cpp'
 DEMOS['rsc'] = ([os.path.join(AX, 'demo', 'rsc.c')], ((os.path.join(REPO, 'spike', 'testdata', 'rsc'), '/home/web_user/rsc'),))
 DEMOS['desc'] = ([os.path.join(AX, 'demo', 'desc.c')],    # (its file list's ItemIndex 1: a second file beside the
                  ((os.path.join(AX, 'demo', 'desc.c'), '/home/web_user/desc.c'),))   # picture it writes, as ax0's folder has)
+# W8: a TSelectDirectoryDialog in a page (web\axfolder.c, the web's own test program): lang's folder there to be chosen
+DEMOS['axfolder'] = ([os.path.join(HERE, 'axfolder.c')], ((os.path.join(AX, 'demo', 'lang'), '/home/web_user/lang'),))
 # (a page's working folder is /home/web_user, its HOME (web\shell.html): the files where the demos look, as
 # ax0's ~/axdemos)
 
@@ -151,6 +153,24 @@ def vendor():
           'int wind_at_owner(int16_t x, int16_t y, int16_t *handle)   /* (AES-X web\\build.py: the wheel) */\n{\n'
           '    int h = window_at(x, y);\n    *handle = (int16_t)h;\n'
           '    return h > 0 && !win[h].hidden && gem_alive(win[h].owner) ? win[h].owner : -1;\n}\n\n'
+          'int wind_mouse_owner(void)\n{\n')
+    # W8: the windows kept on a smaller page -- each open window that runs past the desktop asked back (WM_MOVED, GEM's
+    # way: its program moves it, wind_set) to where it fits, its size kept; one larger than the desktop to its top left
+    patch(wd, 'int wind_mouse_owner(void)\n{\n',
+          'int wind_keep_in(void)                    /* (AES-X web\\build.py: the page made smaller) */\n{\n'
+          '    int asked = 0;\n'
+          '    for (int k = 0; k < norder; k++) {\n'
+          '        int h = order[k];\n'
+          '        if (h <= 0 || win[h].hidden || !gem_alive(win[h].owner))\n            continue;\n'
+          '        struct wrect r = win[h].cur;\n'
+          '        int x = r.x + r.w > desk.x + desk.w ? desk.x + desk.w - r.w : r.x;\n'
+          '        int y = r.y + r.h > desk.y + desk.h ? desk.y + desk.h - r.h : r.y;\n'
+          '        if (x < desk.x)\n            x = desk.x;\n'
+          '        if (y < desk.y)\n            y = desk.y;\n'
+          '        if (x == r.x && y == r.y)\n            continue;\n'
+          '        r.x = (int16_t)x, r.y = (int16_t)y;\n'
+          '        message(win[h].owner, WM_MOVED, (int16_t)h, r);\n'
+          '        asked++;\n    }\n    return asked;\n}\n\n'
           'int wind_mouse_owner(void)\n{\n')
     #   the AES's screen (form_center's, a pop-up's room) is the page's view, not the VDI's framebuffer
     ae = os.path.join(SRC, 'lib', 'aes', 'aes.c')

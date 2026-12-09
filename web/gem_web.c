@@ -39,6 +39,7 @@ void gemsys_view(unsigned *w, unsigned *h);
 void axw_view_set(unsigned *w, unsigned *h);
 void wind_screen_size(int w, int h);            /* (web\build.py's, in wind.c) */
 int wind_at_owner(int16_t x, int16_t y, int16_t *handle);   /* (web\build.py's, in wind.c: W7) */
+int wind_keep_in(void);                         /* (web\build.py's, in wind.c: W8) */
 
 struct gem_state *gs;
 short vh;                                   /* the server's own workstation: the frames', the menu bar's */
@@ -197,7 +198,10 @@ static void page_resized(unsigned w, unsigned h)
     gs->height = h;
     wind_screen_size((int)w, (int)h);
     wind_redraw_screen();
+    int asked = wind_keep_in();                 /* (W8) windows past the page asked back in: WM_MOVED */
     printf("GEM: screen %ux%u\n", w, h);
+    if (asked)
+        printf("GEM: %d window%s asked back in\n", asked, asked == 1 ? "" : "s");
     fflush(stdout);
 }
 
