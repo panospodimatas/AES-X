@@ -53,3 +53,51 @@ Later: Wayland (a shell of its own); the desktop's global menu (DBusMenu, KDE Pl
 the bars, line, rounded box, ellipse, Unifont and Noto Sans text -- "ended: 0 failed"
 (`D:\claudelocal\aesxcl-linux\out\vditest.png`); on the VM's Xfce desktop its window is the window manager's, framed
 and titled (`vditest-xfce.png`, QEMU's monitor's screen dump).
+
+## L2
+
+- `linux\aes_x11.c`, `spike\aes_win.c`'s counterpart: the AES's server for the one program, inside it.  libaes's calls
+  in slot 1 answered at once, or held (`evnt_multi`, `appl_read`) while the X events run (`gemsys_wait`: the X
+  connection polled, a timer's deadline the longest wait).  GemX's own `gemsys.c` is built too, its calls to GEM.PRG
+  (`gemsys_gem`, `_ask`, `_wait`, `_wake`, `_screen`, `_dirty`, `_shm_*`) renamed out of the way in the copy
+  (`linux\build.py`), the rest of it (the keyboard's layout, the code pages, the program's own path) used as it is;
+  `linux\x11_screen.c` (L1's) is now `vditest`'s alone, the same calls answered as "no server".
+- The screen: one framebuffer the X screen's size, in MIT-SHM's shared memory (`XShmPutImage`; a display elsewhere:
+  the process's own, `XPutImage`); what the VDI drew (its dirty tiles) put into each window that shows it, when the
+  last `wind_update(END_UPDATE)` comes.
+- Each AES window a native X window, the window manager's (S2): its title (`_NET_WM_NAME`, UTF-8), its frame's
+  buttons the window's kind's (Motif's hints; no `SIZER`: a fixed size), its place its own (`StaticGravity`).  The
+  window manager's frame is learned before the first window opens (`_NET_REQUEST_FRAME_EXTENTS`; Xfce's: 5, 5, 29,
+  5), so `wind_calc`'s sums are the real frame's plus the menu bar's.  The window manager's moving and sizing come as
+  `WM_MOVED` and `WM_SIZED` (the program's own `wind_set`s told apart: the places it asked, their `ConfigureNotify`s
+  awaited), its close button as `WM_CLOSED` (`WM_DELETE_WINDOW`), its activating as `WM_NEWTOP`; `Expose` puts the
+  framebuffer back and asks the program for a `WM_REDRAW` (what was under another window).  Overlays (ops 150, 151,
+  as on Windows: a `form_dial` dialog, an alert) are frameless windows of ours (override-redirect).
+- The mouse: the buttons (a second press within 400 ms: GEM's double click), the wheel (buttons 4 to 7) as
+  `WM_WHEEL` (345) to the window under it, 3 lines a notch.  The keys: through the input method (XIM,
+  `Xutf8LookupString`), each character as Unicode with GEM's key word (the PC's scan code, as GEM's; the special keys
+  from a table); the shift keys for `Kbshift` too.  The cursor: the AES's mouse form as an X cursor.
+- The menu bar: a bar at the top of each framed window (as Windows's menu bar), its titles from libaes's copy of the
+  program's tree (`GEM MENU 01`); a drop-down a window of ours, the pointer and the keys the menu's while it is open
+  (the arrows, Return, Escape), submenus beside their items; `menu_popup` the same menus (`spike\aesx\menu_native.inc`
+  patched into libaes's `menu.c`, as on Windows).  Drawn with cairo in Noto Sans (the fonts beside the program),
+  plain colours till L4.
+- The clipboard: the scrap a folder of ours (`~/.cache/AESXCL/scrap/`), its `SCRAP.TXT` the `CLIPBOARD` selection's
+  text both ways: written by the program, ours to give (`UTF8_STRING`, `STRING`, `TEXT`); `scrp_read` asks the
+  selection's owner for it; at the end it is handed to a clipboard manager if one runs (`SAVE_TARGETS`).
+- `shel_write` starts the program beside this one; `shel_get`/`shel_put`, the default command: kept here.  The file
+  selector, for now, GemX's own (libaes's `fsel.c`, built, as on the web).  libaes as the web builds it (all of it but
+  `xlate.c`), with Windows's patches but those of its look: `intptr_t` for the pointer-sized fields, `wind_calc` the
+  shell's (`aesw_calc`), the overlays' ops, `menu_popup` the shell's.  `tos_posix.c` gains the basepage (`_base`: the
+  command line, from `argv`).
+- Tests (`AESW_INJECT`, Windows's steps but those of native windows and dialogs; and `mbar:N` the bar's title N
+  opened, `mshot:FILE`, `drag:DX,DY`, `scrap`, `scrapw:TEXT`): the web's `aestest` on Xvfb -- its window and dialog,
+  keys, the wheel, a click, the bar's menus (an item chosen with `pick:`), the alert answered with Return, the dialog
+  (`form_do`) typed into, the window sized and moved -- "ended: 0 failed"; the same driven by real X input
+  (`xdotool`: typed text through the input method, é the Atari set's 0x82 as GemX's AES gives it; clicks; the wheel
+  both ways); the clipboard both ways (`xclip`, Japanese too); on the VM's Xfce: the frame, title and buttons the
+  window manager's, its moving, sizing and closing as the program's messages, the menu opened and chosen with the
+  mouse (`D:\claudelocal\aesxcl-linux\out\aestest-xfce.png`, `wm2a.png`, `wm2b.png`).
+
+**Done 2026-12-09 (L2).**  Not yet: the frame's scroll bars (`HSLIDE`, `VSLIDE` and their arrows; Windows has the
+system's), an `INCR` (large) selection, the menu bar's keys (F10, Alt), a second monitor's work area.

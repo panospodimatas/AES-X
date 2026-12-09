@@ -3,8 +3,8 @@
  *
  * As web\gemsys_web.c's and spike\gemsys_win.c's: a font folder searched (Fsetdta, Fsfirst, Fsnext; its pattern's case
  * ignored, as on a FAT disk), no MOUSE: device (Fopen), no shared libraries (Slbopen), the shift keys as the shell's
- * last event had them (Kbshift: axl_set_shift).  The screen, shared memory and the rest of gemsys.h are GemX's own
- * gemsys.c, which is Linux's already: a program with no GEM.PRG gets a private framebuffer. */
+ * last event had them (Kbshift: axl_set_shift); the basepage (_base) libaes's shel_read reads the command line from.
+ * The rest of gemsys.h is GemX's own gemsys.c, which is Linux's already (its calls to GEM.PRG linuxes_x11.c's). */
 #include <dirent.h>
 #include <fnmatch.h>
 #include <poll.h>
@@ -13,6 +13,25 @@
 #include <string.h>
 #include "osbind.h"
 #include "mintbind.h"
+#include "basepage.h"
+
+/* the basepage: its command line GEM's (a length byte, then the arguments, blanks between), from the program's argv
+ * (a constructor's arguments, as the C library calls it, on Linux and the BSDs) */
+static BASEPAGE page_base;
+BASEPAGE *_base = &page_base;
+
+__attribute__((constructor)) static void base_init(int argc, char **argv)
+{
+    char *c = page_base.p_cmdlin;
+    int n = 0;
+    for (int i = 1; i < argc && argv; i++)
+        n += snprintf(c + 1 + n, n < 125 ? (size_t)(126 - n) : 1, "%s%s", i > 1 ? " " : "", argv[i]);
+    if (n > 125)
+        n = 125;
+    c[0] = (char)n;
+    c[1 + n] = 0;
+    page_base.p_dta = c;
+}
 
 static _DTA *g_dta;
 static DIR *g_dir;

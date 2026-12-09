@@ -1,10 +1,12 @@
-/* x11_screen.c - AESXCL for Linux and the BSDs (A8, L1): the VDI's framebuffer shown in an X window.
+/* x11_screen.c - AESXCL for Linux and the BSDs (A8, L1): a VDI program's framebuffer shown in an X window.
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * L1's: one window the framebuffer's size (gemsys.c's private screen: GEM_MODE, else 1024x768), the framebuffer put
- * into it whole (XPutImage; its pixels XRGB8888, an X TrueColor visual's own order).  axw_present() -- the name the
- * web's vditest.c calls -- shows it; with AXL_SHOT=FILE it is written to a PNG too (cairo), with AXL_HOLD=S the
- * window stays S seconds.  L2's aes_x11.c makes a window for each AES window instead. */
+ * For a program of the VDI alone (the web's vditest.c), no AES: the server's calls gemsys.c makes to GEM.PRG
+ * (renamed out of the way by linux\build.py) answered here as "no server", and the screen a framebuffer of the
+ * process's own (GEM_MODE's size, else 1024x768), white from the start.  axw_present() -- the name the web's vditest.c
+ * calls -- shows it whole in one window (XPutImage; its pixels XRGB8888, an X TrueColor visual's own order); with
+ * AXL_SHOT=FILE it is written to a PNG too (cairo), with AXL_HOLD=S the window stays S seconds.  An AES program has
+ * linux\aes_x11.c instead: a window for each AES window. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,7 +14,51 @@
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <cairo.h>
+#include "gemshm.h"
 #include "gemsys.h"
+
+static void *g_fb;
+static unsigned g_w, g_h;
+static struct gem_dirty *g_dirty;
+
+int gemsys_screen(void **fb, unsigned *w, unsigned *h, unsigned *bits, size_t *pitch)
+{
+    if (!g_fb) {
+        unsigned mw = 1024, mh = 768;
+        const char *m = getenv("GEM_MODE");
+        if (m && (sscanf(m, "%ux%u", &mw, &mh) != 2 || mw < 320 || mh < 200 || mw > 8192 || mh > 8192))
+            mw = 1024, mh = 768;
+        g_fb = malloc((size_t)mw * mh * 4);
+        if (!g_fb)
+            return -1;
+        memset(g_fb, 0xFF, (size_t)mw * mh * 4);   /* white, as the web's and Windows's are */
+        g_w = mw, g_h = mh;
+        unsigned cols = (mw + GEM_TILE_W - 1) / GEM_TILE_W, rows = (mh + GEM_TILE_H - 1) / GEM_TILE_H;
+        g_dirty = calloc(1, sizeof(*g_dirty) + (size_t)cols * rows);
+        g_dirty->magic = GEM_DIRTY_MAGIC;
+        g_dirty->tile_w = GEM_TILE_W;
+        g_dirty->tile_h = GEM_TILE_H;
+        g_dirty->cols = (uint16_t)cols;
+        g_dirty->rows = (uint16_t)rows;
+    }
+    *fb = g_fb;
+    *w = g_w;
+    *h = g_h;
+    *bits = 32;
+    *pitch = (size_t)g_w * 4;
+    return 0;
+}
+
+struct gem_dirty *gemsys_dirty(void) { return g_dirty; }
+
+/* no server */
+struct gem_state *gemsys_gem(int *slot) { if (slot) *slot = 0; return NULL; }
+int gemsys_ask(void) { return -1; }
+int gemsys_wait(void) { return -1; }
+void gemsys_wake(void) { }
+void *gemsys_shm_create(const char *name, size_t size) { (void)name; (void)size; return NULL; }
+void *gemsys_shm_open(const char *name, size_t *size) { (void)name; (void)size; return NULL; }
+void gemsys_shm_close(void *addr) { (void)addr; }
 
 static Display *g_dpy;
 static Window g_win;
@@ -42,17 +88,6 @@ static int open_window(void *fb, unsigned w, unsigned h, size_t pitch)
         XNextEvent(g_dpy, &e);
     while (e.type != Expose);
     return 0;
-}
-
-/* the screen white from the start, as the web's and Windows's are (gemsys.c's private memfd starts black: on GemX
- * GEM.PRG paints the desktop over it at once) -- before main, so before the VDI draws */
-__attribute__((constructor)) static void screen_white(void)
-{
-    void *fb;
-    unsigned w, h, bits;
-    size_t pitch;
-    if (!gemsys_screen(&fb, &w, &h, &bits, &pitch))
-        memset(fb, 0xFF, pitch * h);
 }
 
 void axw_present(void)

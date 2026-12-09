@@ -27,6 +27,9 @@ FONTS = ('UNIFONT.OTF', 'NOTOSANS.TTF', 'NOTOSANB.TTF', 'FIRACODE.TTF', 'FIRACOD
          'OFL-UNIFONT.TXT', 'OFL-NOTO.TXT', 'OFL-FIRA.TXT')
 COMPAT = ('osbind.h', 'mintbind.h', 'sound.h')  # spike\compat's TOS headers: the calls linux\tos_posix.c makes;
                                                 # sound.h GemX's sound API, silent (v_sound)
+# gemsys.c's calls to GEM.PRG, which linux\aes_x11.c answers itself (renamed gemprg_* in the copy)
+SERVER_CALLS = ('gemsys_gem', 'gemsys_ask', 'gemsys_wait', 'gemsys_wake', 'gemsys_screen', 'gemsys_dirty',
+                'gemsys_shm_create', 'gemsys_shm_open', 'gemsys_shm_close')
 SSH = ['ssh', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null',
        '-o', 'LogLevel=ERROR', '-i', os.path.join(VM, 'ssh', 'id_ed25519'), '-p', PORT, USER + '@127.0.0.1']
 
@@ -70,9 +73,52 @@ def vendor():
                         '#define S_SETCOOKIE 9\nlong Ssystem(int mode, long arg1, long arg2);\n#endif')
     # libvdi's fonts: the folder fonts/ beside the program (as spike\build.ps1's cairo build), not GemX's /System/Fonts
     patch(os.path.join(s, 'lib', 'vdi', 'vditext.c'), '"/System/Fonts/"', '"fonts/"')
+    # L2: the AES's server is the program's own (linux\aes_x11.c, as spike\aes_win.c on Windows): gemsys.c's calls to
+    # GEM.PRG (its socket, its shared screen, its shared memory by name) renamed in the copy, out of the way -- the rest
+    # of it (the keyboard's layout, the code pages, events, mutexes, the program's own path) is used as it is
+    gs = os.path.join(s, 'lib', 'sys', 'gemsys.c')
+    patch(gs, 'static size_t pages(size_t n)',
+          '/* (AES-X linux\\build.py: the server is the program\'s own, linux\\aes_x11.c) */\n' +
+          ''.join('#define %s gemprg_%s\n' % (n, n[7:]) for n in SERVER_CALLS) + '\nstatic size_t pages(size_t n)')
+    a = os.path.join(s, 'lib', 'aes')
+    #  - pointer-sized fields are `long` in libaes: intptr_t (as spike\build.ps1's; the same width on LP64, but so
+    #    the copy is the one the other builds have)
+    patch(os.path.join(a, 'aes.h'), 'long ub_parm;', 'intptr_t ub_parm;')
+    patch(os.path.join(a, 'aes.h'), 'long pb_parm;', 'intptr_t pb_parm;')
+    #  - wind_calc's sums are the native frame's (aes_x11.c: the window manager's frame, the menu bar in the window)
+    wf = os.path.join(a, 'wframe.h')
+    patch(wf, 'static inline struct wrect wf_calc(int type, int kind, struct wrect r)',
+          'struct wrect aesw_calc(int type, int kind, struct wrect r);\n'
+          'static inline struct wrect wf_calc_gem(int type, int kind, struct wrect r)')
+    patch(wf, '/* The parts, as a click finds them */',
+          'static inline struct wrect wf_calc(int type, int kind, struct wrect r) { return aesw_calc(type, kind, r); }\n'
+          '/* The parts, as a click finds them */')
+    #  - what is drawn on the screen in no window (a form_dial dialog, an alert: kind 0; a pop-up menu: kind 1) is told
+    #    to the server (ops 150 and 151), which shows it in a window of its own (an overlay), as spike\build.ps1's
+    patch(os.path.join(a, 'aes_int.h'), 'void aes_screen_keep(short x, short y, short w, short h);',
+          'void aes_screen_keep(short x, short y, short w, short h, short kind);')
+    fm = os.path.join(a, 'form.c')
+    patch(fm, 'void aes_screen_keep(short x, short y, short w, short h)',
+          'void aes_screen_keep(short x, short y, short w, short h, short kind)')
+    patch(fm, '    nkept++;', '    nkept++;\n    { short in5[5] = { kind, x, y, w, h }; aes_server(150, in5, 5, NULL, 0); }')
+    patch(fm, '    free(kept[nkept].pixels);',
+          '    free(kept[nkept].pixels);\n    { short in1[1] = { 0 }; aes_server(151, in1, 1, NULL, 0); }')
+    patch(fm, 'aes_screen_keep((short)(x - 3), (short)(y - 3), (short)(w + 6), (short)(h + 6));',
+          'aes_screen_keep((short)(x - 3), (short)(y - 3), (short)(w + 6), (short)(h + 6), 0);')
+    mn = os.path.join(a, 'menu.c')
+    patch(mn, 'aes_screen_keep((short)(nx - 3), (short)(ny - 3), (short)(br.g_w + 6), (short)(br.g_h + 6));',
+          'aes_screen_keep((short)(nx - 3), (short)(ny - 3), (short)(br.g_w + 6), (short)(br.g_h + 6), 1);')
+    #  - menu_popup is the shell's pop-up menu, the menu bar's own (spike\aesx\menu_native.inc, as on Windows)
+    inc = open(os.path.join(REPO, 'spike', 'aesx', 'menu_native.inc'), encoding='utf-8').read().replace('\r\n', '\n')
+    head = 'short aes_menu_popup(MENU *in, short x, short y, MENU *out)\n{\n    if (!in || !in->mn_tree || !out)\n        return 0;'
+    patch(mn, head, inc + head + '\n    {\n        int nr = native_popup(in, x, y, out);\n        if (nr >= 0) {\n'
+          '            if (!nr)\n                memset(out, 0, sizeof(*out));\n            return (short)nr;\n        }\n    }')
     shutil.copytree(HERE, os.path.join(SRC, 'linux'), ignore=shutil.ignore_patterns('*.py', '__pycache__'))
     os.makedirs(os.path.join(SRC, 'web'))
-    shutil.copy(os.path.join(REPO, 'web', 'vditest.c'), os.path.join(SRC, 'web', 'vditest.c'))
+    for n in ('vditest.c', 'aestest.c'):
+        shutil.copy(os.path.join(REPO, 'web', n), os.path.join(SRC, 'web', n))
+    os.makedirs(os.path.join(SRC, 'spike'))
+    shutil.copy(os.path.join(REPO, 'spike', 'hello.c'), os.path.join(SRC, 'spike', 'hello.c'))
     os.makedirs(os.path.join(SRC, 'fonts'))
     for n in FONTS:
         shutil.copy(os.path.join(FONTSRC, n), os.path.join(SRC, 'fonts', n))
