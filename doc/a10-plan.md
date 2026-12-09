@@ -166,8 +166,9 @@ All cases pass: vditest, aestest, notepad and the 22 ax cases.
 **Done 2026-12-09 (W5):** in Edge, all 26 cases pass with the browser's look: vditest, aestest, notepad, the 22 ax
 cases and `look` (form1 in light, its scheme changed to dark and back while it runs: "GEM: theme web-dark", AESXCL's
 "theme web-dark" and "theme web-light"; pictures `out\look-1.png`, `look-2.png`).  Seen, not fixed: in dark, an
-up-down's lower arrow is drawn on a light square.  Notepad's page was not rebuilt for W5 (it keeps W4's build, GemX's
-own theme): on this PC GemX's package cache (`D:\claudelocal\gemx\src\pkg`, Scintilla's and Lexilla's folders among
-them) came over readable by the administrators alone.
+up-down's lower arrow is drawn on a light square.  Notepad rebuilt with W5 once GemX's package cache was readable again
+(it had come over to this PC readable by the administrators alone): its case passes, its frame, bar, tab and status
+bar in either scheme; its editor stays white in dark, as on GemX -- Notepad sets Scintilla's colours itself
+(`apps\notepad\notepad.c`: black on white, the margin and the caret line light), not from the theme.
 Left for later: the page resized; the clipboard (the browser's, text); text put in without key presses (an input
 method's, a paste); the wheel (GemX's AES has none yet); the file selector's folders.
