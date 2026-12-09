@@ -138,6 +138,21 @@ def vendor():
     patch(ob, 'if (!strcmp(name, "Noto Sans")) {', 'if (!strcmp(name, look()->font[TF_UI].family)) {')
     patch(ob, '        vst_point(vh, 10, &cw, &ch, &bw, &bh);',
           '        vst_point(vh, (short)(look()->font[TF_UI].points > 0 ? look()->font[TF_UI].points : 10), &cw, &ch, &bw, &bh);')
+    # W6: the page resized -- GEM.PRG's screen and desktop rectangles set again (web\gem_web.c's page_resized), as
+    # wind_init sets them, without its fonts loaded again
+    wd = os.path.join(SRC, 'server', 'wind.c')
+    patch(wd, 'void wind_init(int w, int h)\n{\n',
+          'void wind_screen_size(int w, int h)            /* (AES-X web\\build.py: the page resized) */\n{\n'
+          '    screen = (struct wrect){ 0, 0, (int16_t)w, (int16_t)h };\n'
+          '    desk = deskall = (struct wrect){ 0, WF_MENU_H, (int16_t)w, (int16_t)(h - WF_MENU_H) };\n}\n\n'
+          'void wind_init(int w, int h)\n{\n')
+    #   the AES's screen (form_center's, a pop-up's room) is the page's view, not the VDI's framebuffer
+    ae = os.path.join(SRC, 'lib', 'aes', 'aes.c')
+    for side in ('width', 'height'):
+        patch(ae, 'int aes_screen_%s(void)\n{\n    screen_handle();\n    return screen_%s;\n}' % (side, side[0]),
+              'void gemsys_view(unsigned *w, unsigned *h);\n'
+              'int aes_screen_%s(void)\n{\n    screen_handle();\n    unsigned vw_, vh_;\n    gemsys_view(&vw_, &vh_);\n'
+              '    return (int)%s;\n}' % (side, 'vw_' if side == 'width' else 'vh_'))
 
 
 def includes():

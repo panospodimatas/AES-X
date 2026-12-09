@@ -35,6 +35,9 @@
 
 void axw_present(void);
 void axw_set_shift(long s);
+void gemsys_view(unsigned *w, unsigned *h);
+void axw_view_set(unsigned *w, unsigned *h);
+void wind_screen_size(int w, int h);            /* (web\build.py's, in wind.c) */
 
 struct gem_state *gs;
 short vh;                                   /* the server's own workstation: the frames', the menu bar's */
@@ -127,7 +130,7 @@ void gem_message(int to, const int16_t m[8])
 
 /* what web/shell.html queued since the last look, five numbers an event: 1 the buttons (a); 2 the mouse at (a, b);
  * 3 a key (its word a, the shift keys b, its Unicode c, 0 none); 4 the shift keys alone (b); 5 the browser's colour
- * scheme changed (W5) */
+ * scheme changed (W5); 6 the page resized to a by b (W6) */
 EM_JS(int, axw_input_poll, (int *out, int max), {
     var q = Module.axwInput || [], n = 0;
     while (q.length && n + 5 <= max) {
@@ -180,6 +183,23 @@ static void look_again(void)
     fflush(stdout);
 }
 
+/* 6 (W6): the page resized to W by H -- the AES's screen that size (the view: the framebuffer's top left part, which
+ * the VDI's workstations keep), the desktop and the menu bar laid out again (wind_screen_size, web\build.py's in
+ * wind.c: GEM.PRG's screen and desktop rectangles, as wind_init sets them) and the screen drawn anew.  The windows stay where they are (GEM has no word to tell a program the
+ * screen changed): one left beyond a smaller page is out of sight until the page grows again */
+static void page_resized(unsigned w, unsigned h)
+{
+    axw_view_set(&w, &h);
+    if (w == gs->width && h == gs->height)
+        return;
+    gs->width = w;
+    gs->height = h;
+    wind_screen_size((int)w, (int)h);
+    wind_redraw_screen();
+    printf("GEM: screen %ux%u\n", w, h);
+    fflush(stdout);
+}
+
 static void take_input(void)
 {
     int ev[5 * 64];
@@ -226,6 +246,9 @@ static void take_input(void)
                 break;
             case 5:
                 look_again();
+                break;
+            case 6:
+                page_resized((unsigned)(uint16_t)a, (unsigned)(uint16_t)b);
                 break;
             }
             for (int i = 1; i < GEM_SLOTS; i++)
@@ -524,10 +547,8 @@ static void server_start(void)
     const struct theme *t = theme_get();
     snprintf(gs->theme, sizeof(gs->theme), "%.159s", t->path);
     snprintf(gs->theme_accent, sizeof(gs->theme_accent), "%.15s", t->accent_name);
-    unsigned w, h, bits;
-    size_t pitch;
-    void *fb;
-    gemsys_screen(&fb, &w, &h, &bits, &pitch);
+    unsigned w, h;
+    gemsys_view(&w, &h);                        /* (W6) the AES's screen: the page, the framebuffer's top left part */
     gs->width = w;
     gs->height = h;
     memcpy(gs->magic, GEM_MAGIC, sizeof(gs->magic));    /* ready: the VDI opened below finds GEM */

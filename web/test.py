@@ -68,6 +68,27 @@ CASES.append(('look', 'env=AXTRACE=1&scheme=light&steps=' + LOOK_STEPS,
               ['~AXW look scheme=light;canvas=', '~AXW look scheme=dark;canvas=', 'GEM: theme web-dark',
                'AESXCL: theme web-dark', 'AESXCL: theme web-light', 'click: ButtonClose', 'GEM: ended'],
               ['~steps: timeout', '~steps: no place', '~error:'], 90, 'form1', 'GEM: ended'))
+# W6: Notepad's own copy and paste (Scintilla's text through AESXCL's clipboard, GEM's scrap): typed, Ctrl+A, Ctrl+C,
+# " and paste" pasted after it; the case ends with its steps (Notepad would ask to save the change)
+NOTEPAD_CLIP_STEPS = ';'.join([
+    'until:AESXCL: control NotepadForm.Editor', 'wait:800', 'click:Editor', 'type:copy me', 'key:ctrl+KeyA',
+    'wait:300', 'key:ctrl+KeyC', 'until:AXW clipboard: copied', 'key:End', 'paste: and paste',
+    'until:AXW clipboard: pasted', 'wait:400', 'shot:notepad-clip'])
+CASES.append(('notepad-clip', 'env=AXTRACE=1&scheme=light&steps=' + NOTEPAD_CLIP_STEPS,
+              ['AESXCL: click NotepadForm.SelectAllItem', 'AESXCL: click NotepadForm.CopyItem',
+               'AXW clipboard: copied 7 characters', 'AXW clipboard: pasted 10 characters', 'steps: done'],
+              ['~steps: timeout', '~steps: no place', '~error:'], 60, 'notepad', 'steps: done'))
+# W6: the page's window -- form1's name copied (Ctrl+C: GEM's scrap, and the browser's clipboard), " web" pasted after
+# it (Ctrl+V with the browser's paste event: the scrap first, then the key), the page made smaller (the AES's screen
+# and bar laid out again), the form closed by its button there; pictures clip-1 (the paste), clip-2 (900x600)
+CLIP_STEPS = ';'.join([
+    'until:AESXCL: form Form1', 'wait:400', 'key:ctrl+KeyC', 'until:AXW clipboard: copied', 'key:End',
+    'paste: web', 'until:AXW clipboard: pasted', 'wait:400', 'shot:clip-1',
+    'resize:900,600', 'until:GEM: screen 900x600', 'wait:400', 'shot:clip-2', 'click:ButtonClose', 'until:ended'])
+CASES.append(('clip', 'env=AXTRACE=1&scheme=light&steps=' + CLIP_STEPS,
+              ['AXW clipboard: copied 6 characters', 'AXW clipboard: pasted 4 characters', 'GEM: screen 900x600',
+               'click: ButtonClose', 'ended: Edit1 "AESXCL web"', 'GEM: ended'],
+              ['~steps: timeout', '~steps: no place', '~error:'], 90, 'form1', 'GEM: ended'))
 
 
 AX_PAGES = {'FORM1.PRG': 'form1', 'LISTS.PRG': 'lists', 'BARS.PRG': 'bars', 'VIEWS.PRG': 'views', 'PAINT.PRG': 'paint',

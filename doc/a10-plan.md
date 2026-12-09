@@ -13,7 +13,8 @@ program (`aes_web.c`, as `spike\aes_win.c`); AESXCL on top, unchanged.
 | W2 | **The AES.** GemX's own `libaes` and its server's window manager, menu bar and shell (`gem\server\wind.c`, `menu.c`, `shel.c`) in the page, `web\gem_web.c` in place of the server's `gem.c`: GEM's frames and menu bar drawn on the one screen as on GemX; the page's mouse and keys (`web\shell.html`); `evnt_multi` waiting by ASYNCIFY; `web\aestest.c` with input played by the page's steps. Still to do: the wheel, the page resized, the clipboard (the browser's, text), the file selector's folders. |
 | W3 | **AESXCL.** The library (`lib\libaxxcl.a`: its C, the GemX side, `ncomp\`, `form\`, the C++Builder layer) and its 14 demos, a page each; spike\test.ps1's cases in the browser as GemX's gate ax0 plays them (`?inject=`). |
 | W4 | **A GemX app.** `web\aesxcl-cc.py` (a GemX program's sources to a page), an app's bundle (its words, its forms) preloaded where the app finds it, the Open and Save dialogs the browser's (open: its file picker; save: its save picker, else a download); GemX's Notepad, unchanged, as a page. |
-| W5 | **The browser's look** (`look_web.c`: `prefers-color-scheme`, the accent colour, the system font), and what is left. |
+| W5 | **The browser's look** (`look_web.c`: `prefers-color-scheme`, the accent colour, the system font). |
+| W6 | **The page's window.** The page resized: the AES's screen the page's size, the desktop and the bar laid out again (the framebuffer the display's, fixed); the clipboard, text, both ways (GEM's scrap and the browser's: a paste into the page, a copy out of the program). |
 
 **The look:** GemX's own theme first, as the AES draws every object anyway; the browser's look (the proposal's) in W5.
 
@@ -170,5 +171,38 @@ up-down's lower arrow is drawn on a light square.  Notepad rebuilt with W5 once 
 (it had come over to this PC readable by the administrators alone): its case passes, its frame, bar, tab and status
 bar in either scheme; its editor stays white in dark, as on GemX -- Notepad sets Scintilla's colours itself
 (`apps\notepad\notepad.c`: black on white, the margin and the caret line light), not from the theme.
-Left for later: the page resized; the clipboard (the browser's, text); text put in without key presses (an input
-method's, a paste); the wheel (GemX's AES has none yet); the file selector's folders.
+Left for later: the page resized and the clipboard (W6); text put in without key presses (an input method's); the
+wheel (GemX's AES has none yet); the file selector's folders.
+
+## W6
+
+- The page resized: GemX's screen cannot change size under an open workstation (the VDI's cairo surfaces are made
+  over the framebuffer once), so the framebuffer is the display's size (`screen.width` by `screen.height`, or the
+  page's if larger: a page zoomed out; at most 4096), made once, and the page is its top left part, the view
+  (`web\gemsys_web.c`: `gemsys_view`, `axw_view_set`; the canvas the view's size, the tiles copied from it alone).
+  The AES's screen is the view: GEM.PRG's (`gs->width`, `height`: the menu bar, the drop-downs, the desktop) and
+  libaes's (`aes_screen_width`, `height`: `form_center`, a pop-up's room; `aes.c` patched).  The page resized is
+  input 6 (`web\shell.html`, once a frame): `web\gem_web.c`'s `page_resized` sets the view, the screen and desktop
+  rectangles again (`wind_screen_size`, added to the build's `wind.c`, as `wind_init` sets them without loading the
+  fonts again) and draws the screen anew -- "GEM: screen WxH".  The windows stay where they are: GEM has no word to
+  tell a program that the screen changed, so a window left beyond a smaller page is out of sight until it grows.
+  `?env=AXW_FIXED=1`: the framebuffer the page's size alone, as before.
+- The clipboard, text: GEM's scrap is the AES's fields', AESXCL's and GemX's apps' (`SCRAP.TXT` in GEM.PRG's scrap
+  folder, `$HOME/.local/share/gemx/clipboard`).  A paste into the page (Ctrl+V, Shift+Insert) is not prevented, so
+  the browser sends its paste event: its text is written to the scrap (its `SCRAP.*` emptied first, GEM's rule; CR LF
+  made LF) and then the key goes to the program -- the key alone after 300 ms if no event comes; a paste event with
+  no key (the browser's own menu) is the text and Ctrl+V.  A `SCRAP.TXT` the program writes and closes (a copy, a cut)
+  is put on the browser's clipboard (`navigator.clipboard.writeText`): "AXW clipboard: copied N characters".  The
+  browser's clipboard is read only by a paste, never asked for (that would need its permission).
+- Tests' steps: `paste:TEXT` (Ctrl+V and a paste event with TEXT), `resize:W,H`; cases `clip` and `notepad-clip`.
+
+**Done 2026-12-09 (W6):** in Edge, all 28 cases pass: the 26 before and `clip` (form1's name copied by Ctrl+C,
+" web" pasted after it, "AESXCL web" at its end; the page made 900x600 and the form closed there; pictures
+`out\clip-1.png`, `clip-2.png`) and `notepad-clip` (Notepad's text typed, Ctrl+A, Ctrl+C: "copied 7 characters";
+" and paste" pasted after it).  In the app's browser pane a real resize (700x450 and back to 1024x768) lays the
+screen out again, the bar and the canvas with it.  Not proven: the copy reaching the browser's own clipboard --
+headless Edge and the app's browser pane both refuse `writeText` ("NotAllowedError": the pane's `clipboard-write`
+permission is denied); the scrap's side is proven ("copied N characters"), the browser's is a person's Edge or Chrome.
+Left: text put in without key presses (an input method's, a browser's insertText -- the app's pane's typing is that,
+so its `type` reaches nothing; a hidden text field would take it); the windows kept on a smaller page; the wheel
+(GemX's AES has none yet); the file selector's folders.

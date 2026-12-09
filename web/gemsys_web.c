@@ -1,7 +1,8 @@
 /* AESXCL for the web (A10, W1): what libvdi asks of the system, in the browser -- one process, no server.
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * The screen is one framebuffer in WebAssembly's memory (XRGB8888, the page's size when the program starts), which
+ * The screen is one framebuffer in WebAssembly's memory (XRGB8888, the display's size; W6: the page its top left
+ * part, the view), which
  * the VDI draws into with cairo; libvdi marks the tiles it draws (struct gem_dirty) and axw_present() copies the
  * marked ones to the page's canvas (#screen), its pixels' bytes put in the canvas's order (B, G, R, X to R, G, B, A).
  * The TOS calls libvdi makes are POSIX's here (Emscripten's file system: the fonts preloaded in /System/Fonts).
@@ -24,8 +25,15 @@
 
 EM_JS(int, axw_page_width, (void), { return Math.max(320, Math.floor(window.innerWidth)); });
 EM_JS(int, axw_page_height, (void), { return Math.max(200, Math.floor(window.innerHeight)); });
+/* (W6) the most a page can grow to: the display's size, or the page's if it is larger (a page zoomed out) */
+EM_JS(int, axw_page_max_width, (void), {
+    return Math.min(4096, Math.max(320, Math.floor(window.innerWidth), (window.screen && screen.width) | 0));
+});
+EM_JS(int, axw_page_max_height, (void), {
+    return Math.min(4096, Math.max(200, Math.floor(window.innerHeight), (window.screen && screen.height) | 0));
+});
 
-/* the canvas the size of the framebuffer, an ImageData of it kept for the copies */
+/* the canvas the size of the view (the framebuffer's top left part), an ImageData of it kept for the copies */
 EM_JS(void, axw_canvas_init, (int w, int h), {
     var c = document.getElementById("screen");
     c.width = w;
@@ -50,16 +58,26 @@ EM_JS(void, axw_canvas_put, (const void *fb, int pitch, int x, int y, int w, int
     Module.axwCtx.putImageData(img, 0, 0, x, y, w, h);
 });
 
+/* (W6) The framebuffer is the display's size, made once: the VDI's screen, which does not change while a
+ * workstation is open.  The view is its top left part, the page's size: the canvas, and the AES's screen (gem_web.c:
+ * gs->width and height, the desktop and the menu bar).  The page resized, the view follows (axw_view_set). */
 static void *g_fb;
-static unsigned g_w, g_h;
+static unsigned g_w, g_h;                       /* the framebuffer */
+static unsigned g_vw, g_vh;                     /* the view: the page */
 static struct gem_dirty *g_dirty;
 
 static void screen_init(void)
 {
     if (g_fb)
         return;
-    g_w = (unsigned)axw_page_width();
-    g_h = (unsigned)axw_page_height();
+    g_w = (unsigned)axw_page_max_width();
+    g_h = (unsigned)axw_page_max_height();
+    g_vw = (unsigned)axw_page_width();
+    g_vh = (unsigned)axw_page_height();
+    if (getenv("AXW_FIXED"))                    /* (the framebuffer the page's size alone, as before W6) */
+        g_w = g_vw, g_h = g_vh;
+    g_vw = g_vw < g_w ? g_vw : g_w;
+    g_vh = g_vh < g_h ? g_vh : g_h;
     g_fb = malloc((size_t)g_w * g_h * 4);
     memset(g_fb, 0xFF, (size_t)g_w * g_h * 4);
     unsigned cols = (g_w + GEM_TILE_W - 1) / GEM_TILE_W, rows = (g_h + GEM_TILE_H - 1) / GEM_TILE_H;
@@ -69,8 +87,29 @@ static void screen_init(void)
     g_dirty->tile_h = GEM_TILE_H;
     g_dirty->cols = (uint16_t)cols;
     g_dirty->rows = (uint16_t)rows;
-    axw_canvas_init((int)g_w, (int)g_h);
+    axw_canvas_init((int)g_vw, (int)g_vh);
     memset(g_dirty->tile, 1, (size_t)cols * rows);
+}
+
+/* the view's size: the AES's screen */
+void gemsys_view(unsigned *w, unsigned *h)
+{
+    screen_init();
+    *w = g_vw;
+    *h = g_vh;
+}
+
+/* the page resized to W by H: the view that size (at most the framebuffer's), the canvas with it, all of it to be
+ * copied again; the size taken back in *W, *H */
+void axw_view_set(unsigned *w, unsigned *h)
+{
+    screen_init();
+    g_vw = *w < 320 ? 320 : *w > g_w ? g_w : *w;
+    g_vh = *h < 200 ? 200 : *h > g_h ? g_h : *h;
+    *w = g_vw;
+    *h = g_vh;
+    axw_canvas_init((int)g_vw, (int)g_vh);
+    memset(g_dirty->tile, 1, (size_t)g_dirty->cols * g_dirty->rows);
 }
 
 int gemsys_screen(void **fb, unsigned *w, unsigned *h, unsigned *bits, size_t *pitch)
@@ -107,11 +146,12 @@ void axw_present(void)
                 g_dirty->tile[r * cols + c++] = 0;
             int x = (int)(c0 * GEM_TILE_W), y = (int)(r * GEM_TILE_H);
             int w = (int)((c - c0) * GEM_TILE_W), h = GEM_TILE_H;
-            if (x + w > (int)g_w)
-                w = (int)g_w - x;
-            if (y + h > (int)g_h)
-                h = (int)g_h - y;
-            axw_canvas_put(g_fb, (int)g_w * 4, x, y, w, h);
+            if (x + w > (int)g_vw)              /* (the view's part alone: the canvas) */
+                w = (int)g_vw - x;
+            if (y + h > (int)g_vh)
+                h = (int)g_vh - y;
+            if (w > 0 && h > 0)
+                axw_canvas_put(g_fb, (int)g_w * 4, x, y, w, h);
         }
 }
 

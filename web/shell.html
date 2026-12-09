@@ -88,6 +88,7 @@
           var p = stream && stream.path, wrote = stream && (stream.flags & 3) !== 0;
           var r = close.apply(this, arguments);
           if (wrote && p && axwSaveTo[p]) axwSaved(p);
+          if (wrote && p && /\/scrap\.txt$/i.test(p) && !axwScrapIn) axwScrapOut(p);   // (W6) a copy: the browser's too
           return r;
         };
       }
@@ -152,6 +153,55 @@
       if (axwArgs.get('look') !== 'gemx') Module.axwInput.push([5, 0, 0, 0, 0]);
     });
 
+  // ---- the page resized (W6): the AES's screen follows it (web\gem_web.c's input 6), once a frame ----
+  (function () {
+    var due = 0;
+    window.addEventListener('resize', function () {
+      if (due) return;
+      due = requestAnimationFrame(function () {
+        due = 0;
+        Module.axwInput.push([6, Math.floor(window.innerWidth), Math.floor(window.innerHeight), 0, 0]);
+      });
+    });
+  })();
+
+  // ---- the clipboard (W6), text: GEM's scrap -- SCRAP.TXT in the scrap folder, GEM.PRG's (shel.c's
+  // $HOME/.local/share/gemx/clipboard), where the AES's fields, AESXCL and GemX's apps read and write it -- and the
+  // browser's.  A paste into the page (Ctrl+V, Shift+Insert: the browser's paste event) writes the scrap before the
+  // key reaches the program; a SCRAP.TXT the program writes (a copy, a cut) is put on the browser's clipboard too.
+  var axwScrapIn = false, axwPasteKey = null, axwPasteTimer = 0;
+  function axwScrapDir() { return ((Module.ENV && Module.ENV.HOME) || '/home/web_user') + '/.local/share/gemx/clipboard'; }
+  function axwScrapPut(text) {
+    var FS = Module.FS, d = axwScrapDir(), p = '';
+    d.split('/').forEach(function (s) { if (s) { p += '/' + s; try { FS.mkdir(p); } catch (e) {} } });
+    try {                                       // (GEM's rule: the folder's SCRAP.* emptied, the newest the only one)
+      FS.readdir(d).forEach(function (n) { if (/^scrap\./i.test(n)) try { FS.unlink(d + '/' + n); } catch (e) {} });
+    } catch (e) {}
+    axwScrapIn = true;
+    try { FS.writeFile(d + '/SCRAP.TXT', text.replace(/\r\n/g, '\n')); } finally { axwScrapIn = false; }
+    axwLine('AXW clipboard: pasted ' + text.length + ' characters');
+  }
+  function axwScrapOut(path) {
+    var text;
+    try { text = Module.FS.readFile(path, { encoding: 'utf8' }); } catch (e) { return; }
+    axwLine('AXW clipboard: copied ' + text.length + ' characters');
+    if (navigator.clipboard && navigator.clipboard.writeText)
+      navigator.clipboard.writeText(text).catch(function (e) { axwLine('AXW clipboard: the browser kept its own (' + e.name + ')'); });
+  }
+  function axwPasteGo() {
+    clearTimeout(axwPasteTimer);
+    if (axwPasteKey) Module.axwInput.push(axwPasteKey);
+    axwPasteKey = null;
+  }
+  document.addEventListener('paste', function (e) {
+    if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;    // (the page's own boxes)
+    var t = e.clipboardData && e.clipboardData.getData('text/plain');
+    e.preventDefault();
+    if (t && Module.FS) axwScrapPut(t);
+    if (axwPasteKey) axwPasteGo();
+    else if (t) Module.axwInput.push([3, 0x2F16, 4, 0x76, 0]);    // a paste with no key (the browser's menu): Ctrl+V
+  });
+
   // ---- the mouse and the keys, as GEM's ----
   (function () {
     var c = document.getElementById('screen');
@@ -210,6 +260,15 @@
         if (e.ctrlKey && /^[a-z]$/i.test(e.key)) ch = uc & 0x1F;     // Ctrl+letter: 1-26, as TOS's
         else if (!e.altKey) ch = uc < 0x80 ? uc : 0;                 // Alt+letter: none, as TOS's
       }
+      if (!e.altKey && ((e.ctrlKey && !e.shiftKey && e.code === 'KeyV') ||
+                        (e.shiftKey && !e.ctrlKey && e.code === 'Insert'))) {
+        // (W6) a paste: the browser's paste event first (its text into the scrap), then the key; not prevented, so
+        // that the browser sends it -- the key alone if none comes
+        axwPasteGo();
+        axwPasteKey = [3, (sc << 8) | ch, ks, uc, 0];
+        axwPasteTimer = setTimeout(axwPasteGo, 300);
+        return;
+      }
       Module.axwInput.push([3, (sc << 8) | ch, ks, uc, 0]);
       e.preventDefault();
     }
@@ -224,7 +283,8 @@
   //   wait:MS  until:TEXT (an output line with it; 15 s)  move:X,Y | move:NAME  click:X,Y | click:NAME  (NAME a
   //   place the output named)  down:X,Y  up  key:CODE (KeyboardEvent.code, +shift +ctrl +alt before it: key:ctrl+KeyQ)
   //   type:TEXT  shot:NAME (the canvas's picture to the server)  -- each as the browser's own events on the canvas, so
-  //   the page's handlers take them as a person's.  scheme:light|dark (W5): the browser's colour scheme changed
+  //   the page's handlers take them as a person's.  scheme:light|dark (W5): the browser's colour scheme changed.
+  //   paste:TEXT (W6): Ctrl+V and the browser's paste event with TEXT.  resize:W,H (W6): the page that size
   function axwSteps(text) {
     var steps = text.split(';').filter(function (s) { return s.length; }), k = 0, seen = 0;
     var c = document.getElementById('screen');
@@ -319,6 +379,16 @@
         axwArgs.set('scheme', a);
         axwSchemeSet();
         Module.axwInput.push([5, 0, 0, 0, 0]);
+        break;
+      case 'paste':                 // (W6) Ctrl+V with the browser's paste event bringing TEXT, as a person's paste
+        keyEv('KeyV', 'v', ['ctrl']);
+        var dt = new DataTransfer();
+        dt.setData('text/plain', a);
+        c.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+        break;
+      case 'resize':                // (W6) the page resized to W,H (the window's own size can't be changed from in it)
+        var wh = a.split(',');
+        Module.axwInput.push([6, +wh[0], +wh[1], 0, 0]);
         break;
       default:
         axwLine('steps: unknown step "' + s + '"');
