@@ -10,9 +10,11 @@
 #
 # The tree linux\build.py sends to the VM (GemX's sources vendored and patched, AES-X's linux\, aesxcl\, the fonts),
 # here compiled on Windows by one clang (llvm-mingw's, AXL_LLVM) for each target against its sysroot (AXL_SYSROOTS\NAME:
-# the distribution's own packages, AESBuilder's tools\unpack-sysroot.py), the same files and flags as linux\build.sh.
+# the distribution's own packages, AESBuilder's tools\unpack-sysroot.py; NetBSD's, L8, linux\netbsd-sysroot.py's), the
+# same files and flags as linux\build.sh.
 # NAME: linux-x64, linux-x32, linux-arm64, linux-arm32, freebsd-x64, freebsd-x32, freebsd-arm64, freebsd-arm32 (the
-# targets AESBuilder has, their triples its targets\NAME.ini's); none given: every one whose sysroot has cairo and X11.
+# targets AESBuilder has, their triples its targets\NAME.ini's), netbsd-x64, netbsd-x32, netbsd-arm64, netbsd-arm32
+# (L8); none given: every one whose sysroot has cairo and X11.
 #
 # Into AXL_CROSS (default D:\claudelocal\aesxcl-sdk):
 #   targets\NAME\include\aesxcl\   the SDK's headers (GemX's tools\aesxcl.py's six)
@@ -38,6 +40,8 @@ TARGETS = {     # NAME: its triple (AESBuilder's targets\NAME.ini)
     'linux-arm32': 'arm-linux-gnueabihf',
     'freebsd-x64': 'x86_64-unknown-freebsd14.5', 'freebsd-x32': 'i386-unknown-freebsd14.5',
     'freebsd-arm64': 'aarch64-unknown-freebsd14.5', 'freebsd-arm32': 'armv7-unknown-freebsd14.5-gnueabihf',
+    'netbsd-x64': 'x86_64-unknown-netbsd11.1', 'netbsd-x32': 'i386-unknown-netbsd11.1',
+    'netbsd-arm64': 'aarch64-unknown-netbsd11.1', 'netbsd-arm32': 'armv7-unknown-netbsd11.1-eabihf',
 }
 MULTIARCH = {'linux-x64': 'x86_64-linux-gnu', 'linux-x32': 'i386-linux-gnu', 'linux-arm64': 'aarch64-linux-gnu',
              'linux-arm32': 'arm-linux-gnueabihf'}     # (Debian's library folders, /usr/lib/TRIPLET)
@@ -61,7 +65,9 @@ class Target:
     def __init__(self, name):
         self.name = name
         self.triple = TARGETS[name]
-        self.bsd = name.startswith('freebsd')
+        self.freebsd = name.startswith('freebsd')
+        self.netbsd = name.startswith('netbsd')
+        self.bsd = self.freebsd or self.netbsd
         self.root = os.path.join(SYSROOTS, name)
         self.obj = os.path.join(CTOP, 'obj', name)
         self.sdk = os.path.join(CTOP, 'targets', name)
@@ -71,28 +77,48 @@ class Target:
         # 14's base packages have no C11 threads (threads.h, libstdthreads); Debian's sysroots have no GUI libraries
         self.extra = os.path.join(CTOP, 'sysroot-extra', name, 'usr')
         e = self.extra.replace('\\', '/')
-        # the GUI libraries: FreeBSD's ports in the sysroot's /usr/local; Debian's in sysroot-extra (its /usr)
-        self.gui = r + '/usr/local' if self.bsd else e
+        # the GUI libraries: FreeBSD's ports in the sysroot's /usr/local; Debian's in sysroot-extra (its /usr); NetBSD's
+        # (L8, linux\netbsd-sysroot.py's sysroots) pkgsrc's in /usr/pkg (cairo, fribidi, the freetype and fontconfig
+        # cairo wants), X's own in /usr/X11R7 (libX11, libXext)
+        self.gui = r + '/usr/pkg' if self.netbsd else r + '/usr/local' if self.freebsd else e
         self.guilib = self.gui + ('/lib' if self.bsd else '/lib/' + MULTIARCH[name])
+        self.x11 = r + '/usr/X11R7' if self.netbsd else self.gui
         self.base = ['--target=' + self.triple, '--sysroot=' + r, '-fuse-ld=lld', '-fPIC']
+        if name == 'netbsd-x32':    # (a 64-bit NetBSD's 32-bit libc, /usr/lib/i386, is built for a 16-byte stack, as
+            # Linux's (SSE: arc4random_initialize's movdqa crashed); LLVM keeps only i386 NetBSD's 4: 16, which runs on both)
+            self.base.append('-mstack-alignment=16')
         self.inc = ['-Isrc/compat', '-Isrc/lib/vdi', '-Isrc/lib/aes', '-Isrc/lib/theme', '-Isrc/lib/sys', '-Isrc/tos']
         self.inc += ['-isystem', self.gui + '/include/cairo', '-isystem', self.gui + '/include/freetype2',
                      '-isystem', self.gui + '/include/fribidi', '-isystem', self.gui + '/include']
+        if self.netbsd:
+            self.inc += ['-isystem', self.x11 + '/include']
+        if self.freebsd:
+            self.inc += ['-isystem', e + '/include']
         if self.bsd:    # (L6: what the BSDs lack of Linux, linux/bsd_compat.h)
-            self.inc += ['-isystem', e + '/include', '-include', 'linux/bsd_compat.h']
+            self.inc += ['-include', 'linux/bsd_compat.h']
         self.libs = ['-lcairo', '-lfreetype', '-lfribidi', '-lX11', '-lXext', '-lm']
         self.ldpath = ['-L' + self.guilib, '-Wl,-rpath-link,' + self.guilib]
-        if self.bsd:
+        self.cxxlib = []
+        if self.freebsd:
             self.libs += ['-lintl', '-lstdthreads', '-lpthread']
             self.ldpath += ['-L' + e + '/lib']
+        if self.netbsd:     # (C11 threads in libpthread, shm_open in librt, the C++ unwinder in libgcc_s; at run time
+            #                  pkgsrc's and X's folders, as pkgsrc's own -R)
+            self.libs += ['-lintl', '-lpthread', '-lrt', '-lgcc_s']
+            self.ldpath += ['-L' + self.x11 + '/lib', '-Wl,-rpath-link,' + self.x11 + '/lib',
+                            '-Wl,-rpath,/usr/pkg/lib:/usr/X11R7/lib']
+            self.cxxlib = ['-stdlib=libstdc++']     # (NetBSD's C++ is GCC's, its libstdc++)
+            if name == 'netbsd-arm32':  # (clang asks NetBSD's ld for armelf_nbsd_eabihf, which lld has not: its own, the last -m)
+                self.cxxlib += ['-Wl,-m,armelf_linux_eabi']
 
     def ready(self):
         """the sysroot (and sysroot-extra) has what AESXCL needs: missing files, or none"""
         g = self.gui.replace('/', os.sep)
-        need = [os.path.join(g, 'include', 'cairo', 'cairo.h'), os.path.join(g, 'include', 'X11', 'Xlib.h'),
+        need = [os.path.join(g, 'include', 'cairo', 'cairo.h'),
+                os.path.join(self.x11.replace('/', os.sep), 'include', 'X11', 'Xlib.h'),
                 os.path.join(g, 'include', 'fribidi', 'fribidi.h'), os.path.join(g, 'include', 'freetype2', 'ft2build.h'),
                 os.path.join(self.guilib.replace('/', os.sep), 'libcairo.so')]
-        if self.bsd:
+        if self.freebsd:
             need += [os.path.join(self.extra, 'include', 'threads.h'), os.path.join(self.extra, 'lib', 'libstdthreads.so')]
         return [n for n in need if not os.path.exists(n)]
 
@@ -125,7 +151,7 @@ class Target:
         os.makedirs(os.path.dirname(out), exist_ok=True)
         rsp = out + '.rsp'
         with open(rsp, 'w', encoding='utf-8') as f:
-            for a in self.base + objs + args + ['-o', out]:
+            for a in self.base + self.cxxlib + objs + args + ['-o', out]:
                 f.write('"%s"\n' % a.replace('\\', '/'))
         r = subprocess.run([os.path.join(LLVM, 'bin', 'clang++.exe'), '@' + rsp], cwd=STAGE, capture_output=True,
                            text=True, errors='replace')
@@ -158,8 +184,10 @@ class Target:
         """FreeBSD's C++: the oldest libc++ it runs on, FreeBSD 15.1's (LLVM 19: sysroot-extra's, the VM's
         /usr/include/c++/v1) -- not clang's own (llvm-mingw's include\\c++\\v1, LLVM 23) nor FreeBSD 14.5's (the
         sysroot's, LLVM 21), whose programs want symbols 15.1's libc++.so.1 lacks (std::__1::__hash_memory); a newer
-        libc++.so.1 runs what an older one's headers made.  Linux's: GCC's libstdc++, the sysroot's"""
-        if not self.bsd:
+        libc++.so.1 runs what an older one's headers made.  Linux's and NetBSD's: GCC's libstdc++, the sysroot's"""
+        if self.netbsd:
+            return self.cxxlib
+        if not self.freebsd:
             return []
         v1 = os.path.join(self.extra, 'include', 'c++', 'v1')
         if not os.path.isdir(v1):
@@ -188,6 +216,8 @@ class Target:
              self.axinc())
         # GemX's Notepad (L5): Scintilla and Lexilla in it (not the SDK's), fontconfig for its Scintilla platform
         sci = ['-Isci/scintilla/include', '-Isci/scintilla/src', '-Isci/lexilla/include', '-Isci/lexilla/lexlib']
+        if self.name == 'netbsd-arm32':     # (its ptrdiff_t a 32-bit long, not int: Scintilla's own switch, Haiku's)
+            sci.append('-DPTRDIFF_DOESNT_ALIAS_INT')
         sciobjs = self.compile('sci', files('sci/scintilla/src/*.cxx') + files('sci/lexilla/lexlib/*.cxx') +
                                files('sci/lexilla/lexers/*.cxx'), self.axinc() + sci)
         use.append('-lfontconfig')

@@ -16,7 +16,7 @@
 # AXL_TOP\out\test\NAME.out, their pictures (shot:, wshot:) to AXL_TOP\out\test\.  And L4's: the desktop's look
 # (look-xsettings, look-kde).  L5's: Notepad (GemX's, out/apps) and a folder chosen, by GemX's file selector; with
 # -desktop, the desktop portal's file chooser on the VM's own desktop (portal-open, portal-notepad, portal-folder).
-import io, os, re, shlex, sys, tarfile
+import glob, io, os, re, shlex, sys, tarfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -25,7 +25,9 @@ import build  # noqa: E402
 OUT = os.path.join(build.TOP, 'out', 'test')
 DISPLAY = ':9'
 DEMOS = '~/axl/out/demos'
-RUNENV = ''         # (-cross freebsd-x32, -arm32, -arm64: the sysroot's libraries' folder, send_cross's)
+RUNENV = ''         # (-cross freebsd-x32, -arm32, -arm64, netbsd-x32, -arm32, -arm64: the sysroot's libraries, send_cross's)
+STDBUF = 'B=$(command -v stdbuf || command -v gstdbuf); '  # (-cross netbsd-x32, -arm32: none, coreutils' gstdbuf
+                    # preloads its 64-bit libstdbuf.so, which NetBSD's 32-bit loader refuses: the output as it is)
 
 # ax0's programs as this build names them (linux\build.sh: out/demos/ax*)
 EXES = {'FORM1.PRG': 'axform1', 'LISTS.PRG': 'axlists', 'BARS.PRG': 'axbars', 'VIEWS.PRG': 'axviews',
@@ -56,7 +58,7 @@ KDEGLOBALS = ('[Colors:Button]\nBackgroundNormal=41,44,48\nForegroundNormal=252,
               'BackgroundNormal=32,35,38\nForegroundInactive=161,169,177\nForegroundNormal=252,252,252\n[General]\n'
               'AccentColor=233,100,61\nColorScheme=BreezeDark\nfont=Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n')
 LOOK = [
-    {'name': 'look-xsettings', 'exe': 'CPPDEMO.PRG', 'arg': [],
+    {'name': 'look-xsettings', 'exe': 'CPPDEMO.PRG', 'arg': [], 'needs': 'xsettingsd',
      'pre': (XS % 'Adwaita-dark') + '; xsettingsd -c /tmp/axl-xs.conf >/dev/null 2>&1 & XS=$!; sleep 2; '
             '(sleep 3; ' + (XS % 'Adwaita') + '; kill -HUP $XS) & ',
      'post': 'kill $XS',
@@ -126,9 +128,15 @@ SESSION = ('P=$(pgrep -u "$(id -u)" -x xfce4-session || pgrep -u "$(id -u)" -x g
            'XDG_CURRENT_DESKTOP)=" | xargs); ')
 
 
+# (L8) where X's and the packages' programs are on the BSDs (an SSH command reads no .profile): NetBSD's X in
+# /usr/X11R7/bin, pkgsrc's in /usr/pkg/bin (stdbuf there is coreutils' gstdbuf; with neither, the program's
+# output as it is), FreeBSD's ports' in /usr/local/bin
+PATHS = 'PATH=$PATH:/usr/X11R7/bin:/usr/pkg/bin:/usr/local/bin; '
+
+
 def ssh(cmd, data=None, timeout=None):
     try:
-        r = build.subprocess.run(build.SSH + [cmd], input=data, capture_output=True, timeout=timeout)
+        r = build.subprocess.run(build.SSH + [PATHS + cmd], input=data, capture_output=True, timeout=timeout)
     except build.subprocess.TimeoutExpired:
         return -1, 'test: no answer from the VM in %d s\n' % timeout
     return r.returncode, r.stdout.decode('utf-8', 'replace') + r.stderr.decode('utf-8', 'replace')
@@ -194,8 +202,8 @@ def run_case(case, home):
     exe = EXES.get(case['exe'], case['exe'])
     args = ' '.join(shlex.quote(a) for a in case['arg'])
     log = '~/axl/out/test/%s.out' % name
-    cmd = ('mkdir -p ~/axl/out/test && cd %s && rm -f t-*.png && rm -rf ~/.cache/AESXCL/scrap && '
-           '%s%s%s%sAXTRACE=1 GEMTRACE=1 AESW_INJECT=%s timeout 90 stdbuf -oL ./%s %s >%s 2>&1; '
+    cmd = (STDBUF + 'mkdir -p ~/axl/out/test && cd %s && rm -f t-*.png && rm -rf ~/.cache/AESXCL/scrap && '
+           '%s%s%s%sAXTRACE=1 GEMTRACE=1 AESW_INJECT=%s timeout 90 ${B:+$B -oL} ./%s %s >%s 2>&1; '
            'echo "exit $?"; %s; cat %s; f=~/.cache/AESXCL/scrap/SCRAP.TXT; [ -f $f ] && echo "AESX11: scrap file \\"$(cat $f)\\""'
            % (DEMOS, SESSION if case.get('desktop') else 'export DISPLAY=%s; unset DBUS_SESSION_BUS_ADDRESS; ' % DISPLAY,
               case.get('pre', ''), case.get('env', '') + ' ' if case.get('env') else '', RUNENV,
@@ -266,22 +274,40 @@ def send_cross(name):
         sys.exit('test: could not send %s to the VM: %s' % (top, out))
     # The GUI libraries (cairo, X11...) the sysroot's, sent beside the programs, where the VM has not its own: the 32-bit
     # programs on a 64-bit FreeBSD (its own 32-bit base in /usr/lib32; ~/axl/lib32 by LD_32_LIBRARY_PATH, ld-elf32.so.1's)
-    # and FreeBSD arm64 (its VM has only the tests' tools, Xvfb's, not cairo: ~/axl/lib by LD_LIBRARY_PATH)
-    sent = {'freebsd-x32': 'LD_32_LIBRARY_PATH=$HOME/axl/lib32', 'freebsd-arm32': 'LD_32_LIBRARY_PATH=$HOME/axl/lib32',
-            'freebsd-arm64': 'LD_LIBRARY_PATH=$HOME/axl/lib'}
+    # and FreeBSD arm64 (its VM has only the tests' tools, Xvfb's, not cairo: ~/axl/lib by LD_LIBRARY_PATH); (L8) the
+    # 32-bit programs on a 64-bit NetBSD (its own 32-bit base in /usr/lib/i386 or /usr/lib/eabihf, no 32-bit X: X's,
+    # pkgsrc's and GCC's C++ library the sysroot's, ~/axl/lib32 by LD_LIBRARY_PATH), and the 32-bit set's own base
+    # libraries the programs load: netbsd-x32's, the amd64 system's 32-bit ones (/usr/lib/i386) are built for a 16-byte
+    # stack (SSE: libc's arc4random_initialize), the i386 set's X (fontconfig) for 4, and fontconfig's expat crashed
+    # there (one i386 system's libraries together, as on NetBSD i386); netbsd-arm32's, the arm64 image has no 32-bit
+    # base (its loader, the earmv7hf set's, in the VM's /emul/netbsd32/libexec: its README.txt)
+    local = ['usr/local/lib']
+    netbsd = ['usr/X11R7/lib', 'usr/pkg/lib', 'usr/lib/libstdc++.so.*']
+    netbsd32 = netbsd + ['usr/lib/lib%s.so.*' % l for l in ('bz2', 'c', 'expat', 'gcc_s', 'intl', 'm', 'pthread', 'rt', 'z')]
+    sent = {'freebsd-x32': ('LD_32_LIBRARY_PATH=$HOME/axl/lib32', local),
+            'freebsd-arm32': ('LD_32_LIBRARY_PATH=$HOME/axl/lib32', local),
+            'freebsd-arm64': ('LD_LIBRARY_PATH=$HOME/axl/lib', local),
+            'netbsd-x32': ('LD_LIBRARY_PATH=$HOME/axl/lib32', netbsd32),
+            'netbsd-arm32': ('LD_LIBRARY_PATH=$HOME/axl/lib32', netbsd32),
+            'netbsd-arm64': ('LD_LIBRARY_PATH=$HOME/axl/lib', netbsd)}
     if name in sent:
-        global RUNENV
-        lib = os.path.join(cross.SYSROOTS, name, 'usr', 'local', 'lib')
-        to = sent[name].split('=')[1].replace('$HOME', '~')
+        global RUNENV, STDBUF
+        env, dirs = sent[name]
+        to = env.split('=')[1].replace('$HOME', '~')
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode='w') as tar:
-            for f in sorted(os.listdir(lib)):
-                if '.so.' in f:
-                    tar.add(os.path.join(lib, f), f)
+            for d in dirs:
+                pat = os.path.join(cross.SYSROOTS, name, *d.split('/'))
+                for p in sorted(glob.glob(pat if '*' in d else os.path.join(pat, '*'))):
+                    f = os.path.basename(p)
+                    if '.so.' in f and os.path.isfile(p):
+                        tar.add(p, f)
         r, out = ssh('mkdir -p %s && tar xf - -C %s' % (to, to), buf.getvalue(), 300)
         if r:
             sys.exit('test: could not send the sysroot\'s libraries: ' + out)
-        RUNENV = sent[name] + ' '
+        RUNENV = env + ' '
+        if name in ('netbsd-x32', 'netbsd-arm32'):
+            STDBUF = 'B=; '
     return os.path.join(cross.CTOP, name, 'test')
 
 
@@ -298,17 +324,23 @@ def main(argv):
     home = setup()
     ssh('pkill -x Xvfb; (Xvfb %s -screen 0 1024x768x24 -nolisten tcp >/dev/null 2>&1 &); sleep 1' % DISPLAY, timeout=30)
     cases = HELLO + ax_cases() + LOOK + APPS + (DESKTOP if '-desktop' in argv else [])
-    failed = []
+    failed, skipped = [], []
     try:
         for c in cases:
             if only and c['name'] not in only:
+                continue
+            # a tool the VM has not, nor its packages (NetBSD, L8: xsettingsd, neither in its base nor in pkgsrc)
+            if c.get('needs') and ssh('command -v %s' % c['needs'], timeout=30)[0]:
+                print('SKIP %s  (no %s in the VM)' % (c['name'], c['needs']))
+                skipped.append(c['name'])
                 continue
             if not run_case(c, home):
                 failed.append(c['name'])
             shots()
     finally:
         ssh('pkill -x Xvfb', timeout=30)
-    print('all passed' if not failed else '%d failed: %s' % (len(failed), ' '.join(failed)))
+    print(('all passed' if not failed else '%d failed: %s' % (len(failed), ' '.join(failed))) +
+          (' (%d skipped: %s)' % (len(skipped), ' '.join(skipped)) if skipped else ''))
     return 1 if failed else 0
 
 

@@ -1,6 +1,6 @@
 /* bsd_posix.c - (A8 L6) bsd_compat.h's readlink(): Linux's /proc/self/exe, the program's own path, from the
  * kernel (FreeBSD, DragonFly: KERN_PROC_PATHNAME; NetBSD: KERN_PROC_ARGS's PATHNAME); any other path the system's.
- * And its getsockopt(): Linux's SO_PEERCRED, FreeBSD's LOCAL_PEERCRED.  Nothing on Linux.
+ * And its getsockopt(): Linux's SO_PEERCRED, FreeBSD's LOCAL_PEERCRED, NetBSD's LOCAL_PEEREID.  Nothing on Linux.
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #if defined(__FreeBSD__) || defined(__DragonFly__) || defined(__NetBSD__) || defined(__OpenBSD__)
 #undef readlink
@@ -44,7 +44,7 @@ ssize_t axl_readlink(const char *path, char *buf, size_t room)
 #include <sys/ucred.h>
 
 /* (bsd_compat.h) Linux's SO_PEERCRED: the peer's pid, uid and gid -- FreeBSD's LOCAL_PEERCRED (its xucred: cr_pid
- * since FreeBSD 13), elsewhere getpeereid() (no pid) */
+ * since FreeBSD 13), NetBSD's LOCAL_PEEREID (its unpcbid, A8 L8), elsewhere getpeereid() (no pid) */
 int axl_getsockopt(int fd, int level, int name, void *value, socklen_t *len)
 {
     if (level == SOL_SOCKET && name == SO_PEERCRED) {
@@ -61,6 +61,14 @@ int axl_getsockopt(int fd, int level, int name, void *value, socklen_t *len)
         cr.pid = x.cr_pid;
         cr.uid = x.cr_uid;
         cr.gid = x.cr_ngroups > 0 ? x.cr_groups[0] : (gid_t)-1;
+#elif defined(LOCAL_PEEREID) && defined(__NetBSD__)
+        struct unpcbid u;
+        socklen_t n = sizeof(u);
+        if (getsockopt(fd, 0, LOCAL_PEEREID, &u, &n) < 0)      /* (NetBSD's local sockets' level: 0) */
+            return -1;
+        cr.pid = u.unp_pid;
+        cr.uid = u.unp_euid;
+        cr.gid = u.unp_egid;
 #else
         if (getpeereid(fd, &cr.uid, &cr.gid) < 0)
             return -1;

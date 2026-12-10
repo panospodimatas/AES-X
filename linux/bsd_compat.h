@@ -4,7 +4,8 @@
  *   VCL's ExeName): readlink() of it is answered by the kernel's (KERN_PROC_PATHNAME, bsd_posix.c), any other path
  *   by the system's readlink().
  * - gemsys.c's server side (GEM.PRG's; not the X11 shell's, which is in the program) asks its socket's peer by
- *   Linux's SO_PEERCRED and its struct ucred: the same here, answered by FreeBSD's LOCAL_PEERCRED (bsd_posix.c).
+ *   Linux's SO_PEERCRED and its struct ucred: the same here, answered by FreeBSD's LOCAL_PEERCRED, NetBSD's
+ *   LOCAL_PEEREID (bsd_posix.c).
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #ifndef AXL_BSD_COMPAT_H
 #define AXL_BSD_COMPAT_H

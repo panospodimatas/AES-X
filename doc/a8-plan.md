@@ -27,7 +27,7 @@ FreeBSD: FreeBSD 15.1, `D:\98.VMs\Qemu\x64\FreeBSD` (`FreeBSD.bat [headless]`; S
 | L5 | **Dialogs and an app.** The file and folder dialogs (the desktop portal's `FileChooser` where there is one, else GemX's own selector), colour and font (GemX's AES's own, as on GemX); GemX's Notepad built for Linux, unchanged. |
 | L6 | **FreeBSD.** The FreeBSD VM; the same build (`pkg`: cairo, freetype2, fribidi, the X libraries) and the same tests. |
 | L7 | **The SDK's AESXCL for each target** (added 2026-12-10, for AESBuilder's B9e): `libaesxcl.so` and its headers for Linux's and FreeBSD's CPUs (x64, x32, arm64, arm32), built on Windows with one clang against AESBuilder's sysroots; the same tests on the VMs with what it built. |
-| L8 | **NetBSD** (added 2026-12-10, the user): AESXCL on NetBSD 11.1 for x64, x32, arm64 and arm32 -- the native build and the same tests on a NetBSD x64 VM (as L6), then the SDK for its four CPUs cross-built on Windows (as L7) against sysroots made from NetBSD's own sets and pkgsrc's packages, run on the VMs. |
+| L8 | **NetBSD** (added 2026-12-10, the user): AESXCL on NetBSD 11.1 for x64, x32, arm64 and arm32 -- the SDK for its four CPUs cross-built on Windows (as L7) against sysroots made from NetBSD's own sets and pkgsrc's packages, its tests run on a NetBSD x64 VM and an arm64 one (no native build: below). **Done 2026-12-10**: all four 30 of 31, look-xsettings skipped (no xsettingsd on NetBSD). |
 
 Later: Wayland (a shell of its own); the desktop's global menu (DBusMenu, KDE Plasma); OpenBSD and DragonFly (NetBSD is L8).
 
@@ -340,3 +340,65 @@ Added 2026-12-10 (the user): NetBSD beside FreeBSD, for the same four CPUs.  Pla
   be seen; else built and checked only).
 - Downloads (the images, the sets, the packages: about 1.5 to 2 GB in all) listed with their sizes for the user's
   yes before each.
+
+**Done 2026-12-10.**  As planned, with these differences:
+
+- No native build on the VM (L6's way): pkgsrc's clang and LLVM would be about 200 MB more, for what the
+  cross-built SDK already shows.  The VM runs the tests only.
+- `linux\netbsd-sysroot.py` (new) makes the four sysroots.  For each it downloads the sets base, comp, xbase and
+  xcomp from cdn.netbsd.org and checks each against its folder's SHA512.  It adds pkgsrc's packages for cairo and
+  fribidi and everything they need, read from pkg_summary; pkgsrc publishes no checksums, so it checks each
+  package's FILE_SIZE.  It keeps only the libraries and headers, and copies links as files (Windows).
+- `linux\cross.py`'s NetBSD targets.  GUI libraries come from /usr/pkg (pkgsrc) and /usr/X11R7 (X's own).
+  - Libraries: `-lintl -lpthread -lrt -lgcc_s`: C11 threads are in libpthread, shm_open in librt, and the C++
+    unwinder in libgcc_s.
+  - Paths: `-rpath /usr/pkg/lib:/usr/X11R7/lib`.
+  - C++: GCC's libstdc++ (`-stdlib=libstdc++`).
+  - arm32 needs two more things.  lld lacks the emulation clang asks for (`armelf_nbsd_eabihf`), so it gets
+    `-m armelf_linux_eabi`.  Its ptrdiff_t is a long, not an int, so Scintilla needs `PTRDIFF_DOESNT_ALIAS_INT`
+    (Scintilla's own switch, Haiku's).
+  - x32 gets `-mstack-alignment=16`.  LLVM keeps i386 NetBSD's stack at 4-byte alignment, but a 64-bit NetBSD's
+    32-bit libc uses SSE and needs 16.
+- `linux\bsd_posix.c`: the AES server's peer check uses NetBSD's `LOCAL_PEEREID` (`struct unpcbid`).
+- `linux\test.py`:
+  - Adds X's and pkgsrc's folders to the VM's PATH.
+  - Uses coreutils' `gstdbuf`, or no stdbuf where there is none (the arm VM, and the 32-bit runs: gstdbuf's
+    preloaded library is 64-bit).
+  - Sends the sysroot's libraries to `~/axl/lib32` (32-bit) or `~/axl/lib` (arm64).
+  - For the 32-bit runs it also sends the set's own base libraries (libc and the rest).  On the amd64 VM,
+    fontconfig from the i386 X set called the amd64 system's 32-bit expat and libc with a 4-byte stack, and
+    libc's SSE crashed.  On NetBSD i386 they are one build, so this mix happens only in the test.
+  - A case whose tool the VM lacks is reported as skipped (`needs`).  look-xsettings needs xsettingsd, which is
+    neither in NetBSD's base nor in pkgsrc.
+- The VMs.  Each has a README.txt; no password is used anywhere.
+  - `D:\98.VMs\Qemu\x64\NetBSD`: the amd64 live image, WHPX with `-cpu qemu64`, SSH 2226.  Set up by
+    typing setup.sh at its console, through QEMU's monitor.  Packages: cairo, fribidi and coreutils.
+  - `D:\98.VMs\Qemu\Aarch64\NetBSD`: arm64.img, TCG, SSH 2227.  Set up through its serial console
+    (console.py).  For arm32 its kernel runs 32-bit programs (compat_netbsd32), but the image has no 32-bit
+    userland.  The earmv7hf set's loader was added at /emul/netbsd32/libexec/ld.elf_so; the libraries come
+    from the sysroot.
+
+Results (cases passed of 31, as linux\test.py -cross NAME):
+
+| Target | VM | Result |
+|---|---|---|
+| netbsd-x64 | x64 NetBSD | 30, look-xsettings skipped |
+| netbsd-x32 | x64 NetBSD, 32-bit compatibility | 30, look-xsettings skipped |
+| netbsd-arm64 | arm64 NetBSD (TCG) | 30, look-xsettings skipped |
+| netbsd-arm32 | arm64 NetBSD, 32-bit compatibility | 30, look-xsettings skipped |
+
+Downloads (all 2026-12-10, from cdn.netbsd.org), about 1.77 GB:
+
+| What | Size |
+|---|---|
+| NetBSD-11.1-amd64-live.img.gz, `/pub/NetBSD/images/11.1/`, SHA512 checked | 503.6 MB |
+| arm64.img.gz, `NetBSD-11.1/evbarm-aarch64/binary/gzimg/`, SHA512 checked | 432.5 MB |
+| pkgsrc's pkg_summary.bz2 for the four CPUs | about 16 MB |
+| packages for the x64 VM (cairo, fribidi, coreutils: 11 packages) | about 8.7 MB |
+| netbsd-x64's sets and packages | 149.6 MB |
+| netbsd-x32's sets and packages | 265.0 MB |
+| netbsd-arm64's sets and packages | 133.2 MB |
+| netbsd-arm32's sets and packages | 263.5 MB |
+
+The sets and packages are kept in `D:\claudelocal\sysroots\dl\netbsd\ARCH`.  The sysroots take 426 to 654 MB
+each.  AESBuilder's `targets\netbsd-*.ini` are still AESBuilder's to add.
