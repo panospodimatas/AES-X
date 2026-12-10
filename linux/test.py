@@ -54,7 +54,7 @@ KDEGLOBALS = ('[Colors:Button]\nBackgroundNormal=41,44,48\nForegroundNormal=252,
               'AccentColor=233,100,61\nColorScheme=BreezeDark\nfont=Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n')
 LOOK = [
     {'name': 'look-xsettings', 'exe': 'CPPDEMO.PRG', 'arg': [],
-     'pre': (XS % 'Adwaita-dark') + '; xsettingsd -c /tmp/axl-xs.conf >/dev/null 2>&1 & XS=$!; sleep 0.5; '
+     'pre': (XS % 'Adwaita-dark') + '; xsettingsd -c /tmp/axl-xs.conf >/dev/null 2>&1 & XS=$!; sleep 2; '
             '(sleep 3; ' + (XS % 'Adwaita') + '; kill -HUP $XS) & ',
      'post': 'kill $XS',
      'script': 'wait:1500;wshot:t-look-1.png;mshot:t-look-m1.png;pick:0;mbar:0;wait:2500;wshot:t-look-2.png;'
@@ -90,7 +90,7 @@ APPS = [
 # -desktop: the same on the VM's desktop (its session's display and D-Bus: Xfce's), the dialogs the desktop portal's
 # (xdg-desktop-portal-gtk's GTK file chooser), answered as a person does (xdotool: the location typed, Return); the
 # desktop's pictures in /tmp/axl-portal-*.png
-ANSWER = (r"""answer() { W=$(timeout 40 xdotool search --sync --onlyvisible --name "$1" | head -1); [ -z "$W" ] && return; """
+ANSWER = (r"""answer() { W=$(timeout 75 xdotool search --sync --onlyvisible --name "$1" | head -1); [ -z "$W" ] && return; """
           r"""sleep 1.5; import -window root "/tmp/axl-portal-$3.png"; xdotool windowactivate --sync $W; """
           r"""xdotool key --window $W ctrl+l; sleep 0.4; xdotool key ctrl+a; xdotool type --delay 30 "$2"; sleep 0.5; """
           r"""xdotool key Return; sleep 1; W=$(xdotool search --onlyvisible --name "$1" | head -1); """
@@ -115,10 +115,11 @@ DESKTOP = [
      'expect': ['AESX11: portal answer 0 /home/gate/axdemos/pick', 'folder: /home/gate/axdemos/pick',
                 'folder: 1 files: a.txt', 'folder: wrote NOTE.TXT'], 'absent': []},
 ]
-# the desktop session's display, D-Bus and desktop (its xfce4-session's, any desktop's session process)
+# the desktop session's display, D-Bus and desktop (its xfce4-session's, any desktop's session process; its environment
+# Linux's /proc/PID/environ, FreeBSD's procstat -e)
 SESSION = ('P=$(pgrep -u "$(id -u)" -x xfce4-session || pgrep -u "$(id -u)" -x gnome-session-binary || '
            'pgrep -u "$(id -u)" -x plasmashell); P=$(echo $P | cut -d" " -f1); [ -z "$P" ] && { echo "exit 99"; exit; }; '
-           'export $(tr "\\0" "\\n" < /proc/$P/environ | grep -E "^(DBUS_SESSION_BUS_ADDRESS|DISPLAY|XAUTHORITY|'
+           'export $({ [ -r /proc/$P/environ ] && tr "\\0" "\\n" < /proc/$P/environ || procstat -e $P | tail -1 | tr " " "\\n"; } | grep -E "^(DBUS_SESSION_BUS_ADDRESS|DISPLAY|XAUTHORITY|'
            'XDG_CURRENT_DESKTOP)=" | xargs); ')
 
 
@@ -178,7 +179,7 @@ def setup():
     r, out = ssh('cd %s && tar xf -' % DEMOS, buf.getvalue(), 60)
     if r:
         sys.exit('test: the files not put in: ' + out)
-    r, home = ssh('cd %s && pwd' % DEMOS, timeout=30)
+    r, home = ssh('cd %s && pwd -P' % DEMOS, timeout=30)   # (its real path, the programs' getcwd(): FreeBSD's /home is /usr/home)
     return home.strip()
 
 

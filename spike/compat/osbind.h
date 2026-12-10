@@ -19,6 +19,7 @@ long Fread(int h, long n, void *buf);
 long Fclose(int h);
 long Fselect(unsigned short ms, long *rfds, long *wfds, long *xfds);
 long Kbshift(int mode);
+void *Keytbl(void *unshift, void *shift, void *caps);   /* (A8 L6: linux\aes_x11.c's; undeclared, C cut its pointer to an int) */
 long Setexc(int vec, long addr);
 long Sremote(int op, void *p, long a, long b);
 long Crawio(long w);

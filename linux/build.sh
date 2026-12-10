@@ -11,13 +11,16 @@
 set -e
 cd "$(dirname "$0")/.."
 CC=${CC:-cc}
-CXX=${CXX:-clang++-19}
+CXX=${CXX:-$(command -v clang++-19 || echo clang++)}   # (Debian 12's clang is 14: 19's; FreeBSD's base clang++ is 19)
 CFLAGS="-O2 -g -std=gnu11 -D_GNU_SOURCE -w"
 CXXFLAGS="-O2 -g -std=c++17 -D_GNU_SOURCE -fdeclspec -w"
 AXINC=""
 PKGS="cairo freetype2 fribidi x11 xext"
 INC="-Isrc/compat -Isrc/lib/vdi -Isrc/lib/aes -Isrc/lib/theme -Isrc/lib/sys -Isrc/tos $(pkg-config --cflags $PKGS)"
 LIBS="$(pkg-config --libs $PKGS) -lm"
+case "$(uname -s)" in       # (L6) the BSDs: what they lack of Linux (linux/bsd_compat.h: /proc/self/exe)
+*BSD|DragonFly) INC="$INC -include linux/bsd_compat.h"; LIBS="$LIBS -L/usr/local/lib -lintl -lstdthreads -lpthread" ;;   # (gettext: libintl; C11 threads: libstdthreads)
+esac
 rm -rf out
 mkdir -p out/lib out/bin
 
@@ -47,7 +50,7 @@ objects() {     # DIR SRC...: each compiled into out/obj/DIR
 
 # L1: libaxvdi.a -- GemX's libvdi on cairo (printing and metafiles not yet), its gemsys.c (the server's calls renamed
 # out of the way), the TOS calls
-objects vdi $(ls src/lib/vdi/*.c | grep -v -e /vdiprint.c -e /meta.c) src/lib/sys/gemsys.c linux/tos_posix.c
+objects vdi $(ls src/lib/vdi/*.c | grep -v -e /vdiprint.c -e /meta.c) src/lib/sys/gemsys.c linux/tos_posix.c linux/bsd_posix.c
 ar rcs out/lib/libaxvdi.a out/obj/vdi/*.o
 echo "build: out/lib/libaxvdi.a ($(ls out/obj/vdi/*.o | wc -l) objects)"
 

@@ -15,7 +15,8 @@ of it -- the window manager's frame, title, moving and sizing (S2: native frames
 logged in by itself; QEMU's monitor on 127.0.0.1:55224 for screen dumps).  The build runs in the VM with Debian's
 own compiler and libraries (`gcc`, `libcairo2-dev`, `libfreetype-dev`, `libfribidi-dev`, `libx11-dev`,
 `libxext-dev`), the sources copied in over SSH (AES-X's tree; GemX's `gem\lib\vdi`, `aes`, `theme`, `sys`).
-FreeBSD: a VM still to be made (`D:\98.VMs\Qemu\x64\FreeBSD`, made as Debian 12's was: unattended, SSH, a desktop).
+FreeBSD: FreeBSD 15.1, `D:\98.VMs\Qemu\x64\FreeBSD` (`FreeBSD.bat [headless]`; SSH on 127.0.0.1:2224 with its
+`ssh\id_ed25519`; Xfce, logged in by itself; QEMU's monitor on 127.0.0.1:55225), made in L6.
 
 | Step | What |
 |------|------|
@@ -194,3 +195,39 @@ tabs: AESXCL's own shapes in Breeze's colours).
 
 **Done 2026-12-09 (L5): all 34 cases pass** (31 on Xvfb, 3 on the desktop).  Not yet: the save dialog's
 `DefaultExt` (the chooser's name is taken as it is), a Wayland parent (`wayland:` handles, with the Wayland shell).
+
+## L6
+
+- The VM: FreeBSD 15.1-RELEASE (-p8), `D:\98.VMs\Qemu\x64\FreeBSD`, from the official cloud image
+  (`FreeBSD-15.1-RELEASE-amd64-BASIC-CLOUDINIT-ufs.qcow2.xz`, checked against FreeBSD's `CHECKSUM.SHA256`), set up
+  unattended by cloud-init (its `seed.iso`, written by its `mkseed.py`: the user, the SSH key, sudo); then by `pkg`
+  the libraries (cairo, freetype2, fribidi, fontconfig, the X libraries), the tests' tools (Xvfb, xdotool,
+  ImageMagick, xsettingsd) and a desktop (Xorg, Xfce, LightDM logging in by itself, D-Bus, xdg-desktop-portal-gtk).
+  Its `README.txt` has it all.  The compiler is the base system's clang 19.
+- Under WHPX, FreeBSD with QEMU's `-cpu max` (this Ryzen's features) corrupts its own memory within minutes:
+  kernel panics in its page tables and buffers, programs dying of SIGFPE and SIGABRT -- with or without AVX-512,
+  PCID, the XSAVE variants, X, a display device or more than one processor.  With `-cpu qemu64` (all FreeBSD's
+  packages need) none of it: `FreeBSD.bat`'s default.  (Debian 12 runs with `max`.)  X needs its framebuffer driver
+  named (`scfb`: no DRM driver under QEMU).
+- The same build (`linux\build.sh`; `linux\build.py` with `AXL_VM`, `AXL_PORT=2224` and `AXL_TOP` its own folder,
+  `D:\claudelocal\aesxcl-freebsd`).  On a BSD it takes `linux\bsd_compat.h` into every source (`-include`) for what
+  GemX's and AESXCL's sources ask of Linux -- the program's own path by `/proc/self/exe` (gemsys.c, Notepad's
+  `lang/`, AESXCL's trace and `ExeName`: `KERN_PROC_PATHNAME`, `linux\bsd_posix.c`) and the AES server's
+  `SO_PEERCRED` (FreeBSD's `LOCAL_PEERCRED`) -- and links libintl and libstdthreads (gettext, C11 threads); C++ with
+  the system's `clang++` where there is no `clang++-19`.  GemX's and AESXCL's files as they are.
+- Found by FreeBSD's clang (an error there, gcc's silence on Linux): AESXCL's `ax_gemx.c` called `Keytbl()` with no
+  declaration of it, so C took it as returning an `int` and cut the tables' 64-bit pointer -- now declared in
+  `spike\compat\osbind.h`, as the web's has it.
+- `linux\test.py`: the cases' folder its real path (`pwd -P`: FreeBSD's `/home` is `/usr/home`, the programs'
+  `getcwd()`'s); the desktop session's environment by `procstat -e` where there is no `/proc`; longer waits for a
+  just-booted desktop (xsettingsd's 2 s, the portal's first chooser 75 s: Debian's first run after a boot missed
+  both, its second passed).  Run:
+  `set AXL_VM=D:\98.VMs\Qemu\x64\FreeBSD`, `AXL_PORT=2224`, `AXL_TOP=D:\claudelocal\aesxcl-freebsd`, then
+  `py -I linux\test.py -desktop`.
+- Pictures: `D:\claudelocal\aesxcl-freebsd\out\test\portal-save.png` (Notepad on FreeBSD's Xfce, the portal's GTK
+  "Save as" over it), `portal-open.png`, `portal-folder.png`, `t-notepad.png`.
+
+**Done 2026-12-10 (L6): the same 34 cases pass on FreeBSD 15.1 as on Debian 12** (31 on Xvfb, 3 on the
+desktop's portal), from one build script and one test script -- A8's "done when the same tests pass on Linux and
+on FreeBSD".  Later, as planned: Wayland, the desktop's global menu, the other BSDs (`bsd_compat.h` already
+answers NetBSD's and DragonFly's own path; OpenBSD has none).
