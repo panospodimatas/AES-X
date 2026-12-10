@@ -293,6 +293,13 @@ For AESBuilder:
 - Linux x32 on the 64-bit Debian 12 VM (its i386 libraries): all 34 cases pass, the 3 portal cases (`-desktop`)
   included -- unlike FreeBSD x32, the VM has a 32-bit libdbus, and the desktop's file chooser answers.
 - Linux arm64 and arm32: built (the library, the programs); ELF checked (AArch64; ARM EABI5 hard-float), each
-  asking for Debian's loader (`ld-linux-aarch64.so.1`, `ld-linux-armhf.so.3`); not run (no such VM).
+  asking for Debian's loader (`ld-linux-aarch64.so.1`, `ld-linux-armhf.so.3`).
+- Then run on the arm64 Debian 12 VM, `D:\98.VMs\Qemu\Aarch64\Debian12` (TCG, emulated; `Debian12.bat headless`;
+  SSH on 127.0.0.1:2224 with its `ssh\id_ed25519` -- the FreeBSD VM's port too, so one of them at a time; it has
+  Debian's arm64 and armhf GUI libraries, the same versions as the SDK's), `linux\test.py -cross NAME` with
+  `AXL_VM` and `AXL_PORT` set to it; `xvfb` and `xsettingsd` installed there for the tests (3.1 MB, the user's yes,
+  2026-12-10).  Linux arm64: all 31 Xvfb cases pass.  Linux arm32 (armhf, on the same 64-bit VM): all 31 pass.
+  The 3 portal cases (`-desktop`) were not run there: they want xdotool, ImageMagick and xdg-desktop-portal-gtk
+  (24.7 MB), and the portal's code is the same on every CPU (passed on Linux x64 and x32).
 
-Not yet: a run on arm (a FreeBSD or Debian arm VM); FreeBSD's 32-bit portal (a 32-bit libdbus).
+Not yet: FreeBSD arm64 and arm32 run (a FreeBSD arm VM); FreeBSD's 32-bit portal (a 32-bit libdbus).
