@@ -5,7 +5,8 @@
 #   py -I linux\cross.py [NAME ...] [-notests] [-extra]
 #
 # -extra first (once; the systems' VMs running, VMS): what the sysroots lack, into AXL_CROSS\sysroot-extra\NAME
-# (FreeBSD: C11 threads, the audit headers, 15.1's libc++ headers; Debian: the GUI libraries -- extra()).
+# (FreeBSD: C11 threads, the audit headers, 15.1's libc++ headers; Debian: the GUI libraries -- extra(); for arm64 and
+# arm32 Debian's packages, which linux\debian-debs.sh fetches into the Debian VM first).
 #
 # The tree linux\build.py sends to the VM (GemX's sources vendored and patched, AES-X's linux\, aesxcl\, the fonts),
 # here compiled on Windows by one clang (llvm-mingw's, AXL_LLVM) for each target against its sysroot (AXL_SYSROOTS\NAME:
@@ -216,15 +217,29 @@ VMS = {     # the systems' own, for -extra: the VM, its SSH port
     'freebsd': (os.environ.get('AXL_FREEBSD_VM', r'D:\98.VMs\Qemu\x64\FreeBSD'), os.environ.get('AXL_FREEBSD_PORT', '2224')),
     'linux': (os.environ.get('AXL_DEBIAN_VM', r'D:\98.VMs\Qemu\x64\Debian12'), os.environ.get('AXL_DEBIAN_PORT', '2223')),
 }
-# -extra linux-x64: the GUI libraries' headers and the libraries with all they need (ldd's), from the Debian VM (its
-# -dev packages, L1's), copied as files (no links) into /tmp/axl-extra/usr, the C library's own left to the sysroot
-DEBIAN_EXTRA = r'''set -e; L=/usr/lib/%s; D=/tmp/axl-extra/usr; rm -rf /tmp/axl-extra; mkdir -p $D/include $D/lib/%s
+# -extra linux-*: the GUI libraries' headers and the libraries with all they need, from the Debian VM, copied as files
+# (no links) into /tmp/axl-extra/usr, the C library's own left to the sysroot.  The headers: the VM's /usr/include (its
+# -dev packages, L1's; Multi-Arch: same, every CPU's the same).  The libraries (SONAMES: the closure ldd gives on x64,
+# each CPU's the same packages): the VM's own /usr/lib/TRIPLET for x64 and i386 (the VM has both), else the packages
+# linux/debian-debs.sh fetched into the VM's ~/axl-debs/ARCH, unpacked; each link name (libcairo.so) a copy of its file.
+SONAMES = ('libX11.so.6', 'libXau.so.6', 'libXdmcp.so.6', 'libXext.so.6', 'libXrender.so.1', 'libbrotlicommon.so.1',
+           'libbrotlidec.so.1', 'libbsd.so.0', 'libcairo.so.2', 'libexpat.so.1', 'libfontconfig.so.1', 'libfreetype.so.6',
+           'libfribidi.so.0', 'libmd.so.0', 'libpixman-1.so.0', 'libpng16.so.16', 'libxcb-render.so.0', 'libxcb-shm.so.0',
+           'libxcb.so.1', 'libz.so.1')
+DEBARCH = {'linux-arm64': 'arm64', 'linux-arm32': 'armhf'}     # (the CPUs the VM is not: Debian's names)
+DEBIAN_EXTRA = r'''set -e; M=%s; A=%s; D=/tmp/axl-extra/usr; rm -rf /tmp/axl-extra; mkdir -p $D/include $D/lib/$M
 for h in cairo freetype2 fribidi X11 fontconfig; do cp -rL /usr/include/$h $D/include/; done
-for l in libcairo libfreetype libfribidi libX11 libXext libfontconfig; do
-  cp -L $L/$l.so $L/$l.so.[0-9] $D/lib/%s/
-  ldd $L/$l.so | awk '/=> \// {print $3}' | grep -v -E '/(libc|libm|libpthread|libdl|librt|ld-linux[^/]*|libgcc_s|libstdc\+\+)\.so' |
-  while read p; do cp -L $p $D/lib/%s/; done
+R=; if [ -n "$A" ]; then
+  R=/tmp/axl-extra-root; rm -rf $R; mkdir -p $R
+  ls $HOME/axl-debs/$A/*.deb >/dev/null || { echo "no ~/axl-debs/$A: linux/debian-debs.sh $A first" >&2; exit 1; }
+  for f in $HOME/axl-debs/$A/*.deb; do dpkg-deb -x $f $R; done
+fi
+for s in %s; do
+  f=$(ls $R/usr/lib/$M/$s $R/lib/$M/$s 2>/dev/null | head -1); [ -n "$f" ] || { echo "no $s" >&2; exit 1; }
+  cp -L $f $D/lib/$M/
 done
+for l in libcairo libfreetype libfribidi libX11 libXext libfontconfig; do cp $D/lib/$M/$l.so.[0-9] $D/lib/$M/$l.so; done
+[ -z "$R" ] || rm -rf $R
 cd /tmp/axl-extra && tar cf - usr'''
 
 
@@ -233,7 +248,7 @@ def extra(names):
     base packages: /usr/include's threads.h, bsm\\ (sys/ucred.h's) and c++\\v1 (15.1's libc++, LLVM 19: cxxinc);
     libstdthreads.so, the VM's /usr/lib (x64) and /usr/lib32 (x32) -- for arm64 and arm32 (no such VM) one to link
     with alone, its symbols and their version FreeBSD's, the system's own at run time.  Debian's: the GUI libraries
-    (DEBIAN_EXTRA), for x64 alone (the VM's CPU; the others want Debian's packages for theirs)"""
+    (DEBIAN_EXTRA): x64's and x32's the VM's own, arm64's and arm32's Debian's packages (linux/debian-debs.sh)"""
     def get(family, cmd):
         vm, port = VMS[family]
         ssh = build.SSH[:build.SSH.index('-i')] + ['-i', os.path.join(vm, 'ssh', 'id_ed25519'), '-p', port,
@@ -244,16 +259,15 @@ def extra(names):
         return r.stdout
     import io, tarfile
     for n in names:
-        if n == 'linux-x64':
+        if n.startswith('linux'):
             usr = os.path.join(CTOP, 'sysroot-extra', n, 'usr')
             shutil.rmtree(usr, ignore_errors=True)
-            m = MULTIARCH[n]
-            with tarfile.open(fileobj=io.BytesIO(get('linux', DEBIAN_EXTRA % (m, m, m, m)))) as t:
+            m, a = MULTIARCH[n], DEBARCH.get(n, '')
+            with tarfile.open(fileobj=io.BytesIO(get('linux', DEBIAN_EXTRA % (m, a, ' '.join(SONAMES))))) as t:
                 t.extractall(os.path.dirname(usr), filter='data')
-            print('cross: %s: %s (the GUI libraries: %d files, the Debian VM\'s)' %
-                  (n, usr, len(os.listdir(os.path.join(usr, 'lib', m)))), flush=True)
-        elif n.startswith('linux'):
-            print('cross: %s: no VM of its CPU -- Debian\'s packages for it wanted' % n, flush=True)
+            print('cross: %s: %s (the GUI libraries: %d files, %s)' %
+                  (n, usr, len(os.listdir(os.path.join(usr, 'lib', m))),
+                   'Debian\'s %s packages' % a if a else 'the Debian VM\'s'), flush=True)
     names = [n for n in names if n.startswith('freebsd')]
     inc = get('freebsd', 'cd /usr/include && tar cf - threads.h bsm c++/v1') if names else b''
     libs = {'freebsd-x64': '/usr/lib/libstdthreads.so.0', 'freebsd-x32': '/usr/lib32/libstdthreads.so.0'}

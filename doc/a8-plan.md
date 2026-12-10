@@ -259,6 +259,13 @@ Added after L6 (2026-12-10): A9 (macOS) wants the user's Mac, and the user has p
   - Debian's sysroots have no GUI libraries: for x64 the Debian VM's (its `-dev` packages, L1's): the headers and
     every library cairo, freetype, fribidi, X11, Xext and fontconfig need (`ldd`'s), the C library's own left to the
     sysroot.  Linux's x32, arm64 and arm32 want Debian's packages for those CPUs (a download: the user's yes).
+    Later the same day: the libraries are now a fixed list (`SONAMES`, the 20 that `ldd` gives on x64, the same
+    packages on every CPU) taken from the VM's own `/usr/lib/TRIPLET` for x64 and for x32 (the VM already has the
+    i386 ones, at the same versions), and for arm64 and armhf from Debian's packages that `linux\debian-debs.sh`
+    fetches into the VM (`~/axl-debs/ARCH`: 19 packages, 3.9 MB a CPU, each checked against the SHA256 its
+    packages.debian.org page states; the user's yes, 2026-12-10), unpacked with `dpkg-deb -x`.  No header package
+    is fetched: the seven `-dev` packages are `Multi-Arch: same`, their headers the same on every CPU, the VM's
+    serve.  x64's `sysroot-extra` came out byte for byte as before.
 - `linux\test.py -cross NAME`: those programs sent to the VM as they are (nothing built there), the cases run as
   before, their output in `AXL_CROSS\NAME\test`.  FreeBSD x32 runs on the 64-bit VM (15.1's `/usr/lib32`), the
   sysroot's i386 GUI libraries sent beside it (`LD_32_LIBRARY_PATH`).  An SSH command that does not answer in its
@@ -282,5 +289,10 @@ For AESBuilder:
   newer libc++'s symbol (`std::hash` of a string, for one) would not start on FreeBSD 15.1.  The fix is
   `-nostdinc++ -isystem` this SDK's `sysroot-extra\NAME\usr\include\c++\v1`.  The C++Builder demo wants none.
 
-Not yet: Linux x32, arm64, arm32 (Debian's GUI packages for them); a run on arm (a FreeBSD or Debian arm VM); the
-32-bit portal (a 32-bit libdbus).
+**Done 2026-12-10 (L7, later) for Linux x32, arm64 and arm32**, their GUI libraries as above:
+- Linux x32 on the 64-bit Debian 12 VM (its i386 libraries): all 34 cases pass, the 3 portal cases (`-desktop`)
+  included -- unlike FreeBSD x32, the VM has a 32-bit libdbus, and the desktop's file chooser answers.
+- Linux arm64 and arm32: built (the library, the programs); ELF checked (AArch64; ARM EABI5 hard-float), each
+  asking for Debian's loader (`ld-linux-aarch64.so.1`, `ld-linux-armhf.so.3`); not run (no such VM).
+
+Not yet: a run on arm (a FreeBSD or Debian arm VM); FreeBSD's 32-bit portal (a 32-bit libdbus).
