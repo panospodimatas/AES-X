@@ -25,7 +25,7 @@ import build  # noqa: E402
 OUT = os.path.join(build.TOP, 'out', 'test')
 DISPLAY = ':9'
 DEMOS = '~/axl/out/demos'
-RUNENV = ''         # (-cross freebsd-x32: the 32-bit libraries' folder, send_cross's)
+RUNENV = ''         # (-cross freebsd-x32, -arm32, -arm64: the sysroot's libraries' folder, send_cross's)
 
 # ax0's programs as this build names them (linux\build.sh: out/demos/ax*)
 EXES = {'FORM1.PRG': 'axform1', 'LISTS.PRG': 'axlists', 'BARS.PRG': 'axbars', 'VIEWS.PRG': 'axviews',
@@ -264,20 +264,24 @@ def send_cross(name):
     r, out = ssh('rm -rf ~/axl && mkdir -p ~/axl/out && tar xf - -C ~/axl/out', buf.getvalue(), 300)
     if r:
         sys.exit('test: could not send %s to the VM: %s' % (top, out))
-    if name == 'freebsd-x32':
-        # 32-bit programs on the 64-bit VM: FreeBSD's own 32-bit base in /usr/lib32, the GUI libraries (cairo, X11...)
-        # the sysroot's i386 ones, in ~/axl/lib32 (LD_32_LIBRARY_PATH, ld-elf32.so.1's)
+    # The GUI libraries (cairo, X11...) the sysroot's, sent beside the programs, where the VM has not its own: the 32-bit
+    # programs on a 64-bit FreeBSD (its own 32-bit base in /usr/lib32; ~/axl/lib32 by LD_32_LIBRARY_PATH, ld-elf32.so.1's)
+    # and FreeBSD arm64 (its VM has only the tests' tools, Xvfb's, not cairo: ~/axl/lib by LD_LIBRARY_PATH)
+    sent = {'freebsd-x32': 'LD_32_LIBRARY_PATH=$HOME/axl/lib32', 'freebsd-arm32': 'LD_32_LIBRARY_PATH=$HOME/axl/lib32',
+            'freebsd-arm64': 'LD_LIBRARY_PATH=$HOME/axl/lib'}
+    if name in sent:
         global RUNENV
         lib = os.path.join(cross.SYSROOTS, name, 'usr', 'local', 'lib')
+        to = sent[name].split('=')[1].replace('$HOME', '~')
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode='w') as tar:
             for f in sorted(os.listdir(lib)):
                 if '.so.' in f:
                     tar.add(os.path.join(lib, f), f)
-        r, out = ssh('mkdir -p ~/axl/lib32 && tar xf - -C ~/axl/lib32', buf.getvalue(), 300)
+        r, out = ssh('mkdir -p %s && tar xf - -C %s' % (to, to), buf.getvalue(), 300)
         if r:
-            sys.exit('test: could not send the i386 libraries: ' + out)
-        RUNENV = 'LD_32_LIBRARY_PATH=$HOME/axl/lib32 '
+            sys.exit('test: could not send the sysroot\'s libraries: ' + out)
+        RUNENV = sent[name] + ' '
     return os.path.join(cross.CTOP, name, 'test')
 
 

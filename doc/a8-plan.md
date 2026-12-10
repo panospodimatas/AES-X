@@ -27,8 +27,9 @@ FreeBSD: FreeBSD 15.1, `D:\98.VMs\Qemu\x64\FreeBSD` (`FreeBSD.bat [headless]`; S
 | L5 | **Dialogs and an app.** The file and folder dialogs (the desktop portal's `FileChooser` where there is one, else GemX's own selector), colour and font (GemX's AES's own, as on GemX); GemX's Notepad built for Linux, unchanged. |
 | L6 | **FreeBSD.** The FreeBSD VM; the same build (`pkg`: cairo, freetype2, fribidi, the X libraries) and the same tests. |
 | L7 | **The SDK's AESXCL for each target** (added 2026-12-10, for AESBuilder's B9e): `libaesxcl.so` and its headers for Linux's and FreeBSD's CPUs (x64, x32, arm64, arm32), built on Windows with one clang against AESBuilder's sysroots; the same tests on the VMs with what it built. |
+| L8 | **NetBSD** (added 2026-12-10, the user): AESXCL on NetBSD 11.1 for x64, x32, arm64 and arm32 -- the native build and the same tests on a NetBSD x64 VM (as L6), then the SDK for its four CPUs cross-built on Windows (as L7) against sysroots made from NetBSD's own sets and pkgsrc's packages, run on the VMs. |
 
-Later: Wayland (a shell of its own); the desktop's global menu (DBusMenu, KDE Plasma); the other BSDs.
+Later: Wayland (a shell of its own); the desktop's global menu (DBusMenu, KDE Plasma); OpenBSD and DragonFly (NetBSD is L8).
 
 **Not in A8:** GemX's own apps that need more than AESXCL (WebKit, FFmpeg); high DPI (A6's).
 
@@ -302,4 +303,40 @@ For AESBuilder:
   The 3 portal cases (`-desktop`) were not run there: they want xdotool, ImageMagick and xdg-desktop-portal-gtk
   (24.7 MB), and the portal's code is the same on every CPU (passed on Linux x64 and x32).
 
-Not yet: FreeBSD arm64 and arm32 run (a FreeBSD arm VM); FreeBSD's 32-bit portal (a 32-bit libdbus).
+- FreeBSD arm64 and arm32, then run on a FreeBSD 15.1 arm64 VM made for it (2026-12-10, the user's yes):
+  `D:\98.VMs\Qemu\Aarch64\FreeBSD` (TCG, emulated; `FreeBSD.bat`; SSH on 127.0.0.1:2225, its own key; its
+  `README.txt`), from FreeBSD's `FreeBSD-15.1-RELEASE-arm64-aarch64-BASIC-CLOUDINIT-ufs.qcow2.xz` (593.7 MB, checked
+  against `CHECKSUM.SHA256`) set up by cloud-init as the x64 one.  Its first boot brought the base system up to
+  15.1-p8 by itself: 537 MiB of FreeBSD's base packages, not in the list the user was given (the x64 VM did the
+  same in L6) -- said so to the user.  armv7 programs run on it by FreeBSD's lib32 (`/usr/lib32`, the image's).
+  For the tests only Xvfb and xsettingsd (about 9 MB by pkg): Xvfb by `pkg add -M` without `mesa-dri`, whose LLVM,
+  Python and Perl (about 366 MB) Xvfb loads only for OpenGL.  No cairo there: `linux\test.py -cross` sends the
+  sysroot's GUI libraries beside the programs for `freebsd-arm64` too (`~/axl/lib`, `LD_LIBRARY_PATH`) as for
+  `freebsd-x32` and `freebsd-arm32` (`~/axl/lib32`, `LD_32_LIBRARY_PATH`).  FreeBSD arm64: all 31 Xvfb cases pass.
+  FreeBSD arm32: all 31 pass.
+
+So all eight targets' SDKs have run their tests: 34 of 34 on Linux x64, x32 and FreeBSD x64 (portal included);
+31 of 31 Xvfb cases on the four arm targets (no desktop there); 31 of 34 on FreeBSD x32 (its portal: below).
+
+Not yet: FreeBSD's 32-bit portal (a 32-bit libdbus); the portal on the arm VMs (their desktop's tools).
+
+## L8
+
+Added 2026-12-10 (the user): NetBSD beside FreeBSD, for the same four CPUs.  Planned:
+
+- The code: `linux\bsd_compat.h` and `bsd_posix.c` answer NetBSD's own path already (`KERN_PROC_ARGS`'s
+  `KERN_PROC_PATHNAME`).  Still wanted: the AES server's peer check (Linux's `SO_PEERCRED`) by NetBSD's
+  `LOCAL_PEEREID` (its `struct unpcbid`); C11 threads (NetBSD has them: which library links them, to be seen);
+  libintl from pkgsrc's gettext, as FreeBSD's from ports.
+- L8a, NetBSD x64 (as L6): a NetBSD 11.1 amd64 VM (its live image) in `D:\98.VMs\Qemu\x64\NetBSD` (WHPX with `-cpu qemu64` from the
+  start, FreeBSD's lesson; its own SSH key and port); pkgsrc's binary packages for the libraries and the tests'
+  tools; `linux\build.py` and `linux\test.py` with `AXL_VM`, `AXL_PORT`, `AXL_TOP`: the same 34 cases.
+- L8b, the SDK (as L7): sysroots for `netbsd-x64`, `netbsd-x32`, `netbsd-arm64`, `netbsd-arm32` in
+  `D:\claudelocal\sysroots` (AESBuilder's place and layout; NetBSD's sets base, comp, xbase, xcomp for amd64, i386,
+  aarch64, earmv7hf, and pkgsrc's packages for cairo, fribidi and what they need); `linux\cross.py`'s four NetBSD
+  targets, LLVM's NetBSD triples.  AESBuilder's `targets\netbsd-*.ini` are AESBuilder's to add.
+- L8c, the runs: x32 on the x64 VM (NetBSD's 32-bit compatibility); arm64 on a NetBSD arm64 VM (emulated, as the
+  arm Debian and FreeBSD ones); arm32 on it if NetBSD/aarch64's 32-bit compatibility runs earmv7hf programs (to
+  be seen; else built and checked only).
+- Downloads (the images, the sets, the packages: about 1.5 to 2 GB in all) listed with their sizes for the user's
+  yes before each.
