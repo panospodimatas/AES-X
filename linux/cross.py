@@ -1,0 +1,313 @@
+# cross.py - AESXCL for Linux and the BSDs (A8 L7): the SDK's library for each system and CPU, built on Windows
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+#   py -I linux\cross.py [NAME ...] [-notests] [-extra]
+#
+# -extra first (once; the systems' VMs running, VMS): what the sysroots lack, into AXL_CROSS\sysroot-extra\NAME
+# (FreeBSD: C11 threads, the audit headers, 15.1's libc++ headers; Debian: the GUI libraries -- extra()).
+#
+# The tree linux\build.py sends to the VM (GemX's sources vendored and patched, AES-X's linux\, aesxcl\, the fonts),
+# here compiled on Windows by one clang (llvm-mingw's, AXL_LLVM) for each target against its sysroot (AXL_SYSROOTS\NAME:
+# the distribution's own packages, AESBuilder's tools\unpack-sysroot.py), the same files and flags as linux\build.sh.
+# NAME: linux-x64, linux-x32, linux-arm64, linux-arm32, freebsd-x64, freebsd-x32, freebsd-arm64, freebsd-arm32 (the
+# targets AESBuilder has, their triples its targets\NAME.ini's); none given: every one whose sysroot has cairo and X11.
+#
+# Into AXL_CROSS (default D:\claudelocal\aesxcl-sdk):
+#   targets\NAME\include\aesxcl\   the SDK's headers (GemX's tools\aesxcl.py's six)
+#   targets\NAME\lib\libaesxcl.so  one library: GemX's libvdi on cairo and its gemsys.c, the TOS calls, GemX's libaes
+#                                  and theme, the X11 shell (desktop look, portal), AESXCL's C and its C++Builder layer
+#   targets\NAME\fonts\            the fonts libvdi loads: a program has them in fonts/ beside it
+#   NAME\out\                      the tests' programs, as linux\build.sh's out/ (bin/hello, demos/ax*, apps/Notepad.gbx),
+#                                  linked with lib/libaesxcl.so (their run path $ORIGIN's ../lib): what linux\test.py
+#                                  -cross NAME sends to the VM and runs (-notests: the SDK alone)
+import concurrent.futures, glob, os, shutil, subprocess, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import build  # noqa: E402
+
+CTOP = os.environ.get('AXL_CROSS', r'D:\claudelocal\aesxcl-sdk')
+LLVM = os.environ.get('AXL_LLVM', r'D:\claudelocal\llvm-mingw\llvm-mingw-20261020-ucrt-x86_64')
+SYSROOTS = os.environ.get('AXL_SYSROOTS', r'D:\claudelocal\sysroots')
+STAGE = os.path.join(CTOP, 'stage')
+
+TARGETS = {     # NAME: its triple (AESBuilder's targets\NAME.ini)
+    'linux-x64': 'x86_64-linux-gnu', 'linux-x32': 'i686-linux-gnu', 'linux-arm64': 'aarch64-linux-gnu',
+    'linux-arm32': 'arm-linux-gnueabihf',
+    'freebsd-x64': 'x86_64-unknown-freebsd14.5', 'freebsd-x32': 'i386-unknown-freebsd14.5',
+    'freebsd-arm64': 'aarch64-unknown-freebsd14.5', 'freebsd-arm32': 'armv7-unknown-freebsd14.5-gnueabihf',
+}
+MULTIARCH = {'linux-x64': 'x86_64-linux-gnu', 'linux-x32': 'i386-linux-gnu', 'linux-arm64': 'aarch64-linux-gnu',
+             'linux-arm32': 'arm-linux-gnueabihf'}     # (Debian's library folders, /usr/lib/TRIPLET)
+HEADERS = ('aesxcl.h', 'aesxcl.hpp', 'aesxcl_comp.hpp', 'vcl.h', 'form/xfm.h', 'posix/tchar.h')
+DEMOS = ('form1', 'lists', 'layout', 'views', 'tools', 'bars', 'dates', 'canvas', 'paint', 'fonts', 'lang', 'desc',
+         'rsc')
+
+
+def die(msg):
+    print('cross: ' + msg, flush=True)
+    sys.exit(1)
+
+
+def files(pattern, *without):
+    """the stage's files PATTERN matches (relative, sorted), but those ending in one of WITHOUT"""
+    got = sorted(glob.glob(os.path.join(STAGE, *pattern.split('/'))))
+    return [os.path.relpath(f, STAGE).replace(os.sep, '/') for f in got if not f.replace(os.sep, '/').endswith(without)]
+
+
+class Target:
+    def __init__(self, name):
+        self.name = name
+        self.triple = TARGETS[name]
+        self.bsd = name.startswith('freebsd')
+        self.root = os.path.join(SYSROOTS, name)
+        self.obj = os.path.join(CTOP, 'obj', name)
+        self.sdk = os.path.join(CTOP, 'targets', name)
+        self.out = os.path.join(CTOP, name, 'out')
+        r = self.root.replace('\\', '/')
+        # what the sysroot lacks, in sysroot-extra\NAME\usr (extra(): taken from the systems' own, the VMs'): FreeBSD
+        # 14's base packages have no C11 threads (threads.h, libstdthreads); Debian's sysroots have no GUI libraries
+        self.extra = os.path.join(CTOP, 'sysroot-extra', name, 'usr')
+        e = self.extra.replace('\\', '/')
+        # the GUI libraries: FreeBSD's ports in the sysroot's /usr/local; Debian's in sysroot-extra (its /usr)
+        self.gui = r + '/usr/local' if self.bsd else e
+        self.guilib = self.gui + ('/lib' if self.bsd else '/lib/' + MULTIARCH[name])
+        self.base = ['--target=' + self.triple, '--sysroot=' + r, '-fuse-ld=lld', '-fPIC']
+        self.inc = ['-Isrc/compat', '-Isrc/lib/vdi', '-Isrc/lib/aes', '-Isrc/lib/theme', '-Isrc/lib/sys', '-Isrc/tos']
+        self.inc += ['-isystem', self.gui + '/include/cairo', '-isystem', self.gui + '/include/freetype2',
+                     '-isystem', self.gui + '/include/fribidi', '-isystem', self.gui + '/include']
+        if self.bsd:    # (L6: what the BSDs lack of Linux, linux/bsd_compat.h)
+            self.inc += ['-isystem', e + '/include', '-include', 'linux/bsd_compat.h']
+        self.libs = ['-lcairo', '-lfreetype', '-lfribidi', '-lX11', '-lXext', '-lm']
+        self.ldpath = ['-L' + self.guilib, '-Wl,-rpath-link,' + self.guilib]
+        if self.bsd:
+            self.libs += ['-lintl', '-lstdthreads', '-lpthread']
+            self.ldpath += ['-L' + e + '/lib']
+
+    def ready(self):
+        """the sysroot (and sysroot-extra) has what AESXCL needs: missing files, or none"""
+        g = self.gui.replace('/', os.sep)
+        need = [os.path.join(g, 'include', 'cairo', 'cairo.h'), os.path.join(g, 'include', 'X11', 'Xlib.h'),
+                os.path.join(g, 'include', 'fribidi', 'fribidi.h'), os.path.join(g, 'include', 'freetype2', 'ft2build.h'),
+                os.path.join(self.guilib.replace('/', os.sep), 'libcairo.so')]
+        if self.bsd:
+            need += [os.path.join(self.extra, 'include', 'threads.h'), os.path.join(self.extra, 'lib', 'libstdthreads.so')]
+        return [n for n in need if not os.path.exists(n)]
+
+    def compile(self, group, srcs, extra=()):
+        """each source compiled into obj\\NAME\\GROUP (several at once); its objects"""
+        d = os.path.join(self.obj, group)
+        os.makedirs(d, exist_ok=True)
+        jobs = []
+        for s in srcs:
+            o = os.path.join(d, '%s_%s.o' % (os.path.basename(os.path.dirname(s)), os.path.splitext(os.path.basename(s))[0]))
+            cxx = s.endswith(('.cpp', '.cxx', '.cc'))
+            cmd = [os.path.join(LLVM, 'bin', 'clang++.exe' if cxx else 'clang.exe')] + self.base
+            cmd += (['-O2', '-g', '-std=c++17', '-D_GNU_SOURCE', '-fdeclspec', '-w'] + self.cxxinc() if cxx else
+                    ['-O2', '-g', '-std=gnu11', '-D_GNU_SOURCE', '-w'])
+            cmd += self.inc + list(extra) + ['-c', s, '-o', o]
+            jobs.append((s, o, cmd))
+
+        def one(job):
+            s, o, cmd = job
+            r = subprocess.run(cmd, cwd=STAGE, capture_output=True, text=True, errors='replace')
+            return s, r.returncode, r.stdout + r.stderr
+        with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as ex:
+            for s, code, text in ex.map(one, jobs):
+                if code:
+                    die('%s: failed: %s\n%s' % (self.name, s, text))
+        return [o for _, o, _ in jobs]
+
+    def link(self, objs, out, args):
+        """clang++ (the C++ layer's run time) links OBJS into OUT, by a response file (Windows's command line is short)"""
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        rsp = out + '.rsp'
+        with open(rsp, 'w', encoding='utf-8') as f:
+            for a in self.base + objs + args + ['-o', out]:
+                f.write('"%s"\n' % a.replace('\\', '/'))
+        r = subprocess.run([os.path.join(LLVM, 'bin', 'clang++.exe'), '@' + rsp], cwd=STAGE, capture_output=True,
+                           text=True, errors='replace')
+        if r.returncode:
+            die('%s: link failed: %s\n%s' % (self.name, out, r.stdout + r.stderr))
+        os.remove(rsp)
+
+    def library(self):
+        """targets\\NAME: include\\aesxcl, lib\\libaesxcl.so, fonts"""
+        vdi = self.compile('vdi', files('src/lib/vdi/*.c', '/vdiprint.c', '/meta.c') +
+                           ['src/lib/sys/gemsys.c', 'linux/tos_posix.c', 'linux/bsd_posix.c'])
+        aes = self.compile('aes', files('src/lib/aes/*.c', '/xlate.c') + files('src/lib/theme/*.c') +
+                           ['linux/aes_x11.c', 'linux/look_x11.c', 'linux/portal_x11.c'])
+        xcl = self.compile('xcl', files('aesxcl/*.c', '_win.c', '/ax_code.c') + files('aesxcl/ncomp/*.c') +
+                           files('aesxcl/form/*.c') + files('aesxcl/cpp/*.cpp'), self.axinc())
+        shutil.rmtree(self.sdk, ignore_errors=True)
+        so = os.path.join(self.sdk, 'lib', 'libaesxcl.so')
+        self.link(vdi + aes + xcl, so, ['-shared', '-Wl,-soname,libaesxcl.so', '-Wl,-z,relro,-z,now'] + self.ldpath +
+                  self.libs)
+        inc = os.path.join(self.sdk, 'include', 'aesxcl')
+        os.makedirs(inc)
+        for h in HEADERS:
+            shutil.copyfile(os.path.join(STAGE, 'aesxcl', *h.split('/')), os.path.join(inc, os.path.basename(h)))
+        shutil.copytree(os.path.join(STAGE, 'fonts'), os.path.join(self.sdk, 'fonts'))
+        print('cross: %s: %s (%d objects, %d KB)' % (self.name, so, len(vdi + aes + xcl), os.path.getsize(so) // 1024),
+              flush=True)
+        return so
+
+    def cxxinc(self):
+        """FreeBSD's C++: the oldest libc++ it runs on, FreeBSD 15.1's (LLVM 19: sysroot-extra's, the VM's
+        /usr/include/c++/v1) -- not clang's own (llvm-mingw's include\\c++\\v1, LLVM 23) nor FreeBSD 14.5's (the
+        sysroot's, LLVM 21), whose programs want symbols 15.1's libc++.so.1 lacks (std::__1::__hash_memory); a newer
+        libc++.so.1 runs what an older one's headers made.  Linux's: GCC's libstdc++, the sysroot's"""
+        if not self.bsd:
+            return []
+        v1 = os.path.join(self.extra, 'include', 'c++', 'v1')
+        if not os.path.isdir(v1):
+            v1 = os.path.join(self.root, 'usr', 'include', 'c++', 'v1')
+        return ['-nostdinc++', '-isystem', v1.replace('\\', '/')]
+
+    def axinc(self):
+        return ['-DAESXCL_X11', '-Iaesxcl', '-Iaesxcl/form', '-Iaesxcl/ncomp', '-Iaesxcl/posix']
+
+    def tests(self, so):
+        """NAME\\out: the tests' programs (linux\\build.sh's out/), linked with the library in out/lib"""
+        shutil.rmtree(self.out, ignore_errors=True)
+        lib = os.path.join(self.out, 'lib')
+        os.makedirs(lib)
+        shutil.copyfile(so, os.path.join(lib, 'libaesxcl.so'))
+        use = ['-L' + os.path.dirname(so), '-laesxcl'] + self.ldpath + self.libs
+
+        def prog(group, srcs, out, extra=(), up='..', more=()):
+            objs = self.compile(group, srcs, extra)
+            self.link(objs + list(more), os.path.join(self.out, out), ['-Wl,-rpath,$ORIGIN/%s/lib' % up] + use)
+        prog('hello', ['spike/hello.c'], 'bin/hello')
+        for n in DEMOS:
+            prog('demo_' + n, ['aesxcl/demo/%s.c' % n], 'demos/ax' + n, self.axinc())
+        prog('demo_axfolder', ['web/axfolder.c'], 'demos/axfolder', self.axinc())
+        prog('demo_cppdemo', ['aesxcl/demo/cpp/Project1.cpp', 'aesxcl/demo/cpp/Unit1.cpp'], 'demos/axcppdemo',
+             self.axinc())
+        # GemX's Notepad (L5): Scintilla and Lexilla in it (not the SDK's), fontconfig for its Scintilla platform
+        sci = ['-Isci/scintilla/include', '-Isci/scintilla/src', '-Isci/lexilla/include', '-Isci/lexilla/lexlib']
+        sciobjs = self.compile('sci', files('sci/scintilla/src/*.cxx') + files('sci/lexilla/lexlib/*.cxx') +
+                               files('sci/lexilla/lexers/*.cxx'), self.axinc() + sci)
+        use.append('-lfontconfig')
+        prog('notepad', files('apps/notepad/*.c') + files('apps/notepad/*.cxx'), 'apps/Notepad.gbx/Notepad',
+             self.axinc() + sci, '../..', sciobjs)
+        np = os.path.join(self.out, 'apps', 'Notepad.gbx')
+        os.makedirs(os.path.join(np, 'lang', 'po'))
+        shutil.copyfile(os.path.join(STAGE, 'apps', 'notepad', 'res', 'res_notepad', 'strings.msg'),
+                        os.path.join(np, 'lang', 'strings.msg'))
+        for p in glob.glob(os.path.join(STAGE, 'apps', 'notepad', 'po', '*.po')):
+            shutil.copy(p, os.path.join(np, 'lang', 'po'))
+        for d in ('bin', 'demos', 'apps/Notepad.gbx'):
+            shutil.copytree(os.path.join(STAGE, 'fonts'), os.path.join(self.out, *d.split('/'), 'fonts'))
+        shutil.copytree(os.path.join(STAGE, 'aesxcl', 'demo', 'lang'), os.path.join(self.out, 'demos', 'lang'))
+        shutil.copyfile(os.path.join(STAGE, 'aesxcl', 'demo', 'cpp', 'Unit1.dfm'), os.path.join(self.out, 'demos', 'Unit1.dfm'))
+        shutil.copytree(os.path.join(STAGE, 'spike', 'testdata', 'rsc'), os.path.join(self.out, 'demos', 'rsc'))
+        print('cross: %s: %s (hello, %d demos, Notepad)' % (self.name, self.out, len(DEMOS) + 2), flush=True)
+
+
+STDTHREADS = ('call_once', 'cnd_broadcast', 'cnd_destroy', 'cnd_init', 'cnd_signal', 'cnd_timedwait', 'cnd_wait',
+              'mtx_destroy', 'mtx_init', 'mtx_lock', 'mtx_timedlock', 'mtx_trylock', 'mtx_unlock', 'thrd_create',
+              'thrd_current', 'thrd_detach', 'thrd_equal', 'thrd_exit', 'thrd_join', 'thrd_sleep', 'thrd_yield',
+              'tss_create', 'tss_delete', 'tss_get', 'tss_set')    # (FreeBSD's libstdthreads.so.0: all FBSD_1.3)
+
+
+VMS = {     # the systems' own, for -extra: the VM, its SSH port
+    'freebsd': (os.environ.get('AXL_FREEBSD_VM', r'D:\98.VMs\Qemu\x64\FreeBSD'), os.environ.get('AXL_FREEBSD_PORT', '2224')),
+    'linux': (os.environ.get('AXL_DEBIAN_VM', r'D:\98.VMs\Qemu\x64\Debian12'), os.environ.get('AXL_DEBIAN_PORT', '2223')),
+}
+# -extra linux-x64: the GUI libraries' headers and the libraries with all they need (ldd's), from the Debian VM (its
+# -dev packages, L1's), copied as files (no links) into /tmp/axl-extra/usr, the C library's own left to the sysroot
+DEBIAN_EXTRA = r'''set -e; L=/usr/lib/%s; D=/tmp/axl-extra/usr; rm -rf /tmp/axl-extra; mkdir -p $D/include $D/lib/%s
+for h in cairo freetype2 fribidi X11 fontconfig; do cp -rL /usr/include/$h $D/include/; done
+for l in libcairo libfreetype libfribidi libX11 libXext libfontconfig; do
+  cp -L $L/$l.so $L/$l.so.[0-9] $D/lib/%s/
+  ldd $L/$l.so | awk '/=> \// {print $3}' | grep -v -E '/(libc|libm|libpthread|libdl|librt|ld-linux[^/]*|libgcc_s|libstdc\+\+)\.so' |
+  while read p; do cp -L $p $D/lib/%s/; done
+done
+cd /tmp/axl-extra && tar cf - usr'''
+
+
+def extra(names):
+    """-extra: sysroot-extra\\NAME, what the sysroots lack, from the systems' own VMs (VMS; running).  FreeBSD 14.5's
+    base packages: /usr/include's threads.h, bsm\\ (sys/ucred.h's) and c++\\v1 (15.1's libc++, LLVM 19: cxxinc);
+    libstdthreads.so, the VM's /usr/lib (x64) and /usr/lib32 (x32) -- for arm64 and arm32 (no such VM) one to link
+    with alone, its symbols and their version FreeBSD's, the system's own at run time.  Debian's: the GUI libraries
+    (DEBIAN_EXTRA), for x64 alone (the VM's CPU; the others want Debian's packages for theirs)"""
+    def get(family, cmd):
+        vm, port = VMS[family]
+        ssh = build.SSH[:build.SSH.index('-i')] + ['-i', os.path.join(vm, 'ssh', 'id_ed25519'), '-p', port,
+                                                   build.USER + '@127.0.0.1']
+        r = subprocess.run(ssh + [cmd], capture_output=True)
+        if r.returncode or not r.stdout:
+            die('-extra: "%s" in the VM failed (is %s running?) %s' % (cmd[:60], vm, r.stderr.decode(errors='replace')))
+        return r.stdout
+    import io, tarfile
+    for n in names:
+        if n == 'linux-x64':
+            usr = os.path.join(CTOP, 'sysroot-extra', n, 'usr')
+            shutil.rmtree(usr, ignore_errors=True)
+            m = MULTIARCH[n]
+            with tarfile.open(fileobj=io.BytesIO(get('linux', DEBIAN_EXTRA % (m, m, m, m)))) as t:
+                t.extractall(os.path.dirname(usr), filter='data')
+            print('cross: %s: %s (the GUI libraries: %d files, the Debian VM\'s)' %
+                  (n, usr, len(os.listdir(os.path.join(usr, 'lib', m)))), flush=True)
+        elif n.startswith('linux'):
+            print('cross: %s: no VM of its CPU -- Debian\'s packages for it wanted' % n, flush=True)
+    names = [n for n in names if n.startswith('freebsd')]
+    inc = get('freebsd', 'cd /usr/include && tar cf - threads.h bsm c++/v1') if names else b''
+    libs = {'freebsd-x64': '/usr/lib/libstdthreads.so.0', 'freebsd-x32': '/usr/lib32/libstdthreads.so.0'}
+    for n in names:
+        usr = os.path.join(CTOP, 'sysroot-extra', n, 'usr')
+        shutil.rmtree(usr, ignore_errors=True)
+        os.makedirs(os.path.join(usr, 'lib'))
+        with tarfile.open(fileobj=io.BytesIO(inc)) as t:
+            t.extractall(os.path.join(usr, 'include'), filter='data')
+        so = os.path.join(usr, 'lib', 'libstdthreads.so')
+        if n in libs:
+            open(so, "wb").write(get("freebsd", "cat " + libs[n]))
+            how = 'the VM\'s ' + libs[n]
+        else:
+            src = so[:-3] + '.c'
+            open(src, 'w').write(''.join('void %s(void) {}\n' % s for s in STDTHREADS))
+            ver = so[:-3] + '.map'
+            open(ver, 'w').write('FBSD_1.3 {\n  global: %s;\n  local: *;\n};\n' % '; '.join(STDTHREADS))
+            r = subprocess.run([os.path.join(LLVM, 'bin', 'clang.exe'), '--target=' + TARGETS[n], '-fuse-ld=lld',
+                                '-shared', '-nostdlib', '-fPIC', '-Wl,-soname,libstdthreads.so.0',
+                                '-Wl,--version-script=' + ver, src, '-o', so], capture_output=True, text=True)
+            if r.returncode:
+                die('-extra: %s: the stub: %s' % (n, r.stdout + r.stderr))
+            os.remove(src)
+            os.remove(ver)
+            how = 'a stub to link with (FBSD_1.3)'
+        print('cross: %s: %s (threads.h, bsm, c++/v1; libstdthreads.so: %s)' % (n, usr, how), flush=True)
+
+
+def main(argv):
+    names = [a for a in argv if not a.startswith('-')]
+    for n in names:
+        if n not in TARGETS:
+            die('no target %s (%s)' % (n, ', '.join(TARGETS)))
+    if not os.path.exists(os.path.join(LLVM, 'bin', 'clang.exe')):
+        die('no clang in %s (AXL_LLVM: llvm-mingw)' % LLVM)
+    if '-extra' in argv:
+        extra(names or [n for n in TARGETS if n.startswith('freebsd')])
+    targets = [Target(n) for n in (names or TARGETS)]
+    for t in list(targets):
+        missing = t.ready()
+        if missing:
+            if names:
+                die('%s: its sysroot lacks %s' % (t.name, missing[0]))
+            print('cross: %s skipped: its sysroot lacks %s' % (t.name, missing[0]), flush=True)
+            targets.remove(t)
+    build.SRC = STAGE
+    build.vendor()
+    for t in targets:
+        so = t.library()
+        if '-notests' not in argv:
+            t.tests(so)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

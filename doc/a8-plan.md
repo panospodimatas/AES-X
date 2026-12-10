@@ -26,6 +26,7 @@ FreeBSD: FreeBSD 15.1, `D:\98.VMs\Qemu\x64\FreeBSD` (`FreeBSD.bat [headless]`; S
 | L4 | **The desktop's look** (`look_x11.c`): the colour scheme and accent (the settings portal over D-Bus, else XSettings's theme name, else `kdeglobals`), the font (XSettings's `Gtk/FontName`, else fontconfig's `sans-serif`), drawn as AESXCL's own Adwaita or Breeze -- no GTK (GemX dropped GTK for good, 2026-10-28). |
 | L5 | **Dialogs and an app.** The file and folder dialogs (the desktop portal's `FileChooser` where there is one, else GemX's own selector), colour and font (GemX's AES's own, as on GemX); GemX's Notepad built for Linux, unchanged. |
 | L6 | **FreeBSD.** The FreeBSD VM; the same build (`pkg`: cairo, freetype2, fribidi, the X libraries) and the same tests. |
+| L7 | **The SDK's AESXCL for each target** (added 2026-12-10, for AESBuilder's B9e): `libaesxcl.so` and its headers for Linux's and FreeBSD's CPUs (x64, x32, arm64, arm32), built on Windows with one clang against AESBuilder's sysroots; the same tests on the VMs with what it built. |
 
 Later: Wayland (a shell of its own); the desktop's global menu (DBusMenu, KDE Plasma); the other BSDs.
 
@@ -231,3 +232,55 @@ tabs: AESXCL's own shapes in Breeze's colours).
 desktop's portal), from one build script and one test script -- A8's "done when the same tests pass on Linux and
 on FreeBSD".  Later, as planned: Wayland, the desktop's global menu, the other BSDs (`bsd_compat.h` already
 answers NetBSD's and DragonFly's own path; OpenBSD has none).
+
+## L7
+
+Added after L6 (2026-12-10): A9 (macOS) wants the user's Mac, and the user has put macOS aside; AESBuilder's B9e
+(forms programs for Linux and FreeBSD) waits for AESXCL for each target, which is AES-X's work (the user,
+2026-12-09).  AESBuilder's target files (`targets\NAME.ini`) want `include\aesxcl\aesxcl.h` and `lib\libaesxcl.so`.
+
+- `linux\cross.py` (on Windows): linux\build.py's tree (`vendor()`, the same patches) compiled by llvm-mingw's clang
+  23 (`AXL_LLVM`) for each target, its triple AESBuilder's, against AESBuilder's sysroots (`AXL_SYSROOTS`,
+  `D:\claudelocal\sysroots\NAME`: the distributions' own packages) -- `linux\build.sh`'s files and flags, `-fPIC`.
+  Into `AXL_CROSS` (`D:\claudelocal\aesxcl-sdk`): `targets\NAME\lib\libaesxcl.so` (one library: GemX's libvdi on
+  cairo, gemsys.c, the TOS calls, GemX's libaes and theme, the X11 shell with its look and portal, AESXCL's C and
+  its C++Builder layer: 67 objects, 5 to 6 MB), `targets\NAME\include\aesxcl` (GemX's `tools\aesxcl.py`'s six
+  headers), `targets\NAME\fonts`; and `NAME\out`, the tests' programs (hello, the 15 demos, Notepad) linked with that
+  library (`$ORIGIN/../lib`).  About 20 s a target.
+- What the sysroots lack, `-extra` takes from the systems' own VMs into `sysroot-extra\NAME\usr`:
+  - FreeBSD 14.5's base packages have no C11 threads (`threads.h`, libstdthreads) and no `bsm/audit.h`
+    (`sys/ucred.h`'s): FreeBSD 15.1's, the VM's; libstdthreads from its `/usr/lib` (x64) and `/usr/lib32` (x32); for
+    arm64 and arm32 (no such VM) one to link with alone, FreeBSD's symbols and their version (`FBSD_1.3`) -- the
+    system's own at run time.
+  - FreeBSD's C++: 14.5's libc++ headers (the sysroot's) are LLVM 21's, but FreeBSD 15.1's `libc++.so.1` is LLVM
+    19's, and clang's own (llvm-mingw's) are LLVM 23's: built with either, Scintilla's `std::hash` wanted
+    `std::__1::__hash_memory`, which 15.1's library has not (Notepad would not start).  The C++ is built with 15.1's
+    headers (the VM's `/usr/include/c++/v1`): a newer libc++ runs it too.
+  - Debian's sysroots have no GUI libraries: for x64 the Debian VM's (its `-dev` packages, L1's): the headers and
+    every library cairo, freetype, fribidi, X11, Xext and fontconfig need (`ldd`'s), the C library's own left to the
+    sysroot.  Linux's x32, arm64 and arm32 want Debian's packages for those CPUs (a download: the user's yes).
+- `linux\test.py -cross NAME`: those programs sent to the VM as they are (nothing built there), the cases run as
+  before, their output in `AXL_CROSS\NAME\test`.  FreeBSD x32 runs on the 64-bit VM (15.1's `/usr/lib32`), the
+  sysroot's i386 GUI libraries sent beside it (`LD_32_LIBRARY_PATH`).  An SSH command that does not answer in its
+  time is now a failed case, not the end of the run.
+
+**Done 2026-12-10 (L7) for FreeBSD's four CPUs and Linux x64.**  Tests:
+- FreeBSD x64: all 34 cases pass.
+- Linux x64 on Debian 12: all 34 pass.  `portal-notepad` once missed its second chooser; it passed 3 times of 3
+  after.  The test's xdotool answering is the weak part, as in L6.
+- FreeBSD x32: the 31 Xvfb cases pass.  The 3 portal cases fall back to GemX's selector, as they should: the VM has no
+  32-bit libdbus (`dlopen`), and the sysroot has none either.
+- FreeBSD arm64 and arm32: built (the library, the programs), ELF and symbol versions checked; not run (no such VM).
+- The SDK as AESBuilder uses it: `demo\form1.c` (C) and the C++Builder project, compiled with nothing but
+  `targets\NAME\include\aesxcl` and linked with `-laesxcl`, AESBuilder's flags.  They run on FreeBSD x64 and form1 on
+  Debian (the library found by `LD_LIBRARY_PATH`).
+
+For AESBuilder:
+- A program needs `libaesxcl.so` found when it runs: beside it with `-Wl,-rpath,$ORIGIN`, or `LD_LIBRARY_PATH`.
+  It also needs `fonts\` beside it (libvdi's folder).
+- Its FreeBSD target files build C++ with clang's own libc++ headers (LLVM 23).  A program whose code wants a
+  newer libc++'s symbol (`std::hash` of a string, for one) would not start on FreeBSD 15.1.  The fix is
+  `-nostdinc++ -isystem` this SDK's `sysroot-extra\NAME\usr\include\c++\v1`.  The C++Builder demo wants none.
+
+Not yet: Linux x32, arm64, arm32 (Debian's GUI packages for them); a run on arm (a FreeBSD or Debian arm VM); the
+32-bit portal (a 32-bit libdbus).

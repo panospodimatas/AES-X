@@ -2,9 +2,11 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-#   py -I linux\test.py [-only NAME,...] [-nobuild] [-desktop]
+#   py -I linux\test.py [-only NAME,...] [-nobuild | -cross TARGET] [-desktop]
 #
-# linux\build.py first (the sources sent, everything built: -nobuild skips it).  Then on one Xvfb in the VM (no window
+# linux\build.py first (the sources sent, everything built: -nobuild skips it; -cross TARGET, L7: linux\cross.py's
+# programs for TARGET instead, built on Windows with the SDK's libaesxcl.so, sent as they are, their output and
+# pictures to AXL_CROSS\TARGET\test).  Then on one Xvfb in the VM (no window
 # manager), each case its program in out/demos with AXTRACE=1 and GEMTRACE=1 and its script as AESW_INJECT (the X11
 # shell plays it, linux\aes_x11.c: test.ps1's steps, dlg:N and file:NAME answering the AES's own boxes as GemX's gate
 # ax0 does), until it ends or its time; then every expected line must be among its output's lines (~TEXT: a line
@@ -23,6 +25,7 @@ import build  # noqa: E402
 OUT = os.path.join(build.TOP, 'out', 'test')
 DISPLAY = ':9'
 DEMOS = '~/axl/out/demos'
+RUNENV = ''         # (-cross freebsd-x32: the 32-bit libraries' folder, send_cross's)
 
 # ax0's programs as this build names them (linux\build.sh: out/demos/ax*)
 EXES = {'FORM1.PRG': 'axform1', 'LISTS.PRG': 'axlists', 'BARS.PRG': 'axbars', 'VIEWS.PRG': 'axviews',
@@ -124,7 +127,10 @@ SESSION = ('P=$(pgrep -u "$(id -u)" -x xfce4-session || pgrep -u "$(id -u)" -x g
 
 
 def ssh(cmd, data=None, timeout=None):
-    r = build.subprocess.run(build.SSH + [cmd], input=data, capture_output=True, timeout=timeout)
+    try:
+        r = build.subprocess.run(build.SSH + [cmd], input=data, capture_output=True, timeout=timeout)
+    except build.subprocess.TimeoutExpired:
+        return -1, 'test: no answer from the VM in %d s\n' % timeout
     return r.returncode, r.stdout.decode('utf-8', 'replace') + r.stderr.decode('utf-8', 'replace')
 
 
@@ -189,10 +195,10 @@ def run_case(case, home):
     args = ' '.join(shlex.quote(a) for a in case['arg'])
     log = '~/axl/out/test/%s.out' % name
     cmd = ('mkdir -p ~/axl/out/test && cd %s && rm -f t-*.png && rm -rf ~/.cache/AESXCL/scrap && '
-           '%s%s%s AXTRACE=1 GEMTRACE=1 AESW_INJECT=%s timeout 90 stdbuf -oL ./%s %s >%s 2>&1; '
+           '%s%s%s%sAXTRACE=1 GEMTRACE=1 AESW_INJECT=%s timeout 90 stdbuf -oL ./%s %s >%s 2>&1; '
            'echo "exit $?"; %s; cat %s; f=~/.cache/AESXCL/scrap/SCRAP.TXT; [ -f $f ] && echo "AESX11: scrap file \\"$(cat $f)\\""'
            % (DEMOS, SESSION if case.get('desktop') else 'export DISPLAY=%s; unset DBUS_SESSION_BUS_ADDRESS; ' % DISPLAY,
-              case.get('pre', ''), case.get('env', '') + ' ' if case.get('env') else '',
+              case.get('pre', ''), case.get('env', '') + ' ' if case.get('env') else '', RUNENV,
               shlex.quote(case['script']), exe, args, log, case.get('post', 'true'), log))
     r, out = ssh(cmd, timeout=150)
     m = re.match(r'exit (\d+)\n', out)
@@ -238,11 +244,51 @@ def shots():
             t.extractall(OUT, filter='data')
 
 
+def send_cross(name):
+    """-cross NAME (L7): linux\\cross.py's programs, built on Windows with the SDK's libaesxcl.so (AXL_CROSS\\NAME\\out),
+    sent to the VM as its ~/axl/out -- nothing built there"""
+    import cross
+    top = os.path.join(cross.CTOP, name, 'out')
+    if not os.path.isdir(top):
+        sys.exit('test: no %s (py -I linux\\cross.py %s)' % (top, name))
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode='w') as tar:
+        for root, _, fs in os.walk(top):
+            for f in fs:
+                p = os.path.join(root, f)
+                data = open(p, 'rb').read()
+                info = tarfile.TarInfo(os.path.relpath(p, top).replace(os.sep, '/'))
+                info.size = len(data)
+                info.mode = 0o755 if data[:4] == b'\x7fELF' else 0o644
+                tar.addfile(info, io.BytesIO(data))
+    r, out = ssh('rm -rf ~/axl && mkdir -p ~/axl/out && tar xf - -C ~/axl/out', buf.getvalue(), 300)
+    if r:
+        sys.exit('test: could not send %s to the VM: %s' % (top, out))
+    if name == 'freebsd-x32':
+        # 32-bit programs on the 64-bit VM: FreeBSD's own 32-bit base in /usr/lib32, the GUI libraries (cairo, X11...)
+        # the sysroot's i386 ones, in ~/axl/lib32 (LD_32_LIBRARY_PATH, ld-elf32.so.1's)
+        global RUNENV
+        lib = os.path.join(cross.SYSROOTS, name, 'usr', 'local', 'lib')
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode='w') as tar:
+            for f in sorted(os.listdir(lib)):
+                if '.so.' in f:
+                    tar.add(os.path.join(lib, f), f)
+        r, out = ssh('mkdir -p ~/axl/lib32 && tar xf - -C ~/axl/lib32', buf.getvalue(), 300)
+        if r:
+            sys.exit('test: could not send the i386 libraries: ' + out)
+        RUNENV = 'LD_32_LIBRARY_PATH=$HOME/axl/lib32 '
+    return os.path.join(cross.CTOP, name, 'test')
+
+
 def main(argv):
+    global OUT
     only = None
     if '-only' in argv:
         only = argv[argv.index('-only') + 1].split(',')
-    if '-nobuild' not in argv:
+    if '-cross' in argv:
+        OUT = send_cross(argv[argv.index('-cross') + 1])
+    elif '-nobuild' not in argv:
         build.build()
     os.makedirs(OUT, exist_ok=True)
     home = setup()
