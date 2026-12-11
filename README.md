@@ -10,11 +10,11 @@ BSDs, and on GemX, in each system's own current look.
 
 - Compile legacy Atari programs from their Pure C sources (not 68k binaries) and run them.
 - Compile and run AES programs as on GemX.
-- Use AESXCL, the VCL toolkit on the AES, to make apps in C++Builder style.
+- Use AESXCL, a component library on the AES modelled on the VCL, to make apps in C++Builder style.
 - Run the apps natively on Windows, Linux, macOS and BSD, and in the browser, from the same source
   code.
 - Pascal with Turbo Pascal (Pure Pascal), Delphi style and compatibility, Personal Pascal and ST
-  Pascal modes; ObjectGEM or the VCL toolkit.
+  Pascal modes; ObjectGEM or AESXCL.
 - Visual Basic 6 (the base, as NappBasic has it now: forms, events, control arrays, the VB6
   project importer), with HiSoft BASIC and GFA BASIC modes.
 - The suite's two compilers are **gxBasic** and **gxPascal** (the user, 2026-12-03): NappBasic and
@@ -26,7 +26,7 @@ BSDs, and on GemX, in each system's own current look.
 - **One interface:** the AES (and VDI) API. Each OS supplies its native equivalent underneath:
   windows, events, menus and dialogs from the OS, drawing from the OS's own graphics where that
   is the better fit (GDI on Windows) and cairo elsewhere. On GemX the AES is the real one.
-- **One toolkit:** AESXCL, the VCL's widgets on the AES, in C, C++ (C++Builder style), Pascal
+- **One toolkit:** AESXCL, components modelled on the VCL's, on the AES, in C, C++ (C++Builder style), Pascal
   (Delphi style) and Basic (Visual Basic style), drawn in each system's current theme.
 - **An SDK first:** headers, a library and a build command, for the command line and any editor
   (Geany, for example).
@@ -64,6 +64,13 @@ GEMSUBS/AUXSUBS and ObjectGEM (an object-oriented GEM framework).
   will be `.xfm` (the user, 2026-12-03): `.nform` goes, and in the end NappBuilder, NAppGUI and NappAES go
   too; GemX's NAppGUI programs get rewritten on the AES-X SDK.
 - The plan: `doc/proposal.md`.
+
+## Trademarks
+
+C++Builder and Delphi are trademarks of Embarcadero Technologies, Inc., and VCL is the name of their component
+library; Visual Basic is a trademark of Microsoft Corporation. AES-X is not affiliated with or endorsed by either
+company. Their names are used here only to say what AES-X is compatible with: `vcl.h`, the VCL's class and property
+names and Delphi's form format are there so existing projects build, and AES-X contains none of their code.
 
 ## Related
 

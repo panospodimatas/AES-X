@@ -1,6 +1,6 @@
 # AES-X (then AES Everywhere): proposal (2026-12-02, revised the same day)
 
-One widget library on the AES. It holds the VCL toolkit's widgets, in C first, then for gxPascal
+One widget library on the AES. It holds widgets modelled on the VCL's, in C first, then for gxPascal
 and gxBasic (NappPascal and NappBasic carried over). It starts on Windows and moves to GemX when it is mature. NAppGUI is dropped at
 the end.
 
