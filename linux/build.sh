@@ -69,11 +69,11 @@ for p in web/aestest.c spike/hello.c; do
 done
 echo "build: out/bin/vditest aestest hello"
 
-# L3: libaxxcl.a -- AESXCL: its C (the Windows files *_win.c aside; TCodeEdit's ax_code.c: Scintilla, later), the
+# L3: libaxxcl.a -- AESXCL: its C (the Windows files *_win.c aside; TCodeEdit's ax_code*.c: Scintilla, later), the
 # GemX side (ax_*_gemx.c: GemX's AES's own dialogs, clipboard, look), NappBuilder's descriptors, AESBuilder's form
 # files, the C++Builder layer -- as GemX's tools/aesxcl.py and the web build it
 AXINC="-DAESXCL_X11 -Iaesxcl -Iaesxcl/form -Iaesxcl/ncomp -Iaesxcl/posix"
-objects xcl $(ls aesxcl/*.c | grep -v -e _win.c -e /ax_code.c) aesxcl/ncomp/*.c aesxcl/form/*.c aesxcl/cpp/*.cpp
+objects xcl $(ls aesxcl/*.c | grep -v -e _win.c -e /ax_code.c -e /ax_code_ot.c) aesxcl/ncomp/*.c aesxcl/form/*.c aesxcl/cpp/*.cpp
 ar rcs out/lib/libaxxcl.a out/obj/xcl/*.o
 echo "build: out/lib/libaxxcl.a ($(ls out/obj/xcl/*.o | wc -l) objects)"
 # the demos (code.c, TCodeEdit's, later), linked with clang++ (the C++ layer's run time), into out/demos/ as ax* (fonts, lang

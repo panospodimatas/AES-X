@@ -197,8 +197,8 @@ if ($Gfx -eq 'gdi') {
 $repo = Split-Path -Parent $here
 $avc = Join-Path $repo 'aesxcl'
 $flags += @("-I$avc", "-I$Sci\include")
-foreach ($f in Get-ChildItem "$avc\*.c") {          # (GemX's own: *_gemx.c, GemX's tools/aesxcl.py builds them)
-    if ($f.Name -notlike '*_gemx.c') { Compile $f.FullName ("ax_" + $f.BaseName) }
+foreach ($f in Get-ChildItem "$avc\*.c") {          # (GemX's own: *_gemx.c and TCodeEdit's ax_code_ot.c, GemX's tools/aesxcl.py builds them)
+    if ($f.Name -notlike '*_gemx.c' -and $f.Name -ne 'ax_code_ot.c') { Compile $f.FullName ("ax_" + $f.BaseName) }
 }
 foreach ($f in Get-ChildItem "$avc\ncomp\*.c") { Compile $f.FullName ("axd_" + $f.BaseName) }   # NappBuilder's descriptors
 foreach ($f in Get-ChildItem "$avc\form\*.c") { Compile $f.FullName ("axf_" + $f.BaseName) }   # AESBuilder's form files

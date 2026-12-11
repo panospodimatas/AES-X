@@ -165,7 +165,7 @@ class Target:
                            ['src/lib/sys/gemsys.c', 'linux/tos_posix.c', 'linux/bsd_posix.c'])
         aes = self.compile('aes', files('src/lib/aes/*.c', '/xlate.c') + files('src/lib/theme/*.c') +
                            ['linux/aes_x11.c', 'linux/look_x11.c', 'linux/portal_x11.c'])
-        xcl = self.compile('xcl', files('aesxcl/*.c', '_win.c', '/ax_code.c') + files('aesxcl/ncomp/*.c') +
+        xcl = self.compile('xcl', files('aesxcl/*.c', '_win.c', '/ax_code.c', '/ax_code_ot.c') + files('aesxcl/ncomp/*.c') +
                            files('aesxcl/form/*.c') + files('aesxcl/cpp/*.cpp'), self.axinc())
         shutil.rmtree(self.sdk, ignore_errors=True)
         so = os.path.join(self.sdk, 'lib', 'libaesxcl.so')

@@ -45,7 +45,7 @@ DEPLIBS = ['-lcairo', '-lpixman-1', '-lfreetype', '-lpng16', '-lz', '-lfribidi']
 CFLAGS = ['-O2', '-g0', '-std=gnu11', '-D_GNU_SOURCE', '-w']
 CXXFLAGS = ['-O2', '-g0', '-std=c++17', '-D_GNU_SOURCE', '-fdeclspec', '-w']
 AX = os.path.join(REPO, 'aesxcl')
-AX_SKIP = ('ax_code.c',)                # TCodeEdit: Scintilla (GemX's A6g; the web's later)
+AX_SKIP = ('ax_code.c', 'ax_code_ot.c')  # TCodeEdit: Scintilla (GemX's A7c; the web's later)
 AX_INC = ['-I' + AX] + ['-I' + os.path.join(AX, d) for d in ('form', 'ncomp', 'posix')]
 # AESXCL's demos (GemX's tools\aesxcl.py DEMOS; cppdemo the C++Builder project demo\cpp): NAME -> (sources, the files
 # it reads, preloaded: (host path, the page's path))

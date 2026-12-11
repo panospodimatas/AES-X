@@ -1,4 +1,5 @@
-/* AESXCL: TCodeEdit's system side -- the window Scintilla lives in, one file per system (ax_code_win.c).
+/* AESXCL: TCodeEdit's system side -- the window Scintilla lives in, one file per system: ax_code_win.c (Windows:
+ * Scintilla's own window), ax_code_ot.c (GemX, A7c: Scintilla drawn by AESXCL in the control, ax_code_sci.cxx).
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #ifndef AX_CODE_INT_H
@@ -30,6 +31,14 @@ intptr_t axc_send(void *nh, unsigned msg, uintptr_t wp, intptr_t lp);
 void axc_look(struct axc_look *lk);
 int axc_eol(void);                  /* the system's line end: SC_EOL_CRLF, SC_EOL_LF */
 void axc_post(short whandle);       /* the program told (AX_WM_NATIVE) */
+
+/* the control's own drawing, mouse, wheel and keys, for a system whose editor AESXCL draws (ax_code_ot.c); Windows's
+ * window takes them itself: there they do nothing, and axc_key is -1 */
+void axc_draw(void *nh, short x, short y, short w, short h);     /* the inside, where it is on the screen */
+void axc_mouse(void *nh, int ev, int x, int y, int clicks, int ks);   /* AXM_*; x, y the inside's */
+void axc_wheel(void *nh, int lines, int ks);
+int axc_key(void *nh, uint16_t key, int ks, uint32_t ch);      /* 1 taken, 0 the program's, -1 the native way */
+void axc_deliver(void);             /* ax_code.c: the news kept given now (ax_code_ot.c, after its own work) */
 
 void axc_news(AxControl *c, int what);   /* ax_code.c */
 void axc_notify(AxControl *c, int code, intptr_t a, intptr_t b);   /* a Scintilla notification, queued */

@@ -10,6 +10,7 @@ The order agreed with GemX: A7a, A7b, then GemX's TWebBrowser and TCodeEdit (A6g
 | | **A7a done 2026-12-05.** See below. |
 | A7b | **The rest of GemX's side:** a Hint's tool tip drawn (the AES's own window or an overlay); the colour and font dialogs as GemX's AES has them (`colorsel.c`, `fnts.c`); a folder dialog; the canvas's text by the VDI's own font engine (one cache, the same faces as the controls'); a control's `Font` by the VDI's font ids on GemX (A6b's `ax_font.c`); what ax0 finds. |
 | | **A7b1 (2026-12-05): ax0's first findings, the tool tip, the dialogs.** See below. **A7b2 (2026-12-05): a control's `Font` by its family on GemX's VDI**; the canvas's text stays FreeType's (see A7b2). **A7b3 (2026-12-06): ax0's second run** (24 of 30): see A7b3. |
+| A7c | **Done 2026-12-11** (see below). **TCodeEdit on GemX** (A6g's half for GemX, the user: "start it"): Scintilla drawn by AESXCL itself in the control (GemX has no window of the system's for it), after GemX Notepad's `ScintillaOT.cxx` and `PlatGemX.cxx`; `libaxcode.so.0` beside `libaesxcl`; the demo `CODE.PRG` and ax0's code-edit case. AESBuilder's B10b waits for it. |
 
 ## A7a
 
@@ -146,3 +147,83 @@ ax0's second run on GemX (GemX main 6856cf9, AESXCL 5caa375): 24 of 30 checks. W
   `AESXCL: menu item 30 "One.txt" at x,y wxh, title "File" at x,y wxh, via "Recent" at x,y wxh`.
 - **paint-box**: GemX's side -- ax0's pointer was one pixel short (QEMU's tablet scaled down, GEM.PRG's scaled back,
   both rounding down); its `pointer` now rounds up.
+
+## A7c
+
+**TCodeEdit on GemX** (planned 2026-12-11).  On Windows TCodeEdit is Scintilla's own Win32 window inside the AES
+window (`ax_code_win.c`).  GemX's AES has no windows of the system's to put one in, so there Scintilla is drawn by
+AESXCL itself, in the control, as GemX's Notepad already draws it in a paint box (its `ScintillaOT.cxx`, X22).
+
+**AES-X's side** (branch `a3`):
+
+- `aesxcl/ax_code_ot.cxx`: Scintilla's editor (`ScintillaBase`) whose window is the TCodeEdit control.
+  - Scintilla paints with cairo into a picture of the control's inside, the part it marked to be drawn again.
+    The control's drawing puts that picture on the screen (`ax_look_image`, as TPaintBox does).
+  - Its two scroll bars are AESXCL's own, drawn in the control (`struct ax_sb`, as the list box's).
+  - The control's mouse, keys and wheel are Scintilla's.  A double click is given to it as its two presses, as
+    Notepad's.
+  - The keys it keeps are Windows's (`ax_code_win.c`'s `child_keys`): the arrows and editing keys, with Ctrl
+    and Shift, plus Ctrl+A, C, V, X, Y, Z.  Everything else is the program's (menus, F-keys, Escape).
+  - Time: a hook in the loop's timers (`ax_form.c`) for the caret's blink and Scintilla's idle styling.
+  - Clipboard: AESXCL's (the scrap folder).
+  - Scintilla's news reach `ax_code.c` as on Windows (`AX_WM_NATIVE`, sent to the program itself).
+- `aesxcl/ax_code_plat.cxx`: Scintilla's platform on cairo and fontconfig, after Notepad's `PlatGemX.cxx`.
+- `aesxcl/ax_code_lex.cxx`: Lexilla's catalogue for the languages TCodeEdit colours: cpp, pascal, vb, null.
+- `ax_code_int.h`: the system's side gains `axc_draw`, `axc_mouse`, `axc_wheel`, `axc_key`.  Windows's
+  versions do nothing, since its window takes these itself.  `ax_code.c` calls them, and is otherwise unchanged.
+- `axc_look` on GemX: the theme's colours (`ax_sys_color`), and a fixed-pitch font (Notepad's).
+- This backend needs only cairo and fontconfig, so Linux and the BSDs (A8) could take it later.
+
+**GemX's side** (a branch of GemX, `aesxcl-code`, from main; GemX's session merges, pins and gates):
+
+- `tools/aesxcl.py` builds `libaxcode.so.0` (`-laxcode`), so only a program with a TCodeEdit takes Scintilla
+  and cairo, as on Windows.  It holds `ax_code.c`, the three files above, and Scintilla's and Lexilla's
+  sources from GemX's packages (as `tools/axnotepad.py` takes them).  Its NEEDED libraries: `libaesxcl`,
+  cairo, fontconfig, FreeType, libc++.
+- `axcode.h` goes into the SDK; `aesxcl-cc` and `aesxcl-c++` take `-laxcode` when it is asked for.
+- The demo `CODE.PRG` (`aesxcl/demo/code.c`).
+- ax0's case code-edit: test.ps1's, its native-window steps as ax0's own (`nclickw` as `clickw`, `ntype` as
+  `type`, `nkey:VK,KS,WORD` as `key:WORD,KS`).
+
+**Checked by** ax0's code-edit case in the GemX VM (the base0 disk), with this build's libraries beside the demo.
+The rest of ax0 must still pass.
+
+### A7c: done (2026-12-11)
+
+**AES-X** (this commit, branch `a3`):
+
+- New: `ax_code_ot.c` (the control's side), `ax_code_ot.h`, `ax_code_sci.cxx` (the editor), `ax_code_plat.cxx`
+  (the platform), `ax_code_lex.cxx` (Lexilla's `CreateLexer` for cpp, pascal, vb, null).
+- `ax_code_int.h`: `axc_draw`, `axc_mouse`, `axc_wheel`, `axc_key`, and `axc_deliver` (ax_code.c's news given
+  now).  `ax_code_win.c`'s versions do nothing (`axc_key` -1: Windows's own way).
+- `ax_code.c`: the class's mouse and wheel; its drawing and keys ask the system's side first.
+- `ax_int.h`, `ax_form.c`: `ax_tick_hook`, called with the timers (and during a control's drag), its time to
+  the next counted in the loop's wait.  NULL on Windows.
+- On GemX the news reach the program by that hook, after the loop's round, not by a message: `axc_post` only
+  notes them.
+- Linux, the BSDs, the web and Windows's spike leave `ax_code_ot.c` out (TCodeEdit is not built there yet).
+
+**GemX** (branch `aesxcl-code` in `D:\claudelocal\wt\GemX-code`, from main 84eede0; not pushed):
+
+- `tools/aesxcl.py code`: `libaxcode.so.0` (54 objects, 1.7 MB, `--no-undefined`).  NEEDED: `libaesxcl`,
+  `libaes`, `libvdi`, `libtos`, cairo, fontconfig, FreeType, libc++.  Scintilla's and Lexilla's objects are kept
+  in `obj\code-scintilla`.
+- `axcode.h` in the SDK; `aesxcl-cc` and `aesxcl-c++` link `-laxcode` as needed.
+- The demo `CODE.PRG`.
+- ax0: the case code-edit, the check code-saved, and `AX0_LIBS=1` (the build's own libraries in `~/axdemos/lib`).
+- Left to GemX: pin this commit, and put `libaxcode.so.0` and `axcode.h` on the disk (the gemx-aesxcl
+  component, the devkit).  Then ax0 runs without `AX0_LIBS`.
+
+**Checked:**
+
+- ax0 in the GemX VM, with `AX0_LIBS=1` and the build apart (`D:\claudelocal\aesxcl-gemx`): **40 of 40**.
+  code-edit: the click, `// hi` typed, Return, Ctrl+S saved, F3 found, Ctrl+G, Ctrl+Q; the file's first line
+  `int x;// hi`.
+- The screenshot shows C's colours, the line numbers, the caret's line, and the scroll bars.
+- One expected line differs from Windows's: `6 changes`, not `2`.  On Windows the test's `ntype` gives Scintilla's
+  window its characters at once, one news for them all; on GemX each key is a round of the loop, and OnChange
+  comes for each (as in the VCL).
+- Windows: `spike\build.ps1` and `test.ps1`.  code-edit and code-saved pass.  Every case passed; lists-menus and
+  cpp-form failed once in the full run and passed again alone (their timing; they have no TCodeEdit).
+- Found on the way: focusing the control drew it again, which laid out the form, which focused it again, until
+  the stack ran out.  The focus now acts only on a change, and a drawing does not start another.

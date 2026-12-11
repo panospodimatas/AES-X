@@ -1,5 +1,6 @@
 /* AESXCL: TCodeEdit (axcode.h) -- Scintilla as a component.  This file is the same on every system: it drives
- * Scintilla by its messages; the window it lives in is the system's (ax_code_win.c: Windows).
+ * Scintilla by its messages; the window it lives in is the system's (ax_code_win.c: Windows; ax_code_ot.c: GemX,
+ * where AESXCL draws it in the control and gives it the control's mouse and keys).
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include <stdio.h>
@@ -275,11 +276,28 @@ static void code_fini(AxControl *c)
     c->ud = NULL;
 }
 
-/* the AES draws the field's frame; the native window covers its inside */
+/* the AES draws the field's frame; the native window covers its inside (or the system's side draws it there) */
 static void code_draw(AxControl *c, short x, short y, short w, short h)
 {
     int st = (c->form->f->active == c ? AXS_FOCUSED : 0) | (ax_effectively_enabled(c) ? 0 : AXS_DISABLED);
     ax_part(AXP_FIELD, st, x, y, w, h);
+    struct codedata *d = c->ud;
+    if (d && d->nh && w > 2 && h > 2)
+        axc_draw(d->nh, (short)(x + 1), (short)(y + 1), (short)(w - 2), (short)(h - 2));
+}
+
+static void code_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
+{
+    struct codedata *d = c->ud;
+    if (d && d->nh)
+        axc_mouse(d->nh, ev, x - 1, y - 1, clicks, ks);
+}
+
+static void code_wheel(AxControl *c, int lines, int ks)
+{
+    struct codedata *d = c->ud;
+    if (d && d->nh)
+        axc_wheel(d->nh, lines, ks);
 }
 
 static void code_sync(AxControl *c, int shown, short x, short y)
@@ -310,8 +328,10 @@ static void code_focus(AxControl *c, int on)
  * takes the keys again; this one it has not seen */
 static int code_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
 {
-    (void)key, (void)ch;
     struct codedata *d = c->ud;
+    int r = d && d->nh ? axc_key(d->nh, key, ks, ch) : -1;
+    if (r >= 0)                             /* the editor AESXCL draws: it said */
+        return r;
     if (d && d->nh)
         axc_focus(d->nh, 1);
     return !(ks & (AX_SSCTRL | AX_SSALT)) && (key >> 8) != 0x01 && (key >> 8) != 0x0F;
@@ -337,7 +357,7 @@ static const char *code_get_text(AxControl *c)
 }
 
 static const struct ax_class code_class = {
-    code_init, code_fini, code_draw, NULL, code_key, NULL, code_focus, 1,
+    code_init, code_fini, code_draw, code_mouse, code_key, code_wheel, code_focus, 1,
     code_set_text, code_get_text, code_sync
 };
 
@@ -403,6 +423,11 @@ static void native_msg(short *m)
                 d->notify(c, d->q[k].code, d->q[k].a, d->q[k].b, d->notify_data);
         }
     }
+}
+
+void axc_deliver(void)
+{
+    native_msg(NULL);
 }
 
 __attribute__((constructor)) static void code_register(void)

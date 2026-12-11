@@ -61,6 +61,10 @@ extern const struct ax_class *ax_extra_class[AX_EXTRA_COUNT];
 /* a message for those components, from the system's side (a native window's news): m[3] the form's window */
 #define AX_WM_NATIVE    0x5A58
 extern void (*ax_native_msg)(short *m);
+/* time for a component that keeps its own (A7c: TCodeEdit drawn by AESXCL, its caret and Scintilla's timers): called
+ * with every round of the timers, fire 1 when their time is to be looked at; it answers the time to its next (ms),
+ * -1 none */
+extern long (*ax_tick_hook)(int fire);
 
 /* a list of strings and their flags: Items, Lines */
 struct ax_strings {

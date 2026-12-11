@@ -253,4 +253,13 @@ void axc_post(short whandle)
     aesw_post(AX_WM_NATIVE, whandle, 0, 0, 0, 0);
 }
 
+/* (Scintilla's window draws itself and has its own mouse and keys) */
+void axc_draw(void *nh, short x, short y, short w, short h) { (void)nh, (void)x, (void)y, (void)w, (void)h; }
+void axc_mouse(void *nh, int ev, int x, int y, int clicks, int ks)
+{
+    (void)nh, (void)ev, (void)x, (void)y, (void)clicks, (void)ks;
+}
+void axc_wheel(void *nh, int lines, int ks) { (void)nh, (void)lines, (void)ks; }
+int axc_key(void *nh, uint16_t key, int ks, uint32_t ch) { (void)nh, (void)key, (void)ks, (void)ch; return -1; }
+
 #endif

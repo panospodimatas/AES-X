@@ -485,6 +485,8 @@ static void ud_mouse(AxControl *c, short mx, short my, short clicks, short ks, i
         c->cls->mouse(c, AXM_HOLD, mx - x, my - y, 1, ks);
         if (c->cls == &ax_paintbox_class)   /* (the program's timers go on while a button is held on it: the VCL's) */
             run_timers(1);
+        else if (ax_tick_hook)              /* (a component's own: TCodeEdit's scroll while selecting past an edge) */
+            ax_tick_hook(1);
     }
     ax_mouse_button = AX_MBLEFT;
 }
@@ -1070,11 +1072,18 @@ static void timers(AxControl *p, long long now, long long *soonest, int fire)
     }
 }
 
+long (*ax_tick_hook)(int fire);
+
 static long long run_timers(int fire)
 {
     long long soonest = -1, now = ax_now_ms();
     for (int i = 0; i < ax_nforms; i++)
         timers(ax_forms[i], now, &soonest, fire);
+    if (ax_tick_hook) {                     /* (a component's own time: TCodeEdit's on GemX) */
+        long t = ax_tick_hook(fire);
+        if (t >= 0 && (soonest < 0 || t < soonest))
+            soonest = t;
+    }
     return soonest;
 }
 
