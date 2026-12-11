@@ -33,9 +33,49 @@ void ax_look_focus(AxControl *c)
 #endif
 }
 
+#ifdef AESXCL_GDI
+void aesw_cursor(int which);                /* (spike\aes_win.c: Windows's own sizing cursors) */
+#else
+/* the sizing mouse forms, as GEM draws them (white mask, black data): two bars with arrows out of them */
+static const MFORM g_split_forms[2] = {
+    { 7, 7, 1, 0, 1,                        /* across: an alLeft or alRight splitter's (the VCL's crHSplit) */
+      { 0x0000, 0x0000, 0x07E0, 0x07E0, 0x3FFC, 0x7FFE, 0xFFFF, 0xFFFF, 0xFFFF, 0x7FFE, 0x3FFC, 0x07E0, 0x07E0, 0x0000,
+        0x0000, 0x0000 },
+      { 0x0000, 0x0000, 0x0000, 0x0240, 0x0240, 0x1248, 0x324C, 0x7E7E, 0x324C, 0x1248, 0x0240, 0x0240, 0x0000, 0x0000,
+        0x0000, 0x0000 } },
+    { 7, 7, 1, 0, 1,                        /* up and down: an alTop or alBottom one's (crVSplit) */
+      { 0x0380, 0x07C0, 0x0FE0, 0x0FE0, 0x0FE0, 0x3FF8, 0x3FF8, 0x3FF8, 0x3FF8, 0x3FF8, 0x3FF8, 0x0FE0, 0x0FE0, 0x0FE0,
+        0x07C0, 0x0380 },
+      { 0x0000, 0x0100, 0x0380, 0x07C0, 0x0100, 0x0100, 0x1FF0, 0x0000, 0x0000, 0x1FF0, 0x0100, 0x0100, 0x07C0, 0x0380,
+        0x0100, 0x0000 } } };
+#endif
+
+/* the mouse's form over the hot control: over a splitter the sizing pointer (the VCL's crHSplit, crVSplit), the
+ * program's own form back when it leaves (M_SAVE, M_RESTORE: a busy bee stays a busy bee) */
+static void hot_pointer(const AxControl *c)
+{
+    static int now;                         /* 0 the program's form, 1 across, 2 up and down */
+    int want = c && c->kind == AX_SPLITTER ? (c->align == AX_ALTOP || c->align == AX_ALBOTTOM ? 2 : 1) : 0;
+    if (want == now)
+        return;
+#ifdef AESXCL_GDI
+    aesw_cursor(want);
+#else
+    if (!now)
+        graf_mouse(M_SAVE, NULL);
+    if (want)
+        graf_mouse(USER_DEF, &g_split_forms[want - 1]);
+    else
+        graf_mouse(M_RESTORE, NULL);
+#endif
+    ax_trace("pointer %s", want == 1 ? "across" : want == 2 ? "up and down" : "the program's");
+    now = want;
+}
+
 void ax_look_hot(AxControl *c)
 {
     g_hot = c;
+    hot_pointer(c);
 #ifdef AESXCL_GDI
     aesw_look_hot(c ? c->form->f->tree : NULL, c ? c->obj : -1);
 #endif

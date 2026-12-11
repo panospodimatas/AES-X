@@ -95,6 +95,12 @@ Invoke-Case 'ai-view' '' @(
 Invoke-Case 'bars-tabs' 'wait:1200;clickw:370,56;key:4D00;clickw:250,135;wait:150;clickw:250,148;wait:150;clickw:200,141;key:4800;clickw:330,142;key:0F09,4;wait:300;shot:t-bars2.png;clickw:193,54;key:4D00;key:4D00;downw:161,200;wait:250;movew:191,200;wait:250;movew:221,200;wait:400;upw:221,200;wait:300;close' @(
     'track: 2', 'progress: 10', 'track: 3', 'updown: 1', 'updown: 0', 'progress: 25', 'page: 1 SheetTabs', 'tab: 1',
     'tab: 2', 'splitter: 220', 'ended: track 3, progress 25, updown 1, page 1, tab 2, left 220') 'bars.exe'
+# the splitter found by eye (AESBuilder's request, 2026-12-11): the sizing pointer over it, the program's again off it
+# (AXTRACE's lines: the pointer itself is not in a screen shot); its grip in t-split.png
+$env:AXTRACE = '1'
+Invoke-Case 'bars-pointer' 'wait:1200;movew:300,200;wait:300;movew:161,200;wait:400;shot:t-split.png;movew:300,200;wait:400;close' @(
+    '~AESXCL: pointer across', "~AESXCL: pointer the program's") 'bars.exe'
+Remove-Item Env:AXTRACE
 # A3c: views.exe -- the tree (its button, a row, Right twice, Left twice), the list view (a row, Down, Space on its
 # check box, a column's header), the grid (a cell, typed into, Return), the header control (a section, its edge
 # dragged 40 pixels)

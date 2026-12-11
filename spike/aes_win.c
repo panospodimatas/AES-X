@@ -47,6 +47,7 @@ static struct gem_dirty *g_dirty;
 static struct gem_state *G;
 static HCURSOR g_cursor;                    /* the AES's mouse form, as a Windows cursor */
 static uint32_t g_form_seq;
+static HCURSOR g_over;                      /* AESXCL's: Windows's own sizing cursor over a splitter, over g_cursor */
 static DWORD g_main_thread;
 
 static void screen_init(void)
@@ -672,6 +673,10 @@ static LRESULT CALLBACK wproc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
     case WM_MOUSEACTIVATE:
         if (h >= OVL_BASE && O[h - OVL_BASE].kind == 1)
             return MA_NOACTIVATE;           /* a pop-up takes the mouse, not the focus */
+        if (LOWORD(lp) == HTCLIENT && g_over) {
+            SetCursor(g_over);
+            return TRUE;
+        }
         break;
     case WM_CLOSE:
         if (win_ok(h))
@@ -1424,6 +1429,14 @@ void gemsys_wake(void)
         G->cur_done = G->cur_seq;
         cursor_update();
     }
+}
+
+/* AESXCL's (ax_form.c): over a splitter Windows's own sizing cursor, 1 across (IDC_SIZEWE), 2 up and down
+ * (IDC_SIZENS); 0 the AES's mouse form again */
+void aesw_cursor(int which)
+{
+    g_over = which == 1 ? LoadCursor(NULL, IDC_SIZEWE) : which == 2 ? LoadCursor(NULL, IDC_SIZENS) : NULL;
+    SetCursor(g_over ? g_over : g_cursor ? g_cursor : LoadCursor(NULL, IDC_ARROW));
 }
 
 const char *gemsys_own_path(void)

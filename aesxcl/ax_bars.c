@@ -481,10 +481,22 @@ static void sp_fini(AxControl *c)
     free(c->ud);
 }
 
+/* the face, and in its middle a grip: five raised dots along it (each a light pixel above and left of a dark 2x2
+ * one), so it can be found by eye; its size is kept (a 3 or 5 pixel strip stays one) */
 static void sp_draw(AxControl *c, short x, short y, short w, short h)
 {
-    (void)c;
     ax_fill(x, y, w, h, ax_pen(TC_PAPER));
+    int horz = c->align != AX_ALTOP && c->align != AX_ALBOTTOM, len = horz ? h : w, thick = horz ? w : h;
+    if (thick < 3 || len < 24)
+        return;
+    short light = ax_pen(TC_LIGHT), dark = ax_pen(TC_DARK);
+    int across = (thick - 3) / 2;           /* the dot's light pixels; its dark ones one right and one down */
+    for (int i = -2; i <= 2; i++) {
+        int along = len / 2 + i * 4 - 1;
+        short px = (short)(x + (horz ? across : along)), py = (short)(y + (horz ? along : across));
+        ax_fill(px, py, 2, 2, light);
+        ax_fill((short)(px + 1), (short)(py + 1), 2, 2, dark);
+    }
 }
 
 /* the control it resizes: the one aligned the same way whose edge touches it (the VCL's FindControl) */
