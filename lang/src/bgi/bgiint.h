@@ -41,6 +41,7 @@ int bgi_win_test(void);                /* a test (NPCON_TEST): no window, frames
 int bgi_win_open(void);                /* the window, bgi_g.w by bgi_g.h; 0 none */
 void bgi_win_close(void);
 void bgi_win_hide(int hide);
+void bgi_win_changed(void);            /* the picture changed: GemX's window shows it now and then (its one thread) */
 uint32_t bgi_win_key(int wait);        /* a key as npcon's (DOS code | shift << 16 | 3 << 24); 0 none */
 uint32_t bgi_win_peekkey(void);
 int bgi_win_mouse(int32_t *x, int32_t *y, int32_t *buttons, int32_t *action, int take);

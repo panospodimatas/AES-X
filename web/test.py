@@ -115,7 +115,8 @@ CASES.append(('clip', 'env=AXTRACE=1&scheme=light&steps=' + CLIP_STEPS,
 
 AX_PAGES = {'FORM1.PRG': 'form1', 'LISTS.PRG': 'lists', 'BARS.PRG': 'bars', 'VIEWS.PRG': 'views', 'PAINT.PRG': 'paint',
             'DATES.PRG': 'dates', 'CANVAS.PRG': 'canvas', 'FONTS.PRG': 'fonts', 'LANG.PRG': 'lang', 'TOOLS.PRG': 'tools',
-            'DESC.PRG': 'desc', 'RSC.PRG': 'rsc', 'CPPDEMO.PRG': 'cppdemo', 'LAYOUT.PRG': 'layout'}
+            'DESC.PRG': 'desc', 'RSC.PRG': 'rsc', 'CPPDEMO.PRG': 'cppdemo', 'LAYOUT.PRG': 'layout',
+            'WINKEYS.PRG': 'winkeys'}     # (A11 G5: the BGI's window, web\build.py gx's page)
 AX_SKIP = ('rsc-hrd', 'rsc-def', 'rsc-dfn')
 
 

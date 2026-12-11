@@ -24,7 +24,7 @@ component, B10c).  Their C is the same for every target but for `{$IFDEF}`s: gxP
 | G2 | **The kits.** `linux\cross.py` puts gx's libraries into each target's kit (`targets\NAME\lib`: `libgxrt.a`, `libnprt.a`, `libbgi.a`, `libgx.a`, `libgxbasic.a`, `libgxpgui.a`, position-independent) and their headers (`include\gx`). `linux\gxtest.py` builds `lang\tests`' Pascal and Basic programs (those with a `.out`) and gx's forms tests for a target, runs them on its VM, and compares what they print with the `.out`: the same as on Windows. |
 | G3 | **GemX.** GemX's `tools\aesxcl.py` builds the same libraries for GemX, and the compilers too (`/System/bin/gxpascal`, `gxbasic`: B10c). It is GemX's tree; its branch is merged by GemX. The kit `aesxcl-gemx\out` has them, for AESBuilder's `gemx-x64`. |
 | G4 | **The web.** `web\build.py` builds the libraries with Emscripten; `web\aesxcl-cc.py` links them when it is given a program's generated C. A Pascal and a Basic program as pages, checked in headless Edge as `web\test.py` checks AESXCL's. |
-| G5 | **The BGI's window off Windows.** `initgraph` opens a window: on X11 its own (Xlib, a thread of its own, as `bgiwin.c`'s Windows one), on GemX a GEM window, on the web the page's canvas. Until G5: no window (`grNotDetected`), the tests' frames only, as now. |
+| G5 | **Done 2026-12-11** (see below). **The BGI's window off Windows.** `initgraph` opens a window: on X11 its own (Xlib, a thread of its own, as `bgiwin.c`'s Windows one), on GemX a GEM window, on the web a GEM window in the page's canvas. |
 
 AESBuilder's side is its B11 (`AESBuilder\doc\plan.md`): a Pascal or Basic project built for any installed target --
 gxpascal (`-T NAME`) or gxbasic into the project's `NAME\Debug\gen`, then the target's compiler with its kit's gx
@@ -82,8 +82,46 @@ call through a pointer of another type, so: abstract methods' stubs of their own
 (`np_LT_`), Free Vision's `CallVoidMethod`'s procedure types, gxdraw's event callback (`i_fire_draw`).
 `web\aesxcl-cc.py --gx basic|pascal GEN` makes a page from gxbasic's or gxpascal's C.
 
-**G5: not started.** A Graph program off Windows builds and runs, but `initgraph` opens no window there
-(`grNotDetected`): the tests' frames only.
+**G5 done (2026-12-11).** `initgraph` opens a window on every target (`lang\src\bgi\bgiwin.c`):
+
+- **X11** (Linux, the BSDs): as Windows's, a window of its own on a thread of its own, with a connection of its own
+  (the thread alone calls Xlib).  libX11 is loaded when `initgraph` first asks (`dlopen`: a program that opens no
+  window, or a machine without X, needs no libX11; the kits' link lines are unchanged).  The picture: the visual page
+  scaled into a 32-bit image (a TrueColor visual of depth 24 or 32).  Keys as Windows's (`XLookupString`'s key
+  symbols to npcon's codes), both buttons, the close box (`WM_DELETE_WINDOW`: the program ends at its next drawing or
+  wait, or after 2 s).  No display, or no TrueColor visual: no window (`grNotDetected`), as before.
+- **GemX:** a GEM window, as GemX's own BGI (libgraphics) shows its, drawn from the program's own thread: GemX's AES
+  is the program's one connection, which AESXCL's or gxrt's may already be (so `appl_exit` is never called).  The
+  window is shown at most 50 times a second while the program draws (`bgi_win_changed`, called by `bgi.c`'s
+  `i_changed`; the clock looked at once in 512 changes) and whenever it waits or asks (getch, kbhit, delay, the
+  mouse).  Keys are the AES's (`evnt_multi`'s scan code and character, its shift bits npcon's); the mouse by
+  `graf_mkstate`; the close box ends the program at once.  Under `AXTRACE` it prints AESXCL's form line, so GemX's
+  ax0 plays it as it plays AESXCL's forms.  The title: the program's file (`gemsys_own_path`).
+- **The web:** the same GEM window, GemX's AES and VDI being AESXCL's in the page (its screen the canvas).
+  `web\build.py gx` also makes `libbgi_node.a` (`BGI_NO_WINDOW`) for a program node runs (`web\gxtest.py`'s console
+  cases: no page, no AES), and the page `winkeys`.
+- Windows's window code is unchanged; its key and mouse queues are now shared with X11's and GemX's (`i_lock`,
+  `i_wake`, `i_waitev`, `i_running`, `i_tend`).
+
+The test, `lang\tests\bgiwin\winkeys.c`: it paints the window blue with a red block, then prints each key and each
+press and release of the mouse until Escape.
+
+- `linux\g5test.py NAME` (X11): winkeys with the BGI's own sources, and `xplay.c` (an X client: the BSDs' VMs have
+  no xdotool nor ImageMagick), on the VM's Xvfb with no window manager.  xplay reads three pixels and takes the
+  window's picture (`XGetImage`), clicks left and right, sends a, Shift+B, F1, Ctrl+C, Alt+X, Left, Return, Escape
+  (`XSendEvent`), then a second run's close box (`WM_DELETE_WINDOW`).  **All 12 targets pass**: linux-x64, -x32
+  (Debian x64), linux-arm64, -arm32 (Debian arm64), freebsd-x64, -x32, freebsd-arm64, -arm32, netbsd-x64, -x32,
+  netbsd-arm64, -arm32 (the 32-bit programs on the 64-bit BSDs with the sysroot's 32-bit libX11).  Without a display
+  winkeys says it found no graphics hardware and ends.
+- GemX: `tools\aesxcl.py demos` makes `WINKEYS.PRG`; ax0's cases bgi-window (two clicks by `clickw`/`rclickw`, the
+  same keys by QEMU's keyboard) and bgi-close (the window's closer).  Both pass; the whole ax0, 50 of 50.
+- The web: `web\test.py`'s ax:bgi-window and ax:bgi-close (GemX's cases, played by the page) pass, and the whole
+  page suite; `web\gxtest.py` 117 of 117.
+- Windows: `lang\tests\pascal.ps1` 100 of 100, `basic.ps1` passes; winkeys.exe played by posted window messages
+  (the clicks, a, F1, Left, Return, Escape; then WM_CLOSE) prints what it should.
+- Not covered: the BGI's colours are the VGA's 6-bit DAC's (blue `0000A8`), as Windows's.  A program that draws for
+  a long time without waiting is shown on GemX and the web only every 512 drawing calls (at most 50 times a second).
+  On X11, AltGr's characters come through `XLookupString`; dead keys and input methods do not.
 
 AESBuilder's **B11**: a Basic or Pascal project builds for every installed target -- gxbasic or gxpascal `-T NAME`
 into `NAME\Debug\gen`, then the target's compiler with its kit's gx libraries (`gxneeds`, `gxflags` in

@@ -15,7 +15,13 @@
  * at closegraph, at the end, and at a "dump" in the keys (npcon's NPCON_KEYS, or C's
  * getch here); with NPBGI_PNG=<prefix> it is <prefix>NNN.png too.
  *
- * Elsewhere, for now: no window (initgraph says grNotDetected), the tests' frames only.
+ * X11 (Linux, the BSDs; A11 G5): the same, with Xlib, loaded when initgraph first asks
+ * (dlopen: a program that opens no window, or a machine without X, needs no libX11).  No
+ * display, or no TrueColor visual: no window (initgraph says grNotDetected).
+ *
+ * GemX and the web (G5): a GEM window -- on the web in the page's canvas, GemX's AES and VDI
+ * being AESXCL's there -- shown from the program's own thread (GemX's AES is the program's one
+ * connection): at most 50 times a second while it draws, and whenever it waits or asks.
  */
 
 #include "bgiint.h"
@@ -27,9 +33,31 @@
 #if defined(_WIN32)
 #include <windows.h>
 #include <conio.h>
-#else
+#define i_WINDOW 1
+#elif (defined(__GEMX__) || defined(__EMSCRIPTEN__)) && !defined(BGI_NO_WINDOW)
+/* (the web: GemX's AES and VDI in the page, its screen the page's canvas -- AESXCL's, web\build.py's.  BGI_NO_WINDOW:
+ * none -- web\build.py's libbgi_node.a, for a program run by node, with no page) */
+#include <aes.h>
+#include <vdi.h>
 #include <time.h>
 #include <unistd.h>
+#define i_WINDOW 1
+#define i_GEM 1
+#elif defined(BGI_NO_WINDOW)
+#include <time.h>
+#include <unistd.h>
+#define i_WINDOW 0
+#else
+#include <X11/Xlib.h>
+#include <X11/Xutil.h>
+#include <X11/keysym.h>
+#include <dlfcn.h>
+#include <poll.h>
+#include <pthread.h>
+#include <time.h>
+#include <unistd.h>
+#define i_WINDOW 1
+#define i_X11 1
 #endif
 
 #define G bgi_g
@@ -39,7 +67,7 @@
 
 #define i_QN 64
 
-#if defined(_WIN32)
+#if i_WINDOW
 static uint32_t i_keys[i_QN];
 static int i_nkeys = 0;
 static int32_t i_mice[i_QN][4]; /* x, y, buttons, action (1 pressed, 2 released, 4 moved) */
@@ -234,7 +262,7 @@ static uint32_t i_ctlkey(int which, int shift)
     }
 }
 
-#if defined(_WIN32)
+#if i_WINDOW
 /* A character as code page 437 has it, '?' when it has not */
 static uint8_t i_to437(uint32_t u)
 {
@@ -268,29 +296,175 @@ static uint8_t i_scan_of(uint8_t c)
 /*---------------------------------------------------------------------------*/
 /* The window */
 
+#if i_WINDOW
+static int i_dw = 0, i_dh = 0;
+static unsigned i_shown = 0;
+#endif
+
 #if defined(_WIN32)
 
 static HANDLE i_thread = NULL, i_ready = NULL, i_event = NULL;
 static HWND i_hwnd = NULL;
-static CRITICAL_SECTION i_lock;
+static CRITICAL_SECTION i_cs;
 static int i_locked = 0;
-static int i_dw = 0, i_dh = 0;
-static unsigned i_shown = 0;
 static int i_swallow = 0;
+
+static void i_lock(void)
+{
+    EnterCriticalSection(&i_cs);
+}
+
+static void i_unlock(void)
+{
+    LeaveCriticalSection(&i_cs);
+}
+
+static void i_wake(void)
+{
+    SetEvent(i_event);
+}
+
+static void i_waitev(unsigned ms)
+{
+    WaitForSingleObject(i_event, ms);
+}
+
+static int i_running(void)
+{
+    return i_thread != NULL;
+}
+
+static void i_tend(void) {}
+
+#elif i_X11
+
+/* X11 (Linux, the BSDs): Xlib loaded when initgraph first asks (dlopen: a program without a
+ * window, or a machine without X, needs no libX11), a window of its own on a thread of its
+ * own with a connection of its own -- the thread alone calls Xlib.  The picture: the visual
+ * page scaled into a 32-bit image (a TrueColor visual of depth 24 or 32; else no window) */
+
+static struct
+{
+    void *lib;
+    Display *(*OpenDisplay)(const char *);
+    int (*CloseDisplay)(Display *);
+    Window (*CreateSimpleWindow)(Display *, Window, int, int, unsigned, unsigned, unsigned, unsigned long, unsigned long);
+    int (*StoreName)(Display *, Window, const char *);
+    Atom (*InternAtom)(Display *, const char *, Bool);
+    Status (*SetWMProtocols)(Display *, Window, Atom *, int);
+    void (*SetWMNormalHints)(Display *, Window, XSizeHints *);
+    int (*SelectInput)(Display *, Window, long);
+    int (*MapRaised)(Display *, Window);
+    int (*UnmapWindow)(Display *, Window);
+    int (*DestroyWindow)(Display *, Window);
+    int (*SetInputFocus)(Display *, Window, int, Time);
+    int (*Pending)(Display *);
+    int (*NextEvent)(Display *, XEvent *);
+    int (*Flush)(Display *);
+    int (*LookupString)(XKeyEvent *, char *, int, KeySym *, XComposeStatus *);
+    XImage *(*CreateImage)(Display *, Visual *, unsigned, int, int, char *, unsigned, unsigned, int, int);
+    int (*PutImage)(Display *, Drawable, GC, XImage *, int, int, int, int, unsigned, unsigned);
+    GC (*CreateGC)(Display *, Drawable, unsigned long, XGCValues *);
+    int (*FreeGC)(Display *, GC);
+} X;
+
+static pthread_mutex_t i_mtx = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t i_cond = PTHREAD_COND_INITIALIZER;
+static int i_signalled = 0;
+static pthread_t i_xthread;
+static volatile int i_xon = 0;    /* the thread runs */
+static volatile int i_xready = 0; /* 1 the window is there, -1 it could not be */
+static volatile int i_xquit = 0, i_xhide = 0;
+
+static void i_lock(void)
+{
+    pthread_mutex_lock(&i_mtx);
+}
+
+static void i_unlock(void)
+{
+    pthread_mutex_unlock(&i_mtx);
+}
+
+static void i_wake(void)
+{
+    pthread_mutex_lock(&i_mtx);
+    i_signalled = 1;
+    pthread_cond_broadcast(&i_cond);
+    pthread_mutex_unlock(&i_mtx);
+}
+
+static void i_waitev(unsigned ms)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_REALTIME, &t);
+    t.tv_sec += ms / 1000;
+    t.tv_nsec += (long)(ms % 1000) * 1000000L;
+    if (t.tv_nsec >= 1000000000L)
+        t.tv_sec++, t.tv_nsec -= 1000000000L;
+    pthread_mutex_lock(&i_mtx);
+    while (!i_signalled)
+        if (pthread_cond_timedwait(&i_cond, &i_mtx, &t) != 0)
+            break;
+    i_signalled = 0;
+    pthread_mutex_unlock(&i_mtx);
+}
+
+static int i_running(void)
+{
+    return i_xon;
+}
+
+static void i_tend(void) {}
+
+static unsigned long i_now_ms(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (unsigned long)t.tv_sec * 1000UL + (unsigned long)(t.tv_nsec / 1000000L);
+}
+#elif i_GEM
+
+/* GemX: one thread (GemX's AES is a program's one connection, and AESXCL's or gxrt's may be it): no lock;
+ * waiting is the AES's events, i_events, and the window is shown from the program's own calls (i_tend) */
+static short i_win = 0, i_vh = 0;
+static GRECT i_work;
+
+static void i_lock(void) {}
+static void i_unlock(void) {}
+static void i_wake(void) {}
+static void i_events(unsigned ms);
+static void i_waitev(unsigned ms) { i_events(ms); }
+static void i_tend(void);
+
+static int i_running(void)
+{
+    return i_win > 0;
+}
+
+static unsigned long i_now_ms(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (unsigned long)t.tv_sec * 1000UL + (unsigned long)(t.tv_nsec / 1000000L);
+}
+#endif
+
+#if i_WINDOW
 
 static void i_push_key(uint32_t code, int shift)
 {
-    EnterCriticalSection(&i_lock);
+    i_lock();
     if (i_nkeys < i_QN)
         i_keys[i_nkeys++] = (code & 0xFFFF) | ((uint32_t)(shift & 0xFF) << 16) | (3u << 24);
-    LeaveCriticalSection(&i_lock);
-    SetEvent(i_event);
+    i_unlock();
+    i_wake();
 }
 
 static void i_push_mouse(int32_t x, int32_t y, int32_t buttons)
 {
     int32_t action;
-    EnterCriticalSection(&i_lock);
+    i_lock();
     if (buttons != i_mb)
         action = (buttons & ~i_mb) != 0 ? 1 : 2;
     else if (x != i_mx || y != i_my)
@@ -303,10 +477,41 @@ static void i_push_mouse(int32_t x, int32_t y, int32_t buttons)
         i_mice[i_nmice][0] = x, i_mice[i_nmice][1] = y, i_mice[i_nmice][2] = buttons, i_mice[i_nmice][3] = action;
         i_nmice++;
     }
-    LeaveCriticalSection(&i_lock);
+    i_unlock();
     if (action != 0)
-        SetEvent(i_event);
+        i_wake();
 }
+
+
+/* The picture's size in the window, as Windows's (i_size): the old modes 4 by 3, the small ones doubled, all
+ * within sw by sh (X11's, GemX's) */
+static void i_fit(int sw, int sh)
+{
+    i_dw = G.w, i_dh = G.h;
+    if (G.w <= 720 && G.w * 3 != G.h * 4)
+        i_dh = G.w * 3 / 4;
+    if (i_dw < 600)
+        i_dw *= 2, i_dh *= 2;
+    if (sw > 0 && i_dw > sw)
+        i_dh = i_dh * sw / i_dw, i_dw = sw;
+    if (sh > 0 && i_dh > sh)
+        i_dw = i_dw * sh / i_dh, i_dh = sh;
+}
+
+/* The mouse at x, y of the window: the picture's place */
+static void i_mouse_scaled(int x, int y, int32_t buttons)
+{
+    if (i_dw > 0 && i_dh > 0)
+    {
+        x = x * G.w / i_dw, y = y * G.h / i_dh;
+        x = x < 0 ? 0 : x >= G.w ? G.w - 1 : x;
+        y = y < 0 ? 0 : y >= G.h ? G.h - 1 : y;
+    }
+    i_push_mouse(x, y, buttons);
+}
+#endif
+
+#if defined(_WIN32)
 
 static int i_shift(void)
 {
@@ -376,15 +581,8 @@ static int i_keydown(WPARAM vk, LPARAM lp)
 
 static void i_mouse_at(HWND h, LPARAM lp, int32_t buttons)
 {
-    int x = (short)LOWORD(lp), y = (short)HIWORD(lp);
     (void)h;
-    if (i_dw > 0 && i_dh > 0)
-    {
-        x = x * G.w / i_dw, y = y * G.h / i_dh;
-        x = x < 0 ? 0 : x >= G.w ? G.w - 1 : x;
-        y = y < 0 ? 0 : y >= G.h ? G.h - 1 : y;
-    }
-    i_push_mouse(x, y, buttons);
+    i_mouse_scaled((short)LOWORD(lp), (short)HIWORD(lp), buttons);
 }
 
 static int32_t i_buttons(WPARAM wp)
@@ -568,7 +766,7 @@ int bgi_win_open(void)
         return 1;
     if (!i_locked)
     {
-        InitializeCriticalSection(&i_lock);
+        InitializeCriticalSection(&i_cs);
         i_event = CreateEventW(NULL, FALSE, FALSE, NULL);
         i_locked = 1;
     }
@@ -607,25 +805,571 @@ void bgi_win_hide(int hide)
         PostMessageW(i_hwnd, WM_APP + 1, (WPARAM)hide, 0);
 }
 
+#elif i_X11
+
+static int i_xload(void)
+{
+    static const char *const names[] = {"libX11.so.6", "libX11.so.7", "libX11.so"};
+    size_t i;
+    if (X.lib != NULL)
+        return 1;
+    for (i = 0; i < sizeof(names) / sizeof(names[0]) && X.lib == NULL; i++)
+        X.lib = dlopen(names[i], RTLD_NOW | RTLD_LOCAL);
+    if (X.lib == NULL)
+        return 0;
+#define i_SYM(f) (*(void **)&X.f = dlsym(X.lib, "X" #f)) == NULL
+    if (i_SYM(OpenDisplay) || i_SYM(CloseDisplay) || i_SYM(CreateSimpleWindow) || i_SYM(StoreName) || i_SYM(InternAtom) ||
+        i_SYM(SetWMProtocols) || i_SYM(SetWMNormalHints) || i_SYM(SelectInput) || i_SYM(MapRaised) || i_SYM(UnmapWindow) ||
+        i_SYM(DestroyWindow) || i_SYM(SetInputFocus) || i_SYM(Pending) || i_SYM(NextEvent) || i_SYM(Flush) ||
+        i_SYM(LookupString) || i_SYM(CreateImage) || i_SYM(PutImage) || i_SYM(CreateGC) || i_SYM(FreeGC))
+    {
+        dlclose(X.lib);
+        X.lib = NULL;
+        return 0;
+    }
+#undef i_SYM
+    return 1;
+}
+
+/* A key pressed, as i_keydown does Windows's (npcon's codes) */
+static void i_xkey(XKeyEvent *e)
+{
+    static const KeySym nav[] = {XK_Home, XK_Up, XK_Prior, XK_Left, XK_Right, XK_End, XK_Down, XK_Next, XK_Insert, XK_Delete};
+    static const KeySym kpnav[] = {XK_KP_Home, XK_KP_Up, XK_KP_Prior, XK_KP_Left, XK_KP_Right, XK_KP_End, XK_KP_Down, XK_KP_Next, XK_KP_Insert, XK_KP_Delete};
+    char buf[16];
+    KeySym ks = NoSymbol;
+    int n = X.LookupString(e, buf, (int)sizeof(buf), &ks, NULL), k;
+    int shift = ((e->state & ShiftMask) ? 2 : 0) | ((e->state & ControlMask) ? 4 : 0) | ((e->state & Mod1Mask) ? 8 : 0);
+    uint32_t u = 0;
+    if (IsModifierKey(ks) || ks == XK_Caps_Lock || ks == XK_Num_Lock || ks == XK_Scroll_Lock || ks == XK_ISO_Level3_Shift)
+        return;
+    if (ks >= XK_F1 && ks <= XK_F12)
+    {
+        if (!(ks == XK_F4 && (shift & 8)))
+            i_push_key(i_fkey((int)(ks - XK_F1) + 1, shift), shift);
+        return;
+    }
+    for (k = 0; k < 10; k++)
+        if (ks == nav[k] || ks == kpnav[k])
+        {
+            i_push_key(i_navkey(k, shift), shift);
+            return;
+        }
+    if (ks == XK_Return || ks == XK_KP_Enter || ks == XK_Escape || ks == XK_BackSpace || ks == XK_Tab || ks == XK_ISO_Left_Tab)
+    {
+        i_push_key(i_ctlkey(ks == XK_Return || ks == XK_KP_Enter ? 0 : ks == XK_Escape ? 1 : ks == XK_BackSpace ? 2 : 3, shift), shift);
+        return;
+    }
+    if (ks >= 'A' && ks <= 'Z')
+        ks = ks - 'A' + 'a';
+    if ((shift & 8) && !(shift & 4))
+    {
+        /* Alt: the scan code alone; Alt+digits and - = have their own */
+        if (ks >= '1' && ks <= '9')
+            i_push_key((uint32_t)(0x78 + ks - '1') << 8, shift);
+        else if (ks == '0')
+            i_push_key(0x8100, shift);
+        else if (ks == '-')
+            i_push_key(0x8200, shift);
+        else if (ks == '=')
+            i_push_key(0x8300, shift);
+        else if ((ks >= 'a' && ks <= 'z') || ks == ' ')
+            i_push_key((uint32_t)i_scan_of((uint8_t)ks) << 8, shift);
+        return;
+    }
+    if ((shift & 4) && !(shift & 8) && ks >= 'a' && ks <= 'z')
+    {
+        i_push_key((uint32_t)i_scan_of((uint8_t)ks) << 8 | (uint32_t)(ks - 'a' + 1), shift);
+        return;
+    }
+    /* a character: Latin-1's key symbols are its code points, and 0x1000000 + a code point the rest */
+    if ((ks >= 0x20 && ks <= 0x7E) || (ks >= 0xA0 && ks <= 0xFF))
+        u = (uint32_t)ks;
+    else if ((ks & 0xFF000000UL) == 0x01000000UL)
+        u = (uint32_t)(ks & 0xFFFFFF);
+    else if (n == 1)
+        u = (uint8_t)buf[0];
+    if (u == 0)
+        return;
+    if ((e->state & ShiftMask) && u >= 'a' && u <= 'z')
+        u = u - 'a' + 'A';
+    i_push_key((uint32_t)(u < 128 ? i_scan_of((uint8_t)u) : 0) << 8 | i_to437(u), shift);
+}
+
+static int32_t i_xbuttons(unsigned state)
+{
+    return ((state & Button1Mask) ? 1 : 0) | ((state & Button3Mask) ? 2 : 0) | ((state & Button2Mask) ? 4 : 0);
+}
+
+static int32_t i_xbutton(unsigned b)
+{
+    return b == Button1 ? 1 : b == Button3 ? 2 : b == Button2 ? 4 : 0;
+}
+
+static int i_shift_of(unsigned long mask)
+{
+    int s = 0;
+    if (mask == 0)
+        return 0;
+    while (!(mask & 1))
+        mask >>= 1, s++;
+    return s;
+}
+
+/* The visual page, scaled, into the image; then to the window */
+static void i_xpaint(Display *d, Window w, GC gc, XImage *img, Visual *v)
+{
+    const uint8_t *src = G.page[G.visual];
+    uint32_t px[256], *dst = (uint32_t *)img->data;
+    int rs = i_shift_of(v->red_mask), gs = i_shift_of(v->green_mask), bs = i_shift_of(v->blue_mask);
+    int x, y, i;
+    i_shown = G.gen;
+    if (src == NULL)
+        return;
+    for (i = 0; i < 256; i++)
+        px[i] = (uint32_t)((((G.pal[i] >> 16) & 0xFF) << rs) | (((G.pal[i] >> 8) & 0xFF) << gs) | ((G.pal[i] & 0xFF) << bs));
+    for (y = 0; y < i_dh; y++)
+    {
+        const uint8_t *row = src + (size_t)(y * G.h / i_dh) * (size_t)G.w;
+        uint32_t *out = (uint32_t *)((char *)dst + (size_t)y * (size_t)img->bytes_per_line);
+        for (x = 0; x < i_dw; x++)
+            out[x] = px[row[x * G.w / i_dw]];
+    }
+    X.PutImage(d, w, gc, img, 0, 0, 0, 0, (unsigned)i_dw, (unsigned)i_dh);
+    X.Flush(d);
+}
+
+static void *i_xrun(void *arg)
+{
+    Display *d;
+    Window w;
+    GC gc;
+    XImage *img;
+    Visual *v;
+    Atom del;
+    XSizeHints hints;
+    XEvent e;
+    int scr, mapped = 0, hidden = 0, dirty = 1;
+    unsigned long closed_at = 0;
+    const char *title = "graph";
+    (void)arg;
+#if defined(__GLIBC__)
+    {
+        extern char *program_invocation_short_name;
+        title = program_invocation_short_name;
+    }
+#else
+    title = getprogname();
+#endif
+    d = X.OpenDisplay(NULL);
+    if (d == NULL)
+    {
+        i_xready = -1;
+        i_wake();
+        return NULL;
+    }
+    scr = DefaultScreen(d);
+    v = DefaultVisual(d, scr);
+    if (v->class != TrueColor || (DefaultDepth(d, scr) != 24 && DefaultDepth(d, scr) != 32))
+    {
+        X.CloseDisplay(d);
+        i_xready = -1;
+        i_wake();
+        return NULL;
+    }
+    i_fit(DisplayWidth(d, scr) - 16, DisplayHeight(d, scr) - 48);
+    img = X.CreateImage(d, v, (unsigned)DefaultDepth(d, scr), ZPixmap, 0, calloc((size_t)i_dw * (size_t)i_dh, 4), (unsigned)i_dw, (unsigned)i_dh, 32, 0);
+    if (img == NULL || img->data == NULL || img->bits_per_pixel != 32)
+    {
+        X.CloseDisplay(d);
+        i_xready = -1;
+        i_wake();
+        return NULL;
+    }
+    {
+        /* the image's bytes as this machine writes a 32-bit word (Xlib swaps them for the server) */
+        const uint16_t one = 1;
+        img->byte_order = *(const uint8_t *)&one ? LSBFirst : MSBFirst;
+    }
+    w = X.CreateSimpleWindow(d, RootWindow(d, scr), 0, 0, (unsigned)i_dw, (unsigned)i_dh, 0, BlackPixel(d, scr), BlackPixel(d, scr));
+    X.StoreName(d, w, title);
+    memset(&hints, 0, sizeof(hints));
+    hints.flags = PMinSize | PMaxSize;
+    hints.min_width = hints.max_width = i_dw;
+    hints.min_height = hints.max_height = i_dh;
+    X.SetWMNormalHints(d, w, &hints);
+    del = X.InternAtom(d, "WM_DELETE_WINDOW", False);
+    X.SetWMProtocols(d, w, &del, 1);
+    X.SelectInput(d, w, ExposureMask | KeyPressMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask | StructureNotifyMask);
+    gc = X.CreateGC(d, w, 0, NULL);
+    X.MapRaised(d, w);
+    X.Flush(d);
+    i_xready = 1;
+    i_wake();
+    while (!i_xquit)
+    {
+        struct pollfd p;
+        while (X.Pending(d) > 0)
+        {
+            X.NextEvent(d, &e);
+            switch (e.type)
+            {
+            case Expose:
+                dirty = 1;
+                break;
+            case MapNotify:
+                if (!mapped)
+                    X.SetInputFocus(d, w, RevertToParent, CurrentTime);
+                mapped = 1;
+                dirty = 1;
+                break;
+            case UnmapNotify:
+                mapped = 0;
+                break;
+            case KeyPress:
+                i_xkey(&e.xkey);
+                break;
+            case ButtonPress:
+            case ButtonRelease:
+            {
+                int32_t b = i_xbutton(e.xbutton.button);
+                int32_t now = i_xbuttons(e.xbutton.state);
+                if (b == 0)
+                    break; /* (the wheel) */
+                i_mouse_scaled(e.xbutton.x, e.xbutton.y, e.type == ButtonPress ? (now | b) : (now & ~b));
+                break;
+            }
+            case MotionNotify:
+                i_mouse_scaled(e.xmotion.x, e.xmotion.y, i_xbuttons(e.xmotion.state));
+                break;
+            case ClientMessage:
+                if ((Atom)e.xclient.data.l[0] == del && !G.closing)
+                {
+                    G.closing = 1;
+                    closed_at = i_now_ms();
+                    i_wake();
+                }
+                break;
+            default:
+                break;
+            }
+        }
+        if (i_xhide != hidden)
+        {
+            hidden = i_xhide;
+            if (hidden)
+                X.UnmapWindow(d, w);
+            else
+                X.MapRaised(d, w);
+            X.Flush(d);
+        }
+        if (mapped && (dirty || G.gen != i_shown))
+        {
+            i_xpaint(d, w, gc, img, v);
+            dirty = 0;
+        }
+        if (closed_at != 0 && i_now_ms() - closed_at > 2000)
+            _exit(0); /* closed, and the program did not end */
+        p.fd = ConnectionNumber(d);
+        p.events = POLLIN;
+        p.revents = 0;
+        poll(&p, 1, 16);
+    }
+    X.FreeGC(d, gc);
+    X.DestroyWindow(d, w);
+    XDestroyImage(img);
+    X.CloseDisplay(d);
+    return NULL;
+}
+
+int bgi_win_open(void)
+{
+    static int once = 0;
+    if (!once)
+    {
+        once = 1;
+        atexit(i_atexit);
+    }
+    i_nkeys = i_nmice = 0;
+    i_mx = i_my = i_mb = 0;
+    if (bgi_win_test())
+        return 1;
+    if (i_xon || !i_xload())
+        return i_xon;
+    i_xready = 0, i_xquit = 0, i_xhide = 0;
+    if (pthread_create(&i_xthread, NULL, i_xrun, NULL) != 0)
+        return 0;
+    while (i_xready == 0)
+        i_waitev(100);
+    if (i_xready < 0)
+    {
+        pthread_join(i_xthread, NULL);
+        return 0;
+    }
+    i_xon = 1;
+    return 1;
+}
+
+void bgi_win_close(void)
+{
+    if (!i_xon)
+        return;
+    i_xquit = 1;
+    pthread_join(i_xthread, NULL);
+    i_xon = 0;
+}
+
+void bgi_win_hide(int hide)
+{
+    i_xhide = hide;
+}
+
+#elif i_GEM
+
+/* GemX (G5): a GEM window of its own, as GemX's own BGI (libgraphics) shows its: the visual page scaled into a
+ * 32-bit picture and copied to the window's visible parts by the VDI -- at most 50 times a second while the
+ * program draws (bgi_win_changed: the clock looked at once in 512 changes, a system call under QEMU being
+ * slow), and whenever it waits or asks (getch, kbhit, delay, the mouse).  Its close box ends the program at once.
+ * Under AXTRACE, its place as AESXCL's form line gives it (GemX's ax0 plays it as it plays AESXCL's forms). */
+
+const char *gemsys_own_path(void);     /* (GemX's libvdi, the web's gemsys_web.c: the program's file) */
+
+static uint32_t *i_rgb = NULL;
+static int i_stride = 0, i_since = 0, i_closed = 0;
+static unsigned long i_last = 0;
+static char i_title[80];
+
+static void i_show(void)
+{
+    const uint8_t *src = G.page[G.visual];
+    GRECT r;
+    int x, y;
+    i_shown = G.gen;
+    i_last = i_now_ms();
+    if (i_win <= 0 || i_closed || src == NULL || i_rgb == NULL)
+        return;
+    for (y = 0; y < i_dh; y++)
+    {
+        const uint8_t *row = src + (size_t)(y * G.h / i_dh) * (size_t)G.w;
+        uint32_t *out = i_rgb + (size_t)y * (size_t)i_stride;
+        for (x = 0; x < i_dw; x++)
+            out[x] = G.pal[row[x * G.w / i_dw]] & 0xFFFFFF;
+    }
+    {
+        MFDB m = {i_rgb, (short)i_stride, (short)i_dh, (short)(i_stride / 16), 0, 32, 0, 0, 0}, scr = {0};
+        short none[4] = {0, 0, 0, 0};
+        wind_update(BEG_UPDATE);
+        graf_mouse(M_OFF, NULL);
+        wind_get(i_win, WF_FIRSTXYWH, &r.g_x, &r.g_y, &r.g_w, &r.g_h);
+        while (r.g_w && r.g_h)
+        {
+            short x1 = r.g_x > i_work.g_x ? r.g_x : i_work.g_x, y1 = r.g_y > i_work.g_y ? r.g_y : i_work.g_y;
+            short x2 = (short)((r.g_x + r.g_w < i_work.g_x + i_dw ? r.g_x + r.g_w : i_work.g_x + i_dw) - 1);
+            short y2 = (short)((r.g_y + r.g_h < i_work.g_y + i_dh ? r.g_y + r.g_h : i_work.g_y + i_dh) - 1);
+            if (x1 <= x2 && y1 <= y2)
+            {
+                short clip[4] = {x1, y1, x2, y2};
+                short pxy[8] = {(short)(x1 - i_work.g_x), (short)(y1 - i_work.g_y), (short)(x2 - i_work.g_x),
+                                (short)(y2 - i_work.g_y), x1, y1, x2, y2};
+                vs_clip(i_vh, 1, clip);
+                vro_cpyfm(i_vh, S_ONLY, pxy, &m, &scr);
+            }
+            wind_get(i_win, WF_NEXTXYWH, &r.g_x, &r.g_y, &r.g_w, &r.g_h);
+        }
+        vs_clip(i_vh, 0, none);
+        graf_mouse(M_ON, NULL);
+        wind_update(END_UPDATE);
+    }
+}
+
+static void i_trace(void)
+{
+    GRECT o;
+    if (getenv("AXTRACE") == NULL || i_win <= 0)
+        return;
+    wind_get(i_win, WF_CURRXYWH, &o.g_x, &o.g_y, &o.g_w, &o.g_h);
+    printf("AESXCL: form BGI \"%s\" at %d,%d %dx%d, work %d,%d %dx%d\n", i_title, o.g_x, o.g_y, o.g_w, o.g_h,
+           i_work.g_x, i_work.g_y, i_work.g_w, i_work.g_h);
+    fflush(stdout);
+}
+
+/* The AES's events, waiting ms at most (0: those there are): keys into the queue, the mouse's moves and
+ * buttons (in the picture, or held), a redraw shown, the close box the end */
+static void i_events(unsigned ms)
+{
+    for (;;)
+    {
+        short m[8], mx, my, mb, ks, key, cl;
+        short ev;
+        if (i_win <= 0)
+            return;
+        ev = evnt_multi((short)(MU_MESAG | MU_KEYBD | MU_TIMER), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, m, (long)ms,
+                        &mx, &my, &mb, &ks, &key, &cl);
+        if (ev & MU_KEYBD)
+            i_push_key((uint32_t)(uint16_t)key, ks & 0x0F);
+        if ((ev & MU_MESAG) && m[3] == i_win)
+        {
+            if (m[0] == WM_REDRAW)
+                i_show();
+            else if (m[0] == WM_TOPPED)
+                wind_set(i_win, WF_TOP, 0, 0, 0, 0);
+            else if (m[0] == WM_MOVED)
+            {
+                wind_set(i_win, WF_CURRXYWH, m[4], m[5], m[6], m[7]);
+                wind_get(i_win, WF_WORKXYWH, &i_work.g_x, &i_work.g_y, &i_work.g_w, &i_work.g_h);
+                i_trace();
+            }
+            else if (m[0] == WM_CLOSED)
+            {
+                G.closing = 1;
+                bgi_quit();
+            }
+        }
+        graf_mkstate(&mx, &my, &mb, &ks);
+        mb &= 3;
+        if (mb != 0 || i_mb != 0 ||
+            (mx >= i_work.g_x && my >= i_work.g_y && mx < i_work.g_x + i_dw && my < i_work.g_y + i_dh))
+            i_mouse_scaled(mx - i_work.g_x, my - i_work.g_y, mb);
+        if (ev & MU_TIMER)
+            return;
+        ms = 0;
+    }
+}
+
+static void i_tend(void)
+{
+    if (G.gen != i_shown)
+        i_show();
+    i_events(0);
+}
+
+void bgi_win_changed(void)
+{
+    unsigned long t;
+    if (i_win <= 0 || ++i_since < 512)
+        return;
+    i_since = 0;
+    t = i_now_ms();
+    if (t - i_last >= 20)
+    {
+        i_show();
+        i_events(0);
+    }
+}
+
+int bgi_win_open(void)
+{
+    static int once = 0;
+    short wc, hc, wb, hb, wi[11] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2}, wo[57], x, y;
+    GRECT d, o;
+    int kind = NAME | MOVER | CLOSER;
+    const char *path, *name, *q;
+    if (!once)
+    {
+        once = 1;
+        atexit(i_atexit);
+    }
+    i_nkeys = i_nmice = 0;
+    i_mx = i_my = i_mb = 0;
+    if (bgi_win_test())
+        return 1;
+    if (i_win > 0)
+        return 1;
+    /* (the program's connection to the AES if it has one -- AESXCL's, gxrt's -- else a new one, kept to the end:
+     * appl_exit would end theirs too) */
+    if (appl_init() < 0)
+        return 0;
+    i_vh = graf_handle(&wc, &hc, &wb, &hb);
+    v_opnvwk(wi, &i_vh, wo);
+    if (i_vh <= 0)
+        return 0;
+    wind_get(0, WF_WORKXYWH, &d.g_x, &d.g_y, &d.g_w, &d.g_h);
+    wind_calc(WC_BORDER, (short)kind, 0, 0, 100, 100, &o.g_x, &o.g_y, &o.g_w, &o.g_h);
+    i_fit(d.g_w - (o.g_w - 100), d.g_h - (o.g_h - 100));
+    wind_calc(WC_BORDER, (short)kind, 0, 0, (short)i_dw, (short)i_dh, &o.g_x, &o.g_y, &o.g_w, &o.g_h);
+    x = (short)(d.g_x + (d.g_w - o.g_w) / 2), y = (short)(d.g_y + (d.g_h - o.g_h) / 2);
+    i_stride = (i_dw + 15) & ~15;
+    i_rgb = calloc((size_t)i_stride * (size_t)i_dh, 4);
+    i_win = i_rgb != NULL ? wind_create((short)kind, x, y, o.g_w, o.g_h) : -1;
+    if (i_win <= 0)
+    {
+        free(i_rgb);
+        i_rgb = NULL;
+        i_win = 0;
+        v_clsvwk(i_vh);
+        return 0;
+    }
+    /* the title: the program's file's name, as the AES has it (GemX's /proc/self/exe; the page's program) */
+    path = name = gemsys_own_path();
+    for (q = path; *q; q++)
+        if (*q == '/' || *q == '\\')
+            name = q + 1;
+    snprintf(i_title, sizeof(i_title), " %s ", name);
+    wind_set_str(i_win, WF_NAME, i_title);
+    wind_open(i_win, x, y, o.g_w, o.g_h);
+    wind_get(i_win, WF_WORKXYWH, &i_work.g_x, &i_work.g_y, &i_work.g_w, &i_work.g_h);
+    snprintf(i_title, sizeof(i_title), "%s", name);
+    i_closed = 0, i_since = 0;
+    i_trace();
+    i_show();
+    return 1;
+}
+
+void bgi_win_close(void)
+{
+    if (i_win <= 0)
+        return;
+    wind_close(i_win);
+    wind_delete(i_win);
+    v_clsvwk(i_vh);
+    free(i_rgb);
+    i_rgb = NULL;
+    i_win = 0;
+}
+
+void bgi_win_hide(int hide)
+{
+    if (i_win <= 0 || hide == i_closed)
+        return;
+    i_closed = hide;
+    if (hide)
+        wind_close(i_win);
+    else
+    {
+        GRECT o;
+        wind_calc(WC_BORDER, NAME | MOVER | CLOSER, i_work.g_x, i_work.g_y, (short)i_dw, (short)i_dh, &o.g_x, &o.g_y,
+                  &o.g_w, &o.g_h);
+        wind_open(i_win, o.g_x, o.g_y, o.g_w, o.g_h);
+        i_show();
+    }
+}
+
+
+#endif
+
+#if i_WINDOW
+/* the window's keys and mouse, Windows's and X11's */
+
 uint32_t bgi_win_key(int wait)
 {
     uint32_t k = 0;
+    i_tend();
     for (;;)
     {
         if (G.closing)
             bgi_quit();
-        if (i_thread == NULL)
+        if (!i_running())
             return 0;
-        EnterCriticalSection(&i_lock);
+        i_lock();
         if (i_nkeys > 0)
         {
             k = i_keys[0];
             memmove(i_keys, i_keys + 1, (size_t)(--i_nkeys) * sizeof(i_keys[0]));
         }
-        LeaveCriticalSection(&i_lock);
+        i_unlock();
         if (k != 0 || !wait)
             return k;
-        WaitForSingleObject(i_event, 100);
+        i_waitev(100);
     }
 }
 
@@ -634,11 +1378,12 @@ uint32_t bgi_win_peekkey(void)
     uint32_t k;
     if (G.closing)
         bgi_quit();
-    if (i_thread == NULL)
+    if (!i_running())
         return 0;
-    EnterCriticalSection(&i_lock);
+    i_tend();
+    i_lock();
     k = i_nkeys > 0 ? i_keys[0] : 0;
-    LeaveCriticalSection(&i_lock);
+    i_unlock();
     return k;
 }
 
@@ -647,9 +1392,10 @@ int bgi_win_mouse(int32_t *x, int32_t *y, int32_t *buttons, int32_t *action, int
     int got = 0;
     if (G.closing)
         bgi_quit();
-    if (i_thread == NULL)
+    if (!i_running())
         return 0;
-    EnterCriticalSection(&i_lock);
+    i_tend();
+    i_lock();
     if (i_nmice > 0)
     {
         *x = i_mice[0][0], *y = i_mice[0][1], *buttons = i_mice[0][2], *action = i_mice[0][3];
@@ -657,18 +1403,24 @@ int bgi_win_mouse(int32_t *x, int32_t *y, int32_t *buttons, int32_t *action, int
             memmove(i_mice, i_mice + 1, (size_t)(--i_nmice) * sizeof(i_mice[0]));
         got = 1;
     }
-    LeaveCriticalSection(&i_lock);
+    i_unlock();
     return got;
 }
 
 void bgi_win_mousestate(int32_t *x, int32_t *y, int32_t *buttons)
 {
-    if (i_locked)
-        EnterCriticalSection(&i_lock);
+    if (!i_running())
+    {
+        *x = i_mx, *y = i_my, *buttons = i_mb;
+        return;
+    }
+    i_lock();
     *x = i_mx, *y = i_my, *buttons = i_mb;
-    if (i_locked)
-        LeaveCriticalSection(&i_lock);
+    i_unlock();
 }
+#endif
+
+#if defined(_WIN32)
 
 static void i_sleep(unsigned ms)
 {
@@ -687,6 +1439,7 @@ static int i_con_kbhit(void)
 
 #else
 
+#if !i_WINDOW
 int bgi_win_open(void)
 {
     static int once = 0;
@@ -704,13 +1457,28 @@ uint32_t bgi_win_key(int wait) { (void)wait; return 0; }
 uint32_t bgi_win_peekkey(void) { return 0; }
 int bgi_win_mouse(int32_t *x, int32_t *y, int32_t *buttons, int32_t *action, int take) { (void)x, (void)y, (void)buttons, (void)action, (void)take; return 0; }
 void bgi_win_mousestate(int32_t *x, int32_t *y, int32_t *buttons) { *x = i_mx, *y = i_my, *buttons = i_mb; }
+#endif
 
 static void i_sleep(unsigned ms)
 {
-    struct timespec t;
-    t.tv_sec = ms / 1000, t.tv_nsec = (long)(ms % 1000) * 1000000L;
-    nanosleep(&t, NULL);
+#if i_GEM
+    /* the window open: its events while the time passes (a key keeps for getch) */
+    if (i_win > 0)
+    {
+        unsigned long end = i_now_ms() + ms, now;
+        i_tend();
+        while ((now = i_now_ms()) < end)
+            i_events((unsigned)(end - now));
+        return;
+    }
+#endif
+    {
+        struct timespec t;
+        t.tv_sec = ms / 1000, t.tv_nsec = (long)(ms % 1000) * 1000000L;
+        nanosleep(&t, NULL);
+    }
 }
+
 
 static int i_con_getch(void)
 {
@@ -722,6 +1490,11 @@ static int i_con_kbhit(void)
     return 0;
 }
 
+#endif
+
+#if !i_GEM
+/* (Windows's and X11's window show the picture from a thread of their own; no window, nothing) */
+void bgi_win_changed(void) {}
 #endif
 
 /*---------------------------------------------------------------------------*/

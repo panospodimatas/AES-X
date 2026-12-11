@@ -91,6 +91,7 @@ static uint32_t i_colour(int c)
 static void i_changed(void)
 {
     G.gen++;
+    bgi_win_changed();
     if (G.closing)
         bgi_quit();
 }

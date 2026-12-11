@@ -60,7 +60,7 @@ def build_case(c, env):
     if basic:
         libs = ['-lgxrt']
     else:
-        libs = (['-lnprt', '-lgxrt'] if not (c.kind == 'graph' and c.src.endswith('.c')) else []) + ['-lbgi']
+        libs = (['-lnprt', '-lgxrt'] if not (c.kind == 'graph' and c.src.endswith('.c')) else []) + ['-lbgi_node']
     pre = os.path.join(c.dir, 'env.js')
     open(pre, 'w').write(PRE)
     args = ['-std=gnu11', '-O1', '-fwrapv', '-w', '-I' + build.GX_INC, '-I' + gen] + cfiles + ['-L' + LIB] + libs + \

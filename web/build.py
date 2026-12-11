@@ -351,6 +351,9 @@ def gx_libraries(env):
             ('gxbasic', cfiles(os.path.join(gx, 'basic')) + [os.path.join(lang, 'ncomp', 'ncdialog.c')]),
             ('gxpgui', cfiles(os.path.join(gx, 'pascal')))]
     got = [library(env, 'lib' + n, srcs, inc) for n, srcs in libs]
+    # (G5) the BGI without its window (BGI_NO_WINDOW), for a program node runs (gxtest.py's console cases): no page, no
+    # GemX AES nor VDI to link with
+    got.append(library(env, 'libbgi_node', cfiles(os.path.join(lang, 'bgi')), inc + ['-DBGI_NO_WINDOW']))
     for sub, files in (('gxrt', [os.path.join(lang, 'gxrt', 'gxrt.h'), os.path.join(lang, 'gxrt', 'gxrt.inl')]),
                        ('nprt', [os.path.join(lang, 'nprt', 'nprt.h')]),
                        ('osapp', [os.path.join(gx, 'include', 'osapp', 'osmain.h')]),
@@ -370,6 +373,11 @@ def main(argv):
     vendor()
     if argv == ['gx']:
         gx_libraries(env)
+        # (A11 G5) the BGI's window: lang\tests\bgiwin\winkeys.c as a page (test.py's ax:bgi-window, ax:bgi-close)
+        lib = os.path.join(OUT, 'lib')
+        page('winkeys', [os.path.join(REPO, 'lang', 'tests', 'bgiwin', 'winkeys.c')],
+             [os.path.join(lib, n + '.a') for n in ('libbgi', 'libaxxcl', 'libaxaes', 'libaxvdi')],
+             os.path.join(OUT, 'sysfonts'), env, ['-I' + GX_INC] + AX_INC)
         return
     lib = os.path.join(SRC, 'lib')
     vdi = library(env, 'libaxvdi', cfiles(os.path.join(lib, 'vdi'), SKIP_VDI) +
