@@ -98,6 +98,30 @@ static void CloseClick(AxControl *s, void *d)
     ax_close(Form1);
 }
 
+/* -dialog: a modal dialog (bsDialog) over the form, its menu bar the form's alone (on Windows and X11 a dialog has
+ * none); OK ends it */
+static void DialogTick(AxControl *s, void *d)
+{
+    (void)d;
+    ax_set_enabled(s, 0);
+    AxControl *dlg = ax_create(AX_FORM, NULL, "Dialog1");
+    ax_set_caption(dlg, "About");
+    ax_set_border_style(dlg, AX_BSDIALOG);
+    ax_set_form_position(dlg, AX_POMAINFORMCENTER);
+    ax_set_client_size(dlg, 300, 120);
+    AxControl *l = ax_create(AX_LABEL, dlg, "Label1");
+    ax_set_bounds(l, 16, 16, 260, 20);
+    ax_set_caption(l, "AESXCL: lists, menus, a memo");
+    AxControl *ok = ax_create(AX_BUTTON, dlg, "OK");
+    ax_set_bounds(ok, 110, 76, 80, 28);
+    ax_set_caption(ok, "OK");
+    ax_set_default(ok, 1);
+    ax_set_modal_result(ok, AX_MROK);
+    int mr = ax_show_modal(dlg);
+    printf("dialog: %d, client %dx%d\n", mr, ax_client_width(dlg), ax_client_height(dlg));
+    ax_free(dlg);
+}
+
 static AxControl *make(AxKind k, AxControl *p, const char *name, int l, int t, int w, int h)
 {
     AxControl *c = ax_create(k, p, name);
@@ -199,6 +223,11 @@ int main(int argc, char **argv)
     ax_set_anchors(ButtonClose, AX_AKRIGHT | AX_AKBOTTOM);
     ax_on_click(ButtonClose, CloseClick, NULL);
 
+    if (argc > 1 && !strcmp(argv[1], "-dialog")) {
+        AxControl *t = ax_create(AX_TIMER, Form1, "DialogTimer");
+        ax_set_interval(t, 800);
+        ax_on_timer(t, DialogTick, NULL);
+    }
     ax_run();
     printf("ended: %d items, memo %d lines\n", ax_items_count(ListBox1), ax_items_count(Memo1));
     ax_done();

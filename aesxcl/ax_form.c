@@ -123,6 +123,35 @@ short ax_wkind(int border_style)
     }
 }
 
+/* a form's window's kind: its border style's, and where the program's menu bar is in each window (Windows, X11)
+ * none in a dialog's -- bsDialog, bsToolWindow, bsSizeToolWin, or one shown modally (as Windows's dialogs have none);
+ * a form with a main menu of its own keeps it */
+short ax_form_wkind(const AxControl *form)
+{
+    const struct ax_form *f = form->f;
+    short k = ax_wkind(f->border_style);
+#if defined(_WIN32) || !(defined(__GEMX__) || defined(__EMSCRIPTEN__))
+    int b = f->border_style;
+    if (k && !f->menu && (b == AX_BSDIALOG || b == AX_BSTOOLWINDOW || b == AX_BSSIZETOOLWIN || f->modal))
+        k = (short)(k | AX_NOBAR);
+#endif
+    return k;
+}
+
+/* the form shown modally or not any more: its kind's bar comes or goes (AX_NOBAR), its client size kept while it
+ * has no window */
+static void set_modal(AxControl *form, int on)
+{
+    int x, y, w, h;
+    if (form->f->whandle) {
+        form->f->modal = on;
+        return;
+    }
+    ax_client_area(form, &x, &y, &w, &h);
+    form->f->modal = on;
+    ax_set_client_size(form, w, h);
+}
+
 static AxControl *form_of_handle(short h)
 {
     for (int i = 0; i < ax_nforms; i++)
@@ -1342,7 +1371,7 @@ void ax_show(AxControl *c)
         ax_set_client_size(c, cw, ch);
     }
     place(c);
-    short kind = ax_wkind(f->border_style), dx, dy, dw, dh;
+    short kind = ax_form_wkind(c), dx, dy, dw, dh;
     wind_get(0, WF_WORKXYWH, &dx, &dy, &dw, &dh);
     short h = wind_create(kind, dx, dy, dw, dh);
     if (h <= 0)
@@ -1447,7 +1476,7 @@ int ax_show_modal(AxControl *form)
     struct ax_form *f = form->f;
     form->modal_result = AX_MRNONE;
     f->exit_obj = -1;
-    f->modal = 1;
+    set_modal(form, 1);
     g_modal[g_nmodal++] = form;
     if (!f->placed && (f->position == AX_PODEFAULT || f->position == AX_PODEFAULTPOSONLY))
         f->position = AX_POMAINFORMCENTER;
@@ -1473,8 +1502,8 @@ int ax_show_modal(AxControl *form)
         break;
     }
     g_nmodal--;
-    f->modal = 0;
     ax_hide(form);
+    set_modal(form, 0);                     /* (its window gone: its client size kept for a show that is not modal) */
     return form->modal_result;
 }
 

@@ -49,7 +49,8 @@ void look_reload(void);
 /* ---- the AES's constants ---- */
 enum { AES_NAME = 1, AES_CLOSER = 2, AES_FULLER = 4, AES_MOVER = 8, AES_INFO = 0x10, AES_SIZER = 0x20,
        AES_UPARROW = 0x40, AES_DNARROW = 0x80, AES_VSLIDE = 0x100, AES_LFARROW = 0x200, AES_RTARROW = 0x400,
-       AES_HSLIDE = 0x800, AES_SMALLER = 0x4000 };
+       AES_HSLIDE = 0x800, AES_SMALLER = 0x4000,
+       AES_NOBAR = 0x8000 };                /* (AES-X's, AESXCL's AX_NOBAR: a dialog's window, without the menu bar) */
 enum { AES_MU_KEYBD = 1, AES_MU_BUTTON = 2, AES_MU_M1 = 4, AES_MU_M2 = 8, AES_MU_MESAG = 16, AES_MU_TIMER = 32 };
 enum { AM_REDRAW = 20, AM_TOPPED = 21, AM_CLOSED = 22, AM_FULLED = 23, AM_ARROWED = 24, AM_HSLID = 25,
        AM_VSLID = 26, AM_SIZED = 27, AM_MOVED = 28, AM_NEWTOP = 29, AM_WHEEL = 345 };
@@ -353,12 +354,14 @@ static int g_menu_on;                       /* a menu bar is installed: every fr
 static int g_barh = 22;                     /* its height */
 
 static int framed(int kind) { return (kind & (AES_NAME | AES_CLOSER | AES_FULLER | AES_MOVER)) != 0; }
+/* a framed window that shows the menu bar: not a dialog's (AES_NOBAR, as on Windows: AESXCL's dialogs, modal forms) */
+static int barred(int kind) { return framed(kind) && !(kind & AES_NOBAR); }
 
 /* wind_calc: type 0 the frame round a work area, 1 the work area in a frame (libaes's wframe.h calls this) */
 struct rect aesw_calc(int type, int kind, struct rect r)
 {
     int f = framed(kind);
-    int l = f ? g_fl : 0, t = (f ? g_ft : 0) + (f && g_menu_on ? g_barh : 0), rr = f ? g_fr : 0, b = f ? g_fbt : 0;
+    int l = f ? g_fl : 0, t = (f ? g_ft : 0) + (barred(kind) && g_menu_on ? g_barh : 0), rr = f ? g_fr : 0, b = f ? g_fbt : 0;
     if (type == 0)
         return (struct rect){ (short)(r.x - l), (short)(r.y - t), (short)(r.w + l + rr), (short)(r.h + t + b) };
     return (struct rect){ (short)(r.x + l), (short)(r.y + t), (short)(r.w - l - rr), (short)(r.h - t - b) };
@@ -1153,7 +1156,7 @@ static void menu_attach_all(void)
     bar_layout();
     for (int h = 1; h < WMAX; h++) {
         struct win *w = &W[h];
-        if (!w->used || !w->open || !framed(w->kind))
+        if (!w->used || !w->open || !barred(w->kind))
             continue;
         int bar = g_menu_on ? g_barh : 0;
         if (bar == w->bar) {
@@ -1824,7 +1827,9 @@ static void place(int h, struct rect work)
 static void open_win(int h, struct rect outer)
 {
     struct win *w = &W[h];
-    w->bar = g_menu_on && framed(w->kind) ? g_barh : 0;
+    w->bar = g_menu_on && barred(w->kind) ? g_barh : 0;
+    if (getenv("AESW_INJECT"))              /* (a test's: whether the window has the menu bar -- a dialog's has none) */
+        fprintf(stderr, "AESX11: window %d \"%s\" menu bar %s\n", h, w->name, w->bar ? "yes" : "no");
     struct rect work = aesw_calc(1, w->kind, outer);
     w->client = (struct rect){ work.x, (short)(work.y - w->bar), work.w, (short)(work.h + w->bar) };
     if (w->client.w < 1)

@@ -100,6 +100,11 @@ Invoke-Case 'bars-tabs' 'wait:1200;clickw:370,56;key:4D00;clickw:250,135;wait:15
 $env:AXTRACE = '1'
 Invoke-Case 'bars-pointer' 'wait:1200;movew:300,200;wait:300;movew:161,200;wait:400;shot:t-split.png;movew:300,200;wait:400;close' @(
     '~AESXCL: pointer across', "~AESXCL: pointer the program's") 'bars.exe'
+# a dialog has no menu bar (AESBuilder's report, 2026-12-11): lists.exe -dialog's modal bsDialog form over the form with
+# the main menu -- the form's window has the bar, the dialog's not (AXTRACE's lines: GetMenu), its client size as asked
+Invoke-Case 'lists-dialog' 'wait:2200;wshot:t-dialog-menu.png;key:1C0D;wait:400;key:1011,4' @(
+    '~AESXCL: form Form1 menu bar yes', '~AESXCL: form Dialog1 menu bar no', 'dialog: 1, client 300x120',
+    'ended: 10 items, memo 20 lines') 'lists.exe' '-dialog'
 Remove-Item Env:AXTRACE
 # A3c: views.exe -- the tree (its button, a row, Right twice, Left twice), the list view (a row, Down, Space on its
 # check box, a column's header), the grid (a cell, typed into, Return), the header control (a section, its edge

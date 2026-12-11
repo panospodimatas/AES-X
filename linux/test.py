@@ -57,6 +57,12 @@ KDEGLOBALS = ('[Colors:Button]\nBackgroundNormal=41,44,48\nForegroundNormal=252,
               '[Colors:View]\nBackgroundNormal=20,22,24\nForegroundNormal=252,252,252\n[Colors:Window]\n'
               'BackgroundNormal=32,35,38\nForegroundInactive=161,169,177\nForegroundNormal=252,252,252\n[General]\n'
               'AccentColor=233,100,61\nColorScheme=BreezeDark\nfont=Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n')
+# (2026-12-11, AESBuilder's report) a dialog has no menu bar: lists -dialog's modal bsDialog form over the form with the
+# main menu -- the form's window has the bar, the dialog's not (the shell's line), its client size as asked
+DIALOG = [{'name': 'lists-dialog', 'exe': 'axlists', 'arg': ['-dialog'], 'absent': [],
+           'script': 'wait:2200;wshot:t-dialog-menu.png;key:1C0D;wait:400;key:1011,4',
+           'expect': ['~"AESXCL: lists, menus, a memo" menu bar yes', '~"About" menu bar no', 'dialog: 1, client 300x120',
+                      'ended: 10 items, memo 20 lines']}]
 LOOK = [
     {'name': 'look-xsettings', 'exe': 'CPPDEMO.PRG', 'arg': [], 'needs': 'xsettingsd',
      'pre': (XS % 'Adwaita-dark') + '; xsettingsd -c /tmp/axl-xs.conf >/dev/null 2>&1 & XS=$!; sleep 2; '
@@ -330,7 +336,7 @@ def main(argv):
     os.makedirs(OUT, exist_ok=True)
     home = setup()
     ssh('pkill -x Xvfb; (Xvfb %s -screen 0 1024x768x24 -nolisten tcp >/dev/null 2>&1 &); sleep 1' % DISPLAY, timeout=30)
-    cases = HELLO + ax_cases() + LOOK + APPS + (DESKTOP if '-desktop' in argv else [])
+    cases = HELLO + ax_cases() + DIALOG + LOOK + APPS + (DESKTOP if '-desktop' in argv else [])
     failed, skipped = [], []
     try:
         for c in cases:

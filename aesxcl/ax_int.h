@@ -12,6 +12,8 @@
 
 #ifndef SMALLER
 #define SMALLER         0x4000      /* the window's iconifier (MagiC's): Windows's minimize box */
+#define AX_NOBAR        0x8000      /* AES-X's: a dialog's window -- no menu bar in a shell that puts the program's bar
+                                     * in each window (Windows's, X11's); GemX's and the web's one bar never see it */
 #endif
 #define WM_WHEEL        345         /* GemX's (XaAES's number): the mouse's wheel (the shell, A3) */
 
@@ -266,7 +268,8 @@ void ax_abs_xy(const AxControl *c, short *x, short *y);   /* where it is on the 
 int ax_is_hot(const AxControl *c);          /* the mouse over it */
 long long ax_now_ms(void);
 
-short ax_wkind(int border_style);           /* the AES window's parts for a TFormBorderStyle */
+short ax_wkind(int border_style);
+short ax_form_wkind(const AxControl *form);   /* its window's: ax_wkind, AX_NOBAR for a dialog's */           /* the AES window's parts for a TFormBorderStyle */
 void ax_set_state(AxControl *c, int state);
 
 /* the look's hints (Windows: look_win.c) */

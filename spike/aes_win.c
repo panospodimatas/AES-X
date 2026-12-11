@@ -26,7 +26,8 @@
 /* ---- the AES's constants ---- */
 enum { AES_NAME = 1, AES_CLOSER = 2, AES_FULLER = 4, AES_MOVER = 8, AES_INFO = 0x10, AES_SIZER = 0x20,
        AES_UPARROW = 0x40, AES_DNARROW = 0x80, AES_VSLIDE = 0x100, AES_LFARROW = 0x200, AES_RTARROW = 0x400,
-       AES_HSLIDE = 0x800, AES_SMALLER = 0x4000 };
+       AES_HSLIDE = 0x800, AES_SMALLER = 0x4000,
+       AES_NOBAR = 0x8000 };                /* (AES-X's, AESXCL's AX_NOBAR: a dialog's window, without the menu bar) */
 enum { AES_MU_KEYBD = 1, AES_MU_BUTTON = 2, AES_MU_M1 = 4, AES_MU_M2 = 8, AES_MU_MESAG = 16, AES_MU_TIMER = 32 };
 enum { AM_REDRAW = 20, AM_TOPPED = 21, AM_CLOSED = 22, AM_FULLED = 23, AM_ARROWED = 24, AM_HSLID = 25,
        AM_VSLID = 26, AM_SIZED = 27, AM_MOVED = 28, AM_NEWTOP = 29 };
@@ -46,8 +47,8 @@ static int g_sw, g_sh;                      /* the AES's screen: the primary mon
 static struct gem_dirty *g_dirty;
 static struct gem_state *G;
 static HCURSOR g_cursor;                    /* the AES's mouse form, as a Windows cursor */
-static uint32_t g_form_seq;
 static HCURSOR g_over;                      /* AESXCL's: Windows's own sizing cursor over a splitter, over g_cursor */
+static uint32_t g_form_seq;
 static DWORD g_main_thread;
 
 static void screen_init(void)
@@ -218,12 +219,19 @@ static DWORD style_of(int kind)
 
 static int g_menu_on;                       /* a menu bar is installed: every captioned window shows it */
 
+/* the window kind's menu bar: a bar installed, a caption, and not a dialog's (AES_NOBAR: on Windows a dialog has no
+ * menu; AESXCL asks for it for bsDialog, bsToolWindow, bsSizeToolWin and modal forms) */
+static int barred(int kind)
+{
+    return g_menu_on && (style_of(kind) & WS_CAPTION) && !(kind & AES_NOBAR);
+}
+
 /* wind_calc: type 0 the frame round a work area, 1 the work area in a frame (libaes's wframe.h calls this) */
 struct rect aesw_calc(int type, int kind, struct rect r)
 {
     DWORD st = style_of(kind);
     RECT rc = { 0, 0, 0, 0 };
-    AdjustWindowRectEx(&rc, st, g_menu_on && (st & WS_CAPTION), 0);
+    AdjustWindowRectEx(&rc, st, barred(kind), 0);
     int l = -rc.left, t = -rc.top, rr = rc.right, b = rc.bottom;
     if (st & WS_VSCROLL)
         rr += GetSystemMetrics(SM_CXVSCROLL);
@@ -467,7 +475,7 @@ static HMENU build_bar(void)
 static void menu_attach_all(void)
 {
     for (int h = 1; h < WMAX; h++) {
-        if (!W[h].used || !W[h].open || !(style_of(W[h].kind) & WS_CAPTION))
+        if (!W[h].used || !W[h].open || !(style_of(W[h].kind) & WS_CAPTION) || (W[h].kind & AES_NOBAR))
             continue;
         HMENU old = GetMenu(W[h].hwnd), m = g_menu_on ? build_bar() : NULL;
         struct rect was = W[h].work;
@@ -665,6 +673,10 @@ static LRESULT CALLBACK wproc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
             menu_chosen(LOWORD(wp));
         return 0;
     case WM_SETCURSOR:
+        if (LOWORD(lp) == HTCLIENT && g_over) {
+            SetCursor(g_over);
+            return TRUE;
+        }
         if (LOWORD(lp) == HTCLIENT && g_cursor) {
             SetCursor(g_cursor);
             return TRUE;
@@ -673,10 +685,6 @@ static LRESULT CALLBACK wproc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
     case WM_MOUSEACTIVATE:
         if (h >= OVL_BASE && O[h - OVL_BASE].kind == 1)
             return MA_NOACTIVATE;           /* a pop-up takes the mouse, not the focus */
-        if (LOWORD(lp) == HTCLIENT && g_over) {
-            SetCursor(g_over);
-            return TRUE;
-        }
         break;
     case WM_CLOSE:
         if (win_ok(h))
@@ -1169,7 +1177,7 @@ static void open_win(int h, struct rect outer)
     sync_rects(h);
     w->prev = w->cur;
     order_top(h);
-    if (g_menu_on && (style_of(w->kind) & WS_CAPTION)) {
+    if (barred(w->kind)) {
         /* the menu bar takes height from the window, as wind_calc counted it: the window grows to keep its work area */
         g_quiet++;                          /* (wind_open's own: no WM_SIZED) */
         SetMenu(w->hwnd, build_bar());
@@ -1423,12 +1431,10 @@ static void cursor_update(void)
     SetCursor(c);
 }
 
-void gemsys_wake(void)
+/* AESXCL's trace (ax_trace.c): the window's menu bar, NULL none */
+void *aesw_has_menu(void *hwnd)
 {
-    if (G) {
-        G->cur_done = G->cur_seq;
-        cursor_update();
-    }
+    return hwnd ? (void *)GetMenu((HWND)hwnd) : NULL;
 }
 
 /* AESXCL's (ax_form.c): over a splitter Windows's own sizing cursor, 1 across (IDC_SIZEWE), 2 up and down
@@ -1437,6 +1443,14 @@ void aesw_cursor(int which)
 {
     g_over = which == 1 ? LoadCursor(NULL, IDC_SIZEWE) : which == 2 ? LoadCursor(NULL, IDC_SIZENS) : NULL;
     SetCursor(g_over ? g_over : g_cursor ? g_cursor : LoadCursor(NULL, IDC_ARROW));
+}
+
+void gemsys_wake(void)
+{
+    if (G) {
+        G->cur_done = G->cur_seq;
+        cursor_update();
+    }
 }
 
 const char *gemsys_own_path(void)

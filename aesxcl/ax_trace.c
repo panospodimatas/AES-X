@@ -138,5 +138,12 @@ void ax_trace_form(AxControl *form)
     wind_get(h, WF_WORKXYWH, &wx, &wy, &ww, &wh);
     ax_trace("form %s %s at %d,%d %dx%d, work %d,%d %dx%d", ax_trace_name(form), ax_trace_q(form->shown ? form->shown : ""),
              cx, cy, cw, ch, wx, wy, ww, wh);
+#ifdef AESXCL_GDI
+    {   /* (Windows: whether its window has the program's menu bar, as Windows has it -- a dialog's has none) */
+        extern void *aesw_window_hwnd(int wh, short *wx, short *wy);
+        extern void *aesw_has_menu(void *hwnd);
+        ax_trace("form %s menu bar %s", ax_trace_name(form), aesw_has_menu(aesw_window_hwnd(h, NULL, NULL)) ? "yes" : "no");
+    }
+#endif
     controls(form, form);
 }

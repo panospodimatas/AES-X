@@ -486,7 +486,7 @@ void ax_client_area(const AxControl *c, int *x, int *y, int *w, int *h)
     *h = c->height - t - b;
     if (c->kind == AX_FORM) {
         short wx, wy, ww, wh;
-        wind_calc(WC_WORK, ax_wkind(c->f->border_style), 0, 0, (short)c->width, (short)c->height, &wx, &wy, &ww, &wh);
+        wind_calc(WC_WORK, ax_form_wkind(c), 0, 0, (short)c->width, (short)c->height, &wx, &wy, &ww, &wh);
         *x = 0, *y = 0, *w = ww, *h = wh;
     }
     if (*w < 0)
