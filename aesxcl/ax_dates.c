@@ -457,6 +457,7 @@ static void dp_drop(AxControl *c)
     }
     aes_screen_back();
     g_drop = NULL;
+    ax_wait_release();                      /* (closed by a press: its release taken here) */
     if (chosen && (v.y != t->y || v.m != t->m || v.d != t->d)) {
         t->y = v.y, t->m = v.m, t->d = v.d, t->vy = v.y, t->vm = v.m;
         date_changed(c);

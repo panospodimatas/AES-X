@@ -646,6 +646,8 @@ void ax_set_dropped_down(AxControl *c, int on)
     }
     aes_screen_back();
     g_drop = NULL;
+    if (!held)                              /* closed by a press (a row, outside): its release taken here */
+        ax_wait_release();
     if (chosen >= 0 && chosen != d->index)
         combo_take(c, d, chosen, 1);
     ax_fire(c, EV_CLOSEUP);

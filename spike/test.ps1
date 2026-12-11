@@ -69,6 +69,10 @@ Invoke-Case 'lists-menus' 'wait:1300;shot:t-lists.png;clickw:60,22;key:5000;key:
     'combo1: 1 "Green"', 'combo2: "Fo" index -1', 'combo2: "One" index 0', 'scroll: 1', 'scroll: 11',
     'memo: 20 lines', 'memo: 21 lines', 'popup: Sort', 'menu: New', 'menu: One', 'menu: About', 'menu: Exit',
     'ended: 10 items, memo 21 lines') 'lists.exe'
+# a drop-down list (opened by F4) closed by a press held on its row: that press's release is the list's, not a new
+# click on what lies under the row (ComboBox2's button, whose list would take the Down and Return)
+Invoke-Case 'combo-press' 'wait:1300;clickw:450,27;wait:300;key:011B;wait:300;key:3E00;wait:300;downw:530,70;wait:300;upw:530,70;wait:500;key:5000;key:1C0D;wait:300;key:1011,4' @(
+    'combo1: 1 "Green"', 'combo1: 2 "Blue"', 'ended: 10 items, memo 20 lines') 'lists.exe' $null @('combo2:')
 # the editable combo box's Return and Escape: its list dropped (F4, Down), Return only takes the item; closed,
 # Return clicks the default button (OK) and Escape the cancel one (Close), as in a TEdit
 Invoke-Case 'combo-keys' 'wait:1300;clickw:400,63;key:3E00;wait:400;key:5000;key:1C0D;wait:300;key:1C0D;wait:300;key:011B' @(

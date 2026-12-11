@@ -415,6 +415,12 @@ static int track(AxControl *c, int pressed)
     return inside;
 }
 
+void ax_wait_release(void)
+{
+    short mx, my, mb, ks, key, clk, msg[16];
+    evnt_multi(MU_BUTTON, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, msg, 0, &mx, &my, &mb, &ks, &key, &clk);
+}
+
 /* an edit field's selection with the mouse held */
 static void drag_select(AxControl *c)
 {

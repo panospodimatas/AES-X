@@ -65,6 +65,9 @@ extern void (*ax_native_msg)(short *m);
  * with every round of the timers, fire 1 when their time is to be looked at; it answers the time to its next (ms),
  * -1 none */
 extern long (*ax_tick_hook)(int fire);
+/* the left button's release waited for (a pop-up that closed on a press: else the form's next round finds the
+ * button still down -- an AES answers "pressed" at once while it is -- and takes it for a new click there) */
+void ax_wait_release(void);
 
 /* a list of strings and their flags: Items, Lines */
 struct ax_strings {

@@ -903,6 +903,10 @@ static void ovl_close(void)
         if (norder)
             SetForegroundWindow(W[order[0]].hwnd);
     }
+    /* a press on it (a drop-down list's row) still held: the capture to the top window, so the release comes to
+     * the AES (else to the window under the mouse -- a native child, Scintilla's -- and the button stays down) */
+    if (g_mb && GetCapture() == o->hwnd && norder)
+        SetCapture(W[order[0]].hwnd);
     DestroyWindow(o->hwnd);
     o->hwnd = NULL;
     for (int i = 0; i < norder; i++)        /* what was under it, shown again */
