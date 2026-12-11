@@ -330,13 +330,13 @@ void np_dsetlength(void **a, int64_t n, size_t elsize, const NPElOps *ops);
 /* A bitpacked array's element: bits at a bit's place, the bytes a little-endian bit string (Free Pascal's) */
 static inline uint64_t np_bp_get(const void *base, int64_t bit, int bits)
 {
+    /* (byte by byte: 32-bit CPUs have no 128-bit integer, A11) */
     const uint8_t *p = (const uint8_t *)base + (bit >> 3);
-    int sh = (int)(bit & 7), n = (sh + bits + 7) >> 3, i;
-    unsigned __int128 v = 0;
-    for (i = 0; i < n; i++)
-        v |= (unsigned __int128)p[i] << (8 * i);
-    v >>= sh;
-    return bits >= 64 ? (uint64_t)v : (uint64_t)v & ((1ULL << bits) - 1);
+    int got = 8 - (int)(bit & 7), i;
+    uint64_t v = (uint64_t)(p[0] >> (bit & 7));
+    for (i = 1; got < bits; i++, got += 8)
+        v |= (uint64_t)p[i] << got;
+    return bits >= 64 ? v : v & ((1ULL << bits) - 1);
 }
 
 static inline int64_t np_bp_gets(const void *base, int64_t bit, int bits)
@@ -350,13 +350,15 @@ static inline int64_t np_bp_gets(const void *base, int64_t bit, int bits)
 static inline void np_bp_set(void *base, int64_t bit, int bits, uint64_t val)
 {
     uint8_t *p = (uint8_t *)base + (bit >> 3);
-    int sh = (int)(bit & 7), n = (sh + bits + 7) >> 3, i;
-    unsigned __int128 mask = (bits >= 64 ? (unsigned __int128)~0ULL : (((unsigned __int128)1 << bits) - 1)) << sh, v = 0;
-    for (i = 0; i < n; i++)
-        v |= (unsigned __int128)p[i] << (8 * i);
-    v = (v & ~mask) | (((unsigned __int128)val << sh) & mask);
-    for (i = 0; i < n; i++)
-        p[i] = (uint8_t)(v >> (8 * i));
+    int done = 0, i;
+    for (i = 0; done < bits; i++)
+    {
+        int at = i == 0 ? (int)(bit & 7) : 0;                       /* this byte's first bit it takes */
+        int n = 8 - at < bits - done ? 8 - at : bits - done;        /* and how many */
+        uint8_t m = (uint8_t)(((1u << n) - 1) << at);
+        p[i] = (uint8_t)((p[i] & ~m) | (((unsigned)(val >> done) << at) & m));
+        done += n;
+    }
 }
 void np_dfree(void **a, size_t elsize, const NPElOps *ops);
 void np_dassign(void **dst, void *src, size_t elsize, const NPElOps *ops);
@@ -519,18 +521,27 @@ typedef struct npmethod_s
 /* Threads (npthread.c): System's BeginThread ..., critical sections (TRTLCriticalSection's 64
    bytes), events, interlocked operations, Classes' Synchronize queue */
 
-extern uintptr_t np_main_thread_id;
+/* (System's MainThreadID: a TThreadID, gxPascal's PtrUInt -- uint32_t or uint64_t, as its C has it; WebAssembly's
+   uintptr_t is an unsigned long, A11) */
+#if UINTPTR_MAX > 0xFFFFFFFFu
+typedef uint64_t np_uptr;
+typedef int64_t np_iptr;
+#else
+typedef uint32_t np_uptr;
+typedef int32_t np_iptr;
+#endif
+extern np_uptr np_main_thread_id;
 extern int32_t np_ismultithread;
 void np_thread_init(void);
-uintptr_t np_thread_begin(void *func, void *param, size_t stack, int32_t suspended, void *id);
-void np_thread_resume(uintptr_t h);
-int32_t np_thread_wait(uintptr_t h, int32_t timeout);
-intptr_t np_thread_result(uintptr_t h);
-void np_thread_close(uintptr_t h);
-void np_thread_detach(uintptr_t h);
-NP_NORETURN void np_thread_end(intptr_t code);
+np_uptr np_thread_begin(void *func, void *param, np_uptr stack, int32_t suspended, void *id);
+void np_thread_resume(np_uptr h);
+int32_t np_thread_wait(np_uptr h, int32_t timeout);
+np_iptr np_thread_result(np_uptr h);
+void np_thread_close(np_uptr h);
+void np_thread_detach(np_uptr h);
+NP_NORETURN void np_thread_end(np_iptr code);
 void np_thread_yield(void);
-uintptr_t np_thread_current_id(void);
+np_uptr np_thread_current_id(void);
 int32_t np_thread_ismain(void);
 void np_cs_init(void *cs);
 void np_cs_done(void *cs);
@@ -573,7 +584,8 @@ void *np_as(void *o, const NPClass *c);
 int np_inherits(const NPClass *c, const NPClass *base);
 GxStr np_classname(const NPClass *c);
 /* An abstract method's place in the table: run-time error 211 */
-void np_abstract(void);
+NP_NORETURN void np_abstract(void);
+int32_t np_fe_mode(int32_t mode);
 
 /*---------------------------------------------------------------------------*/
 /* Interfaces: an object and its class's method table for the interface (slots 0 and 1 are _AddRef and _Release) */

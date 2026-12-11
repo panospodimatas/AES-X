@@ -1,3 +1,4 @@
+' only: windows
 Option Explicit
 DefLng I-N
 

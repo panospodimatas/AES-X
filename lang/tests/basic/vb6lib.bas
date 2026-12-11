@@ -64,7 +64,7 @@ Sub Main()
     pid = Shell("exit 0", vbHide)
     Debug.Print Err.Number = 53
     On Error GoTo 0
-#ElseIf Linux Then
+#ElseIf Unix Then
     pid = Shell("exit 0", vbHide)
     Debug.Print pid > 0
 #Else

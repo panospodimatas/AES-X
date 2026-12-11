@@ -15,5 +15,14 @@ begin
   {$IFDEF CPUX86}
   WriteLn('the target''s CPU');
   {$ENDIF}
+  {$IFDEF CPUARM64}
+  WriteLn('the target''s CPU');
+  {$ENDIF}
+  {$IFDEF CPUARM}
+  WriteLn('the target''s CPU');
+  {$ENDIF}
+  {$IFDEF CPUWASM32}
+  WriteLn('the target''s CPU');
+  {$ENDIF}
   WriteLn(Format('%d units', [2]));
 end.

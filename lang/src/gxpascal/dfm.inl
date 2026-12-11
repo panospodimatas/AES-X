@@ -6,6 +6,7 @@
 #ifndef DFM_INL
 #define DFM_INL
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* Text being made */

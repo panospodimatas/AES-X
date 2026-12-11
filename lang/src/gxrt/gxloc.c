@@ -43,6 +43,9 @@
 #include <emscripten.h>
 #endif
 #include <locale.h>
+#if defined(__FreeBSD__)
+#include <xlocale.h>                        /* (localeconv_l) */
+#endif
 #endif
 
 GxLocale i_loc;
@@ -525,14 +528,23 @@ static void i_lang(char *dst, size_t n, const char *src)
 static void i_glibc(locale_t loc)
 {
     const char *cur = nl_langinfo_l(CRNCYSTR, loc), *d = nl_langinfo_l(D_FMT, loc), *f = d;
+#if defined(__GLIBC__)
     int pre = *nl_langinfo_l(P_CS_PRECEDES, loc) == 1, sep = *nl_langinfo_l(P_SEP_BY_SPACE, loc) == 1;
     int digits = (unsigned char)*nl_langinfo_l(FRAC_DIGITS, loc), i;
+#else
+    /* (A11: the BSDs' -- the currency's place, its space and its digits in localeconv_l's, not nl_langinfo's) */
+    struct lconv *lc = localeconv_l(loc);
+    int pre = lc->p_cs_precedes == 1, sep = lc->p_sep_by_space == 1, digits = (unsigned char)lc->frac_digits, i;
+#endif
     char first = 'm';
     i_lang(i_loc.dec, sizeof(i_loc.dec), nl_langinfo_l(RADIXCHAR, loc));
     i_set(i_loc.thou, sizeof(i_loc.thou), nl_langinfo_l(THOUSEP, loc));
     /* "-$": before the number, "+€" after it */
     if (cur[0] == '-' || cur[0] == '+' || cur[0] == '.')
         i_lang(i_loc.cur, sizeof(i_loc.cur), cur + 1);
+#if !defined(__GLIBC__)
+    i_lang(i_loc.cur, sizeof(i_loc.cur), lc->currency_symbol);     /* (NetBSD's CRNCYSTR has none) */
+#endif
     i_loc.curpos = pre ? (sep ? 2 : 0) : (sep ? 3 : 1);
     i_loc.curneg = pre ? (sep ? 9 : 1) : (sep ? 8 : 5);
     i_loc.curdigits = digits <= 9 ? digits : 2;
@@ -555,9 +567,17 @@ static void i_glibc(locale_t loc)
     /* MON_ is the month as a date says it (genitive), ALTMON_ on its own */
     for (i = 0; i < 12; ++i)
     {
+#if defined(__GLIBC__) || defined(__FreeBSD__)
         i_lang(i_loc.months[i], sizeof(i_loc.months[i]), nl_langinfo_l(ALTMON_1 + i, loc));
+#else
+        i_lang(i_loc.months[i], sizeof(i_loc.months[i]), nl_langinfo_l(MON_1 + i, loc));   /* (NetBSD: none other) */
+#endif
         i_lang(i_loc.gmonths[i], sizeof(i_loc.gmonths[i]), nl_langinfo_l(MON_1 + i, loc));
+#if defined(__GLIBC__)
         i_lang(i_loc.amonths[i], sizeof(i_loc.amonths[i]), nl_langinfo_l(_NL_ABALTMON_1 + i, loc));
+#else
+        i_lang(i_loc.amonths[i], sizeof(i_loc.amonths[i]), nl_langinfo_l(ABMON_1 + i, loc));
+#endif
     }
     for (i = 0; i < 7; ++i)
     {

@@ -762,6 +762,12 @@ type
   PointerConstructor = function(VMT: pointer; Obj: pointer; Param1: pointer): pointer;
   VoidMethod = function(Obj: pointer): pointer;
   PointerMethod = function(Obj: pointer; Param1: pointer): pointer;
+{$ifdef GXPASCAL}
+  { (A11) the methods these call are procedures (TStreamRec's Store): called as procedures -- WebAssembly traps a
+    call through a pointer of another signature }
+  VoidMethodProc = procedure(Obj: pointer);
+  PointerMethodProc = procedure(Obj: pointer; Param1: pointer);
+{$endif GXPASCAL}
 
 
 {$ifdef GXPASCAL}
@@ -800,7 +806,12 @@ end;
 
 function CallVoidMethod(Method: codepointer; Obj: pointer): pointer;inline;
 begin
+{$ifdef GXPASCAL}
+  VoidMethodProc(Method)(Obj);
+  CallVoidMethod := nil
+{$else GXPASCAL}
   CallVoidMethod := VoidMethod(Method)(Obj)
+{$endif GXPASCAL}
 end;
 
 
@@ -808,7 +819,12 @@ function CallPointerMethod(Method: codepointer; Obj: pointer; Param1: pointer): 
 {$undef FPC_CallPointerMethod_Implemented}
 begin
 {$define FPC_CallPointerMethod_Implemented}
+{$ifdef GXPASCAL}
+  PointerMethodProc(Method)(Obj, Param1);
+  CallPointerMethod := nil
+{$else GXPASCAL}
   CallPointerMethod := PointerMethod(Method)(Obj, Param1)
+{$endif GXPASCAL}
 end;
 {$ifndef FPC_CallPointerMethod_Implemented}
 {$error CallPointerMethod function not implemented}

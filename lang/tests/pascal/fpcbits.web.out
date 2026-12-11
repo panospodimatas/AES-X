@@ -1,0 +1,11 @@
+stack: 2 2 1 0
+strings: top
+twice: 42 abab
+nested: shape with 4 sides 4 7 1
+nested classes: case item, bag item TItem
+names: wider 255 -2 1248 16
+bits: 3 3 128 3412 78563412 3 3 255
+system: TRUE 0
+stderr: TRUE TRUE
+round: 0 0 2 2
+round back: 0 2 4

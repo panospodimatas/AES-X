@@ -1,8 +1,8 @@
 Attribute VB_Name = "Files"
 Option Explicit
 
-' The folder separator (Linux and the web: '/', which Dir1.Path gives back)
-#If Linux Or Web Then
+' The folder separator (Linux, the BSDs, GemX and the web: '/', which Dir1.Path gives back)
+#If Unix Or Web Then
 Private Const SEP As String = "/"
 #Else
 Private Const SEP As String = "\"
@@ -20,7 +20,11 @@ End Sub
 
 Private Sub Form_Load()
     Dim root As String
+#If Unix Or Web Then
+    root = "/tmp" & SEP & "nbfiles"
+#Else
     root = Environ("TEMP") & SEP & "nbfiles"
+#End If
     On Error Resume Next
     MkDir root
     MkDir root & SEP & "beta"

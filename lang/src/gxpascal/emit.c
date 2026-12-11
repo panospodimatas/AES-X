@@ -926,7 +926,9 @@ static int i_owned(const Node *n)
     case E_CONV:
         if (n->op == 70)
             return 1; /* a string in another code page: a new one */
-        return t->k == T_STR && n->a->ty != NULL && n->a->ty->k != T_STR && !(n->op == 1 && n->a->ty->k == T_STR);
+        /* (string(P^) of an untyped P^ is the string there, not a new one: TValue.AsType<string>'s -- A11) */
+        return t->k == T_STR && n->a->ty != NULL && n->a->ty->k != T_STR && n->a->ty->k != T_UNTYPED &&
+               !(n->op == 1 && n->a->ty->k == T_STR);
     case E_BUILTIN:
         return t->k == T_STR || (t->k == T_DYN && n->op == B_COPY);
     default:
@@ -2154,7 +2156,17 @@ static char *ex(E *e, Node *n)
             return i_fmt(e, "((NPMethod){(void *)%s, (void *)(%s)})", pr->cname, self);
         }
         if (n->field == 2 && n->sym != NULL && n->sym->proc != NULL)
-            return i_fmt(e, "((void *)&(NPLocal){(void *)%s, (void *)%s})", n->sym->proc->cname, i_frame(e, n->sym->proc->parent));
+        {
+            /* (A11) through an adapter of np_call_local's own signature, void *(void *frame[, void *param]): WebAssembly
+               traps a call through a pointer of another (a procedure's void, a function's Boolean) */
+            Proc *pr = n->sym->proc;
+            int one = pr->nparams > 0;
+            int none = strcmp(i_rettype(e, pr), "void") == 0;
+            buf_printf(&e->pre, "#ifndef NP_LT_%s\n#define NP_LT_%s\nstatic void *np_LT_%s(void *np_f%s)\n{\n    %s%s(np_f%s)%s;\n}\n#endif\n\n",
+                       pr->cname, pr->cname, pr->cname, one ? ", void *np_p" : "", none ? "" : "return (void *)(uintptr_t)",
+                       pr->cname, one ? ", np_p" : "", none ? ";\n    return NULL" : "");
+            return i_fmt(e, "((void *)&(NPLocal){(void *)np_LT_%s, (void *)%s})", pr->cname, i_frame(e, pr->parent));
+        }
         if (n->sym != NULL && n->sym->proc != NULL && n->cthunk)
             return (char *)i_purecb(e, n->sym->proc);
         if (n->sym != NULL && n->sym->proc != NULL)
@@ -3506,7 +3518,8 @@ static char *i_params(E *e, Proc *pr, int named)
     {
         Param *pa = &pr->params[i];
         Type *t = pa->ty;
-        const char *nm = named && pr->psyms != NULL ? pr->psyms[i]->cname : "";
+        /* (named 2: np_a0 ... -- an abstract method's, which has no parameters' symbols) */
+        const char *nm = named == 2 ? i_fmt(e, "np_a%d", i) : named && pr->psyms != NULL ? pr->psyms[i]->cname : "";
         if (b.len)
             buf_add(&b, ", ");
         if (t->k == T_OPEN)
@@ -4350,6 +4363,15 @@ static void i_intf_closure(E *e, Vec *out, Type *it)
 
 /*---------------------------------------------------------------------------*/
 
+/* An abstract method's place in a table: a function of its own signature that raises run-time error 211 (not
+   np_abstract itself: WebAssembly traps a call through a pointer of another signature, A11); written once */
+static const char *i_abstract(E *e, Buf *b, Proc *m)
+{
+    buf_printf(b, "#ifndef NP_ABS_%s\n#define NP_ABS_%s\nstatic %s %s__abstract(%s)\n{\n    np_abstract();\n}\n#endif\n",
+               m->cname, m->cname, i_rettype(e, m), m->cname, i_params(e, m, 2));
+    return i_fmt(e, "%s__abstract", m->cname);
+}
+
 /* A class's tables for every interface it (or an ancestor) implements, its own methods in them; the list's name, or NULL */
 static const char *i_itables(E *e, Buf *b, Type *t)
 {
@@ -4368,11 +4390,17 @@ static const char *i_itables(E *e, Buf *b, Type *t)
     {
         Type *it = all.p[i];
         i_intfinfo(e, it);
+        for (j = 0; j < it->vmethods.n; j++)
+        {
+            Proc *m = class_intf_method(t, it->vmethods.p[j]);
+            if (m != NULL && m->isabstract)
+                i_abstract(e, b, m);
+        }
         buf_printf(b, "static void *const %s__I%d[%d] = {", cn, i, it->vmethods.n > 0 ? it->vmethods.n : 1);
         for (j = 0; j < it->vmethods.n; j++)
         {
             Proc *m = class_intf_method(t, it->vmethods.p[j]);
-            buf_printf(b, "%s(void *)%s", j ? ", " : "", m == NULL ? "np_abstract" : m->isabstract ? "np_abstract" : m->cname);
+            buf_printf(b, "%s(void *)%s", j ? ", " : "", m == NULL ? "np_abstract" : m->isabstract ? i_fmt(e, "%s__abstract", m->cname) : m->cname);
         }
         if (it->vmethods.n == 0)
             buf_add(b, "NULL");
@@ -4463,11 +4491,17 @@ static void i_classtable(E *e, Buf *b, Type *t)
             buf_add(b, "}\n\n");
         }
     }
+    for (i = 0; i < t->vmethods.n; i++)
+    {
+        Proc *m = t->vmethods.p[i];
+        if (m->isabstract)
+            i_abstract(e, b, m);
+    }
     buf_printf(b, "static void *const %s__vm[%d] = {", c, t->vmethods.n > 0 ? t->vmethods.n : 1);
     for (i = 0; i < t->vmethods.n; i++)
     {
         Proc *m = t->vmethods.p[i];
-        buf_printf(b, "%s(void *)%s", i ? ", " : "", m->isabstract ? "np_abstract" : m->cname);
+        buf_printf(b, "%s(void *)%s", i ? ", " : "", m->isabstract ? i_fmt(e, "%s__abstract", m->cname) : m->cname);
     }
     if (t->vmethods.n == 0)
         buf_add(b, "NULL");
@@ -4927,7 +4961,7 @@ static void i_rtti_one(E *e, Buf *defs, Buf *ext, Type *t)
     case TK_SET:
         /* its OrdType by its size (Free Pascal's): otUByte, otUWord, otULong, else otUByte */
         rb_int(&r, "uint8_t", t->size == 2 ? 3 : t->size == 4 ? 5 : 1);
-        rb_int(&r, "int64_t", t->size);
+        rb_int(&r, "intptr_t", t->size);        /* (SetSize: a SizeInt, 4 bytes on a 32-bit CPU -- A11) */
         rb_ptr(&r, i_rtti_ref(e, t->base));
         break;
     case TK_FLOAT:
@@ -4990,7 +5024,7 @@ static void i_rtti_one(E *e, Buf *defs, Buf *ext, Type *t)
         break;
     }
     case TK_DYNARRAY:
-        rb_int(&r, "uint64_t", t->base != NULL ? (t->base->k == T_SSTR ? t->base->sslen + 1 : t->base->size) : 0);
+        rb_int(&r, "uintptr_t", t->base != NULL ? (t->base->k == T_SSTR ? t->base->sslen + 1 : t->base->size) : 0);
         rb_ptr(&r, i_rtti_ref(e, t->base));
         rb_int(&r, "int32_t", -1);
         rb_ptr(&r, t->base != NULL && t->base->managed ? i_rtti_ref(e, t->base) : NULL);
@@ -5009,8 +5043,8 @@ static void i_rtti_one(E *e, Buf *defs, Buf *ext, Type *t)
             el = el->base;
         }
         sz = i_rtti_csize(np, t, &a);
-        rb_int(&r, "int64_t", sz < 0 ? 0 : sz);
-        rb_int(&r, "int64_t", count);
+        rb_int(&r, "intptr_t", sz < 0 ? 0 : sz);     /* (Size, ElCount: SizeInts) */
+        rb_int(&r, "intptr_t", count);
         rb_ptr(&r, i_rtti_ref(e, el));
         rb_int(&r, "uint8_t", nd);
         for (i = 0; i < nd; i++)

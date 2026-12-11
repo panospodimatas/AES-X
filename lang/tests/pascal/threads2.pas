@@ -1,4 +1,5 @@
 program Threads2;
+// not: web (a page has no threads: BeginThread raises EThread)
 { P16 in Delphi's mode: TSemaphore, TInterlocked, AtomicIncrement, TThread.Queue (run by
   WaitFor's CheckSynchronize), FreeOnTerminate, TThread.CurrentThread, ExceptObject }
 

@@ -272,6 +272,15 @@ def send_cross(name):
     r, out = ssh('rm -rf ~/axl && mkdir -p ~/axl/out && tar xf - -C ~/axl/out', buf.getvalue(), 300)
     if r:
         sys.exit('test: could not send %s to the VM: %s' % (top, out))
+    send_libs(name)
+    return os.path.join(cross.CTOP, name, 'test')
+
+
+def send_libs(name):
+    """the sysroot's libraries a cross-built program needs and the VM lacks, sent to it (below); RUNENV and STDBUF
+    set for them.  (A11: linux\\gxtest.py's programs too)"""
+    global RUNENV, STDBUF
+    import cross
     # The GUI libraries (cairo, X11...) the sysroot's, sent beside the programs, where the VM has not its own: the 32-bit
     # programs on a 64-bit FreeBSD (its own 32-bit base in /usr/lib32; ~/axl/lib32 by LD_32_LIBRARY_PATH, ld-elf32.so.1's)
     # and FreeBSD arm64 (its VM has only the tests' tools, Xvfb's, not cairo: ~/axl/lib by LD_LIBRARY_PATH); (L8) the
@@ -291,7 +300,6 @@ def send_cross(name):
             'netbsd-arm32': ('LD_LIBRARY_PATH=$HOME/axl/lib32', netbsd32),
             'netbsd-arm64': ('LD_LIBRARY_PATH=$HOME/axl/lib', netbsd)}
     if name in sent:
-        global RUNENV, STDBUF
         env, dirs = sent[name]
         to = env.split('=')[1].replace('$HOME', '~')
         buf = io.BytesIO()
@@ -308,7 +316,6 @@ def send_cross(name):
         RUNENV = env + ' '
         if name in ('netbsd-x32', 'netbsd-arm32'):
             STDBUF = 'B=; '
-    return os.path.join(cross.CTOP, name, 'test')
 
 
 def main(argv):

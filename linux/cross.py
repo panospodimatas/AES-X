@@ -21,6 +21,10 @@
 #   targets\NAME\lib\libaesxcl.so  one library: GemX's libvdi on cairo and its gemsys.c, the TOS calls, GemX's libaes
 #                                  and theme, the X11 shell (desktop look, portal), AESXCL's C and its C++Builder layer
 #   targets\NAME\fonts\            the fonts libvdi loads: a program has them in fonts/ beside it
+#   targets\NAME\lib\libgx*.a      (A11 G2) gxBasic's and gxPascal's: libgxrt, libnprt, libbgi (their run times),
+#                                  libgx, libgxbasic, libgxpgui (their forms, on AESXCL); position-independent, for
+#                                  a program to link (gx()); their headers in include\ (gxrt\, nprt\, osapp\, ncomp\,
+#                                  graphics.h), as the Windows SDK's
 #   NAME\out\                      the tests' programs, as linux\build.sh's out/ (bin/hello, demos/ax*, apps/Notepad.gbx),
 #                                  linked with lib/libaesxcl.so (their run path $ORIGIN's ../lib): what linux\test.py
 #                                  -cross NAME sends to the VM and runs (-notests: the SDK alone)
@@ -87,6 +91,9 @@ class Target:
         if name == 'netbsd-x32':    # (a 64-bit NetBSD's 32-bit libc, /usr/lib/i386, is built for a 16-byte stack, as
             # Linux's (SSE: arc4random_initialize's movdqa crashed); LLVM keeps only i386 NetBSD's 4: 16, which runs on both)
             self.base.append('-mstack-alignment=16')
+            # (A11: an i686, as linux-x32's triple says -- clang's NetBSD i386 is an i486, whose 64-bit atomics are
+            # libatomic's calls, which NetBSD has not; a Pascal program's reference counts are 64-bit)
+            self.base.append('-march=i686')
         self.inc = ['-Isrc/compat', '-Isrc/lib/vdi', '-Isrc/lib/aes', '-Isrc/lib/theme', '-Isrc/lib/sys', '-Isrc/tos']
         self.inc += ['-isystem', self.gui + '/include/cairo', '-isystem', self.gui + '/include/freetype2',
                      '-isystem', self.gui + '/include/fribidi', '-isystem', self.gui + '/include']
@@ -122,8 +129,8 @@ class Target:
             need += [os.path.join(self.extra, 'include', 'threads.h'), os.path.join(self.extra, 'lib', 'libstdthreads.so')]
         return [n for n in need if not os.path.exists(n)]
 
-    def compile(self, group, srcs, extra=()):
-        """each source compiled into obj\\NAME\\GROUP (several at once); its objects"""
+    def compile(self, group, srcs, extra=(), inc=None):
+        """each source compiled into obj\\NAME\\GROUP (several at once), with INC (default self.inc); its objects"""
         d = os.path.join(self.obj, group)
         os.makedirs(d, exist_ok=True)
         jobs = []
@@ -133,7 +140,7 @@ class Target:
             cmd = [os.path.join(LLVM, 'bin', 'clang++.exe' if cxx else 'clang.exe')] + self.base
             cmd += (['-O2', '-g', '-std=c++17', '-D_GNU_SOURCE', '-fdeclspec', '-w'] + self.cxxinc() if cxx else
                     ['-O2', '-g', '-std=gnu11', '-D_GNU_SOURCE', '-w'])
-            cmd += self.inc + list(extra) + ['-c', s, '-o', o]
+            cmd += (self.inc if inc is None else inc) + list(extra) + ['-c', s, '-o', o]
             jobs.append((s, o, cmd))
 
         def one(job):
@@ -179,6 +186,45 @@ class Target:
         print('cross: %s: %s (%d objects, %d KB)' % (self.name, so, len(vdi + aes + xcl), os.path.getsize(so) // 1024),
               flush=True)
         return so
+
+    def gx(self):
+        """(A11 G2) gxBasic's and gxPascal's libraries and headers into targets\\NAME, as gx\\build.ps1 and
+        lang\\build.ps1 make them for Windows -- compiled from the tree itself (the stage has no lang\\ nor gx\\)"""
+        lang, gx = os.path.join(build.REPO, 'lang', 'src'), os.path.join(build.REPO, 'gx')
+        # (-ffp-contract=off: a*b+c not fused into one rounding where the CPU can -- ARM64 -- so a real's result, and
+        # the BGI's pictures, are x64's and Windows's everywhere)
+        inc = ['-I' + lang, '-I' + os.path.join(gx, 'include'), '-Iaesxcl/ncomp', '-ffp-contract=off'] + self.axinc()
+
+        def c(d):
+            return sorted(glob.glob(os.path.join(d, '*.c')))
+        libs = [('gxrt', c(os.path.join(lang, 'gxrt'))), ('nprt', c(os.path.join(lang, 'nprt'))),
+                ('bgi', c(os.path.join(lang, 'bgi'))), ('gx', c(gx)),
+                ('gxbasic', c(os.path.join(gx, 'basic')) + [os.path.join(lang, 'ncomp', 'ncdialog.c')]),
+                ('gxpgui', c(os.path.join(gx, 'pascal')))]
+        libdir = os.path.join(self.sdk, 'lib')
+        # (not bsd_compat.h: its readlink is libaesxcl's, which a program without forms has not -- gxrt asks the BSDs'
+        # kernel itself)
+        own = [a for i, a in enumerate(self.inc) if a != '-include' and (i == 0 or self.inc[i - 1] != '-include')]
+        for name, srcs in libs:
+            objs = self.compile('gx_' + name, srcs, inc, own)
+            a = os.path.join(libdir, 'lib%s.a' % name)
+            if os.path.exists(a):
+                os.remove(a)
+            r = subprocess.run([os.path.join(LLVM, 'bin', 'llvm-ar.exe'), 'rcs', a] + objs, capture_output=True, text=True)
+            if r.returncode:
+                die('%s: lib%s.a: %s' % (self.name, name, r.stdout + r.stderr))
+        top = os.path.join(self.sdk, 'include')
+        for sub, files in (('gxrt', [os.path.join(lang, 'gxrt', 'gxrt.h'), os.path.join(lang, 'gxrt', 'gxrt.inl')]),
+                           ('nprt', [os.path.join(lang, 'nprt', 'nprt.h')]),
+                           ('osapp', [os.path.join(gx, 'include', 'osapp', 'osmain.h')]),
+                           ('ncomp', [os.path.join(build.REPO, 'aesxcl', 'ncomp', 'ncomp.h'),
+                                      os.path.join(build.REPO, 'aesxcl', 'ncomp', 'ncompc.h'),
+                                      os.path.join(gx, 'include', 'ncomp', 'ncomprt.h')]),
+                           ('', [os.path.join(lang, 'bgi', 'graphics.h')])):
+            os.makedirs(os.path.join(top, sub), exist_ok=True)
+            for f in files:
+                shutil.copyfile(f, os.path.join(top, sub, os.path.basename(f)))
+        print('cross: %s: gx\'s libraries (%s)' % (self.name, ', '.join('lib%s.a' % n for n, _ in libs)), flush=True)
 
     def cxxinc(self):
         """FreeBSD's C++: the oldest libc++ it runs on, FreeBSD 15.1's (LLVM 19: sysroot-extra's, the VM's
@@ -348,6 +394,7 @@ def main(argv):
     build.vendor()
     for t in targets:
         so = t.library()
+        t.gx()
         if '-notests' not in argv:
             t.tests(so)
     return 0

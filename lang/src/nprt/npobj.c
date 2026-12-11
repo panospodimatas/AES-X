@@ -139,7 +139,7 @@ const NPElOps np_ops_i = {np_ifini, i_iref};
 
 /*---------------------------------------------------------------------------*/
 
-void np_abstract(void)
+NP_NORETURN void np_abstract(void)
 {
     np_runerror(211);
 }

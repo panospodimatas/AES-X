@@ -278,7 +278,7 @@ begin
 
   WriteLn('-- records');
   T := C.GetType(TypeInfo(TSize));
-  WriteLn(T.Name, ' record ', T.IsRecord, ' size ', T.TypeSize, ' managed ', T.IsManaged);
+  WriteLn(T.Name, ' record ', T.IsRecord, ' size ', T.TypeSize = SizeOf(TSize), ' managed ', T.IsManaged);   { (16 or 12: the CPU's) }
   for F in T.GetFields do
     WriteLn('  ', F.Name, ' @', F.Offset, ': ', F.FieldType.Name);
   S := TSize.Square(4);

@@ -870,7 +870,7 @@ const char *np_ss_c(const uint8_t *s, char *buf)
 typedef struct _dynhead_t DynHead;
 struct _dynhead_t
 {
-    int64_t ref;
+    int64_t ref __attribute__((aligned(8)));    /* (A11: so i386's atomics are its own, not libatomic's calls) */
     int64_t len;
 };
 
@@ -1098,4 +1098,34 @@ void np_assert_failed(GxStr message)
     if (message != NULL && np_slen(message) > 0)
         fprintf(stderr, "Assertion failed: %.*s\n", (int)np_slen(message), message->s);
     np_runerror(227);
+}
+
+/*---------------------------------------------------------------------------*/
+/* Math's rounding modes (rmNearest, rmDown, rmUp, rmTruncate) as fesetround wants them: the C library's
+ * own FE_ values, which differ by system and CPU (x87's, ARM's FPSCR bits, FreeBSD's and NetBSD's small
+ * numbers); Windows' C library MSVC's _RC_ ones.  -1: a mode the machine has not (WebAssembly: nearest only) */
+#if !defined(_WIN32)
+#include <fenv.h>
+#endif
+
+int32_t np_fe_mode(int32_t mode)
+{
+#if defined(_WIN32)
+    return mode >= 0 && mode <= 3 ? mode * 0x100 : -1;
+#else
+    switch (mode)
+    {
+    case 0: return FE_TONEAREST;
+#ifdef FE_DOWNWARD
+    case 1: return FE_DOWNWARD;
+#endif
+#ifdef FE_UPWARD
+    case 2: return FE_UPWARD;
+#endif
+#ifdef FE_TOWARDZERO
+    case 3: return FE_TOWARDZERO;
+#endif
+    default: return -1;
+    }
+#endif
 }

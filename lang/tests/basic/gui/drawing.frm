@@ -45,7 +45,7 @@ Private Sub Form_Load()
     Debug.Print Err.Number; Shape1.Shape
     Err.Clear
 
-#If Linux Or Web Then
+#If Unix Or Web Then
     Debug.Print Drive1.ListCount > 0; Left$(CurDir$, Len(Drive1.Drive)) = Drive1.Drive
 #Else
     Debug.Print Drive1.ListCount > 0; Left$(Drive1.Drive, 2) = LCase$(Left$(CurDir$, 2))

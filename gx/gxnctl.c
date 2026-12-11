@@ -287,7 +287,7 @@ static void on_click(AxControl *s, void *d) { (void)s; ev(d, NC_EV_CLICK); }
 static void on_change(AxControl *s, void *d) { (void)s; ev(d, NC_EV_CHANGE); }
 static void on_timer(AxControl *s, void *d) { (void)s; ev(d, NC_EV_TIMER); }
 static void on_enter(AxControl *s, void *d) { (void)s; ev(d, NC_EV_GOTFOCUS); }
-static void on_exit(AxControl *s, void *d) { (void)s; ev(d, NC_EV_LOSTFOCUS); }
+static void on_leave(AxControl *s, void *d) { (void)s; ev(d, NC_EV_LOSTFOCUS); }   /* (glibc has an on_exit) */
 static void on_dbl(AxControl *s, void *d) { (void)s; ev(d, NC_EV_DBLCLICK); }
 static void on_paint(AxControl *s, void *d) { (void)s; ev(d, NC_EV_PAINT); }
 static void on_find(AxControl *s, void *d) { (void)s; ev(d, NC_EV_FIND); }
@@ -312,7 +312,7 @@ void nctl_listen(NCtl *ctl, void (*fn)(void *data, uint32_t event), void *data)
     static const struct { const char *name; void (*fn)(void); } map[] = {
         { "OnClick", (void (*)(void))on_click }, { "OnChange", (void (*)(void))on_change },
         { "OnTimer", (void (*)(void))on_timer }, { "OnEnter", (void (*)(void))on_enter },
-        { "OnExit", (void (*)(void))on_exit }, { "OnDblClick", (void (*)(void))on_dbl },
+        { "OnExit", (void (*)(void))on_leave }, { "OnDblClick", (void (*)(void))on_dbl },
         { "OnPaint", (void (*)(void))on_paint }, { "OnFind", (void (*)(void))on_find },
         { "OnReplace", (void (*)(void))on_replace }, { "OnExecute", (void (*)(void))on_execute },
         { "OnKeyPress", (void (*)(void))on_keypress }, { "OnMouseDown", (void (*)(void))on_mdown },

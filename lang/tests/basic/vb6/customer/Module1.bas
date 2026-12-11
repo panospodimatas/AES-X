@@ -1,4 +1,5 @@
 Attribute VB_Name = "Module1"
+' only: windows
 Option Explicit
 
 Private Declare Function CharUpper Lib "user32" Alias "CharUpperA" (ByVal s As String) As Long

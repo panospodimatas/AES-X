@@ -17,6 +17,13 @@
 #include <signal.h>
 #include <strings.h>
 #include <unistd.h>
+#if defined(__FreeBSD__) || defined(__NetBSD__)
+#include <sys/param.h>
+#include <sys/sysctl.h>
+#if defined(__FreeBSD__)
+#include <sys/user.h>
+#endif
+#endif
 #endif
 
 #if !defined(_WIN32)
@@ -165,6 +172,24 @@ void gx_stop(void)
 #if defined(_WIN32)
     if (IsDebuggerPresent())
         DebugBreak();
+#elif defined(__FreeBSD__) || defined(__NetBSD__)
+    /* A debugger is tracing the program: the kernel's P_TRACED (A11) */
+#if defined(__FreeBSD__)
+    struct kinfo_proc kp;
+    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)getpid()};
+#else
+    struct kinfo_proc2 kp;
+    int mib[6] = {CTL_KERN, KERN_PROC2, KERN_PROC_PID, (int)getpid(), (int)sizeof(kp), 1};
+#endif
+    size_t len = sizeof(kp);
+    memset(&kp, 0, sizeof(kp));
+    if (sysctl(mib, (unsigned)(sizeof(mib) / sizeof(mib[0])), &kp, &len, NULL, 0) == 0 && len > 0 &&
+#if defined(__FreeBSD__)
+        (kp.ki_flag & P_TRACED) != 0)
+#else
+        (kp.p_flag & P_TRACED) != 0)
+#endif
+        raise(SIGTRAP);
 #else
     /* A debugger is tracing the program: /proc/self/status's TracerPid is not 0 */
     FILE *f = fopen("/proc/self/status", "r");

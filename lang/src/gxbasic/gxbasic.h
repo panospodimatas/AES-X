@@ -33,6 +33,14 @@ void nbasic_destroy(NBasic **nb);
  */
 void nbasic_define(NBasic *nb, const char *name, int64_t value);
 
+/*
+ * (A11) The constants of a target as AESBuilder names it (as gxPascal's -T): a system and a CPU, as linux-arm64;
+ * or web; x64, x86 and arm64 alone are Windows's.  Windows: Win32 True, Win64 True on a 64-bit CPU.  Elsewhere Win32
+ * False and the system's True: Linux and Unix (linux-), FreeBSD, BSD and Unix (freebsd-), NetBSD, BSD and Unix
+ * (netbsd-), GemX, Linux and Unix (gemx-), Web (web).  0: no such target.
+ */
+int nbasic_target(NBasic *nb, const char *target);
+
 void nbasic_source(NBasic *nb, const char *pathname, const char *text, uint32_t size);
 
 /* The .xfm of a form whose code (name.frm) came by nbasic_source: same name, after it */

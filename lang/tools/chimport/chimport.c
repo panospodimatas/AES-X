@@ -89,7 +89,10 @@ static void i_arg(char *cmd, size_t size, const char *s)
 int main(int argc, char *argv[])
 {
     const char *out = NULL, *unit = NULL, *clang = NULL, *header = NULL;
-    char cmd[8192] = "", full[1024], unitbuf[256], outbuf[1100], errpath[1024], clangbuf[1100];
+    char cmd[8192] = "", full[1024], unitbuf[256], outbuf[1100], errpath[1024];
+#if defined(_WIN32)
+    char clangbuf[1100];
+#endif
     CHImport *im;
     FILE *pipe;
     int i, failed = 0;

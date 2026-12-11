@@ -1,3 +1,4 @@
+' only: windows
 Option Explicit
 
 ' Declare: functions of Windows' DLLs, with VB6's ways of passing numbers,

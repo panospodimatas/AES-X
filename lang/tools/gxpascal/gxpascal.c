@@ -14,8 +14,9 @@
  * A unit with a form ({$R *.xfm}) also gets <Unit>.nf.c (the form's text and its
  * components). A program that uses Forms links AES-X's gx libraries too
  * (libgxpgui, libgxbasic, libgx) and AESXCL's.
- * -T gives a target's {$IFDEF} symbols, as AESBuilder names it: x64, x86, arm64,
- * linux-x64, linux-x86, linux-arm64, linux-arm, linux-riscv64, web, gemx-x64.
+ * -T gives a target's {$IFDEF} symbols, as AESBuilder names it: a system (windows, linux,
+ * freebsd, netbsd, gemx) and a CPU (x64, x32 or x86, arm64, arm32 or arm, riscv64), as
+ * linux-arm64; or web; x64, x86 and arm64 alone are Windows's.
  * Modes: delphi (the default), tp, purepascal, stpascal, personal, fpc.
  */
 

@@ -29,6 +29,9 @@
 #else
 #include <pthread.h>
 #include <sys/mman.h>
+#if !defined(MAP_NORESERVE)
+#define MAP_NORESERVE 0                     /* (FreeBSD: none; its pages are the system's when first touched anyway) */
+#endif
 #endif
 
 int np_lowheap_on = 0;

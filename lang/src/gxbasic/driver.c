@@ -278,6 +278,59 @@ void nbasic_define(NBasic *nb, const char *name, int64_t value)
 
 /*---------------------------------------------------------------------------*/
 
+int nbasic_target(NBasic *nb, const char *target)
+{
+    static const struct
+    {
+        const char *name;
+        const char *defs;
+    } SYSTEMS[] = {
+        {"windows", ""}, {"linux", "Linux Unix"}, {"freebsd", "FreeBSD BSD Unix"}, {"netbsd", "NetBSD BSD Unix"},
+        {"gemx", "GemX Linux Unix"},
+    };
+    static const char *const CPUS[] = {"x64", "x32", "x86", "arm64", "arm32", "arm", "riscv64"};
+    const char *dash = strchr(target, '-'), *cpu = dash != NULL ? dash + 1 : target, *s;
+    size_t sys = dash != NULL ? (size_t)(dash - target) : 0;
+    int i, j, known = 0;
+    if (strcmp(target, "web") == 0)
+    {
+        nbasic_define(nb, "Win32", 0);
+        nbasic_define(nb, "Web", -1);
+        return 1;
+    }
+    for (j = 0; j < (int)(sizeof(CPUS) / sizeof(CPUS[0])); j++)
+        known |= strcmp(CPUS[j], cpu) == 0;
+    if (!known || (dash == NULL && strcmp(cpu, "x64") != 0 && strcmp(cpu, "x86") != 0 && strcmp(cpu, "arm64") != 0))
+        return 0;                   /* (alone: Windows's three) */
+    for (i = 0; i < (int)(sizeof(SYSTEMS) / sizeof(SYSTEMS[0])); i++)
+    {
+        if (dash != NULL ? strlen(SYSTEMS[i].name) != sys || strncmp(SYSTEMS[i].name, target, sys) != 0 : i != 0)
+            continue;
+        if (i == 0)
+        {
+            if (strstr(cpu, "64") != NULL)
+                nbasic_define(nb, "Win64", -1);
+            return 1;
+        }
+        nbasic_define(nb, "Win32", 0);
+        for (s = SYSTEMS[i].defs; *s != '\0';)
+        {
+            char word[16];
+            size_t n = 0;
+            while (*s != ' ' && *s != '\0' && n < sizeof(word) - 1)
+                word[n++] = *s++;
+            word[n] = '\0';
+            nbasic_define(nb, word, -1);
+            while (*s == ' ')
+                s++;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+/*---------------------------------------------------------------------------*/
+
 void nbasic_destroy(NBasic **nb)
 {
     Block *b = (*nb)->arena;

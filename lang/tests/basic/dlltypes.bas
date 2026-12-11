@@ -1,3 +1,4 @@
+' only: windows
 Option Explicit
 
 ' Types with String * n, fixed arrays and LongPtr go to a DLL as C lays

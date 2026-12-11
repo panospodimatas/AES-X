@@ -2,9 +2,8 @@
  * AES-X
  * nbgui: CommonDialog, what VB6's MSComDlg control did (Dim cd As New CommonDialog):
  * ShowOpen, ShowSave, ShowColor and ShowFont with the system's own dialogs (ncomp's
- * ncdialog.h, which the dialog components use too). Where a system has no such dialog
- * (a web page; GemX's colours and fonts) it is cancelled: error 32755 with CancelError,
- * as when the user cancels.
+ * ncdialog.h: Windows's; elsewhere AESXCL's, A11). Where a system has no such dialog
+ * (a web page) it is cancelled: error 32755 with CancelError, as when the user cancels.
  */
 
 #include <gxrt/gxrt.h>

@@ -227,29 +227,33 @@ int32_t np_ilcmpxchg(int32_t *t, int32_t v, int32_t comparand)
     return comparand;
 }
 
+/* (A11) The 64-bit ones as 8-byte aligned: i386's int64_t is 4 in a record, and clang would call libatomic, which the
+ * systems lack -- x86's cmpxchg8b takes any address, ARM's ldrexd has 8 (the EABI's own alignment) */
+typedef int64_t np_i64a __attribute__((aligned(8)));
+
 int64_t np_ilinc64(int64_t *t)
 {
-    return __atomic_add_fetch(t, 1, __ATOMIC_SEQ_CST);
+    return __atomic_add_fetch((np_i64a *)t, 1, __ATOMIC_SEQ_CST);
 }
 
 int64_t np_ildec64(int64_t *t)
 {
-    return __atomic_sub_fetch(t, 1, __ATOMIC_SEQ_CST);
+    return __atomic_sub_fetch((np_i64a *)t, 1, __ATOMIC_SEQ_CST);
 }
 
 int64_t np_ilxchg64(int64_t *t, int64_t v)
 {
-    return __atomic_exchange_n(t, v, __ATOMIC_SEQ_CST);
+    return __atomic_exchange_n((np_i64a *)t, v, __ATOMIC_SEQ_CST);
 }
 
 int64_t np_iladd64(int64_t *t, int64_t v)
 {
-    return __atomic_fetch_add(t, v, __ATOMIC_SEQ_CST);
+    return __atomic_fetch_add((np_i64a *)t, v, __ATOMIC_SEQ_CST);
 }
 
 int64_t np_ilcmpxchg64(int64_t *t, int64_t v, int64_t comparand)
 {
-    __atomic_compare_exchange_n(t, &comparand, v, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+    __atomic_compare_exchange_n((np_i64a *)t, &comparand, v, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
     return comparand;
 }
 
@@ -291,10 +295,10 @@ static void i_free(NPThread *t, int self);
 static uintptr_t i_mainid;
 static _Thread_local NPThread *i_self;
 
-uintptr_t np_main_thread_id = 0;
+np_uptr np_main_thread_id = 0;
 int32_t np_ismultithread = 0;
 
-uintptr_t np_thread_current_id(void)
+np_uptr np_thread_current_id(void)
 {
 #if defined(_WIN32)
     return (uintptr_t)GetCurrentThreadId();
@@ -349,7 +353,7 @@ static void *i_start(void *p)
 }
 
 /* A thread running func(param) (suspended: waiting for np_thread_resume); its handle, its id in *id */
-uintptr_t np_thread_begin(void *func, void *param, size_t stack, int32_t suspended, void *idp)
+np_uptr np_thread_begin(void *func, void *param, np_uptr stack, int32_t suspended, void *idp)
 {
     uintptr_t *id = idp;
     NPThread *t = calloc(1, sizeof(NPThread));
@@ -393,7 +397,7 @@ uintptr_t np_thread_begin(void *func, void *param, size_t stack, int32_t suspend
     return (uintptr_t)t;
 }
 
-void np_thread_resume(uintptr_t h)
+void np_thread_resume(np_uptr h)
 {
     NPThread *t = (NPThread *)h;
     if (t == NULL)
@@ -407,7 +411,7 @@ void np_thread_resume(uintptr_t h)
 }
 
 /* 0 when the thread has ended (within timeout ms; < 0 no end), 1 still running */
-int32_t np_thread_wait(uintptr_t h, int32_t timeout)
+int32_t np_thread_wait(np_uptr h, int32_t timeout)
 {
     NPThread *t = (NPThread *)h;
     if (t == NULL)
@@ -415,7 +419,7 @@ int32_t np_thread_wait(uintptr_t h, int32_t timeout)
     return np_event_wait(t->done, timeout);
 }
 
-intptr_t np_thread_result(uintptr_t h)
+np_iptr np_thread_result(np_uptr h)
 {
     NPThread *t = (NPThread *)h;
     return t != NULL ? t->result : 0;
@@ -442,7 +446,7 @@ static void i_free(NPThread *t, int self)
 }
 
 /* The handle's end: the thread waited for, then forgotten */
-void np_thread_close(uintptr_t h)
+void np_thread_close(np_uptr h)
 {
     NPThread *t = (NPThread *)h;
     if (t == NULL)
@@ -453,7 +457,7 @@ void np_thread_close(uintptr_t h)
 
 /* The handle let go of without waiting (a TThread freed by its own thread): whichever of this
    and the thread's end comes last frees it */
-void np_thread_detach(uintptr_t h)
+void np_thread_detach(np_uptr h)
 {
     NPThread *t = (NPThread *)h;
     if (t == NULL)
@@ -463,7 +467,7 @@ void np_thread_detach(uintptr_t h)
 }
 
 /* EndThread: the calling thread ends now, with code */
-void np_thread_end(intptr_t code)
+void np_thread_end(np_iptr code)
 {
     NPThread *t = i_self;
     if (t != NULL)

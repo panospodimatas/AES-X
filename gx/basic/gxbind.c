@@ -17,6 +17,12 @@ static void i_fire(GxBind *b, int32_t event, int16_t *key)
         b->fire(b->data, event, key);
 }
 
+/* gxdraw's: an event with no key (its own type -- WebAssembly traps a call through a pointer of another, A11) */
+static void i_fire_draw(void *ctl, int32_t event)
+{
+    i_fire((GxBind *)ctl, event, NULL);
+}
+
 /* An event of the component's control (gx's listener): to the program when it wants it */
 static void i_OnEvent(void *bind, uint32_t event)
 {
@@ -79,7 +85,7 @@ void gxbind_init(GxBind *b, const GxCtlDef *d, void *base, AxControl *form, GxFi
     c = i_find(form, d->name, d->index);
     nctl_init(&b->nc, comp, c);
     if (c != NULL && (d->kind == GXK_PICTURE || d->kind == GXK_SHAPE || d->kind == GXK_IMAGEVIEW || d->kind == GXK_DRIVELIST || d->kind == GXK_DIRLIST || d->kind == GXK_FILELIST))
-        b->gfx = gxdraw_create(d->kind, c, d, (void (*)(void *, int32_t))i_fire, b);
+        b->gfx = gxdraw_create(d->kind, c, d, i_fire_draw, b);
 }
 
 int gxbind_alone(GxBind *b, const char *word, GxFire fire, void *data)

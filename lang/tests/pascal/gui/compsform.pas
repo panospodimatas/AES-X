@@ -114,7 +114,7 @@ begin
   todo.ItemIndex := 2;
   WriteLn('todo: ', todo.Text, ' ', todo.Items.Count);
   todo.Items.Delete(0);
-  WriteLn('todo: ', todo.Items.Count, ' ', todo.Items.Text = 'Bread'#13#10'Eggs'#13#10);
+  WriteLn('todo: ', todo.Items.Count, ' ', todo.Items.Text = 'Bread' + sLineBreak + 'Eggs' + sLineBreak);
   todo.Click;
   { an edit: setting its Text runs its OnChange }
   note.Text := 'hello';

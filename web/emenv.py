@@ -19,7 +19,7 @@ def environ():
         raise SystemExit('emenv: no %s (AXWEB_EMSDK: an activated emsdk)' % EMSCRIPTEN)
     env = dict(os.environ)
     py = _one('python/*/python.exe')
-    node = _one('node/*/bin/node.exe')
+    node = node_exe()
     env['EMSDK'] = EMSDK
     env['EM_CONFIG'] = os.path.join(EMSDK, '.emscripten')
     if py:
@@ -42,5 +42,10 @@ def tools():
     return {n: find(n) for n in ('emcc', 'em++', 'emar', 'emranlib')}
 
 
+def node_exe():
+    """emsdk's node: NODE\\node.exe on Windows, NODE/bin/node elsewhere"""
+    return _one('node/*/node.exe') or _one('node/*/bin/node.exe') or _one('node/*/bin/node')
+
+
 def node():
-    return _one('node/*/bin/node.exe')
+    return node_exe()

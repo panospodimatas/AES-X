@@ -20,6 +20,9 @@
 #include <string.h>
 #include "aesxcl.h"
 #include <osapp/osmain.h>
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__) && !defined(__GEMX__)
+#include <aes.h>                            /* (wind_get, graf_mouse: AESXCL's AES) */
+#endif
 #include "gxbind.h"
 
 #if defined(_WIN32)
@@ -768,6 +771,34 @@ static GxStr i_inputbox(GxStr prompt, GxStr title, GxStr def)
     return gx_snew(value, (int32_t)strlen(value));
 }
 
+/* ---- the system's clipboard, screen and pointer for gxrt (A11: Linux's, the BSDs'; Windows's, the web's and
+ * GemX's are gxrt's own) ---------------------------------------------------------------------------------------- */
+
+#if !defined(_WIN32) && !defined(__GEMX__)
+static int i_clip_has(void) { return ax_clipboard_has(AX_CFTEXT); }
+#endif
+
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__) && !defined(__GEMX__)
+static void i_screen(int32_t *w, int32_t *h)        /* the AES's desktop, the whole screen */
+{
+    short x = 0, y = 0, sw = 0, sh = 0;
+    wind_get(0, WF_CURRXYWH, &x, &y, &sw, &sh);
+    *w = sw;
+    *h = sh;
+}
+
+static void i_pointer(int32_t vb)                   /* GEM's mouse forms, the nearest (vbDefault: the arrow) */
+{
+    static const struct { int32_t vb; short form; } forms[] = {
+        {2, THIN_CROSS}, {3, TEXT_CRSR}, {5, OUTLN_CROSS}, {11, BUSYBEE}, {13, BUSYBEE}, {14, POINT_HAND}, {15, OUTLN_CROSS}};
+    short form = ARROW;
+    for (size_t i = 0; i < sizeof(forms) / sizeof(forms[0]); ++i)
+        if (forms[i].vb == vb)
+            form = forms[i].form;
+    graf_mouse(form, NULL);
+}
+#endif
+
 /* ---- the program --------------------------------------------------------------------------------------------- */
 
 void gx_gui_init(void)
@@ -786,6 +817,17 @@ void gx_gui_init(void)
     gx_langpack_fn = ax_lang_load;
     gx_language_fn = ax_language;
     gx_setlanguage_fn = ax_set_language;
+#if !defined(_WIN32) && !defined(__GEMX__)
+    /* (the web's too, A11: AESXCL's clipboard, the browser's beside it, one with its pictures) */
+    gx_clip_text_fn = ax_clipboard_text;
+    gx_clip_settext_fn = ax_clipboard_set_text;
+    gx_clip_clear_fn = ax_clipboard_clear;
+    gx_clip_has_fn = i_clip_has;
+#endif
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__) && !defined(__GEMX__)
+    gx_screen_fn = i_screen;
+    gx_pointer_fn = i_pointer;
+#endif
 }
 
 /* After Sub Main: with no form shown, the program is over */

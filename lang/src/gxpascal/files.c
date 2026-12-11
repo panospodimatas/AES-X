@@ -251,45 +251,69 @@ char *np_load_default(void *user, const char *name, int include, const char *fro
 /*---------------------------------------------------------------------------*/
 
 /*
- * Delphi's and Free Pascal's symbols for a target as AESBuilder names it:
- * x64, x86, arm64 (Windows), linux-x64, linux-x86, linux-arm64, linux-arm,
- * linux-riscv64, web, gemx-x64 (all little-endian: ENDIAN_LITTLE, FPC_LITTLE_ENDIAN)
+ * Delphi's and Free Pascal's symbols for a target as AESBuilder names it (A11: its targets\NAME.ini's): a system
+ * and a CPU -- windows-, linux-, freebsd-, netbsd-, gemx- with x64, x32 (or x86), arm64, arm32 (or arm), riscv64 --
+ * or web; x64, x86 and arm64 alone are Windows's.  All little-endian: ENDIAN_LITTLE, FPC_LITTLE_ENDIAN.
  */
+static void i_defines(NPascal *np, const char *s)
+{
+    while (*s != '\0')
+    {
+        char word[32];
+        size_t n = 0;
+        while (*s != ' ' && *s != '\0' && n < sizeof(word) - 1)
+            word[n++] = *s++;
+        word[n] = '\0';
+        npascal_define(np, word);
+        while (*s == ' ')
+            s++;
+    }
+}
+
 int npascal_target(NPascal *np, const char *target)
 {
     static const struct
     {
         const char *name;
         const char *defs;
-    } TARGETS[] = {
-        {"x64", "WINDOWS MSWINDOWS WIN32 WIN64 CPUX64 CPUAMD64 CPUX86_64 CPU64 CPU64BITS ENDIAN_LITTLE FPC_LITTLE_ENDIAN"},
-        {"x86", "WINDOWS MSWINDOWS WIN32 CPUX86 CPUI386 CPU386 CPU32 CPU32BITS ENDIAN_LITTLE FPC_LITTLE_ENDIAN"},
-        {"arm64", "WINDOWS MSWINDOWS WIN32 WIN64 CPUARM64 CPUAARCH64 CPU64 CPU64BITS ENDIAN_LITTLE FPC_LITTLE_ENDIAN"},
-        {"linux-x64", "LINUX UNIX POSIX CPUX64 CPUAMD64 CPUX86_64 CPU64 CPU64BITS ENDIAN_LITTLE FPC_LITTLE_ENDIAN"},
-        {"linux-x86", "LINUX UNIX POSIX CPUX86 CPUI386 CPU386 CPU32 CPU32BITS ENDIAN_LITTLE FPC_LITTLE_ENDIAN"},
-        {"linux-arm64", "LINUX UNIX POSIX CPUARM64 CPUAARCH64 CPU64 CPU64BITS ENDIAN_LITTLE FPC_LITTLE_ENDIAN"},
-        {"linux-arm", "LINUX UNIX POSIX CPUARM CPUARM32 CPU32 CPU32BITS ENDIAN_LITTLE FPC_LITTLE_ENDIAN"},
-        {"linux-riscv64", "LINUX UNIX POSIX CPURISCV64 CPURISCV CPU64 CPU64BITS ENDIAN_LITTLE FPC_LITTLE_ENDIAN"},
-        {"web", "WEB WASM CPUWASM32 CPU32 CPU32BITS ENDIAN_LITTLE FPC_LITTLE_ENDIAN"},
-        {"gemx-x64", "GEMX LINUX UNIX POSIX CPUX64 CPUAMD64 CPUX86_64 CPU64 CPU64BITS ENDIAN_LITTLE FPC_LITTLE_ENDIAN"},
+    } SYSTEMS[] = {
+        {"windows", "WINDOWS MSWINDOWS WIN32"},
+        {"linux", "LINUX UNIX POSIX"},
+        {"freebsd", "FREEBSD BSD UNIX POSIX"},
+        {"netbsd", "NETBSD BSD UNIX POSIX"},
+        {"gemx", "GEMX LINUX UNIX POSIX"},
+    }, CPUS[] = {
+        {"x64", "CPUX64 CPUAMD64 CPUX86_64 CPU64 CPU64BITS"},
+        {"x32", "CPUX86 CPUI386 CPU386 CPU32 CPU32BITS"},
+        {"x86", "CPUX86 CPUI386 CPU386 CPU32 CPU32BITS"},
+        {"arm64", "CPUARM64 CPUAARCH64 CPU64 CPU64BITS"},
+        {"arm32", "CPUARM CPUARM32 CPU32 CPU32BITS"},
+        {"arm", "CPUARM CPUARM32 CPU32 CPU32BITS"},
+        {"riscv64", "CPURISCV64 CPURISCV CPU64 CPU64BITS"},
     };
-    int i;
-    for (i = 0; i < (int)(sizeof(TARGETS) / sizeof(TARGETS[0])); i++)
+    const char *dash = strchr(target, '-'), *cpu = dash != NULL ? dash + 1 : target;
+    size_t sys = dash != NULL ? (size_t)(dash - target) : 0;
+    int i, j;
+    if (strcmp(target, "web") == 0)
     {
-        if (strcmp(TARGETS[i].name, target) == 0)
+        i_defines(np, "WEB WASM CPUWASM32 CPU32 CPU32BITS ENDIAN_LITTLE FPC_LITTLE_ENDIAN");
+        return 1;
+    }
+    for (i = 0; i < (int)(sizeof(SYSTEMS) / sizeof(SYSTEMS[0])); i++)
+    {
+        if (dash != NULL ? strlen(SYSTEMS[i].name) != sys || strncmp(SYSTEMS[i].name, target, sys) != 0 : i != 0)
+            continue;
+        for (j = 0; j < (int)(sizeof(CPUS) / sizeof(CPUS[0])); j++)
         {
-            const char *s = TARGETS[i].defs;
-            while (*s != '\0')
-            {
-                char word[32];
-                size_t n = 0;
-                while (*s != ' ' && *s != '\0' && n < sizeof(word) - 1)
-                    word[n++] = *s++;
-                word[n] = '\0';
-                npascal_define(np, word);
-                while (*s == ' ')
-                    s++;
-            }
+            if (strcmp(CPUS[j].name, cpu) != 0)
+                continue;
+            if (dash == NULL && strcmp(cpu, "x64") != 0 && strcmp(cpu, "x86") != 0 && strcmp(cpu, "arm64") != 0)
+                return 0;               /* (alone: Windows's three) */
+            i_defines(np, SYSTEMS[i].defs);
+            if (i == 0 && strstr(CPUS[j].defs, "CPU64 ") != NULL)
+                npascal_define(np, "WIN64");        /* (Windows 64-bit's) */
+            i_defines(np, CPUS[j].defs);
+            i_defines(np, "ENDIAN_LITTLE FPC_LITTLE_ENDIAN");
             return 1;
         }
     }

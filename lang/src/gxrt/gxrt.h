@@ -194,6 +194,14 @@ GxObj *gx_clip_getdata(int32_t format);
 extern void (*gx_clip_setdata_fn)(GxObj *pic);
 extern GxObj *(*gx_clip_getdata_fn)(void);
 extern int (*gx_clip_haspic_fn)(void);
+/* Linux's and the BSDs' clipboard (text), screen and mouse pointer (A11): AESXCL's, which the forms' run time
+ * gives here (gx/basic's gx_gui_init); a program without forms has none (the clipboard empty, the screen 0 by 0) */
+extern char *(*gx_clip_text_fn)(void);          /* malloc'd UTF-8; NULL none */
+extern int (*gx_clip_settext_fn)(const char *utf8);
+extern void (*gx_clip_clear_fn)(void);
+extern int (*gx_clip_has_fn)(void);             /* 1: text there */
+extern void (*gx_screen_fn)(int32_t *width, int32_t *height);   /* pixels */
+extern void (*gx_pointer_fn)(int32_t vb);       /* Screen.MousePointer's number */
 /* Languages (A6d): LoadResString(id) (a name or a number), App.LoadLanguagePack(dir), App.Language; a program with
  * forms has AESXCL's packs (gx/basic sets the hooks), one without the id itself and English */
 GxStr gx_loadresstring(GxVar id);
@@ -643,32 +651,33 @@ int64_t gx_absll(int64_t n);
 int16_t gx_sgn(double d);
 double gx_exp(double d);
 
-#define GX_ARITH(name, T, lo, hi)                                                                                 \
+/* (the compiler's overflow checks, in T itself: Byte 0..255, Integer, Long) */
+#define GX_ARITH(name, T)                                                                                         \
     static inline T gx_add##name(T a, T b)                                                                        \
     {                                                                                                             \
-        int64_t r = (int64_t)a + (int64_t)b;                                                                      \
-        if (r < (lo) || r > (hi))                                                                                 \
+        T r;                                                                                                      \
+        if (__builtin_add_overflow(a, b, &r))                                                                     \
             gx_err(6);                                                                                            \
-        return (T)r;                                                                                              \
+        return r;                                                                                                 \
     }                                                                                                             \
     static inline T gx_sub##name(T a, T b)                                                                        \
     {                                                                                                             \
-        int64_t r = (int64_t)a - (int64_t)b;                                                                      \
-        if (r < (lo) || r > (hi))                                                                                 \
+        T r;                                                                                                      \
+        if (__builtin_sub_overflow(a, b, &r))                                                                     \
             gx_err(6);                                                                                            \
-        return (T)r;                                                                                              \
+        return r;                                                                                                 \
     }                                                                                                             \
     static inline T gx_mul##name(T a, T b)                                                                        \
     {                                                                                                             \
-        int64_t r = (int64_t)a * (int64_t)b;                                                                      \
-        if (r < (lo) || r > (hi))                                                                                 \
+        T r;                                                                                                      \
+        if (__builtin_mul_overflow(a, b, &r))                                                                     \
             gx_err(6);                                                                                            \
-        return (T)r;                                                                                              \
+        return r;                                                                                                 \
     }
 
-GX_ARITH(b, uint8_t, 0, 255)
-GX_ARITH(i, int16_t, INT16_MIN, INT16_MAX)
-GX_ARITH(l, int32_t, INT32_MIN, INT32_MAX)
+GX_ARITH(b, uint8_t)
+GX_ARITH(i, int16_t)
+GX_ARITH(l, int32_t)
 
 static inline int64_t gx_addll(int64_t a, int64_t b)
 {

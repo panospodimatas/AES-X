@@ -2,9 +2,10 @@
  * AES-X
  * gxrt: VB6's App, Clipboard and Screen objects, Shell and Beep
  *
- * On Linux the Clipboard, the Screen and Beep are GTK's, once a form has started
- * it (a program with no forms has no display: the clipboard is empty, the screen
- * 0 by 0); Shell runs its command with /bin/sh.
+ * On Linux and the BSDs the Clipboard, the Screen and the pointer are AESXCL's, in a
+ * program with forms (gx/basic gives them: gx_clip_text_fn ...; a program with no forms
+ * has none: the clipboard is empty, the screen 0 by 0); Beep is the terminal's bell;
+ * Shell runs its command with /bin/sh.
  *
  * On the web (Emscripten) the program is the page: App.Path is "/" (its files are
  * the browser's, in memory), App.EXEName the page's name; the Clipboard is the
@@ -34,15 +35,22 @@
 #include <spawn.h>
 #include <stdio.h>
 #include <sys/file.h>
+#if defined(__FreeBSD__) || defined(__NetBSD__)
+#include <sys/sysctl.h>                     /* (A11: the program's path, the kernel's) */
+#if defined(__FreeBSD__)
+#include <pthread_np.h>
+#else
+#include <lwp.h>
+#endif
+#else
 #include <sys/syscall.h>
+#endif
 #include <unistd.h>
 #include <dlfcn.h>
 #if defined(__GEMX__)
 #include <sys/stat.h>
 #include <aes.h>
 #include <osbind.h>
-#else
-#include <gtk/gtk.h>
 #endif
 extern char **environ;
 #endif
@@ -107,7 +115,13 @@ static void i_exe(wchar_t *path, DWORD size, wchar_t **name, wchar_t **ext)
  * (no backslash in an EM_JS: the C string it becomes would take it as an escape) */
 EM_JS(void, nbw_exename, (char *buf, int size), {
     var s = typeof location !== "undefined" ? location.pathname : (typeof process !== "undefined" && process.argv.length > 1 ? process.argv[1] : "");
-    s = s.split("/").pop().split(String.fromCharCode(92)).pop().replace(/[.](html?|m?js)$/i, "");
+    /* (A11) the program the page says it is (AESXCL's pages: Module.axwProgram, /System/Apps/X.gbx/X.prg), else an
+       index.html's folder (gxp/hello/index.html: hello) */
+    if (typeof Module !== "undefined" && Module["axwProgram"])
+        s = Module["axwProgram"];
+    else if (/[/]index[.]html?$/i.test(s))
+        s = s.replace(/[/]index[.]html?$/i, "");
+    s = s.split("/").pop().split(String.fromCharCode(92)).pop().replace(/[.](html?|m?js|prg)$/i, "");
     stringToUTF8(s !== "" ? s : "index", buf, size);
 });
 
@@ -153,22 +167,24 @@ static int i_scrap(char *path, size_t size)
     memcpy(path + n, "SCRAP.TXT", 10);
     return 1;
 }
-#else
-/* GTK's display; a program with no forms starts GTK here (NULL with no display: a console) */
-static GdkDisplay *i_display(void)
-{
-    if (gdk_display_get_default() == NULL && (getenv("DISPLAY") != NULL || getenv("WAYLAND_DISPLAY") != NULL))
-        gtk_init_check(NULL, NULL);
-    return gdk_display_get_default();
-}
 #endif
 
 /*---------------------------------------------------------------------------*/
 
-/* The program's file (/proc/self/exe): *name gets where its name starts */
+/* The program's file (/proc/self/exe; the BSDs' kernel's KERN_PROC_PATHNAME): *name gets where its name starts */
 static void i_exe(char *path, size_t size, char **name)
 {
+#if defined(__FreeBSD__) || defined(__NetBSD__)
+#if defined(__FreeBSD__)
+    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1};
+#else
+    int mib[4] = {CTL_KERN, KERN_PROC_ARGS, -1, KERN_PROC_PATHNAME};
+#endif
+    size_t len = size - 1;
+    ssize_t n = sysctl(mib, 4, path, &len, NULL, 0) == 0 ? (ssize_t)strnlen(path, size - 1) : 0;
+#else
     ssize_t n = readlink("/proc/self/exe", path, size - 1);
+#endif
     char *p;
     path[n > 0 ? n : 0] = '\0';
     *name = path;
@@ -262,6 +278,10 @@ int32_t gx_app_threadid(void)
     return (int32_t)GetCurrentThreadId();
 #elif defined(__EMSCRIPTEN__)
     return (int32_t)(intptr_t)pthread_self();
+#elif defined(__FreeBSD__)
+    return (int32_t)pthread_getthreadid_np();
+#elif defined(__NetBSD__)
+    return (int32_t)_lwp_self();
 #else
     return (int32_t)syscall(SYS_gettid);
 #endif
@@ -348,7 +368,15 @@ GxStr gx_clip_gettext(void)
         CloseClipboard();
     }
 #elif defined(__EMSCRIPTEN__)
-    s = gx_sref(i_CLIP);
+    if (gx_clip_text_fn != NULL)            /* (a page with forms: AESXCL's clipboard, A11) */
+    {
+        char *t = gx_clip_text_fn();
+        if (t != NULL)
+            s = gx_snew(t, (int32_t)strlen(t));
+        free(t);
+    }
+    else
+        s = gx_sref(i_CLIP);
 #elif defined(__GEMX__)
     char path[320];
     FILE *f = i_scrap(path, sizeof(path)) ? fopen(path, "rb") : NULL;
@@ -364,13 +392,10 @@ GxStr gx_clip_gettext(void)
         fclose(f);
     }
 #else
-    if (i_display() != NULL)
-    {
-        gchar *t = gtk_clipboard_wait_for_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD));
-        if (t != NULL)
-            s = gx_snew(t, (int32_t)strlen(t));
-        g_free(t);
-    }
+    char *t = gx_clip_text_fn != NULL ? gx_clip_text_fn() : NULL;
+    if (t != NULL)
+        s = gx_snew(t, (int32_t)strlen(t));
+    free(t);
 #endif
     return s;
 }
@@ -407,8 +432,13 @@ void gx_clip_settext(GxStr text)
     }
     free(w);
 #elif defined(__EMSCRIPTEN__)
-    gx_sset(&i_CLIP, text);
-    nbw_clip_write(gx_cstr(text));
+    if (gx_clip_settext_fn != NULL)
+        gx_clip_settext_fn(gx_cstr(text));      /* (AESXCL's: the browser's too) */
+    else
+    {
+        gx_sset(&i_CLIP, text);
+        nbw_clip_write(gx_cstr(text));
+    }
 #elif defined(__GEMX__)
     char path[320];
     FILE *f = i_scrap(path, sizeof(path)) ? fopen(path, "wb") : NULL;
@@ -419,13 +449,8 @@ void gx_clip_settext(GxStr text)
         fclose(f);
     }
 #else
-    if (i_display() != NULL)
-    {
-        GtkClipboard *c = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
-        gtk_clipboard_set_text(c, gx_cstr(text), text != NULL ? text->len : 0);
-        /* It stays after the program ends */
-        gtk_clipboard_store(c);
-    }
+    if (gx_clip_settext_fn != NULL)
+        gx_clip_settext_fn(gx_cstr(text));
 #endif
 }
 
@@ -440,12 +465,14 @@ void gx_clip_clear(void)
         CloseClipboard();
     }
 #elif defined(__EMSCRIPTEN__)
+    if (gx_clip_clear_fn != NULL)
+        gx_clip_clear_fn();
     gx_sfree(&i_CLIP);
 #elif defined(__GEMX__)
     gx_clip_settext(NULL);
 #else
-    if (i_display() != NULL)
-        gtk_clipboard_set_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD), "", 0);
+    if (gx_clip_clear_fn != NULL)
+        gx_clip_clear_fn();
 #endif
 }
 
@@ -458,6 +485,8 @@ gxbool gx_clip_hastext(int32_t format)
     if (format == 1 || format == 13 || format == -16639)
         return IsClipboardFormatAvailable(CF_UNICODETEXT) ? -1 : 0;
 #elif defined(__EMSCRIPTEN__)
+    if ((format == 1 || format == 13 || format == -16639) && gx_clip_has_fn != NULL)
+        return gx_clip_has_fn() ? -1 : 0;
     if (format == 1 || format == 13 || format == -16639)
         return i_CLIP != NULL && i_CLIP->len > 0 ? -1 : 0;
 #elif defined(__GEMX__)
@@ -468,8 +497,8 @@ gxbool gx_clip_hastext(int32_t format)
         return i_scrap(path, sizeof(path)) && stat(path, &st) == 0 && st.st_size > 0 ? -1 : 0;
     }
 #else
-    if ((format == 1 || format == 13 || format == -16639) && i_display() != NULL)
-        return gtk_clipboard_wait_is_text_available(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD)) ? -1 : 0;
+    if ((format == 1 || format == 13 || format == -16639) && gx_clip_has_fn != NULL)
+        return gx_clip_has_fn() ? -1 : 0;
 #endif
     if ((format == 2 || format == 8) && gx_clip_haspic_fn != NULL)   /* vbCFBitmap, vbCFDIB (A6c) */
         return gx_clip_haspic_fn() ? -1 : 0;
@@ -483,6 +512,12 @@ gxbool gx_clip_hastext(int32_t format)
 void (*gx_clip_setdata_fn)(GxObj *pic);
 GxObj *(*gx_clip_getdata_fn)(void);
 int (*gx_clip_haspic_fn)(void);
+char *(*gx_clip_text_fn)(void);
+int (*gx_clip_settext_fn)(const char *utf8);
+void (*gx_clip_clear_fn)(void);
+int (*gx_clip_has_fn)(void);
+void (*gx_screen_fn)(int32_t *width, int32_t *height);
+void (*gx_pointer_fn)(int32_t vb);
 
 void gx_clip_setdata(GxVar pic, int32_t format)
 {
@@ -561,14 +596,8 @@ int32_t gx_screen_tpp(void)
     /* GEM's screen is taken as 96 dots an inch */
     return 15;
 #else
-    /* GTK's resolution, once there is a display (96 dots an inch until then) */
-    static int32_t tpp = 0;
-    if (tpp == 0 && i_display() != NULL)
-    {
-        double dpi = gdk_screen_get_resolution(gdk_screen_get_default());
-        tpp = (int32_t)(1440 / (dpi >= 24 ? (int)dpi : 96));
-    }
-    return tpp != 0 ? tpp : 15;
+    /* AESXCL's screen is taken as 96 dots an inch, as GemX's */
+    return 15;
 #endif
 }
 
@@ -598,15 +627,10 @@ float gx_screen_size(int32_t height)
     wind_get(0, WF_CURRXYWH, &x, &y, &w, &h);
     return (float)(height ? h : w) * (float)gx_screen_tpp();
 #else
-    GdkDisplay *d = i_display();
-    GdkMonitor *m = d != NULL ? gdk_display_get_primary_monitor(d) : NULL;
-    GdkRectangle r;
-    if (m == NULL && d != NULL && gdk_display_get_n_monitors(d) > 0)
-        m = gdk_display_get_monitor(d, 0);
-    if (m == NULL)
-        return 0;
-    gdk_monitor_get_geometry(m, &r);
-    return (float)(height ? r.height : r.width) * (float)gx_screen_tpp();
+    int32_t w = 0, h = 0;
+    if (gx_screen_fn != NULL)
+        gx_screen_fn(&w, &h);
+    return (float)(height ? h : w) * (float)gx_screen_tpp();
 #endif
 }
 
@@ -691,37 +715,8 @@ void gx_screen_setpointer(int32_t p)
     }
     graf_mouse(form, NULL);
 #else
-    /* The program's windows take the cursor (vbDefault: their own again) */
-    static const struct
-    {
-        int32_t vb;
-        const char *name;
-    } cursors[] = {{1, "default"}, {2, "crosshair"}, {3, "text"}, {5, "move"}, {6, "nesw-resize"}, {7, "ns-resize"}, {8, "nwse-resize"},
-                   {9, "ew-resize"}, {10, "n-resize"}, {11, "wait"}, {12, "not-allowed"}, {13, "progress"}, {14, "help"}, {15, "all-scroll"}};
-    GdkDisplay *d = i_display();
-    if (d != NULL)
-    {
-        const char *name = NULL;
-        GdkCursor *cursor = NULL;
-        GList *wins = gtk_window_list_toplevels(), *l;
-        size_t i;
-        for (i = 0; i < sizeof(cursors) / sizeof(cursors[0]); ++i)
-        {
-            if (cursors[i].vb == p)
-                name = cursors[i].name;
-        }
-        cursor = name != NULL ? gdk_cursor_new_from_name(d, name) : NULL;
-        for (l = wins; l != NULL; l = l->next)
-        {
-            GdkWindow *w = gtk_widget_get_window(GTK_WIDGET(l->data));
-            if (w != NULL)
-                gdk_window_set_cursor(w, cursor);
-        }
-        g_list_free(wins);
-        if (cursor != NULL)
-            g_object_unref(cursor);
-        gdk_display_flush(d);
-    }
+    if (gx_pointer_fn != NULL)
+        gx_pointer_fn(p);
 #endif
     i_POINTER = p;
 }
@@ -804,9 +799,7 @@ void gx_beep(void)
                                          0x08, 0x10, 0x09, 0x00, 0x0A, 0x00, 0x0B, 0x00, 0x0C, 0x10, 0x0D, 0x09, 0xFF, 0x00};
     Dosound(BELL);
 #else
-    if (i_display() != NULL)
-        gdk_display_beep(i_display());
-    else
+    if (isatty(2))                          /* (the terminal's bell; none into a file) */
         fputs("\a", stderr);
 #endif
 }

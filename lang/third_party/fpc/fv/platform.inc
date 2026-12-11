@@ -200,7 +200,8 @@ FOR FPC THESE ARE THE TRANSLATIONS
 
 {---------------------------------------------------------------------------}
 {  gxPascal: no operating system's own units; the Video, Keyboard, Mouse  }
-{  and Dos units do the rest, on Windows, Linux and GemX alike (OS_DOS)     }
+{  and Dos units do the rest, on Windows, Linux, the BSDs and GemX alike   }
+{  (OS_DOS)                                                                 }
 {---------------------------------------------------------------------------}
 {$IFDEF GXPASCAL}
   {$UNDEF WIN32}
@@ -210,6 +211,9 @@ FOR FPC THESE ARE THE TRANSLATIONS
   {$UNDEF LINUX}
   {$UNDEF UNIX}
   {$UNDEF GEMX}
+  {$UNDEF FREEBSD}
+  {$UNDEF NETBSD}
+  {$UNDEF BSD}
 {$ENDIF}
 
 {---------------------------------------------------------------------------}

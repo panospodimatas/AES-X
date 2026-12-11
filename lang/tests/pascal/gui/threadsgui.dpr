@@ -1,4 +1,5 @@
 { hidden: 5000 }
+// not: web (a page has no threads: BeginThread raises EThread)
 program ThreadsGui;
 { P16: a thread in a form program: Synchronize and Queue run in the form's loop }
 

@@ -2,13 +2,15 @@
  * AES-X
  * gxbasic: C from the modules of a gxBasic program
  *
- *   gxbasic [-o <dir>] <module.bas>...
+ *   gxbasic [-o <dir>] [-T target] [-D name[=value]]... <module.bas>...
  *
  * Writes <dir>/<Module>.c for every module, gxprog.h and gxprog_main.c (main(),
  * which calls Sub Main), and leaves files untouched when nothing changed.
  * Build them with src on the include path and the gxrt library. A form is
  * name.frm (its code) with name.xfm beside it (the form, AESBuilder's and
  * AESXCL's); a program with forms links gx's run time and AESXCL too.
+ * -T gives a target's #If constants (A11), as AESBuilder names it: linux-arm64,
+ * freebsd-x64, gemx-x64, web ... (Win32 False there, Linux, Unix ... True).
  */
 
 #include <gxbasic/gxbasic.h>
@@ -88,7 +90,7 @@ static int i_save(const char *pathname, const char *text, uint32_t size)
 
 static int i_usage(void)
 {
-    fprintf(stderr, "usage: gxbasic [-o <dir>] [-D name[=value]]... <module.bas>...\n");
+    fprintf(stderr, "usage: gxbasic [-o <dir>] [-T target] [-D name[=value]]... <module.bas>...\n");
     return 2;
 }
 
@@ -122,6 +124,16 @@ int main(int argc, char **argv)
             memcpy(name, argv[i], n);
             name[n] = '\0';
             nbasic_define(nb, name, eq != NULL ? strtoll(eq + 1, NULL, 0) : -1);
+        }
+        else if (strcmp(argv[i], "-T") == 0 && i + 1 < argc)
+        {
+            /* A target's constants (A11): -T linux-arm64 */
+            if (!nbasic_target(nb, argv[++i]))
+            {
+                fprintf(stderr, "gxbasic: no target '%s'\n", argv[i]);
+                nbasic_destroy(&nb);
+                return 2;
+            }
         }
         else if (argv[i][0] == '-')
         {

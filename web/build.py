@@ -17,6 +17,9 @@
 #   lib\libaxsci.a   W4: Scintilla and Lexilla (GemX's package cache, AXWEB_PKG), for Notepad: kept between builds
 #   bundles\NAME.gbx  W4: a GemX app's bundle as GemX makes it (its words, its forms), preloaded into the page at
 #                    /System/Apps/NAME.gbx, where the app finds it beside its program (/proc/self/exe)
+#   lib\libgxrt.a, libnprt.a, libbgi.a, libgx.a, libgxbasic.a, libgxpgui.a   (A11 G4) gxBasic's and gxPascal's run
+#                    times and forms, as linux\cross.py makes them for a target (lang\src, gx\); their headers in
+#                    out\gxinc.  py -I web\build.py gx: these alone (AESXCL's libraries built first)
 #   sysfonts\, and a folder a page (index.html, its .js, .wasm and .data); web\serve.py serves them.  The pages: vditest,
 #   aestest, and AESXCL's demos (aesxcl\demo, one page each, files they read preloaded where they look).
 import concurrent.futures, os, shutil, subprocess, sys
@@ -190,20 +193,21 @@ def includes():
 
 
 def library(env, name, srcs, extra=()):
-    """lib\\NAME.a from the sources (C, or C++ for .cpp), their objects in obj\\NAME"""
+    """lib\\NAME.a from the sources (C, or C++ for .cpp), their objects in obj\\NAME (several at once)"""
     tools = emenv.tools()
     od = os.path.join(OBJ, name)
     shutil.rmtree(od, ignore_errors=True)
     os.makedirs(od)
-    objs, failed = [], []
-    for s in srcs:
+
+    def one(s):
         o = os.path.join(od, os.path.basename(os.path.dirname(s)) + '_' + os.path.splitext(os.path.basename(s))[0] + '.o')
         cxx = s.endswith(('.cpp', '.cxx'))
-        if run([tools['em++' if cxx else 'emcc']] + (CXXFLAGS if cxx else CFLAGS) + includes() + list(extra) +
-               ['-c', s, '-o', o], env):
-            objs.append(o)
-        else:
-            failed.append(os.path.basename(s))
+        return o if run([tools['em++' if cxx else 'emcc']] + (CXXFLAGS if cxx else CFLAGS) + includes() + list(extra) +
+                        ['-c', s, '-o', o], env) else None
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
+        done = list(pool.map(one, srcs))
+    objs = [o for o in done if o]
+    failed = [os.path.basename(s) for s, o in zip(srcs, done) if not o]
     if failed:
         die('%d failed: %s' % (len(failed), ' '.join(failed)))
     lib = os.path.join(OUT, 'lib', name + '.a')
@@ -334,11 +338,39 @@ def app_page(name, libs, fd, env):
          (sci_includes() if sci else []), ((b, gbx),), program=gbx + '/' + nat + '.prg')
 
 
+GX_INC = os.path.join(OUT, 'gxinc')     # (A11 G4) gx's headers, as a target's kit has them (include\gxrt ...)
+
+
+def gx_libraries(env):
+    """(A11 G4) gxBasic's and gxPascal's libraries, as linux\\cross.py's Target.gx(): lib\\libgxrt.a ...; their
+    headers into GX_INC"""
+    lang, gx = os.path.join(REPO, 'lang', 'src'), os.path.join(REPO, 'gx')
+    inc = ['-I' + lang, '-I' + os.path.join(gx, 'include')] + AX_INC
+    libs = [('gxrt', cfiles(os.path.join(lang, 'gxrt'))), ('nprt', cfiles(os.path.join(lang, 'nprt'))),
+            ('bgi', cfiles(os.path.join(lang, 'bgi'))), ('gx', cfiles(gx)),
+            ('gxbasic', cfiles(os.path.join(gx, 'basic')) + [os.path.join(lang, 'ncomp', 'ncdialog.c')]),
+            ('gxpgui', cfiles(os.path.join(gx, 'pascal')))]
+    got = [library(env, 'lib' + n, srcs, inc) for n, srcs in libs]
+    for sub, files in (('gxrt', [os.path.join(lang, 'gxrt', 'gxrt.h'), os.path.join(lang, 'gxrt', 'gxrt.inl')]),
+                       ('nprt', [os.path.join(lang, 'nprt', 'nprt.h')]),
+                       ('osapp', [os.path.join(gx, 'include', 'osapp', 'osmain.h')]),
+                       ('ncomp', [os.path.join(AX, 'ncomp', 'ncomp.h'), os.path.join(AX, 'ncomp', 'ncompc.h'),
+                                  os.path.join(gx, 'include', 'ncomp', 'ncomprt.h')]),
+                       ('', [os.path.join(lang, 'bgi', 'graphics.h')])):
+        os.makedirs(os.path.join(GX_INC, sub), exist_ok=True)
+        for f in files:
+            shutil.copyfile(f, os.path.join(GX_INC, sub, os.path.basename(f)))
+    return got
+
+
 def main(argv):
     env = emenv.environ()
     if not os.path.exists(os.path.join(DEPS, 'lib', 'libcairo.a')):
         die('no %s (py -I web\\deps.py first)' % os.path.join(DEPS, 'lib', 'libcairo.a'))
     vendor()
+    if argv == ['gx']:
+        gx_libraries(env)
+        return
     lib = os.path.join(SRC, 'lib')
     vdi = library(env, 'libaxvdi', cfiles(os.path.join(lib, 'vdi'), SKIP_VDI) +
                   [os.path.join(HERE, 'gemsys_web.c'), os.path.join(HERE, 'fc_web.c'),
@@ -358,6 +390,8 @@ def main(argv):
                  [os.path.join(AX, 'cpp', f) for f in sorted(os.listdir(os.path.join(AX, 'cpp'))) if f.endswith('.cpp')] +
                  [os.path.join(HERE, 'files_web.c')],     # (W4: its Open and Save dialogs, the browser's)
                  AX_INC)
+    if not only:
+        gx_libraries(env)
     sci = sci_library(env) if not only or any(APPS[a][1] for a in only if a in APPS) else None
     with concurrent.futures.ThreadPoolExecutor(4) as pool:     # (a page's link, ASYNCIFY's, is most of a minute)
         jobs = [pool.submit(page, n, srcs, [ax, aes, vdi], fd, env, AX_INC, files)

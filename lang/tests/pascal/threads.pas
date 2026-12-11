@@ -1,4 +1,5 @@
 program Threads;
+// not: web (a page has no threads: BeginThread raises EThread)
 { P16: threads -- BeginThread and WaitForThreadTerminate, interlocked operations, critical
   sections, threadvar, RTL events, TThread (Execute, WaitFor, ReturnValue, Synchronize, Queue,
   OnTerminate, FatalException, Terminate), SyncObjs' TCriticalSection and TEvent. Its .out is

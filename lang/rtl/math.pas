@@ -91,15 +91,7 @@ implementation
 function c_pow(X, Y: Double): Double; external name 'pow';
 function c_fegetround: Integer; external name 'fegetround';
 function c_fesetround(Mode: Integer): Integer; external name 'fesetround';
-
-const
-  { C's FE_ rounding modes (fenv.h): nearest, down, up, toward zero; Windows' C library has
-    MSVC's _RC_ values, the others x87's }
-{$IFDEF MSWINDOWS}
-  FeModes: array[TFPURoundingMode] of Integer = ($000, $100, $200, $300);
-{$ELSE}
-  FeModes: array[TFPURoundingMode] of Integer = ($000, $400, $800, $C00);
-{$ENDIF}
+function np_fe_mode(Mode: Integer): Integer; external name 'np_fe_mode';
 
 var
   PrecisionMode: TFPUPrecisionMode = pmDouble;
@@ -112,15 +104,18 @@ var
 begin
   F := c_fegetround;
   Result := rmNearest;
+  { (C's FE_ value of each: nprt's np_fe_mode, from the C library's own fenv.h -- x87's, ARM's,
+    the BSDs' differ) }
   for M := Low(TFPURoundingMode) to High(TFPURoundingMode) do
-    if FeModes[M] = F then
+    if np_fe_mode(Ord(M)) = F then
       Result := M;
 end;
 
 function SetRoundMode(const RoundMode: TFPURoundingMode): TFPURoundingMode;
 begin
   Result := GetRoundMode;
-  c_fesetround(FeModes[RoundMode]);
+  if np_fe_mode(Ord(RoundMode)) >= 0 then
+    c_fesetround(np_fe_mode(Ord(RoundMode)));
 end;
 
 function GetPrecisionMode: TFPUPrecisionMode;

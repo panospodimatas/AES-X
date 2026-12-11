@@ -36,7 +36,7 @@ special #8 table (shTriangle)
 property Tags[Index: Integer]: string default TRUE
 tags 2: wood, oak
 -- records
-TSize record TRUE size 16 managed TRUE
+TSize record TRUE size TRUE managed TRUE
   Width @0: Integer
   Height @4: Integer
   Units @8: string
