@@ -41,6 +41,24 @@ void ax_look_hot(AxControl *c)
 #endif
 }
 
+/* a control freed, with what it holds (a form too): the hints no longer name it.  (A form's own hot control,
+ * f->hot, is not always the look's: a control the mouse is over -- a TCodeEdit -- can be g_hot alone, and the loop
+ * reads g_hot while the mouse stays on it, ax_evnt_m1) */
+void ax_hints_forget(AxControl *c)
+{
+    for (AxControl *a = g_hot; a; a = a->parent)
+        if (a == c) {
+            ax_trace("hot %s forgotten (freed)", ax_trace_name(g_hot));
+            ax_look_hot(NULL);
+            break;
+        }
+    for (AxControl *a = g_focus; a; a = a->parent)
+        if (a == c) {
+            ax_look_focus(NULL);
+            break;
+        }
+}
+
 /* the tree was built again: the hints name its objects */
 void ax_hints_again(AxControl *form)
 {

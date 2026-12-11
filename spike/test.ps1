@@ -40,9 +40,13 @@ Invoke-Case 'menus' 'wait:900;dlg:1;menu:7;wait:1200;menu:12;wait:700;shot:t-dia
 $saved = Get-Clipboard -Raw -ErrorAction SilentlyContinue
 Invoke-Case 'popup-file-scrap' 'wait:900;pick:2;menu:13;wait:900;file:win.ini;menu:10;wait:2500;menu:15' @(
     'popup: 1, item 12', 'fsel: button 1 path C:\Windows\*.ini file win.ini', 'ended')
-$clip = Get-Clipboard -Raw -ErrorAction SilentlyContinue
-if ($clip -eq 'AESXCL scrap test') { Write-Host 'PASS scrap-to-clipboard' } else { Write-Host "FAIL scrap-to-clipboard: [$clip]"; $failed++ }
-if ($null -ne $saved) { Set-Clipboard -Value $saved }
+# (the clipboard checks only with their cases: -Only without them leaves the clipboard alone)
+function Test-Ran($name) { return -not $Only.Count -or $Only -contains $name }
+if (Test-Ran 'popup-file-scrap') {
+    $clip = Get-Clipboard -Raw -ErrorAction SilentlyContinue
+    if ($clip -eq 'AESXCL scrap test') { Write-Host 'PASS scrap-to-clipboard' } else { Write-Host 'FAIL scrap-to-clipboard'; $failed++ }
+    if ($null -ne $saved) { Set-Clipboard -Value $saved }
+}
 
 # AESXCL (A2): form1.exe, a C form.  Its controls' places (client coordinates) are form1.c's.
 # Keys: Tab, typing into edit fields (OnChange), a radio, a check box with its grayed state, Alt+H (a caption's
@@ -112,6 +116,12 @@ Invoke-Case 'code-edit' 'wait:1200;nclickw:200,8;wait:300;ntype:// hi;nkey:0D,0,
     'status: 2:1 modified', 'menu: Save', 'saved: t-code.c', 'find: 1 at 3:9', 'status: 4:1', 'menu: Exit',
     'ended: 4 lines, 2 changes, modified 0, first line "int x;// hi"') 'code.exe' 't-code.c'
 if ((Get-Content "$out\t-code.c" -TotalCount 1) -eq 'int x;// hi') { Write-Host 'PASS code-saved' } else { Write-Host 'FAIL code-saved'; $failed++ }
+# Scintilla's autocompletion list and call tip (AESBuilder's code help): the list at the end of the first line (End; Edit >
+# Complete, Ctrl+J), Down twice, Return puts "puts"; the call tip (Ctrl+K) closed by Escape; the list again closed by
+# Escape
+Invoke-Case 'code-complete' 'wait:1200;nclickw:200,8;wait:300;nkey:23,0,4F00;wait:200;nkey:4A,4,240A;wait:400;wshot:t-complete.png;nkey:28,0,5000;nkey:28,0,5000;wait:200;nkey:0D,0,1C0D;wait:300;nkey:4B,4,250B;wait:400;wshot:t-tip.png;nkey:1B,0,011B;wait:300;nkey:4A,4,240A;wait:300;nkey:1B,0,011B;wait:300;nkey:51,4,1011' @(
+    'autoc: shown 1', 'autoc: completed, line "/* a C sample */puts"', 'tip: shown 1', 'autoc: cancelled', 'menu: Exit',
+    'ended: 9 lines, 1 changes, modified 1, first line "/* a C sample */puts"') 'code.exe'
 # TPaintBox (for AESBuilder's designer): pressed (it takes the focus: TabStop), dragged, let go; Right as OnKeyDown
 Invoke-Case 'paint-box' 'wait:1000;downw:60,60;wait:100;movew:100,90;wait:200;movew:140,120;wait:200;upw:140,120;wait:300;key:4D00;wait:200;wshot:t-paint.png;close' @(
     'down: 0 0 40,40 focused 1', 'up: 0 0 120,100 from 40,40', 'key: 4D00 0', 'ended: square 121,100, painted often') 'paint.exe'
@@ -210,9 +220,12 @@ Invoke-Case 'layout' 'wait:1200;wshot:t-layout.png;close' @(
     '  Name 71,10 260x23', '  Group 71,68 260x106', '  Large 10,70 53x20', '  Buttons 195,182 136x25',
     'margins: ok', 'columns: ok', 'expanding column: ok', 'expanding row: ok', 'buttons on the right: ok',
     'nested row: ok', 'group: ok') 'layout.exe'
-$clip = $clip2
-if ($clip -eq 'AESXCL two') { Write-Host 'PASS edit-to-clipboard' } else { Write-Host "FAIL edit-to-clipboard: [$clip]"; $failed++ }
-if ($null -ne $saved) { Set-Clipboard -Value $saved }
-if ($null -ne $userclip) { Set-Clipboard -Value $userclip }
+if (Test-Ran 'form-edit-anchors') {
+    if ($clip2 -eq 'AESXCL two') { Write-Host 'PASS edit-to-clipboard' } else { Write-Host 'FAIL edit-to-clipboard'; $failed++ }
+}
+if ((Test-Ran 'popup-file-scrap') -or (Test-Ran 'form-edit-anchors')) {
+    if ($null -ne $saved) { Set-Clipboard -Value $saved }
+    if ($null -ne $userclip) { Set-Clipboard -Value $userclip }
+}
 if ($failed) { Write-Host "$failed failed"; exit 1 }
 Write-Host 'all passed'

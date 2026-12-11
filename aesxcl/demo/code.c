@@ -1,10 +1,26 @@
 /* AESXCL B1: TCodeEdit (axcode.h) -- a source file in Scintilla, coloured, with the File and Edit menus, the caret's
- * place in a status bar.  code.exe [file]: the file opened (else a C sample).  It prints what happens (the tests
+ * place in a status bar; Scintilla's autocompletion list and call tip (Edit > Complete, Call tip: AESBuilder's code
+ * help shows its own so).  code.exe [file]: the file opened (else a C sample).  It prints what happens (the tests
  * read it). */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "aesxcl.h"
 #include "axcode.h"
+
+/* Scintilla.h's (ax_code_send) */
+#define SCI_GETCURRENTPOS 2008
+#define SCI_GETXOFFSET 2398
+#define SCI_AUTOCSHOW 2100
+#define SCI_AUTOCACTIVE 2102
+#define SCI_AUTOCSETSEPARATOR 2106
+#define SCI_AUTOCSETMAXHEIGHT 2210
+#define SCI_CALLTIPSHOW 2200
+#define SCI_CALLTIPACTIVE 2202
+#define SCI_CALLTIPSETHLT 2204
+#define SCN_CALLTIPCLICK 2021
+#define SCN_AUTOCCANCELLED 2025
+#define SCN_AUTOCCOMPLETED 2030
 
 static AxControl *Form1, *Code1, *StatusBar1, *MainMenu1;
 static char path[1024];
@@ -48,10 +64,62 @@ static void CodeStatus(AxControl *s, void *d)
     status();
 }
 
+/* the list's words, and the call tip's (its parameter lit) */
+static const char WORDS[] = "printf\nputchar\nputs\nreturn\nsizeof\nstatic\nstruct\nswitch";
+static const char TIP[] = "int printf(const char *format, ...)";
+
+/* the caret's line, as the text has it */
+static void print_line(const char *what)
+{
+    const char *t = ax_text(Code1);
+    for (int l = ax_code_line(Code1); l > 1 && t; l--)
+        if ((t = strchr(t, '\n')))
+            t++;
+    if (!t)
+        t = "";
+    const char *nl = strchr(t, '\n');
+    printf("%s \"%.*s\"\n", what, nl ? (int)(nl - t) : (int)strlen(t), t);
+}
+
+static void CodeNotify(AxControl *c, int code, intptr_t a, intptr_t b, void *d)
+{
+    (void)c, (void)a, (void)b, (void)d;
+    if (code == SCN_AUTOCCOMPLETED)
+        print_line("autoc: completed, line");
+    else if (code == SCN_AUTOCCANCELLED)
+        printf("autoc: cancelled\n");
+    else if (code == SCN_CALLTIPCLICK)
+        printf("tip: click %d\n", (int)a);
+}
+
 static void CodeEnter(AxControl *s, void *d)
 {
     (void)d;
     printf("enter: %s\n", ax_name(s));
+}
+
+static void CodeChange(AxControl *s, void *d);
+static void CodeStatus(AxControl *s, void *d);
+static void CodeEnter(AxControl *s, void *d);
+static void CodeNotify(AxControl *c, int code, intptr_t a, intptr_t b, void *d);
+
+/* the editor: a new one in place of the old (freed under the mouse: the look's hot control forgotten) */
+static void new_editor(void)
+{
+    char *text = strdup(ax_text(Code1));
+    int lang = ax_code_language(Code1);
+    ax_free(Code1);
+    Code1 = ax_create(AX_CODEEDIT, Form1, "Code1");
+    ax_set_align(Code1, AX_ALCLIENT);
+    ax_code_set_language(Code1, lang);
+    ax_set_text(Code1, text);
+    free(text);
+    ax_on_change(Code1, CodeChange, NULL);
+    ax_on_status_change(Code1, CodeStatus, NULL);
+    ax_on_enter(Code1, CodeEnter, NULL);
+    ax_code_on_notify(Code1, CodeNotify, NULL);
+    ax_code_goto(Code1, 6, 5);              /* (the caret placed while the editor is still small, before its layout) */
+    printf("editor: new, %d lines\n", ax_code_line_count(Code1));
 }
 
 static void Menu(AxControl *s, void *d)
@@ -64,6 +132,7 @@ static void Menu(AxControl *s, void *d)
             printf("saved: %s\n", path);
         status();
     } else if (!strcmp(n, "Exit")) {
+        printf("xoffset: %d\n", (int)ax_code_send(Code1, SCI_GETXOFFSET, 0, 0));  /* (scrolled sideways: 0 none) */
         ax_close(Form1);
     } else if (!strcmp(n, "Undo")) {
         ax_code_undo(Code1);
@@ -72,6 +141,17 @@ static void Menu(AxControl *s, void *d)
                ax_code_column(Code1));
     } else if (!strcmp(n, "GotoEnd")) {
         ax_code_goto(Code1, ax_code_line_count(Code1), 1);
+    } else if (!strcmp(n, "NewEditor")) {
+        new_editor();
+    } else if (!strcmp(n, "Complete")) {
+        ax_code_send(Code1, SCI_AUTOCSETSEPARATOR, '\n', 0);
+        ax_code_send(Code1, SCI_AUTOCSETMAXHEIGHT, 5, 0);
+        ax_code_send(Code1, SCI_AUTOCSHOW, 0, (intptr_t)WORDS);
+        printf("autoc: shown %d\n", (int)ax_code_send(Code1, SCI_AUTOCACTIVE, 0, 0));
+    } else if (!strcmp(n, "Tip")) {
+        ax_code_send(Code1, SCI_CALLTIPSHOW, (uintptr_t)ax_code_send(Code1, SCI_GETCURRENTPOS, 0, 0), (intptr_t)TIP);
+        ax_code_send(Code1, SCI_CALLTIPSETHLT, 11, 29);
+        printf("tip: shown %d\n", (int)ax_code_send(Code1, SCI_CALLTIPACTIVE, 0, 0));
     }
 }
 
@@ -105,6 +185,9 @@ int main(int argc, char **argv)
     item(edit, "Undo", "&Undo", NULL, Menu);
     item(edit, "FindMain", "&Find \"main\"", "F3", Menu);
     item(edit, "GotoEnd", "&Go to the last line", "Ctrl+G", Menu);
+    item(edit, "Complete", "&Complete", "Ctrl+J", Menu);
+    item(edit, "Tip", "Call &tip", "Ctrl+K", Menu);
+    item(edit, "NewEditor", "&New editor", "Ctrl+N", Menu);
     ax_set_menu(Form1, MainMenu1);
 
     StatusBar1 = ax_create(AX_STATUSBAR, Form1, "StatusBar1");
@@ -130,6 +213,7 @@ int main(int argc, char **argv)
     ax_on_change(Code1, CodeChange, NULL);
     ax_on_status_change(Code1, CodeStatus, NULL);
     ax_on_enter(Code1, CodeEnter, NULL);
+    ax_code_on_notify(Code1, CodeNotify, NULL);
     status();
 
     ax_run();

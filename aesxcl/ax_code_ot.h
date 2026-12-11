@@ -49,6 +49,18 @@ void axsci_client_size(void *wid, double *width, double *height);
 void axsci_invalidate(void *wid);
 void axsci_invalidate_rect(void *wid, double left, double top, double right, double bottom);
 
+/* Scintilla's pop-ups -- its autocompletion list, its call tip -- in the editor's picture (ax_code_plat.cxx), each
+ * editor's by its wid */
+void *axpop_tip_new(void *editor);      /* the call tip's Window's wid */
+int axpop_shown(void *editor);          /* 1 one of its pop-ups shown */
+void axpop_paint(void *editor, void *cr);   /* drawn over its picture (cr: a cairo_t, at the picture's origin) */
+int axpop_mouse(void *editor, int clicks, double x, double y);  /* a press there: 1 a pop-up's, done */
+int axpop_wheel(void *editor, int lines);   /* 1 the list's, scrolled */
+/* the editor's for them (ax_code_sci.cxx) */
+void axsci_popups_changed(void *wid);   /* shown, hidden, moved, changed: the control drawn again */
+void axsci_paint_tip(void *wid, void *cr);  /* the call tip, at cr's origin */
+void axsci_tip_click(void *wid, double x, double y);   /* a press on it (its arrows: SCN_CALLTIPCLICK) */
+
 #ifdef __cplusplus
 }
 #endif

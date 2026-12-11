@@ -9,8 +9,9 @@
 // double click given to Scintilla as its two presses), wheel and keys; its scroll bars the control's, told what
 // Scintilla says of its scrolling; the clipboard AESXCL's; the timers looked at by the loop (ax_tick_hook).  What
 // Scintilla asks of the screen while it works is noted and done once its work is over (Flush).  Its
-// notifications go to ax_code.c (axc_news, axc_notify), as ax_code_win.c's window gives them.  No call tips'
-// window, no context menu, no autocompletion list's window (Scintilla's own, which ax_code.c does not use).
+// notifications go to ax_code.c (axc_news, axc_notify), as ax_code_win.c's window gives them.  Its pop-ups -- the
+// autocompletion list, the call tip -- are ax_code_plat.cxx's, drawn over the picture, within the control; the
+// mouse and the wheel go to them first.  No context menu.
 
 #include <cassert>
 #include <cstddef>
@@ -139,6 +140,10 @@ public:
 	int clientW = 0, clientH = 0;           // its part of the control, as Scintilla was last told it
 	cairo_surface_t *back = nullptr;        // Scintilla's picture, that size
 	int backW = 0, backH = 0;
+	cairo_surface_t *front = nullptr;       // the picture with the pop-ups over it, when one is shown
+	bool duePopups = false;                 // a pop-up shown, hidden or changed: the control drawn again (Flush)
+	bool popupPress = false;                // the mouse pressed on a pop-up: its moves and let go not the editor's
+	bool ending = false;
 	bool dirty = false;                     // a part of it to be drawn again
 	PRectangle rcDirty;
 	unsigned int deadline[static_cast<int>(TickReason::platform) + 1] = {};
@@ -150,6 +155,8 @@ public:
 	~ScintillaAX() override {
 		if (back)
 			cairo_surface_destroy(back);
+		if (front)
+			cairo_surface_destroy(front);
 	}
 
 	// ---- what ScintillaBase leaves to its platform ----
@@ -246,7 +253,11 @@ public:
 	sptr_t DefWndProc(Message, uptr_t, sptr_t) override {
 		return 0;
 	}
-	void CreateCallTipWindow(PRectangle) override {}
+	// the call tip's window: a pop-up (ax_code_plat.cxx), drawn by PaintTip
+	void CreateCallTipWindow(PRectangle) override {
+		if (!ct.wCallTip.Created())
+			ct.wCallTip = axpop_tip_new(wMain.GetID());
+	}
 	void AddToPopUp(const char *, int, bool) override {}
 
 	// the timers: a deadline each, Tick looks
@@ -355,13 +366,55 @@ public:
 		}
 		cairo_surface_flush(back);
 	}
-	// the control's drawing: the picture, up to date
+	// the control's drawing: the picture, up to date, its pop-ups over it
 	const uint32_t *Picture(int *w, int *h) {
 		if (!busy)
 			PaintBack();
 		*w = back ? backW : 0;
 		*h = back ? backH : 0;
-		return back ? reinterpret_cast<const uint32_t *>(cairo_image_surface_get_data(back)) : nullptr;
+		if (!back)
+			return nullptr;
+		cairo_surface_t *shown = back;
+		if (axpop_shown(wMain.GetID())) {
+			if (!front || cairo_image_surface_get_width(front) != backW ||
+			    cairo_image_surface_get_height(front) != backH) {
+				if (front)
+					cairo_surface_destroy(front);
+				front = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, backW, backH);
+			}
+			cairo_t *cr = cairo_create(front);
+			cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
+			cairo_set_source_surface(cr, back, 0, 0);
+			cairo_paint(cr);
+			cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
+			busy++;
+			try {
+				axpop_paint(wMain.GetID(), cr);
+			} catch (...) {
+				errorStatus = Status::Failure;
+			}
+			busy--;
+			cairo_destroy(cr);
+			cairo_surface_flush(front);
+			shown = front;
+		}
+		return reinterpret_cast<const uint32_t *>(cairo_image_surface_get_data(shown));
+	}
+	void PaintTip(cairo_t *cr) {
+		std::unique_ptr<Surface> surface(Surface::Allocate(Technology::Default));
+		surface->Init(cr, ct.wCallTip.GetID());
+		ct.PaintCT(surface.get());
+		surface->Release();
+	}
+	void TipClick(double x, double y) {
+		ct.MouseClick(Point(static_cast<XYPOSITION>(x), static_cast<XYPOSITION>(y)));
+		CallTipClick();
+	}
+	void PopupsChanged() {
+		if (ending)
+			return;
+		duePopups = true;
+		Flush();
 	}
 	void Bars(struct axsci_bars *b) {
 		b->vmax = std::max(barsMax, 0);
@@ -379,8 +432,9 @@ public:
 	void Flush() {
 		if (busy)
 			return;
-		if (dueBars || dirty) {
+		if (dueBars || dirty || duePopups) {
 			dueBars = false;
+			duePopups = false;
 			axc_ot_redraw(ctl);         // (it draws the picture: Picture)
 		}
 	}
@@ -433,7 +487,12 @@ public:
 		const unsigned int now = Now();
 		busy++;
 		try {
-			if (what == 0) {
+			if (what == 0)          // (a press on a pop-up: the list's row, the call tip's arrows)
+				popupPress = axpop_mouse(wMain.GetID(), clicks, x, y) != 0;
+			if (popupPress) {
+				if (what == 2)
+					popupPress = false;
+			} else if (what == 0) {
 				SetFocusState(true);
 				if (clicks >= 2) {
 					ButtonDownWithModifiers(pt, now - 1, KeyModOf(shift));      // (its first press)
@@ -461,7 +520,8 @@ public:
 	}
 	// the wheel: Scintilla's lines, 3 a notch (as its Windows platform has them by default)
 	void Wheel(int lines) {
-		WndProc(Message::LineScroll, 0, static_cast<sptr_t>(lines) * 3);
+		if (!axpop_wheel(wMain.GetID(), lines))     // (the list's, when it is shown)
+			WndProc(Message::LineScroll, 0, static_cast<sptr_t>(lines) * 3);
 		Flush();
 	}
 	int Key(uint16_t key, unsigned shift) {
@@ -511,6 +571,9 @@ public:
 		Flush();
 	}
 	void End() {
+		ending = true;
+		ac.Cancel();                        // (their pop-ups gone with the editor)
+		ct.CallTipCancel();
 		Finalise();
 	}
 };
@@ -607,6 +670,21 @@ void axsci_invalidate(void *wid) {
 void axsci_invalidate_rect(void *wid, double left, double top, double right, double bottom) {
 	if (wid)
 		static_cast<ScintillaAX *>(wid)->Invalidate(PRectangle(left, top, right, bottom));
+}
+
+void axsci_popups_changed(void *wid) {
+	if (wid)
+		static_cast<ScintillaAX *>(wid)->PopupsChanged();
+}
+
+void axsci_paint_tip(void *wid, void *cr) {
+	if (wid)
+		static_cast<ScintillaAX *>(wid)->PaintTip(static_cast<cairo_t *>(cr));
+}
+
+void axsci_tip_click(void *wid, double x, double y) {
+	if (wid)
+		static_cast<ScintillaAX *>(wid)->TipClick(x, y);
 }
 
 }

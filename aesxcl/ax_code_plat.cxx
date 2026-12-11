@@ -5,8 +5,9 @@
 // one over the editor's picture, which the control shows (ax_code_sci.cxx) -- or an image of its own for a
 // pixmap -- and a Font is cairo's scaled font of one of the system's faces, found by fontconfig: Fira Code, the
 // monospace one, unless Noto Sans is asked for by name.  Text is measured and drawn glyph by glyph, each
-// character's advance kept, so that what Scintilla measures is where it draws.  A Window is the editor; the list
-// box (autocompletion) and the pop-up menu are there, empty.
+// character's advance kept, so that what Scintilla measures is where it draws.  A Window is the editor or one of
+// its pop-ups -- the autocompletion list (ListBoxOT) and the call tip -- drawn over the editor's picture; the
+// pop-up menu is there, empty.
 //
 // The cairo drawing (lines, polygons, rounded and alpha rectangles, the stadium, gradients, images, pixmaps) is
 // PlatGTK.cxx's, Scintilla's own, Copyright 1998-2004 by Neil Hodgson <neilh@scintilla.org>, under Scintilla's
@@ -685,85 +686,221 @@ std::unique_ptr<Surface> Surface::Allocate(Technology) {
 	return std::make_unique<SurfaceOT>();
 }
 
-// ---- Window: the editor's ---------------------------------------------------------
+// ---- Pop-ups: Scintilla's autocompletion list and call tip, over the editor -------------
+//
+// A pop-up is a Window whose wid is a PopupOT: its place in the editor's picture (as Scintilla puts it, relative to
+// the editor), shown or not.  The editor draws its pop-ups over its picture (axpop_paint), so they stay within the
+// control, and gives them the mouse first (axpop_mouse, axpop_wheel); the keys are Scintilla's own (ScintillaBase's
+// KeyCommand moves the list's selection, takes Return, Tab and Escape).
 
 namespace {
-void *AsView(WindowID wid) noexcept {
-	return wid;
-}
+
+class ListBoxOT;
+
+struct PopupOT {
+	void *editor;                               // the editor's wid (ax_code_sci.cxx's ScintillaAX)
+	ListBoxOT *list;                            // the list's; nullptr: the call tip's
+	PRectangle rc;                              // in the editor's picture
+	bool shown;
+};
+
+std::vector<PopupOT *> popups;                  // the one shown last on top
+
+PopupOT *PopupOf(WindowID wid) noexcept {
+	for (PopupOT *p : popups)
+		if (p == wid)
+			return p;
+	return nullptr;
 }
 
-Window::~Window() noexcept = default;
+void *PopupNew(void *editor, ListBoxOT *list) {
+	PopupOT *p = new PopupOT{editor, list, PRectangle(), false};
+	popups.push_back(p);
+	return p;
+}
+
+// what the editor shows changed: drawn again once its work is done
+void PopupChanged(const PopupOT *p) {
+	if (p->shown)
+		axsci_popups_changed(p->editor);
+}
+
+}
+
+// ---- Window: the editor's, or a pop-up ----------------------------------------------
+
+Window::~Window() noexcept {
+	Destroy();
+}
 
 void Window::Destroy() noexcept {
+	PopupOT *p = PopupOf(wid);
+	if (p) {
+		popups.erase(std::find(popups.begin(), popups.end(), p));
+		PopupChanged(p);
+		delete p;
+	}
 	wid = nullptr;
 }
 
 PRectangle Window::GetPosition() const {
+	if (const PopupOT *p = PopupOf(wid))
+		return p->rc;
 	return GetClientPosition();
 }
 
-void Window::SetPosition(PRectangle) {}
+// a pop-up moved left as far as it needs to be all within the editor (it is drawn there alone)
+void Window::SetPosition(PRectangle rc) {
+	if (PopupOT *p = PopupOf(wid)) {
+		double w = 0, h = 0;
+		axsci_client_size(p->editor, &w, &h);
+		const XYPOSITION over = std::min(rc.right - static_cast<XYPOSITION>(w), rc.left);
+		if (over > 0) {
+			rc.left -= over;
+			rc.right -= over;
+		}
+		PopupChanged(p);                        // (where it was)
+		p->rc = rc;
+		PopupChanged(p);
+	}
+}
 
-void Window::SetPositionRelative(PRectangle, const Window *) {}
+// (a pop-up's place is the editor's: relativeTo is the editor)
+void Window::SetPositionRelative(PRectangle rc, const Window *) {
+	SetPosition(rc);
+}
 
 PRectangle Window::GetClientPosition() const {
+	if (const PopupOT *p = PopupOf(wid))
+		return PRectangle(0, 0, p->rc.Width(), p->rc.Height());
 	if (!wid)
 		return PRectangle(0, 0, 0, 0);
 	double w = 0, h = 0;
-	axsci_client_size(AsView(wid), &w, &h);
+	axsci_client_size(wid, &w, &h);
 	return PRectangle(0, 0, w, h);
 }
 
-void Window::Show(bool) {}
+void Window::Show(bool show) {
+	PopupOT *p = PopupOf(wid);
+	if (!p || p->shown == show)
+		return;
+	if (show) {                                 // (on top)
+		popups.erase(std::find(popups.begin(), popups.end(), p));
+		popups.push_back(p);
+	}
+	p->shown = true;                            // (drawn again shown or hidden)
+	PopupChanged(p);
+	p->shown = show;
+}
 
-// noted, and drawn when the editor's work is done (ScintillaOT.cxx, Flush)
+// noted, and drawn when the editor's work is done (ax_code_sci.cxx, Flush)
 void Window::InvalidateAll() {
-	if (wid)
-		axsci_invalidate(AsView(wid));
+	if (const PopupOT *p = PopupOf(wid))
+		PopupChanged(p);
+	else if (wid)
+		axsci_invalidate(wid);
 }
 
 void Window::InvalidateRectangle(PRectangle rc) {
-	if (wid)
-		axsci_invalidate_rect(AsView(wid), rc.left, rc.top, rc.right, rc.bottom);
+	if (const PopupOT *p = PopupOf(wid))
+		PopupChanged(p);
+	else if (wid)
+		axsci_invalidate_rect(wid, rc.left, rc.top, rc.right, rc.bottom);
 }
 
 void Window::SetCursor(Cursor curs) {
 	cursorLast = curs;
 }
 
+// the pop-ups' room: the editor's own part of the control (ScintillaBase puts the list above the caret's line
+// when it has no room below)
 PRectangle Window::GetMonitorRect(Point) {
-	return PRectangle(0, 0, 4096, 4096);
+	const PopupOT *p = PopupOf(wid);
+	void *editor = p ? p->editor : wid;
+	if (!editor)
+		return PRectangle(0, 0, 0, 0);
+	double w = 0, h = 0;
+	axsci_client_size(editor, &w, &h);
+	return PRectangle(0, 0, w, h);
 }
 
-// ---- ListBox: autocompletion's, which TCodeEdit does not use ------------------------
+// ---- ListBox: autocompletion's, a pop-up ---------------------------------------------
 
 namespace {
+
+constexpr int listInset = 3;                    // the text's from the frame
+constexpr int listBar = 6;                      // the scroll mark's width, when not every row is seen
 
 class ListBoxOT : public ListBox {
 	std::vector<std::string> items;
 	int selection = -1;
-	int visibleRows = 5;
+	int top = 0;                                // the first row seen
+	int visibleRows = 5;                        // (SCI_AUTOCSETMAXHEIGHT)
+	int rowHeight = 10;                         // the line height ScintillaBase gives
+	int aveCharWidth = 8;
+	const Font *font = nullptr;
 	IListBoxDelegate *delegate = nullptr;
+	ListOptions options;
+	int lastRow = -1;                           // the last press's row, and when (ms)
+	long lastPress = 0;
+
+	int RowsSeen() const noexcept {
+		const PopupOT *p = PopupOf(wid);
+		const int h = p ? static_cast<int>(p->rc.Height()) - 2 : visibleRows * rowHeight;
+		return std::max(1, h / rowHeight);
+	}
+	void ScrollTo(int row) {
+		top = std::max(0, std::min(row, Length() - RowsSeen()));
+		if (wid)
+			InvalidateAll();
+	}
+	void Notify(ListBoxEvent::EventType what) {
+		if (delegate) {
+			ListBoxEvent ev(what);
+			delegate->ListNotify(&ev);
+		}
+	}
+
 public:
-	void SetFont(const Font *) override {}
-	void Create(Window &, int, Point, int, bool, Technology) override {}
-	void SetAverageCharWidth(int) override {}
+	void SetFont(const Font *font_) override {
+		font = font_;
+	}
+	void Create(Window &parent, int, Point, int lineHeight, bool, Technology) override {
+		if (!wid)
+			wid = PopupNew(parent.GetID(), this);
+		rowHeight = std::max(lineHeight, 1);
+		top = 0;
+		lastRow = -1;
+	}
+	void SetAverageCharWidth(int width) override {
+		aveCharWidth = std::max(width, 1);
+	}
 	void SetVisibleRows(int rows) override {
-		visibleRows = rows;
+		visibleRows = std::max(rows, 1);
 	}
 	int GetVisibleRows() const override {
 		return visibleRows;
 	}
+	// wide enough for its longest item, high enough for its rows (at most visibleRows)
 	PRectangle GetDesiredRect() override {
-		return PRectangle(0, 0, 100, 100);
+		int width = 12 * aveCharWidth;
+		if (font) {
+			std::unique_ptr<Surface> s(Surface::Allocate(Technology::Default));
+			s->Init(nullptr);
+			for (const std::string &item : items)
+				width = std::max(width, static_cast<int>(std::ceil(s->WidthTextUTF8(font, item))));
+		}
+		const int rows = std::max(1, std::min(Length(), visibleRows));
+		width += 2 * listInset + 2 + (Length() > visibleRows ? listBar : 0);
+		return PRectangle(0, 0, width, rows * rowHeight + 2);
 	}
 	int CaretFromEdge() override {
-		return 0;
+		return listInset + 1;
 	}
 	void Clear() noexcept override {
 		items.clear();
 		selection = -1;
+		top = 0;
 	}
 	void Append(char *s, int) override {
 		items.emplace_back(s);
@@ -771,8 +908,16 @@ public:
 	int Length() override {
 		return static_cast<int>(items.size());
 	}
+	// (Scintilla's keys come here too: the row brought into sight)
 	void Select(int n) override {
 		selection = n;
+		const int seen = RowsSeen();
+		int t = top;
+		if (n >= 0 && n < t)
+			t = n;
+		else if (n >= t + seen)
+			t = n - seen + 1;
+		ScrollTo(t);
 	}
 	int GetSelection() override {
 		return selection;
@@ -810,7 +955,80 @@ public:
 			}
 		}
 	}
-	void SetOptions(ListOptions) override {}
+	void SetOptions(ListOptions options_) override {
+		options = options_;
+	}
+
+	// its rows, the selected one lit, a frame, and a scroll mark when not every row is seen
+	void Paint(cairo_t *cr, int w, int h) {
+		const ColourRGBA back = options.back.value_or(ColourRGBA(0xFF, 0xFF, 0xFF));
+		const ColourRGBA fore = options.fore.value_or(ColourRGBA(0x00, 0x00, 0x00));
+		const ColourRGBA backSel = options.backSelected.value_or(ColourRGBA(0x33, 0x66, 0xCC));
+		const ColourRGBA foreSel = options.foreSelected.value_or(ColourRGBA(0xFF, 0xFF, 0xFF));
+		std::unique_ptr<Surface> s(Surface::Allocate(Technology::Default));
+		s->Init(cr, wid);
+		const PRectangle all(0, 0, w, h);
+		s->FillRectangle(all, back);
+		const int seen = RowsSeen();
+		const bool bar = Length() > seen;
+		const XYPOSITION right = w - 1 - (bar ? listBar : 0);
+		const XYPOSITION ascent = font ? s->Ascent(font) : 0;
+		const XYPOSITION textHeight = font ? s->Height(font) : 0;
+		for (int i = top; i < Length() && i < top + seen; i++) {
+			const XYPOSITION y = 1 + (i - top) * rowHeight;
+			const PRectangle row(1, y, right, y + rowHeight);
+			const bool lit = i == selection;
+			s->FillRectangle(row, lit ? backSel : back);
+			if (font) {
+				const PRectangle rcText(1 + listInset, y, right, y + rowHeight);
+				s->DrawTextClippedUTF8(rcText, font, std::round(y + (rowHeight - textHeight) / 2 + ascent), items[i],
+						       lit ? foreSel : fore, lit ? backSel : back);
+			}
+		}
+		if (bar) {
+			const PRectangle track(right, 1, w - 1, h - 1);
+			s->FillRectangle(track, ColourRGBA(0xE4, 0xE4, 0xE4));
+			const XYPOSITION n = Length();
+			const XYPOSITION t0 = track.top + track.Height() * top / n;
+			const XYPOSITION t1 = track.top + track.Height() * std::min(Length(), top + seen) / n;
+			s->FillRectangle(PRectangle(right + 1, t0, w - 2, std::max(t1, t0 + 4)), ColourRGBA(0x90, 0x90, 0x90));
+		}
+		s->RectangleFrame(all, Stroke(ColourRGBA(0x80, 0x80, 0x80)));
+		s->Release();
+	}
+	static long Now() noexcept {
+		struct timespec ts;
+		clock_gettime(CLOCK_MONOTONIC, &ts);
+		return static_cast<long>(ts.tv_sec * 1000 + ts.tv_nsec / 1000000);
+	}
+	// a press at x, y in it: a row chosen; a double click completes, as ScintillaBase's ListNotify has it -- GEM's
+	// (clicks 2), or a second press on the row within Scintilla's double click time (GEM gives presses further apart
+	// than its own as two); on the scroll mark, a page up or down
+	void Press(double x, double y, int clicks) {
+		const int seen = RowsSeen();
+		const PopupOT *p = PopupOf(wid);
+		const double w = p ? p->rc.Width() : 0;
+		if (Length() > seen && x >= w - 1 - listBar) {
+			const double h = p ? p->rc.Height() - 2 : 1;
+			ScrollTo(y - 1 < h * top / Length() ? top - seen : top + seen);
+			return;
+		}
+		const int row = top + static_cast<int>(std::floor((y - 1) / rowHeight));
+		if (y < 1 || row < top || row >= std::min(Length(), top + seen))
+			return;
+		const long now = Now();
+		const bool twice = clicks >= 2 ||
+				   (row == lastRow && now - lastPress < static_cast<long>(Platform::DoubleClickTime()));
+		lastRow = twice ? -1 : row;
+		lastPress = now;
+		Select(row);
+		Notify(ListBoxEvent::EventType::selectionChange);
+		if (twice)
+			Notify(ListBoxEvent::EventType::doubleClick);  // (the list ended: its pop-up with it)
+	}
+	void Wheel(int lines) {
+		ScrollTo(top + lines * 3);
+	}
 };
 
 }
@@ -872,6 +1090,68 @@ bool Platform::ShowAssertionPopUps(bool) noexcept {
 void Platform::Assert(const char *c, const char *file, int line) noexcept {
 	std::fprintf(stderr, "Assertion [%s] failed at %s %d\n", c, file, line);
 	std::abort();
+}
+
+}
+
+// ---- the editor's pop-ups, for ax_code_sci.cxx --------------------------------------
+
+extern "C" {
+
+void *axpop_tip_new(void *editor) {
+	return PopupNew(editor, nullptr);
+}
+
+int axpop_shown(void *editor) {
+	for (const PopupOT *p : popups)
+		if (p->editor == editor && p->shown && !p->rc.Empty())
+			return 1;
+	return 0;
+}
+
+void axpop_paint(void *editor, void *cr_) {
+	cairo_t *cr = static_cast<cairo_t *>(cr_);
+	const std::vector<PopupOT *> all = popups;  // (a copy: the drawing does not change them, to be sure)
+	for (const PopupOT *p : all) {
+		if (p->editor != editor || !p->shown || p->rc.Empty())
+			continue;
+		const int w = static_cast<int>(std::lround(p->rc.Width())), h = static_cast<int>(std::lround(p->rc.Height()));
+		cairo_save(cr);
+		cairo_translate(cr, std::round(p->rc.left), std::round(p->rc.top));
+		cairo_rectangle(cr, 0, 0, w, h);
+		cairo_clip(cr);
+		if (p->list)
+			p->list->Paint(cr, w, h);
+		else
+			axsci_paint_tip(editor, cr);
+		cairo_restore(cr);
+	}
+}
+
+int axpop_mouse(void *editor, int clicks, double x, double y) {
+	for (size_t i = popups.size(); i-- > 0;) {
+		const PopupOT *p = popups[i];
+		if (p->editor != editor || !p->shown || !p->rc.Contains(Point(x, y)))
+			continue;
+		const double px = x - p->rc.left, py = y - p->rc.top;
+		if (p->list)
+			p->list->Press(px, py, clicks);
+		else
+			axsci_tip_click(editor, px, py);
+		return 1;
+	}
+	return 0;
+}
+
+int axpop_wheel(void *editor, int lines) {
+	for (size_t i = popups.size(); i-- > 0;) {
+		const PopupOT *p = popups[i];
+		if (p->editor == editor && p->shown && p->list) {
+			p->list->Wheel(lines);
+			return 1;
+		}
+	}
+	return 0;
 }
 
 }

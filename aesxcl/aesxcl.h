@@ -21,6 +21,7 @@
 #ifndef AESXCL_H
 #define AESXCL_H
 
+#include <stddef.h>                         /* (NULL: musl's stdint.h does not bring it) */
 #include <stdint.h>
 
 #ifdef __cplusplus

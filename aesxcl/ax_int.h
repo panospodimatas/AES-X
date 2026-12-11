@@ -273,6 +273,7 @@ void ax_set_state(AxControl *c, int state);
 void ax_look_focus(AxControl *c);
 void ax_look_hot(AxControl *c);
 void ax_hints_again(AxControl *form);       /* the form's tree built again: the hints name its objects */
+void ax_hints_forget(AxControl *c);         /* c freed (and what it holds): the hints no longer name it */
 
 /* ax_draw.c: drawing in the theme, on the AES's workstation, within the AES's clip */
 short ax_vh(void);

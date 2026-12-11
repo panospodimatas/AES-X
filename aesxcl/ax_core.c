@@ -270,6 +270,7 @@ void ax_free(AxControl *c)
         c->buddy_label = NULL;
         ax_free(l);
     }
+    ax_hints_forget(c);                     /* (the look's hot and focused controls, if c or within c) */
     if (c->kind == AX_FORM) {
         ax_form_free(c);
         for (int i = 0; i < ax_nforms; i++)

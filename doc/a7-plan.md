@@ -227,3 +227,52 @@ The rest of ax0 must still pass.
   cpp-form failed once in the full run and passed again alone (their timing; they have no TCodeEdit).
 - Found on the way: focusing the control drew it again, which laid out the form, which focused it again, until
   the stack ran out.  The focus now acts only on a change, and a drawing does not start another.
+
+### A7c2: the completion list and the call tip on GemX (2026-12-11)
+
+AESBuilder's B10b (the user: "Yes, start B10b") asked for them.  Its code help uses Scintilla's own:
+`SCI_AUTOCSHOW` and `SCI_CALLTIPSHOW`.  On GemX nothing was drawn, and the list never ended.  `ListBoxOT::Create`
+gave it no window, so `lb->Created()` was false and `AutoComplete::Cancel` did nothing: after one SCI_AUTOCSHOW,
+autocompletion stayed active and took the keys.
+
+- `ax_code_plat.cxx`: a `Window` is the editor or one of its **pop-ups** (`PopupOT`: a place in the editor's
+  picture, shown or not).  The list (`ListBoxOT`) and the call tip are pop-ups.  The editor draws them over its
+  picture, so they stay within the control.  A pop-up that would pass the control's right edge moves left.
+  `GetMonitorRect` is the editor's part: ScintillaBase puts the list above the caret's line when there is no room
+  below.  `Window::~Window` and `Destroy` end a pop-up.
+- The list: its rows in the autocompletion style's font, the selected row lit (`SC_ELEMENT_LIST*` colours, else
+  white, black, and blue with white), a frame, and a scroll mark when not every row is seen
+  (`SCI_AUTOCSETMAXHEIGHT`).  A click picks a row.  A double click completes: GEM's (clicks 2), or a second press
+  on the row within 450 ms.  A click on the scroll mark moves a page; the wheel moves 3 rows.  The keys are
+  Scintilla's own (Up, Down, PgUp, PgDn, Home, End, Return, Tab, Escape).
+- The call tip: `CallTip::PaintCT` (its `SCI_CALLTIPSETHLT` part lit), under the caret's line or above it; a
+  press on it is `CallTipClick` (`SCN_CALLTIPCLICK`).
+- `ax_code_sci.cxx`: `CreateCallTipWindow` makes the tip's pop-up.  `Picture` lays the pop-ups over the picture
+  (a second surface).  The mouse and the wheel go to the pop-ups first.  `End` cancels both before Scintilla ends.
+- The demo `code.c`: Edit > Complete (Ctrl+J: 8 C words, at most 5 rows) and Call tip (Ctrl+K: `printf`'s, its
+  parameter lit), with the news `autoc: completed, line ...`, `autoc: cancelled`, `tip: click N`.
+- `spike\test.ps1`: the case code-complete.  Also, the clipboard checks run only with their cases (`-Only`
+  without them leaves the clipboard alone) and no longer print the clipboard.
+
+**Checked:**
+
+- ax0 in the GemX VM, the build apart (`D:\claudelocal\aesxcl-gemx-b10b`, `AX0_LIBS=1`): **46 of 46**.  This
+  includes code-complete (the list, Down twice, Return puts `puts`; the call tip; Escape) and GemX's own
+  code-complete-mouse (a row clicked, another, Return completes with it).  Screenshots: the list under the line,
+  the row lit, the scroll mark; the call tip whole, its parameter lit.
+- ax0's injected presses reach the VM 1.5 to 2 s apart, too slow for a double click; that part is not in the
+  tests.
+- Windows: code-edit, code-saved and code-complete pass (there the list is Scintilla's own window).
+
+**Found by B10b (the AESBuilder session), fixed:**
+
+- A control freed under the mouse stayed the look's hot control (`g_hot`, `ax_form.c`).  `ax_free` cleared only the
+  form's own `f->hot`, and a TCodeEdit can be `g_hot` alone.  GemX's loop then read `g_hot->form->f->tree` from
+  freed memory (`ax_evnt_m1`).  AESBuilder crashed when going back from an `.xfm`'s text view to its form.  Now
+  `ax_hints_forget` (called by `ax_free`, for any control or form) forgets `g_hot` and `g_focus` when they are the
+  freed control or lie within it.  Under AXTRACE it prints `hot NAME forgotten (freed)`.
+- The demo: Edit > New editor (Ctrl+N) frees the editor and makes another.  ax0's code-free case, GemX's own,
+  frees it under the mouse: without the fix its trace line is missing (`g_hot` still names the freed editor); with
+  it, the case passes.  The new editor's caret goes to 6:5 before its layout, and Exit prints Scintilla's x offset:
+  0 (AESBuilder saw a narrow editor scrolled sideways; not reproduced this way).
+- `aesxcl.h` includes `<stddef.h>`: musl's `<stdint.h>` does not define NULL (MinGW's does).
