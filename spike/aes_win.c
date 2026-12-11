@@ -357,8 +357,13 @@ static struct { short state, clicks, x, y; uint32_t seq; } bq[BQ];
 static int bq_head, bq_len;
 static short g_mx, g_my, g_mb;              /* the mouse as last seen */
 
+/* a change of the buttons (g_mb already its new state): queued for evnt_multi, and graf_mkstate's answer (the
+ * shared state's) the new one at once -- a drop-down list asks it right after the press that opened it, and
+ * waits for the release while it says the button is held */
 static void post_button(short state, short clicks)
 {
+    if (G)
+        G->mbutton = g_mb;
     if (bq_len == BQ)
         return;
     int i = (bq_head + bq_len++) % BQ;
@@ -534,6 +539,8 @@ int aesw_menu_popup(const struct aesw_mitem *it, int n, short x, short y)
                                     x + g_ox, y + g_oy, owner, NULL);
     DestroyMenu(m);
     g_mb = 0;                               /* the menu took the button's release */
+    if (G)
+        G->mbutton = 0;
     if (g_picked >= 0) {
         int p = g_picked;
         g_picked = -1;
