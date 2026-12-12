@@ -375,6 +375,12 @@ int ax_position(const AxControl *c);
 void ax_set_page_size(AxControl *c, int v);
 void ax_set_small_change(AxControl *c, int v);
 void ax_set_large_change(AxControl *c, int v);
+/* a form's window's own slider (AX_SBVERTICAL, AX_SBHORIZONTAL), as TForm.VertScrollBar and HorzScrollBar: a
+ * TScrollBar never shown in the form, whose numbers are the window's slider's; the window's arrows, track and slider
+ * move it (OnScroll, OnChange).  Asked for before the form is shown (its window has the slider from then on), the
+ * form's client size kept.  NULL: not a form, or an AES whose windows have no sliders (X11's, the web's: the
+ * program's own TScrollBars there) */
+AxControl *ax_form_scrollbar(AxControl *form, int kind);
 
 /* (Min, Max, Position, PageSize: a scroll bar's, and a track bar's, a progress bar's, an up-down's) */
 

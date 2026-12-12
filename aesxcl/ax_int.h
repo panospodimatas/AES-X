@@ -178,6 +178,8 @@ struct ax_form {
     short exit_obj;                 /* a resource's form: the EXIT button's object it closed with; -1 */
     struct ax_lang_prop *lang;      /* A6d: its .xfm's words, translated again when the language changes */
     int nlang;
+    AxControl *wbar[2];             /* the window's own sliders (ax_form_scrollbar), [AX_SBHORIZONTAL] [AX_SBVERTICAL] */
+    short wsl[2][2];                /* what the AES was last told of each: its place and size (0-1000); -1 not yet */
 };
 
 /* the application's */
@@ -269,7 +271,9 @@ int ax_is_hot(const AxControl *c);          /* the mouse over it */
 long long ax_now_ms(void);
 
 short ax_wkind(int border_style);
-short ax_form_wkind(const AxControl *form);   /* its window's: ax_wkind, AX_NOBAR for a dialog's */           /* the AES window's parts for a TFormBorderStyle */
+short ax_form_wkind(const AxControl *form);
+void ax_wbar_sync(AxControl *c);            /* a window's slider (ax_form_scrollbar) told to the AES; else nothing */
+int ax_sb_step(struct ax_sb *s, int part);  /* a scroll bar moved by an arrow or a page (SBH_); 1 it moved */   /* its window's: ax_wkind, AX_NOBAR for a dialog's */           /* the AES window's parts for a TFormBorderStyle */
 void ax_set_state(AxControl *c, int state);
 
 /* the look's hints (Windows: look_win.c) */
