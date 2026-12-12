@@ -288,7 +288,7 @@ int nbasic_target(NBasic *nb, const char *target)
         {"windows", ""}, {"linux", "Linux Unix"}, {"freebsd", "FreeBSD BSD Unix"}, {"netbsd", "NetBSD BSD Unix"},
         {"gemx", "GemX Linux Unix"},
     };
-    static const char *const CPUS[] = {"x64", "x32", "x86", "arm64", "arm32", "arm", "riscv64"};
+    static const char *const CPUS[] = {"x64", "x32", "x86", "arm64", "arm32", "arm", "riscv64", "riscv32"};
     const char *dash = strchr(target, '-'), *cpu = dash != NULL ? dash + 1 : target, *s;
     size_t sys = dash != NULL ? (size_t)(dash - target) : 0;
     int i, j, known = 0;

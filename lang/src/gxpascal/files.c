@@ -252,7 +252,7 @@ char *np_load_default(void *user, const char *name, int include, const char *fro
 
 /*
  * Delphi's and Free Pascal's symbols for a target as AESBuilder names it (A11: its targets\NAME.ini's): a system
- * and a CPU -- windows-, linux-, freebsd-, netbsd-, gemx- with x64, x32 (or x86), arm64, arm32 (or arm), riscv64 --
+ * and a CPU -- windows-, linux-, freebsd-, netbsd-, gemx- with x64, x32 (or x86), arm64, arm32 (or arm), riscv64, riscv32 --
  * or web; x64, x86 and arm64 alone are Windows's.  All little-endian: ENDIAN_LITTLE, FPC_LITTLE_ENDIAN.
  */
 static void i_defines(NPascal *np, const char *s)
@@ -290,6 +290,7 @@ int npascal_target(NPascal *np, const char *target)
         {"arm32", "CPUARM CPUARM32 CPU32 CPU32BITS"},
         {"arm", "CPUARM CPUARM32 CPU32 CPU32BITS"},
         {"riscv64", "CPURISCV64 CPURISCV CPU64 CPU64BITS"},
+        {"riscv32", "CPURISCV32 CPURISCV CPU32 CPU32BITS"},
     };
     const char *dash = strchr(target, '-'), *cpu = dash != NULL ? dash + 1 : target;
     size_t sys = dash != NULL ? (size_t)(dash - target) : 0;
