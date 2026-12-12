@@ -295,6 +295,9 @@ void ax_free(AxControl *c)
             }
     }
     ax_hint_forget(c);                      /* (A6b: its tool tip) */
+    for (int k = 0; k < 2; k++)             /* (the window's own slider: the window keeps its kind until it closes) */
+        if (form->f->wbar[k] == c)
+            form->f->wbar[k] = NULL;
     if (form->f->hot)
         for (AxControl *a = form->f->hot; a; a = a->parent)
             if (a == c) {

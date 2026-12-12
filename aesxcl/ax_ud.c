@@ -162,7 +162,7 @@ int ax_sb_hit(const struct ax_sb *s, int x, int y)
     return SBH_THUMB;
 }
 
-static int step(struct ax_sb *s, int part)
+int ax_sb_step(struct ax_sb *s, int part)
 {
     int was = s->pos, pm = ax_sb_posmax(s);
     int large = s->large > 0 ? s->large : s->page > 0 ? s->page : 10;
@@ -192,7 +192,7 @@ int ax_sb_mouse(struct ax_sb *s, int ev, int x, int y)
             s->grab = s->vert ? y : x;
             s->grab_pos = s->pos;
         } else {
-            step(s, s->pressed);
+            ax_sb_step(s, s->pressed);
             next = ax_now_ms() + 400;       /* the first repeat after a pause, as Windows's */
         }
         return s->pos != was;
@@ -212,7 +212,7 @@ int ax_sb_mouse(struct ax_sb *s, int ev, int x, int y)
         if (s->pos > pm)
             s->pos = pm;
     } else if (s->pressed != SBH_NONE && ax_now_ms() >= next && ax_sb_hit(s, x, y) == s->pressed) {
-        step(s, s->pressed);
+        ax_sb_step(s, s->pressed);
         next = ax_now_ms() + 50;
     }
     return s->pos != was;
@@ -295,7 +295,7 @@ static int sb_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
     }
     if (part < 0)
         return 0;
-    if (step(s, part))
+    if (ax_sb_step(s, part))
         sb_moved(c);
     return 1;
 }
@@ -345,7 +345,7 @@ void ax_set_min(AxControl *c, int v)
 {
     struct ax_sb *s = sb_of(c);
     struct ax_range *r = ax_range_of(c);
-    if (s) { ax_sb_set(s, v, s->max, s->page, s->pos); ax_invalidate(c); }
+    if (s) { ax_sb_set(s, v, s->max, s->page, s->pos); ax_invalidate(c); ax_wbar_sync(c); }
     else if (r) range_set(c, v, r->max, r->pos);
 }
 
@@ -353,7 +353,7 @@ void ax_set_max(AxControl *c, int v)
 {
     struct ax_sb *s = sb_of(c);
     struct ax_range *r = ax_range_of(c);
-    if (s) { ax_sb_set(s, s->min, v, s->page, s->pos); ax_invalidate(c); }
+    if (s) { ax_sb_set(s, s->min, v, s->page, s->pos); ax_invalidate(c); ax_wbar_sync(c); }
     else if (r) range_set(c, r->min, v, r->pos);
 }
 
@@ -361,7 +361,7 @@ void ax_set_page_size(AxControl *c, int v)
 {
     struct ax_sb *s = sb_of(c);
     struct ax_range *r = ax_range_of(c);
-    if (s) { ax_sb_set(s, s->min, s->max, v, s->pos); ax_invalidate(c); }
+    if (s) { ax_sb_set(s, s->min, s->max, v, s->pos); ax_invalidate(c); ax_wbar_sync(c); }
     else if (r) r->page = v;
 }
 
@@ -403,6 +403,7 @@ void ax_set_position(AxControl *c, int v)
     ax_sb_set(s, s->min, s->max, s->page, v);
     if (s->pos != was) {
         ax_invalidate(c);
+        ax_wbar_sync(c);
         ax_fire(c, EV_CHANGE);
     }
 }

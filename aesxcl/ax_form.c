@@ -130,12 +130,118 @@ short ax_form_wkind(const AxControl *form)
 {
     const struct ax_form *f = form->f;
     short k = ax_wkind(f->border_style);
+    if (k && f->wbar[AX_SBVERTICAL])        /* its own sliders (ax_form_scrollbar) */
+        k = (short)(k | UPARROW | DNARROW | VSLIDE);
+    if (k && f->wbar[AX_SBHORIZONTAL])
+        k = (short)(k | LFARROW | RTARROW | HSLIDE);
 #if defined(_WIN32) || !(defined(__GEMX__) || defined(__EMSCRIPTEN__))
     int b = f->border_style;
     if (k && !f->menu && (b == AX_BSDIALOG || b == AX_BSTOOLWINDOW || b == AX_BSSIZETOOLWIN || f->modal))
         k = (short)(k | AX_NOBAR);
 #endif
     return k;
+}
+
+/* ---- the window's own sliders --------------------------------------------------------------------------- */
+
+/* the form's window's slider, as the VCL's TForm.VertScrollBar and HorzScrollBar: a TScrollBar that is never laid
+ * out or drawn in the form -- its numbers (Min, Max, PageSize, Position, SmallChange, LargeChange) are the window's
+ * slider's, which moves it (WM_ARROWED, WM_VSLID, WM_HSLID: its OnScroll and OnChange, as a TScrollBar's).  The
+ * window has the slider and its arrows from the first call; the form's client size stays as it was (its window,
+ * already open, has them the next time it opens).  GemX's AES and Windows's have them; X11's and the web's frames
+ * not yet (doc/a8-plan.md's L2): NULL there, the program's own TScrollBars instead */
+AxControl *ax_form_scrollbar(AxControl *form, int kind)
+{
+#if !(defined(__GEMX__) || defined(_WIN32))
+    (void)form, (void)kind;
+    return NULL;
+#endif
+    if (!form || form->kind != AX_FORM || (kind != AX_SBHORIZONTAL && kind != AX_SBVERTICAL))
+        return NULL;
+    struct ax_form *f = form->f;
+    if (f->wbar[kind])
+        return f->wbar[kind];
+    int x, y, w, h;
+    ax_client_area(form, &x, &y, &w, &h);
+    AxControl *c = ax_create(AX_SCROLLBAR, form, kind == AX_SBVERTICAL ? "VertScrollBar" : "HorzScrollBar");
+    if (!c)
+        return NULL;
+    ax_set_sb_kind(c, kind);
+    ax_set_tab_stop(c, 0);
+    ax_set_visible(c, 0);
+    f->wbar[kind] = c;
+    f->wsl[kind][0] = f->wsl[kind][1] = -1;
+    if (!f->whandle)
+        ax_set_client_size(form, w, h);
+    return c;
+}
+
+static int wbar_kind(const AxControl *c)
+{
+    const struct ax_form *f = c && c->form && c->form->kind == AX_FORM ? c->form->f : NULL;
+    if (!f)
+        return -1;
+    return f->wbar[AX_SBVERTICAL] == c ? AX_SBVERTICAL : f->wbar[AX_SBHORIZONTAL] == c ? AX_SBHORIZONTAL : -1;
+}
+
+/* its numbers the window's slider's: its place and size in the AES's thousandths, set when they changed */
+void ax_wbar_sync(AxControl *c)
+{
+    int k = wbar_kind(c);
+    if (k < 0)
+        return;
+    struct ax_form *f = c->form->f;
+    if (!f->whandle)
+        return;
+    const struct ax_sb *s = c->ud;
+    long long span = (long long)s->max - s->min + 1;
+    int pm = ax_sb_posmax(s);
+    int size = s->page > 0 && span > 0 ? (int)(s->page * 1000LL / span) : -1;      /* -1: the AES's square */
+    if (size > 1000)
+        size = 1000;
+    else if (s->page > 0 && size < 1)
+        size = 1;
+    int pos = pm > s->min ? (int)(((long long)(s->pos - s->min) * 1000 + (pm - s->min) / 2) / (pm - s->min)) : 0;
+    short vs = k == AX_SBVERTICAL;
+    if (f->wsl[k][1] != size) {
+        f->wsl[k][1] = (short)size;
+        wind_set(f->whandle, vs ? WF_VSLSIZE : WF_HSLSIZE, (short)size, 0, 0, 0);
+    }
+    if (f->wsl[k][0] != pos) {
+        f->wsl[k][0] = (short)pos;
+        wind_set(f->whandle, vs ? WF_VSLIDE : WF_HSLIDE, (short)pos, 0, 0, 0);
+    }
+}
+
+/* the window's arrows, its track (a page) and its slider dragged: the bar's position, its OnScroll */
+static void wbar_message(AxControl *form, const short *m)
+{
+    int k = m[0] == WM_ARROWED ? (m[4] <= WA_DNLINE ? AX_SBVERTICAL : AX_SBHORIZONTAL)
+                               : m[0] == WM_VSLID ? AX_SBVERTICAL : AX_SBHORIZONTAL;
+    AxControl *c = form->f->wbar[k];
+    if (!c || !ax_effectively_enabled(c))
+        return;
+    struct ax_sb *s = c->ud;
+    int was = s->pos;
+    if (m[0] == WM_ARROWED) {
+        static const int part[8] = { SBH_PAGEDEC, SBH_PAGEINC, SBH_DEC, SBH_INC,
+                                     SBH_PAGEDEC, SBH_PAGEINC, SBH_DEC, SBH_INC };
+        if (m[4] < 0 || m[4] > 7)
+            return;
+        ax_sb_step(s, part[m[4]]);
+    } else {
+        int pm = ax_sb_posmax(s), v = m[4] < 0 ? 0 : m[4] > 1000 ? 1000 : m[4];
+        s->pos = s->min + (int)(((long long)v * (pm - s->min) + 500) / 1000);
+    }
+    ax_trace("control %s scrolled to %d", ax_trace_name(c), s->pos);
+    if (s->pos == was) {
+        form->f->wsl[k][0] = -1;            /* (the slider back where the position is) */
+        ax_wbar_sync(c);
+        return;
+    }
+    ax_wbar_sync(c);
+    ax_fire(c, EV_SCROLL);
+    ax_fire(c, EV_CHANGE);
 }
 
 /* the form shown modally or not any more: its kind's bar comes or goes (AX_NOBAR), its client size kept while it
@@ -1096,6 +1202,12 @@ static int message(short *m)
         if (!mt || mt == form)
             ax_close(form);
         break;
+    case WM_ARROWED:
+    case WM_VSLID:
+    case WM_HSLID:
+        if (!mt || mt == form)
+            wbar_message(form, m);
+        break;
     case WM_MOVED:
         wind_set(f->whandle, WF_CURRXYWH, m[4], m[5], m[6], m[7]);
         form->left = m[4], form->top = m[5];
@@ -1384,6 +1496,11 @@ void ax_show(AxControl *c)
         return;
     }
     f->whandle = h;
+    for (int k = 0; k < 2; k++)             /* its own sliders where its bars are */
+        if (f->wbar[k]) {
+            f->wsl[k][0] = f->wsl[k][1] = -1;
+            ax_wbar_sync(f->wbar[k]);
+        }
     ax_form_place_root(c);
     ax_tree_sync(c);
     if (!f->active)
