@@ -35,7 +35,11 @@
 #include <spawn.h>
 #include <stdio.h>
 #include <sys/file.h>
-#if defined(__FreeBSD__) || defined(__NetBSD__)
+#if defined(__MINT__)
+#include <errno.h>                          /* (A12: TOS -- MiNTLib's program_invocation_name) */
+#include <dirent.h>
+#include <strings.h>
+#elif defined(__FreeBSD__) || defined(__NetBSD__)
 #include <sys/sysctl.h>                     /* (A11: the program's path, the kernel's) */
 #if defined(__FreeBSD__)
 #include <pthread_np.h>
@@ -47,12 +51,15 @@
 #endif
 #include <unistd.h>
 #include <dlfcn.h>
-#if defined(__GEMX__)
+#if defined(GX_ATARI)
 #include <sys/stat.h>
 #include <aes.h>
 #include <osbind.h>
 #endif
 extern char **environ;
+#endif
+#if !defined(O_CLOEXEC)
+#define O_CLOEXEC 0                         /* (TOS's MiNTLib: none -- a program it runs keeps the lock open) */
 #endif
 
 static GxStr i_TITLE = NULL;
@@ -135,7 +142,7 @@ static void i_exe(char *path, size_t size, char **name)
     *name = path + 1;
 }
 #else
-#if defined(__GEMX__)
+#if defined(GX_ATARI)
 /* GEM's scrap: SCRAP.TXT in the folder the AES names, or (no GEM to ask) the one GEM itself
  * starts with, ~/.local/share/gemx/clipboard, made when it is not there */
 static int i_scrap(char *path, size_t size)
@@ -167,6 +174,37 @@ static int i_scrap(char *path, size_t size)
     memcpy(path + n, "SCRAP.TXT", 10);
     return 1;
 }
+
+/* GEM's rule before the scrap is written: its folder's SCRAP.* gone (scrp_clear; on TOS, A12, by hand too: XaAES's
+ * scrp_clear leaves them) -- PATH the scrap's SCRAP.TXT */
+static void i_scrap_clear(char *path)
+{
+    scrp_clear();
+#if defined(__MINT__)
+    {
+        char *slash = strrchr(path, '/');
+        size_t n = slash != NULL ? (size_t)(slash - path) + 1 : 0;
+        char keep = path[n];
+        DIR *d;
+        struct dirent *e;
+        path[n] = '\0';
+        d = opendir(n > 0 ? path : ".");
+        while (d != NULL && (e = readdir(d)) != NULL)
+        {
+            if (strncasecmp(e->d_name, "SCRAP.", 6) == 0 && n + strlen(e->d_name) < 320)
+            {
+                strcpy(path + n, e->d_name);
+                unlink(path);
+                path[n] = '\0';
+            }
+        }
+        if (d != NULL)
+            closedir(d);
+        path[n] = keep;
+        strcpy(path + n, "SCRAP.TXT");
+    }
+#endif
+}
 #endif
 
 /*---------------------------------------------------------------------------*/
@@ -174,7 +212,32 @@ static int i_scrap(char *path, size_t size)
 /* The program's file (/proc/self/exe; the BSDs' kernel's KERN_PROC_PATHNAME): *name gets where its name starts */
 static void i_exe(char *path, size_t size, char **name)
 {
-#if defined(__FreeBSD__) || defined(__NetBSD__)
+#if defined(__MINT__)
+    /* (TOS: FreeMiNT's /kern/self/fname, D:\DIR\X.PRG -- as /d/DIR/X.PRG, MiNTLib's way; else argv[0], a GEM
+       program's empty: MiNTLib's "unknown application" then) */
+    char raw[512];
+    ssize_t n = -1;
+    int fd = open("/kern/self/fname", O_RDONLY);
+    if (fd >= 0)
+    {
+        n = read(fd, raw, sizeof(raw) - 1);
+        close(fd);
+    }
+    while (n > 0 && (raw[n - 1] == '\n' || raw[n - 1] == '\0'))
+        --n;
+    raw[n > 0 ? n : 0] = '\0';
+    if (n > 2 && raw[1] == ':')
+        n = (ssize_t)snprintf(path, size, "/%c%s", raw[0] >= 'A' && raw[0] <= 'Z' ? raw[0] + 32 : raw[0], raw + 2);
+    else
+        n = (ssize_t)snprintf(path, size, "%s", n > 0 ? raw : program_invocation_name ? program_invocation_name : "");
+    if (n >= (ssize_t)size)
+        n = (ssize_t)size - 1;
+    for (char *q = path; *q != '\0'; ++q)
+    {
+        if (*q == '\\')
+            *q = '/';
+    }
+#elif defined(__FreeBSD__) || defined(__NetBSD__)
 #if defined(__FreeBSD__)
     int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1};
 #else
@@ -229,10 +292,22 @@ GxStr gx_app_exename(void)
     i_exe(path, MAX_PATH * 2, &name, &ext);
     return i_utf8(name, (int)(ext - name));
 #else
-    /* A Linux program's name has no extension */
+    /* A Linux program's name has no extension; (A12) a TOS program's .PRG (.APP, .TOS, .TTP, .GTP) off, as
+       Windows's .exe */
     char path[4096], *name;
+    size_t len;
     i_exe(path, sizeof(path), &name);
-    return gx_snew(name, (int32_t)strlen(name));
+    len = strlen(name);
+#if defined(__MINT__)
+    if (len > 4 && name[len - 4] == '.')
+    {
+        static const char *const EXTS[] = {"PRG", "APP", "TOS", "TTP", "GTP"};
+        for (int i = 0; i < 5; ++i)
+            if (strcasecmp(name + len - 3, EXTS[i]) == 0)
+                len -= 4;
+    }
+#endif
+    return gx_snew(name, (int32_t)len);
 #endif
 }
 
@@ -282,6 +357,8 @@ int32_t gx_app_threadid(void)
     return (int32_t)pthread_getthreadid_np();
 #elif defined(__NetBSD__)
     return (int32_t)_lwp_self();
+#elif defined(__MINT__)
+    return (int32_t)(intptr_t)pthread_self();   /* (TOS: tos\gxcompat's green threads) */
 #else
     return (int32_t)syscall(SYS_gettid);
 #endif
@@ -377,7 +454,7 @@ GxStr gx_clip_gettext(void)
     }
     else
         s = gx_sref(i_CLIP);
-#elif defined(__GEMX__)
+#elif defined(GX_ATARI)
     char path[320];
     FILE *f = i_scrap(path, sizeof(path)) ? fopen(path, "rb") : NULL;
     if (f != NULL)
@@ -439,9 +516,14 @@ void gx_clip_settext(GxStr text)
         gx_sset(&i_CLIP, text);
         nbw_clip_write(gx_cstr(text));
     }
-#elif defined(__GEMX__)
+#elif defined(GX_ATARI)
     char path[320];
-    FILE *f = i_scrap(path, sizeof(path)) ? fopen(path, "wb") : NULL;
+    FILE *f = NULL;
+    if (i_scrap(path, sizeof(path)))
+    {
+        i_scrap_clear(path);
+        f = fopen(path, "wb");
+    }
     if (f != NULL)
     {
         if (text != NULL)
@@ -468,7 +550,7 @@ void gx_clip_clear(void)
     if (gx_clip_clear_fn != NULL)
         gx_clip_clear_fn();
     gx_sfree(&i_CLIP);
-#elif defined(__GEMX__)
+#elif defined(GX_ATARI)
     gx_clip_settext(NULL);
 #else
     if (gx_clip_clear_fn != NULL)
@@ -489,7 +571,7 @@ gxbool gx_clip_hastext(int32_t format)
         return gx_clip_has_fn() ? -1 : 0;
     if (format == 1 || format == 13 || format == -16639)
         return i_CLIP != NULL && i_CLIP->len > 0 ? -1 : 0;
-#elif defined(__GEMX__)
+#elif defined(GX_ATARI)
     if (format == 1 || format == 13 || format == -16639)
     {
         char path[320];
@@ -592,7 +674,7 @@ int32_t gx_screen_tpp(void)
 #elif defined(__EMSCRIPTEN__)
     /* A CSS pixel is a 96th of an inch */
     return 15;
-#elif defined(__GEMX__)
+#elif defined(GX_ATARI)
     /* GEM's screen is taken as 96 dots an inch */
     return 15;
 #else
@@ -621,7 +703,7 @@ float gx_screen_size(int32_t height)
     return (float)GetSystemMetrics(height ? SM_CYSCREEN : SM_CXSCREEN) * (float)gx_screen_tpp();
 #elif defined(__EMSCRIPTEN__)
     return (float)nbw_screen(height) * (float)gx_screen_tpp();
-#elif defined(__GEMX__)
+#elif defined(GX_ATARI)
     /* The AES's desktop, the whole screen */
     short x = 0, y = 0, w = 0, h = 0;
     wind_get(0, WF_CURRXYWH, &x, &y, &w, &h);
@@ -699,7 +781,7 @@ void gx_screen_setpointer(int32_t p)
             name = cursors[i].name;
     }
     nbw_cursor(name);
-#elif defined(__GEMX__)
+#elif defined(GX_ATARI)
     /* GEM's mouse forms, the nearest of each (vbDefault: the arrow) */
     static const struct
     {
@@ -792,7 +874,7 @@ void gx_beep(void)
     MessageBeep(MB_OK);
 #elif defined(__EMSCRIPTEN__)
     nbw_beep();
-#elif defined(__GEMX__)
+#elif defined(GX_ATARI)
     /* The Atari's bell, TOS's sound list for it, through the XBIOS's YM2149 (libtos's Dosound),
      * which plays it in its own time */
     static const unsigned char BELL[] = {0x00, 0x34, 0x01, 0x00, 0x02, 0x00, 0x03, 0x00, 0x04, 0x00, 0x05, 0x00, 0x06, 0x00, 0x07, 0xFE,

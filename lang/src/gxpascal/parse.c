@@ -5300,7 +5300,10 @@ void p_rtti_thunks(P *p)
             case T_SET:
                 if (tn == NULL)
                     continue;
-                buf_printf(&b, "function NPRttiG%d(O: Pointer): Int64; var S: %s; R: Int64; begin S := %s(O).%s; R := 0; Move(S, R, 8); NPRttiG%d := R; end;\n",
+                /* (a set's first 64 elements as an Int64's bits, element I bit I: on a big-endian CPU byte by byte) */
+                buf_printf(&b, "function NPRttiG%d(O: Pointer): Int64; var S: %s; R: Int64; B: array[0..7] of Byte; I: Integer; "
+                           "begin S := %s(O).%s; R := 0; {$IFDEF ENDIAN_BIG} Move(S, B, 8); for I := 7 downto 0 do "
+                           "R := (R shl 8) or B[I]; {$ELSE} Move(S, R, 8); {$ENDIF} NPRttiG%d := R; end;\n",
                            no, tn, cn, s->name, no);
                 break;
             case T_REAL:
@@ -5383,7 +5386,9 @@ void p_rtti_thunks(P *p)
                 buf_add(&b, "; end;\n");
                 break;
             case T_SET:
-                buf_printf(&b, "procedure NPRttiS%d(O: Pointer; V: Int64); var S: %s; begin FillChar(S, SizeOf(S), 0); Move(V, S, 8); %s(O).%s := S; end;\n",
+                buf_printf(&b, "procedure NPRttiS%d(O: Pointer; V: Int64); var S: %s; B: array[0..7] of Byte; I: Integer; "
+                           "begin FillChar(S, SizeOf(S), 0); {$IFDEF ENDIAN_BIG} for I := 0 to 7 do begin B[I] := Byte(V); "
+                           "V := V shr 8; end; Move(B, S, 8); {$ELSE} Move(V, S, 8); {$ENDIF} %s(O).%s := S; end;\n",
                            no, tn, cn, s->name);
                 break;
             case T_CLASS:

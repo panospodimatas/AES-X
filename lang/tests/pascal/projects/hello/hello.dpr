@@ -24,5 +24,8 @@ begin
   {$IFDEF CPUWASM32}
   WriteLn('the target''s CPU');
   {$ENDIF}
+  {$IFDEF CPUM68K}
+  WriteLn('the target''s CPU');
+  {$ENDIF}
   WriteLn(Format('%d units', [2]));
 end.

@@ -39,6 +39,7 @@ struct _emitter_t
     Buf cbcode;     /* the np_cb_ routines */
     Buf rttidecl;   /* the run-time type information this unit names (nprtti.c holds it) */
     Vec rttiseen;   /* their numbers */
+    Buf rttifix;    /* (TOS) nprtti.c's pointers stored when the program starts: np_rtti_fix's */
 };
 
 /* What leaving a block needs: a loop (kind 0), a try's body (1 except, 2 finally), a handler (3) */
@@ -4589,11 +4590,15 @@ static const char *i_rtti(E *e, Type *t)
     return i_fmt(e, "((const void *)np_RTTI_%d)", id);
 }
 
-/* A packed C struct made field by field, and its initializer */
+/* A packed C struct made field by field, and its initializer.  (A12) On Atari TOS a pointer at an odd place is one
+   its loader cannot relocate (a TOS program's relocations are at even addresses): there each pointer is 0 in the
+   initializer and stored when the program starts (fix: np_rtti_fix's lines; the 68020's moves are unaligned) */
 typedef struct _rttibuild_t
 {
     Buf fields, init;
     int n;
+    Buf *fix;   /* (TOS) where the pointers' stores go, else NULL */
+    int id;
 } RB;
 
 static void rb_field(RB *r, const char *ctype, const char *suffix, const char *value)
@@ -4614,7 +4619,24 @@ static void rb_int(RB *r, const char *ctype, int64_t v)
 
 static void rb_ptr(RB *r, const char *value)
 {
+    if (r->fix != NULL && value != NULL && strcmp(value, "0") != 0)
+    {
+        buf_printf(r->fix, "    np_RTTI_%d.f%d = %s;\n", r->id, r->n, value);
+        value = NULL;
+    }
     rb_field(r, "const void *", "", value != NULL ? value : "0");
+}
+
+/* (A12) the target is Atari TOS's: tos-m68k */
+static int i_tos(NPascal *np)
+{
+    int i;
+    for (i = 0; i < np->defines.n; i++)
+    {
+        if (np_eq(np->defines.p[i], "TOS"))
+            return 1;
+    }
+    return 0;
 }
 
 static void rb_bytes(RB *r, const unsigned char *s, int len)
@@ -4892,6 +4914,8 @@ static void i_rtti_one(E *e, Buf *defs, Buf *ext, Type *t)
     NPascal *np = e->np;
     RB r = {{0}, {0}, 0};
     int kind = i_rtti_kind(t), id = t->rttiid;
+    r.id = id;
+    r.fix = i_tos(np) ? &e->rttifix : NULL;
     rb_int(&r, "uint8_t", kind);
     rb_ss(&r, i_rtti_name(np, t));
     switch (kind)
@@ -5096,8 +5120,9 @@ static void i_rtti_one(E *e, Buf *defs, Buf *ext, Type *t)
     default:
         break;
     }
-    buf_printf(defs, "struct __attribute__((packed)) np_rtti_%d\n{\n%s};\nconst struct np_rtti_%d np_RTTI_%d = {%s};\n\n",
-               id, r.fields.p != NULL ? r.fields.p : "", id, id, r.init.p != NULL ? r.init.p : "");
+    buf_printf(defs, "struct __attribute__((packed)) np_rtti_%d\n{\n%s};\n%sstruct np_rtti_%d np_RTTI_%d = {%s};\n\n",
+               id, r.fields.p != NULL ? r.fields.p : "", r.fix != NULL ? "" : "const ", id, id,
+               r.init.p != NULL ? r.init.p : "");
     buf_free(&r.fields);
     buf_free(&r.init);
 }
@@ -5269,7 +5294,8 @@ static void i_rtti_file(NPascal *np)
     o = i_out(np, "nprtti.c");
     buf_add(&o->text, "/* nprtti.c: run-time type information (TypeInfo, ClassInfo, published properties), by gxpascal */\n\n#include <nprt/nprt.h>\n\n");
     for (i = 1; i <= np->rttis.n; i++)
-        buf_printf(&o->text, "extern const struct np_rtti_%d np_RTTI_%d;\nconst void *const np_RTTIREF_%d = &np_RTTI_%d;\n", i, i, i, i);
+        buf_printf(&o->text, "extern %sstruct np_rtti_%d np_RTTI_%d;\nconst void *const np_RTTIREF_%d = &np_RTTI_%d;\n",
+                   i_tos(np) ? "" : "const ", i, i, i, i);
     buf_add(&o->text, "\n");
     if (ext.p != NULL)
     {
@@ -5278,6 +5304,9 @@ static void i_rtti_file(NPascal *np)
     }
     if (defs.p != NULL)
         buf_add(&o->text, defs.p);
+    if (e->rttifix.p != NULL)       /* (TOS: the pointers, before the program's first statement) */
+        buf_printf(&o->text, "__attribute__((constructor)) static void np_rtti_fix(void)\n{\n%s}\n\n", e->rttifix.p);
+    buf_free(&e->rttifix);
     /* the types with extended information (the Rtti unit's list) */
     for (i = 0; i < np->rttixtypes.n; i++)
     {

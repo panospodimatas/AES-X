@@ -1,0 +1,13 @@
+bitmap: 40x30 FALSE FFFFFF
+fill: 0000FF rect: 00FF00 FF0000
+line: FF0000 pixel: 00FFFF ellipse: 800000 FFFFFF
+pen: 39,20 outside: -1
+text: TRUE TRUE TRUE FALSE
+polygon: FF00FF
+draw: 808000 808000
+file: 40x30 0000FF 00FFFF
+assign: 50x30 00FF00 FFFFFF
+load: EInvalidGraphic
+colours: 030201 3 F0F0F0 0000FF
+image: 64x48 008000 FFFFFF
+controls: TRUE TRUE TRUE TRUE

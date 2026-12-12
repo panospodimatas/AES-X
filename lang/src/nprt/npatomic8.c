@@ -1,6 +1,6 @@
 /*
  * AES-X
- * nprt (and gxrt, gxrt/gxatomic8.c): the 64-bit atomics where the CPU has none -- 32-bit RISC-V (A12)
+ * nprt (and gxrt, gxrt/gxatomic8.c): the 64-bit atomics where the CPU has none -- 32-bit RISC-V, the 68000s (A12)
  *
  * clang calls libatomic's __atomic_*_8 for an 8-byte atomic the CPU cannot do (rv32's A extension is 32-bit only), and
  * the systems' C libraries (NetBSD's, Buildroot's) give only the 1-, 2- and 4-byte ones.  These do it under one of 16
@@ -10,7 +10,7 @@
 
 typedef int npatomic8_unit;          /* (ISO C: not an empty unit elsewhere) */
 
-#if defined(__riscv) && __riscv_xlen == 32 && !defined(__GCC_HAVE_SYNC_COMPARE_AND_SWAP_8)
+#if ((defined(__riscv) && __riscv_xlen == 32) || defined(__m68k__)) && !defined(__GCC_HAVE_SYNC_COMPARE_AND_SWAP_8)
 
 #include <stdint.h>
 

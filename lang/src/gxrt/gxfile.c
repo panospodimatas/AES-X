@@ -1278,6 +1278,9 @@ GxStr gx_curdir(void)
 static DIR *i_DIR = NULL;
 static char i_DIRPAT[1024];
 static int32_t i_DIRATTR = 0;
+#if !defined(DT_DIR)
+static char i_DIRDIR[1024];   /* (its folder: TOS, whose entries have no d_type) */
+#endif
 
 static GxStr i_dir_next(void)
 {
@@ -1286,12 +1289,23 @@ static GxStr i_dir_next(void)
     {
         if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0)
             continue;
+#if defined(DT_DIR)
         if (e->d_type == DT_DIR && !(i_DIRATTR & 16))
             continue;
+#else
+        /* (TOS's MiNTLib: no d_type -- the entry's own stat) */
+        {
+            char full[1400];
+            struct stat st;
+            snprintf(full, sizeof(full), "%s/%s", i_DIRDIR, e->d_name);
+            if (stat(full, &st) == 0 && S_ISDIR(st.st_mode) && !(i_DIRATTR & 16))
+                continue;
+        }
+#endif
         /* Hidden: a name that starts with '.' (vbHidden shows them) */
         if (e->d_name[0] == '.' && !(i_DIRATTR & 2))
             continue;
-#if defined(__GEMX__)
+#if defined(GX_ATARI)
         if (fnmatch(i_DIRPAT, e->d_name, FNM_CASEFOLD) == 0)
 #else
         if (fnmatch(i_DIRPAT, e->d_name, 0) == 0)
@@ -1328,6 +1342,9 @@ GxStr gx_dir(GxStr pattern, int32_t attr)
     if (strcmp(i_DIRPAT, "*.*") == 0)
         snprintf(i_DIRPAT, sizeof(i_DIRPAT), "*");
     i_DIR = opendir(dir);
+#if !defined(DT_DIR)
+    snprintf(i_DIRDIR, sizeof(i_DIRDIR), "%s", dir);
+#endif
     return i_dir_next();
 }
 

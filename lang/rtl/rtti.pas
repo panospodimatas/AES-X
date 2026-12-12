@@ -721,6 +721,21 @@ end;
 { ------------------------------------------------------------------------------------------- }
 { Values by their type: size, reference, release }
 
+function ValueSize(TI: PTypeInfo): SizeInt; forward;
+
+{ (A12) an ordinal held wider (Size bytes at P) as a TI's value: its low bytes -- on a big-endian CPU (m68k) its last }
+function OrdAt(P: Pointer; Size: SizeInt; TI: PTypeInfo): Pointer;
+var
+  N: SizeInt;
+begin
+  Result := P;
+{$IFDEF ENDIAN_BIG}
+  N := ValueSize(TI);
+  if (N > 0) and (N < Size) then
+    Result := Pointer(PtrUInt(P) + PtrUInt(Size - N));
+{$ENDIF}
+end;
+
 function ValueSize(TI: PTypeInfo): SizeInt;
 var
   TD: PTypeData;
@@ -1030,7 +1045,7 @@ end;
 
 class procedure TValue.Make(AValue: NativeInt; ATypeInfo: PTypeInfo; out Result: TValue);
 begin
-  TValue.Make(@AValue, ATypeInfo, Result);
+  TValue.Make(OrdAt(@AValue, SizeOf(AValue), ATypeInfo), ATypeInfo, Result);
 end;
 
 class procedure TValue.MakeWithoutCopy(ABuffer: Pointer; ATypeInfo: PTypeInfo; out Result: TValue);
@@ -1056,7 +1071,7 @@ class function TValue.FromOrdinal(ATypeInfo: PTypeInfo; AValue: Int64): TValue;
 begin
   if (ATypeInfo = nil) or not (ATypeInfo^.Kind in [tkInteger, tkChar, tkEnumeration, tkBool, tkWChar, tkInt64, tkQWord]) then
     raise EInvalidCast.Create(SErrInvalidTypecast);
-  TValue.Make(@AValue, ATypeInfo, Result);
+  TValue.Make(OrdAt(@AValue, SizeOf(AValue), ATypeInfo), ATypeInfo, Result);
 end;
 
 class function TValue.FromArray(ArrayTypeInfo: PTypeInfo; const Values: array of TValue): TValue;
@@ -1222,7 +1237,7 @@ begin
     if (K = tkEnumeration) and (Kind = tkEnumeration) and (GetTypeData(ATypeInfo)^.BaseType <> GetTypeData(FTypeInfo)^.BaseType) then
       Exit(False);
     I64 := AsOrdinal;
-    TValue.Make(@I64, ATypeInfo, AResult);
+    TValue.Make(OrdAt(@I64, SizeOf(I64), ATypeInfo), ATypeInfo, AResult);
     Exit;
   end;
   if K = tkFloat then

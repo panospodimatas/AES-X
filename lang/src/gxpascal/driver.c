@@ -143,9 +143,15 @@ uint32_t npascal_compile(NPascal *np)
         static const char *const modes[] = {"GXPASCAL", "FPC_DELPHI", "VER_TP", "PUREPASCAL", "STPASCAL", "PERSONALPASCAL", "FPC"};
         npascal_define(np, modes[0]);
         npascal_define(np, modes[np->mode + 1]);
-        /* every target's bytes are little-endian (a target, -T, says the rest) */
-        npascal_define(np, "ENDIAN_LITTLE");
-        npascal_define(np, "FPC_LITTLE_ENDIAN");
+        /* every target's bytes are little-endian (a target, -T, says the rest), but a big-endian one's: (A12)
+           tos-m68k, its -T ENDIAN_BIG */
+        for (i = 0; i < np->defines.n && !np_eq((const char *)np->defines.p[i], "ENDIAN_BIG"); i++)
+            ;
+        if (i == np->defines.n)
+        {
+            npascal_define(np, "ENDIAN_LITTLE");
+            npascal_define(np, "FPC_LITTLE_ENDIAN");
+        }
     }
     np_system(np);
     {

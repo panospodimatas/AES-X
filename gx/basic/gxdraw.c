@@ -346,6 +346,44 @@ static WCHAR *i_wide(const char *s)
 }
 #endif
 
+#if defined(__MINT__)
+/* (A12) TOS: a folder made whole as Windows's GetFullPathName makes one -- the current folder before it, its . and ..
+ * gone, its links kept (FreeMiNT's U: is links: /tmp, a drive's /c; realpath would give their targets) */
+static char *i_mint_full(const char *given, char *full, size_t size)
+{
+    char tmp[PATH_MAX];
+    size_t n = 0;
+    if (given[0] == '/')
+        snprintf(tmp, sizeof(tmp), "%s", given);
+    else if (getcwd(tmp, sizeof(tmp)) == NULL || strlen(tmp) + strlen(given) + 2 > sizeof(tmp))
+        return NULL;
+    else
+        strcat(strcat(tmp, "/"), given);
+    for (char *seg = strtok(tmp, "/"); seg != NULL; seg = strtok(NULL, "/"))
+    {
+        if (strcmp(seg, ".") == 0)
+            continue;
+        if (strcmp(seg, "..") == 0)
+        {
+            while (n > 0 && full[n - 1] != '/')
+                --n;
+            if (n > 0)
+                --n;
+            continue;
+        }
+        if (n + strlen(seg) + 2 > size)
+            return NULL;
+        full[n++] = '/';
+        memcpy(full + n, seg, strlen(seg));
+        n += strlen(seg);
+    }
+    if (n == 0)
+        full[n++] = '/';
+    full[n] = '\0';
+    return full;
+}
+#endif
+
 /* A folder made whole, no separator at the end but a root's; "c: [LABEL]": that drive's current folder; NULL: no
  * such folder */
 static char *i_folder(const char *path)
@@ -379,8 +417,14 @@ static char *i_folder(const char *path)
     for (size_t i = 0; given[i] != '\0'; ++i)
         if (given[i] == '\\')
             given[i] = '/';
+#if defined(__MINT__)
+    if (given[0] == '\0' || i_mint_full(given, full, sizeof(full)) == NULL || stat(full, &st) != 0 ||
+        !S_ISDIR(st.st_mode))
+        return NULL;
+#else
     if (given[0] == '\0' || realpath(given, full) == NULL || stat(full, &st) != 0 || !S_ISDIR(st.st_mode))
         return NULL;
+#endif
     return strdup(full);
 #endif
 }

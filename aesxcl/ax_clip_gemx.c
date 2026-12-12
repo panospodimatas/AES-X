@@ -9,6 +9,11 @@
 #include <string.h>
 #include <errno.h>
 #include <sys/stat.h>
+#if defined(__MINT__)
+#include <dirent.h>
+#include <strings.h>
+#include <unistd.h>
+#endif
 #include "ax_int.h"
 
 /* the scrap folder's file NAME (made, with the folder, if asked): 1 */
@@ -33,6 +38,28 @@ static int scrap_file(const char *name, int make, char *out, size_t room)
         mkdir(dir, 0700);
     }
     return snprintf(out, room, "%s/%s", dir, name) < (int)room;
+}
+
+/* GEM's rule, the scrap folder's SCRAP.* gone (scrp_clear; on TOS, A12, by hand too: XaAES's scrp_clear leaves them) */
+static void clear_scrap(void)
+{
+    scrp_clear();
+#if defined(__MINT__)
+    char p[320];
+    if (!scrap_file("", 0, p, sizeof(p)))
+        return;
+    size_t n = strlen(p);
+    DIR *d = opendir(p);
+    struct dirent *e;
+    while (d && (e = readdir(d)) != NULL)
+        if (strncasecmp(e->d_name, "SCRAP.", 6) == 0 && n + strlen(e->d_name) < sizeof(p)) {
+            strcpy(p + n, e->d_name);
+            unlink(p);
+            p[n] = 0;
+        }
+    if (d)
+        closedir(d);
+#endif
 }
 
 static int exists(const char *name)
@@ -81,7 +108,7 @@ static int spill(const char *name, const void *data, size_t n)
     char p[320];
     if (!scrap_file(name, 1, p, sizeof(p)))
         return 0;
-    scrp_clear();                           /* GEM's rule: the folder's SCRAP.* gone first */
+    clear_scrap();                          /* GEM's rule: the folder's SCRAP.* gone first */
     FILE *f = fopen(p, "wb");
     if (!f)
         return 0;
@@ -119,7 +146,7 @@ int ax_clipboard_set_text(const char *utf8)
 
 void ax_clipboard_clear(void)
 {
-    scrp_clear();
+    clear_scrap();
 }
 
 int ax_clipboard_set_picture(const uint32_t *argb, int w, int h)
@@ -132,7 +159,7 @@ int ax_clipboard_set_picture(const uint32_t *argb, int w, int h)
     AxCanvas *cv = ax_cv_new(w, h);
     int cw, ch;
     memcpy(ax_cv_pixels(cv, &cw, &ch), argb, sizeof(uint32_t) * (size_t)w * (size_t)h);
-    scrp_clear();
+    clear_scrap();
     int ok = ax_cv_save(cv, p);
     ax_cv_free(cv);
     return ok;

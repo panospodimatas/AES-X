@@ -35,7 +35,7 @@
 
 #if defined(_WIN32)
 #include <windows.h>
-#elif defined(__GEMX__)
+#elif defined(GX_ATARI)
 #include <mint/cookie.h>
 #else
 #include <langinfo.h>
@@ -283,7 +283,7 @@ static void i_web(const char *name)
         p = i_line(p, i_loc.adays[i], sizeof(i_loc.adays[i]));
 }
 
-#elif defined(__GEMX__)
+#elif defined(GX_ATARI)
 
 /*
  * The regions as GemX's Settings list them (its gem/desktop/deskset.c): the
@@ -634,7 +634,7 @@ void i_locale(void)
     /* GXRT_LOCALE's, or the browser's language */
     (void)i;
     i_web(env != NULL ? env : "");
-#elif defined(__GEMX__)
+#elif defined(GX_ATARI)
     /* GXRT_LOCALE's (en-US: VB6's own), or LANG's, the user's */
     (void)i;
     if (env != NULL && env[0] != '\0')

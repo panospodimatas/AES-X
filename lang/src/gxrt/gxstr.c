@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wctype.h>
-#if !defined(_WIN32) && !defined(__EMSCRIPTEN__) && !defined(__GEMX__)
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__) && !defined(GX_ATARI)
 #include <locale.h>
 #endif
 
@@ -33,7 +33,7 @@ static uint32_t i_case(uint32_t cp, int upper)
     if (upper)
         return (uint32_t)(uintptr_t)CharUpperW((LPWSTR)(uintptr_t)cp) & 0xFFFF;
     return (uint32_t)(uintptr_t)CharLowerW((LPWSTR)(uintptr_t)cp) & 0xFFFF;
-#elif defined(__EMSCRIPTEN__) || defined(__GEMX__)
+#elif defined(__EMSCRIPTEN__) || defined(GX_ATARI)
     return upper ? (uint32_t)towupper((wint_t)cp) : (uint32_t)towlower((wint_t)cp);
 #else
     static locale_t loc = (locale_t)0;

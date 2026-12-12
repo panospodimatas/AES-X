@@ -12,7 +12,9 @@
 
 #include "aes.h"            /* (gemlib's <gem.h>: the AES and the VDI together) */
 
-#ifndef WHITE                /* the VDI's colours by name, as GemX's <vdi.h> has them (gemlib: G_WHITE ...) */
+/* the VDI's colours by name, as GemX's <vdi.h> has them (gemlib: G_WHITE ...) -- but under the BGI's graphics.h
+ * (__COLORS), whose names they are too, with its own numbers */
+#if !defined(WHITE) && !defined(__COLORS)
 enum { WHITE, BLACK, RED, GREEN, BLUE, CYAN, YELLOW, MAGENTA, LWHITE, LBLACK, LRED, LGREEN, LBLUE, LCYAN, LYELLOW,
        LMAGENTA };
 #endif

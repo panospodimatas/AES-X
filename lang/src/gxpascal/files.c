@@ -147,7 +147,7 @@ void npascal_search_tp(NPascal *np, const char *dir)
 
 void npascal_search_root(NPascal *np, const char *root)
 {
-    /* Turbo Pascal's world; on GemX Atari's GEM Pascal before it: Free Pascal's Gem, Tos, AES and VDI
+    /* Turbo Pascal's world; on GemX and TOS (A12) Atari's GEM Pascal before it: Free Pascal's Gem, Tos, AES and VDI
        units, then ObjectGEM's (its Objects the one there) */
     static const char *const tp[] = {"gxpascal/fpc/objects", "gxpascal/fpc/fv"};
     static const char *const gem[] = {"gxpascal/fpc/tosunits", "gxpascal/objectgem"};
@@ -159,7 +159,7 @@ void npascal_search_root(NPascal *np, const char *root)
     npascal_search(np, d);
     for (i = 0; i < np->defines.n; i++)
     {
-        if (np_eq(np->defines.p[i], "GEMX"))
+        if (np_eq(np->defines.p[i], "GEMX") || np_eq(np->defines.p[i], "TOS"))
         {
             int g;
             for (g = 0; g < 2; g++)
@@ -253,7 +253,8 @@ char *np_load_default(void *user, const char *name, int include, const char *fro
 /*
  * Delphi's and Free Pascal's symbols for a target as AESBuilder names it (A11: its targets\NAME.ini's): a system
  * and a CPU -- windows-, linux-, freebsd-, netbsd-, gemx- with x64, x32 (or x86), arm64, arm32 (or arm), riscv64, riscv32 --
- * or web; x64, x86 and arm64 alone are Windows's.  All little-endian: ENDIAN_LITTLE, FPC_LITTLE_ENDIAN.
+ * or web; x64, x86 and arm64 alone are Windows's; (A12) tos-m68k, Atari TOS (Free Pascal's ATARI).  All little-endian,
+ * ENDIAN_LITTLE and FPC_LITTLE_ENDIAN, but the 68000's: ENDIAN_BIG, FPC_BIG_ENDIAN.
  */
 static void i_defines(NPascal *np, const char *s)
 {
@@ -282,6 +283,7 @@ int npascal_target(NPascal *np, const char *target)
         {"freebsd", "FREEBSD BSD UNIX POSIX"},
         {"netbsd", "NETBSD BSD UNIX POSIX"},
         {"gemx", "GEMX LINUX UNIX POSIX"},
+        {"tos", "ATARI TOS MINT"},
     }, CPUS[] = {
         {"x64", "CPUX64 CPUAMD64 CPUX86_64 CPU64 CPU64BITS"},
         {"x32", "CPUX86 CPUI386 CPU386 CPU32 CPU32BITS"},
@@ -291,6 +293,7 @@ int npascal_target(NPascal *np, const char *target)
         {"arm", "CPUARM CPUARM32 CPU32 CPU32BITS"},
         {"riscv64", "CPURISCV64 CPURISCV CPU64 CPU64BITS"},
         {"riscv32", "CPURISCV32 CPURISCV CPU32 CPU32BITS"},
+        {"m68k", "CPUM68K CPU68 CPU68K CPU32 CPU32BITS"},
     };
     const char *dash = strchr(target, '-'), *cpu = dash != NULL ? dash + 1 : target;
     size_t sys = dash != NULL ? (size_t)(dash - target) : 0;
@@ -314,7 +317,7 @@ int npascal_target(NPascal *np, const char *target)
             if (i == 0 && strstr(CPUS[j].defs, "CPU64 ") != NULL)
                 npascal_define(np, "WIN64");        /* (Windows 64-bit's) */
             i_defines(np, CPUS[j].defs);
-            i_defines(np, "ENDIAN_LITTLE FPC_LITTLE_ENDIAN");
+            i_defines(np, strcmp(cpu, "m68k") == 0 ? "ENDIAN_BIG FPC_BIG_ENDIAN" : "ENDIAN_LITTLE FPC_LITTLE_ENDIAN");
             return 1;
         }
     }

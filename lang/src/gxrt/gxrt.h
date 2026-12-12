@@ -16,6 +16,12 @@
 #include <stdint.h>
 #include <stddef.h>
 
+/* (A12) the Atari's own calls -- GEM's scrap, the AES's desktop and mouse forms, the XBIOS, _IDT -- GemX's, and
+ * TOS's (FreeMiNT's MiNTLib) */
+#if defined(__GEMX__) || defined(__MINT__)
+#define GX_ATARI 1
+#endif
+
 #if defined(__GNUC__) || defined(__clang__)
 #define GX_NORETURN __attribute__((noreturn))
 #else

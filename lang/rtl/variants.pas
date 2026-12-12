@@ -129,6 +129,19 @@ type
   TVarData = record
     VType: TVarType;
     case Integer of
+{$IFDEF ENDIAN_BIG}
+      { (A12: big-endian -- m68k's: the smaller ones at the Int64's low end, as the value has them) }
+      0: (VPad0: array[0..5] of Byte; VSmallInt: SmallInt);
+      1: (VPad1: LongInt; VInteger: LongInt);
+      2: (VPad2: array[0..6] of Byte; VShortInt: ShortInt);
+      3: (VPad3: array[0..6] of Byte; VByte: Byte);
+      4: (VPad4: array[0..5] of Byte; VWord: Word);
+      5: (VPad5: LongInt; VLongWord: LongWord);
+      6: (VInt64: Int64);
+      7: (VQWord: QWord);
+      8: (VPad8: array[0..5] of Byte; VBoolean: WordBool);
+      9: (VPad9: LongInt; VError: LongWord);
+{$ELSE}
       0: (VSmallInt: SmallInt);
       1: (VInteger: LongInt);
       2: (VShortInt: ShortInt);
@@ -139,6 +152,7 @@ type
       7: (VQWord: QWord);
       8: (VBoolean: WordBool);
       9: (VError: LongWord);
+{$ENDIF}
       10: (VReals: Int64; VDouble: Double);
       11: (VReals2: Int64; VDate: Double);
       12: (VReals3: Int64; VCurrency: Double);

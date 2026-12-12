@@ -361,9 +361,9 @@ static int button_now(short clicks, short mask, short state)
     return (g_mb & mask) == (state & mask);
 }
 
-short tos_evnt_multi(short type, short clicks, short mask, short state, short m1f, short m1x, short m1y, short m1w,
-                     short m1h, short m2f, short m2x, short m2y, short m2w, short m2h, short *msg,
-                     unsigned long timer, short *mx, short *my, short *mb, short *ks, short *key, short *nclk)
+static short evnt_wait(short type, short clicks, short mask, short state, short m1f, short m1x, short m1y, short m1w,
+                       short m1h, short m2f, short m2x, short m2y, short m2w, short m2h, short *msg,
+                       unsigned long timer, short *mx, short *my, short *mb, short *ks, short *key, short *nclk)
 {
     if (!playing())
         return mt_evnt_multi(type, clicks, mask, state, m1f, m1x, m1y, m1w, m1h, m2f, m2x, m2y, m2w, m2h, msg,
@@ -441,6 +441,34 @@ short tos_evnt_multi(short type, short clicks, short mask, short state, short m1
     if (got & MU_KEYBD)
         g_ks = 0;
     return got;
+}
+
+extern int gx_tos_idle(void) __attribute__((weak));     /* (gx's green threads, tos\gxcompat: libgxrt's) */
+
+/* (gx's green threads: before the AES waits, their turn; while one still can run, the wait a moment at a time, the
+   caller's events only) */
+short tos_evnt_multi(short type, short clicks, short mask, short state, short m1f, short m1x, short m1y, short m1w,
+                     short m1h, short m2f, short m2x, short m2y, short m2w, short m2h, short *msg,
+                     unsigned long timer, short *mx, short *my, short *mb, short *ks, short *key, short *nclk)
+{
+    long long end = (type & MU_TIMER) ? now_ms() + (long long)timer : -1;
+    while (gx_tos_idle && gx_tos_idle()) {
+        long long left = end < 0 ? 20 : end - now_ms();
+        short r = evnt_wait(type | MU_TIMER, clicks, mask, state, m1f, m1x, m1y, m1w, m1h, m2f, m2x, m2y, m2w, m2h,
+                            msg, left > 20 ? 20 : left < 0 ? 0 : (unsigned long)left, mx, my, mb, ks, key, nclk);
+        if (!(type & MU_TIMER))
+            r &= ~MU_TIMER;
+        else if (r & MU_TIMER && now_ms() < end)
+            r &= ~MU_TIMER;
+        if (r)
+            return r;
+    }
+    if (end >= 0) {
+        long long left = end - now_ms();
+        timer = left > 0 ? (unsigned long)left : 0;
+    }
+    return evnt_wait(type, clicks, mask, state, m1f, m1x, m1y, m1w, m1h, m2f, m2x, m2y, m2w, m2h, msg, timer, mx, my,
+                     mb, ks, key, nclk);
 }
 
 short tos_graf_mkstate(short *mx, short *my, short *mb, short *ks)

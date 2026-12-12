@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-#   py -I tos\build.py [lib|demos|all]          (default all)
+#   py -I tos\build.py [lib|demos|gx|all]       (default all)
 #
 # The m68k-atari-mintelf toolchain (tos\toolchain\mint.sh's Windows-hosted one: GCC 13, MiNTLib, fdlibm, gemlib) in
 # AXL_M68K (default D:\claudelocal\m68k-mint).  AESXCL's C and C++ as on GemX -- aesxcl\*.c but the Windows files,
@@ -24,7 +24,8 @@ import shutil
 import subprocess
 import sys
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
 GEMX = os.environ.get('AXL_GEMX', r'D:\claudelocal\wt\GemX')
 TC = os.environ.get('AXL_M68K', r'D:\claudelocal\m68k-mint')
 CTOP = os.environ.get('AXL_CROSS', r'D:\claudelocal\aesxcl-sdk')
@@ -79,7 +80,8 @@ def stage():
     p = os.path.join(gem, 'theme.c')
     with open(p, encoding='utf-8', errors='surrogateescape', newline='') as f:
         text = f.read()
-    quiet = re.sub(r'    if \(rc < 0\)\r?\n        fprintf\(stderr, "theme: no %s -- the built-in defaults\\n", path\);',
+    quiet = re.sub(r'    if \(rc < 0\)\r?\n        fprintf\(stderr, "theme: no %s -- the built-in defaults\\n", '
+                   r'path\);',
                    "    (void)rc;                                /* (AES-X: TOS, no themes' folder) */", text)
     if quiet == text:
         die('gem\\theme.c: its "theme: no ..." line not found (GemX changed it: tos\\build.py)')
@@ -174,12 +176,74 @@ def programs(a):
     print('tos: %s (HELLO.PRG, %d demos, AUTORUN.PRG)' % (OUT, len(DEMOS)), flush=True)
 
 
+# gx's C for a program, as gx.txt has it ({kit}: targets\tos-m68k): the gx libraries' own flags too.  (MiNTLib's
+# math.h has the 68881's round, floor and the rest inline: its round halves to even, not as C's -- libm's then;
+# gxtls.h: _Thread_local a section of its own, the green threads' -- tos\gxcompat\pthread.h)
+GX_CFLAGS = ['-std=gnu11', '-fwrapv', '-D_GNU_SOURCE', '-D__NO_MATH_INLINES', '-include', 'gxtls.h']
+# (its link: nanosleep and usleep the green threads', each a turn for the others meanwhile)
+GX_LDFLAGS = ['-Wl,--wrap=nanosleep,--wrap=usleep']
+GX_INC = ['include', 'include/aesxcl', 'include/gxcompat']
+# (libaesxcl.a in each: the TOS AES's calls, tos\\inject_tos.c's -- the BGI's window and the run time's use them too)
+GX_LIBS = {'basic': ['-lgxrt', '-laesxcl'], 'basic-gui': ['-lgxbasic', '-lgx', '-lgxrt', '-laesxcl'],
+           'pascal': ['-lnprt', '-lgxrt', '-lbgi', '-laesxcl'],
+           'pascal-gui': ['-lgxpgui', '-lgxbasic', '-lgx', '-lnprt', '-lgxrt', '-lbgi', '-laesxcl'],
+           'c-bgi': ['-lbgi', '-lgxrt', '-laesxcl']}
+
+
+def gx():
+    """(A12) gxBasic's and gxPascal's libraries and headers into targets\\tos-m68k, as linux\\cross.py's gx() makes
+    them -- from the tree itself; tos\\gxcompat's headers and calls where MiNTLib has none (threads, posix_spawn,
+    dlopen, mmap)"""
+    lang, gxd, compat = os.path.join(REPO, 'lang', 'src'), os.path.join(REPO, 'gx'), os.path.join(HERE, 'gxcompat')
+    inc = ['-I' + lang, '-I' + os.path.join(gxd, 'include'), '-I' + os.path.join(REPO, 'aesxcl', 'ncomp'),
+           '-I' + compat] + GX_CFLAGS[1:]
+
+    def c(d):
+        return sorted(glob.glob(os.path.join(d, '*.c')))
+    libs = [('gxrt', c(os.path.join(lang, 'gxrt')) + [os.path.join(compat, 'gxcompat.c')]),
+            ('nprt', c(os.path.join(lang, 'nprt'))), ('bgi', c(os.path.join(lang, 'bgi'))), ('gx', c(gxd)),
+            ('gxbasic', c(os.path.join(gxd, 'basic')) + [os.path.join(lang, 'ncomp', 'ncdialog.c')]),
+            ('gxpgui', c(os.path.join(gxd, 'pascal')))]
+    libdir = os.path.join(SDK, 'lib')
+    for name, srcs in libs:
+        objs = compile('gx_' + name, srcs, inc)
+        a = os.path.join(libdir, 'lib%s.a' % name)
+        if os.path.exists(a):
+            os.remove(a)
+        r = subprocess.run([tool('ar'), 'rcs', a] + objs, capture_output=True, text=True)
+        if r.returncode:
+            die('lib%s.a: %s' % (name, r.stderr))
+    top = os.path.join(SDK, 'include')
+    for sub, fs in (('gxrt', [os.path.join(lang, 'gxrt', 'gxrt.h'), os.path.join(lang, 'gxrt', 'gxrt.inl')]),
+                    ('nprt', [os.path.join(lang, 'nprt', 'nprt.h')]),
+                    ('osapp', [os.path.join(gxd, 'include', 'osapp', 'osmain.h')]),
+                    ('ncomp', [os.path.join(REPO, 'aesxcl', 'ncomp', 'ncomp.h'),
+                               os.path.join(REPO, 'aesxcl', 'ncomp', 'ncompc.h'),
+                               os.path.join(gxd, 'include', 'ncomp', 'ncomprt.h')]),
+                    ('', [os.path.join(lang, 'bgi', 'graphics.h')]),
+                    ('gxcompat', glob.glob(os.path.join(compat, '*.h'))),
+                    ('gxcompat/sys', glob.glob(os.path.join(compat, 'sys', '*.h')))):
+        os.makedirs(os.path.join(top, sub), exist_ok=True)
+        for f in fs:
+            shutil.copyfile(f, os.path.join(top, sub, os.path.basename(f)))
+    with open(os.path.join(libdir, 'gx.txt'), 'w') as f:      # (how a gx program builds: AESBuilder's, tos\gxtest.py's)
+        f.write('# gxBasic and gxPascal on TOS: gxbasic or gxpascal -T tos-m68k, then GCC on their C '
+                '({kit}: this kit)\n')
+        f.write('cflags: %s\n' % ' '.join(CPU + GX_CFLAGS + ['-I{kit}/' + i for i in GX_INC]))
+        for k, v in GX_LIBS.items():
+            f.write('%s: %s\n' % (k, ' '.join(CPU + GX_LDFLAGS + ['-L{kit}/lib', '-Wl,--start-group'] + v +
+                                              ['-lgem', '-lm', '-Wl,--end-group'])))
+    print('tos: gx\'s libraries (%s)' % ', '.join('lib%s.a' % n for n, _ in libs), flush=True)
+
+
 def main(argv):
     what = argv[0] if argv else 'all'
-    if what not in ('lib', 'demos', 'all'):
-        die('py -I tos\\build.py [lib|demos|all]')
+    if what not in ('lib', 'demos', 'gx', 'all'):
+        die('py -I tos\\build.py [lib|demos|gx|all]')
     stage()
     a = library() if what in ('lib', 'all') else os.path.join(SDK, 'lib', 'libaesxcl.a')
+    if what in ('gx', 'all'):
+        gx()
     if what in ('demos', 'all'):
         programs(a)
 

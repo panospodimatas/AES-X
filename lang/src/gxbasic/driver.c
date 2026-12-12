@@ -286,9 +286,9 @@ int nbasic_target(NBasic *nb, const char *target)
         const char *defs;
     } SYSTEMS[] = {
         {"windows", ""}, {"linux", "Linux Unix"}, {"freebsd", "FreeBSD BSD Unix"}, {"netbsd", "NetBSD BSD Unix"},
-        {"gemx", "GemX Linux Unix"},
+        {"gemx", "GemX Linux Unix"}, {"tos", "Atari TOS Unix"},     /* (TOS: FreeMiNT's MiNTLib, POSIX's paths) */
     };
-    static const char *const CPUS[] = {"x64", "x32", "x86", "arm64", "arm32", "arm", "riscv64", "riscv32"};
+    static const char *const CPUS[] = {"x64", "x32", "x86", "arm64", "arm32", "arm", "riscv64", "riscv32", "m68k"};
     const char *dash = strchr(target, '-'), *cpu = dash != NULL ? dash + 1 : target, *s;
     size_t sys = dash != NULL ? (size_t)(dash - target) : 0;
     int i, j, known = 0;

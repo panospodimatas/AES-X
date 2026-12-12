@@ -182,6 +182,33 @@ GCC has not. Not there yet: the colour and font dialogs (the AES has none), tool
 `tos\test.py` runs gate ax0's cases (29 of them, all passing) on four TTs at once in Hatari (`tos\hatari\run.py`:
 EmuTOS, FreeMiNT, XaAES), a script played in the program (`tos\inject_tos.c`, `AESW_INJECT`).
 
+### gxBasic and gxPascal on TOS
+
+`gxbasic -T tos-m68k` and `gxpascal -T tos-m68k` make the C, and the m68k GCC builds it as `lib\gx.txt` says: its
+`cflags:` line, then the link line of the program's kind (`basic`, `basic-gui`, `pascal`, `pascal-gui`, `c-bgi`), `{kit}`
+being `targets\tos-m68k`. `tos\build.py gx` makes the libraries (`libgxrt`, `libnprt`, `libbgi`, `libgx`,
+`libgxbasic`, `libgxpgui`; `libaesxcl` in every link: the run times call the AES) and the headers. Every program is a
+`.PRG`, a GEM program: the run times use the AES (the scrap is the Clipboard, the desktop is the Screen). gxBasic's
+constants there are `Atari`, `TOS` and `Unix` (MiNTLib's POSIX paths: `/d/DIR`); gxPascal's `ATARI`, `TOS`, `MINT`,
+`CPUM68K` and `ENDIAN_BIG`, with Free Pascal's Atari units and ObjectGEM on its path as on GemX.
+
+What MiNTLib lacks is in `tos\gxcompat` (in `libgxrt`): POSIX threads as green threads, each with its own stack
+(MiNTLib's `makecontext`, `swapcontext`), one running at a time. Another thread gets its turn when the running one
+waits: a lock, a condition, a join, `sched_yield`, `nanosleep` and `usleep` (the link line's `--wrap`), and an event
+loop's AES wait (`tos_evnt_multi` calls `gx_tos_idle`). They are not pre-emptive: a thread that never waits runs to
+its end first. `_Thread_local` is section `gxtls` (`-include gxtls.h`), the running thread's copy there. Also
+`posix_spawn` (by `vfork`), no `dlopen` but the program's own, anonymous `mmap` only. The program's path is
+FreeMiNT's `/kern/self/fname` (a GEM program's `argv[0]` is empty).
+
+The 68881's `fint` rounds halves to even, and fdlibm's `round` and `lround` and MiNTLib's inline maths used it:
+`tos\toolchain\mint.sh` builds fdlibm with its C ones, and `gx.txt`'s cflags have `-D__NO_MATH_INLINES`. Hatari's TT
+runs its FPU as Softfloat (`run.py`: the host FPU's emulation rounds `floor(-2.5)` to -2). What is TOS's own, the
+tests' `NAME.tos.out`: m68k aligns a `LongInt` to 2 (a record of a `LongInt` and two `Byte`s is 6), GCC packs a bit
+field from the high bit, the system font is monospaced, and the 68881's extended precision moves a curve's pixel.
+
+`tos\gxtest.py` builds `lang\tests`' cases (linux\gxtest.py's: gxBasic's, gxPascal's, their forms, Turbo Vision and
+the BGI) and runs them on four Hatari TTs: all 120 pass.
+
 ## A code editor: TCodeEdit (B1, for AESBuilder)
 
 `axcode.h` adds `AX_CODEEDIT`, a source-code editor as Delphi's `TSynEdit`: Scintilla, with Lexilla's

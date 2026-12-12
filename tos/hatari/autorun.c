@@ -1,9 +1,12 @@
 /* AUTORUN.PRG (A12): tos\hatari\run.py's hand in the Atari -- XaAES starts it (xaaes.cnf's "run u:\d\autorun.prg"),
  * it does what D:\AUTORUN.TXT says, line by line, then ends Hatari (NatFeats' NF_SHUTDOWN) for run.py to read D:
  *   env NAME=VALUE          the programs' environment gets it (AESW_INJECT ...)
- *   run SECONDS PROG ARGS   PROG (D:\'s) run in D:\, waited for SECONDS at most (then killed); its output (stdout and
- *                           stderr) in D:\OUT\N.TXT, N its line's number; "N PROG CODE" in D:\OUT\RESULT.TXT (CODE
- *                           -1: killed, -3: not started, -1NN: ended by signal NN)
+ *   unset NAME              and loses it
+ *   split on|off            a program's stderr in D:\OUT\N.ERR, apart from its stdout (off: both in N.TXT)
+ *   run SECONDS PROG ARGS   PROG (D:\'s, in a folder of its own or not) run in its folder, waited for SECONDS at most
+ *                           (then killed); its output (stdout and stderr) in D:\OUT\N.TXT, N its line's number, its
+ *                           stdin one empty line; "N PROG CODE" in D:\OUT\RESULT.TXT (CODE -1: killed, -3: not
+ *                           started, -1NN: ended by signal NN)
  *   start PROG ARGS         the same, not waited for (the next lines' while it runs)
  *   sleep SECONDS
  *   shot NAME               the screen as Hatari sees it: run.py's NAME.png (XBIOS's Scrdmp, Hatari's screenshot)
@@ -62,7 +65,7 @@ static void shot(const char *name)
  * application of XaAES's -- its first AES call is its SIGILL), any other (.TOS, .TTP) by vfork and execve ---------- */
 
 static char *env[64];
-static int nenv;
+static int nenv, split;
 struct prog {
     int n;              /* its line's */
     char name[64];
@@ -113,20 +116,36 @@ static int start(struct prog *p, int n, char *line)
     for (int i = 0; i < nenv; i++)
         envp[k++] = env[i];
     envp[k] = NULL;
+    char dir[128], err[64];
+    snprintf(dir, sizeof(dir), "%s", prog);
+    char *bs = strrchr(dir, '\\'), *fs = strrchr(dir, '/'), *sep = fs && (!bs || fs > bs) ? fs : bs;
+    sep[1] = 0;                                     /* (its folder, D:\ or its own: "d:\" always has one) */
+    snprintf(err, sizeof(err), "d:\\OUT\\%d.ERR", n);
     int fd = open(out, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    int fe = split ? open(err, O_WRONLY | O_CREAT | O_TRUNC, 0644) : -1;
+    int fi = open("d:\\OUT\\STDIN.TXT", O_RDONLY);
     if (!p->gem) {
         p->pid = vfork();
         if (p->pid == 0) {
+            chdir(dir);
+            if (fi >= 0)
+                dup2(fi, 0), close(fi);
             if (fd >= 0) {
                 dup2(fd, 1);
-                dup2(fd, 2);
+                dup2(fe >= 0 ? fe : fd, 2);
                 close(fd);
             }
+            if (fe >= 0)
+                close(fe);
             execve(prog, argv, envp);
             _exit(127);
         }
         if (fd >= 0)
             close(fd);
+        if (fe >= 0)
+            close(fe);
+        if (fi >= 0)
+            close(fi);
         return p->pid > 0 ? 0 : -1;
     }
     /* the AES's: its command tail (a length, the arguments), its environment (NAME=VALUE\0 ... \0), D:\ its folder;
@@ -145,18 +164,22 @@ static int start(struct prog *p, int n, char *line)
     envs[e] = 0;
     SHELW sw;
     memset(&sw, 0, sizeof(sw));
-    sw.newcmd = prog, sw.defdir = "d:\\", sw.env = envs;
-    int o1 = dup(1), o2 = dup(2);
+    sw.newcmd = prog, sw.defdir = dir, sw.env = envs;
+    int o0 = dup(0), o1 = dup(1), o2 = dup(2);
+    if (fi >= 0)
+        dup2(fi, 0), close(fi);
     if (fd >= 0) {
         dup2(fd, 1);
-        dup2(fd, 2);
+        dup2(fe >= 0 ? fe : fd, 2);
         close(fd);
     }
+    if (fe >= 0)
+        close(fe);
     p->apid = shel_write(SHW_EXEC | SW_DEFDIR | SW_ENVIRON, GEMAPP, SHW_PARALLEL, (char *)&sw, tail);
     short plain = 0;
     if (p->apid <= 0)
         p->apid = plain = shel_write(SHW_EXEC, GEMAPP, SHW_PARALLEL, prog, tail);
-    dup2(o1, 1), dup2(o2, 2), close(o1), close(o2);
+    dup2(o0, 0), dup2(o1, 1), dup2(o2, 2), close(o0), close(o1), close(o2);
     char msg[96];
     snprintf(msg, sizeof(msg), "autorun: shel_write: %d (plain %d)\n", p->apid, plain);
     say(msg);
@@ -216,6 +239,9 @@ int main(void)
     }
     chdir("d:\\");
     Dcreate("d:\\OUT");
+    FILE *in = fopen("d:\\OUT\\STDIN.TXT", "w");    /* (a program's stdin: one empty line, as "echo |" gives) */
+    if (in)
+        fputs("\n", in), fclose(in);
     FILE *f = fopen("d:\\AUTORUN.TXT", "r");
     char line[512];
     int n = 0;
@@ -236,6 +262,16 @@ int main(void)
                 free(env[i]), env[i] = strdup(line + 4);
             else if (nenv < 64)
                 env[nenv++] = strdup(line + 4);
+        } else if (!strncmp(line, "unset ", 6)) {
+            size_t l = strlen(line + 6);
+            for (int i = 0; i < nenv; i++)
+                if (!strncmp(env[i], line + 6, l) && env[i][l] == '=') {
+                    free(env[i]);
+                    env[i] = env[--nenv];
+                    break;
+                }
+        } else if (!strncmp(line, "split ", 6)) {
+            split = !strcmp(line + 6, "on");
         } else if (!strncmp(line, "run ", 4)) {
             char *rest;
             int secs = (int)strtol(line + 4, &rest, 10);

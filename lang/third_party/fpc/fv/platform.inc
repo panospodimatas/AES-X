@@ -200,7 +200,7 @@ FOR FPC THESE ARE THE TRANSLATIONS
 
 {---------------------------------------------------------------------------}
 {  gxPascal: no operating system's own units; the Video, Keyboard, Mouse  }
-{  and Dos units do the rest, on Windows, Linux, the BSDs and GemX alike   }
+{  and Dos units do the rest, on Windows, Linux, the BSDs, GemX and TOS   }
 {  (OS_DOS)                                                                 }
 {---------------------------------------------------------------------------}
 {$IFDEF GXPASCAL}
@@ -214,6 +214,9 @@ FOR FPC THESE ARE THE TRANSLATIONS
   {$UNDEF FREEBSD}
   {$UNDEF NETBSD}
   {$UNDEF BSD}
+  {$UNDEF ATARI}                                   { (A12: Atari TOS too) }
+  {$UNDEF TOS}
+  {$UNDEF MINT}
 {$ENDIF}
 
 {---------------------------------------------------------------------------}

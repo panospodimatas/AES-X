@@ -34,7 +34,7 @@
 #include <windows.h>
 #include <conio.h>
 #define i_WINDOW 1
-#elif (defined(__GEMX__) || defined(__EMSCRIPTEN__)) && !defined(BGI_NO_WINDOW)
+#elif (defined(__GEMX__) || defined(__MINT__) || defined(__EMSCRIPTEN__)) && !defined(BGI_NO_WINDOW)
 /* (the web: GemX's AES and VDI in the page, its screen the page's canvas -- AESXCL's, web\build.py's.  BGI_NO_WINDOW:
  * none -- web\build.py's libbgi_node.a, for a program run by node, with no page) */
 #include <aes.h>

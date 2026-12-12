@@ -19,8 +19,11 @@
  * Not here: Save_Scrn, Restr_Scrn, Read_Scrn and Write_Scrn (the ST screen's DEGAS pictures).
  */
 
-#if defined(__GEMX__)
+#if defined(__GEMX__) || defined(__MINT__)
 
+#if defined(__MINT__)
+#define __GEMLIB_OLDNAMES                   /* (TOS: gemlib's -- GEM's old names, LASTOB ..., as GemX's aes.h has them) */
+#endif
 #include <aes.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -1343,7 +1346,11 @@ void npg_VDI_Call(int16_t opcode, int16_t subop, int16_t nintin, int16_t nptsin,
     contrl[3] = nintin;
     contrl[5] = subop;
     contrl[6] = g_vh;
+#if defined(__MINT__)
+    pb.control = contrl;                    /* (gemlib's VDIPB: control) */
+#else
     pb.contrl = contrl;
+#endif
     pb.intin = in;
     pb.ptsin = pin;
     pb.intout = out;
