@@ -242,7 +242,7 @@ def main(argv):
         die('py -I tos\\build.py [lib|demos|gx|all]')
     stage()
     a = library() if what in ('lib', 'all') else os.path.join(SDK, 'lib', 'libaesxcl.a')
-    if what in ('gx', 'all'):
+    if what in ('lib', 'gx', 'all'):      # (lib too: library() makes the kit anew, gx's part with it)
         gx()
     if what in ('demos', 'all'):
         programs(a)
