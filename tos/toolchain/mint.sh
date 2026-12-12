@@ -47,6 +47,12 @@ linux() {
     cd $SRC/mintlib && make clean >/dev/null 2>&1 || true
     make SHELL=/bin/bash CROSS_TOOL=$T WITH_V4E_LIB=no WITH_DEBUG_LIB=no WITH_FASTCALL=no prefix=$P/$T -j$J
     make SHELL=/bin/bash CROSS_TOOL=$T WITH_V4E_LIB=no WITH_DEBUG_LIB=no WITH_FASTCALL=no prefix=$P/$T install
+    # (round and lround by the 68881's fint round half to even, not away from zero as C's do: fdlibm's C ones --
+    # the inline ones, round's to lround's, left out; once only)
+    M=$SRC/fdlibm/include/asm/ieee754/m68k.h
+    grep -q AES-X $M || perl -0pi \
+        -e 's/\n(__MATH_INLINE double\n__ieee754_round \(double x\))/\n#if 0 \/* AES-X: fint: half to even *\/\n$1/;' \
+        -e 's/#define __have_fpu_round\n//; s/#define __have_fpu_lround\n/#endif\n/' $M
     rm -rf $W/b-lin/fdlibm && mkdir $W/b-lin/fdlibm && cd $W/b-lin/fdlibm
     $SRC/fdlibm/configure --host=$T --prefix=$P/$T
     # (its 68000's and 68020-60's only: its -mshort, -mfastcall and ColdFire ones would go over them, as gemlib's)

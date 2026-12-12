@@ -12,6 +12,7 @@
 # (tt\etos512us.img) and FreeMiNT with XaAES unpacked (c\).  This script's own copy is in AXL_CROSS's tos-m68k\tt:
 # c\ as it is but xaaes.cnf's one line more (run u:\d\autorun.prg), made once, and disk.img (ACSI 0: C: 256 MB of
 # c\, D: 64 MB, the program drive, made again for each run by tos-disk.py).  The TT is the user's: a 68030 and 68882,
+# its FPU Hatari's Softfloat (its host FPU's way rounds a negative number toward the wrong infinity: floor(-2.5) -2),
 # 10 MB ST-RAM, 512 MB TT-RAM, VGA; Hatari without a window (SDL's dummy driver; AXL_TOS_VIDEO another),
 # fast-forwarding (AXL_TOS_FAST=off: the TT's own speed, a program's timers as they are), its config
 # its own (tt\hatari.cfg, empty: the user's never read); NatFeats on (autorun's NF_SHUTDOWN ends it).
@@ -132,7 +133,7 @@ def run(script, outdir, files, tt=TT, timeout=None):
     shutil.rmtree(shots, ignore_errors=True)
     os.makedirs(shots)
     cmd = [HATARI, '-c', os.path.join(tt, 'hatari.cfg'), '--machine', 'tt', '--tos', os.path.join(tt, 'etos512us.img'),
-           '--cpulevel', '3', '--fpu', '68882', '--memsize', '10', '--ttram', '512', '--addr24', 'off',
+           '--cpulevel', '3', '--fpu', '68882', '--fpu-softfloat', 'on', '--memsize', '10', '--ttram', '512', '--addr24', 'off',
            '--acsi', '0=' + img, '--natfeats', 'on', '--conout', '2', '--monitor', 'vga', '--sound', 'off',
            '--fast-forward', os.environ.get('AXL_TOS_FAST', 'on'), '--confirm-quit', 'off', '--statusbar', 'off', '--bios-intercept', 'on',
            '--screenshot-dir', shots, '--screenshot-format', 'bmp',
