@@ -9,7 +9,8 @@
 # TCodeEdit's and GemX's text and look (ax_text_gemx.c, ax_look_gemx.c: tos\ax_text_tos.c, tos\ax_look_tos.c) --
 # over the Atari's AES and VDI by gemlib, with tos\ between (tos\include's aes.h, vdi.h, aes_int.h; ax_tos.c,
 # vdi_tos.c), and GemX's editor object, its look and its theme (AXL_GEMX's gem\lib: edit.c, editdraw.c, look.c,
-# theme.c and their headers, copied as they are into the stage's gem\, as linux\build.py copies GemX's).
+# theme.c and their headers, copied as they are into the stage's gem\, as linux\build.py copies GemX's -- theme.c
+# without its "theme: no ..." line: GemX's themes' folder is not the Atari's).
 # C only: AESXCL's C++ (aesxcl\cpp, aesxcl.hpp) is clang's -- its __declspec(property), which GCC has not; the
 # Atari's C++ waits for clang's M68k back end.
 #   lib     targets\tos-m68k: include\aesxcl, lib\libaesxcl.a (and its link line: lib\aesxcl.txt)
@@ -18,6 +19,7 @@
 import concurrent.futures
 import glob
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -72,6 +74,17 @@ def stage():
             if not os.path.exists(src):
                 die('no %s (AXL_GEMX: a GemX checkout)' % src)
             shutil.copyfile(src, os.path.join(gem, n))
+    # (but one line: GemX's themes' folder, /System/GEM/share/themes, is not the Atari's -- its built-in tos4 theme
+    # is the Atari's, and the word that it found none no news in every program's output)
+    p = os.path.join(gem, 'theme.c')
+    with open(p, encoding='utf-8', errors='surrogateescape', newline='') as f:
+        text = f.read()
+    quiet = re.sub(r'    if \(rc < 0\)\r?\n        fprintf\(stderr, "theme: no %s -- the built-in defaults\\n", path\);',
+                   "    (void)rc;                                /* (AES-X: TOS, no themes' folder) */", text)
+    if quiet == text:
+        die('gem\\theme.c: its "theme: no ..." line not found (GemX changed it: tos\\build.py)')
+    with open(p, 'w', encoding='utf-8', errors='surrogateescape', newline='') as f:
+        f.write(quiet)
 
 
 def inc():
