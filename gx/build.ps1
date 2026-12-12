@@ -75,7 +75,7 @@ Copy-Item "$repo\spike\out\fonts" $out -Recurse -Force
 $langout = "$repo\spike\out\lang"
 if (Test-Path "$langout\bin\gxpascal.exe") {
     New-Item -ItemType Directory -Force "$sdk\include\gxrt", "$sdk\include\nprt", "$sdk\include\osapp", "$sdk\include\ncomp", "$sdk\pascal\fpc" | Out-Null
-    Copy-Item "$langout\bin\gxbasic.exe", "$langout\bin\gxpascal.exe", "$langout\bin\vbimport.exe", "$langout\bin\dfmimport.exe", "$langout\bin\chimport.exe" "$sdk\bin" -Force
+    Copy-Item "$langout\bin\gxbasic.exe", "$langout\bin\gxpascal.exe", "$langout\bin\vbimport.exe", "$langout\bin\dfmimport.exe", "$langout\bin\chimport.exe", "$langout\bin\gxlsp.exe" "$sdk\bin" -Force
     Copy-Item "$langout\lib\libgxrt.a", "$langout\lib\libnprt.a", "$langout\lib\libbgi.a", "$out\libgx.a", "$out\libgxbasic.a", "$out\libgxpgui.a" "$sdk\lib" -Force
     Copy-Item "$lang\src\gxrt\gxrt.h", "$lang\src\gxrt\gxrt.inl" "$sdk\include\gxrt" -Force
     Copy-Item "$lang\src\nprt\nprt.h" "$sdk\include\nprt" -Force

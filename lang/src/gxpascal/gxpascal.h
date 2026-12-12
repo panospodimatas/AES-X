@@ -91,6 +91,14 @@ const char *npascal_complete(NPascal *np, const char *pathname, uint32_t line, c
 int npascal_definition(NPascal *np, const char *pathname, uint32_t line, const char *before, const char **defpath, uint32_t *defline, uint32_t *defcol);
 
 /*
+ * (A12, gxlsp) The routine whose call the caret is in (before as npascal_complete's: the call's ( on the line):
+ * its declaration, "function Name(const A: Integer; var B): Boolean" ("; " between the parameters; [] an optional
+ * part of a built-in's), one a line for each overload, and in *active the argument the caret is at (0 the first);
+ * NULL if none. Compiles the program once.
+ */
+const char *npascal_signature(NPascal *np, const char *pathname, uint32_t line, const char *before, uint32_t *active);
+
+/*
  * For the debugger, instead of npascal_compile(): the variables the routine at
  * line of pathname sees, one a line: C name, name, type, how its value shows
  * (i integer, b Boolean, c Char, w WideChar, e enumeration, r real, s string,

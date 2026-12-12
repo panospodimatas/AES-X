@@ -71,6 +71,8 @@ Build-Program 'chimport' @("$here\tools\chimport\chimport.c") @('-lgxpascal')
 $gxbasic = (Sources "$src\gxbasic") + $ncdesc + @("$repo\aesxcl\form\xfm.c")
 Build-Program 'gxbasic' ($gxbasic + @("$here\tools\gxbasic\gxbasic.c")) @()
 Build-Program 'vbimport' ($gxbasic + @("$here\tools\vbimport\vbimport.c")) @()
+# (A12) gxlsp: both compilers' editor calls behind the Language Server Protocol, for AESBuilder and other editors
+Build-Program 'gxlsp' ($gxbasic + @("$here\tools\gxlsp\gxlsp.c")) @('-lgxpascal')
 # the components' C API (aesxcl\ncomp\ncompc.h) and gxPascal's units' classes are ncompgen's, from the table
 Build-Program 'ncompgen' ($ncdesc + @("$here\tools\ncompgen\ncompgen.c")) @()
 if (Test-Path "$out\bin\ncompgen.exe") {

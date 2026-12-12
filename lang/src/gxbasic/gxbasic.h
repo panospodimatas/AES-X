@@ -67,6 +67,13 @@ const char *nbasic_output(const NBasic *nb, uint32_t index, uint32_t *size);
  */
 const char *nbasic_complete(NBasic *nb, const char *pathname, uint32_t line, const char *before);
 
+/*
+ * (A12, gxlsp) The routine whose call the caret is in: its declaration, Name(ByVal a As Long, Optional b) As T
+ * (", " between the parameters; [] an optional built-in's), and in *active the argument the caret is at (0 the
+ * first); NULL if none.  before as nbasic_complete's: the call's ( on the line, or a Sub's name first on it.
+ */
+const char *nbasic_signature(NBasic *nb, const char *pathname, uint32_t line, const char *before, uint32_t *active);
+
 /* Where the name that ends before (line's text up to the end of the name) is declared: 1 and the place, or 0 */
 int nbasic_definition(NBasic *nb, const char *pathname, uint32_t line, const char *before, const char **defpath, uint32_t *defline, uint32_t *defcol);
 

@@ -999,3 +999,324 @@ uint32_t nbasic_form_events(uint32_t kind)
     const NComp *comp = ncomp_of_kind(kind);
     return comp != NULL ? ncomp_events(comp) : 0;
 }
+
+/*---------------------------------------------------------------------------*/
+/* (A12) Signature help: the routine whose call the caret is in, and which of its arguments */
+
+/* The built-ins' (builtin.c's i_BUILTINS) and the objects' methods, as VB6's help writes them: [] an optional one */
+static const char *const i_SIGNATURES[] = {
+    "Len(Expression) As Long",
+    "Left(String As String, Length As Long) As String",
+    "Right(String As String, Length As Long) As String",
+    "Mid(String As String, Start As Long, [Length As Long]) As String",
+    "InStr([Start As Long], String1 As String, String2 As String, [Compare As VbCompareMethod]) As Long",
+    "InStrRev(StringCheck As String, StringMatch As String, [Start As Long = -1], [Compare As VbCompareMethod]) As Long",
+    "UCase(String As String) As String",
+    "LCase(String As String) As String",
+    "Trim(String As String) As String",
+    "LTrim(String As String) As String",
+    "RTrim(String As String) As String",
+    "Space(Number As Long) As String",
+    "String(Number As Long, Character) As String",
+    "Chr(CharCode As Long) As String",
+    "ChrW(CharCode As Long) As String",
+    "Asc(String As String) As Integer",
+    "AscW(String As String) As Integer",
+    "Replace(Expression As String, Find As String, Replace As String, [Start As Long = 1], [Count As Long = -1], "
+    "[Compare As VbCompareMethod]) As String",
+    "StrReverse(Expression As String) As String",
+    "StrComp(String1 As String, String2 As String, [Compare As VbCompareMethod]) As Integer",
+    "Hex(Number) As String",
+    "Oct(Number) As String",
+    "Str(Number) As String",
+    "Val(String As String) As Double",
+    "CStr(Expression) As String",
+    "CInt(Expression) As Integer",
+    "CLng(Expression) As Long",
+    "CLngLng(Expression) As LongLong",
+    "CByte(Expression) As Byte",
+    "CSng(Expression) As Single",
+    "CDbl(Expression) As Double",
+    "CBool(Expression) As Boolean",
+    "Abs(Number)",
+    "Sgn(Number) As Integer",
+    "Int(Number)",
+    "Fix(Number)",
+    "Sqr(Number As Double) As Double",
+    "Sin(Number As Double) As Double",
+    "Cos(Number As Double) As Double",
+    "Tan(Number As Double) As Double",
+    "Atn(Number As Double) As Double",
+    "Exp(Number As Double) As Double",
+    "Log(Number As Double) As Double",
+    "Round(Number, [NumDigitsAfterDecimal As Long])",
+    "Rnd([Number As Single]) As Single",
+    "Timer() As Single",
+    "LBound(ArrayName, [Dimension As Long = 1]) As Long",
+    "UBound(ArrayName, [Dimension As Long = 1]) As Long",
+    "Split(Expression As String, [Delimiter As String = \" \"], [Limit As Long = -1], [Compare As VbCompareMethod]) "
+    "As String()",
+    "Join(SourceArray, [Delimiter As String = \" \"]) As String",
+    "IIf(Expression As Boolean, TruePart, FalsePart)",
+    "Command() As String",
+    "Environ(Expression) As String",
+    "LoadResString(Id As Long) As String",
+    "DoEvents() As Integer",
+    "Now() As Date",
+    "Date() As Date",
+    "Time() As Date",
+    "Year(Date) As Integer",
+    "Month(Date) As Integer",
+    "Day(Date) As Integer",
+    "Hour(Time) As Integer",
+    "Minute(Time) As Integer",
+    "Second(Time) As Integer",
+    "Weekday(Date, [FirstDayOfWeek As VbDayOfWeek = vbSunday]) As Integer",
+    "DateSerial(Year As Integer, Month As Integer, Day As Integer) As Date",
+    "TimeSerial(Hour As Integer, Minute As Integer, Second As Integer) As Date",
+    "DateValue(Date As String) As Date",
+    "TimeValue(Time As String) As Date",
+    "DateAdd(Interval As String, Number As Double, Date) As Date",
+    "DateDiff(Interval As String, Date1, Date2, [FirstDayOfWeek As VbDayOfWeek = vbSunday], "
+    "[FirstWeekOfYear As VbFirstWeekOfYear = vbFirstJan1]) As Long",
+    "DatePart(Interval As String, Date, [FirstDayOfWeek As VbDayOfWeek = vbSunday], "
+    "[FirstWeekOfYear As VbFirstWeekOfYear = vbFirstJan1]) As Integer",
+    "MonthName(Month As Long, [Abbreviate As Boolean = False]) As String",
+    "WeekdayName(Weekday As Long, [Abbreviate As Boolean = False], [FirstDayOfWeek As VbDayOfWeek]) As String",
+    "IsDate(Expression) As Boolean",
+    "CDate(Expression) As Date",
+    "Format(Expression, [Format As String]) As String",
+    "IsNumeric(Expression) As Boolean",
+    "Error([ErrorNumber As Long]) As String",
+    "FreeFile([RangeNumber As Integer]) As Integer",
+    "EOF(FileNumber As Integer) As Boolean",
+    "LOF(FileNumber As Integer) As Long",
+    "Loc(FileNumber As Integer) As Long",
+    "Seek(FileNumber As Integer) As Long",
+    "Input(Number As Long, FileNumber As Integer) As String",
+    "FileLen(PathName As String) As Long",
+    "FileDateTime(PathName As String) As Date",
+    "CurDir([Drive As String]) As String",
+    "Dir([PathName As String], [Attributes As VbFileAttribute = vbNormal]) As String",
+    "Kill(PathName As String)",
+    "MkDir(Path As String)",
+    "RmDir(Path As String)",
+    "ChDir(Path As String)",
+    "FileCopy(Source As String, Destination As String)",
+    "Reset()",
+    "IsEmpty(Expression) As Boolean",
+    "IsNull(Expression) As Boolean",
+    "IsArray(VarName) As Boolean",
+    "IsMissing(ArgName) As Boolean",
+    "IsObject(Identifier) As Boolean",
+    "VarType(VarName) As VbVarType",
+    "TypeName(VarName) As String",
+    "CVar(Expression) As Variant",
+    "CCur(Expression) As Currency",
+    "Array([ArgList]) As Variant",
+    "MsgBox(Prompt, [Buttons As VbMsgBoxStyle = vbOKOnly], [Title]) As VbMsgBoxResult",
+    "InputBox(Prompt, [Title], [Default]) As String",
+    "RGB(Red As Integer, Green As Integer, Blue As Integer) As Long",
+    "QBColor(Color As Integer) As Long",
+    "LoadPicture([FileName]) As IPictureDisp",
+    "Load(Object)",
+    "Unload(Object)",
+    "Choose(Index As Single, Choice1, [Choice2, ...])",
+    "Switch(Expr1, Value1, [Expr2, Value2, ...])",
+    "FormatNumber(Expression, [NumDigitsAfterDecimal As Long = -1], [IncludeLeadingDigit As VbTriState], "
+    "[UseParensForNegativeNumbers As VbTriState], [GroupDigits As VbTriState]) As String",
+    "FormatCurrency(Expression, [NumDigitsAfterDecimal As Long = -1], [IncludeLeadingDigit As VbTriState], "
+    "[UseParensForNegativeNumbers As VbTriState], [GroupDigits As VbTriState]) As String",
+    "FormatPercent(Expression, [NumDigitsAfterDecimal As Long = -1], [IncludeLeadingDigit As VbTriState], "
+    "[UseParensForNegativeNumbers As VbTriState], [GroupDigits As VbTriState]) As String",
+    "FormatDateTime(Date, [NamedFormat As VbDateTimeFormat = vbGeneralDate]) As String",
+    "StrConv(String As String, Conversion As VbStrConv, [LocaleID As Long]) As String",
+    "Shell(PathName As String, [WindowStyle As VbAppWinStyle = vbMinimizedFocus]) As Double",
+    "Beep()",
+    "VarPtr(Var) As LongPtr",
+    "ObjPtr(Object) As LongPtr",
+    "StrPtr(String As String) As LongPtr",
+    "LenB(Expression) As Long",
+    NULL};
+
+static const char *const i_ERR_SIGNATURES[] = {
+    "Raise(Number As Long, [Source], [Description], [HelpFile], [HelpContext])", "Clear()", NULL};
+static const char *const i_COLL_SIGNATURES[] = {
+    "Add(Item, [Key], [Before], [After])", "Item(Index) As Variant", "Remove(Index)", "Count() As Long", NULL};
+static const char *const i_DEBUG_SIGNATURES[] = {"Print [OutputList]", NULL};
+
+/* The first n characters of a and b the same, case aside */
+static int i_eqn(const char *a, const char *b, size_t n)
+{
+    for (; n > 0; --n, ++a, ++b)
+    {
+        char x = *a >= 'A' && *a <= 'Z' ? (char)(*a + 32) : *a, y = *b >= 'A' && *b <= 'Z' ? (char)(*b + 32) : *b;
+        if (x != y)
+            return 0;
+    }
+    return 1;
+}
+
+/* The row of list for name (its text up to '(' or ' '), or NULL */
+static const char *i_signature_of(const char *const *list, const char *name)
+{
+    size_t n = strlen(name);
+    for (; *list != NULL; ++list)
+    {
+        const char *s = *list;
+        size_t k = strcspn(s, "( ");
+        if (k == n && i_eqn(s, name, n))
+            return s;
+    }
+    return NULL;
+}
+
+/* A Ty as As writes it */
+static void i_ty_text(Buf *b, const Ty *ty)
+{
+    static const char *const NAMES[] = {"", "Byte", "Integer", "Long", "LongLong", "Single", "Double", "Currency",
+                                        "Date", "String", "Boolean", "Variant", "Object"};
+    if (ty->k == TY_UDT)
+        buf_add(b, ty->tname != NULL ? ty->tname : "?");
+    else if (ty->k == TY_OBJECT && ty->cls != NULL)
+        buf_add(b, ty->cls->name);
+    else if (ty->ptr)
+        buf_add(b, "LongPtr");
+    else if (ty->any)
+        buf_add(b, "Any");
+    else if (ty->k < sizeof(NAMES) / sizeof(NAMES[0]))
+        buf_add(b, NAMES[ty->k]);
+    if (ty->k == TY_STRING && ty->fixlen > 0)
+        buf_printf(b, " * %d", (int)ty->fixlen);
+}
+
+/* A procedure of the program as its declaration says it: Name(ByVal a As Long, Optional b As String) As Boolean */
+static char *i_proc_text(NBasic *nb, const Proc *p)
+{
+    Buf b = {NULL, 0, 0};
+    char *text;
+    int i;
+    buf_add(&b, p->name);
+    buf_add(&b, "(");
+    for (i = 0; i < p->params.n; ++i)
+    {
+        const Param *pm = p->params.p[i];
+        if (i > 0)
+            buf_add(&b, ", ");
+        if (pm->optional)
+            buf_add(&b, "Optional ");
+        if (pm->paramarray)
+            buf_add(&b, "ParamArray ");
+        else if (pm->byval)
+            buf_add(&b, "ByVal ");
+        buf_add(&b, pm->name);
+        if (pm->ty.arr)
+            buf_add(&b, "()");
+        if (pm->ty.k != TY_NONE)
+        {
+            buf_add(&b, " As ");
+            i_ty_text(&b, &pm->ty);
+        }
+    }
+    buf_add(&b, ")");
+    if (p->is_func && p->ret.k != TY_NONE)
+    {
+        buf_add(&b, " As ");
+        i_ty_text(&b, &p->ret);
+        if (p->ret.arr)
+            buf_add(&b, "()");
+    }
+    text = ar_strndup(nb, b.p, b.len);
+    buf_free(&b);
+    return text;
+}
+
+const char *nbasic_signature(NBasic *nb, const char *pathname, uint32_t line, const char *before, uint32_t *active)
+{
+    Place pl;
+    const char *chain[16];
+    int len = (int)strlen(before), start = 0, open[64], commas[64], depth = 0, word = 0, with = 0, n, i, end;
+    int stmt_commas = 0, instr = 0;
+    const char *name, *sig = NULL;
+    Proc *p = NULL;
+    i_parse_all(nb);
+    if (!i_place(nb, pathname, line, &pl))
+        return NULL;
+    /* the statement the caret is in (after the last ':'), its open parentheses and the commas in each */
+    for (i = 0; i < len; ++i)
+    {
+        char c = before[i];
+        if (c == '"')
+            instr = !instr;
+        else if (instr)
+            continue;
+        else if (c == '\'')
+            return NULL;                    /* a comment */
+        else if (c == ':' && depth == 0)
+            start = i + 1, stmt_commas = 0;
+        else if (c == '(' && depth < 64)
+            open[depth] = i, commas[depth++] = 0;
+        else if (c == ')' && depth > 0)
+            depth--;
+        else if (c == ',')
+        {
+            if (depth > 0)
+                commas[depth - 1]++;
+            else
+                stmt_commas++;
+        }
+    }
+    if (depth > 0)
+    {
+        end = open[depth - 1];
+        while (end > start && before[end - 1] == ' ')
+            end--;
+        *active = (uint32_t)commas[depth - 1];
+    }
+    else
+    {
+        /* a Sub called without parentheses: [Call] Name args, ... */
+        i = start;
+        while (i < len && before[i] == ' ')
+            i++;
+        if (len - i > 5 && i_eqn(before + i, "Call ", 5))
+            i += 5;
+        while (i < len && (i_is_ident(before[i]) || before[i] == '.'))
+            i++;
+        if (i >= len || before[i] != ' ')
+            return NULL;
+        end = i;
+        *active = (uint32_t)stmt_commas;
+    }
+    n = i_chain(nb, before, end, chain, 16, &with, &word);
+    if (word == end)
+        return NULL;
+    name = ar_strndup(nb, before + word, (size_t)(end - word));
+    if (n > 0 || with)
+    {
+        Ref r = i_resolve(&pl, chain, n, with);
+        if (r.kind == R_MODULE || r.kind == R_OBJECT)
+            p = i_mod_proc(r.mod, name, r.mod != pl.mod);
+        else if (r.kind == R_ERR)
+            sig = i_signature_of(i_ERR_SIGNATURES, name);
+        else if (r.kind == R_COLL)
+            sig = i_signature_of(i_COLL_SIGNATURES, name);
+        else if (r.kind == R_DEBUG)
+            sig = i_signature_of(i_DEBUG_SIGNATURES, name);
+    }
+    else
+    {
+        p = i_mod_proc(pl.mod, name, 0);
+        for (i = 0; p == NULL && i < nb->modules.n; ++i)
+        {
+            Module *mod = nb->modules.p[i];
+            if (!mod->is_class && mod != pl.mod)
+                p = i_mod_proc(mod, name, 1);
+        }
+        if (p == NULL)
+            sig = i_signature_of(i_SIGNATURES, name);
+    }
+    if (p != NULL)
+        return i_proc_text(nb, p);
+    return sig;
+}
