@@ -25,6 +25,9 @@ import build  # noqa: E402
 OUT = os.path.join(build.TOP, 'out', 'test')
 DISPLAY = ':9'
 DEMOS = '~/axl/out/demos'
+# (A12) the emulated RISC-V machines (QEMU's TCG, no acceleration) run the programs some times slower than the
+# others: the scripts' waits (wait:MS) and the cases' times made SLOW times as long; AXL_SLOW=N says so for any VM
+SLOW = int(os.environ.get('AXL_SLOW', '0')) or 1
 RUNENV = ''         # (-cross freebsd-x32, -arm32, -arm64, netbsd-x32, -arm32, -arm64: the sysroot's libraries, send_cross's)
 STDBUF = 'B=$(command -v stdbuf || command -v gstdbuf); '  # (-cross netbsd-x32, -arm32: none, coreutils' gstdbuf
                     # preloads its 64-bit libstdbuf.so, which NetBSD's 32-bit loader refuses: the output as it is)
@@ -208,13 +211,14 @@ def run_case(case, home):
     exe = EXES.get(case['exe'], case['exe'])
     args = ' '.join(shlex.quote(a) for a in case['arg'])
     log = '~/axl/out/test/%s.out' % name
+    script = re.sub(r'\bwait:(\d+)', lambda m: 'wait:%d' % (int(m.group(1)) * SLOW), case['script'])
     cmd = (STDBUF + 'mkdir -p ~/axl/out/test && cd %s && rm -f t-*.png && rm -rf ~/.cache/AESXCL/scrap && '
-           '%s%s%s%sAXTRACE=1 GEMTRACE=1 AESW_INJECT=%s timeout 90 ${B:+$B -oL} ./%s %s >%s 2>&1; '
+           '%s%s%s%sAXTRACE=1 GEMTRACE=1 AESW_INJECT=%s timeout %d ${B:+$B -oL} ./%s %s >%s 2>&1; '
            'echo "exit $?"; %s; cat %s; f=~/.cache/AESXCL/scrap/SCRAP.TXT; [ -f $f ] && echo "AESX11: scrap file \\"$(cat $f)\\""'
            % (DEMOS, SESSION if case.get('desktop') else 'export DISPLAY=%s; unset DBUS_SESSION_BUS_ADDRESS; ' % DISPLAY,
               case.get('pre', ''), case.get('env', '') + ' ' if case.get('env') else '', RUNENV,
-              shlex.quote(case['script']), exe, args, log, case.get('post', 'true'), log))
-    r, out = ssh(cmd, timeout=150)
+              shlex.quote(script), 90 * SLOW, exe, args, log, case.get('post', 'true'), log))
+    r, out = ssh(cmd, timeout=60 + 90 * SLOW)
     m = re.match(r'exit (\d+)\n', out)
     code = int(m.group(1)) if m else -1
     text = out[m.end():] if m else out
@@ -232,7 +236,7 @@ def run_case(case, home):
     unknown = [l for l in lines if re.match(r'AESX11: step .*: not here', l)]
     why = []
     if code == 124:
-        why.append('did not end in 90 s')
+        why.append('did not end in %d s' % (90 * SLOW))
     elif code == 99:
         why.append('no desktop session in the VM')
     elif code > 128 or code < 0:
@@ -304,7 +308,12 @@ def send_libs(name):
             'freebsd-arm64': ('LD_LIBRARY_PATH=$HOME/axl/lib', local),
             'netbsd-x32': ('LD_LIBRARY_PATH=$HOME/axl/lib32', netbsd32),
             'netbsd-arm32': ('LD_LIBRARY_PATH=$HOME/axl/lib32', netbsd32),
-            'netbsd-arm64': ('LD_LIBRARY_PATH=$HOME/axl/lib', netbsd)}
+            'netbsd-arm64': ('LD_LIBRARY_PATH=$HOME/axl/lib', netbsd),
+            # (A12) RISC-V: no packages in the VMs (FreeBSD has none for riscv64; NetBSD's riscv32 none in pkgsrc): the
+            # sysroot's, cairo-cross.py's for FreeBSD and NetBSD riscv32, pkgsrc's for NetBSD riscv64
+            'freebsd-riscv64': ('LD_LIBRARY_PATH=$HOME/axl/lib', local),
+            'netbsd-riscv64': ('LD_LIBRARY_PATH=$HOME/axl/lib', netbsd),
+            'netbsd-riscv32': ('LD_LIBRARY_PATH=$HOME/axl/lib', netbsd)}
     if name in sent:
         env, dirs = sent[name]
         to = env.split('=')[1].replace('$HOME', '~')
@@ -325,11 +334,13 @@ def send_libs(name):
 
 
 def main(argv):
-    global OUT
+    global OUT, SLOW
     only = None
     if '-only' in argv:
         only = argv[argv.index('-only') + 1].split(',')
     if '-cross' in argv:
+        if 'riscv' in argv[argv.index('-cross') + 1] and 'AXL_SLOW' not in os.environ:
+            SLOW = 3
         OUT = send_cross(argv[argv.index('-cross') + 1])
     elif '-nobuild' not in argv:
         build.build()

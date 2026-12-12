@@ -46,9 +46,16 @@ TARGETS = {     # NAME: its triple (AESBuilder's targets\NAME.ini)
     'freebsd-arm64': 'aarch64-unknown-freebsd14.5', 'freebsd-arm32': 'armv7-unknown-freebsd14.5-gnueabihf',
     'netbsd-x64': 'x86_64-unknown-netbsd11.1', 'netbsd-x32': 'i386-unknown-netbsd11.1',
     'netbsd-arm64': 'aarch64-unknown-netbsd11.1', 'netbsd-arm32': 'armv7-unknown-netbsd11.1-eabihf',
+    # RISC-V (RV64GC, RV32GC): Debian 13's riscv64, FreeBSD's riscv64, NetBSD's both
+    'linux-riscv64': 'riscv64-linux-gnu', 'freebsd-riscv64': 'riscv64-unknown-freebsd14.5',
+    'netbsd-riscv64': 'riscv64-unknown-netbsd11.1', 'netbsd-riscv32': 'riscv32-unknown-netbsd11.1',
+    # (A12) Linux riscv32: no distribution has one -- Buildroot's (linux/br-rv32), glibc, its staging folder the sysroot
+    'linux-riscv32': 'riscv32-buildroot-linux-gnu',
 }
+# (A12) the sysroots Buildroot makes (in the Debian VM: linux/br-rv32/br.sh): its output\staging, GCC's lib\gcc beside
+BUILDROOT = {'linux-riscv32': ('~/br-rv32/buildroot-2026.11/output', 'riscv32-buildroot-linux-gnu')}
 MULTIARCH = {'linux-x64': 'x86_64-linux-gnu', 'linux-x32': 'i386-linux-gnu', 'linux-arm64': 'aarch64-linux-gnu',
-             'linux-arm32': 'arm-linux-gnueabihf'}     # (Debian's library folders, /usr/lib/TRIPLET)
+             'linux-arm32': 'arm-linux-gnueabihf', 'linux-riscv64': 'riscv64-linux-gnu'}     # (Debian's library folders, /usr/lib/TRIPLET)
 HEADERS = ('aesxcl.h', 'aesxcl.hpp', 'aesxcl_comp.hpp', 'vcl.h', 'form/xfm.h', 'posix/tchar.h')
 DEMOS = ('form1', 'lists', 'layout', 'views', 'tools', 'bars', 'dates', 'canvas', 'paint', 'fonts', 'lang', 'desc',
          'rsc')
@@ -84,8 +91,8 @@ class Target:
         # the GUI libraries: FreeBSD's ports in the sysroot's /usr/local; Debian's in sysroot-extra (its /usr); NetBSD's
         # (L8, linux\netbsd-sysroot.py's sysroots) pkgsrc's in /usr/pkg (cairo, fribidi, the freetype and fontconfig
         # cairo wants), X's own in /usr/X11R7 (libX11, libXext)
-        self.gui = r + '/usr/pkg' if self.netbsd else r + '/usr/local' if self.freebsd else e
-        self.guilib = self.gui + ('/lib' if self.bsd else '/lib/' + MULTIARCH[name])
+        self.gui = r + '/usr/pkg' if self.netbsd else r + '/usr/local' if self.freebsd else r + '/usr' if name in BUILDROOT else e
+        self.guilib = self.gui + ('/lib' if self.bsd or name in BUILDROOT else '/lib/' + MULTIARCH[name])
         self.x11 = r + '/usr/X11R7' if self.netbsd else self.gui
         self.base = ['--target=' + self.triple, '--sysroot=' + r, '-fuse-ld=lld', '-fPIC']
         if name == 'netbsd-x32':    # (a 64-bit NetBSD's 32-bit libc, /usr/lib/i386, is built for a 16-byte stack, as
@@ -96,9 +103,11 @@ class Target:
             self.base.append('-march=i686')
         self.inc = ['-Isrc/compat', '-Isrc/lib/vdi', '-Isrc/lib/aes', '-Isrc/lib/theme', '-Isrc/lib/sys', '-Isrc/tos']
         self.inc += ['-isystem', self.gui + '/include/cairo', '-isystem', self.gui + '/include/freetype2',
-                     '-isystem', self.gui + '/include/fribidi', '-isystem', self.gui + '/include']
-        if self.netbsd:
-            self.inc += ['-isystem', self.x11 + '/include']
+                     '-isystem', self.gui + '/include/fribidi']
+        if name not in BUILDROOT:   # (a Buildroot sysroot's usr/include is the system's: an -isystem would put it
+            self.inc += ['-isystem', self.gui + '/include']     # before libstdc++'s, whose #include_next fails)
+        if self.netbsd:     # (A12: netbsd-riscv32, no pkgsrc packages: cairo-cross.py's cairo on X's own freetype)
+            self.inc += ['-isystem', self.x11 + '/include/freetype2', '-isystem', self.x11 + '/include']
         if self.freebsd:
             self.inc += ['-isystem', e + '/include']
         if self.bsd:    # (L6: what the BSDs lack of Linux, linux/bsd_compat.h)
@@ -107,7 +116,9 @@ class Target:
         self.ldpath = ['-L' + self.guilib, '-Wl,-rpath-link,' + self.guilib]
         self.cxxlib = []
         if self.freebsd:
-            self.libs += ['-lintl', '-lstdthreads', '-lpthread']
+            self.libs += ([] if name in NOINTL else ['-lintl']) + ['-lstdthreads', '-lpthread']
+        if name in NOINTL:
+            self.inc += ['-isystem', os.path.join(build.REPO, 'linux', 'nointl').replace('\\', '/')]
             self.ldpath += ['-L' + e + '/lib']
         if self.netbsd:     # (C11 threads in libpthread, shm_open in librt, the C++ unwinder in libgcc_s; at run time
             #                  pkgsrc's and X's folders, as pkgsrc's own -R)
@@ -123,8 +134,10 @@ class Target:
         g = self.gui.replace('/', os.sep)
         need = [os.path.join(g, 'include', 'cairo', 'cairo.h'),
                 os.path.join(self.x11.replace('/', os.sep), 'include', 'X11', 'Xlib.h'),
-                os.path.join(g, 'include', 'fribidi', 'fribidi.h'), os.path.join(g, 'include', 'freetype2', 'ft2build.h'),
-                os.path.join(self.guilib.replace('/', os.sep), 'libcairo.so')]
+                os.path.join(g, 'include', 'fribidi', 'fribidi.h'), os.path.join(self.guilib.replace('/', os.sep), 'libcairo.so')]
+        ft = [os.path.join(d.replace('/', os.sep), 'include', 'freetype2', 'ft2build.h') for d in (self.gui, self.x11)]
+        if not any(os.path.exists(f) for f in ft):
+            need.append(ft[0])
         if self.freebsd:
             need += [os.path.join(self.extra, 'include', 'threads.h'), os.path.join(self.extra, 'lib', 'libstdthreads.so')]
         return [n for n in need if not os.path.exists(n)]
@@ -171,7 +184,8 @@ class Target:
         vdi = self.compile('vdi', files('src/lib/vdi/*.c', '/vdiprint.c', '/meta.c') +
                            ['src/lib/sys/gemsys.c', 'linux/tos_posix.c', 'linux/bsd_posix.c'])
         aes = self.compile('aes', files('src/lib/aes/*.c', '/xlate.c') + files('src/lib/theme/*.c') +
-                           ['linux/aes_x11.c', 'linux/look_x11.c', 'linux/portal_x11.c'])
+                           ['linux/aes_x11.c', 'linux/look_x11.c', 'linux/portal_x11.c'] +
+                           ([os.path.join(build.REPO, 'linux', 'nointl.c')] if self.name in NOINTL else []))
         xcl = self.compile('xcl', files('aesxcl/*.c', '_win.c', '/ax_code.c', '/ax_code_ot.c') + files('aesxcl/ncomp/*.c') +
                            files('aesxcl/form/*.c') + files('aesxcl/cpp/*.cpp'), self.axinc())
         shutil.rmtree(self.sdk, ignore_errors=True)
@@ -289,6 +303,8 @@ STDTHREADS = ('call_once', 'cnd_broadcast', 'cnd_destroy', 'cnd_init', 'cnd_sign
               'tss_create', 'tss_delete', 'tss_get', 'tss_set')    # (FreeBSD's libstdthreads.so.0: all FBSD_1.3)
 
 
+# (A12) targets without gettext's libintl (FreeBSD riscv64: no ports packages): linux/nointl.c's in libaesxcl
+NOINTL = ('freebsd-riscv64',)
 VMS = {     # the systems' own, for -extra: the VM, its SSH port
     'freebsd': (os.environ.get('AXL_FREEBSD_VM', r'D:\98.VMs\Qemu\x64\FreeBSD'), os.environ.get('AXL_FREEBSD_PORT', '2224')),
     'linux': (os.environ.get('AXL_DEBIAN_VM', r'D:\98.VMs\Qemu\x64\Debian12'), os.environ.get('AXL_DEBIAN_PORT', '2223')),
@@ -303,6 +319,68 @@ SONAMES = ('libX11.so.6', 'libXau.so.6', 'libXdmcp.so.6', 'libXext.so.6', 'libXr
            'libfribidi.so.0', 'libmd.so.0', 'libpixman-1.so.0', 'libpng16.so.16', 'libxcb-render.so.0', 'libxcb-shm.so.0',
            'libxcb.so.1', 'libz.so.1')
 DEBARCH = {'linux-arm64': 'arm64', 'linux-arm32': 'armhf'}     # (the CPUs the VM is not: Debian's names)
+# (A12) RISC-V's: Debian 13's packages, fetched and checked on Windows (linux\fetch-list.py linux\riscv64.tsv
+# core,gui,guidev AXL_SYSROOTS\dl\riscv64), read here -- no VM; the headers their own -dev packages'
+DEBLOCAL = {'linux-riscv64': 'riscv64'}
+EXTRA_INCLUDES = ('cairo', 'freetype2', 'fribidi', 'X11', 'fontconfig')
+
+
+def deb_files(debs):
+    """{path: bytes or ('link', target)} of the .deb files' data.tar (untrusted: names normalized, nothing written)"""
+    import io, posixpath, tarfile
+    got = {}
+    for deb in debs:
+        data = open(deb, 'rb').read()
+        if data[:8] != b'!<arch>\n':
+            die('%s: not a .deb' % deb)
+        i, tar = 8, None
+        while i + 60 <= len(data):
+            name = data[i:i + 16].decode('ascii').strip().rstrip('/')
+            size = int(data[i + 48:i + 58].decode('ascii').strip())
+            if name.startswith('data.tar'):
+                tar = data[i + 60:i + 60 + size]
+            i += 60 + size + (size & 1)
+        with tarfile.open(fileobj=io.BytesIO(tar), mode='r:*') as t:
+            for m in t:
+                n = posixpath.normpath('/' + m.name.lstrip('./'))
+                if m.issym():
+                    got[n] = ('link', m.linkname)
+                elif m.isfile():
+                    got[n] = t.extractfile(m).read()
+    return got
+
+
+def deb_extra(n, usr):
+    """sysroot-extra\\NAME\\usr from Debian's packages on Windows (DEBLOCAL): DEBIAN_EXTRA's files"""
+    import posixpath
+    m = MULTIARCH[n]
+    files = deb_files(sorted(glob.glob(os.path.join(SYSROOTS, 'dl', DEBLOCAL[n], '*.deb'))))
+
+    def resolve(p, depth=0):
+        v = files.get(p)
+        if isinstance(v, tuple) and depth < 16:
+            return resolve(posixpath.normpath(posixpath.join(posixpath.dirname(p), v[1])), depth + 1)
+        return v
+
+    def put(rel, body):
+        to = os.path.join(usr, *rel.split('/'))
+        os.makedirs(os.path.dirname(to), exist_ok=True)
+        open(to, 'wb').write(body)
+    for p in files:
+        for h in EXTRA_INCLUDES:
+            if p.startswith('/usr/include/%s/' % h):
+                body = resolve(p)
+                if isinstance(body, bytes):
+                    put(p[len('/usr/'):], body)
+    lib = 'lib/' + m
+    for s in SONAMES:
+        body = resolve('/usr/lib/%s/%s' % (m, s)) or resolve('/lib/%s/%s' % (m, s))
+        if not isinstance(body, bytes):
+            die('-extra: %s: no %s in its Debian packages' % (n, s))
+        put('%s/%s' % (lib, s), body)
+    for l in ('libcairo', 'libfreetype', 'libfribidi', 'libX11', 'libXext', 'libfontconfig'):
+        s = [x for x in SONAMES if x.startswith(l + '.so.')][0]
+        shutil.copyfile(os.path.join(usr, lib, s), os.path.join(usr, lib, l + '.so'))
 DEBIAN_EXTRA = r'''set -e; M=%s; A=%s; D=/tmp/axl-extra/usr; rm -rf /tmp/axl-extra; mkdir -p $D/include $D/lib/$M
 for h in cairo freetype2 fribidi X11 fontconfig; do cp -rL /usr/include/$h $D/include/; done
 R=; if [ -n "$A" ]; then
@@ -335,7 +413,13 @@ def extra(names):
         return r.stdout
     import io, tarfile
     for n in names:
-        if n.startswith('linux'):
+        if n in DEBLOCAL:
+            usr = os.path.join(CTOP, 'sysroot-extra', n, 'usr')
+            shutil.rmtree(usr, ignore_errors=True)
+            deb_extra(n, usr)
+            print('cross: %s: %s (the GUI libraries: %d files, Debian\'s %s packages, on Windows)' %
+                  (n, usr, len(os.listdir(os.path.join(usr, 'lib', MULTIARCH[n]))), DEBLOCAL[n]), flush=True)
+        elif n.startswith('linux') and n not in BUILDROOT:
             usr = os.path.join(CTOP, 'sysroot-extra', n, 'usr')
             shutil.rmtree(usr, ignore_errors=True)
             m, a = MULTIARCH[n], DEBARCH.get(n, '')
@@ -344,6 +428,23 @@ def extra(names):
             print('cross: %s: %s (the GUI libraries: %d files, %s)' %
                   (n, usr, len(os.listdir(os.path.join(usr, 'lib', m))),
                    'Debian\'s %s packages' % a if a else 'the Debian VM\'s'), flush=True)
+    for n in [n for n in names if n in BUILDROOT]:
+        out, triple = BUILDROOT[n]
+        root = os.path.join(SYSROOTS, n)
+        shutil.rmtree(root, ignore_errors=True)
+        os.makedirs(root)
+        # (staging's usr, lib and lib32 (a link to lib: libc.so names /lib32/libc.so.6) with their links followed:
+        # tarfile makes no links on Windows; a dangling link (etc/mtab and the like) is skipped; beside them GCC's
+        # crt*.o and libgcc.a, and libstdc++'s headers, which Buildroot keeps outside staging)
+        cmd = ('set -e; cd %s; test -f images/rootfs.ext2; G=$(ls -d host/lib/gcc/%s/*); V=$(basename $G); '
+               'rm -rf /tmp/axl-br; mkdir -p /tmp/axl-br/usr/lib/gcc/%s /tmp/axl-br/usr/include/c++; '
+               'cp -a $G /tmp/axl-br/usr/lib/gcc/%s/; cp -a host/%s/include/c++/$V /tmp/axl-br/usr/include/c++/; '
+               'tar chf - --ignore-failed-read -C staging usr lib lib32 -C /tmp/axl-br usr/lib/gcc usr/include/c++'
+               % (out, triple, triple, triple, triple))
+        with tarfile.open(fileobj=io.BytesIO(get('linux', cmd))) as t:
+            t.extractall(root, filter='data')
+        print('cross: %s: %s (Buildroot\'s staging sysroot and GCC\'s %s, from the Debian VM)' %
+              (n, root, os.listdir(os.path.join(root, 'usr', 'lib', 'gcc', triple))[0]), flush=True)
     names = [n for n in names if n.startswith('freebsd')]
     inc = get('freebsd', 'cd /usr/include && tar cf - threads.h bsm c++/v1') if names else b''
     libs = {'freebsd-x64': '/usr/lib/libstdthreads.so.0', 'freebsd-x32': '/usr/lib32/libstdthreads.so.0'}

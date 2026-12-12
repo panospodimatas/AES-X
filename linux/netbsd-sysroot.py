@@ -2,7 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-#   py -I linux\netbsd-sysroot.py [NAME ...]        (NAME: netbsd-x64, netbsd-x32, netbsd-arm64, netbsd-arm32; none: all)
+#   py -I linux\netbsd-sysroot.py [NAME ...]        (NAME: netbsd-x64, netbsd-x32, netbsd-arm64, netbsd-arm32,
+#                                                    netbsd-riscv64, netbsd-riscv32; none: all)
 #
 # NetBSD 11.1's own sets -- base (the libraries), comp (the headers, crt files, libgcc, libstdc++), xbase and xcomp
 # (X: libX11, libXext, freetype, fontconfig, pixman, their headers) -- from cdn.netbsd.org, each checked against the
@@ -22,6 +23,9 @@ TARGETS = {     # NAME: its sets' folder, their extension, pkgsrc's CPU
     'netbsd-x32': ('i386', '.tgz', 'i386'),
     'netbsd-arm64': ('evbarm-aarch64', '.tar.xz', 'aarch64'),
     'netbsd-arm32': ('evbarm-earmv7hf', '.tgz', 'earmv7hf'),
+    'netbsd-riscv64': ('riscv-riscv64', '.tgz', 'riscv64'),     # (pkgsrc's 11.1 is its 11.0_2026Q2: a redirect)
+    # riscv32: pkgsrc has no packages for it -- cairo and fribidi are cross-built into usr\pkg (linux\cairo-cross.py)
+    'netbsd-riscv32': ('riscv-riscv32', '.tgz', None),
 }
 SETS = ('base', 'comp', 'xbase', 'xcomp')
 PACKAGES = ('cairo', 'fribidi')
@@ -132,7 +136,7 @@ class Unpacker:
 
 def make(name):
     sets, ext, arch = TARGETS[name]
-    dl = os.path.join(SYSROOTS, 'dl', 'netbsd', arch)
+    dl = os.path.join(SYSROOTS, 'dl', 'netbsd', arch or sets)
     base = '%s/NetBSD/NetBSD-%s/%s/binary/sets' % (CDN, RELEASE, sets)
     sums = open(fetch(base + '/SHA512', os.path.join(dl, 'SHA512')), encoding='ascii').read()
     root = os.path.join(SYSROOTS, name)
@@ -147,8 +151,7 @@ def make(name):
         path = fetch('%s/%s' % (base, f), os.path.join(dl, f), sha512=m.group(1))
         got += os.path.getsize(path)
         u.add(path, KEEP)
-    recs = summary(arch, dl)
-    pkgs = closure(recs, PACKAGES)
+    pkgs = closure(summary(arch, dl), PACKAGES) if arch else {}
     for n, r in sorted(pkgs.items()):
         f = r['FILE_NAME'][0]
         path = fetch('%s/pkgsrc/packages/NetBSD/%s/%s/All/%s' % (CDN, arch, RELEASE, f), os.path.join(dl, f),
