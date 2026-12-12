@@ -115,11 +115,11 @@ class Target:
         self.libs = ['-lcairo', '-lfreetype', '-lfribidi', '-lX11', '-lXext', '-lm']
         self.ldpath = ['-L' + self.guilib, '-Wl,-rpath-link,' + self.guilib]
         self.cxxlib = []
-        if self.freebsd:
+        if self.freebsd:    # (sysroot-extra's lib: libstdthreads and the rest, every FreeBSD's)
             self.libs += ([] if name in NOINTL else ['-lintl']) + ['-lstdthreads', '-lpthread']
+            self.ldpath += ['-L' + e + '/lib']
         if name in NOINTL:
             self.inc += ['-isystem', os.path.join(build.REPO, 'linux', 'nointl').replace('\\', '/')]
-            self.ldpath += ['-L' + e + '/lib']
         if self.netbsd:     # (C11 threads in libpthread, shm_open in librt, the C++ unwinder in libgcc_s; at run time
             #                  pkgsrc's and X's folders, as pkgsrc's own -R)
             self.libs += ['-lintl', '-lpthread', '-lrt', '-lgcc_s']
