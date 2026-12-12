@@ -161,6 +161,27 @@ the file dialogs are the AES's file selector; GemX's language and theme changes 
 font and folder dialogs, tool tips, TCodeEdit (`doc/a7-plan.md`). `AXTRACE=1` writes what the forms do on the
 standard output, on every system (`AESXCL: form ...`, `AESXCL: control ...`, `AESXCL: click ...`).
 
+## On Atari TOS (A12)
+
+The Atari's 68020 to 68060 machines (a TT, a Falcon) with FreeMiNT and XaAES: the kit is `targets\tos-m68k`
+(`include\aesxcl`, `lib\libaesxcl.a`, built by `tos\build.py`), the compiler FreeMiNT's GCC 13 for
+`m68k-atari-mintelf`, built for Windows by `tos\toolchain\mint.sh` (`D:\claudelocal\m68k-mint`), with MiNTLib,
+fdlibm and gemlib:
+
+```
+m68k-atari-mintelf-gcc -m68020-60 -O2 -I%KIT%\include\aesxcl hello.c -o HELLO.PRG -L%KIT%\lib -laesxcl -lgem -lm
+```
+
+The program draws with the Atari's own AES and VDI (gemlib's calls), and what GemX's AES library adds is in the
+program (`tos\`): GemX's editor object (`G_EDIT`, its `edit.c`), its look and theme, text in the Atari's character
+set (UTF-8 in), colours a screen of 16 or 256 pens has not drawn in its nearest pen, and the system fonts for a
+control's Font and the canvas: 6x6, 8x8 or 8x16, the one nearest the size, from 24 pixels up the 8x16 doubled (a
+GDOS's fonts, NVDI's, where there is one). C only: AESXCL's C++ classes are clang's (`__declspec(property)`), which
+GCC has not. Not there yet: the colour and font dialogs (the AES has none), tool tips.
+
+`tos\test.py` runs gate ax0's cases (29 of them, all passing) on four TTs at once in Hatari (`tos\hatari\run.py`:
+EmuTOS, FreeMiNT, XaAES), a script played in the program (`tos\inject_tos.c`, `AESW_INJECT`).
+
 ## A code editor: TCodeEdit (B1, for AESBuilder)
 
 `axcode.h` adds `AX_CODEEDIT`, a source-code editor as Delphi's `TSynEdit`: Scintilla, with Lexilla's

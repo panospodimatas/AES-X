@@ -485,7 +485,7 @@ void ax_cv_focus_rect(AxCanvas *cv, int x1, int y1, int x2, int y2)
     changed(cv);
 }
 
-static void poly(AxCanvas *cv, const int *xy, int n, int closed)
+static void canvas_poly(AxCanvas *cv, const int *xy, int n, int closed)
 {
     Target g;
     if (!cv || n <= 0 || !xy || !target(cv, &g))
@@ -504,8 +504,8 @@ static void poly(AxCanvas *cv, const int *xy, int n, int closed)
     changed(cv);
 }
 
-void ax_cv_polygon(AxCanvas *cv, const int *xy, int n) { poly(cv, xy, n, 1); }
-void ax_cv_polyline(AxCanvas *cv, const int *xy, int n) { poly(cv, xy, n, 0); }
+void ax_cv_polygon(AxCanvas *cv, const int *xy, int n) { canvas_poly(cv, xy, n, 1); }
+void ax_cv_polyline(AxCanvas *cv, const int *xy, int n) { canvas_poly(cv, xy, n, 0); }
 
 /* Arc, Pie, Chord (kind 0, 1, 2): the ellipse in x1..y2, from the line to x3, y3 counterclockwise to x4, y4 */
 static void arc(AxCanvas *cv, int kind, int x1, int y1, int x2, int y2, int x3, int y3, int x4, int y4)
@@ -526,11 +526,11 @@ static void arc(AxCanvas *cv, int kind, int x1, int y1, int x2, int y2, int x3, 
     if (kind == 0) {
         int style = cv->brushstyle;
         cv->brushstyle = AX_BSCLEAR;
-        poly(cv, xy, n, 0);
+        canvas_poly(cv, xy, n, 0);
         cv->brushstyle = style;
     }
     else
-        poly(cv, xy, n, 1);
+        canvas_poly(cv, xy, n, 1);
 }
 
 void ax_cv_arc(AxCanvas *cv, int x1, int y1, int x2, int y2, int x3, int y3, int x4, int y4) { arc(cv, 0, x1, y1, x2, y2, x3, y3, x4, y4); }

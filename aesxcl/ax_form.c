@@ -134,7 +134,7 @@ short ax_form_wkind(const AxControl *form)
         k = (short)(k | UPARROW | DNARROW | VSLIDE);
     if (k && f->wbar[AX_SBHORIZONTAL])
         k = (short)(k | LFARROW | RTARROW | HSLIDE);
-#if defined(_WIN32) || !(defined(__GEMX__) || defined(__EMSCRIPTEN__))
+#if defined(_WIN32) || !(defined(__GEMX__) || defined(__EMSCRIPTEN__) || defined(AESXCL_TOS))  /* (A12: TOS's one bar) */
     int b = f->border_style;
     if (k && !f->menu && (b == AX_BSDIALOG || b == AX_BSTOOLWINDOW || b == AX_BSSIZETOOLWIN || f->modal))
         k = (short)(k | AX_NOBAR);
@@ -152,7 +152,7 @@ short ax_form_wkind(const AxControl *form)
  * not yet (doc/a8-plan.md's L2): NULL there, the program's own TScrollBars instead */
 AxControl *ax_form_scrollbar(AxControl *form, int kind)
 {
-#if !(defined(__GEMX__) || defined(_WIN32))
+#if !(defined(__GEMX__) || defined(_WIN32) || defined(AESXCL_TOS))     /* (A12: the Atari's AES has them) */
     (void)form, (void)kind;
     return NULL;
 #endif

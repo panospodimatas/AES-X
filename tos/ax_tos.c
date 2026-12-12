@@ -1,0 +1,557 @@
+/* AESXCL on Atari TOS (A12): what GemX's AES library gives AESXCL beyond GEM's calls, over the Atari's own AES
+ * (XaAES under FreeMiNT, by gemlib's trap) and VDI (EmuTOS's):
+ *  - the program's VDI workstation (a virtual one, on the AES's), the screen's size;
+ *  - objc_draw and objc_change (tos/include/aes.h's): for the while of the call a tree's G_EDIT objects are
+ *    G_USERDEFs whose drawing is GemX's editor's (editdraw.c), and its UTF-8 strings the Atari's characters --
+ *    then the tree is as it was, so AESXCL never sees either;
+ *  - a tree drawn through a window's rectangles (the editor's), what is under a pop-up kept and put back;
+ *  - GemX's editor's calls (edit_*) on its edit.c, as GemX's aes.c makes them by its AES's numbers;
+ *  - window titles in the Atari's characters (the AES keeps the pointer: a buffer of each window's own);
+ *  - the theme's source (none: GemX's own default theme, theme.c's), GemX's ot_* calls.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <osbind.h>
+#include "aes_int.h"
+#include "aes_obfont.h"
+
+int (*aes_obfont_hook)(void *tree, short obj, struct aes_obfont *f);
+
+/* ---- the VDI workstation ------------------------------------------------------------------------------- */
+
+static short g_vh = -1, g_scr_w = 640, g_scr_h = 480, g_planes = 4;
+
+short aes_screen_handle(void)
+{
+    if (g_vh > 0)
+        return g_vh;
+    short wc, hc, wb, hb, in[11] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2 }, out[57];
+    short h = graf_handle(&wc, &hc, &wb, &hb);
+    v_opnvwk(in, &h, out);
+    if (h <= 0)
+        return -1;
+    g_vh = h;
+    g_scr_w = (short)(out[0] + 1), g_scr_h = (short)(out[1] + 1);
+    vq_extnd(h, 1, out);
+    g_planes = out[4];
+    tos_vdi_open(h);
+    look_pens(h);                           /* (the theme's colours: its pens, 200 up, kept by vdi_tos.c) */
+    return g_vh;
+}
+
+int aes_screen_width(void)
+{
+    aes_screen_handle();
+    return g_scr_w;
+}
+
+int aes_screen_height(void)
+{
+    aes_screen_handle();
+    return g_scr_h;
+}
+
+short aes_server(short op, const short *in, int nin, const void *data, int ndata)
+{
+    (void)data, (void)ndata;
+    if (op == 51 && nin >= 4)               /* FMD_FINISH: the place drawn again by whoever is under it */
+        return form_dial(FMD_FINISH, 0, 0, 0, 0, in[0], in[1], in[2], in[3]);
+    return 0;
+}
+
+short aes_objc_offset(OBJECT *t, short obj, short *x, short *y)
+{
+    return objc_offset(t, obj, x, y);
+}
+
+/* ---- objc_draw: the editor's objects and the strings, for the while ------------------------------------- */
+
+static short g_clip[4];                     /* the clip of the drawing going on (objc_draw's, a USERDEF's) */
+
+void aes_objc_clip(short *x, short *y, short *w, short *h)
+{
+    *x = g_clip[0], *y = g_clip[1], *w = g_clip[2], *h = g_clip[3];
+}
+
+static short __CDECL edit_userdef(PARMBLK *pb)
+{
+    OBJECT *t = pb->pb_tree;
+    short obj = pb->pb_obj;
+    OBSPEC was = t[obj].ob_spec;
+    unsigned short type = t[obj].ob_type;
+    short keep[4] = { g_clip[0], g_clip[1], g_clip[2], g_clip[3] };
+    t[obj].ob_type = (unsigned short)((type & 0xFF00) | G_EDIT);
+    t[obj].ob_spec.index = pb->pb_parm;
+    g_clip[0] = pb->pb_xc, g_clip[1] = pb->pb_yc, g_clip[2] = pb->pb_wc, g_clip[3] = pb->pb_hc;
+    aes_edit_draw(t, obj, (short)pb->pb_x, (short)pb->pb_y, (short)pb->pb_w, (short)pb->pb_h);
+    memcpy(g_clip, keep, sizeof(g_clip));
+    t[obj].ob_type = type;
+    t[obj].ob_spec = was;
+    return 0;
+}
+
+/* a string or text in a font or colour of its own (aes_obfont_hook's: a label's Font) -- XaAES draws its system
+ * font only: drawn here instead, as GemX's AES draws it, by the VDI (its size: tos_vst_point's) */
+struct fonted {
+    unsigned short type;
+    OBSPEC spec;
+    struct aes_obfont f;
+};
+
+short tos_rgb_pen(int r, int g, int b);
+void look_pens(short vh);
+
+/* a pen, else a colour's nearest pen, else NONE */
+static short pen_of(short pen, long rgb, short none)
+{
+    return pen >= 0 ? pen : rgb >= 0 ? tos_rgb_pen((int)(rgb >> 16 & 255), (int)(rgb >> 8 & 255), (int)(rgb & 255)) : none;
+}
+
+static short __CDECL font_userdef(PARMBLK *pb)
+{
+    struct fonted *d = (struct fonted *)pb->pb_parm;
+    const char *text = d->type == G_STRING ? d->spec.free_string : d->spec.tedinfo ? d->spec.tedinfo->te_ptext : "";
+    short just = d->type == G_STRING || !d->spec.tedinfo ? 0 : d->spec.tedinfo->te_just;
+    short vh = aes_screen_handle();
+    short clip[4] = { (short)pb->pb_xc, (short)pb->pb_yc, (short)(pb->pb_xc + pb->pb_wc - 1),
+                      (short)(pb->pb_yc + pb->pb_hc - 1) };
+    short cw, ch, bw, bh, ha, va, ext[8];
+    vs_clip(vh, 1, clip);
+    if (d->f.back >= 0 || d->f.back_rgb >= 0) {
+        short r[4] = { (short)pb->pb_x, (short)pb->pb_y, (short)(pb->pb_x + pb->pb_w - 1),
+                       (short)(pb->pb_y + pb->pb_h - 1) };
+        vsf_color(vh, pen_of(d->f.back, d->f.back_rgb, WHITE));
+        vsf_interior(vh, FIS_SOLID);
+        vsf_perimeter(vh, 0);
+        vswr_mode(vh, MD_REPLACE);
+        v_bar(vh, r);
+    }
+    vst_font(vh, d->f.font > 0 ? d->f.font : 1);
+    vst_point(vh, d->f.points > 0 ? d->f.points : 10, &cw, &ch, &bw, &bh);
+    vst_effects(vh, (short)(d->f.effects | ((pb->pb_currstate & OS_DISABLED) ? 2 : 0)));
+    vst_alignment(vh, 0, 5, &ha, &va);
+    vst_color(vh, pen_of(d->f.ink, d->f.ink_rgb, BLACK));
+    vswr_mode(vh, MD_TRANS);
+    vqt_extent(vh, (char *)text, ext);
+    short tw = (short)(ext[2] - ext[0]), th = (short)(ext[5] - ext[1]);
+    short x = (short)(just == 1 ? pb->pb_x + pb->pb_w - tw : just == 2 ? pb->pb_x + (pb->pb_w - tw) / 2 : pb->pb_x);
+    v_gtext(vh, x, (short)(pb->pb_y + (pb->pb_h - th) / 2), text);
+    vst_effects(vh, 0);
+    vst_font(vh, 1);
+    vs_clip(vh, 0, clip);
+    return pb->pb_currstate & ~OS_DISABLED;
+}
+
+#define SWAP_MAX    512
+struct swap {
+    void **where;                           /* a pointer in the tree (ob_spec, te_ptext ...) */
+    void *was;
+    unsigned short *type, oldtype;          /* (G_EDIT's) */
+};
+static struct swap g_swap[SWAP_MAX];
+static USERBLK g_ub[SWAP_MAX];
+static struct fonted g_fonted[SWAP_MAX];
+static int g_nswap, g_nub, g_depth;
+static char g_arena[16384];
+static int g_arena_used;
+
+static int non_ascii(const char *s)
+{
+    for (; s && *s; s++)
+        if ((unsigned char)*s >= 0x80)
+            return 1;
+    return 0;
+}
+
+static void swap_ptr(void **where, void *now)
+{
+    if (g_nswap >= SWAP_MAX)
+        return;
+    g_swap[g_nswap].where = where, g_swap[g_nswap].was = *where, g_swap[g_nswap].type = NULL;
+    g_nswap++;
+    *where = now;
+}
+
+static void swap_text(char **where)
+{
+    if (!*where || !non_ascii(*where))
+        return;
+    int room = (int)sizeof(g_arena) - g_arena_used;
+    int n = (int)strlen(*where) + 1;
+    if (n > room)
+        return;
+    char *to = g_arena + g_arena_used;
+    tos_atari_text(*where, to, n);
+    g_arena_used += (int)strlen(to) + 1;
+    swap_ptr((void **)where, to);
+}
+
+/* the object's own font or colours (aes_obfont_hook's), 1 if it has any */
+static int fonted(OBJECT *t, short obj, struct fonted *d)
+{
+    struct aes_obfont f = AES_OBFONT_NONE;
+    if (!aes_obfont_hook(t, obj, &f))
+        return 0;
+    if (f.font <= 0 && f.points <= 0 && !f.effects && f.ink < 0 && f.ink_rgb < 0 && f.back < 0 && f.back_rgb < 0)
+        return 0;
+    d->f = f;
+    return 1;
+}
+
+/* the tree made ready for the AES: from its root to its last object */
+static void prepare(OBJECT *t)
+{
+    if (!t)
+        return;
+    for (int i = 0; i < 4096; i++) {
+        OBJECT *o = &t[i];
+        unsigned type = o->ob_type & 0xFF;
+        if (o->ob_flags & OF_INDIRECT) {
+            /* (an indirect ob_spec: left as it is) */
+        } else if (type == G_EDIT && g_nub < SWAP_MAX && g_nswap < SWAP_MAX) {
+            USERBLK *ub = &g_ub[g_nub++];
+            ub->ub_code = edit_userdef;
+            ub->ub_parm = o->ob_spec.index;
+            g_swap[g_nswap].type = &o->ob_type, g_swap[g_nswap].oldtype = o->ob_type;
+            g_swap[g_nswap].where = (void **)&o->ob_spec.userblk, g_swap[g_nswap].was = o->ob_spec.userblk;
+            g_nswap++;
+            o->ob_type = (unsigned short)((o->ob_type & 0xFF00) | G_USERDEF);
+            o->ob_spec.userblk = ub;
+        } else if ((type == G_STRING || type == G_TEXT) && aes_obfont_hook && g_nub < SWAP_MAX &&
+                   g_nswap < SWAP_MAX && fonted(t, (short)i, &g_fonted[g_nub])) {
+            struct fonted *d = &g_fonted[g_nub];
+            USERBLK *ub = &g_ub[g_nub++];
+            d->type = (unsigned short)type, d->spec = o->ob_spec;
+            ub->ub_code = font_userdef;
+            ub->ub_parm = (long)d;
+            g_swap[g_nswap].type = &o->ob_type, g_swap[g_nswap].oldtype = o->ob_type;
+            g_swap[g_nswap].where = (void **)&o->ob_spec.userblk, g_swap[g_nswap].was = o->ob_spec.userblk;
+            g_nswap++;
+            o->ob_type = (unsigned short)((o->ob_type & 0xFF00) | G_USERDEF);
+            o->ob_spec.userblk = ub;
+        } else if (type == G_STRING || type == G_BUTTON || type == G_TITLE) {
+            swap_text(&o->ob_spec.free_string);
+        } else if (type == G_TEXT || type == G_BOXTEXT || type == G_FTEXT || type == G_FBOXTEXT) {
+            if (o->ob_spec.tedinfo) {
+                swap_text(&o->ob_spec.tedinfo->te_ptext);
+                swap_text(&o->ob_spec.tedinfo->te_ptmplt);
+            }
+        }
+        if (o->ob_flags & OF_LASTOB)
+            break;
+    }
+}
+
+static void restore(void)
+{
+    while (g_nswap > 0) {
+        struct swap *s = &g_swap[--g_nswap];
+        *s->where = s->was;
+        if (s->type)
+            *s->type = s->oldtype;
+    }
+    g_nub = 0, g_arena_used = 0;
+}
+
+short tos_objc_draw(OBJECT *t, short start, short depth, short x, short y, short w, short h)
+{
+    short keep[4] = { g_clip[0], g_clip[1], g_clip[2], g_clip[3] };
+    g_clip[0] = x, g_clip[1] = y, g_clip[2] = w, g_clip[3] = h;
+    if (g_depth++ == 0)
+        prepare(t);
+    short r = mt_objc_draw(t, start, depth, x, y, w, h, aes_global);
+    if (--g_depth == 0)
+        restore();
+    memcpy(g_clip, keep, sizeof(g_clip));
+    return r;
+}
+
+short tos_objc_change(OBJECT *t, short obj, short resvd, short x, short y, short w, short h, short state,
+                      short redraw)
+{
+    if (!redraw)
+        return mt_objc_change(t, obj, resvd, x, y, w, h, state, 0, aes_global);
+    if (g_depth++ == 0)
+        prepare(t);
+    short r = mt_objc_change(t, obj, resvd, x, y, w, h, state, redraw, aes_global);
+    if (--g_depth == 0)
+        restore();
+    return r;
+}
+
+/* ---- a tree drawn through a window's rectangles (MagiC's objc_wdraw, the editor's) ---------------------- */
+
+static short g_window;
+
+void aes_objc_window(short whandle)
+{
+    g_window = whandle;
+}
+
+static int cut(short *r, const short *by)
+{
+    short x0 = r[0] > by[0] ? r[0] : by[0], y0 = r[1] > by[1] ? r[1] : by[1];
+    short x1 = (short)(r[0] + r[2] < by[0] + by[2] ? r[0] + r[2] : by[0] + by[2]);
+    short y1 = (short)(r[1] + r[3] < by[1] + by[3] ? r[1] + r[3] : by[1] + by[3]);
+    if (x1 <= x0 || y1 <= y0)
+        return 0;
+    r[0] = x0, r[1] = y0, r[2] = (short)(x1 - x0), r[3] = (short)(y1 - y0);
+    return 1;
+}
+
+short aes_objc_draw(OBJECT *t, short start, short depth, short x, short y, short w, short h)
+{
+    if (g_window <= 0)
+        return tos_objc_draw(t, start, depth, x, y, w, h);
+    short area[4] = { x, y, w, h }, scr[4] = { 0, 0, (short)aes_screen_width(), (short)aes_screen_height() };
+    if (!cut(area, scr))
+        return 1;
+    wind_update(BEG_UPDATE);
+    graf_mouse(M_OFF, NULL);
+    short r[4];
+    wind_get(g_window, WF_FIRSTXYWH, &r[0], &r[1], &r[2], &r[3]);
+    while (r[2] > 0 && r[3] > 0) {
+        if (cut(r, area))
+            tos_objc_draw(t, start, depth, r[0], r[1], r[2], r[3]);
+        wind_get(g_window, WF_NEXTXYWH, &r[0], &r[1], &r[2], &r[3]);
+    }
+    graf_mouse(M_ON, NULL);
+    wind_update(END_UPDATE);
+    return 1;
+}
+
+/* ---- what is under a pop-up, kept ------------------------------------------------------------------------ */
+
+static MFDB g_kept;
+static short g_kept_at[4];
+
+void aes_screen_keep(short x, short y, short w, short h)
+{
+    short vh = aes_screen_handle();
+    if (vh <= 0 || w <= 0 || h <= 0)
+        return;
+    free(g_kept.fd_addr);
+    memset(&g_kept, 0, sizeof(g_kept));
+    short words = (short)((w + 15) / 16);
+    g_kept.fd_addr = malloc((size_t)words * 2 * (size_t)h * (size_t)g_planes);
+    if (!g_kept.fd_addr)
+        return;
+    g_kept.fd_w = (short)(words * 16), g_kept.fd_h = h, g_kept.fd_wdwidth = words, g_kept.fd_nplanes = g_planes;
+    MFDB scr;
+    memset(&scr, 0, sizeof(scr));
+    short p[8] = { x, y, (short)(x + w - 1), (short)(y + h - 1), 0, 0, (short)(w - 1), (short)(h - 1) };
+    graf_mouse(M_OFF, NULL);
+    vro_cpyfm(vh, S_ONLY, p, &scr, &g_kept);
+    graf_mouse(M_ON, NULL);
+    g_kept_at[0] = x, g_kept_at[1] = y, g_kept_at[2] = w, g_kept_at[3] = h;
+}
+
+void aes_screen_back(void)
+{
+    short vh = aes_screen_handle();
+    if (vh <= 0 || !g_kept.fd_addr)
+        return;
+    MFDB scr;
+    memset(&scr, 0, sizeof(scr));
+    short x = g_kept_at[0], y = g_kept_at[1], w = g_kept_at[2], h = g_kept_at[3];
+    short p[8] = { 0, 0, (short)(w - 1), (short)(h - 1), x, y, (short)(x + w - 1), (short)(y + h - 1) };
+    short clip[4] = { 0, 0, (short)(aes_screen_width() - 1), (short)(aes_screen_height() - 1) };
+    vs_clip(vh, 0, clip);
+    graf_mouse(M_OFF, NULL);
+    vro_cpyfm(vh, S_ONLY, p, &g_kept, &scr);
+    graf_mouse(M_ON, NULL);
+    free(g_kept.fd_addr);
+    memset(&g_kept, 0, sizeof(g_kept));
+}
+
+/* ---- GemX's editor's calls (as GemX's aes.c makes them, by its AES's numbers 210..217) --------------------- */
+
+XEDITINFO *edit_create(void) { return aes_edit_create(); }
+short edit_open(OBJECT *tree, short obj) { return aes_edit_open(tree, obj); }
+void edit_close(OBJECT *tree, short obj) { aes_edit_close(tree, obj); }
+void edit_delete(XEDITINFO *editinfo) { aes_edit_delete(editinfo); }
+short edit_cursor(OBJECT *tree, short obj, short whdl, short show) { return aes_edit_cursor(tree, obj, whdl, show); }
+
+short edit_evnt(OBJECT *tree, short obj, short whdl, EVNT *events, long *errcode)
+{
+    long err = 0;
+    short r = aes_edit_evnt(tree, obj, whdl, events, &err);
+    if (errcode)
+        *errcode = err;
+    return r;
+}
+
+static short edit_get(short sub, OBJECT *tree, short obj, void *a, void *b, void *c, void *d)
+{
+    return aes_edit_get(sub, tree, obj, a, b, c, d, NULL, NULL);
+}
+
+short edit_get_buf(OBJECT *tree, short obj, char **buffer, long *buflen, long *txtlen)
+{
+    return edit_get(0, tree, obj, buffer, buflen, txtlen, NULL);
+}
+short edit_get_format(OBJECT *tree, short obj, short *tabwidth, short *autowrap)
+{
+    return edit_get(1, tree, obj, tabwidth, autowrap, NULL, NULL);
+}
+short edit_get_colour(OBJECT *tree, short obj, short *tcolour, short *bcolour)
+{
+    return edit_get(2, tree, obj, tcolour, bcolour, NULL, NULL);
+}
+short edit_get_font(OBJECT *tree, short obj, short *fontID, short *fontH, short *fontPix, short *mono)
+{
+    return edit_get(3, tree, obj, fontID, fontH, fontPix, mono);
+}
+short edit_get_cursor(OBJECT *tree, short obj, char **cursorpos)
+{
+    return edit_get(4, tree, obj, cursorpos, NULL, NULL, NULL);
+}
+short edit_get_dirty(OBJECT *tree, short obj) { return edit_get(7, tree, obj, NULL, NULL, NULL, NULL); }
+void edit_get_sel(OBJECT *tree, short obj, char **bsel, char **esel) { edit_get(8, tree, obj, bsel, esel, NULL, NULL); }
+
+void edit_get_scrollinfo(OBJECT *tree, short obj, long *nlines, long *yscroll, short *yvis, short *yval,
+                         short *ncols, short *xscroll, short *xvis)
+{
+    edit_get(9, tree, obj, nlines, yscroll, yvis, NULL);
+    if (yval)
+        *yval = 0;
+    if (ncols)
+        *ncols = 0;
+    if (xscroll)
+        *xscroll = 0;
+    if (xvis)
+        *xvis = 0;
+}
+
+static void edit_set(short sub, OBJECT *tree, short obj, long v, void *p, short a, short b, short c)
+{
+    aes_edit_set(sub, tree, obj, v, p, NULL, a, b, c);
+}
+
+void edit_set_buf(OBJECT *tree, short obj, char *buffer, long buflen)
+{
+    edit_set(0, tree, obj, buflen, buffer, 0, 0, 0);
+}
+void edit_set_format(OBJECT *tree, short obj, short tabwidth, short autowrap)
+{
+    edit_set(1, tree, obj, 0, NULL, tabwidth, autowrap, 0);
+}
+void edit_set_colour(OBJECT *tree, short obj, short tcolour, short bcolour)
+{
+    edit_set(2, tree, obj, 0, NULL, tcolour, bcolour, 0);
+}
+void edit_set_font(OBJECT *tree, short obj, short fontID, short fontH, short fontPix, short mono)
+{
+    edit_set(3, tree, obj, fontID, NULL, fontH, fontPix, mono);
+}
+void edit_set_cursor(OBJECT *tree, short obj, char *cursorpos) { edit_set(4, tree, obj, 0, cursorpos, 0, 0, 0); }
+void edit_set_dirty(OBJECT *tree, short obj, short dirty) { edit_set(7, tree, obj, dirty, NULL, 0, 0, 0); }
+
+void edit_get_pos(OBJECT *tree, short obj, short *xscroll, long *yscroll, char **cyscroll, char **cursorpos,
+                  short *cx, short *cy)
+{
+    aes_edit_get(5, tree, obj, xscroll, yscroll, cyscroll, cursorpos, cx, cy);
+}
+
+void edit_set_pos(OBJECT *tree, short obj, short xscroll, long yscroll, char *cyscroll, char *cursorpos, short cx,
+                  short cy)
+{
+    aes_edit_set(5, tree, obj, yscroll, cyscroll, cursorpos, xscroll, cx, cy);
+}
+
+short edit_resized(OBJECT *tree, short obj, short *oldrh, short *newrh)
+{
+    return aes_edit_set(6, tree, obj, 0, oldrh, newrh, 0, 0, 0);
+}
+
+short edit_scroll(OBJECT *tree, short obj, short whdl, long yscroll, short xscroll)
+{
+    return aes_edit_set(9, tree, obj, yscroll, NULL, NULL, whdl, xscroll, 0);
+}
+
+/* ---- window titles: the Atari's characters, a buffer each (the AES keeps the pointer) ---------------------- */
+
+#define TITLES  64
+static struct { short w, kind; char s[128]; } g_title[TITLES];
+
+short tos_wind_set_str(short w, short kind, const char *s)
+{
+    if ((kind == WF_NAME || kind == WF_INFO) && s && non_ascii(s)) {
+        int k, free_k = -1;
+        for (k = 0; k < TITLES; k++) {
+            if (g_title[k].w == w && g_title[k].kind == kind)
+                break;
+            if (free_k < 0 && g_title[k].w <= 0)
+                free_k = k;
+        }
+        if (k == TITLES)
+            k = free_k >= 0 ? free_k : 0;
+        g_title[k].w = w, g_title[k].kind = kind;
+        tos_atari_text(s, g_title[k].s, (int)sizeof(g_title[k].s));
+        s = g_title[k].s;
+    }
+    return mt_wind_set_str(w, kind, s, aes_global);
+}
+
+/* ---- the theme's source, GemX's ot_* --------------------------------------------------------------------- */
+
+const char *look_source(char *accent, unsigned n)
+{
+    if (accent && n)
+        accent[0] = 0;
+    return NULL;                            /* GemX's own default theme (theme.c's theme_get) */
+}
+
+short ot_color_do(const char *title, short flags, short *pen, long *rgb, const long *extra, short nextra,
+                  short npens)
+{
+    (void)title, (void)flags, (void)pen, (void)rgb, (void)extra, (void)nextra, (void)npens;
+    int tos_inject_answer(void);
+    return tos_inject_answer() == 1;        /* (no colour selector on the Atari's AES: a test's OK keeps it) */
+}
+
+unsigned tos_atari_unicode(unsigned char c);
+
+/* a test's typed characters the Atari's set has not (inject_tos.c's type:): their keys' characters, in order */
+static struct { short key; unsigned u; } g_typed[64];
+static int g_typed_h, g_typed_n;
+
+void tos_key_unicode(short key, unsigned u)
+{
+    if (g_typed_n < 64)
+        g_typed[(g_typed_h + g_typed_n++) % 64].key = key, g_typed[(g_typed_h + g_typed_n - 1) % 64].u = u;
+}
+
+long ot_key_char(short key)
+{
+    if (g_typed_n && g_typed[g_typed_h].key == key) {
+        unsigned u = g_typed[g_typed_h].u;
+        g_typed_h = (g_typed_h + 1) % 64, g_typed_n--;
+        return (long)u;
+    }
+    unsigned char c = (unsigned char)(key & 0xFF);
+    if (c < 0x20 && c != '\t' && c != '\r' && c != 8 && c != 27)
+        return 0;
+    return (long)tos_atari_unicode(c);
+}
+
+/* spike\hello.c's picture of the screen (Windows's): none here (tos\hatari\autorun.c's shot instead) */
+int aesw_png(const char *path)
+{
+    (void)path;
+    return 0;
+}
+
+/* the program's stack (MiNTLib's crt0 reads it): AESXCL's forms keep big buffers on it -- MiNTLib's own 8 KB is
+ * not enough, and going past it is a bus error (MiNT's memory protection) */
+long _stksize = 256L * 1024;
+
+/* AXTRACE=1: where the program's text is (a crash's PC, Hatari's log, made an address in the program's map) */
+#include <mint/basepage.h>
+__attribute__((constructor)) static void trace_base(void)
+{
+    if (getenv("AXTRACE"))
+        fprintf(stderr, "AESTOS: text at %p\n", (void *)_base->p_tbase);
+}
