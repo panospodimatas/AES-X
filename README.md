@@ -6,6 +6,9 @@ A compiler suite on LLVM, an AES-based GUI library (AESXCL, the AES eXtra Compon
 later an IDE (AESBuilder), so that one source program runs natively on Windows, Linux, macOS and the
 BSDs, and on GemX, in each system's own current look.
 
+<p align="center"><a href="https://panospodimatas.github.io/GemX/aesx/"><img src="https://panospodimatas.github.io/GemX/images/gemx-desktop.png" alt="The GemX Desktop with Calendar, Notepad and Activity open: three AESXCL programs" width="90%"></a></p>
+<p align="center"><em>On GemX: Calendar, Notepad and Activity, each an AESXCL program.</em></p>
+
 ## Goal (the user, 2026-12-02)
 
 - Compile legacy Atari programs from their Pure C sources (not 68k binaries) and run them.
