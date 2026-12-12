@@ -76,7 +76,9 @@ windows() {
     export PATH=$W/linux/bin:$PATH     # (the target's libraries made by the Linux-hosted compiler)
     rm -rf $W/b-win $P && mkdir -p $W/b-win/binutils $W/b-win/gcc
     cd $W/b-win/binutils
-    CC=$H-gcc-posix CXX=$H-g++-posix LDFLAGS=-static $SRC/binutils/configure $COMMON --host=$H --prefix=$P \
+    # (-Wl,-Bstatic: libtool drops -static for programs, and binutils then wanted libwinpthread-1.dll)
+    CC=$H-gcc-posix CXX=$H-g++-posix LDFLAGS='-static -Wl,-Bstatic' \
+        $SRC/binutils/configure $COMMON --host=$H --prefix=$P \
         --disable-gdb --disable-gdbserver --disable-sim --disable-gprofng --disable-readline --disable-libdecnumber
     make -j$J && make install
     cd $W/b-win/gcc
