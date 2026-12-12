@@ -80,3 +80,7 @@ names and Delphi's form format are there so existing projects build, and AES-X c
 - NappBuilder, NappBasic, NappPascal: the IDE and the two compilers that AESBuilder, gxBasic and
   gxPascal come from.
 - NAppGUI: the toolkit AESXCL replaces.
+
+## Licence
+
+GPL-2.0-or-later (`LICENSE`). Third-party code keeps its own licence, named beside it.
