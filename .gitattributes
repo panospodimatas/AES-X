@@ -12,3 +12,6 @@
 
 # ncompgen's output, LF as it writes it (lang\build.ps1 checks it byte for byte)
 /aesxcl/ncomp/ncompc.h text eol=lf
+
+# shell scripts run in the Linux VMs: LF
+*.sh text eol=lf
