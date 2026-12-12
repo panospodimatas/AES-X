@@ -56,3 +56,7 @@ GEMSUBS/AUXSUBS and ObjectGEM (an object-oriented GEM framework).
 - GemX: the operating system.
 - NappBuilder, NappBasic, NappPascal: the IDE and the two compilers.
 - NAppGUI: the toolkit AESXCL replaces.
+
+## Licence
+
+GPL-2.0-or-later (`LICENSE`). Third-party code keeps its own licence, named beside it.
