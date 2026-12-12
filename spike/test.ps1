@@ -2,9 +2,10 @@
 # their output checked line by line.
 # Run after build.ps1. The clipboard test puts text on the Windows clipboard; the text there before is put back.
 #   .\test.ps1 [-Only name,...]          (only those cases)
-param([string[]]$Only = @())
+#   .\test.ps1 -Arch x86|arm64           build.ps1 -Arch's programs (out-ARCH\); arm64's on Windows on ARM
+param([string[]]$Only = @(), [ValidateSet('x64', 'x86', 'arm64')][string]$Arch = 'x64')
 $ErrorActionPreference = 'Continue'
-$out = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'out'
+$out = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) ($(if ($Arch -eq 'x64') { 'out' } else { "out-$Arch" }))
 Set-Location $out
 $failed = 0
 # (the cases put text and pictures on the clipboard: the text there before is put back at the end)

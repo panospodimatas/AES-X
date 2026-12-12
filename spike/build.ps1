@@ -2,18 +2,24 @@
 # Sources come from the GemX worktree, copied into out\ and patched there, so GemX's own files stay as they are.
 #   -Gfx gdi    (the default, A1b) the VDI draws with GDI (gdi\cairo_gdi.c, gdi\gdi_text.c): no DLLs but Windows's
 #   -Gfx cairo  (A0, the reference) the VDI on cairo and FreeType, from $Deps; built into out-cairo\
+#   -Arch x86 | arm64  Windows on 32-bit x86 or on ARM64 (llvm-mingw's i686 and aarch64): into out-x86\, out-arm64\
+#               (GDI only), Scintilla from scintilla-llvm\ARCH
 param(
     [ValidateSet('gdi', 'cairo')][string]$Gfx = 'gdi',
+    [ValidateSet('x64', 'x86', 'arm64')][string]$Arch = 'x64',
     [string]$GemX = 'D:\claudelocal\wt\GemX',
     [string]$Llvm = 'D:\claudelocal\llvm-mingw\llvm-mingw-20261020-ucrt-x86_64',
-    [string]$Sci = 'D:\claudelocal\scintilla-llvm\x64',     # Scintilla and Lexilla (B1: TCodeEdit): include\, lib\
+    [string]$Sci = '',      # Scintilla and Lexilla (B1: TCodeEdit): include\, lib\ (D:\claudelocal\scintilla-llvm\ARCH)
     [string]$Deps = 'D:\claudelocal\aesvcl-deps',      # -Gfx cairo: include\ (cairo, freetype2, fribidi, harfbuzz, pixman-1, fontconfig) and bin\ (the DLLs)
     [string[]]$SkipVdi = @('vdiprint.c', 'meta.c'),
     [string[]]$SkipAes = @('fsel.c', 'xlate.c', 'shel.c', 'pdlg.c')
 )
 $ErrorActionPreference = 'Continue'      # clang writes its messages to stderr
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$out = Join-Path $here ($(if ($Gfx -eq 'gdi') { 'out' } else { 'out-cairo' }))
+if ($Arch -ne 'x64' -and $Gfx -ne 'gdi') { throw '-Arch x86 and arm64 are GDI only' }
+if (-not $Sci) { $Sci = "D:\claudelocal\scintilla-llvm\$Arch" }
+$triple = @{ x64 = 'x86_64-w64-mingw32'; x86 = 'i686-w64-mingw32'; arm64 = 'aarch64-w64-mingw32' }[$Arch]
+$out = Join-Path $here ($(if ($Gfx -ne 'gdi') { 'out-cairo' } elseif ($Arch -ne 'x64') { "out-$Arch" } else { 'out' }))
 $vdi = Join-Path $out 'vdi'
 $aes = Join-Path $out 'aes'
 $theme = Join-Path $out 'theme'
@@ -170,7 +176,7 @@ if ($Gfx -eq 'gdi') {
     $inc += @("-I$Deps\include", "-I$Deps\include\cairo", "-I$Deps\include\freetype2", "-I$Deps\include\pixman-1",
               "-I$Deps\include\fribidi", "-I$Deps\include\harfbuzz")
 }
-$flags = @('--target=x86_64-w64-mingw32', '-O1', '-g', '-std=gnu11', '-w', '-include', "$here\compat\posix.h") + $inc
+$flags = @("--target=$triple", '-O1', '-g', '-std=gnu11', '-w', '-include', "$here\compat\posix.h") + $inc
 $objs = @()
 $failed = @()
 function Compile($file, $name, $extra)
@@ -210,7 +216,7 @@ $axgen = Join-Path $obj 'axgen.exe'
 if ($LASTEXITCODE) { throw 'axgen: not built' }
 & $axgen "$avc\aesxcl_comp.hpp"
 if ($LASTEXITCODE) { throw 'axgen failed' }
-$cxxflags = @('--target=x86_64-w64-mingw32', '-O1', '-g', '-std=c++17', '-fdeclspec', '-Wall', '-Wno-unknown-pragmas', "-I$avc")
+$cxxflags = @("--target=$triple", '-O1', '-g', '-std=c++17', '-fdeclspec', '-Wall', '-Wno-unknown-pragmas', "-I$avc")
 foreach ($f in Get-ChildItem "$avc\cpp\*.cpp") {
     $o = Join-Path $obj ("axc_" + $f.BaseName + '.o')
     $log = & $clangxx @cxxflags -c $f.FullName -o $o 2>&1 | Out-String
@@ -236,7 +242,7 @@ foreach ($p in $progs) {
     if ($LASTEXITCODE) { Write-Host $log; throw "compile failed: $($p.name)" }
     $exe = Join-Path $out ($p.name + '.exe')
     # a Windows program, not a console one: no console window opens with it (its output still goes where it is sent)
-    $ld = & $clang --target=x86_64-w64-mingw32 -mwindows $o $lib @libs -o $exe 2>&1 | Out-String
+    $ld = & $clang --target=$triple -mwindows $o $lib @libs -o $exe 2>&1 | Out-String
     if ($LASTEXITCODE) { Write-Host $ld; throw "link failed: $($p.name)" }
 }
 # the C++Builder-style demo (demo\cpp: Project1.cpp, Unit1.cpp, Unit1.h, Unit1.dfm): cppdemo.exe, its form beside it
@@ -248,13 +254,13 @@ foreach ($f in Get-ChildItem "$avc\demo\cpp\*.cpp") {
     if ($log.Trim()) { Write-Host $log }
     $cppobjs += $o
 }
-$ld = & $clangxx --target=x86_64-w64-mingw32 -mwindows @cppobjs $lib @libs -o (Join-Path $out 'cppdemo.exe') 2>&1 | Out-String
+$ld = & $clangxx --target=$triple -mwindows @cppobjs $lib @libs -o (Join-Path $out 'cppdemo.exe') 2>&1 | Out-String
 if ($LASTEXITCODE) { Write-Host $ld; throw 'link failed: cppdemo' }
 Copy-Item "$avc\demo\cpp\*.dfm" $out -Force
 Copy-Item "$avc\demo\lang" $out -Recurse -Force             # (A6d: lang.exe's pack and form)
 $progs += @{ name = 'cppdemo' }
 # the runtime DLLs beside the program: llvm-mingw's thread library; cairo's whole stack for -Gfx cairo
-Copy-Item "$Llvm\x86_64-w64-mingw32\bin\libwinpthread-1.dll" $out -Force
+Copy-Item "$Llvm\$triple\bin\libwinpthread-1.dll" $out -Force
 if ($Gfx -eq 'cairo') {
     foreach ($d in 'libc++.dll', 'libunwind.dll') { Copy-Item "$Llvm\x86_64-w64-mingw32\bin\$d" $out -Force }
     Copy-Item "$Deps\bin\*.dll" $out -Force
@@ -269,9 +275,9 @@ if ($Gfx -eq 'gdi') {
     Copy-Item "$avc\aesxcl.h", "$avc\aesxcl.hpp", "$avc\aesxcl_comp.hpp", "$avc\vcl.h", "$avc\form\xfm.h", "$avc\axcode.h", "$aes\aes.h", "$vdi\vdi.h", "$aes\aesx_edit.h", "$Sci\include\Scintilla.h", "$Sci\include\Sci_Position.h", "$Sci\include\SciLexer.h" "$sdk\include" -Force
     Copy-Item $lib, "$Sci\lib\libscintilla.a", "$Sci\lib\liblexilla.a" "$sdk\lib" -Force
     Copy-Item "$out\fonts\UNIFONT.OTF" "$sdk\fonts" -Force
-    $cmd = (Get-Content "$repo\sdk\aesxcl-cc.cmd" -Raw).Replace('@LLVM@', $Llvm).Replace("`r`n", "`n").Replace("`n", "`r`n")   # cmd.exe's labels want CRLF
+    $cmd = (Get-Content "$repo\sdk\aesxcl-cc.cmd" -Raw).Replace('@LLVM@', $Llvm).Replace('x86_64-w64-mingw32', $triple).Replace("`r`n", "`n").Replace("`n", "`r`n")   # cmd.exe's labels want CRLF
     Set-Content "$sdk\bin\aesxcl-cc.cmd" $cmd -NoNewline -Encoding ascii
-    $cmd = (Get-Content "$repo\sdk\aesxcl-c++.cmd" -Raw).Replace('@LLVM@', $Llvm).Replace("`r`n", "`n").Replace("`n", "`r`n")
+    $cmd = (Get-Content "$repo\sdk\aesxcl-c++.cmd" -Raw).Replace('@LLVM@', $Llvm).Replace('x86_64-w64-mingw32', $triple).Replace("`r`n", "`n").Replace("`n", "`r`n")
     Set-Content "$sdk\bin\aesxcl-c++.cmd" $cmd -NoNewline -Encoding ascii
 }
 Write-Host "built $lib and $($progs.name -join ', ')"
