@@ -255,16 +255,61 @@ static void restore(void)
     g_nub = 0, g_arena_used = 0;
 }
 
+static int cut(short *r, const short *by);
+
+/* children within their parent's box, as GemX's AES and AES-X's on Windows draw them (the Atari's AESes draw a child
+ * wherever it is: a designer's form, wider than its page, over the panes beside): I's subtree, DEPTH levels, has each
+ * object within its parent's box */
+static int fits(OBJECT *t, short i, int depth)
+{
+    if (depth <= 0)
+        return 1;
+    for (short c = t[i].ob_head; c >= 0 && c != i; c = t[c].ob_next) {
+        if (t[c].ob_flags & OF_HIDETREE)
+            continue;
+        if (t[c].ob_x < 0 || t[c].ob_y < 0 || t[c].ob_x + t[c].ob_width > t[i].ob_width ||
+            t[c].ob_y + t[c].ob_height > t[i].ob_height || !fits(t, c, depth - 1))
+            return 0;
+    }
+    return 1;
+}
+
+/* I (at X, Y) and DEPTH levels of its children in CLIP (x, y, w, h): a subtree that fits in one of the AES's draws,
+ * else I alone and each child in what of CLIP is I's box */
+static short draw_clipped(OBJECT *t, short i, int depth, short x, short y, const short *clip)
+{
+    if (t[i].ob_flags & OF_HIDETREE)
+        return 1;
+    short keep[4];
+    memcpy(keep, g_clip, sizeof(keep));
+    memcpy(g_clip, clip, sizeof(g_clip));
+    int whole = fits(t, i, depth);
+    short head = t[i].ob_head, tail = t[i].ob_tail, r;
+    if (!whole || depth <= 0)               /* I alone: its children let go of for the while (XaAES's depth 0 draws
+                                             * them too: a level more than asked, each depth) */
+        t[i].ob_head = t[i].ob_tail = NIL;
+    r = mt_objc_draw(t, i, whole ? (short)depth : 0, clip[0], clip[1], clip[2], clip[3], aes_global);
+    t[i].ob_head = head, t[i].ob_tail = tail;
+    memcpy(g_clip, keep, sizeof(g_clip));
+    if (whole)
+        return r;
+    short in[4] = { x, y, t[i].ob_width, t[i].ob_height };
+    if (!cut(in, clip))
+        return r;
+    for (short c = t[i].ob_head; c >= 0 && c != i; c = t[c].ob_next)
+        draw_clipped(t, c, depth - 1, (short)(x + t[c].ob_x), (short)(y + t[c].ob_y), in);
+    return r;
+}
+
 short tos_objc_draw(OBJECT *t, short start, short depth, short x, short y, short w, short h)
 {
-    short keep[4] = { g_clip[0], g_clip[1], g_clip[2], g_clip[3] };
-    g_clip[0] = x, g_clip[1] = y, g_clip[2] = w, g_clip[3] = h;
     if (g_depth++ == 0)
         prepare(t);
-    short r = mt_objc_draw(t, start, depth, x, y, w, h, aes_global);
+    short ox, oy, clip[4] = { x, y, w, h };
+    mt_objc_offset(t, start, &ox, &oy, aes_global);
+    short r = draw_clipped(t, start, depth, ox, oy, clip);
     if (--g_depth == 0)
         restore();
-    memcpy(g_clip, keep, sizeof(g_clip));
     return r;
 }
 

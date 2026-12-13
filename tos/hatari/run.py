@@ -10,7 +10,9 @@
 # SHOTS.TXT names each, "NAME X Y W H" a part of it -- a window's).
 # The machine (AESBuilder's, 2026-12-12): AXL_TOS (default D:\claudelocal\tos) has Hatari 2.6.0 for Windows, EmuTOS 1.4
 # (tt\etos512us.img) and FreeMiNT with XaAES unpacked (c\).  This script's own copy is in AXL_CROSS's tos-m68k\tt:
-# c\ as it is but xaaes.cnf's one line more (run u:\d\autorun.prg), made once, and disk.img (ACSI 0: C: 256 MB of
+# c\ as it is but xaaes.cnf's one line more (run u:\d\autorun.prg) and one less (focus = shell: XaAES's first focus
+# the desktop's until a menu is opened, every program's menu bar refused meanwhile -- swap_menu's boot_focus), made
+# once (again when its xaaes.cnf has not that line so), and disk.img (ACSI 0: C: 256 MB of
 # c\, D: 64 MB, the program drive, made again for each run by tos-disk.py).  The TT is the user's: a 68030 and 68882,
 # its FPU Hatari's Softfloat (its host FPU's way rounds a negative number toward the wrong infinity: floor(-2.5) -2),
 # 10 MB ST-RAM, 512 MB TT-RAM, VGA; Hatari without a window (SDL's dummy driver; AXL_TOS_VIDEO another),
@@ -32,6 +34,7 @@ TT = os.path.join(CTOP, 'tos-m68k', 'tt')
 HATARI = os.path.join(TOS, 'hatari-2.6.0_windows64', 'hatari.exe')
 AUTORUN = os.path.join(CTOP, 'tos-m68k', 'out', 'AUTORUN.PRG')
 RUNLINE = r'run u:\d\autorun.prg'
+NOFOCUS = b'# focus = shell    (AES-X, tos\\hatari\\run.py: no first focus, the programs\' menu bars shown)'
 TIMEOUT = int(os.environ.get('AXL_TOS_TIMEOUT', '900'))
 
 
@@ -50,20 +53,29 @@ def disk():
 def machine(td, tt=TT):
     """TT (tos-m68k\\tt): C:'s folder with the run line and the scrap's folder, the image, EmuTOS -- once"""
     img = os.path.join(tt, 'disk.img')
-    if os.path.exists(img):
-        return img
     c = os.path.join(tt, 'c')
+    cnf = os.path.join(c, 'mint', '1-19-154', 'xaaes', 'xaaes.cnf')
+    if os.path.exists(img) and os.path.exists(cnf):
+        with open(cnf, 'rb') as f:
+            if NOFOCUS in f.read():
+                return img
     shutil.rmtree(tt, ignore_errors=True)
     shutil.copytree(os.path.join(TOS, 'c'), c)
-    cnf = os.path.join(c, 'mint', '1-19-154', 'xaaes', 'xaaes.cnf')
     with open(cnf, 'rb') as f:
         text = f.read()
     nl = b'\r\n' if b'\r\n' in text else b'\n'
+    lines = text.split(nl)
+    for i, l in enumerate(lines):
+        if l.split(b'#')[0].replace(b' ', b'').replace(b'\t', b'') == b'focus=shell':
+            lines[i] = NOFOCUS
+    text = nl.join(lines)
+    if NOFOCUS not in text:
+        die('xaaes.cnf: no "focus = shell" line')
     if RUNLINE.encode() not in text:
         text = text.rstrip() + nl + nl + b'# AES-X (tos\\hatari\\run.py): its programs, by D:\\AUTORUN.TXT' + nl + \
             RUNLINE.encode() + nl
-        with open(cnf, 'wb') as f:
-            f.write(text)
+    with open(cnf, 'wb') as f:
+        f.write(text)
     os.makedirs(os.path.join(c, 'clipbrd'), exist_ok=True)     # (xaaes.cnf's clipboard, scrp_read's)
     shutil.copyfile(os.path.join(TOS, 'tt', 'etos512us.img'), os.path.join(tt, 'etos512us.img'))
     open(os.path.join(tt, 'hatari.cfg'), 'w').close()

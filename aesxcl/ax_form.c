@@ -1380,6 +1380,13 @@ int ax_init(int argc, char **argv)
     ax_trace_program(argc > 0 && argv ? argv[0] : NULL);
     if (appl_init() < 0)
         return -1;
+#ifdef AESXCL_TOS
+    if (!*ax_trace_program_name()) {        /* (no argv[0]: XaAES's shel_write gives none) the AES's own command */
+        char cmd[256] = "", tail[128];
+        if (shel_read(cmd, tail))
+            ax_trace_program(cmd);
+    }
+#endif
     short d1, d2;
     /* the AES's 3D objects (a panel's bevel) on the theme's face, not GEM's light grey */
     objc_sysvar(SV_SET, ACTBUTCOL, LOOK_PEN(TC_PAPER), 0, &d1, &d2);
