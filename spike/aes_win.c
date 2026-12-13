@@ -34,6 +34,9 @@ enum { AM_REDRAW = 20, AM_TOPPED = 21, AM_CLOSED = 22, AM_FULLED = 23, AM_ARROWE
 enum { AWF_KIND = 1, AWF_NAME = 2, AWF_INFO = 3, AWF_WORKXYWH = 4, AWF_CURRXYWH = 5, AWF_PREVXYWH = 6,
        AWF_FULLXYWH = 7, AWF_HSLIDE = 8, AWF_VSLIDE = 9, AWF_TOP = 10, AWF_FIRSTXYWH = 11, AWF_NEXTXYWH = 12,
        AWF_NEWDESK = 14, AWF_HSLSIZE = 15, AWF_VSLSIZE = 16, AWF_OWNER = 20, AWF_BOTTOM = 25 };
+/* the desktop's work area in AES coordinates: Windows's (the main monitor's, less the task bar); form_center centres
+ * on it, as wind_get(0, WF_WORKXYWH) answers it (on two monitors the AES's screen is both) */
+void aesw_desk_work(short *x, short *y, short *w, short *h);
 
 struct rect { short x, y, w, h; };
 
@@ -1015,6 +1018,14 @@ static int try_multi(struct gem_slot *s)
 /* ---- the calls ---- */
 static short *in_of(struct gem_slot *s) { return s->intin; }
 
+void aesw_desk_work(short *x, short *y, short *w, short *h)
+{
+    RECT wa;
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+    *x = (short)(wa.left - g_ox), *y = (short)(wa.top - g_oy);
+    *w = (short)(wa.right - wa.left), *h = (short)(wa.bottom - wa.top);
+}
+
 static void do_wind_get(struct gem_slot *s)
 {
     short *in = in_of(s), *o = s->intout;
@@ -1023,7 +1034,7 @@ static void do_wind_get(struct gem_slot *s)
     static int nlist, ilist;
     o[0] = 1;
     o[1] = o[2] = o[3] = o[4] = 0;
-    if (h == 0) {
+    if (h == 0) {               /* the desktop: Windows's work area (the main monitor's, less the task bar) */
         RECT wa;
         SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
         struct rect d = { (short)(wa.left - g_ox), (short)(wa.top - g_oy), (short)(wa.right - wa.left), (short)(wa.bottom - wa.top) };

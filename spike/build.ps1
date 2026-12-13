@@ -128,9 +128,14 @@ $new = @'
 '@
 Patch $p $old.Replace("`r`n", "`n") $new.Replace("`r`n", "`n")
 }
-#  - pointer-sized fields are `long` in libaes (64 bit on GemX, 32 bit on Windows): intptr_t
+#  - pointer-sized fields are `long` in libaes (64 bit on GemX, 32 bit on Windows): intptr_t -- ob_spec's index too,
+#    the union's first member, which a resource's C source (an .RSH) initialises with its pointers
 $p = Join-Path $aes 'aes.h'
-(Get-Content $p -Raw).Replace('long ub_parm;', 'intptr_t ub_parm;').Replace('long pb_parm;', 'intptr_t pb_parm;') | Set-Content $p -NoNewline
+(Get-Content $p -Raw).Replace('long ub_parm;', 'intptr_t ub_parm;').Replace('long pb_parm;', 'intptr_t pb_parm;').Replace(
+    '    long index;                     /* a G_BOX', '    intptr_t index;                 /* a G_BOX').Replace(
+    'unsigned state, long spec,', 'unsigned state, intptr_t spec,') | Set-Content $p -NoNewline
+$p = Join-Path $aes 'objc.c'       # (ot_objc_styled's spec: a G_STRING's is its text's address)
+(Get-Content $p -Raw).Replace('unsigned state, long spec,', 'unsigned state, intptr_t spec,') | Set-Content $p -NoNewline
 #  - wind_calc's sums are the native frame's (aes_win.c), not GEM's drawn frame
 $p = Join-Path $aes 'wframe.h'
 $t = Get-Content $p -Raw
@@ -151,6 +156,16 @@ $t = $t.Replace("    nkept++;", "    nkept++;`n    { short in5[5] = { kind, x, y
 $t = $t.Replace("    free(kept[nkept].pixels);", "    free(kept[nkept].pixels);`n    { short in1[1] = { 0 }; aes_server(151, in1, 1, NULL, 0); }")
 $t = $t.Replace('aes_screen_keep((short)(x - 3), (short)(y - 3), (short)(w + 6), (short)(h + 6));',
                 'aes_screen_keep((short)(x - 3), (short)(y - 3), (short)(w + 6), (short)(h + 6), 0);')
+Set-Content $p $t -NoNewline
+#  - form_center centres on the desktop's work area (aes_win.c's aesw_desk_work: the main monitor's, as wind_get(0,
+#    WF_WORKXYWH) answers it), not on the AES's whole screen, which on two monitors is both
+$p = Join-Path $aes 'form.c'
+$t = Get-Content $p -Raw
+$old = "    int sw = aes_screen_width(), sh = aes_screen_height();`n    GRECT r;`n    ob_rect(t, ROOT, &r);`n    r.g_x = (short)((sw - r.g_w) / 2);`n    r.g_y = (short)((sh - r.g_h) / 2);"
+$new = "    short dx, dy, sw, sh;`n    aesw_desk_work(&dx, &dy, &sw, &sh);`n    GRECT r;`n    ob_rect(t, ROOT, &r);`n    r.g_x = (short)(dx + (sw - r.g_w) / 2);`n    r.g_y = (short)(dy + (sh - r.g_h) / 2);"
+if ($t.Contains("`r`n")) { $old = $old.Replace("`n", "`r`n"); $new = $new.Replace("`n", "`r`n") }
+if (-not $t.Contains($old)) { throw 'form.c: form_center has changed' }
+$t = $t.Replace($old, $new).Replace('short aes_form_center(OBJECT *t,', "void aesw_desk_work(short *x, short *y, short *w, short *h);`nshort aes_form_center(OBJECT *t,")
 Set-Content $p $t -NoNewline
 $p = Join-Path $aes 'menu.c'
 (Get-Content $p -Raw).Replace('aes_screen_keep((short)(nx - 3), (short)(ny - 3), (short)(br.g_w + 6), (short)(br.g_h + 6));',
