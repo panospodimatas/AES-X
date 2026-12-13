@@ -30,10 +30,14 @@
 #include <memory>
 
 #include <cairo.h>
+#ifndef AESXCL_TOS                              // (the Atari: tos\scicompat\cairo.h, ax_code_soft.inc)
 #include <cairo-ft.h>
 #include <fontconfig/fontconfig.h>
 #include <ft2build.h>
 #include FT_FREETYPE_H
+#else
+#include <array>
+#endif
 
 #include "ScintillaTypes.h"
 #include "ScintillaMessages.h"
@@ -50,6 +54,9 @@
 using namespace Scintilla;
 using namespace Scintilla::Internal;
 
+#ifdef AESXCL_TOS
+#include "ax_code_soft.inc"                     // its Font and Surface, without cairo (A12)
+#else
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
@@ -685,6 +692,7 @@ void SurfaceOT::Stadium(PRectangle rc, FillStroke fillStroke, Ends ends) {
 std::unique_ptr<Surface> Surface::Allocate(Technology) {
 	return std::make_unique<SurfaceOT>();
 }
+#endif
 
 // ---- Pop-ups: Scintilla's autocompletion list and call tip, over the editor -------------
 //

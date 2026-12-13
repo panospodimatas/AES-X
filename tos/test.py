@@ -35,7 +35,7 @@ JOBS = int(os.environ.get('AXL_TOS_JOBS', '4'))    # (Hatari's at once: each its
 EXES = {'FORM1.PRG': 'AXFORM1.PRG', 'LISTS.PRG': 'AXLISTS.PRG', 'BARS.PRG': 'AXBARS.PRG', 'VIEWS.PRG': 'AXVIEWS.PRG',
         'PAINT.PRG': 'AXPAINT.PRG', 'DATES.PRG': 'AXDATES.PRG', 'CANVAS.PRG': 'AXCANVAS.PRG',
         'FONTS.PRG': 'AXFONTS.PRG', 'LANG.PRG': 'AXLANG.PRG', 'TOOLS.PRG': 'AXTOOLS.PRG', 'DESC.PRG': 'AXDESC.PRG',
-        'RSC.PRG': 'AXRSC.PRG', 'LAYOUT.PRG': 'AXLAYOUT.PRG'}
+        'RSC.PRG': 'AXRSC.PRG', 'LAYOUT.PRG': 'AXLAYOUT.PRG', 'CODE.PRG': 'AXCODE.PRG'}
 
 # spike\test.ps1's hello cases (linux\test.py's): menu_popup's third item, the file selector (its name given)
 HELLO = [
@@ -56,11 +56,22 @@ def load(name, path):
     return m
 
 
+# where a case's clicks fall on the Atari: TCodeEdit's autocompletion list where the ST's 8x16 font puts it (its rows 16
+# pixels from the window's work area's 21st: putchar's, then sizeof's), not where GemX's Fira Code does
+PLACES = {'code-complete-mouse': (('clickw:300,105', 'clickw:240,45'), ('clickw:300,128', 'clickw:240,92'))}
+
+
 def ax_cases():
     p = os.path.join(GEMX, 'tests', 'qemu', 'ax0cases.py')
     if not os.path.exists(p):
         sys.exit('test: no %s (AXL_GEMX)' % p)
-    return [dict(c, exe=EXES[c['exe']]) for c in load('ax0cases', p).CASES if c['exe'] in EXES]
+    cases = [dict(c, exe=EXES[c['exe']]) for c in load('ax0cases', p).CASES if c['exe'] in EXES]
+    for c in cases:
+        for old, new in PLACES.get(c['name'], ()):
+            if old not in c['script']:
+                sys.exit('test: %s: no %s in its script (ax0cases.py changed: tos\\test.py PLACES)' % (c['name'], old))
+            c['script'] = c['script'].replace(old, new)
+    return cases
 
 
 def files(d):
@@ -71,6 +82,7 @@ def files(d):
         open(os.path.join(d, 'rscnames', fmt, 'names.rsc'), 'wb').write(cfdemo)
         open(os.path.join(d, 'rscnames', fmt, 'names.' + fmt), 'wb').write(data)
     open(os.path.join(d, 'win.ini'), 'wb').write(b'[ax0]\r\nfile=win.ini\r\n')
+    open(os.path.join(d, 't-code.c'), 'wb').write(b'int x;\nint main(void) { return x; }\n')   # (code-edit's: test.ps1's)
 
 
 def names_files():

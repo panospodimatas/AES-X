@@ -11,9 +11,15 @@
 # vdi_tos.c), and GemX's editor object, its look and its theme (AXL_GEMX's gem\lib: edit.c, editdraw.c, look.c,
 # theme.c and their headers, copied as they are into the stage's gem\, as linux\build.py copies GemX's -- theme.c
 # without its "theme: no ..." line: GemX's themes' folder is not the Atari's).
-# C only: AESXCL's C++ (aesxcl\cpp, aesxcl.hpp) is clang's -- its __declspec(property), which GCC has not; the
-# Atari's C++ waits for clang's M68k back end.
-#   lib     targets\tos-m68k: include\aesxcl, lib\libaesxcl.a (and its link line: lib\aesxcl.txt)
+# AESXCL's C++ (aesxcl\cpp, aesxcl.hpp) is clang's -- its __declspec(property), which GCC has not; the Atari's C++
+# classes wait for clang's M68k back end.  TCodeEdit is there (GCC's C++ for Scintilla): ax_code.c and GemX's drawn
+# side (ax_code_ot.c, ax_code_sci.cxx), its platform without cairo (ax_code_plat.cxx with ax_code_soft.inc: the ST's
+# 8x16 font, EmuTOS's -- AXL_GEMX's third_party\emutos-fonts), Scintilla and Lexilla (AXL_PKG: GemX's src\pkg, as
+# linux\build.py takes them; the lexers TCodeEdit makes, tos\scicompat\lexilla_tos.cxx their catalogue) in
+# lib\libscintilla.a; tos\scicompat's cairo.h (the few calls the editor makes) and scithreads.h (MiNTLib's
+# libstdc++ is single-threaded, and has not C99's math in std::).
+#   lib     targets\tos-m68k: include\aesxcl, lib\libaesxcl.a, lib\libscintilla.a (and the link line:
+#           lib\aesxcl.txt)
 #   demos   tos-m68k\out: HELLO.PRG (spike\hello.c: the AES alone), the demos (AX*.PRG: 8.3 names, as TOS wants
 #           them) and AUTORUN.PRG, the Hatari runs' hand in the Atari (tos\hatari)
 import concurrent.futures
@@ -29,6 +35,7 @@ REPO = os.path.dirname(HERE)
 GEMX = os.environ.get('AXL_GEMX', r'D:\claudelocal\wt\GemX')
 TC = os.environ.get('AXL_M68K', r'D:\claudelocal\m68k-mint')
 CTOP = os.environ.get('AXL_CROSS', r'D:\claudelocal\aesxcl-sdk')
+PKG = os.environ.get('AXL_PKG', r'D:\claudelocal\gemx\src\pkg')
 NAME = 'tos-m68k'
 STAGE = os.path.join(CTOP, 'stage-' + NAME)
 OBJ = os.path.join(CTOP, 'obj', NAME)
@@ -42,10 +49,14 @@ VENDOR = [('gem/lib/aes', ('edit.c', 'editdraw.c', 'editint.h', 'aesx_edit.h', '
                            'look.c')),
           ('gem/lib/theme', ('theme.h', 'theme.c', 'boxdraw.h', 'tosbox.h')),
           ('gem/lib/vdi', ('codepages.h',))]
-SKIP = ('ax_code.c', 'ax_code_ot.c', 'ax_text_gemx.c', 'ax_look_gemx.c')
+SKIP = ('ax_text_gemx.c', 'ax_look_gemx.c', 'ax_code_win.c', 'ax_code.c', 'ax_code_ot.c', 'font8x16.c')
+LEXERS = ('LexCPP', 'LexPascal', 'LexVB')       # (ax_code.c's: cpp, pascal, vb)
+FONTS = ('fnt_st_8x16.c', 'fnt_off_8x8.c', 'fonthdr.h', 'otdefs.h', 'bios.h')
+SCI_CFLAGS = ['-DNDEBUG', '-D__NO_MATH_INLINES', '-DNO_CXX11_REGEX', '-Wno-unused-parameter',
+              '-DPTRDIFF_DOESNT_ALIAS_INT']           # (ptrdiff_t a 32-bit long, not int: Scintilla's switch)
 HEADERS = ('aesxcl.h', 'form/xfm.h', 'posix/tchar.h')
 DEMOS = ('form1', 'lists', 'layout', 'views', 'tools', 'bars', 'dates', 'canvas', 'paint', 'fonts', 'lang', 'desc',
-         'rsc')
+         'rsc', 'code')
 
 
 def die(msg):
@@ -75,6 +86,19 @@ def stage():
             if not os.path.exists(src):
                 die('no %s (AXL_GEMX: a GemX checkout)' % src)
             shutil.copyfile(src, os.path.join(gem, n))
+    os.makedirs(os.path.join(gem, 'fonts'))
+    for n in FONTS:
+        shutil.copyfile(os.path.join(GEMX, 'third_party', 'emutos-fonts', n), os.path.join(gem, 'fonts', n))
+    sci, lex = os.path.join(PKG, 'scintilla'), os.path.join(PKG, 'lexilla')
+    if not os.path.isdir(sci) or not os.path.isdir(lex):
+        die('no %s or %s (AXL_PKG: GemX\'s src\\pkg, its scintilla and lexilla unpacked)' % (sci, lex))
+    for d in ('include', 'src'):
+        shutil.copytree(os.path.join(sci, d), os.path.join(STAGE, 'sci', 'scintilla', d))
+    for d in ('include', 'lexlib'):
+        shutil.copytree(os.path.join(lex, d), os.path.join(STAGE, 'sci', 'lexilla', d))
+    os.makedirs(os.path.join(STAGE, 'sci', 'lexilla', 'lexers'))
+    for n in LEXERS:
+        shutil.copy(os.path.join(lex, 'lexers', n + '.cxx'), os.path.join(STAGE, 'sci', 'lexilla', 'lexers'))
     # (but one line: GemX's themes' folder, /System/GEM/share/themes, is not the Atari's -- its built-in tos4 theme
     # is the Atari's, and the word that it found none no news in every program's output)
     p = os.path.join(gem, 'theme.c')
@@ -123,6 +147,13 @@ def compile(group, srcs, extra=()):
     return objs
 
 
+def sci_inc():
+    s = STAGE.replace('\\', '/')
+    return ['-I' + s + '/tos/scicompat', '-I' + s + '/sci/scintilla/include', '-I' + s + '/sci/scintilla/src',
+            '-I' + s + '/sci/lexilla/include', '-I' + s + '/sci/lexilla/lexlib', '-I' + s + '/gem/fonts',
+            '-include', s + '/tos/scicompat/scithreads.h'] + SCI_CFLAGS
+
+
 def files(pattern, *skip):
     return [f for f in sorted(glob.glob(os.path.join(STAGE, *pattern.split('/'))))
             if not any(f.replace('\\', '/').endswith(k) for k in skip)]
@@ -131,9 +162,17 @@ def files(pattern, *skip):
 def library():
     """targets\\tos-m68k: include\\aesxcl, lib\\libaesxcl.a"""
     srcs = files('aesxcl/*.c', '_win.c', *['/' + k for k in SKIP]) + files('aesxcl/ncomp/*.c') + \
-        files('aesxcl/form/*.c') + files('tos/*.c') + \
+        files('aesxcl/form/*.c') + files('tos/*.c', '/font8x16.c') + \
         [os.path.join(STAGE, 'gem', n) for n in ('edit.c', 'editdraw.c', 'look.c', 'theme.c')]
     objs = compile('lib', srcs)
+    # TCodeEdit (a program with axcode.h takes it), and Scintilla with Lexilla's three lexers in their own library
+    objs += compile('code', [os.path.join(STAGE, 'aesxcl', n) for n in ('ax_code.c', 'ax_code_ot.c', 'ax_code_sci.cxx',
+                                                                        'ax_code_plat.cxx')] +
+                    [os.path.join(STAGE, 'tos', 'font8x16.c')] +
+                    [os.path.join(STAGE, 'gem', 'fonts', n) for n in ('fnt_st_8x16.c', 'fnt_off_8x8.c')], sci_inc())
+    sobjs = compile('sci', files('sci/scintilla/src/*.cxx') + files('sci/lexilla/lexlib/*.cxx') +
+                    files('sci/lexilla/lexers/*.cxx') + [os.path.join(STAGE, 'tos', 'scicompat', 'lexilla_tos.cxx')],
+                    sci_inc())
     shutil.rmtree(SDK, ignore_errors=True)
     lib = os.path.join(SDK, 'lib')
     os.makedirs(lib)
@@ -141,8 +180,11 @@ def library():
     r = subprocess.run([tool('ar'), 'rcs', a] + objs, capture_output=True, text=True)
     if r.returncode:
         die('ar: ' + r.stderr)
-    with open(os.path.join(lib, 'aesxcl.txt'), 'w') as f:      # (how a program links: AESBuilder's)
-        f.write(' '.join(CPU) + ' -laesxcl -lgem -lm\n')
+    r = subprocess.run([tool('ar'), 'rcs', os.path.join(lib, 'libscintilla.a')] + sobjs, capture_output=True, text=True)
+    if r.returncode:
+        die('ar: ' + r.stderr)
+    with open(os.path.join(lib, 'aesxcl.txt'), 'w') as f:      # (how a program links: AESBuilder's; Scintilla and
+        f.write(' '.join(CPU) + ' -laesxcl -lscintilla -lstdc++ -lgem -lm\n')  # C++'s only taken by a TCodeEdit)
     d = os.path.join(SDK, 'include', 'aesxcl')
     os.makedirs(d)
     for h in HEADERS:
@@ -151,6 +193,10 @@ def library():
         shutil.copyfile(os.path.join(STAGE, 'tos', 'include', h), os.path.join(d, h))
     for h in ('aesx_edit.h', 'aes_obfont.h'):
         shutil.copyfile(os.path.join(STAGE, 'gem', h), os.path.join(d, h))
+    shutil.copyfile(os.path.join(STAGE, 'aesxcl', 'axcode.h'), os.path.join(d, 'axcode.h'))
+    for h in ('Scintilla.h', 'Sci_Position.h'):
+        shutil.copyfile(os.path.join(STAGE, 'sci', 'scintilla', 'include', h), os.path.join(d, h))
+    shutil.copyfile(os.path.join(STAGE, 'sci', 'lexilla', 'include', 'SciLexer.h'), os.path.join(d, 'SciLexer.h'))
     print('tos: %s (%d objects, %d KB)' % (a, len(objs), os.path.getsize(a) // 1024), flush=True)
     return a
 
@@ -159,7 +205,7 @@ def programs(a):
     """tos-m68k\\out: HELLO.PRG, the demos, AUTORUN.PRG"""
     shutil.rmtree(OUT, ignore_errors=True)
     os.makedirs(OUT)
-    use = ['-L' + os.path.dirname(a), '-laesxcl', '-lgem', '-lm']
+    use = ['-L' + os.path.dirname(a), '-laesxcl', '-lscintilla', '-lstdc++', '-lgem', '-lm']
 
     def prog(group, srcs, out, libs=None):
         objs = compile(group, srcs)

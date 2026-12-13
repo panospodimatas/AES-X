@@ -227,10 +227,23 @@ program (`tos\`): GemX's editor object (`G_EDIT`, its `edit.c`), its look and th
 set (UTF-8 in), colours a screen of 16 or 256 pens has not drawn in its nearest pen, and the system fonts for a
 control's Font and the canvas: 6x6, 8x8 or 8x16, the one nearest the size, from 24 pixels up the 8x16 doubled (a
 GDOS's fonts, NVDI's, where there is one). C only: AESXCL's C++ classes are clang's (`__declspec(property)`), which
-GCC has not. Not there yet: the colour and font dialogs (the AES has none), tool tips.
+GCC has not. Not there yet: the colour and font dialogs (the AES has none), tool tips. An object's children are
+drawn within its box, as on Windows and GemX (the Atari's AESes draw them wherever they are).
 
-`tos\test.py` runs gate ax0's cases (29 of them, all passing) on four TTs at once in Hatari (`tos\hatari\run.py`:
-EmuTOS, FreeMiNT, XaAES), a script played in the program (`tos\inject_tos.c`, `AESW_INJECT`).
+**TCodeEdit** (`axcode.h`) is there too: Scintilla and Lexilla's C, Pascal and Basic lexers in `lib\libscintilla.a`
+(GCC's C++; `tos\scicompat`: a mutex and a future for MiNTLib's single-threaded libstdc++, C99's math in `std::`),
+drawn by AESXCL as on GemX (`ax_code_ot.c`, `ax_code_sci.cxx`) but without cairo: `ax_code_soft.inc` draws Scintilla's
+picture itself, its text in the ST's 8x16 system font (EmuTOS's), and the control shows it in the screen's pens. A
+program with one links C++'s library and Scintilla's too (`lib\aesxcl.txt` has the line):
+
+```
+m68k-atari-mintelf-gcc -m68020-60 -O2 -I%KIT%\include\aesxcl code.c -o CODE.PRG -L%KIT%\lib -laesxcl -lscintilla -lstdc++ -lgem -lm
+```
+
+`tos\test.py` runs gate ax0's cases (33 of them, TCodeEdit's four with them, all passing) on four TTs at once in
+Hatari (`tos\hatari\run.py`: EmuTOS, FreeMiNT, XaAES -- its machines without XaAES's first focus, `focus = shell`,
+which keeps every program's menu bar off the screen until a menu is opened), a script played in the program
+(`tos\inject_tos.c`, `AESW_INJECT`).
 
 ### gxBasic and gxPascal on TOS
 

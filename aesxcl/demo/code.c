@@ -137,8 +137,9 @@ static void Menu(AxControl *s, void *d)
     } else if (!strcmp(n, "Undo")) {
         ax_code_undo(Code1);
     } else if (!strcmp(n, "FindMain")) {
-        printf("find: %d at %d:%d\n", ax_code_find(Code1, "main", AX_FIND_WRAP | AX_FIND_WORD), ax_code_line(Code1),
-               ax_code_column(Code1));
+        int found = ax_code_find(Code1, "main", AX_FIND_WRAP | AX_FIND_WORD);   /* (before the place is asked:
+                                                                                 * printf's arguments in no order) */
+        printf("find: %d at %d:%d\n", found, ax_code_line(Code1), ax_code_column(Code1));
     } else if (!strcmp(n, "GotoEnd")) {
         ax_code_goto(Code1, ax_code_line_count(Code1), 1);
     } else if (!strcmp(n, "NewEditor")) {
