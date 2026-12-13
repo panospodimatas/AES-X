@@ -12,12 +12,15 @@
 # (tt\etos512us.img) and FreeMiNT with XaAES unpacked (c\).  This script's own copy is in AXL_CROSS's tos-m68k\tt:
 # c\ as it is but xaaes.cnf's one line more (run u:\d\autorun.prg) and one less (focus = shell: XaAES's first focus
 # the desktop's until a menu is opened, every program's menu bar refused meanwhile -- swap_menu's boot_focus), made
-# once (again when its xaaes.cnf has not that line so), and disk.img (ACSI 0: C: 256 MB of
-# c\, D: 64 MB, the program drive, made again for each run by tos-disk.py).  The TT is the user's: a 68030 and 68882,
-# its FPU Hatari's Softfloat (its host FPU's way rounds a negative number toward the wrong infinity: floor(-2.5) -2),
-# 10 MB ST-RAM, 512 MB TT-RAM, VGA; Hatari without a window (SDL's dummy driver; AXL_TOS_VIDEO another),
-# fast-forwarding (AXL_TOS_FAST=off: the TT's own speed, a program's timers as they are), its config
-# its own (tt\hatari.cfg, empty: the user's never read); NatFeats on (autorun's NF_SHUTDOWN ends it).
+# once (again when its xaaes.cnf has not that line so), and disk.img (SCSI 0: C: 256 MB of
+# c\, D: 64 MB, the program drive, made again for each run by tos-disk.py).  SCSI, not ACSI: EmuTOS's ACSI driver
+# takes XHDI's sector count as a signed word (bios\acsi.c's acsi_rw, to 1.4 and its master of 2026-12), and a transfer
+# of 32768 sectors or more -- 16 MB, one read of a program's text and data by FreeMiNT's loader -- is done as nothing,
+# without an error (a program of more than 16 MB, a native GCC's cc1, crashed at its start); its TT SCSI's is unsigned.
+# The TT is the user's: a 68030 and 68882, its FPU Hatari's Softfloat (its host FPU's way rounds a negative number
+# toward the wrong infinity: floor(-2.5) -2), 10 MB ST-RAM, 512 MB TT-RAM, VGA; Hatari without a window (SDL's dummy
+# driver; AXL_TOS_VIDEO another), fast-forwarding (AXL_TOS_FAST=off: the TT's own speed, a program's timers as they
+# are), its config its own (tt\hatari.cfg, empty: the user's never read); NatFeats on (autorun's NF_SHUTDOWN ends it).
 import importlib.util
 import os
 import shutil
@@ -146,7 +149,7 @@ def run(script, outdir, files, tt=TT, timeout=None):
     os.makedirs(shots)
     cmd = [HATARI, '-c', os.path.join(tt, 'hatari.cfg'), '--machine', 'tt', '--tos', os.path.join(tt, 'etos512us.img'),
            '--cpulevel', '3', '--fpu', '68882', '--fpu-softfloat', 'on', '--memsize', '10', '--ttram', '512', '--addr24', 'off',
-           '--acsi', '0=' + img, '--natfeats', 'on', '--conout', '2', '--monitor', 'vga', '--sound', 'off',
+           '--scsi', '0=' + img, '--natfeats', 'on', '--conout', '2', '--monitor', 'vga', '--sound', 'off',
            '--fast-forward', os.environ.get('AXL_TOS_FAST', 'on'), '--confirm-quit', 'off', '--statusbar', 'off', '--bios-intercept', 'on',
            '--screenshot-dir', shots, '--screenshot-format', 'bmp',
            '--log-file', os.path.join(tt, 'hatari.log')]
