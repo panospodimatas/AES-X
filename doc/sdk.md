@@ -14,6 +14,7 @@ NappBuilder, comes later on the same SDK.
 | `bin\` | `aesxcl-cc.cmd`: clang with the SDK's folders, the system libraries and a static link; `aesxcl-c++.cmd`: the same for C++; `gxbasic.cmd`, `gxpascal.cmd`: Basic and Pascal programs; the compilers `gxbasic.exe`, `gxpascal.exe` and the importers `vbimport.exe` (VB6), `dfmimport.exe` (Delphi), `chimport.exe` (C headers as Pascal units) |
 | `pascal\` | `rtl\`: gxPascal's units (System, SysUtils, Classes, Forms, StdCtrls ...); `fpc\`: Free Pascal's Objects and Free Vision (Turbo Pascal's world) |
 | `fonts\` | `UNIFONT.OTF`, the AES's glyph font; the commands put it beside each program with forms |
+| Pure C | `include\compat\purec\`, `osbind.h`, `basepage.h`, `gemerror.h`, `flydial\`; `lib\libtos.a`, `lib\libflydial.a`; `bin\aesxcl-purec.cmd`, `bin\purecheck.exe` (`purec\build.py`: "Pure C programs" below) |
 
 `gx\build.ps1` adds the compilers' part (after `lang\build.ps1`); `gx\sdktest.ps1` tests the commands.
 
@@ -144,6 +145,55 @@ may be a `printf` format: a translation whose conversions differ from its Englis
 C++: `Tr`, `SetLanguage`, `GetLanguage`, `LoadLanguagePack`, `TForm::OnLanguageChange`; Pascal: unit
 `LangPacks`; Basic: `LoadResString`, `App.Language`, `App.LoadLanguagePack`, `Form_LanguageChange`.
 `aesxcl\demo\lang.c` and `demo\lang\` are an example.
+
+## Pure C programs (the Pure C track)
+
+An Atari program's Pure C sources build for Windows as they are, or nearly. `purec\build.py` (after
+`spike\build.ps1`) brings GemX's Pure C profile to the SDK:
+
+```
+purecheck APP.C
+aesxcl-purec APP.C WINDOWS.C -o app.exe
+aesxcl-purec FLYTEST.C -lflydial -o flytest.exe
+```
+
+- **`aesxcl-purec`**: clang with Pure C's habits allowed (gnu89, implicit int and declarations, int and pointer
+  conversions) and `<compat/purec.h>` ahead of every source (`__PUREC__`, `__TOS__`; `cdecl` and `pascal` defined
+  away). Sources are C whatever their case (`FOO.C` is not C++ here); objects and libraries go after `-x none`.
+  The rest is `aesxcl-cc`'s.
+- **The AES and the VDI by ints**: a 68000's int is 16 bits, clang's 32. `include\compat\purec\aes.h` and
+  `vdi.h` (made by `purec\gen-purec.py`, GemX's, over the SDK's own `aes.h` and `vdi.h`) wrap each call with a
+  short in it: values converted, a pointer copied in and back, an array by the length its call gives it. A
+  pointer to a structure's 16-bit field (`wind_get(0, WF_WORKXYWH, &r.g_x, ...)` with a `GRECT`) is passed as it
+  is. Pure C's own forms: `evnt_multi`'s and `evnt_timer`'s timer as two words, `wind_set` with a string,
+  `_GemParBlk.global`, `MOBLK`, `RSHDR`, `_app`, `vq_aes`, `vq_vgdos`.
+- **`<tos.h>`, `<ext.h>`, `<portab.h>`** by Pure C's names, over `include\osbind.h` (GemX's calls with their
+  arguments and results pointer-sized: Windows's `long` is 32 bits) and **`libtos.a`**, which answers them on
+  Windows: files and folders by their Atari paths, which are Windows's (`C:\DATA\NOTES.TXT`, UTF-8 names),
+  `Fsfirst`/`Fsnext` with long names, `Dfree`, `Malloc` (`-1` the largest block), the console, the date and
+  time, `Kbshift`, `Keytbl` (the US layout), `Random`, `Pexec` mode 0 (a program, its exit code), `_BasPag`
+  with its command line and environment. `Super` answers 0 and `Supexec` calls its routine as it is; `Physbase`
+  is NULL; the ST's chips, disks, DSP and vectors answer `EINVFN` (`Getrez` 2, `Sversion` 0x2000, as GemX's).
+  `Getcookie` finds no cookie.
+- **FlyDials** (Julian F. Reschke's dialog library, a Pure C library) as `libflydial.a`, `<flydial\flydial.h>`:
+  GemX's sources with its patches, and where FlyDials keeps a pointer or an `ob_spec` in a `long`, `intptr_t`
+  (`purec\build.py`'s `FLY_PATCHES`).
+- **`purecheck`** lists what the profile cannot take care of, as `file:line: kind: what` (exit code 1 when it finds
+  something): inline assembly and Pure C's inline opcodes, the ST's memory by address (`$4BA`, `$5A0` ...),
+  `Super`/`Supexec`/`Setexc`, screen memory and the Line-A, the ST's hardware calls, hand-made AES/VDI parameter
+  arrays, a pointer or an `ob_spec` kept in a `long`, a value's bytes through a `char *` (the ST is big-endian),
+  `sizeof(int)`, `Pexec`'s other modes. It reads the source's own `#include "..."` files (an `.RSH` too). It does
+  not know types: a pointer variable cast to `long` by name passes it, and clang's `-Wvoid-pointer-to-int-cast`
+  catches some of those.
+
+What a port changes is mostly what `purecheck` finds: on Windows x64 a `long` is 32 bits and a pointer 64, so a
+pointer kept in a `long` (GemX's `long` is 64) loses its top half -- FlyDials' `FLYSHOW.C` keeps an `ob_spec` in
+one (`intptr_t` keeps it). An embedded resource (an `.RSH`) whose `ob_spec`s are `(LONG)&...` needs `LONG` as
+`intptr_t`, or the `.RSC` loaded with `rsrc_load`.
+
+`purec\test.py` runs FlyDials' `FLYTEST` (unchanged) and `FLYSHOW` (that one word changed), `purec\tests\pctest.c`
+(a Pure C program over the int bindings and libtos: 41 checks) and `purecheck` over `purec\tests\checkme.c`, FLYTEST
+and FLYSHOW: all pass.
 
 ## On GemX (A7a)
 
