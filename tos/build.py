@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-#   py -I tos\build.py [lib|demos|gx|all]       (default all)
+#   py -I tos\build.py [lib|demos|gx|native|all]       (default all)
 #
 # The m68k-atari-mintelf toolchain (tos\toolchain\mint.sh's Windows-hosted one: GCC 13, MiNTLib, fdlibm, gemlib) in
 # AXL_M68K (default D:\claudelocal\m68k-mint).  AESXCL's C and C++ as on GemX -- aesxcl\*.c but the Windows files,
@@ -22,6 +22,8 @@
 #           lib\aesxcl.txt)
 #   demos   tos-m68k\out: HELLO.PRG (spike\hello.c: the AES alone), the demos (AX*.PRG: 8.3 names, as TOS wants
 #           them) and AUTORUN.PRG, the Hatari runs' hand in the Atari (tos\hatari)
+#   native  targets\tos-m68k\native: gxbasic.ttp and gxpascal.ttp, the compilers on the Atari itself (FreeMiNT), and
+#           gxPascal's units (pascal\: its -I and -F folders, as the Windows SDK's pascal\)
 import concurrent.futures
 import glob
 import os
@@ -282,14 +284,44 @@ def gx():
     print('tos: gx\'s libraries (%s)' % ', '.join('lib%s.a' % n for n, _ in libs), flush=True)
 
 
+def native():
+    """(A12) gxbasic.ttp and gxpascal.ttp, the compilers run on the Atari itself (AESBuilder's there, its GCC after
+    them), into targets\\tos-m68k\\native, with gxPascal's units (pascal\\rtl, pascal\\fpc's objects, fv, rtl-console:
+    the Windows SDK's pascal\\ as it is) -- the same C as Windows's gxbasic and gxpascal -T tos-m68k write"""
+    lang = os.path.join(REPO, 'lang')
+    common = [os.path.join(REPO, 'aesxcl', 'ncomp', 'ncdesc.c'), os.path.join(REPO, 'aesxcl', 'form', 'xfm.c'),
+              os.path.join(HERE, 'native', 'stack.c')]
+    flags = ['-I' + os.path.join(lang, 'src'), '-I' + os.path.join(REPO, 'aesxcl'), '-D__NO_MATH_INLINES',
+             '-Wno-format-truncation']
+    nat = os.path.join(SDK, 'native')
+    shutil.rmtree(nat, ignore_errors=True)
+    os.makedirs(nat)
+    for name in ('gxbasic', 'gxpascal'):
+        srcs = sorted(glob.glob(os.path.join(lang, 'src', name, '*.c'))) + common + \
+            [os.path.join(lang, 'tools', name, name + '.c')]
+        objs = compile('native_' + name, srcs, flags)
+        r = subprocess.run([tool('gcc')] + CPU + ['-s'] + objs + ['-lm', '-o', os.path.join(nat, name + '.ttp')],
+                           capture_output=True, text=True)
+        if r.returncode:
+            die('link %s.ttp: %s' % (name, r.stderr[-3000:]))
+    shutil.copytree(os.path.join(lang, 'rtl'), os.path.join(nat, 'pascal', 'rtl'))
+    for d in ('objects', 'fv', 'rtl-console'):
+        shutil.copytree(os.path.join(lang, 'third_party', 'fpc', d), os.path.join(nat, 'pascal', 'fpc', d))
+    for f in ('COPYING.FPC', 'COPYING.LGPL'):
+        shutil.copyfile(os.path.join(lang, 'third_party', 'fpc', f), os.path.join(nat, 'pascal', 'fpc', f))
+    print('tos: %s (gxbasic.ttp, gxpascal.ttp, pascal\\)' % nat, flush=True)
+
+
 def main(argv):
     what = argv[0] if argv else 'all'
-    if what not in ('lib', 'demos', 'gx', 'all'):
-        die('py -I tos\\build.py [lib|demos|gx|all]')
+    if what not in ('lib', 'demos', 'gx', 'native', 'all'):
+        die('py -I tos\\build.py [lib|demos|gx|native|all]')
     stage()
     a = library() if what in ('lib', 'all') else os.path.join(SDK, 'lib', 'libaesxcl.a')
     if what in ('lib', 'gx', 'all'):      # (lib too: library() makes the kit anew, gx's part with it)
         gx()
+    if what in ('lib', 'native', 'all'):  # (and the native compilers)
+        native()
     if what in ('demos', 'all'):
         programs(a)
 

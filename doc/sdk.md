@@ -272,6 +272,30 @@ field from the high bit, the system font is monospaced, and the 68881's extended
 `tos\gxtest.py` builds `lang\tests`' cases (linux\gxtest.py's: gxBasic's, gxPascal's, their forms, Turbo Vision and
 the BGI) and runs them on four Hatari TTs: all 120 pass.
 
+### The compilers on the Atari itself
+
+`targets\tos-m68k\native` (`tos\build.py native`) has `gxbasic.ttp` and `gxpascal.ttp`, the two compilers built for
+the Atari (FreeMiNT, a 68020 to 68060), and gxPascal's units in `pascal\`: `rtl`, and `fpc\objects`, `fpc\fv`,
+`fpc\rtl-console`, as the Windows SDK's `pascal\`. Their arguments are the Windows tools' (AESBuilder's):
+
+    gxbasic.ttp -o GEN -T tos-m68k FILE.frm FILE.bas ...
+    gxpascal.ttp -o GEN -T tos-m68k -I P/rtl -F P/fpc/objects -F P/fpc/fv -I P/fpc/rtl-console PROGRAM.dpr
+
+(P the `pascal` folder's path there.) Paths are MiNTLib's: `/d/DIR/FILE`, `u:\d\DIR\FILE` or `d:\DIR\FILE`. Sources
+can end their lines with CR LF or LF. The C they write is what the Windows tools write with `-T tos-m68k`, byte for
+byte but the paths in its `#line`s: `lang\tests`' and the examples' 179 programs are compared so. The Atari's GCC then
+builds it with the kit's libraries as above. Their stack is 768 KB (`tos\native\stack.c`), as deep a nesting as on
+Windows, and still within FreeMiNT's `TPA_INITIALMEM` (1024 KB by default); their heap is Malloc's, as much as the
+machine has.
+
+Two things made the Atari's C differ, and both are fixed. gxPascal's emitter now writes the parts of a call one
+after the other (`emit.c`). C leaves the order of a call's arguments open, GCC's m68k evaluates them from the last,
+and `Pos(A, B)`'s two temporaries were numbered the other way round: the same meaning, different text. And MiNTLib's
+`string.h` inlines `strlen` and `strcmp` (under `-O`) with no `"memory"` clobber, which its `strcpy` has. GCC could
+then move a store into a string past the comparison, and gxPascal's `{$RTTI}` read its visibility words wrong.
+`tos\toolchain\mint.sh` adds the clobber to MiNTLib's header before building it. Every program built with these
+headers at `-O` had the same risk, the kit's libraries among them.
+
 ## A code editor: TCodeEdit (B1, for AESBuilder)
 
 `axcode.h` adds `AX_CODEEDIT`, a source-code editor as Delphi's `TSynEdit`: Scintilla, with Lexilla's

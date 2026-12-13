@@ -43,7 +43,10 @@ linux() {
     cd $W/b-lin/gcc1
     $SRC/gcc/configure $COMMON --prefix=$P --enable-languages=c --without-headers $GCCOPT
     make -j$J all-gcc all-target-libgcc && make install-gcc install-target-libgcc
-    # MiNTLib (its 68000 and 68020-60 libraries), fdlibm (libm), into $P/$T
+    # MiNTLib (its 68000 and 68020-60 libraries), fdlibm (libm), into $P/$T.  (string.h's inline strlen and strcmp
+    # read their strings with no "memory" clobber, as its strcpy has: GCC may then put off a store to the string
+    # until after them, and gxpascal's {$RTTI} compared words not yet written; so to MiNTLib's master of 2026-12)
+    perl -0pi -e 's/: "cc"\);/: "cc" AND_MEMORY);/g' $SRC/mintlib/include/string.h
     cd $SRC/mintlib && make clean >/dev/null 2>&1 || true
     make SHELL=/bin/bash CROSS_TOOL=$T WITH_V4E_LIB=no WITH_DEBUG_LIB=no WITH_FASTCALL=no prefix=$P/$T -j$J
     make SHELL=/bin/bash CROSS_TOOL=$T WITH_V4E_LIB=no WITH_DEBUG_LIB=no WITH_FASTCALL=no prefix=$P/$T install

@@ -1230,7 +1230,10 @@ static char *i_addr(E *e, Node *n)
     if (n->k == E_VAR && n->sym->ty->k == T_UNTYPED)
         return ex(e, n);
     if (n->k == E_STRCHAR && n->a->ty->k == T_STR)
-        return i_fmt(e, "np_saddr(&%s, %s)", ex(e, n->a), ex(e, n->b));
+    {
+        const char *q1 = ex(e, n->a), *q2 = ex(e, n->b);
+        return i_fmt(e, "np_saddr(&%s, %s)", q1, q2);
+    }
     /* an untyped pointer's P^: its address is P (C cannot dereference a void *) */
     if (n->k == E_DEREF && n->ty != NULL && n->ty->k == T_UNTYPED)
         return i_fmt(e, "((void *)%s)", ex(e, n->a));
@@ -1348,9 +1351,15 @@ static char *i_args(E *e, Param *params, int nparams, Node **args, int nargs, co
             {
                 /* S[I] of an AnsiString: its bytes there (S of its own first, when they may change) */
                 if (pa->mode == PM_VAR || pa->mode == PM_OUT)
-                    v = i_fmt(e, "(void *)np_saddr(&%s, %s)", ex(e, a->a), ex(e, a->b));
+                {
+                    const char *q1 = ex(e, a->a), *q2 = ex(e, a->b);
+                    v = i_fmt(e, "(void *)np_saddr(&%s, %s)", q1, q2);
+                }
                 else
-                    v = i_fmt(e, "(void *)(np_s2pchar(%s) + (%s) - 1)", exb(e, a->a), ex(e, a->b));
+                {
+                    const char *q1 = exb(e, a->a), *q2 = ex(e, a->b);
+                    v = i_fmt(e, "(void *)(np_s2pchar(%s) + (%s) - 1)", q1, q2);
+                }
             }
             else if (a->lvalue)
                 v = i_fmt(e, "(void *)%s", i_addr(e, a));
@@ -1370,7 +1379,10 @@ static char *i_args(E *e, Param *params, int nparams, Node **args, int nargs, co
         else if (pa->ty->k == T_PROC && pa->ty->ofobject)
             v = ex(e, a);
         else if (pa->ty->k == T_PROC && a->k == E_PROCREF)
-            v = i_fmt(e, "(%s)%s", ctype(e, pa->ty), ex(e, a));
+        {
+            const char *q1 = ctype(e, pa->ty), *q2 = ex(e, a);
+            v = i_fmt(e, "(%s)%s", q1, q2);
+        }
         else
             v = exb(e, a);
         buf_add(&b, v);
@@ -1437,7 +1449,10 @@ static char *i_method_callc(E *e, Node *n)
         {
             /* (a managed one the temporary owns: its last one released first, as i_hold does) */
             const char *t = i_temp(e, obj->ty);
-            self = i_fmt(e, "(%s__fini(&%s), %s = %s, &%s)", ctype(e, obj->ty), t, t, ex(e, obj), t);
+            {
+                const char *q1 = ctype(e, obj->ty), *q2 = ex(e, obj);
+                self = i_fmt(e, "(%s__fini(&%s), %s = %s, &%s)", q1, t, t, q2, t);
+            }
         }
         else
         {
@@ -1566,7 +1581,10 @@ static char *i_conv(E *e, Node *n)
     if (n->op == 3)
     {
         /* {$R+}: the value checked against the type's range */
-        return i_fmt(e, "((%s)np_rc((int64_t)(%s), %s, %s))", ctype(e, to), ex(e, a), i_intlit(e, to->lo, NULL), i_intlit(e, to->hi, NULL));
+        {
+            const char *q1 = ctype(e, to), *q2 = ex(e, a);
+            return i_fmt(e, "((%s)np_rc((int64_t)(%s), %s, %s))", q1, q2, i_intlit(e, to->lo, NULL), i_intlit(e, to->hi, NULL));
+        }
     }
     if (from->k == T_UNTYPED)
     {
@@ -1580,18 +1598,27 @@ static char *i_conv(E *e, Node *n)
     if (n->op == 1 && n->lvalue && a->lvalue && (to->k == T_PTR || to->k == T_CLASS) && (from->k == T_PTR || from->k == T_CLASS || from->k == T_INT) && to->size == from->size)
     {
         /* PChar(P) as a variable (Inc(PChar(P), 2), a var argument): the same bytes seen as the type */
-        return i_fmt(e, "(*(%s *)%s)", ctype(e, to), i_addr(e, a));
+        {
+            const char *q1 = ctype(e, to), *q2 = i_addr(e, a);
+            return i_fmt(e, "(*(%s *)%s)", q1, q2);
+        }
     }
     if (n->op == 1 && n->lvalue && a->lvalue && to->k == T_INT && (from->k == T_PTR || from->k == T_CLASS || from->k == T_INT || from->k == T_ENUM || from->k == T_BOOL || from->k == T_CHAR))
     {
         /* LongInt(P), Word(X) as a variable (Inc(LongInt(P)), a var argument, an assignment's left):
            the variable's bytes seen as the type */
-        return i_fmt(e, "(*(%s *)%s)", ctype(e, to), i_addr(e, a));
+        {
+            const char *q1 = ctype(e, to), *q2 = i_addr(e, a);
+            return i_fmt(e, "(*(%s *)%s)", q1, q2);
+        }
     }
     if (n->op == 2 && to->k == T_INTF)
         return i_fmt(e, "np_getintf_x((void *)%s, &%s__info)", from->k == T_INTF ? i_fmt(e, "(%s).obj", exb(e, a)) : i_fmt(e, "(%s)", exb(e, a)), i_classname(e, to));
     if (n->op == 2)
-        return i_fmt(e, "((%s)np_as((void *)(%s), %s))", ctype(e, to), exb(e, a), ex(e, n->b));
+    {
+        const char *q1 = ctype(e, to), *q2 = exb(e, a), *q3 = ex(e, n->b);
+        return i_fmt(e, "((%s)np_as((void *)(%s), %s))", q1, q2, q3);
+    }
     if (to->k == T_INTF)
     {
         /* an object as an interface: its class's table for it; an interface as its ancestor: the same */
@@ -1600,13 +1627,22 @@ static char *i_conv(E *e, Node *n)
         return i_fmt(e, "np_getintf((void *)(%s), &%s__info)", exb(e, a), i_classname(e, to));
     }
     if (type_ordinal(to) && (from->k == T_CLASS || from->k == T_CLASSREF))
-        return i_fmt(e, "((%s)(intptr_t)(%s))", ctype(e, to), exb(e, a));
+    {
+        const char *q1 = ctype(e, to), *q2 = exb(e, a);
+        return i_fmt(e, "((%s)(intptr_t)(%s))", q1, q2);
+    }
     switch (to->k)
     {
     case T_CLASS:
         if (type_ordinal(from))
-            return i_fmt(e, "((%s)(intptr_t)(%s))", ctype(e, to), ex(e, a));
-        return i_fmt(e, "((%s)(%s))", ctype(e, to), exb(e, a));
+        {
+            const char *q1 = ctype(e, to), *q2 = ex(e, a);
+            return i_fmt(e, "((%s)(intptr_t)(%s))", q1, q2);
+        }
+        {
+            const char *q1 = ctype(e, to), *q2 = exb(e, a);
+            return i_fmt(e, "((%s)(%s))", q1, q2);
+        }
     case T_CLASSREF:
         if (type_ordinal(from))
             return i_fmt(e, "((const NPClass *)(intptr_t)(%s))", ex(e, a));
@@ -1614,21 +1650,39 @@ static char *i_conv(E *e, Node *n)
     case T_OBJECT:
         /* a descendant's value as its ancestor's: the first part of its bytes */
         if (a->lvalue)
-            return i_fmt(e, "(*(%s *)%s)", ctype(e, to), i_addr(e, a));
-        return i_fmt(e, "({ %s np_v = %s; *(%s *)&np_v; })", ctype(e, from), ex(e, a), ctype(e, to));
+        {
+            const char *q1 = ctype(e, to), *q2 = i_addr(e, a);
+            return i_fmt(e, "(*(%s *)%s)", q1, q2);
+        }
+        {
+            const char *q1 = ctype(e, from), *q2 = ex(e, a), *q3 = ctype(e, to);
+            return i_fmt(e, "({ %s np_v = %s; *(%s *)&np_v; })", q1, q2, q3);
+        }
     case T_PTR:
         if (from->k == T_ARRAY)
-            return i_fmt(e, "((%s)(%s).a)", ctype(e, to), ex(e, a));
+        {
+            const char *q1 = ctype(e, to), *q2 = ex(e, a);
+            return i_fmt(e, "((%s)(%s).a)", q1, q2);
+        }
         if (from->k == T_OPEN)
-            return i_fmt(e, "((%s)(%s))", ctype(e, to), ex(e, a));
+        {
+            const char *q1 = ctype(e, to), *q2 = ex(e, a);
+            return i_fmt(e, "((%s)(%s))", q1, q2);
+        }
         if (a->k == E_PROCREF && a->a == NULL && a->field != 2)
-            return i_fmt(e, "((%s)(void *)(%s))", ctype(e, to), ex(e, a));
+        {
+            const char *q1 = ctype(e, to), *q2 = ex(e, a);
+            return i_fmt(e, "((%s)(void *)(%s))", q1, q2);
+        }
         if (from->k == T_PTR || from->k == T_CLASS || from->k == T_CLASSREF)
         {
             if (i_pchar(to) && from->k == T_PTR && from->base != NULL && from->base->k != T_CHAR)
                 break;
             if (from->k == T_PTR || n->op != 1)
-                return i_fmt(e, "((%s)(%s))", ctype(e, to), ex(e, a));
+            {
+                const char *q1 = ctype(e, to), *q2 = ex(e, a);
+                return i_fmt(e, "((%s)(%s))", q1, q2);
+            }
         }
         break;
     case T_REAL:
@@ -1671,8 +1725,14 @@ static char *i_conv(E *e, Node *n)
         if (from->k == T_ARRAY)
         {
             if (a->lvalue)
-                return i_fmt(e, "(*(%s *)%s)", ctype(e, to), i_addr(e, a));
-            return i_fmt(e, "({ %s np_s = %s; *(%s *)&np_s; })", ctype(e, from), ex(e, a), ctype(e, to));
+            {
+                const char *q1 = ctype(e, to), *q2 = i_addr(e, a);
+                return i_fmt(e, "(*(%s *)%s)", q1, q2);
+            }
+            {
+                const char *q1 = ctype(e, from), *q2 = ex(e, a), *q3 = ctype(e, to);
+                return i_fmt(e, "({ %s np_s = %s; *(%s *)&np_s; })", q1, q2, q3);
+            }
         }
         break;
     default:
@@ -1689,15 +1749,30 @@ static char *i_conv(E *e, Node *n)
         (type_ordinal(from) || from->k == T_PTR || from->k == T_NIL || from->k == T_PROC || from->k == T_DYN || a->k == E_PROCREF))
     {
         if ((to->k == T_PTR || to->k == T_PROC || to->k == T_DYN) && type_ordinal(from))
-            return i_fmt(e, "((%s)(intptr_t)(%s))", ctype(e, to), ex(e, a));
+        {
+            const char *q1 = ctype(e, to), *q2 = ex(e, a);
+            return i_fmt(e, "((%s)(intptr_t)(%s))", q1, q2);
+        }
         if (type_ordinal(to) && (from->k == T_PTR || from->k == T_PROC || from->k == T_DYN || from->k == T_NIL))
-            return i_fmt(e, "((%s)(intptr_t)(%s))", ctype(e, to), ex(e, a));
-        return i_fmt(e, "((%s)(%s))", ctype(e, to), ex(e, a));
+        {
+            const char *q1 = ctype(e, to), *q2 = ex(e, a);
+            return i_fmt(e, "((%s)(intptr_t)(%s))", q1, q2);
+        }
+        {
+            const char *q1 = ctype(e, to), *q2 = ex(e, a);
+            return i_fmt(e, "((%s)(%s))", q1, q2);
+        }
     }
     /* the same bytes seen as another type */
     if (a->lvalue)
-        return i_fmt(e, "(*(%s *)%s)", ctype(e, to), i_addr(e, a));
-    return i_fmt(e, "((%s)(%s))", ctype(e, to), ex(e, a));
+    {
+        const char *q1 = ctype(e, to), *q2 = i_addr(e, a);
+        return i_fmt(e, "(*(%s *)%s)", q1, q2);
+    }
+    {
+        const char *q1 = ctype(e, to), *q2 = ex(e, a);
+        return i_fmt(e, "((%s)(%s))", q1, q2);
+    }
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1767,16 +1842,25 @@ static char *i_binop(E *e, Node *n)
     int cmp = op == TK_EQ || op == TK_NE || op == TK_LT || op == TK_GT || op == TK_LE || op == TK_GE;
     char *a, *b;
     if (op == KW_IN)
-        return i_fmt(e, "np_set_in((int64_t)(%s), %s)", ex(e, n->a), ex(e, n->b));
+    {
+        const char *q1 = ex(e, n->a), *q2 = ex(e, n->b);
+        return i_fmt(e, "np_set_in((int64_t)(%s), %s)", q1, q2);
+    }
     if (op == KW_IS)
-        return i_fmt(e, "np_is((void *)(%s), %s)", exb(e, n->a), ex(e, n->b));
+    {
+        const char *q1 = exb(e, n->a), *q2 = ex(e, n->b);
+        return i_fmt(e, "np_is((void *)(%s), %s)", q1, q2);
+    }
     if (ot->k == T_INTF)
     {
         int anil = n->a->ty->k == T_NIL, bnil = n->b->ty->k == T_NIL;
         const char *c = op == TK_NE ? "!=" : "==";
         if (anil || bnil)
             return i_fmt(e, "((%s).obj %s NULL)", exb(e, anil ? n->b : n->a), c);
-        return i_fmt(e, "((%s).obj %s (%s).obj)", exb(e, n->a), c, exb(e, n->b));
+        {
+            const char *q1 = exb(e, n->a), *q2 = exb(e, n->b);
+            return i_fmt(e, "((%s).obj %s (%s).obj)", q1, c, q2);
+        }
     }
     if (ot->k == T_PROC && ot->ofobject)
     {
@@ -1785,7 +1869,10 @@ static char *i_binop(E *e, Node *n)
         const char *neg = op == TK_NE ? "!" : "";
         if (anil || bnil)
             return i_fmt(e, "(%s((%s).code == NULL))", neg, ex(e, anil ? n->b : n->a));
-        return i_fmt(e, "(%snp_meq(%s, %s))", neg, ex(e, n->a), ex(e, n->b));
+        {
+            const char *q1 = ex(e, n->a), *q2 = ex(e, n->b);
+            return i_fmt(e, "(%snp_meq(%s, %s))", neg, q1, q2);
+        }
     }
     if (ot->k == T_SET)
     {
@@ -1900,7 +1987,10 @@ static char *i_setcons(E *e, Node *n)
     {
         Node *a = n->args[i];
         if (a->k == E_RANGE)
-            s = i_fmt(e, "np_set_range(%s, (int64_t)(%s), (int64_t)(%s))", s, ex(e, a->a), ex(e, a->b));
+        {
+            const char *q1 = ex(e, a->a), *q2 = ex(e, a->b);
+            s = i_fmt(e, "np_set_range(%s, (int64_t)(%s), (int64_t)(%s))", s, q1, q2);
+        }
         else
             s = i_fmt(e, "np_set_add(%s, (int64_t)(%s))", s, ex(e, a));
     }
@@ -2109,7 +2199,10 @@ static char *ex(E *e, Node *n)
             return ex(e, n->a);
         /* a pointer in a circle (p = ^p2; p2 = ^p) is void * in C: its target is a pointer */
         if (n->ty != NULL && n->ty->k == T_PTR && n->a->ty != NULL && n->a->ty->k == T_PTR && strcmp(ctype(e, n->a->ty), "void *") == 0)
-            return i_fmt(e, "(*(%s *)%s)", ctype(e, n->ty), ex(e, n->a));
+        {
+            const char *q1 = ctype(e, n->ty), *q2 = ex(e, n->a);
+            return i_fmt(e, "(*(%s *)%s)", q1, q2);
+        }
         return i_fmt(e, "(*%s)", ex(e, n->a));
     case E_ADDR:
         if (n->a->ty != NULL && n->a->ty->k == T_SSTR)
@@ -2124,11 +2217,17 @@ static char *ex(E *e, Node *n)
         {
             if (n->ty->k == T_BOOL)
                 return i_fmt(e, "(!(%s))", ex(e, n->a));
-            return i_fmt(e, "((%s)~(%s))", ctype(e, n->ty), ex(e, n->a));
+            {
+                const char *q1 = ctype(e, n->ty), *q2 = ex(e, n->a);
+                return i_fmt(e, "((%s)~(%s))", q1, q2);
+            }
         }
         if (n->ty->k == T_REAL)
             return i_fmt(e, "(-(%s))", ex(e, n->a));
-        return i_fmt(e, "((%s)(-(%s)(%s)))", ctype(e, n->ty), ctype(e, n->ty), ex(e, n->a));
+        {
+            const char *q1 = ctype(e, n->ty), *q2 = ctype(e, n->ty), *q3 = ex(e, n->a);
+            return i_fmt(e, "((%s)(-(%s)(%s)))", q1, q2, q3);
+        }
     case E_BINOP:
         return i_binop(e, n);
     case E_CONV:
@@ -2137,8 +2236,14 @@ static char *ex(E *e, Node *n)
         return i_setcons(e, n);
     case E_STRCHAR:
         if (n->a->ty->k == T_SSTR)
-            return i_fmt(e, "(%s)[%s]", ex(e, n->a), ex(e, n->b));
-        return i_fmt(e, "np_schar(%s, %s)", exb(e, n->a), ex(e, n->b));
+        {
+            const char *q1 = ex(e, n->a), *q2 = ex(e, n->b);
+            return i_fmt(e, "(%s)[%s]", q1, q2);
+        }
+        {
+            const char *q1 = exb(e, n->a), *q2 = ex(e, n->b);
+            return i_fmt(e, "np_schar(%s, %s)", q1, q2);
+        }
     case E_WITHREF:
         if (n->ty != NULL && n->ty->k == T_CLASS)
             return i_fmt(e, "_w%d", n->withno);
@@ -2198,16 +2303,25 @@ static void i_assign(E *e, Buf *b, Node *lhs, Node *rhs)
     }
     if (lhs->k == E_STRCHAR && lhs->a->ty->k == T_STR)
     {
-        buf_printf(b, "np_ssetchar(&%s, %s, (uint8_t)(%s));\n", ex(e, lhs->a), ex(e, lhs->b), ex(e, rhs));
+        {
+            const char *q1 = ex(e, lhs->a), *q2 = ex(e, lhs->b), *q3 = ex(e, rhs);
+            buf_printf(b, "np_ssetchar(&%s, %s, (uint8_t)(%s));\n", q1, q2, q3);
+        }
         return;
     }
     switch (t->k)
     {
     case T_STR:
         if (i_owned(rhs))
-            buf_printf(b, "{ GxStr np_v = %s; GxStr np_o = %s; %s = np_v; gx_sfree(&np_o); }\n", ex(e, rhs), ex(e, lhs), ex(e, lhs));
+        {
+            const char *q1 = ex(e, rhs), *q2 = ex(e, lhs), *q3 = ex(e, lhs);
+            buf_printf(b, "{ GxStr np_v = %s; GxStr np_o = %s; %s = np_v; gx_sfree(&np_o); }\n", q1, q2, q3);
+        }
         else
-            buf_printf(b, "gx_sset(&%s, %s);\n", ex(e, lhs), ex(e, rhs));
+        {
+            const char *q1 = ex(e, lhs), *q2 = ex(e, rhs);
+            buf_printf(b, "gx_sset(&%s, %s);\n", q1, q2);
+        }
         return;
     case T_SSTR:
     {
@@ -2215,34 +2329,58 @@ static void i_assign(E *e, Buf *b, Node *lhs, Node *rhs)
         if (rhs->k == E_CONST && rhs->v.k == V_STR)
             buf_printf(b, "np_ss_lit(%s, %d, %s, %d);\n", ex(e, lhs), max, i_cstring(e, rhs->v.s, rhs->v.slen), rhs->v.slen);
         else if (rhs->ty->k == T_STR)
-            buf_printf(b, "np_s2ss(%s, %d, %s);\n", ex(e, lhs), max, exb(e, rhs));
+        {
+            const char *q1 = ex(e, lhs), *q2 = exb(e, rhs);
+            buf_printf(b, "np_s2ss(%s, %d, %s);\n", q1, max, q2);
+        }
         else if (rhs->ty->k == T_CHAR || rhs->ty->k == T_WCHAR)
-            buf_printf(b, "np_ss_char(%s, %d, (uint8_t)(%s));\n", ex(e, lhs), max, ex(e, rhs));
+        {
+            const char *q1 = ex(e, lhs), *q2 = ex(e, rhs);
+            buf_printf(b, "np_ss_char(%s, %d, (uint8_t)(%s));\n", q1, max, q2);
+        }
         else
-            buf_printf(b, "np_ss_set(%s, %d, %s);\n", ex(e, lhs), max, ex(e, rhs));
+        {
+            const char *q1 = ex(e, lhs), *q2 = ex(e, rhs);
+            buf_printf(b, "np_ss_set(%s, %d, %s);\n", q1, max, q2);
+        }
         return;
     }
     case T_INTF:
         if (rhs->ty->k == T_NIL)
             buf_printf(b, "np_ifree(&%s);\n", ex(e, lhs));
         else if (i_owned(rhs))
-            buf_printf(b, "{ NPIntf np_v = %s; NPIntf np_o = %s; %s = np_v; np_ifree(&np_o); }\n", ex(e, rhs), ex(e, lhs), ex(e, lhs));
+        {
+            const char *q1 = ex(e, rhs), *q2 = ex(e, lhs), *q3 = ex(e, lhs);
+            buf_printf(b, "{ NPIntf np_v = %s; NPIntf np_o = %s; %s = np_v; np_ifree(&np_o); }\n", q1, q2, q3);
+        }
         else
-            buf_printf(b, "np_iassign(&%s, %s);\n", ex(e, lhs), ex(e, rhs));
+        {
+            const char *q1 = ex(e, lhs), *q2 = ex(e, rhs);
+            buf_printf(b, "np_iassign(&%s, %s);\n", q1, q2);
+        }
         return;
     case T_DYN:
         if (rhs->ty->k == T_NIL)
-            buf_printf(b, "np_dfree((void **)&%s, sizeof(*%s), %s);\n", ex(e, lhs), ex(e, lhs), i_elops(e, t->base));
+        {
+            const char *q1 = ex(e, lhs), *q2 = ex(e, lhs), *q3 = i_elops(e, t->base);
+            buf_printf(b, "np_dfree((void **)&%s, sizeof(*%s), %s);\n", q1, q2, q3);
+        }
         else if (i_owned(rhs))
         {
             /* a new array (Copy's): its reference moves into the variable */
             char *l = ex(e, lhs);
-            buf_printf(b, "{ void *np_v = %s; np_dfree((void **)&%s, sizeof(*%s), %s); %s = np_v; }\n", ex(e, rhs), l, l, i_elops(e, t->base), l);
+            {
+                const char *q1 = ex(e, rhs), *q2 = i_elops(e, t->base);
+                buf_printf(b, "{ void *np_v = %s; np_dfree((void **)&%s, sizeof(*%s), %s); %s = np_v; }\n", q1, l, l, q2, l);
+            }
         }
         else
         {
             char *l = ex(e, lhs);
-            buf_printf(b, "np_dassign((void **)&%s, %s, sizeof(*%s), %s);\n", l, exb(e, rhs), l, i_elops(e, t->base));
+            {
+                const char *q1 = exb(e, rhs), *q2 = i_elops(e, t->base);
+                buf_printf(b, "np_dassign((void **)&%s, %s, sizeof(*%s), %s);\n", l, q1, l, q2);
+            }
         }
         return;
     case T_RECORD:
@@ -2254,12 +2392,18 @@ static void i_assign(E *e, Buf *b, Node *lhs, Node *rhs)
             if (r == NULL)
             {
                 const char *tn = i_temp(e, t);
-                buf_printf(b, "%s__fini(&%s); %s = %s; ", ctype(e, t), tn, tn, ex(e, rhs));
+                {
+                    const char *q1 = ctype(e, t), *q2 = ex(e, rhs);
+                    buf_printf(b, "%s__fini(&%s); %s = %s; ", q1, tn, tn, q2);
+                }
                 r = i_fmt(e, "(&%s)", tn);
                 if (!i_owned(rhs))
                     buf_printf(b, "%s__ref(&%s); ", ctype(e, t), tn);
             }
-            buf_printf(b, "%s__copy(%s, %s);\n", ctype(e, t), i_addr(e, lhs), r);
+            {
+                const char *q1 = ctype(e, t), *q2 = i_addr(e, lhs);
+                buf_printf(b, "%s__copy(%s, %s);\n", q1, q2, r);
+            }
             return;
         }
         break;
@@ -2270,19 +2414,28 @@ static void i_assign(E *e, Buf *b, Node *lhs, Node *rhs)
             if (rhs->ty->k == T_NIL)
                 buf_printf(b, "%s = (NPMethod){0};\n", ex(e, lhs));
             else
-                buf_printf(b, "%s = %s;\n", ex(e, lhs), ex(e, rhs));
+            {
+                const char *q1 = ex(e, lhs), *q2 = ex(e, rhs);
+                buf_printf(b, "%s = %s;\n", q1, q2);
+            }
             return;
         }
         if (rhs->k == E_PROCREF)
         {
-            buf_printf(b, "%s = (%s)%s;\n", ex(e, lhs), ctype(e, t), ex(e, rhs));
+            {
+                const char *q1 = ex(e, lhs), *q2 = ctype(e, t), *q3 = ex(e, rhs);
+                buf_printf(b, "%s = (%s)%s;\n", q1, q2, q3);
+            }
             return;
         }
         break;
     default:
         break;
     }
-    buf_printf(b, "%s = %s;\n", ex(e, lhs), ex(e, rhs));
+    {
+        const char *q1 = ex(e, lhs), *q2 = ex(e, rhs);
+        buf_printf(b, "%s = %s;\n", q1, q2);
+    }
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2352,9 +2505,15 @@ static char *i_write(E *e, Node *n)
         else if (rd)
         {
             if (t->k == T_INT)
-                buf_printf(&b, "(%s = (%s)np_read_int(%s))", ex(e, a), ctype(e, t), f);
+            {
+                const char *q1 = ex(e, a), *q2 = ctype(e, t);
+                buf_printf(&b, "(%s = (%s)np_read_int(%s))", q1, q2, f);
+            }
             else if (t->k == T_REAL)
-                buf_printf(&b, "(%s = (%s)np_read_real(%s))", ex(e, a), ctype(e, t), f);
+            {
+                const char *q1 = ex(e, a), *q2 = ctype(e, t);
+                buf_printf(&b, "(%s = (%s)np_read_real(%s))", q1, q2, f);
+            }
             else if (t->k == T_CHAR || t->k == T_WCHAR)
                 buf_printf(&b, "(%s = np_read_char(%s))", ex(e, a), f);
             else if (t->k == T_STR)
@@ -2517,9 +2676,11 @@ static char *i_builtin(E *e, Node *n)
             aget = "np_a->a[np_s + np_k]";
             aset = "np_a->a[np_s + np_k] = (";
         }
-        return i_fmt(e, "({ %s *np_z = %s; %s *np_a = %s; int64_t np_s = (int64_t)(%s) - (%lld), np_k; for (np_k = 0; np_k < %lld; np_k++) %s%s); })",
-                     ctype(e, zt), zp, ctype(e, at), ap, ex(e, ix), (long long)at->lo, (long long)cnt,
-                     n->op == B_PACK ? zset : aset, n->op == B_PACK ? aget : zget);
+        {
+            const char *q1 = ctype(e, zt), *q2 = ctype(e, at), *q3 = ex(e, ix);
+            return i_fmt(e, "({ %s *np_z = %s; %s *np_a = %s; int64_t np_s = (int64_t)(%s) - (%lld), np_k; for (np_k = 0; np_k < %lld; np_k++) %s%s); })",
+                         q1, zp, q2, ap, q3, (long long)at->lo, (long long)cnt, n->op == B_PACK ? zset : aset, n->op == B_PACK ? aget : zget);
+        }
     }
     case B_INITIALIZE:
     case B_FINALIZE:
@@ -2579,58 +2740,108 @@ static char *i_builtin(E *e, Node *n)
                 return i_fmt(e, "%d", t->sslen + 1);
             /* SizeOf(Self) of an object with virtual methods: its real size, its VMT's (Turbo Pascal's) */
             if (t->k == T_OBJECT && t->hasvmt && n->a != NULL && i_is_self(n->a))
-                return i_fmt(e, "((%s)(%s)._vmt->size)", ctype(e, n->ty), ex(e, n->a));
-            return i_fmt(e, "((%s)sizeof(%s))", ctype(e, n->ty), ctype(e, t));
+            {
+                const char *q1 = ctype(e, n->ty), *q2 = ex(e, n->a);
+                return i_fmt(e, "((%s)(%s)._vmt->size)", q1, q2);
+            }
+            {
+                const char *q1 = ctype(e, n->ty), *q2 = ctype(e, t);
+                return i_fmt(e, "((%s)sizeof(%s))", q1, q2);
+            }
         }
         if (n->a != NULL && n->a->k == E_VAR && n->a->ty->k == T_OPEN)
             return i_fmt(e, "((int32_t)((%s__high + 1) * sizeof(*%s)))", i_varplace(e, n->a->sym), i_varplace(e, n->a->sym));
         return "0";
     case B_SETLENGTH:
         if (t0->k == T_STR)
-            return i_fmt(e, "np_ssetlength(&%s, %s)", ex(e, a[0]), ex(e, a[1]));
+        {
+            const char *q1 = ex(e, a[0]), *q2 = ex(e, a[1]);
+            return i_fmt(e, "np_ssetlength(&%s, %s)", q1, q2);
+        }
         if (t0->k == T_SSTR)
-            return i_fmt(e, "np_ss_setlength(%s, %d, %s)", ex(e, a[0]), i_ssmax(t0), ex(e, a[1]));
+        {
+            const char *q1 = ex(e, a[0]), *q2 = ex(e, a[1]);
+            return i_fmt(e, "np_ss_setlength(%s, %d, %s)", q1, i_ssmax(t0), q2);
+        }
         if (t0->k == T_DYN)
         {
             char *v = ex(e, a[0]);
-            return i_fmt(e, "np_dsetlength((void **)&%s, %s, sizeof(*%s), %s)", v, ex(e, a[1]), v, i_elops(e, t0->base));
+            {
+                const char *q1 = ex(e, a[1]), *q2 = i_elops(e, t0->base);
+                return i_fmt(e, "np_dsetlength((void **)&%s, %s, sizeof(*%s), %s)", v, q1, v, q2);
+            }
         }
         return "0";
     case B_COPY:
         if (n->ty->k == T_DYN)
         {
             Type *el = n->ty->base;
-            return i_fmt(e, "((%s)np_dcopy(%s, %s, %s, sizeof(%s), %s))", ctype(e, n->ty), exb(e, a[0]), na > 1 ? ex(e, a[1]) : "0",
-                         na > 2 ? ex(e, a[2]) : "INT64_MAX", el->k == T_SSTR ? i_fmt(e, "uint8_t[%d]", el->sslen + 1) : ctype(e, el), i_elops(e, el));
+            const char *q1 = ctype(e, n->ty), *q2 = exb(e, a[0]), *q3 = na > 1 ? ex(e, a[1]) : "0",
+                       *q4 = na > 2 ? ex(e, a[2]) : "INT64_MAX",
+                       *q5 = el->k == T_SSTR ? i_fmt(e, "uint8_t[%d]", el->sslen + 1) : ctype(e, el), *q6 = i_elops(e, el);
+            return i_fmt(e, "((%s)np_dcopy(%s, %s, %s, sizeof(%s), %s))", q1, q2, q3, q4, q5, q6);
         }
         if (n->ty->k == T_SSTR)
         {
             const char *tn = i_temp(e, e->np->t_sstr);
-            return i_fmt(e, "(np_ss_copy(%s, %s, %s, %s), %s)", tn, ex(e, a[0]), ex(e, a[1]), na == 3 ? ex(e, a[2]) : "255", tn);
+            {
+                const char *q1 = ex(e, a[0]), *q2 = ex(e, a[1]), *q3 = na == 3 ? ex(e, a[2]) : "255";
+                return i_fmt(e, "(np_ss_copy(%s, %s, %s, %s), %s)", tn, q1, q2, q3, tn);
+            }
         }
-        return i_fmt(e, "np_scopy(%s, %s, %s)", exb(e, a[0]), ex(e, a[1]), na == 3 ? ex(e, a[2]) : "INT32_MAX");
+        {
+            const char *q1 = exb(e, a[0]), *q2 = ex(e, a[1]), *q3 = na == 3 ? ex(e, a[2]) : "INT32_MAX";
+            return i_fmt(e, "np_scopy(%s, %s, %s)", q1, q2, q3);
+        }
     case B_POS:
         if (n->opty != NULL && n->opty->k == T_SSTR)
-            return i_fmt(e, "((%s)np_ss_pos(%s, %s, %s))", ctype(e, n->ty), ex(e, a[0]), ex(e, a[1]), na == 3 ? ex(e, a[2]) : "1");
-        return i_fmt(e, "((%s)np_spos(%s, %s, %s))", ctype(e, n->ty), exb(e, a[0]), exb(e, a[1]), na == 3 ? ex(e, a[2]) : "1");
+        {
+            const char *q1 = ctype(e, n->ty), *q2 = ex(e, a[0]), *q3 = ex(e, a[1]), *q4 = na == 3 ? ex(e, a[2]) : "1";
+            return i_fmt(e, "((%s)np_ss_pos(%s, %s, %s))", q1, q2, q3, q4);
+        }
+        {
+            const char *q1 = ctype(e, n->ty), *q2 = exb(e, a[0]), *q3 = exb(e, a[1]), *q4 = na == 3 ? ex(e, a[2]) : "1";
+            return i_fmt(e, "((%s)np_spos(%s, %s, %s))", q1, q2, q3, q4);
+        }
     case B_DELETE:
         if (t0->k == T_SSTR)
-            return i_fmt(e, "np_ss_delete(%s, %s, %s)", ex(e, a[0]), ex(e, a[1]), ex(e, a[2]));
-        return i_fmt(e, "np_sdelete(&%s, %s, %s)", ex(e, a[0]), ex(e, a[1]), ex(e, a[2]));
+        {
+            const char *q1 = ex(e, a[0]), *q2 = ex(e, a[1]), *q3 = ex(e, a[2]);
+            return i_fmt(e, "np_ss_delete(%s, %s, %s)", q1, q2, q3);
+        }
+        {
+            const char *q1 = ex(e, a[0]), *q2 = ex(e, a[1]), *q3 = ex(e, a[2]);
+            return i_fmt(e, "np_sdelete(&%s, %s, %s)", q1, q2, q3);
+        }
     case B_INSERT:
         if (a[1]->ty->k == T_SSTR)
-            return i_fmt(e, "np_ss_insert(%s, %s, %d, %s)", ex(e, a[0]), ex(e, a[1]), i_ssmax(a[1]->ty), ex(e, a[2]));
-        return i_fmt(e, "np_sinsert(%s, &%s, %s)", exb(e, a[0]), ex(e, a[1]), ex(e, a[2]));
+        {
+            const char *q1 = ex(e, a[0]), *q2 = ex(e, a[1]), *q3 = ex(e, a[2]);
+            return i_fmt(e, "np_ss_insert(%s, %s, %d, %s)", q1, q2, i_ssmax(a[1]->ty), q3);
+        }
+        {
+            const char *q1 = exb(e, a[0]), *q2 = ex(e, a[1]), *q3 = ex(e, a[2]);
+            return i_fmt(e, "np_sinsert(%s, &%s, %s)", q1, q2, q3);
+        }
     case B_CHR:
         return i_fmt(e, "((uint8_t)(%s))", ex(e, a[0]));
     case B_ORD:
-        return i_fmt(e, "((%s)(%s))", ctype(e, n->ty), ex(e, a[0]));
+        {
+            const char *q1 = ctype(e, n->ty), *q2 = ex(e, a[0]);
+            return i_fmt(e, "((%s)(%s))", q1, q2);
+        }
     case B_SUCC:
     case B_PRED:
         if (n->field)
-            return i_fmt(e, "((%s)np_rc((int64_t)(%s) %s 1, %s, %s))", ctype(e, n->ty), ex(e, a[0]), n->op == B_SUCC ? "+" : "-",
+        {
+            const char *q1 = ctype(e, n->ty), *q2 = ex(e, a[0]);
+            return i_fmt(e, "((%s)np_rc((int64_t)(%s) %s 1, %s, %s))", q1, q2, n->op == B_SUCC ? "+" : "-",
                          i_intlit(e, n->ty->lo, NULL), i_intlit(e, n->ty->hi, NULL));
-        return i_fmt(e, "((%s)((%s) %s 1))", ctype(e, n->ty), ex(e, a[0]), n->op == B_SUCC ? "+" : "-");
+        }
+        {
+            const char *q1 = ctype(e, n->ty), *q2 = ex(e, a[0]);
+            return i_fmt(e, "((%s)((%s) %s 1))", q1, q2, n->op == B_SUCC ? "+" : "-");
+        }
     case B_INC:
     case B_DEC:
     {
@@ -2652,11 +2863,17 @@ static char *i_builtin(E *e, Node *n)
     case B_ABS:
         if (n->ty->k == T_REAL)
             return i_fmt(e, "fabs(%s)", ex(e, a[0]));
-        return i_fmt(e, "((%s)np_absi(%s))", ctype(e, n->ty), ex(e, a[0]));
+        {
+            const char *q1 = ctype(e, n->ty), *q2 = ex(e, a[0]);
+            return i_fmt(e, "((%s)np_absi(%s))", q1, q2);
+        }
     case B_SQR:
         if (n->ty->k == T_REAL)
             return i_fmt(e, "np_sqr(%s)", ex(e, a[0]));
-        return i_fmt(e, "((%s)np_sqri(%s))", ctype(e, n->ty), ex(e, a[0]));
+        {
+            const char *q1 = ctype(e, n->ty), *q2 = ex(e, a[0]);
+            return i_fmt(e, "((%s)np_sqri(%s))", q1, q2);
+        }
     case B_SQRT:
         return i_fmt(e, "np_sqrt(%s)", ex(e, a[0]));
     case B_SIN:
@@ -2674,9 +2891,15 @@ static char *i_builtin(E *e, Node *n)
     case B_INT:
         return i_fmt(e, "trunc(%s)", ex(e, a[0]));
     case B_TRUNC:
-        return i_fmt(e, "((%s)np_trunc(%s))", ctype(e, n->ty), ex(e, a[0]));
+        {
+            const char *q1 = ctype(e, n->ty), *q2 = ex(e, a[0]);
+            return i_fmt(e, "((%s)np_trunc(%s))", q1, q2);
+        }
     case B_ROUND:
-        return i_fmt(e, "((%s)np_round(%s))", ctype(e, n->ty), ex(e, a[0]));
+        {
+            const char *q1 = ctype(e, n->ty), *q2 = ex(e, a[0]);
+            return i_fmt(e, "((%s)np_round(%s))", q1, q2);
+        }
     case B_ODD:
         return i_fmt(e, "(((%s) & 1) != 0)", ex(e, a[0]));
     case B_HALT:
@@ -2736,7 +2959,10 @@ static char *i_builtin(E *e, Node *n)
         return i_fmt(e, "np_dispose(%s)", v);
     }
     case B_GETMEM:
-        return i_fmt(e, "(%s = np_new((size_t)(%s)))", ex(e, a[0]), ex(e, a[1]));
+        {
+            const char *q1 = ex(e, a[0]), *q2 = ex(e, a[1]);
+            return i_fmt(e, "(%s = np_new((size_t)(%s)))", q1, q2);
+        }
     case B_FREEMEM:
         return i_fmt(e, "np_dispose(%s)", ex(e, a[0]));
     case B_SUPPORTS:
@@ -2761,13 +2987,22 @@ static char *i_builtin(E *e, Node *n)
     case B_TYPEINFO:
         return i_fmt(e, "((void *)%s)", i_rtti(e, n->opty));
     case B_NPINHERITS:
-        return i_fmt(e, "np_inherits(%s, %s)", ex(e, a[0]), ex(e, a[1]));
+        {
+            const char *q1 = ex(e, a[0]), *q2 = ex(e, a[1]);
+            return i_fmt(e, "np_inherits(%s, %s)", q1, q2);
+        }
     case B_FAIL:
         return "({ np_ok = 0; goto np_exit; 0; })";
     case B_ASSIGN:
         if (t0->k == T_TEXT)
-            return i_fmt(e, "np_assign(%s, %s)", i_addr(e, a[0]), exb(e, a[1]));
-        return i_fmt(e, "np_fassign(%s, %s)", i_addr(e, a[0]), exb(e, a[1]));
+        {
+            const char *q1 = i_addr(e, a[0]), *q2 = exb(e, a[1]);
+            return i_fmt(e, "np_assign(%s, %s)", q1, q2);
+        }
+        {
+            const char *q1 = i_addr(e, a[0]), *q2 = exb(e, a[1]);
+            return i_fmt(e, "np_fassign(%s, %s)", q1, q2);
+        }
     case B_RESET:
     case B_REWRITE:
     {
@@ -2792,7 +3027,10 @@ static char *i_builtin(E *e, Node *n)
     case B_ERASE:
         return i_io(e, n, i_fmt(e, t0->k == T_TEXT ? "np_terase(%s)" : "np_ferase(%s)", i_addr(e, a[0])));
     case B_RENAME:
-        return i_io(e, n, i_fmt(e, t0->k == T_TEXT ? "np_trename(%s, %s)" : "np_frename(%s, %s)", i_addr(e, a[0]), exb(e, a[1])));
+        {
+            const char *q1 = i_addr(e, a[0]), *q2 = exb(e, a[1]);
+            return i_io(e, n, i_fmt(e, t0->k == T_TEXT ? "np_trename(%s, %s)" : "np_frename(%s, %s)", q1, q2));
+        }
     case B_EOF:
         if (na == 0)
             return "np_eof(&np_input)";
@@ -2802,18 +3040,33 @@ static char *i_builtin(E *e, Node *n)
     case B_IORESULT:
         return i_fmt(e, "((%s)np_ioresult())", ctype(e, n->ty));
     case B_SEEK:
-        return i_io(e, n, i_fmt(e, "np_fseek(%s, %s)", i_addr(e, a[0]), ex(e, a[1])));
+        {
+            const char *q1 = i_addr(e, a[0]), *q2 = ex(e, a[1]);
+            return i_io(e, n, i_fmt(e, "np_fseek(%s, %s)", q1, q2));
+        }
     case B_FILEPOS:
-        return i_fmt(e, "((%s)np_fpos(%s))", ctype(e, n->ty), i_addr(e, a[0]));
+        {
+            const char *q1 = ctype(e, n->ty), *q2 = i_addr(e, a[0]);
+            return i_fmt(e, "((%s)np_fpos(%s))", q1, q2);
+        }
     case B_FILESIZE:
-        return i_fmt(e, "((%s)np_fsize(%s))", ctype(e, n->ty), i_addr(e, a[0]));
+        {
+            const char *q1 = ctype(e, n->ty), *q2 = i_addr(e, a[0]);
+            return i_fmt(e, "((%s)np_fsize(%s))", q1, q2);
+        }
     case B_BLOCKREAD:
     case B_BLOCKWRITE:
     {
         const char *fn = n->op == B_BLOCKREAD ? "np_blockread" : "np_blockwrite";
         if (na == 4)
-            return i_io(e, n, i_fmt(e, "({ int32_t np_r; %s(%s, %s, %s, &np_r); %s = np_r; })", fn, i_addr(e, a[0]), i_addr(e, a[1]), ex(e, a[2]), ex(e, a[3])));
-        return i_io(e, n, i_fmt(e, "%s(%s, %s, %s, NULL)", fn, i_addr(e, a[0]), i_addr(e, a[1]), ex(e, a[2])));
+        {
+            const char *q1 = i_addr(e, a[0]), *q2 = i_addr(e, a[1]), *q3 = ex(e, a[2]), *q4 = ex(e, a[3]);
+            return i_io(e, n, i_fmt(e, "({ int32_t np_r; %s(%s, %s, %s, &np_r); %s = np_r; })", fn, q1, q2, q3, q4));
+        }
+        {
+            const char *q1 = i_addr(e, a[0]), *q2 = i_addr(e, a[1]), *q3 = ex(e, a[2]);
+            return i_io(e, n, i_fmt(e, "%s(%s, %s, %s, NULL)", fn, q1, q2, q3));
+        }
     }
     case B_STR:
     {
@@ -2830,25 +3083,34 @@ static char *i_builtin(E *e, Node *n)
         else
             v = i_fmt(e, "np_str_int((int64_t)(%s), %s)", ex(e, x), w);
         if (s->ty->k == T_SSTR)
-            return i_fmt(e, "np_s2ss(%s, %d, %s)", ex(e, s), i_ssmax(s->ty), i_hold(e, e->np->t_str, v));
-        return i_fmt(e, "({ GxStr np_v = %s; GxStr np_o = %s; %s = np_v; gx_sfree(&np_o); })", v, ex(e, s), ex(e, s));
+        {
+            const char *q1 = ex(e, s), *q2 = i_hold(e, e->np->t_str, v);
+            return i_fmt(e, "np_s2ss(%s, %d, %s)", q1, i_ssmax(s->ty), q2);
+        }
+        {
+            const char *q1 = ex(e, s), *q2 = ex(e, s);
+            return i_fmt(e, "({ GxStr np_v = %s; GxStr np_o = %s; %s = np_v; gx_sfree(&np_o); })", v, q1, q2);
+        }
     }
     case B_VAL:
     {
+        /* (each part in order, not as C takes a call's arguments: the same temporaries whatever compiled gxpascal) */
         char *s = exb(e, a[0]);
+        const char *v1 = ex(e, a[1]), *t1 = ctype(e, a[1]->ty);
         if (na == 2)
         {
             if (a[1]->ty->k == T_REAL)
                 return i_fmt(e, "({ double np_v; int32_t np_c; np_val_real(%s, &np_v, &np_c); if (np_c != 0) np_runerror(106); %s = (%s)np_v; })", s,
-                             ex(e, a[1]), ctype(e, a[1]->ty));
+                             v1, t1);
             return i_fmt(e, "({ int64_t np_v; int32_t np_c; np_val_int(%s, &np_v, &np_c); if (np_c != 0) np_runerror(106); %s = (%s)np_v; })", s,
-                         ex(e, a[1]), ctype(e, a[1]->ty));
+                         v1, t1);
         }
-        if (a[1]->ty->k == T_REAL)
-            return i_fmt(e, "({ double np_v; int32_t np_c; np_val_real(%s, &np_v, &np_c); %s = (%s)np_v; %s = (%s)np_c; })", s, ex(e, a[1]), ctype(e, a[1]->ty), ex(e, a[2]),
-                         ctype(e, a[2]->ty));
-        return i_fmt(e, "({ int64_t np_v; int32_t np_c; np_val_int(%s, &np_v, &np_c); %s = (%s)np_v; %s = (%s)np_c; })", s, ex(e, a[1]), ctype(e, a[1]->ty), ex(e, a[2]),
-                     ctype(e, a[2]->ty));
+        {
+            const char *v2 = ex(e, a[2]), *t2 = ctype(e, a[2]->ty);
+            if (a[1]->ty->k == T_REAL)
+                return i_fmt(e, "({ double np_v; int32_t np_c; np_val_real(%s, &np_v, &np_c); %s = (%s)np_v; %s = (%s)np_c; })", s, v1, t1, v2, t2);
+            return i_fmt(e, "({ int64_t np_v; int32_t np_c; np_val_int(%s, &np_v, &np_c); %s = (%s)np_v; %s = (%s)np_c; })", s, v1, t1, v2, t2);
+        }
     }
     case B_UPCASE:
         return i_fmt(e, "np_upcase((uint8_t)(%s))", ex(e, a[0]));
@@ -2863,11 +3125,17 @@ static char *i_builtin(E *e, Node *n)
         {
             /* Free Pascal's generator */
             if (na == 1)
-                return i_fmt(e, a[0]->ty->size == 8 ? "((%s)np_frandom64(%s))" : "((%s)np_frandom((int32_t)(%s)))", ctype(e, n->ty), ex(e, a[0]));
+            {
+                const char *q1 = ctype(e, n->ty), *q2 = ex(e, a[0]);
+                return i_fmt(e, a[0]->ty->size == 8 ? "((%s)np_frandom64(%s))" : "((%s)np_frandom((int32_t)(%s)))", q1, q2);
+            }
             return "np_frandom_real()";
         }
         if (na == 1)
-            return i_fmt(e, "((%s)np_random(%s))", ctype(e, n->ty), ex(e, a[0]));
+        {
+            const char *q1 = ctype(e, n->ty), *q2 = ex(e, a[0]);
+            return i_fmt(e, "((%s)np_random(%s))", q1, q2);
+        }
         return "np_random_real()";
     case B_RANDOMIZE:
         return "np_randomize()";
@@ -2881,40 +3149,85 @@ static char *i_builtin(E *e, Node *n)
         }
         return i_fmt(e, "np_paramstr(%s)", ex(e, a[0]));
     case B_FILLCHAR:
-        return i_fmt(e, "memset((void *)%s, (int)(%s), (size_t)(%s))", i_addr(e, a[0]), ex(e, a[2]), ex(e, a[1]));
+        {
+            const char *q1 = i_addr(e, a[0]), *q2 = ex(e, a[2]), *q3 = ex(e, a[1]);
+            return i_fmt(e, "memset((void *)%s, (int)(%s), (size_t)(%s))", q1, q2, q3);
+        }
     case B_REALLOCMEM:
-        return i_fmt(e, "np_reallocmem((void **)%s, (intptr_t)(%s))", i_addr(e, a[0]), ex(e, a[1]));
+        {
+            const char *q1 = i_addr(e, a[0]), *q2 = ex(e, a[1]);
+            return i_fmt(e, "np_reallocmem((void **)%s, (intptr_t)(%s))", q1, q2);
+        }
     case B_ASSERT:
-        return i_fmt(e, "((%s) ? (void)0 : np_assert_failed(%s))", ex(e, a[0]), n->nargs == 2 ? ex(e, a[1]) : "NULL");
+        {
+            const char *q1 = ex(e, a[0]), *q2 = n->nargs == 2 ? ex(e, a[1]) : "NULL";
+            return i_fmt(e, "((%s) ? (void)0 : np_assert_failed(%s))", q1, q2);
+        }
     case B_FILLWORD:
-        return i_fmt(e, "np_fillword((void *)%s, (intptr_t)(%s), (uint16_t)(%s))", i_addr(e, a[0]), ex(e, a[1]), ex(e, a[2]));
+        {
+            const char *q1 = i_addr(e, a[0]), *q2 = ex(e, a[1]), *q3 = ex(e, a[2]);
+            return i_fmt(e, "np_fillword((void *)%s, (intptr_t)(%s), (uint16_t)(%s))", q1, q2, q3);
+        }
     case B_FILLDWORD:
-        return i_fmt(e, "np_filldword((void *)%s, (intptr_t)(%s), (uint32_t)(%s))", i_addr(e, a[0]), ex(e, a[1]), ex(e, a[2]));
+        {
+            const char *q1 = i_addr(e, a[0]), *q2 = ex(e, a[1]), *q3 = ex(e, a[2]);
+            return i_fmt(e, "np_filldword((void *)%s, (intptr_t)(%s), (uint32_t)(%s))", q1, q2, q3);
+        }
     case B_MOVE:
-        return i_fmt(e, "memmove((void *)%s, (const void *)%s, (size_t)(%s))", i_addr(e, a[1]), i_addressable(a[0]) ? i_addr(e, a[0]) : ex(e, a[0]), ex(e, a[2]));
+        {
+            const char *q1 = i_addr(e, a[1]), *q2 = i_addressable(a[0]) ? i_addr(e, a[0]) : ex(e, a[0]), *q3 = ex(e, a[2]);
+            return i_fmt(e, "memmove((void *)%s, (const void *)%s, (size_t)(%s))", q1, q2, q3);
+        }
     case B_INCLUDE:
-        return i_fmt(e, "np_set_incl(&%s, (int64_t)(%s))", ex(e, a[0]), ex(e, a[1]));
+        {
+            const char *q1 = ex(e, a[0]), *q2 = ex(e, a[1]);
+            return i_fmt(e, "np_set_incl(&%s, (int64_t)(%s))", q1, q2);
+        }
     case B_EXCLUDE:
-        return i_fmt(e, "np_set_excl(&%s, (int64_t)(%s))", ex(e, a[0]), ex(e, a[1]));
+        {
+            const char *q1 = ex(e, a[0]), *q2 = ex(e, a[1]);
+            return i_fmt(e, "np_set_excl(&%s, (int64_t)(%s))", q1, q2);
+        }
     case B_LO:
-        return i_fmt(e, "((%s)(uint64_t)(%s))", ctype(e, n->ty), ex(e, a[0]));
+        {
+            const char *q1 = ctype(e, n->ty), *q2 = ex(e, a[0]);
+            return i_fmt(e, "((%s)(uint64_t)(%s))", q1, q2);
+        }
     case B_HI:
-        return i_fmt(e, "((%s)((uint64_t)(%s) >> %d))", ctype(e, n->ty), ex(e, a[0]), n->ty->size * 8);
+        {
+            const char *q1 = ctype(e, n->ty), *q2 = ex(e, a[0]);
+            return i_fmt(e, "((%s)((uint64_t)(%s) >> %d))", q1, q2, n->ty->size * 8);
+        }
     case B_SWAP:
         if (t0->size == 2)
-            return i_fmt(e, "((%s)((((%s) & 0xFF) << 8) | (((%s) >> 8) & 0xFF)))", ctype(e, t0), ex(e, a[0]), ex(e, a[0]));
+        {
+            const char *q1 = ctype(e, t0), *q2 = ex(e, a[0]), *q3 = ex(e, a[0]);
+            return i_fmt(e, "((%s)((((%s) & 0xFF) << 8) | (((%s) >> 8) & 0xFF)))", q1, q2, q3);
+        }
         if (t0->size == 4)
-            return i_fmt(e, "((%s)((((uint32_t)(%s) & 0xFFFF) << 16) | (((uint32_t)(%s) >> 16) & 0xFFFF)))", ctype(e, t0), ex(e, a[0]), ex(e, a[0]));
+        {
+            const char *q1 = ctype(e, t0), *q2 = ex(e, a[0]), *q3 = ex(e, a[0]);
+            return i_fmt(e, "((%s)((((uint32_t)(%s) & 0xFFFF) << 16) | (((uint32_t)(%s) >> 16) & 0xFFFF)))", q1, q2, q3);
+        }
         if (t0->size == 8)
-            return i_fmt(e, "((%s)(((uint64_t)(%s) << 32) | ((uint64_t)(%s) >> 32)))", ctype(e, t0), ex(e, a[0]), ex(e, a[0]));
+        {
+            const char *q1 = ctype(e, t0), *q2 = ex(e, a[0]), *q3 = ex(e, a[0]);
+            return i_fmt(e, "((%s)(((uint64_t)(%s) << 32) | ((uint64_t)(%s) >> 32)))", q1, q2, q3);
+        }
         return ex(e, a[0]);
     case B_STRINGOFCHAR:
         if (n->ty->k == T_SSTR)
         {
             const char *tn = i_temp(e, e->np->t_sstr);
-            return i_fmt(e, "(np_ss_ofchar(%s, 255, (uint8_t)(%s), %s), %s)", tn, ex(e, a[0]), ex(e, a[1]), tn);
+            {
+                const char *q1 = ex(e, a[0]), *q2 = ex(e, a[1]);
+                return i_fmt(e, "(np_ss_ofchar(%s, 255, (uint8_t)(%s), %s), %s)", tn, q1, q2, tn);
+            }
         }
-        return i_fmt(e, "np_stringofchar((uint8_t)(%s), %s)", ex(e, a[0]), ex(e, a[1]));
+        {
+            const char *q1 = ex(e, a[0]), *q2 = ex(e, a[1]);
+            return i_fmt(e, "np_stringofchar((uint8_t)(%s), %s)", q1, q2);
+        }
     default:
         np_error(e->np, n->pos, "internal: built-in %d not written", n->op);
         return "0";
@@ -3332,7 +3645,10 @@ static void st(E *e, Buf *b, Node *n)
         buf_printf(b, "{\n");
         e->indent++;
         i_ind(e, b);
-        buf_printf(b, "%s np_lo%d = %s, np_hi%d = %s;\n", ct, n->loop, ex(e, n->b), n->loop, ex(e, n->c));
+        {
+            const char *q1 = ex(e, n->b), *q2 = ex(e, n->c);
+            buf_printf(b, "%s np_lo%d = %s, np_hi%d = %s;\n", ct, n->loop, q1, n->loop, q2);
+        }
         i_ind(e, b);
         buf_printf(b, "if (np_lo%d %s np_hi%d)\n", n->loop, n->down ? ">=" : "<=", n->loop);
         i_ind(e, b);
@@ -3383,16 +3699,25 @@ static void st(E *e, Buf *b, Node *n)
             Node *w = n->args[i];
             i_ind(e, b);
             if (w->ty->k == T_CLASS)
-                buf_printf(b, "%s _w%d = %s;\n", ctype(e, w->ty), w->withno, exb(e, w->a));
+            {
+                const char *q1 = ctype(e, w->ty), *q2 = exb(e, w->a);
+                buf_printf(b, "%s _w%d = %s;\n", q1, w->withno, q2);
+            }
             else if (!w->a->lvalue)
             {
                 /* a record value (a function's): a copy for the statement */
-                buf_printf(b, "%s _w%dv = %s;\n", ctype(e, w->ty), w->withno, ex(e, w->a));
+                {
+                    const char *q1 = ctype(e, w->ty), *q2 = ex(e, w->a);
+                    buf_printf(b, "%s _w%dv = %s;\n", q1, w->withno, q2);
+                }
                 i_ind(e, b);
                 buf_printf(b, "%s *_w%d = &_w%dv;\n", ctype(e, w->ty), w->withno, w->withno);
             }
             else
-                buf_printf(b, "%s *_w%d = %s;\n", ctype(e, w->ty), w->withno, i_addr(e, w->a));
+            {
+                const char *q1 = ctype(e, w->ty), *q2 = i_addr(e, w->a);
+                buf_printf(b, "%s *_w%d = %s;\n", q1, w->withno, q2);
+            }
         }
         i_block_list(e, b, n->b);
         e->indent--;
@@ -3892,7 +4217,10 @@ static const char *i_slotfini(E *e, Type *t)
                 return name;
         }
         vec_push(e->np, &e->dfinis, t);
-        buf_printf(&e->lits, "static NP_UNUSED void %s(void *p) { np_dfree((void **)p, sizeof(**(%s *)p), %s); }\n", name, ctype(e, t), i_elops(e, t->base));
+        {
+            const char *q1 = ctype(e, t), *q2 = i_elops(e, t->base);
+            buf_printf(&e->lits, "static NP_UNUSED void %s(void *p) { np_dfree((void **)p, sizeof(**(%s *)p), %s); }\n", name, q1, q2);
+        }
         return name;
     }
     if (i_valmanaged(t))
