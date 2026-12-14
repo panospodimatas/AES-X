@@ -1,6 +1,6 @@
 # AES-X
 
-🌐 **Website: [panospodimatas.github.io/GemX/aesx](https://panospodimatas.github.io/GemX/aesx/)**
+🌐 **Website: [panospodimatas.github.io/GemX/aesx](https://panospodimatas.github.io/GemX/aesx/)** · 🗺️ **[Roadmap](https://panospodimatas.github.io/GemX/#roadmap)**
 
 GEM's AES, extended, everywhere (named AES Everywhere until 2026-12-05).
 
