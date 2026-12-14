@@ -94,6 +94,14 @@ void ax_clip_push(short x, short y, short w, short h)
     }
 }
 
+void ax_clip_get(short *x, short *y, short *w, short *h)
+{
+    if (nclips)
+        *x = clips[nclips - 1][0], *y = clips[nclips - 1][1], *w = clips[nclips - 1][2], *h = clips[nclips - 1][3];
+    else
+        aes_objc_clip(x, y, w, h);
+}
+
 void ax_clip_pop(void)
 {
     if (nclips)

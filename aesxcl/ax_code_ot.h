@@ -43,6 +43,7 @@ void axsci_scroll_to(AxSci *s, int vertical, int pos);
 
 /* the control's side (ax_code_ot.c): the editor's work left something to draw (its picture, its bars) */
 void axc_ot_redraw(AxControl *c);
+void axc_ot_redraw_part(AxControl *c, int x, int y, int w, int h);  /* only its picture's part x, y, w, h changed */
 
 /* the platform's (ax_code_plat.cxx's Window, its wid the AxSci) */
 void axsci_client_size(void *wid, double *width, double *height);

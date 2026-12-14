@@ -262,6 +262,7 @@ uint16_t ax_key_norm(uint16_t k, short ks);
 /* ax_form.c */
 void ax_form_paint(AxControl *form, const GRECT *clip);   /* NULL: all */
 void ax_invalidate(AxControl *c);
+void ax_invalidate_rect(AxControl *c, short x, short y, short w, short h);   /* a part of it (its own x, y) */
 void ax_form_place_root(AxControl *form);
 void ax_focus_to(AxControl *form, AxControl *c, int by_key);
 void ax_form_free(AxControl *form);
@@ -291,6 +292,7 @@ void ax_draw_text(short x, short y, const char *s, short pen);         /* its to
 void ax_draw_text_in(short x, short y, short w, short h, const char *s, short pen, int just);   /* centred up and down */
 void ax_clip_push(short x, short y, short w, short h);          /* within the AES's */
 void ax_clip_pop(void);
+void ax_clip_get(short *x, short *y, short *w, short *h);       /* the clip now: the stack's top, else the AES's */
 void ax_arrow(short x, short y, short w, short h, int dir, short pen);   /* dir: AXS_UP... */
 void ax_focus_rect(short x, short y, short w, short h);
 void ax_part(int part, int state, short x, short y, short w, short h);  /* the system's look, else the theme's */

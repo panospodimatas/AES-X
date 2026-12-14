@@ -1,7 +1,9 @@
 /* AESXCL on Atari TOS (A12): the system's look (axlook.h) -- as on GemX, the theme is AESXCL's own drawing's (no part
  * drawn by the system), and a picture (ARGB) put on the screen: GemX's VDI takes 32-plane forms, an Atari's the
  * screen's planes -- each pixel the screen's pen nearest its colour, as the VDI's standard form has it (the
- * hardware's colour numbers), laid over what is there (a pixel at least half seen), vr_trnfm to the screen's form.
+ * hardware's colour numbers), laid over what is there (a pixel at least half seen), vr_trnfm to the screen's form;
+ * only its part within the clip (the AES's rectangle, ax_clip_push's): vro_cpyfm takes no clip, and each pixel is
+ * work (a TCodeEdit's whole picture about 2 s of a TT's, its caret's blink a line's).
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include <stdint.h>
@@ -49,6 +51,18 @@ int ax_look_image(const uint32_t *argb, int w, int h, short x, short y, int disa
     int planes = out[4];
     if (planes < 1 || planes > 8)           /* (a true-colour screen's form is not planes) */
         return 0;
+    const uint32_t *all = argb;
+    int stride = w;
+    short cx, cy, cw, ch;
+    ax_clip_get(&cx, &cy, &cw, &ch);
+    if (cw > 0 && ch > 0) {                 /* (none set yet: all of it) */
+        int x0 = x > cx ? x : cx, y0 = y > cy ? y : cy;
+        int x1 = x + w < cx + cw ? x + w : cx + cw, y1 = y + h < cy + ch ? y + h : cy + ch;
+        if (x1 <= x0 || y1 <= y0)
+            return 1;
+        all += (size_t)(y0 - y) * (size_t)stride + (size_t)(x0 - x);
+        x = (short)x0, y = (short)y0, w = x1 - x0, h = y1 - y0;
+    }
     int words = (w + 15) / 16;
     size_t plane = (size_t)words * 2 * (size_t)h;
     unsigned char *dev = calloc(plane, (size_t)planes), *std = calloc(plane, (size_t)planes);
@@ -69,7 +83,7 @@ int ax_look_image(const uint32_t *argb, int w, int h, short x, short y, int disa
     int hw = 0;
     uint32_t lastc = 0;
     for (int j = 0; j < h; j++) {
-        const uint32_t *row = argb + (size_t)j * (size_t)w;
+        const uint32_t *row = all + (size_t)j * (size_t)stride;
         for (int i = 0; i < w; i++) {
             uint32_t p = row[i], a = p >> 24, r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
             if (disabled) {

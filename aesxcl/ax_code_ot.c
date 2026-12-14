@@ -82,6 +82,28 @@ void axc_ot_redraw(AxControl *c)
         }
 }
 
+/* only a part of the picture changed (the caret's blink, a line typed): that part drawn again, not the whole
+ * control -- on an Atari each picture put on the screen is its pixels made the screen's planes (ax_look_image), and
+ * the whole editor's took about 2 s of a TT's: its caret's blink every 500 ms, the program took all the CPU */
+void axc_ot_redraw_part(AxControl *c, int x, int y, int w, int h)
+{
+    for (int i = 0; i < g_n; i++)
+        if (g_all[i]->c == c) {
+            struct axc_native *n = g_all[i];
+            if (!n->shown || !c->form->f->whandle || g_drawing)
+                return;
+            int x1 = x + w, y1 = y + h;
+            x = x < 0 ? 0 : x, y = y < 0 ? 0 : y;
+            x1 = x1 > n->tw ? n->tw : x1, y1 = y1 > n->th ? n->th : y1;
+            if (x1 <= x || y1 <= y)
+                return;
+            g_drawing = 1;
+            ax_invalidate_rect(c, (short)(1 + x), (short)(1 + y), (short)(x1 - x), (short)(y1 - y));  /* (the frame's 1) */
+            g_drawing = 0;
+            return;
+        }
+}
+
 void *axc_create(AxControl *c, int width, int height)
 {
     struct axc_native *n = calloc(1, sizeof(*n));

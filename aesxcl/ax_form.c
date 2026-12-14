@@ -402,6 +402,23 @@ void ax_invalidate(AxControl *c)
     ax_form_paint(c->form, &r);
 }
 
+/* a part of a control drawn again, x, y its own (TCodeEdit's caret, a line changed: not its whole picture) */
+void ax_invalidate_rect(AxControl *c, short x, short y, short w, short h)
+{
+    if (!c || w <= 0 || h <= 0)
+        return;
+    struct ax_form *f = c->form->f;
+    if (!f->whandle || !f->tree || c->obj < 0 || f->dirty || c->kind == AX_FORM) {
+        ax_invalidate(c);
+        return;
+    }
+    ax_form_place_root(c->form);
+    short ox, oy;
+    objc_offset(f->tree, c->obj, &ox, &oy);
+    GRECT r = { (short)(ox + x), (short)(oy + y), w, h };
+    ax_form_paint(c->form, &r);
+}
+
 /* ---- the focus ---------------------------------------------------------------------------------------------- */
 
 static int takes_focus(const AxControl *c)

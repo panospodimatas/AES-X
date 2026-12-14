@@ -432,20 +432,26 @@ public:
 	void Flush() {
 		if (busy)
 			return;
-		if (dueBars || dirty || duePopups) {
+		if (dueBars || duePopups) {
 			dueBars = false;
 			duePopups = false;
 			axc_ot_redraw(ctl);         // (it draws the picture: Picture)
+		} else if (dirty) {             // only the part Scintilla changed (the caret's blink: a line's height)
+			const int x = static_cast<int>(std::floor(rcDirty.left)), y = static_cast<int>(std::floor(rcDirty.top));
+			axc_ot_redraw_part(ctl, x, y, static_cast<int>(std::ceil(rcDirty.right)) - x,
+					   static_cast<int>(std::ceil(rcDirty.bottom)) - y);
 		}
 	}
 	long Tick(int fire) {
 		const unsigned int now = Now();
 		long soonest = -1;
+		bool fired[static_cast<int>(TickReason::platform) + 1] = {};
 		if (fire) {
 			busy++;
 			for (int r = 0; r <= static_cast<int>(TickReason::platform); r++) {
 				if (period[r] != 0 && static_cast<int>(now - deadline[r]) >= 0) {
 					deadline[r] = now + period[r];
+					fired[r] = true;
 					try {
 						TickFor(static_cast<TickReason>(r));
 					} catch (...) {
@@ -453,17 +459,30 @@ public:
 					}
 				}
 			}
-			if (idler.state) {
-				try {
+			// the work put off: QueueIdleWork's (the line after a change styled), then the idler's (wrapping and
+			// styling the rest, a piece a round), off once Idle says it has none left, as GTK's IdleCallback
+			// (left on, as it was once an Insert key's overtype or wrapping turned it on, each round waited 0 ms)
+			try {
+				if (workNeeded.items != WorkItems::none)
 					IdleWork();
-				} catch (...) {
-					errorStatus = Status::Failure;
-				}
+				if (idler.state && !Idle())
+					SetIdle(false);
+			} catch (...) {
+				errorStatus = Status::Failure;
+				SetIdle(false);
 			}
 			busy--;
 		}
 		Flush();
-		if (idler.state)
+		// a timer that fired due again from the end of its work, its drawing's too: a drawing slower than its
+		// period (the caret's 500 ms) does not leave it due at once, round after round
+		if (fire) {
+			const unsigned int after = Now();
+			for (int r = 0; r <= static_cast<int>(TickReason::platform); r++)
+				if (fired[r] && period[r] != 0)
+					deadline[r] = after + period[r];
+		}
+		if (idler.state || workNeeded.items != WorkItems::none)
 			return 0;
 		for (int r = 0; r <= static_cast<int>(TickReason::platform); r++) {
 			if (period[r] != 0) {
