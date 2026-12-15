@@ -923,11 +923,12 @@ int ax_rsc_object(const AxControl *c);      /* its object; -1 none */
 int ax_rsc_exit_object(const AxControl *form);
 
 /* ---- the AI view: the application as a tree an assistant reads, and acts on by names ------------------------
- * ax_describe writes a form (NULL: every form) as JSON: each control's name, VCL class, caption or text, state
- * (enabled, visible, focused, checked...), items, bounds, its AES object (number and type), and its children; a
- * password field's text is never written (its length only).  ax_act does what a user would, through the same
- * code as the mouse and the keys, so the program's handlers run: a disabled or hidden control, or one under
- * another modal form, refuses.  Controls by name: "Form1.Button1", or "Button1" in any form.
+ * ax_describe writes a form (NULL: every form) as JSON: each control's name, VCL class, caption or text (an edit's,
+ * a memo's, a combo box's, a TCodeEdit's document), state (enabled, visible, focused, checked...), items, bounds, its
+ * AES object (number and type), and its children; a password field's text is never written (its length only).
+ * ax_act does what a user would, through the same code as the mouse and the keys, so the program's handlers run: a
+ * disabled or hidden control, or one under another modal form, refuses.  Controls by name: "Form1.Button1", or
+ * "Button1" in any form.
  *   click        a button, a check box, a radio button, a menu item, a label, a panel
  *   focus        any control that takes the focus
  *   set_text     an edit field, a memo, an editable combo box (value: the text)

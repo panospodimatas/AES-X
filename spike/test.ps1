@@ -126,7 +126,7 @@ Invoke-Case 'views-ai' '' @(
 Invoke-Case 'code-edit' 'wait:1200;nclickw:200,8;wait:300;ntype:// hi;nkey:0D,0,1C0D;wait:300;nkey:53,4,1F13;wait:400;nkey:72,0,3D00;wait:300;nkey:47,4,2207;wait:300;wshot:t-code.png;nkey:51,4,1011' @(
     'loaded: 3 lines, language 1', 'enter: Code1', 'change: 3 lines', 'status: 1:12 modified', 'change: 4 lines',
     'status: 2:1 modified', 'menu: Save', 'saved: t-code.c', 'find: 1 at 3:9', 'status: 4:1', 'menu: Exit',
-    'ended: 4 lines, 2 changes, modified 0, first line "int x;// hi"') 'code.exe' 't-code.c'
+    'ai: Code1 text ok', 'ended: 4 lines, 2 changes, modified 0, first line "int x;// hi"') 'code.exe' 't-code.c'
 if ((Get-Content "$out\t-code.c" -TotalCount 1) -eq 'int x;// hi') { Write-Host 'PASS code-saved' } else { Write-Host 'FAIL code-saved'; $failed++ }
 # B14a: TCodeEdit's colour schemes (View > Next colours, Ctrl+L: each built-in one, then the theme's again) and its font
 # (View > Font, Ctrl+T: Courier New 12, then the system's Consolas 10 again), each read back from Scintilla

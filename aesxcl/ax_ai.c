@@ -212,7 +212,8 @@ static void describe(struct buf *b, const AxControl *c)
     put(b, "{", 1);
     kstr(b, "name", c->name);
     kstr(b, "class", ax_class_name(c));
-    int text_kind = c->kind == AX_EDIT || c->kind == AX_MEMO || c->kind == AX_COMBOBOX;
+    /* (a TCodeEdit's text too: its document, as ax_text gives it) */
+    int text_kind = c->kind == AX_EDIT || c->kind == AX_MEMO || c->kind == AX_COMBOBOX || c->kind == AX_CODEEDIT;
     if (c->kind == AX_EDIT && c->password_char) {
         kint(b, "textLength", (long long)strlen(c->ebuf));
         kbool(b, "password", 1);

@@ -279,6 +279,15 @@ int main(int argc, char **argv)
     status();
 
     ax_run();
+    /* the AI view: the editor's text in it, as a memo's is */
+    {
+        char *d = ax_describe(Form1);
+        const char *at = d ? strstr(d, "\"name\":\"Code1\",\"class\":\"TCodeEdit\",\"text\":\"") : NULL;
+        const char *t1 = ax_text(Code1), *nl1 = strchr(t1, '\n');
+        size_t first = nl1 ? (size_t)(nl1 - t1) : strlen(t1);
+        printf("ai: Code1 text %s\n", at && strncmp(at + strlen("\"name\":\"Code1\",\"class\":\"TCodeEdit\",\"text\":\""), t1, first) == 0 ? "ok" : "missing");
+        free(d);
+    }
     const char *t = ax_text(Code1);
     const char *nl = strchr(t, '\n');
     printf("ended: %d lines, %d changes, modified %d, first line \"%.*s\"\n", ax_code_line_count(Code1), changes,
