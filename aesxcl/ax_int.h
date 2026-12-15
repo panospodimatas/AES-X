@@ -66,6 +66,9 @@ extern const struct ax_class *ax_extra_class[AX_EXTRA_COUNT];
 extern void (*ax_native_msg)(short *m);
 /* the theme chosen again (GemX's AP_THEME, B14a): such a component styled again, before its form is drawn */
 extern void (*ax_theme_hook)(void);
+/* a form's window about to open (ax_show, before its kind is taken): such a component may ask for the window's own
+ * sliders then (TCodeEdit on GemX and the Atari, filling the window's edge: ax_form_scrollbar) */
+extern void (*ax_form_open_hook)(AxControl *form);
 /* time for a component that keeps its own (A7c: TCodeEdit drawn by AESXCL, its caret and Scintilla's timers): called
  * with every round of the timers, fire 1 when their time is to be looked at; it answers the time to its next (ms),
  * -1 none */

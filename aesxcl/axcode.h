@@ -29,6 +29,13 @@ int ax_code_language_of(const char *path);          /* by the file's extension *
 #define AX_CODE_COLORS 1
 int ax_code_set_colors(AxControl *c, const char *scheme);
 const char *ax_code_colors(const AxControl *c);    /* as set; "" the theme's */
+/* its scroll bars on GemX and the Atari: the window's own sliders when it fills the window's right edge (the
+ * vertical one; from its top to its bottom but for tool and status bars) or its bottom edge (the horizontal one,
+ * across its width), as a GEM program's own window scrolls -- decided as the form's window opens, the editor's own
+ * bars again while it no longer fills that edge.  on 0: always its own bars.  (Windows: Scintilla's own, always.) */
+#define AX_CODE_WINDOW_BARS 1
+void ax_code_set_window_bars(AxControl *c, int on);
+int ax_code_window_bars(const AxControl *c);
 
 /* files: UTF-8, their line ends kept (the first one found is the one new lines get) */
 int ax_code_load_file(AxControl *c, const char *path);   /* 0 done (the language from the extension), -1 not */

@@ -1,7 +1,9 @@
 /* AESXCL: TCodeEdit drawn by AESXCL itself (A7c: GemX, where the AES has no windows of the system's to put
  * Scintilla's in) -- the control's side of it.  Scintilla's editor (ax_code_sci.cxx) paints with cairo into a
  * picture of the control's inside; the control's drawing puts that picture on the screen, and beside it two scroll
- * bars of AESXCL's own (struct ax_sb, as the list box's).  The control's mouse, wheel and keys are Scintilla's but
+ * bars of AESXCL's own (struct ax_sb, as the list box's) -- or, where it fills its window's right edge or its bottom
+ * edge, the window's own slider there (ax_form_scrollbar, asked for as the form's window opens: as a GEM program's
+ * window scrolls its text; ax_code_set_window_bars 0: never).  The control's mouse, wheel and keys are Scintilla's but
  * for the program's keys (as ax_code_win.c leaves them to it: F-keys, Escape, Ctrl and a key Scintilla does not
  * edit with).  Its time (the caret's blink, its idle styling, the scroll while selecting past an edge) is the
  * loop's: ax_tick_hook, as the timers'.  Its news reach ax_code.c by that same hook, after the work that made them.
@@ -25,6 +27,9 @@ struct axc_native {
     int drag;                       /* the mouse held on: 1 the vertical bar, 2 the horizontal, 3 the text */
     int shown;
     int focused;                    /* Scintilla told it has the focus */
+    int claimed[2];                 /* the form's window's slider [AX_SBHORIZONTAL] [AX_SBVERTICAL] asked for by it */
+    int use[2];                     /* and used now (it fills that edge): its own bar not there */
+    int no_wbars;                   /* ax_code_set_window_bars 0 */
 };
 
 static struct axc_native **g_all;
@@ -34,14 +39,36 @@ static int g_drawing;               /* a control drawn again now (axc_ot_redraw)
 
 static long tick(int fire);
 
+/* the form's window's slider k it uses now, NULL none (its own bar) */
+static AxControl *wbar(const struct axc_native *n, int k)
+{
+    const AxControl *form = n->c->form;
+    return n->use[k] && form && form->kind == AX_FORM && form->f ? form->f->wbar[k] : NULL;
+}
+
+/* the window's slider's numbers: Scintilla's scrolling (none to scroll: the slider all the track) */
+static void wbar_set(AxControl *bar, int max, int page, int pos, int small)
+{
+    if (!bar)
+        return;
+    struct ax_sb *s = bar->ud;
+    if (max < page || page < 1)
+        max = 0, page = 1, pos = 0;
+    ax_sb_set(s, 0, max, page, pos);
+    s->small = small > 0 ? small : 1;
+    s->large = page > s->small ? page - s->small : s->small;
+    ax_wbar_sync(bar);
+}
+
 /* the bars and Scintilla's part, for the inside's size and what Scintilla says of its scrolling */
 static void layout(struct axc_native *n)
 {
     struct axsci_bars b;
     axsci_bars(n->sci, &b);
     short sw = ax_sb_size();
-    n->hon = b.hshown && n->h > 2 * sw;
-    int tw = n->w - sw, th = n->h - (n->hon ? sw : 0);
+    AxControl *wv = wbar(n, AX_SBVERTICAL), *wh = wbar(n, AX_SBHORIZONTAL);
+    n->hon = !wh && b.hshown && n->h > 2 * sw;
+    int tw = n->w - (wv ? 0 : sw), th = n->h - (n->hon ? sw : 0);
     if (tw < 1)
         tw = 1;
     if (th < 1)
@@ -61,9 +88,118 @@ static void layout(struct axc_native *n)
         n->hb.small = b.hstep > 0 ? b.hstep : 1;
         n->hb.large = b.hpage > n->hb.small ? b.hpage - n->hb.small : n->hb.small;
     }
+    wbar_set(wv, b.vmax, b.vpage, b.vpos, 1);
+    if (wh)
+        wbar_set(wh, b.hshown ? b.hmax : 0, b.hshown ? b.hpage : 1, b.hpos, b.hstep);
     if (tw != n->tw || th != n->th) {
         n->tw = tw, n->th = th;
         axsci_size(n->sci, tw, th);
+    }
+}
+
+/* ---- the window's own sliders ---------------------------------------------------------------------- */
+
+/* the window's edges the control fills (bit 1 << AX_SBVERTICAL: its right one, from the top to the bottom but for
+ * the form's tool and status bars; 1 << AX_SBHORIZONTAL: its bottom one, across); 0 where it is not shown */
+static int fills(const AxControl *c)
+{
+    const AxControl *form = c->form;
+    if (!form || form->kind != AX_FORM || !ax_effectively_visible(c))
+        return 0;
+    int x = c->left, y = c->top;            /* (a child's place is its parent's, not its parent's client's) */
+    for (const AxControl *p = c->parent; p && p != form; p = p->parent)
+        x += p->left, y += p->top;
+    int cx, cy, cw, ch;
+    ax_client_area(form, &cx, &cy, &cw, &ch);
+    int top = 0, bottom = ch;
+    for (int i = 0; i < form->nkids; i++) {
+        const AxControl *k = form->kids[i];
+        if (!k->visible || (k->kind != AX_TOOLBAR && k->kind != AX_STATUSBAR))
+            continue;
+        if (k->align == AX_ALTOP && k->top + k->height > top)
+            top = k->top + k->height;
+        else if (k->align == AX_ALBOTTOM && k->top < bottom)
+            bottom = k->top;
+    }
+    int r = 0;
+    if (x + c->width >= cw && y <= top && y + c->height >= bottom)
+        r |= 1 << AX_SBVERTICAL;
+    if (y + c->height >= ch && x <= 0 && x + c->width >= cw)
+        r |= 1 << AX_SBHORIZONTAL;
+    return r;
+}
+
+static void slid(AxControl *bar, void *data);
+
+/* the window's sliders it asked for used again, or its own bars again, as it fills the edges now; 1 changed */
+static int edges(struct axc_native *n)
+{
+    int f = n->no_wbars ? 0 : fills(n->c), changed = 0;
+    for (int k = 0; k < 2; k++) {
+        int use = n->claimed[k] && (f & (1 << k));
+        if (use == n->use[k])
+            continue;
+        changed = 1;
+        AxControl *bar = n->use[k] ? wbar(n, k) : NULL;
+        n->use[k] = use;
+        if (!use)
+            wbar_set(bar, 0, 1, 0, 1);      /* (its own bar again: the window's slider all the track) */
+    }
+    return changed;
+}
+
+/* a form's window opening: the window's own slider for a TCodeEdit that fills that edge (it alone in the form) */
+static void form_opening(AxControl *form)
+{
+    if (!form || form->kind != AX_FORM)
+        return;
+    ax_realign(form);                       /* (where its controls are now) */
+    for (int k = 0; k < 2; k++) {
+        struct axc_native *one = NULL;
+        int many = 0;
+        for (int i = 0; i < g_n; i++) {
+            struct axc_native *n = g_all[i];
+            if (n->c->form != form || n->no_wbars || !(fills(n->c) & (1 << k)))
+                continue;
+            many += one != NULL;
+            one = n;
+        }
+        if (!one || many || (form->f->wbar[k] && !one->claimed[k]))   /* (the program's own slider: not taken) */
+            continue;
+        if (!one->claimed[k]) {
+            AxControl *bar = ax_form_scrollbar(form, k);
+            if (!bar)
+                continue;
+            ax_on_scroll(bar, slid, one);
+            one->claimed[k] = 1;
+            ax_trace("control %s takes the window's %s slider", ax_trace_name(one->c),
+                     k == AX_SBVERTICAL ? "vertical" : "horizontal");
+        }
+        one->use[k] = 1;
+        layout(one);
+    }
+}
+
+/* the window's slider moved (its arrows, its track, the slider dragged): Scintilla scrolled there */
+static void slid(AxControl *bar, void *data)
+{
+    struct axc_native *n = data;
+    for (int k = 0; k < 2; k++)
+        if (wbar(n, k) == bar) {
+            axsci_scroll_to(n->sci, k == AX_SBVERTICAL, ((struct ax_sb *)bar->ud)->pos);
+            layout(n);
+            ax_invalidate(n->c);
+            return;
+        }
+}
+
+void axc_window_bars(void *nh, int on)
+{
+    struct axc_native *n = nh;
+    n->no_wbars = !on;
+    if (edges(n)) {
+        layout(n);
+        ax_invalidate(n->c);
     }
 }
 
@@ -125,6 +261,7 @@ void *axc_create(AxControl *c, int width, int height)
     }
     g_all[g_n++] = n;
     ax_tick_hook = tick;
+    ax_form_open_hook = form_opening;
     return n;
 }
 
@@ -136,6 +273,15 @@ void axc_destroy(void *nh)
             g_all[i] = g_all[--g_n];
             break;
         }
+    for (int k = 0; k < 2; k++) {           /* the window's slider it asked for left to the form, all the track */
+        const AxControl *form = n->c->form;
+        AxControl *bar = n->claimed[k] && form && form->kind == AX_FORM && form->f ? form->f->wbar[k] : NULL;
+        if (bar) {
+            ax_on_scroll(bar, NULL, NULL);
+            if (n->use[k])
+                wbar_set(bar, 0, 1, 0, 1);
+        }
+    }
     axsci_free(n->sci);
     free(n);
 }
@@ -145,8 +291,10 @@ void axc_place(void *nh, short whandle, int shown, short x, short y, short w, sh
     (void)whandle, (void)x, (void)y;
     struct axc_native *n = nh;
     n->shown = shown && w > 0 && h > 0;
-    if (w > 0 && h > 0 && (w != n->w || h != n->h)) {
-        n->w = w, n->h = h;
+    int moved = (n->claimed[0] || n->claimed[1]) && edges(n);   /* (the window's sliders, or its own bars, again) */
+    if (moved || (w > 0 && h > 0 && (w != n->w || h != n->h))) {
+        if (w > 0 && h > 0)
+            n->w = w, n->h = h;
         layout(n);
     }
 }
@@ -232,10 +380,13 @@ void axc_draw(void *nh, short x, short y, short w, short h)
         ax_look_image(px, pw, ph, x, y, 0);
         ax_clip_pop();
     }
-    ax_sb_draw(&n->vb, x, y);
+    int vown = !wbar(n, AX_SBVERTICAL);
+    if (vown)
+        ax_sb_draw(&n->vb, x, y);
     if (n->hon) {
         ax_sb_draw(&n->hb, x, y);
-        ax_part(AXP_SCROLL_CORNER, 0, (short)(x + n->tw), (short)(y + n->th), n->vb.w, n->hb.h);
+        if (vown)
+            ax_part(AXP_SCROLL_CORNER, 0, (short)(x + n->tw), (short)(y + n->th), n->vb.w, n->hb.h);
     }
     g_drawing = was;
 }
@@ -248,7 +399,7 @@ void axc_mouse(void *nh, int ev, int x, int y, int clicks, int ks)
             n->drag = 0;
             return;
         }
-        n->drag = ax_sb_hit(&n->vb, x, y) ? 1 : n->hon && ax_sb_hit(&n->hb, x, y) ? 2 :
+        n->drag = !wbar(n, AX_SBVERTICAL) && ax_sb_hit(&n->vb, x, y) ? 1 : n->hon && ax_sb_hit(&n->hb, x, y) ? 2 :
                   x < n->tw && y < n->th ? 3 : 0;
     }
     switch (n->drag) {

@@ -30,6 +30,7 @@ struct codedata {
     int nq;
     char colors[260];               /* its scheme (B14a): a name or a path, "" the theme's */
     int bold, italic;               /* its font's (ax_set_font), every style's */
+    int own_bars;                   /* the window's sliders not wanted (ax_code_set_window_bars) */
 };
 
 /* every TCodeEdit, for the news (AX_WM_NATIVE) */
@@ -571,6 +572,22 @@ const char *ax_code_colors(const AxControl *c)
 {
     struct codedata *d = cd(c);
     return d ? d->colors : "";
+}
+
+void ax_code_set_window_bars(AxControl *c, int on)
+{
+    struct codedata *d = cd(c);
+    if (!d)
+        return;
+    d->own_bars = !on;
+    if (d->nh)
+        axc_window_bars(d->nh, on);
+}
+
+int ax_code_window_bars(const AxControl *c)
+{
+    struct codedata *d = cd(c);
+    return d && !d->own_bars;
 }
 
 int ax_code_language(const AxControl *c)

@@ -57,8 +57,11 @@ def load(name, path):
 
 
 # where a case's clicks fall on the Atari: TCodeEdit's autocompletion list where the ST's 8x16 font puts it (its rows 16
-# pixels from the window's work area's 21st: putchar's, then sizeof's), not where GemX's Fira Code does
-PLACES = {'code-complete-mouse': (('clickw:300,105', 'clickw:240,45'), ('clickw:300,128', 'clickw:240,92'))}
+# pixels from the window's work area's 21st: putchar's, then sizeof's), not where GemX's Fira Code does; the window's
+# slider where the Atari's narrower window has it
+PLACES = {'code-complete-mouse': (('clickw:300,105', 'clickw:240,45'), ('clickw:300,128', 'clickw:240,92')),
+          # the window's vertical slider's track clicked: the AES's own part, its WM_ARROWED (a page down) played
+          'code-wbar': (('clickw:648,300', 'arrowed:1'),)}
 
 
 def ax_cases():

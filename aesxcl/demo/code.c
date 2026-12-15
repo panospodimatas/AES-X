@@ -1,7 +1,8 @@
 /* AESXCL B1: TCodeEdit (axcode.h) -- a source file in Scintilla, coloured, with the File and Edit menus, the caret's
  * place in a status bar; Scintilla's autocompletion list and call tip (Edit > Complete, Call tip: AESBuilder's code
  * help shows its own so); View > Next colours (each scheme in turn, then the theme's again) and Font (another font,
- * then the system's again: B14a).  code.exe [file]: the file opened (else a C sample).  It prints what happens (the tests
+ * then the system's again: B14a); View > Many lines (200 of them, to scroll: on GemX and the Atari by the window's
+ * own slider, the editor filling its right edge).  code.exe [file]: the file opened (else a C sample).  It prints what happens (the tests
  * read it). */
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,6 +29,7 @@
 #define SCI_STYLEGETFONT 2486
 #define STYLE_DEFAULT 32
 #define SCE_C_WORD 5
+#define SCI_GETFIRSTVISIBLELINE 2152
 
 static AxControl *Form1, *Code1, *StatusBar1, *MainMenu1;
 static char path[1024];
@@ -152,6 +154,7 @@ static void Menu(AxControl *s, void *d)
         status();
     } else if (!strcmp(n, "Exit")) {
         printf("xoffset: %d\n", (int)ax_code_send(Code1, SCI_GETXOFFSET, 0, 0));  /* (scrolled sideways: 0 none) */
+        printf("top: %d\n", (int)ax_code_send(Code1, SCI_GETFIRSTVISIBLELINE, 0, 0));   /* (scrolled down: 0 none) */
         ax_close(Form1);
     } else if (!strcmp(n, "Undo")) {
         ax_code_undo(Code1);
@@ -168,6 +171,13 @@ static void Menu(AxControl *s, void *d)
         ax_code_send(Code1, SCI_AUTOCSETMAXHEIGHT, 5, 0);
         ax_code_send(Code1, SCI_AUTOCSHOW, 0, (intptr_t)WORDS);
         printf("autoc: shown %d\n", (int)ax_code_send(Code1, SCI_AUTOCACTIVE, 0, 0));
+    } else if (!strcmp(n, "ManyLines")) {     /* (a text to scroll: the window's slider) */
+        static char text[200 * 24];
+        size_t at = 0;
+        for (int i = 1; i <= 200; i++)
+            at += (size_t)snprintf(text + at, sizeof(text) - at, "int line%d = %d;\n", i, i);
+        ax_set_text(Code1, text);
+        printf("lines: %d\n", ax_code_line_count(Code1));
     } else if (!strcmp(n, "NextColors")) {
         const char *const *l = ax_colors_list();
         const char *now = ax_code_colors(Code1);
@@ -239,6 +249,7 @@ int main(int argc, char **argv)
     AxControl *view = item(MainMenu1, "ViewMenu", "&View", NULL, NULL);
     item(view, "NextColors", "Next &colours", "Ctrl+L", Menu);
     item(view, "Font", "&Font", "Ctrl+T", Menu);
+    item(view, "ManyLines", "&Many lines", "Ctrl+E", Menu);
     ax_set_menu(Form1, MainMenu1);
 
     StatusBar1 = ax_create(AX_STATUSBAR, Form1, "StatusBar1");

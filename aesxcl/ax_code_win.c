@@ -243,6 +243,9 @@ void axc_look(struct axc_look *lk)
     lk->line_back = lk->high_contrast ? lk->back : mix(bgr(COLOR_HIGHLIGHT), lk->back, 8);
 }
 
+/* Scintilla's own window has its own scroll bars: the AES window's are not taken */
+void axc_window_bars(void *nh, int on) { (void)nh, (void)on; }
+
 int axc_eol(void)
 {
     return SC_EOL_CRLF;

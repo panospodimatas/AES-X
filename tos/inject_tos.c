@@ -1,6 +1,7 @@
 /* AESXCL on Atari TOS (A12): a test's input, AESW_INJECT, played inside the program -- as linux\aes_x11.c's shell
  * plays it on X11 (its steps: wait:, key:, type:, click:, clickw:, dclickw:, rclickw:, movew:, downw:, upw:,
- * wheelw:, press, menu:, mbar:, pick:, dlg:, file:, close, grow:, drag:, shot:, wshot:).  The Atari's AES (XaAES)
+ * wheelw:, press, menu:, mbar:, pick:, dlg:, file:, close, grow:, drag:, shot:, wshot:; and arrowed:N, the
+ * window's slider's WM_ARROWED, where ax0 clicks the frame's track).  The Atari's AES (XaAES)
  * plays nothing: every call of the program's that waits for input comes here (tos/include/aes.h) -- evnt_multi,
  * graf_mkstate, form_do (its keys and clicks the script's), and the AES's own modal boxes, which a step answers
  * without their being shown: form_alert (dlg:N,
@@ -293,6 +294,14 @@ static void step(char *s)
             g_pick = -1;
             if (item > 0)
                 menu_chosen(item);
+        }
+    } else if (!strncmp(s, "arrowed:", 8)) {  /* arrowed:N, the top window's arrows or track (WA_: 0 a page up, 1 a page
+                                             * down, 2 a line up, 3 a line down, 4..7 the same sideways) as the AES
+                                             * tells it -- the frame's own parts are the AES's, not the program's */
+        if (top > 0) {
+            short *m = q_msg(WM_ARROWED, top);
+            if (m)
+                m[4] = (short)atoi(s + 8);
         }
     } else if (!strcmp(s, "close")) {
         if (top > 0)

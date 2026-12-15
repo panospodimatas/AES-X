@@ -29,6 +29,7 @@ void axc_place(void *nh, short whandle, int shown, short x, short y, short w, sh
 void axc_focus(void *nh, int on);
 intptr_t axc_send(void *nh, unsigned msg, uintptr_t wp, intptr_t lp);
 void axc_look(struct axc_look *lk);
+void axc_window_bars(void *nh, int on);     /* the window's own sliders allowed (ax_code_ot.c; Windows: nothing) */
 int axc_eol(void);                  /* the system's line end: SC_EOL_CRLF, SC_EOL_LF */
 void axc_post(short whandle);       /* the program told (AX_WM_NATIVE) */
 

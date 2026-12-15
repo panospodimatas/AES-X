@@ -341,6 +341,18 @@ A font dialog shows fixed-pitch fonts only with `ax_set_options(dialog, AX_FDFIX
 `ax_set_font_mono(dialog, 1)`.
 
 The demo's View menu shows them: Next colours (Ctrl+L), Font (Ctrl+T); ax0's case `code-look`.
+
+### Its scroll bars
+
+On GemX and the Atari a TCodeEdit that fills its window's right edge (from the work area's top to its bottom, but
+for the form's tool and status bars) scrolls by the window's own vertical slider, not a bar of its own; one that
+fills the bottom edge too, by the window's horizontal slider. As a GEM program's own window does. That is decided
+as the form's window opens (a GEM window's sliders are its kind's, from when it is made), and only for the one
+TCodeEdit that fills that edge, in a form whose program did not take that slider itself (`ax_form_scrollbar`).
+While it no longer fills that edge (laid out again) it has its own bar again, the window's slider all the track.
+`ax_code_set_window_bars(code, 0)` keeps its own bars always. On Windows Scintilla's own scroll bars, always.
+The demo's View > Many lines (Ctrl+E) gives it a text to scroll; ax0's case `code-wbar`.
+
 ## Geany
 
 Build > Set Build Commands:

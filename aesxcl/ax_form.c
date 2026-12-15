@@ -1509,6 +1509,8 @@ void ax_show(AxControl *c)
         ax_menu_bar_show(c);
         ax_set_client_size(c, cw, ch);
     }
+    if (ax_form_open_hook)                  /* (a component's: the window's own sliders asked for now) */
+        ax_form_open_hook(c);
     place(c);
     short kind = ax_form_wkind(c), dx, dy, dw, dh;
     wind_get(0, WF_WORKXYWH, &dx, &dy, &dw, &dh);

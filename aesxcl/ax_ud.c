@@ -72,6 +72,7 @@ const struct ax_class *ax_class_of(AxKind kind)
 const struct ax_class *ax_extra_class[AX_EXTRA_COUNT];
 void (*ax_native_msg)(short *m);
 void (*ax_theme_hook)(void);
+void (*ax_form_open_hook)(AxControl *form);
 
 /* the AES's call: the object drawn by its class */
 short ax_ud_draw(PARMBLK *pb)
