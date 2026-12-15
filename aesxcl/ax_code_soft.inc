@@ -4,8 +4,8 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// A Font is the ST's own 8x16 system font (EmuTOS's, as the AES draws its text: tos\font8x16.c), whatever face and
-// size Scintilla asks for -- monospaced, 8 pixels a character; bold is each glyph drawn twice, a pixel apart, and
+// A Font is the ST's own 8x16 system font (EmuTOS's, as the AES draws its text: tos\font8x16.c), whatever face
+// Scintilla asks for -- below 10 points (B14a) the system's 8x8 (Line-A's, tos\ax_text_tos.c) -- monospaced, 8 pixels a character; bold is each glyph drawn twice, a pixel apart, and
 // italic slanted; a character the Atari's set has not is '?' (vdi_tos.c's tos_atari_char).  A Surface draws into
 // a picture of 0xAARRGGBB pixels -- the context's (tos\scicompat\cairo.h: its translation and clip), or a pixmap's
 // own -- by itself: rectangles, lines, polygons and ellipses whole pixels, translucent ones mixed with what is under
@@ -13,6 +13,7 @@
 // picture through ax_look_image: the screen's nearest pens), so every edge falls on a pixel.
 
 extern "C" const unsigned char *tos_font8x16(void);     // 256 bytes a row, 16 rows: character c's at c
+extern "C" const unsigned char *tos_font8x8(int *stride);  // Line-A's 8x8: stride bytes a row, 8 rows; NULL none
 extern "C" unsigned char tos_atari_char(unsigned u);    // a character's code in the Atari's set, 0 none
 
 namespace {
@@ -23,8 +24,16 @@ class FontSoft : public Font {
 public:
 	bool bold;
 	bool italic;
+	const unsigned char *bits;                  // the bitmap: stride bytes a row, h rows
+	int stride, h, ascent;
 	explicit FontSoft(const FontParameters &fp) noexcept :
-		bold(fp.weight >= FontWeight::SemiBold), italic(fp.italic) {}
+		bold(fp.weight >= FontWeight::SemiBold), italic(fp.italic), bits(nullptr), stride(256), h(glyphH),
+		ascent(glyphAscent) {
+		if (fp.size < 10.0f && (bits = tos_font8x8(&stride)) != nullptr)
+			h = 8, ascent = 6;
+		else
+			bits = tos_font8x16(), stride = 256;
+	}
 };
 
 const FontSoft *AsFont(const Font *f) noexcept {
@@ -177,14 +186,15 @@ class SurfaceSoft : public Surface {
 	}
 	// one character (the Atari's code) with its top left at x, y of the picture
 	void Glyph(int x, int y, unsigned char ch, const FontSoft *f, uint32_t c) noexcept {
-		const unsigned char *font = tos_font8x16();
-		for (int r = 0; r < glyphH; r++) {
-			unsigned bits = font[r * 256 + ch];
+		const unsigned char *font = f ? f->bits : tos_font8x16();
+		const int stride = f ? f->stride : 256, h = f ? f->h : glyphH, asc = f ? f->ascent : glyphAscent;
+		for (int r = 0; r < h; r++) {
+			unsigned bits = font[r * stride + ch];
 			if (!bits)
 				continue;
 			if (f && f->bold)
 				bits |= bits >> 1;
-			const int slant = f && f->italic ? (glyphAscent - r) / 4 : 0;
+			const int slant = f && f->italic ? (asc - r) / 4 : 0;
 			for (int b = 0; b < glyphW; b++)
 				if (bits & (0x80u >> b))
 					Put(x + b + slant, y + r, c);
@@ -195,7 +205,7 @@ class SurfaceSoft : public Surface {
 			return;
 		const FontSoft *f = AsFont(font_);
 		int x = Px(rc.left + tx);
-		const int y = Px(ybase + ty) - glyphAscent;
+		const int y = Px(ybase + ty) - (f ? f->ascent : glyphAscent);
 		const uint32_t c = Argb(fore);
 		for (size_t i = 0; i < text.length();) {
 			size_t len = 1;
@@ -450,17 +460,17 @@ public:
 	XYPOSITION WidthTextUTF8(const Font *, std::string_view text) override {
 		return Width(text, true);
 	}
-	XYPOSITION Ascent(const Font *) override {
-		return glyphAscent;
+	XYPOSITION Ascent(const Font *f) override {
+		return f ? AsFont(f)->ascent : glyphAscent;
 	}
-	XYPOSITION Descent(const Font *) override {
-		return glyphH - glyphAscent;
+	XYPOSITION Descent(const Font *f) override {
+		return f ? AsFont(f)->h - AsFont(f)->ascent : glyphH - glyphAscent;
 	}
 	XYPOSITION InternalLeading(const Font *) override {
 		return 0;
 	}
-	XYPOSITION Height(const Font *) override {
-		return glyphH;
+	XYPOSITION Height(const Font *f) override {
+		return f ? AsFont(f)->h : glyphH;
 	}
 	XYPOSITION AverageCharWidth(const Font *) override {
 		return glyphW;

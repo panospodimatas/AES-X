@@ -4,7 +4,7 @@
 // GemX Notepad's PlatGemX.cxx (GemX's X22, the same author's), for TCodeEdit: a Surface is a cairo context -- the
 // one over the editor's picture, which the control shows (ax_code_sci.cxx) -- or an image of its own for a
 // pixmap -- and a Font is cairo's scaled font of one of the system's faces, found by fontconfig: Fira Code, the
-// monospace one, unless Noto Sans is asked for by name.  Text is measured and drawn glyph by glyph, each
+// monospace one, unless another family is asked for by name (B14a: any the system has).  Text is measured and drawn glyph by glyph, each
 // character's advance kept, so that what Scintilla measures is where it draws.  A Window is the editor or one of
 // its pop-ups -- the autocompletion list (ListBoxOT) and the call tip -- drawn over the editor's picture; the
 // pop-up menu is there, empty.
@@ -66,16 +66,16 @@ constexpr XYPOSITION maxCoordinate = 32000.0;
 // ---- the faces --------------------------------------------------------------------
 
 FT_Library ftLibrary = nullptr;
-cairo_font_face_t *faces[2][2];                 // [Noto Sans, Fira Code][regular, bold]
-const char *const faceNames[2] = {"Noto Sans", "Fira Code"};
+std::map<std::string, cairo_font_face_t *> faces;   // a family's regular ("\0" + family) and bold ("\1" + family)
 const cairo_user_data_key_t ftKey = {0};
 
-// a face's file, as fontconfig chooses it for the family and weight (D19); false if none
-bool FaceFile(int family, int bold, std::string &file, int &index) {
+// a face's file, as fontconfig chooses it for the family and weight (D19; B14a: any family the system has, else
+// fontconfig's nearest); false if none
+bool FaceFile(const char *family, int bold, std::string &file, int &index) {
 	FcPattern *pat = FcPatternCreate();
 	if (!pat)
 		return false;
-	FcPatternAddString(pat, FC_FAMILY, reinterpret_cast<const FcChar8 *>(faceNames[family]));
+	FcPatternAddString(pat, FC_FAMILY, reinterpret_cast<const FcChar8 *>(family));
 	FcPatternAddInteger(pat, FC_WEIGHT, bold ? FC_WEIGHT_BOLD : FC_WEIGHT_REGULAR);
 	FcConfigSubstitute(nullptr, pat, FcMatchPattern);
 	FcDefaultSubstitute(pat);
@@ -98,7 +98,7 @@ void FaceDone(void *face) noexcept {
 	FT_Done_Face(static_cast<FT_Face>(face));
 }
 
-cairo_font_face_t *LoadFace(int family, int bold, bool oblique) {
+cairo_font_face_t *LoadFace(const char *family, int bold, bool oblique) {
 	if (!ftLibrary && FT_Init_FreeType(&ftLibrary) != 0)
 		return nullptr;
 	FT_Face ft = nullptr;
@@ -130,16 +130,17 @@ public:
 	std::unordered_map<unsigned int, Glyph> glyphs;
 
 	explicit FontOT(const FontParameters &fp) {
-		const bool sans = fp.faceName && (std::strstr(fp.faceName, "Noto") || std::strstr(fp.faceName, "Sans"));
-		const int family = sans ? 0 : 1;
+		const char *family = fp.faceName && *fp.faceName ? fp.faceName : "Fira Code";
 		const int bold = (static_cast<int>(fp.weight) >= static_cast<int>(FontWeight::SemiBold)) ? 1 : 0;
 		cairo_font_face_t *face = nullptr;
 		if (fp.italic) {
 			face = obliqueFace = LoadFace(family, bold, true);
 		} else {
-			if (!faces[family][bold])
-				faces[family][bold] = LoadFace(family, bold, false);
-			face = faces[family][bold];
+			const std::string key = std::string(1, static_cast<char>(bold)) + family;
+			auto it = faces.find(key);
+			if (it == faces.end())
+				it = faces.emplace(key, LoadFace(family, bold, false)).first;
+			face = it->second;
 		}
 		if (!face)
 			return;

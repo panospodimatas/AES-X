@@ -1191,6 +1191,9 @@ static int message(short *m)
     if (m[0] == AP_THEME) {                 /* GemX (A7a): the theme chosen again -- the AES has read it; every
                                              * form drawn again in it */
         ax_trace("theme %s", look()->name);
+        ax_colors_reload();                 /* (B14a: the schemes' files may be new too) */
+        if (ax_theme_hook)
+            ax_theme_hook();
         for (int i = 0; i < ax_nforms; i++)
             if (ax_forms[i]->f->whandle)
                 ax_form_paint(ax_forms[i], NULL);

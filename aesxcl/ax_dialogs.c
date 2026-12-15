@@ -19,7 +19,7 @@ int aesw_file_dialog(int save, const char *title, const char *filter, int *filte
                      const char *def_ext, int options, char *path, int room);
 int aesw_color_dialog(uint32_t *rgb);
 int aesw_folder_dialog(const char *title, const char *initial_dir, char *path, int room);
-int aesw_font_dialog(char *name, int room, int *size, int *style);
+int aesw_font_dialog(char *name, int room, int *size, int *style, int mono);
 int aesw_message_box(const char *text, const char *caption, int type, int buttons);
 #endif
 #ifdef AESXCL_X11                           /* (A8 L5) the desktop portal's file chooser: 1, 0 cancelled, -1 none */
@@ -30,7 +30,7 @@ int aesx_file_dialog(int kind, const char *title, const char *filter, int *filte
 #define AX_SHELL_DIALOGS
 int aesw_color_dialog(uint32_t *rgb);
 int aesw_folder_dialog(const char *title, const char *initial_dir, char *path, int room);
-int aesw_font_dialog(char *name, int room, int *size, int *style);
+int aesw_font_dialog(char *name, int room, int *size, int *style, int mono);
 #elif defined(AESXCL_GDI)
 #define AX_SHELL_DIALOGS
 #endif
@@ -41,6 +41,7 @@ struct dlgdata {
     uint32_t color;
     char font_name[64];
     int font_size, font_style;
+    int font_mono;                          /* (B14a) fixed-pitch fonts only */
     char *find_text, *replace_text;
     int find_options;
     AxControl *form;                        /* a find or replace dialog's */
@@ -379,7 +380,8 @@ int ax_execute(AxControl *c)
 #endif
     case AX_FONTDIALOG:
 #ifdef AX_SHELL_DIALOGS
-        return aesw_font_dialog(d->font_name, sizeof(d->font_name), &d->font_size, &d->font_style);
+        return aesw_font_dialog(d->font_name, sizeof(d->font_name), &d->font_size, &d->font_style,
+                                d->font_mono || (d->options & AX_FDFIXEDPITCHONLY));
 #else
         return 0;
 #endif
@@ -420,6 +422,8 @@ void ax_set_font(AxControl *c, const char *name, int size, int style)
     d->font_style = style;
 }
 
+void ax_set_font_mono(AxControl *c, int on) { struct dlgdata *d = dlg(c); if (d) d->font_mono = on != 0; }
+int ax_font_mono(const AxControl *c) { struct dlgdata *d = dlg(c); return d && (d->font_mono || (d->options & AX_FDFIXEDPITCHONLY)); }
 const char *ax_font_name(const AxControl *c) { struct dlgdata *d = dlg(c); return d ? d->font_name : ax_ctl_font_name(c); }
 int ax_font_size(const AxControl *c) { struct dlgdata *d = dlg(c); return d ? d->font_size : ax_ctl_font_size(c); }
 int ax_font_style(const AxControl *c) { struct dlgdata *d = dlg(c); return d ? d->font_style : ax_ctl_font_style(c); }

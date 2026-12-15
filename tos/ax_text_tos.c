@@ -33,6 +33,19 @@ static const __FONT *font_for(double points, int *scale)
     return f;
 }
 
+/* (B14a) TCodeEdit's 8x8 (ax_code_soft.inc): Line-A's 8x8 system font's bitmap, character c's 8 pixels at byte c
+ * of each of its 8 rows, *stride bytes a row; NULL if this TOS has none of that shape */
+const unsigned char *tos_font8x8(int *stride)
+{
+    int s;
+    const __FONT *f = font_for(7.0, &s);
+    f = __fonts[1];
+    if (!f || f->form_height != 8 || f->first_ade != 0 || f->form_width < 256)
+        return NULL;
+    *stride = f->form_width;
+    return (const unsigned char *)f->dat_table;
+}
+
 static int char_w(const __FONT *f, unsigned char c)
 {
     if (c < f->first_ade || c > f->last_ade)

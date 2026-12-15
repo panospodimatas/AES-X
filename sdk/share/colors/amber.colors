@@ -1,0 +1,41 @@
+# amber.colors - AESXCL's colour scheme "Amber": an amber screen
+label = Amber
+dark = yes
+
+editor.ground = #100a00
+editor.ink = #ffb020
+editor.caret = #ffd070
+editor.caretline = #1f1500
+editor.selection = #5c3c00
+editor.margin = #100a00
+editor.margin-ink = #a06a00
+
+syntax.comment = #a06a00
+syntax.keyword = #ffe0a0
+syntax.type = #ffc850
+syntax.string = #e09000
+syntax.number = #ffc850
+syntax.preprocessor = #ffd070
+syntax.operator = #ffb020
+syntax.error = #fff0d0
+
+term.ground = #100a00
+term.ink = #ffb020
+term.cursor = #ffd070
+term.selection = #5c3c00
+term.color0 = #100a00
+term.color1 = #e09000
+term.color2 = #ffb020
+term.color3 = #ffc850
+term.color4 = #a06a00
+term.color5 = #e09000
+term.color6 = #ffc850
+term.color7 = #ffb020
+term.color8 = #a06a00
+term.color9 = #ffc850
+term.color10 = #ffd070
+term.color11 = #ffe0a0
+term.color12 = #ffb020
+term.color13 = #ffc850
+term.color14 = #ffe0a0
+term.color15 = #fff0d0

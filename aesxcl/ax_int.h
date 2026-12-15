@@ -54,6 +54,7 @@ struct ax_class {
     void (*set_text)(AxControl *c, const char *s);
     const char *(*get_text)(AxControl *c);
     void (*sync)(AxControl *c, int shown, short x, short y);
+    void (*font)(AxControl *c);         /* its font changed (B14a: TCodeEdit styled again) */
 };
 
 /* components outside the core library's own files, registered by their unit (axcode.h: AX_CODEEDIT) */
@@ -63,6 +64,8 @@ extern const struct ax_class *ax_extra_class[AX_EXTRA_COUNT];
 /* a message for those components, from the system's side (a native window's news): m[3] the form's window */
 #define AX_WM_NATIVE    0x5A58
 extern void (*ax_native_msg)(short *m);
+/* the theme chosen again (GemX's AP_THEME, B14a): such a component styled again, before its form is drawn */
+extern void (*ax_theme_hook)(void);
 /* time for a component that keeps its own (A7c: TCodeEdit drawn by AESXCL, its caret and Scintilla's timers): called
  * with every round of the timers, fire 1 when their time is to be looked at; it answers the time to its next (ms),
  * -1 none */

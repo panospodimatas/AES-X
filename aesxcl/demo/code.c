@@ -1,6 +1,7 @@
 /* AESXCL B1: TCodeEdit (axcode.h) -- a source file in Scintilla, coloured, with the File and Edit menus, the caret's
  * place in a status bar; Scintilla's autocompletion list and call tip (Edit > Complete, Call tip: AESBuilder's code
- * help shows its own so).  code.exe [file]: the file opened (else a C sample).  It prints what happens (the tests
+ * help shows its own so); View > Next colours (each scheme in turn, then the theme's again) and Font (another font,
+ * then the system's again: B14a).  code.exe [file]: the file opened (else a C sample).  It prints what happens (the tests
  * read it). */
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,6 +22,12 @@
 #define SCN_CALLTIPCLICK 2021
 #define SCN_AUTOCCANCELLED 2025
 #define SCN_AUTOCCOMPLETED 2030
+#define SCI_STYLEGETFORE 2481
+#define SCI_STYLEGETBACK 2482
+#define SCI_STYLEGETSIZE 2485
+#define SCI_STYLEGETFONT 2486
+#define STYLE_DEFAULT 32
+#define SCE_C_WORD 5
 
 static AxControl *Form1, *Code1, *StatusBar1, *MainMenu1;
 static char path[1024];
@@ -122,6 +129,18 @@ static void new_editor(void)
     printf("editor: new, %d lines\n", ax_code_line_count(Code1));
 }
 
+/* (B14a) what Scintilla has now: its scheme's ground and keyword colours, its font */
+static void look_line(const char *what)
+{
+    char face[64] = "";
+    ax_code_send(Code1, SCI_STYLEGETFONT, STYLE_DEFAULT, (intptr_t)face);
+    intptr_t g = ax_code_send(Code1, SCI_STYLEGETBACK, STYLE_DEFAULT, 0), k = ax_code_send(Code1, SCI_STYLEGETFORE, SCE_C_WORD, 0);
+    printf("%s: %s ground %06x keyword %06x font %s %d\n", what, *ax_code_colors(Code1) ? ax_code_colors(Code1) : "(theme)",
+           (unsigned)(((g & 255) << 16) | (g & 0xFF00) | ((g >> 16) & 255)),
+           (unsigned)(((k & 255) << 16) | (k & 0xFF00) | ((k >> 16) & 255)), face,
+           (int)ax_code_send(Code1, SCI_STYLEGETSIZE, STYLE_DEFAULT, 0));
+}
+
 static void Menu(AxControl *s, void *d)
 {
     (void)d;
@@ -149,6 +168,34 @@ static void Menu(AxControl *s, void *d)
         ax_code_send(Code1, SCI_AUTOCSETMAXHEIGHT, 5, 0);
         ax_code_send(Code1, SCI_AUTOCSHOW, 0, (intptr_t)WORDS);
         printf("autoc: shown %d\n", (int)ax_code_send(Code1, SCI_AUTOCACTIVE, 0, 0));
+    } else if (!strcmp(n, "NextColors")) {
+        const char *const *l = ax_colors_list();
+        const char *now = ax_code_colors(Code1);
+        int i = 0;
+        if (*now)
+            while (l[i] && strcmp(l[i], now))
+                i++;
+        ax_code_set_colors(Code1, !*now ? l[0] : l[i] ? l[i + 1] : NULL);
+        look_line("colors");
+    } else if (!strcmp(n, "Font")) {
+#if defined(_WIN32)
+        const char *family = "Courier New";
+        int size = 12;
+#elif defined(__MINT__) || defined(AESXCL_TOS)
+        const char *family = "System";     /* (the Atari: below 10 points its 8x8) */
+        int size = 8;
+#else
+        const char *family = "Noto Sans";
+        int size = 12;
+#endif
+        static int other;
+        other = !other;
+        if (other)
+            ax_set_font(Code1, family, size, 0);
+        else
+            ax_set_font(Code1, NULL, 0, -1);
+        printf("font: %s\n", other ? "other" : "system");
+        look_line("font");
     } else if (!strcmp(n, "Tip")) {
         ax_code_send(Code1, SCI_CALLTIPSHOW, (uintptr_t)ax_code_send(Code1, SCI_GETCURRENTPOS, 0, 0), (intptr_t)TIP);
         ax_code_send(Code1, SCI_CALLTIPSETHLT, 11, 29);
@@ -189,6 +236,9 @@ int main(int argc, char **argv)
     item(edit, "Complete", "&Complete", "Ctrl+J", Menu);
     item(edit, "Tip", "Call &tip", "Ctrl+K", Menu);
     item(edit, "NewEditor", "&New editor", "Ctrl+N", Menu);
+    AxControl *view = item(MainMenu1, "ViewMenu", "&View", NULL, NULL);
+    item(view, "NextColors", "Next &colours", "Ctrl+L", Menu);
+    item(view, "Font", "&Font", "Ctrl+T", Menu);
     ax_set_menu(Form1, MainMenu1);
 
     StatusBar1 = ax_create(AX_STATUSBAR, Form1, "StatusBar1");

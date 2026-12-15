@@ -1,0 +1,41 @@
+# phosphor.colors - AESXCL's colour scheme "Phosphor": a green screen
+label = Phosphor
+dark = yes
+
+editor.ground = #050d06
+editor.ink = #3cf07a
+editor.caret = #8cffb0
+editor.caretline = #0b1d0f
+editor.selection = #1c5a2c
+editor.margin = #050d06
+editor.margin-ink = #1f8a44
+
+syntax.comment = #1f8a44
+syntax.keyword = #a8ffc4
+syntax.type = #6cf59a
+syntax.string = #2cc864
+syntax.number = #6cf59a
+syntax.preprocessor = #8cffb0
+syntax.operator = #3cf07a
+syntax.error = #d8ffe4
+
+term.ground = #050d06
+term.ink = #3cf07a
+term.cursor = #8cffb0
+term.selection = #1c5a2c
+term.color0 = #050d06
+term.color1 = #2cc864
+term.color2 = #3cf07a
+term.color3 = #6cf59a
+term.color4 = #1f8a44
+term.color5 = #2cc864
+term.color6 = #6cf59a
+term.color7 = #3cf07a
+term.color8 = #1f8a44
+term.color9 = #6cf59a
+term.color10 = #8cffb0
+term.color11 = #a8ffc4
+term.color12 = #3cf07a
+term.color13 = #6cf59a
+term.color14 = #a8ffc4
+term.color15 = #d8ffe4

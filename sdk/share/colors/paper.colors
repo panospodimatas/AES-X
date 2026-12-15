@@ -1,0 +1,41 @@
+# paper.colors - AESXCL's colour scheme "Paper": dark ink on a white ground
+label = Paper
+dark = no
+
+editor.ground = #ffffff
+editor.ink = #1c1c1c
+editor.caret = #000000
+editor.caretline = #f2f5fa
+editor.selection = #b5d5ff
+editor.margin = #f0f0f0
+editor.margin-ink = #888888
+
+syntax.comment = #2e7d32
+syntax.keyword = #1a3fd0
+syntax.type = #1f7a8c
+syntax.string = #a3161c
+syntax.number = #0b7a54
+syntax.preprocessor = #7b2a99
+syntax.operator = #1c1c1c
+syntax.error = #d50000
+
+term.ground = #ffffff
+term.ink = #1c1c1c
+term.cursor = #000000
+term.selection = #b5d5ff
+term.color0 = #000000
+term.color1 = #b71c1c
+term.color2 = #2e7d32
+term.color3 = #8d6e00
+term.color4 = #1a3fd0
+term.color5 = #8e24aa
+term.color6 = #00838f
+term.color7 = #bdbdbd
+term.color8 = #616161
+term.color9 = #e53935
+term.color10 = #43a047
+term.color11 = #c49b00
+term.color12 = #3d6bf2
+term.color13 = #ba68c8
+term.color14 = #00acc1
+term.color15 = #ffffff

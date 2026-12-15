@@ -565,6 +565,25 @@ void ax_set_font_color(AxControl *c, uint32_t color);     /* Font.Color (A6b); A
 uint32_t ax_font_color(const AxControl *c);
 void ax_set_parent_font(AxControl *c, int on);            /* ParentFont: its parent's font (on), or its own */
 int ax_parent_font(const AxControl *c);
+#define AX_FONT_MONO 1
+#define AX_FDFIXEDPITCHONLY 0x0100          /* a font dialog's Options (TFontDialogOptions): fixed-pitch fonts only */
+void ax_set_font_mono(AxControl *fontdialog, int on);     /* the same, by itself (B14a) */
+int ax_font_mono(const AxControl *fontdialog);
+/* colour schemes (B14a): NAME.colors, `key = value` with #rrggbb colours -- editor.ground, .ink, .caret, .caretline,
+ * .selection, .margin, .margin-ink; syntax.comment, .keyword, .type, .string, .number, .preprocessor, .operator,
+ * .error; term.ground, .ink, .cursor, .selection, term.color0 .. term.color15 -- and `label`, `dark = yes|no`; a key
+ * left out follows the theme.  Built in: theme, paper, night, atari, phosphor, amber, high-contrast; files in the
+ * folders added, ~/.config/gemx/colors, /System/GEM/share/colors and the SDK's share/colors override them.  A scheme
+ * is a name ("night") or a .colors file's path. */
+#define AX_COLORS 1
+const char *const *ax_colors_list(void);   /* the names, NULL-terminated: the built-in ones first, "theme" not */
+const char *ax_colors_label(const char *scheme);           /* "High contrast"; the name if it has none */
+int ax_colors_dark(const char *scheme);                    /* 1: dark = yes */
+int ax_colors_exists(const char *scheme);                  /* 1: built in or found */
+int ax_colors_get(const char *scheme, const char *key, uint32_t *rgb);   /* 1 and *rgb (0xRRGGBB) if it sets key */
+void ax_colors_add_dir(const char *dir);                   /* a folder of the program's, searched first */
+void ax_colors_reload(void);                               /* files read again (the schemes are kept once read) */
+const char *ax_colors_theme(void);                         /* the theme's choice (GemX THEME.INF colors=), NULL none */
 void ax_set_hint(AxControl *c, const char *s);            /* Hint (A6b): shown as a tool tip, the mouse resting on it */
 const char *ax_hint(const AxControl *c);
 AxControl *ax_hint_shown(void);                           /* the control whose tool tip shows; NULL none */

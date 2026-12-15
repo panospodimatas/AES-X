@@ -128,7 +128,7 @@ int aesw_color_dialog(uint32_t *rgb)
 }
 
 /* name in and out, *size in points, *style AX_FS* (1 bold, 2 italic, 4 underline, 8 strike out) */
-int aesw_font_dialog(char *name, int room, int *size, int *style)
+int aesw_font_dialog(char *name, int room, int *size, int *style, int mono)
 {
     LOGFONTW lf;
     memset(&lf, 0, sizeof(lf));
@@ -145,7 +145,7 @@ int aesw_font_dialog(char *name, int room, int *size, int *style)
     cf.lStructSize = sizeof(cf);
     cf.hwndOwner = aesw_owner();
     cf.lpLogFont = &lf;
-    cf.Flags = CF_INITTOLOGFONTSTRUCT | CF_SCREENFONTS | CF_EFFECTS;
+    cf.Flags = CF_INITTOLOGFONTSTRUCT | CF_SCREENFONTS | CF_EFFECTS | (mono ? CF_FIXEDPITCHONLY : 0);   /* (B14a) */
     if (!ChooseFontW(&cf))
         return 0;
     utf8(lf.lfFaceName, name, room);

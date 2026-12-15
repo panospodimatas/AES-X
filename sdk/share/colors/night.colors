@@ -1,0 +1,41 @@
+# night.colors - AESXCL's colour scheme "Night": light ink on a dark ground
+label = Night
+dark = yes
+
+editor.ground = #1b1d23
+editor.ink = #d0d3d8
+editor.caret = #f0f0f0
+editor.caretline = #252830
+editor.selection = #2f4a70
+editor.margin = #1b1d23
+editor.margin-ink = #6c717c
+
+syntax.comment = #6f9a5a
+syntax.keyword = #6aa5e0
+syntax.type = #5cc2b0
+syntax.string = #d49573
+syntax.number = #b8d0a0
+syntax.preprocessor = #c58fd0
+syntax.operator = #d0d3d8
+syntax.error = #ff5c5c
+
+term.ground = #1b1d23
+term.ink = #d0d3d8
+term.cursor = #f0f0f0
+term.selection = #2f4a70
+term.color0 = #1b1d23
+term.color1 = #e06060
+term.color2 = #86b86a
+term.color3 = #d8b860
+term.color4 = #6aa5e0
+term.color5 = #c58fd0
+term.color6 = #5cc2b0
+term.color7 = #d0d3d8
+term.color8 = #5a5f6a
+term.color9 = #ff7a7a
+term.color10 = #a4d88a
+term.color11 = #f0d080
+term.color12 = #90c0f0
+term.color13 = #e0a8ea
+term.color14 = #80e0d0
+term.color15 = #ffffff

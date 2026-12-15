@@ -28,6 +28,8 @@ struct codedata {
     void *notify_data;
     struct { int code; intptr_t a, b; } q[32];
     int nq;
+    char colors[260];               /* its scheme (B14a): a name or a path, "" the theme's */
+    int bold, italic;               /* its font's (ax_set_font), every style's */
 };
 
 /* every TCodeEdit, for the news (AX_WM_NATIVE) */
@@ -78,35 +80,109 @@ static const char BASIC_KEYWORDS[] =
     "wend while with xor";
 static const char DFM_KEYWORDS[] = "object inherited inline end item true false";
 
+static int g_bold, g_italic;         /* (the font's, while colours() styles) */
+
 static void style(AxControl *c, int st, intptr_t fore, int bold, int italic)
 {
     S(SCI_STYLESETFORE, st, fore);
-    S(SCI_STYLESETBOLD, st, bold);
-    S(SCI_STYLESETITALIC, st, italic);
+    S(SCI_STYLESETBOLD, st, bold || g_bold);
+    S(SCI_STYLESETITALIC, st, italic || g_italic);
 }
 
+static intptr_t bgr(uint32_t rgb)   /* 0xRRGGBB as Scintilla's 0x00BBGGRR */
+{
+    return (intptr_t)(((rgb & 0xFF) << 16) | (rgb & 0xFF00) | ((rgb >> 16) & 0xFF));
+}
+
+static int lum(intptr_t c)          /* Scintilla's colour's brightness, 0..255 */
+{
+    return (int)(((c & 255) * 299 + ((c >> 8) & 255) * 587 + ((c >> 16) & 255) * 114) / 1000);
+}
+
+static intptr_t mix(intptr_t a, intptr_t b, int pa)    /* a over b, pa of 100 */
+{
+    intptr_t r = 0;
+    for (int s = 0; s < 24; s += 8)
+        r |= ((((a >> s) & 255) * pa + ((b >> s) & 255) * (100 - pa)) / 100) << s;
+    return r;
+}
+
+/* the scheme's colour for key, else dflt */
+static intptr_t sch(const char *scheme, const char *key, intptr_t dflt)
+{
+    uint32_t v;
+    return scheme && ax_colors_get(scheme, key, &v) ? bgr(v) : dflt;
+}
+
+/* the scheme in force: its own, else the theme's; NULL none (or one not found) */
+static const char *scheme_of(const AxControl *c)
+{
+    const struct codedata *d = c->ud;
+    const char *s = d->colors[0] ? d->colors : ax_colors_theme();
+    return s && *s && ax_colors_exists(s) ? s : NULL;
+}
+
+/* its font, its colours and its language's styles (B14a: a scheme's, else the system's look; a dark ground the
+ * dark syntax set) */
 static void colours(AxControl *c)
 {
     struct codedata *d = c->ud;
     struct axc_look lk;
     axc_look(&lk);
+    const char *scheme = scheme_of(c);
+    const char *fam;
+    short pts = 0, sty = 0;
+    if (c->own_font && ax_font_spec(c, &fam, &pts, &sty) && fam && *fam)
+        lk.font = fam;
+    if (c->own_font && c->font_size > 0)
+        lk.size100 = c->font_size * 100;
+    d->bold = c->own_font && (c->font_style & AX_FSBOLD);
+    d->italic = c->own_font && (c->font_style & AX_FSITALIC);
+    g_bold = d->bold, g_italic = d->italic;
+    intptr_t fore = sch(scheme, "editor.ink", lk.fore), back = sch(scheme, "editor.ground", lk.back);
+    int own_ground = scheme && ax_colors_get(scheme, "editor.ground", NULL);
+    intptr_t sel_back = sch(scheme, "editor.selection", lk.sel_back);
+    intptr_t sel_fore = scheme && ax_colors_get(scheme, "editor.selection", NULL) ?
+                        (lum(sel_back) < 140 ? 0xFFFFFF : 0) : lk.sel_fore;
+    intptr_t margin_back = sch(scheme, "editor.margin", own_ground ? back : lk.margin_back);
+    intptr_t margin_fore = sch(scheme, "editor.margin-ink", own_ground ? mix(fore, back, 50) : lk.margin_fore);
+    intptr_t line_back = sch(scheme, "editor.caretline", own_ground ? mix(sel_back, back, 12) : lk.line_back);
+    intptr_t caret = sch(scheme, "editor.caret", fore);
+    int dark = scheme && ax_colors_dark(scheme) ? 1 : lum(back) < 128;
     S(SCI_STYLESETFONT, STYLE_DEFAULT, lk.font);
     S(SCI_STYLESETSIZEFRACTIONAL, STYLE_DEFAULT, lk.size100);
-    S(SCI_STYLESETFORE, STYLE_DEFAULT, lk.fore);
-    S(SCI_STYLESETBACK, STYLE_DEFAULT, lk.back);
+    S(SCI_STYLESETBOLD, STYLE_DEFAULT, d->bold);
+    S(SCI_STYLESETITALIC, STYLE_DEFAULT, d->italic);
+    S(SCI_STYLESETFORE, STYLE_DEFAULT, fore);
+    S(SCI_STYLESETBACK, STYLE_DEFAULT, back);
     S(SCI_STYLECLEARALL, 0, 0);
-    S(SCI_STYLESETFORE, STYLE_LINENUMBER, lk.margin_fore);
-    S(SCI_STYLESETBACK, STYLE_LINENUMBER, lk.margin_back);
-    S(SCI_SETELEMENTCOLOUR, SC_ELEMENT_SELECTION_BACK, lk.sel_back | (intptr_t)0xFF000000);
-    S(SCI_SETELEMENTCOLOUR, SC_ELEMENT_SELECTION_TEXT, lk.sel_fore | (intptr_t)0xFF000000);
-    S(SCI_SETELEMENTCOLOUR, SC_ELEMENT_SELECTION_INACTIVE_BACK, lk.margin_back | (intptr_t)0xFF000000);
-    S(SCI_SETELEMENTCOLOUR, SC_ELEMENT_CARET, lk.fore | (intptr_t)0xFF000000);
-    S(SCI_SETELEMENTCOLOUR, SC_ELEMENT_CARET_LINE_BACK, lk.line_back | (intptr_t)0xFF000000);
+    S(SCI_STYLESETFORE, STYLE_LINENUMBER, margin_fore);
+    S(SCI_STYLESETBACK, STYLE_LINENUMBER, margin_back);
+    S(SCI_SETFOLDMARGINCOLOUR, 1, margin_back);
+    S(SCI_SETFOLDMARGINHICOLOUR, 1, margin_back);
+    S(SCI_SETELEMENTCOLOUR, SC_ELEMENT_SELECTION_BACK, sel_back | (intptr_t)0xFF000000);
+    S(SCI_SETELEMENTCOLOUR, SC_ELEMENT_SELECTION_TEXT, sel_fore | (intptr_t)0xFF000000);
+    S(SCI_SETELEMENTCOLOUR, SC_ELEMENT_SELECTION_INACTIVE_BACK,
+      (scheme ? mix(sel_back, back, 50) : lk.margin_back) | (intptr_t)0xFF000000);
+    S(SCI_SETELEMENTCOLOUR, SC_ELEMENT_CARET, caret | (intptr_t)0xFF000000);
+    S(SCI_SETELEMENTCOLOUR, SC_ELEMENT_CARET_LINE_BACK, line_back | (intptr_t)0xFF000000);
     S(SCI_SETCARETLINEVISIBLEALWAYS, 1, 0);
-    if (lk.high_contrast)                   /* the system's colours alone */
+    if (lk.high_contrast && !scheme)        /* the system's colours alone */
         return;
-    intptr_t comment = SC_RGB(0, 128, 0), word = SC_RGB(0, 0, 220), str = SC_RGB(163, 21, 21),
-             num = SC_RGB(9, 134, 88), pre = SC_RGB(128, 0, 128), type = SC_RGB(38, 127, 153);
+    /* the syntax's: the light set or the dark, then the scheme's own */
+    intptr_t comment = dark ? SC_RGB(111, 154, 90) : SC_RGB(0, 128, 0),
+             word = dark ? SC_RGB(106, 165, 224) : SC_RGB(0, 0, 220),
+             str = dark ? SC_RGB(212, 149, 115) : SC_RGB(163, 21, 21),
+             num = dark ? SC_RGB(184, 208, 160) : SC_RGB(9, 134, 88),
+             pre = dark ? SC_RGB(197, 143, 208) : SC_RGB(128, 0, 128),
+             type = dark ? SC_RGB(92, 194, 176) : SC_RGB(38, 127, 153);
+    comment = sch(scheme, "syntax.comment", comment);
+    word = sch(scheme, "syntax.keyword", word);
+    str = sch(scheme, "syntax.string", str);
+    num = sch(scheme, "syntax.number", num);
+    pre = sch(scheme, "syntax.preprocessor", pre);
+    type = sch(scheme, "syntax.type", type);
+    intptr_t op = sch(scheme, "syntax.operator", fore), err = sch(scheme, "syntax.error", str);
     switch (d->lang) {
     case AX_LANG_C:
     case AX_LANG_CPP:
@@ -120,12 +196,13 @@ static void colours(AxControl *c)
         style(c, SCE_C_WORD2, type, 0, 0);
         style(c, SCE_C_STRING, str, 0, 0);
         style(c, SCE_C_CHARACTER, str, 0, 0);
-        style(c, SCE_C_STRINGEOL, str, 0, 1);
+        style(c, SCE_C_STRINGEOL, err, 0, 1);
         style(c, SCE_C_PREPROCESSOR, pre, 0, 0);
         style(c, SCE_C_PREPROCESSORCOMMENT, comment, 0, 0);
+        style(c, SCE_C_OPERATOR, op, 0, 0);
         /* inactive code (#if 0): greyed, as the system greys */
         for (int s = SCE_C_DEFAULT; s <= SCE_C_ESCAPESEQUENCE; s++)
-            S(SCI_STYLESETFORE, s + 64, lk.margin_fore);
+            S(SCI_STYLESETFORE, s + 64, margin_fore);
         break;
     case AX_LANG_PASCAL:
     case AX_LANG_DFM:
@@ -138,18 +215,20 @@ static void colours(AxControl *c)
         style(c, SCE_PAS_HEXNUMBER, num, 0, 0);
         style(c, SCE_PAS_WORD, word, 1, 0);
         style(c, SCE_PAS_STRING, str, 0, 0);
-        style(c, SCE_PAS_STRINGEOL, str, 0, 1);
+        style(c, SCE_PAS_STRINGEOL, err, 0, 1);
         style(c, SCE_PAS_CHARACTER, str, 0, 0);
         style(c, SCE_PAS_ASM, pre, 0, 0);
+        style(c, SCE_PAS_OPERATOR, op, 0, 0);
         break;
     case AX_LANG_BASIC:
         style(c, SCE_B_COMMENT, comment, 0, 0);
         style(c, SCE_B_NUMBER, num, 0, 0);
         style(c, SCE_B_KEYWORD, word, 1, 0);
         style(c, SCE_B_STRING, str, 0, 0);
-        style(c, SCE_B_STRINGEOL, str, 0, 1);
+        style(c, SCE_B_STRINGEOL, err, 0, 1);
         style(c, SCE_B_PREPROCESSOR, pre, 0, 0);
         style(c, SCE_B_DATE, num, 0, 0);
+        style(c, SCE_B_OPERATOR, op, 0, 0);
         break;
     }
 }
@@ -163,8 +242,9 @@ static void margins(AxControl *c)
     S(SCI_SETMARGINWIDTHN, 1, 16);
     S(SCI_SETMARGINMASKN, 1, (1 << AX_MARK_ERROR) | (1 << AX_MARK_WARNING) | (1 << AX_MARK_HERE));
     S(SCI_MARKERDEFINE, AX_MARK_ERROR, SC_MARK_CIRCLE);
-    S(SCI_MARKERSETFORE, AX_MARK_ERROR, SC_RGB(160, 0, 0));
-    S(SCI_MARKERSETBACK, AX_MARK_ERROR, SC_RGB(230, 40, 40));
+    const char *scheme = scheme_of(c);
+    S(SCI_MARKERSETFORE, AX_MARK_ERROR, sch(scheme, "syntax.error", SC_RGB(160, 0, 0)));
+    S(SCI_MARKERSETBACK, AX_MARK_ERROR, sch(scheme, "syntax.error", SC_RGB(230, 40, 40)));
     S(SCI_MARKERDEFINE, AX_MARK_WARNING, SC_MARK_CIRCLE);
     S(SCI_MARKERSETFORE, AX_MARK_WARNING, SC_RGB(150, 110, 0));
     S(SCI_MARKERSETBACK, AX_MARK_WARNING, SC_RGB(250, 200, 40));
@@ -356,9 +436,32 @@ static const char *code_get_text(AxControl *c)
     return d->text;
 }
 
+/* its font or colours changed (B14a): styled again, the text coloured again, drawn again */
+static void restyle(AxControl *c)
+{
+    struct codedata *d = cd(c);
+    if (!d || !d->nh)
+        return;
+    colours(c);
+    margins(c);
+    S(SCI_COLOURISE, 0, -1);
+    ax_invalidate(c);
+}
+
+static void code_font(AxControl *c)
+{
+    restyle(c);
+}
+
+static void theme_changed(void)
+{
+    for (int i = 0; i < g_n; i++)
+        restyle(g_all[i]);
+}
+
 static const struct ax_class code_class = {
     code_init, code_fini, code_draw, code_mouse, code_key, code_wheel, code_focus, 1,
-    code_set_text, code_get_text, code_sync
+    code_set_text, code_get_text, code_sync, code_font
 };
 
 /* the native window's news, from the system's side (ax_code_win.c): kept, and the program told by a message */
@@ -434,6 +537,7 @@ __attribute__((constructor)) static void code_register(void)
 {
     ax_extra_class[AX_CODEEDIT - AX_EXTRA_FIRST] = &code_class;
     ax_native_msg = native_msg;
+    ax_theme_hook = theme_changed;
 }
 
 /* ---- the API ------------------------------------------------------------------------------------------- */
@@ -451,6 +555,22 @@ void ax_code_set_language(AxControl *c, int lang)
     d->lang = lang;
     if (d->nh)
         lexer(c);
+}
+
+int ax_code_set_colors(AxControl *c, const char *scheme)
+{
+    struct codedata *d = cd(c);
+    if (!d)
+        return 0;
+    snprintf(d->colors, sizeof(d->colors), "%s", scheme ? scheme : "");
+    restyle(c);
+    return !scheme || !*scheme || ax_colors_exists(scheme);
+}
+
+const char *ax_code_colors(const AxControl *c)
+{
+    struct codedata *d = cd(c);
+    return d ? d->colors : "";
 }
 
 int ax_code_language(const AxControl *c)

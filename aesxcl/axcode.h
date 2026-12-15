@@ -23,6 +23,12 @@ enum { AX_LANG_TEXT, AX_LANG_C, AX_LANG_CPP, AX_LANG_PASCAL, AX_LANG_BASIC, AX_L
 void ax_code_set_language(AxControl *c, int lang);
 int ax_code_language(const AxControl *c);
 int ax_code_language_of(const char *path);          /* by the file's extension */
+/* its colours (B14a): a scheme's name or path (aesxcl.h's ax_colors_*), NULL or "" the theme's; 1 the scheme found
+ * (0: the theme's).  Its font is ax_set_font's: family NULL or "" and size 0 the system's (GemX the theme's mono
+ * font, Windows Consolas 10, the Atari 8x16: there below 10 points the 8x8). */
+#define AX_CODE_COLORS 1
+int ax_code_set_colors(AxControl *c, const char *scheme);
+const char *ax_code_colors(const AxControl *c);    /* as set; "" the theme's */
 
 /* files: UTF-8, their line ends kept (the first one found is the one new lines get) */
 int ax_code_load_file(AxControl *c, const char *path);   /* 0 done (the language from the extension), -1 not */

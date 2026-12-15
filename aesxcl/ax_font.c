@@ -209,6 +209,12 @@ void ax_ctl_set_font(AxControl *c, const char *name, int size, int style)
 {
     if (!c)
         return;
+    if (c->kind == AX_CODEEDIT && (!name || !*name) && size <= 0) {
+        c->own_font = 0;                    /* (B14a) TCodeEdit's: the system's fixed-pitch font again */
+        c->font_name[0] = 0, c->font_size = 0, c->font_style = 0;
+        font_changed(c);
+        return;
+    }
     if (name)
         snprintf(c->font_name, sizeof(c->font_name), "%s", name);
     if (size > 0)

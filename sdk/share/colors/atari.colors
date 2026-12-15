@@ -1,0 +1,41 @@
+# atari.colors - AESXCL's colour scheme "Atari": the ST's high resolution, black ink on a white ground
+label = Atari
+dark = no
+
+editor.ground = #ffffff
+editor.ink = #000000
+editor.caret = #000000
+editor.caretline = #ffffff
+editor.selection = #000000
+editor.margin = #ffffff
+editor.margin-ink = #000000
+
+syntax.comment = #000000
+syntax.keyword = #000000
+syntax.type = #000000
+syntax.string = #000000
+syntax.number = #000000
+syntax.preprocessor = #000000
+syntax.operator = #000000
+syntax.error = #000000
+
+term.ground = #ffffff
+term.ink = #000000
+term.cursor = #000000
+term.selection = #000000
+term.color0 = #000000
+term.color1 = #000000
+term.color2 = #000000
+term.color3 = #000000
+term.color4 = #000000
+term.color5 = #000000
+term.color6 = #000000
+term.color7 = #ffffff
+term.color8 = #000000
+term.color9 = #000000
+term.color10 = #000000
+term.color11 = #000000
+term.color12 = #000000
+term.color13 = #000000
+term.color14 = #000000
+term.color15 = #ffffff

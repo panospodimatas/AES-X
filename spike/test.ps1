@@ -128,6 +128,13 @@ Invoke-Case 'code-edit' 'wait:1200;nclickw:200,8;wait:300;ntype:// hi;nkey:0D,0,
     'status: 2:1 modified', 'menu: Save', 'saved: t-code.c', 'find: 1 at 3:9', 'status: 4:1', 'menu: Exit',
     'ended: 4 lines, 2 changes, modified 0, first line "int x;// hi"') 'code.exe' 't-code.c'
 if ((Get-Content "$out\t-code.c" -TotalCount 1) -eq 'int x;// hi') { Write-Host 'PASS code-saved' } else { Write-Host 'FAIL code-saved'; $failed++ }
+# B14a: TCodeEdit's colour schemes (View > Next colours, Ctrl+L: each built-in one, then the theme's again) and its font
+# (View > Font, Ctrl+T: Courier New 12, then the system's Consolas 10 again), each read back from Scintilla
+Invoke-Case 'code-look' 'wait:1200;nkey:4C,4,260C;wait:200;wshot:t-paper.png;nkey:4C,4,260C;wait:200;wshot:t-night.png;nkey:4C,4,260C;wait:200;nkey:4C,4,260C;wait:200;wshot:t-phosphor.png;nkey:4C,4,260C;wait:200;nkey:4C,4,260C;wait:200;nkey:4C,4,260C;wait:200;nkey:54,4,1414;wait:300;wshot:t-font.png;nkey:54,4,1414;wait:200;nkey:51,4,1011' @(
+    '~colors: paper ground ffffff keyword 1a3fd0 font Consolas 10', '~colors: night ground 1b1d23 keyword 6aa5e0 font Consolas 10',
+    '~colors: atari ground ffffff keyword 000000', '~colors: phosphor ground 050d06 keyword a8ffc4',
+    '~colors: amber ground 100a00 keyword ffe0a0', '~colors: high-contrast ground 000000 keyword ffff00',
+    '~colors: (theme) ground', '~font: (theme) ground', '~font Courier New 12', '~font Consolas 10', 'menu: Exit') 'code.exe'
 # Scintilla's autocompletion list and call tip (AESBuilder's code help): the list at the end of the first line (End; Edit >
 # Complete, Ctrl+J), Down twice, Return puts "puts"; the call tip (Ctrl+K) closed by Escape; the list again closed by
 # Escape

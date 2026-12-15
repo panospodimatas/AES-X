@@ -10,6 +10,7 @@
 #ifndef _WIN32
 #include <stdlib.h>
 #include "ax_int.h"
+#include "look.h"
 #include "ax_code_int.h"
 #include "ax_code_ot.h"
 #include <Scintilla.h>
@@ -184,6 +185,13 @@ void axc_look(struct axc_look *lk)
     lk->high_contrast = 0;
     lk->font = "Fira Code";                 /* (GemX's fixed-pitch face, its Notepad's) */
     lk->size100 = 1000;
+#ifndef AESXCL_TOS                          /* (B14a) the theme's fixed-pitch font (the Atari: its 8x16) */
+    const struct theme *t = look();
+    if (t && t->font[TF_MONO].family[0])
+        lk->font = t->font[TF_MONO].family;
+    if (t && t->font[TF_MONO].points > 0)
+        lk->size100 = t->font[TF_MONO].points * 100;
+#endif
     lk->fore = bgr(AX_CLWINDOWTEXT);
     lk->back = bgr(AX_CLWINDOW);
     lk->sel_back = bgr(AX_CLHIGHLIGHT);

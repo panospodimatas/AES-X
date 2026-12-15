@@ -44,10 +44,10 @@ static long font_id(short vh, FNT_DIALOG *fd, const char *family, int style)
 }
 
 /* name, size (points) and style (AX_FS*) in and out; underline and strike out are kept, the selector has none */
-int aesw_font_dialog(char *name, int room, int *size, int *style)
+int aesw_font_dialog(char *name, int room, int *size, int *style, int mono)
 {
     short vh = ax_vh();
-    FNT_DIALOG *fd = fnts_create(vh, 0, 0, FNTS_3D, NULL, NULL);
+    FNT_DIALOG *fd = fnts_create(vh, 0, mono ? FNTS_MONO : 0, FNTS_3D, NULL, NULL);   /* (B14a: fixed-pitch only) */
     if (!fd)
         return 0;
     long id = font_id(vh, fd, name, *style), pt = (long)(*size > 0 ? *size : 9) << 16, ratio = 1L << 16;

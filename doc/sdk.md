@@ -317,6 +317,30 @@ ax_on_status_change(Code1, CodeStatus, NULL);   /* the caret, the selection, the
 
 Only a program that includes `axcode.h` links Scintilla and Lexilla (about 5 MB, all of Lexilla's lexers
 for now); `aesxcl-cc` names them, so nothing else changes. `aesxcl\demo\code.c` is the example.
+
+### Its font and colours (B14a)
+
+`ax_set_font(code, family, size, style)` gives it any font the system has (GemX by fontconfig, Windows by GDI;
+the Atari has its 8x16 system font, and its 8x8 below 10 points); `ax_set_font(code, NULL, 0, -1)` puts the
+system's back (GemX the theme's `font.mono`, Fira Code 10; Windows Consolas 10).
+
+`ax_code_set_colors(code, scheme)` colours it by a colour scheme, a name (`"night"`) or a `.colors` file's path;
+NULL follows the theme. A scheme is `key = value` lines as a GemX `.theme`, `#rrggbb` colours and `#` comments:
+`label`, `dark = yes|no`; `editor.ground`, `.ink`, `.caret`, `.caretline`, `.selection`, `.margin`,
+`.margin-ink`; `syntax.comment`, `.keyword`, `.type`, `.string`, `.number`, `.preprocessor`, `.operator`,
+`.error`; and a terminal's `term.ground`, `.ink`, `.cursor`, `.selection`, `term.color0` .. `term.color15`
+(GemX's console reads them). A key left out follows the theme; on a dark ground the syntax colours are a dark set.
+Built in: paper, night, atari, phosphor, amber, high-contrast (and theme, an empty one), the same as the SDK's
+`share\colors\*.colors` (`sdk\share\colors\builtin.py` writes them into `aesxcl\ax_colors_builtin.h`).
+A file overrides a built-in one of its name; the folders: the program's own (`ax_colors_add_dir`),
+`~/.config/gemx/colors`, `/System/GEM/share/colors`, `share/colors` beside the program or above it.
+`ax_colors_list()` names them (not "theme"), `ax_colors_label`, `ax_colors_dark` and `ax_colors_get(scheme, key,
+&rgb)` read them. On GemX the theme chosen again (`AP_THEME`) styles every TCodeEdit again.
+
+A font dialog shows fixed-pitch fonts only with `ax_set_options(dialog, AX_FDFIXEDPITCHONLY)` or
+`ax_set_font_mono(dialog, 1)`.
+
+The demo's View menu shows them: Next colours (Ctrl+L), Font (Ctrl+T); ax0's case `code-look`.
 ## Geany
 
 Build > Set Build Commands:

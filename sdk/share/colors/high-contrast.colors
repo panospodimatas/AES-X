@@ -1,0 +1,41 @@
+# high-contrast.colors - AESXCL's colour scheme "High contrast": white and bright colours on black
+label = High contrast
+dark = yes
+
+editor.ground = #000000
+editor.ink = #ffffff
+editor.caret = #ffffff
+editor.caretline = #000000
+editor.selection = #00e0ff
+editor.margin = #000000
+editor.margin-ink = #ffffff
+
+syntax.comment = #66ff66
+syntax.keyword = #ffff00
+syntax.type = #00ffff
+syntax.string = #ff99ff
+syntax.number = #ffbf40
+syntax.preprocessor = #ff9966
+syntax.operator = #ffffff
+syntax.error = #ff4040
+
+term.ground = #000000
+term.ink = #ffffff
+term.cursor = #ffffff
+term.selection = #00e0ff
+term.color0 = #000000
+term.color1 = #ff4040
+term.color2 = #66ff66
+term.color3 = #ffff00
+term.color4 = #6699ff
+term.color5 = #ff99ff
+term.color6 = #00ffff
+term.color7 = #ffffff
+term.color8 = #808080
+term.color9 = #ff8080
+term.color10 = #a0ffa0
+term.color11 = #ffff80
+term.color12 = #a0c0ff
+term.color13 = #ffc0ff
+term.color14 = #a0ffff
+term.color15 = #ffffff

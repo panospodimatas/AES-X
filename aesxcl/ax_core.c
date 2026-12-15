@@ -850,6 +850,9 @@ static void auto_size(AxControl *c)
 void ax_font_applied(AxControl *c)
 {
     auto_size(c);
+    const struct ax_class *k = ax_class_of(c->kind);
+    if (k && k->font)
+        k->font(c);
     for (int i = 0; i < c->nkids; i++)
         if (!c->kids[i]->own_font)
             ax_font_applied(c->kids[i]);
