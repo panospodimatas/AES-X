@@ -407,7 +407,12 @@ typedef enum _gxkind_t
     GXK_NONVISUAL /* another component not in a cell: a dialog, an image list (ncomp's) */
 } gxkind_t;
 
-/* The events a handler takes: Click (OnClick, and OnSelect of lists), Change (OnChange, OnMoved, an updown's OnClick) */
+/* The events a handler takes: Click (OnClick, and OnSelect of lists), Change (OnChange, OnMoved, an updown's OnClick).
+ * A handler's arguments come in an int16_t array (GxEvtDef's args), by event: KeyPress KeyAscii; KeyDown and KeyUp
+ * KeyCode (VB6's vbKey numbers: Windows' virtual keys), Shift (1 Shift, 2 Ctrl, 4 Alt); MouseDown, MouseMove, MouseUp
+ * Button (1 left, 2 right, 4 middle; MouseMove's: those held, 0 none), Shift, X, Y (pixels, in the control); ItemClick
+ * the row (from 1); a form's QueryUnload Cancel, UnloadMode.  KeyAscii, KeyCode and Cancel may be changed: 0 takes the
+ * key back */
 typedef enum _gxevent_t
 {
     GXE_CLICK,
@@ -424,10 +429,31 @@ typedef enum _gxevent_t
     GXE_REPLACE,
     GXE_EXECUTE,
     GXE_DRAWCELL,
-    GXE_MOUSEDOWN, /* a view's mouse (gxPascal's OnMouseDown ...; gxBasic has no handlers for them yet) */
+    GXE_MOUSEDOWN, /* the mouse (gxPascal's OnMouseDown ...: a view's; gxBasic's on any control, A13) */
     GXE_MOUSEMOVE,
-    GXE_MOUSEUP
+    GXE_MOUSEUP,
+    GXE_KEYDOWN, /* (A13) gxBasic's alone from here: not the components' NC_EV_ numbers */
+    GXE_KEYUP,
+    GXE_SCROLL,    /* a slider's (VB6's scroll bar's) thumb dragged */
+    GXE_ITEMCLICK  /* a table view's (VB6's ListView's) row clicked */
 } gxevent_t;
+
+/* (A13) A form's own events (GxFormDef's events, 1 << each; its handler's event) */
+typedef enum _gxformevent_t
+{
+    GXF_CLICK,
+    GXF_DBLCLICK,
+    GXF_KEYDOWN,
+    GXF_KEYUP,
+    GXF_KEYPRESS,
+    GXF_MOUSEDOWN,
+    GXF_MOUSEMOVE,
+    GXF_MOUSEUP,
+    GXF_ACTIVATE,
+    GXF_DEACTIVATE,
+    GXF_QUERYUNLOAD, /* args: Cancel, UnloadMode (vbFormControlMenu 0: the user closed it, vbFormCode 1: Unload) */
+    GXF_PAINT
+} gxformevent_t;
 
 typedef struct gxform_s GxForm;
 
@@ -461,7 +487,7 @@ typedef struct gxevtdef_s
 {
     int32_t control;
     int32_t event;
-    void (*fn)(GxForm *f, int16_t *key); /* key: KeyPress's KeyAscii, NULL for the others */
+    void (*fn)(GxForm *f, int16_t *args); /* args: the event's (gxevent_t says), NULL for an event with none */
 } GxEvtDef;
 
 typedef struct gxformdef_s
@@ -477,6 +503,8 @@ typedef struct gxformdef_s
     void *(*menubar)(GxForm *f); /* nformc's <form>_menubar(), NULL: no menus */
     void (*resize)(GxForm *f, int16_t *key); /* Form_Resize, or NULL */
     void (*language)(GxForm *f, int16_t *key); /* Form_LanguageChange (A6d), or NULL */
+    uint32_t events;                           /* (A13) the form's own events it has handlers of: 1 << gxformevent_t */
+    void (*event)(GxForm *f, int32_t event, int16_t *args); /* and those handlers (args: gxevent_t's), or NULL */
 } GxFormDef;
 
 struct gxform_s

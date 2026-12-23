@@ -183,7 +183,9 @@ def cases(target):
                             code=1 if m.group(1) == 'runtime' else 0, both=True))
     for bas in sorted(glob.glob(os.path.join(b, 'gui', '*.bas'))):
         out = bas[:-4] + '.out'
-        if os.path.exists(out):
+        srcs = modules(bas, os.path.join(b, 'gui'))
+        # (A13: "' inject:" -- AES-X's test AES as its user, Windows's alone -- and "' only:" are skipped here)
+        if os.path.exists(out) and not only(srcs) and not re.search(r"(?m)^' inject: ", read(bas)):
             m = re.search(r"(?m)^' hidden: (\d+)", read(bas))
             got.append(Case('basic-gui', 'bas-gui-' + os.path.basename(bas)[:-4], src=modules(bas, os.path.join(b, 'gui')),
                             out=out, hidden=m.group(1) if m else '1', both=True))

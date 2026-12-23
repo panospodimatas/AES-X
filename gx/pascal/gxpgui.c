@@ -627,36 +627,6 @@ typedef struct
     int32_t back;                           /* the form's Color */
 } i_Surface;
 
-/* GEM's key (scan << 8 | ASCII) as Delphi's virtual key (Windows' VK_) */
-static int32_t i_vk(uint16_t key)
-{
-    int ascii = key & 0xFF, scan = key >> 8;
-    if (ascii >= 'a' && ascii <= 'z')
-        return ascii - 32;
-    if ((ascii >= 'A' && ascii <= 'Z') || (ascii >= '0' && ascii <= '9'))
-        return ascii;
-    if (scan >= 0x3B && scan <= 0x44)
-        return 112 + (scan - 0x3B);         /* F1 .. F10 */
-    switch (scan)
-    {
-    case 0x48: return 38;                   /* up */
-    case 0x50: return 40;
-    case 0x4B: return 37;
-    case 0x4D: return 39;
-    case 0x47: return 36;                   /* home */
-    case 0x4F: return 35;
-    case 0x49: return 33;
-    case 0x51: return 34;
-    case 0x52: return 45;
-    case 0x53: return 46;
-    default: break;
-    }
-    switch (ascii)
-    {
-    case 8: case 9: case 13: case 27: case 32: return ascii;
-    default: return 0;
-    }
-}
 
 static void i_SurfacePaint(AxControl *c, void *data)
 {
@@ -709,7 +679,7 @@ static void i_SurfaceKey(AxControl *c, uint16_t *key, unsigned shift, void *data
 {
     i_Surface *s = data;
     (void)c;
-    s->key = i_vk(*key), s->kshift = i_shift(shift);
+    s->key = gxbind_vk(*key), s->kshift = i_shift(shift);
     if (s->key == 0)
         return;
     int16_t k = (int16_t)s->key;

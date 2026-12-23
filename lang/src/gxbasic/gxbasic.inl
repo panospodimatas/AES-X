@@ -613,6 +613,7 @@ struct _gxdefine_t
 };
 
 void gx_error(NBasic *nb, const Module *mod, int line, int col, const char *fmt, ...);
+void gx_warning(NBasic *nb, const Module *mod, int line, int col, const char *fmt, ...); /* (A13) it still builds */
 
 void gx_lex(NBasic *nb, Module *mod, const char *text, uint32_t size);
 

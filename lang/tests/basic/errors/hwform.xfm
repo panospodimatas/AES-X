@@ -1,0 +1,22 @@
+object hwform: TForm
+  Caption = 'Warnings'
+  ClientWidth = 200
+  ClientHeight = 100
+  object ok: TButton
+    Left = 10
+    Top = 10
+    Width = 75
+    Height = 25
+    Caption = 'OK'
+  end
+  object lbl: TLabel
+    Left = 10
+    Top = 50
+    Width = 60
+    Height = 16
+    Caption = 'Label'
+  end
+  object tick: TTimer
+    Interval = 100
+  end
+end

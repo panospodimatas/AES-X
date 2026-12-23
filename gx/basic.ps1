@@ -46,14 +46,17 @@ function Build-Gui([string] $name, [string] $dir, [string[]] $sources) {
     return $null
 }
 
-# Run hidden (1, or the milliseconds its loop may run), its output against the .out
-function Test-Gui([string] $what, [string] $exe, [string] $expected, [string] $hidden) {
+# Run hidden (1, or the milliseconds its loop may run), its output against the .out; (A13) a case with an
+# "' inject: STEPS" line runs shown instead, the AES's test script (spike\aes_win.c's AESW_INJECT) its user
+function Test-Gui([string] $what, [string] $exe, [string] $expected, [string] $hidden, [string] $inject = '') {
+    if ($inject) { $env:AESW_INJECT = $inject; $hidden = $null }
     $env:GXRT_GUI_HIDDEN = $hidden
     $env:GXRT_LOCALE = 'en-US'
     $p = Start-Process -FilePath $exe -NoNewWindow -PassThru -RedirectStandardOutput "$exe.out.txt" -RedirectStandardError "$exe.err.txt"
     $null = $p.Handle                       # (else PowerShell never gives its ExitCode)
     $done = $p.WaitForExit(60000)
     $env:GXRT_GUI_HIDDEN = $null
+    $env:AESW_INJECT = $null
     if (-not $done) { $p.Kill(); return "basic: $what FAIL (did not end in 60 s)" }
     # (AESXCL's theme note aside)
     $got = @(Get-Lines (Get-Content -Encoding UTF8 "$exe.out.txt") + (Get-Content -Encoding UTF8 "$exe.err.txt" | Where-Object { $_ -notmatch '^theme: ' }))
@@ -84,12 +87,15 @@ foreach ($case in $cases) {
     if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
     New-Item -ItemType Directory -Force $dir | Out-Null
     $hidden = '1'
+    $inject = ''
     if ($case.Bas) {
         $sources = @($case.Bas.FullName)
         $m = Select-String -Path $case.Bas.FullName -Pattern "^' modules: (.*)$" | Select-Object -First 1
         if ($m) { $sources += @($m.Matches[0].Groups[1].Value -split '\s+' | Where-Object { $_ } | ForEach-Object { "$tests\gui\$_" }) }
         $h = Select-String -Path $case.Bas.FullName -Pattern "^' hidden: (\d+)" | Select-Object -First 1
         if ($h) { $hidden = $h.Matches[0].Groups[1].Value }
+        $j = Select-String -Path $case.Bas.FullName -Pattern "^' inject: (.+)$" | Select-Object -First 1
+        if ($j) { $inject = $j.Matches[0].Groups[1].Value.Trim() }
     } else {
         $r = Invoke-Native $vbimport @('-o', $dir, $case.Vbp.FullName)
         if ($r.Code -ne 0) { "basic: $($case.What) FAIL (vbimport)"; $fails++; continue }
@@ -99,7 +105,7 @@ foreach ($case in $cases) {
     $err = Build-Gui $case.Name $dir $sources
     if ($err) { "basic: $($case.What) does not build"; $err | Select-Object -First 15; $fails++; continue }
     Push-Location $dir
-    $lines = @(Test-Gui $case.What "$dir\$($case.Name).exe" $case.Expected $hidden)
+    $lines = @(Test-Gui $case.What "$dir\$($case.Name).exe" $case.Expected $hidden $inject)
     Pop-Location
     $lines
     if ($lines -match ' FAIL') { $fails++ }

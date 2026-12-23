@@ -411,6 +411,12 @@ static void view_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
     ax_paintbox_class.mouse(c, ev, x, y, clicks, ks);
 }
 
+/* (A13) a paint box's, a shape's, a picture box's: their OnMouseDown ... are their own (pb_mouse), not ax_form's */
+int ax_fires_own_mouse(const AxControl *c)
+{
+    return c && c->cls && (c->cls == &ax_paintbox_class || c->cls->mouse == view_mouse);
+}
+
 /* ---- TShape ---------------------------------------------------------------------------------------------------- */
 
 enum { SH_RECT, SH_SQUARE, SH_OVAL, SH_CIRCLE, SH_ROUNDRECT, SH_ROUNDSQUARE };

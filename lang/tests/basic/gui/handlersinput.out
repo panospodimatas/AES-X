@@ -1,0 +1,39 @@
+load
+activate user
+paint user
+pic mousedown 1  0  50  30 
+pic mouseup 1  0  50  30 
+txt mousedown 1  20  10 
+form keydown 65  0 
+txt keydown 65  0 
+form keypress 97 
+txt keypress 97 
+form keyup 65  0 
+txt keyup 65  0 [A]
+form keydown 113  0 
+txt keydown 113  0 
+form keyup 113  0 
+txt keyup 113  0 [A]
+form keydown 37  0 
+txt keydown 37  0 
+form keyup 37  0 
+txt keyup 37  0 [A]
+lbl mousedown 1  20  8 
+lbl mouseup 1  20  8 
+lbl click
+ok mousedown 1  35  12 
+ok mouseup 1  35  12 
+ok click
+form mousedown 1  0  290  60 
+form mouseup 1  0  290  60 
+form click
+opt mouseup 1  1 
+opt click 1 
+bar scroll
+bar scroll
+rows itemclick 2 
+rows click
+tabs click
+queryunload user 0 
+unload user
+terminate user

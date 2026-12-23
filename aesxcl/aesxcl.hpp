@@ -780,6 +780,7 @@ public:
     AX_EVENT_PROP(OnExit, TNotifyEvent)
     AX_EVENT_PROP(OnKeyPress, TKeyPressEvent)
     AX_EVENT_PROP(OnKeyDown, TKeyEvent)
+    AX_EVENT_PROP(OnKeyUp, TKeyEvent)
 };
 
 /* what a form class says of itself (C++Builder: its RTTI) -- its fields and handlers, by name */
@@ -867,6 +868,8 @@ public:
     AX_EVENT_PROP(OnCreate, TNotifyEvent)
     AX_EVENT_PROP(OnShow, TNotifyEvent)
     AX_EVENT_PROP(OnHide, TNotifyEvent)
+    AX_EVENT_PROP(OnActivate, TNotifyEvent)
+    AX_EVENT_PROP(OnDeactivate, TNotifyEvent)
     AX_EVENT_PROP(OnClose, TCloseEvent)
     AX_EVENT_PROP(OnCloseQuery, TCloseQueryEvent)
     AX_EVENT_PROP(OnLanguageChange, TNotifyEvent)  /* (A6d: the language changed; its form file's words are already) */

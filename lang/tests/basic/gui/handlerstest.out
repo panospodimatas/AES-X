@@ -1,0 +1,16 @@
+load
+load
+activate a
+deactivate a
+activate b
+queryunload a 1 
+a kept
+queryunload a 1 
+unload a
+queryunload b 1 
+unload b
+a let go
+terminate a
+b let go
+terminate b
+done

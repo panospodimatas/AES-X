@@ -85,9 +85,9 @@ End Sub
 | Label | Caption | |
 | Button | Caption, Value | Click |
 | Check box, option button | Caption, Value | Click |
-| Edit box | Text, Locked | Change, KeyPress, GotFocus, LostFocus |
+| Edit box | Text, Locked | Change, KeyPress, KeyDown, KeyUp, GotFocus, LostFocus |
 | Popup, combo, list box | AddItem, RemoveItem, Clear, ListCount, ListIndex, Text | Click, DblClick (list) |
-| Slider, progress, up-down | Value, Min, Max | Change |
+| Slider, progress, up-down | Value, Min, Max | Change; Scroll (slider) |
 | Text view | Text | Change |
 | Web view | Navigate | |
 | Picture box | PSet, Line, Circle, Print, Cls, Refresh, Picture, ForeColor, BackColor, FillColor, FillStyle, DrawWidth, CurrentX, CurrentY, ScaleWidth, ScaleHeight, FontSize, FontBold | Click, DblClick, Paint |
@@ -102,7 +102,42 @@ End Sub
 Every control has Name, Enabled, Visible and SetFocus. A form has Caption,
 Show, Hide, `Controls`, and the events `Form_Load`, `Form_Initialize`,
 `Form_Resize`, `Form_Unload(Cancel)` and `Form_LanguageChange`. `Unload Me`
-closes it.
+closes it. Unlike VB6, a form is loaded (`Form_Load`) as its object is made,
+not when its controls or its own properties are first used, and `Unload`
+keeps the object: using it afterwards doesn't load it again. `Form_Terminate`
+comes as the last reference to the unloaded form goes, as VB6's.
+
+**The keys and the mouse (A13):** as VB6's, with VB6's parameters:
+
+- `KeyDown(KeyCode, Shift)` and `KeyUp(KeyCode, Shift)` on every control that
+  takes the focus (buttons, check and option buttons, edit boxes, lists,
+  sliders, up-downs, text views, picture boxes, the table view, the drive,
+  folder and file lists). KeyCode is VB6's (`vbKeyA` 65, `vbKeyF2` 113,
+  `vbKeyLeft` 37 ...); set to 0 in KeyDown, the key goes no further (no
+  KeyPress). Shift: 1 Shift, 2 Ctrl, 4 Alt. GEM has no key-release event:
+  KeyUp comes once the key is done with.
+- `MouseDown`, `MouseMove`, `MouseUp(Button, Shift, X, Y)` on every control
+  that is drawn (not menu items, timers, lines or the web view), in pixels from
+  the control's corner. Button: 1 left, 2 right, 4 middle; MouseMove's 0 when
+  no button is held. VB6's order: MouseDown, MouseUp, then Click.
+- A slider's `Scroll` as its thumb is dragged (VB6's scroll bar's), then
+  Change when it is let go. The table view's (VB6's ListView's)
+  `ItemClick(Item)` with the row (from 1), then Click; the page control's
+  (VB6's TabStrip's) `Click` as another page is chosen.
+- The form's own: `Form_Click`, `Form_DblClick`, `Form_KeyDown`, `Form_KeyUp`,
+  `Form_KeyPress(KeyAscii)` (with `KeyPreview = True` in the `.xfm`, before
+  the control that has the focus; without it, when no control has it), the
+  mouse events where it has no control, `Form_Activate` and
+  `Form_Deactivate` as it comes to the top or leaves it, `Form_Paint`,
+  `Form_QueryUnload(Cancel, UnloadMode)` before `Form_Unload` (UnloadMode 0
+  closed by the user, 1 `Unload` in the code; Cancel not 0 keeps it), and
+  `Form_Terminate` as its object goes.
+
+A handler's parameters are the event's (Integer, Long, Single or Double each,
+ByRef or ByVal; a control array's Index first), or it is an error. A Sub
+named as a VB6 event that nothing calls -- `Text1_Validate`, a label's
+`KeyDown` -- is warned about (`warning:` beside the errors); the program is
+still made.
 
 **Languages (A6d):** a program's words by id, from a pack folder as GemX's
 apps keep theirs: `strings.msg` the English (`TXT_OPEN_DOTS  Open...` a
@@ -218,7 +253,7 @@ The 20 controls of VB6's toolbox, and what gxBasic's designer has for each:
 
 | VB6 control | gxBasic | What there is |
 | --- | --- | --- |
-| PictureBox | Picture box | Drawing (PSet, Line, Circle, Print, Cls), Picture, colours, Paint, Click, DblClick. Holding other controls: a layout (the importer makes one). No Point, PaintPicture, MouseDown/Move/Up, other ScaleModes |
+| PictureBox | Picture box | Drawing (PSet, Line, Circle, Print, Cls), Picture, colours, Paint, Click, DblClick, MouseDown/Move/Up, KeyDown/Up. Holding other controls: a layout (the importer makes one). No Point, PaintPicture, other ScaleModes |
 | Label | Label | Caption, Click |
 | TextBox | Edit box (one line or multiline) | Text, Locked, Change, KeyPress, GotFocus, LostFocus |
 | Frame | Layout with a group title | Holds controls; no members |
@@ -227,7 +262,7 @@ The 20 controls of VB6's toolbox, and what gxBasic's designer has for each:
 | OptionButton | Radio button | Caption, Value, Click |
 | ComboBox | Combo box; popup for Style 2 | AddItem, RemoveItem, Clear, List, ListCount, ListIndex, Text, Click, Change |
 | ListBox | List box (check boxes, multiple selection) | The same, and DblClick |
-| HScrollBar, VScrollBar | Slider (horizontal, vertical) | Value, Min, Max, Change; a slider, not a scroll bar |
+| HScrollBar, VScrollBar | Slider (horizontal, vertical) | Value, Min, Max, Change, Scroll; a slider, not a scroll bar |
 | Timer | Timer | Interval, Enabled, Timer |
 | DriveListBox | Drive list | Drive, List, ListCount, ListIndex, Refresh, Change |
 | DirListBox | Folder list | Path, List (full paths, -1 and below the folders up), ListCount, ListIndex, Refresh, Click, Change |
@@ -242,7 +277,8 @@ What gxBasic has beyond VB6's toolbox: the up-down, progress bar and slider
 (VB6 had them as OCX controls), the text view, the web view (VB6's WebBrowser
 control: `Navigate`), the menu bar in the designer, and `CommonDialog` as an
 object. The table view and the custom view are in the designer for C programs;
-gxBasic gives them only Name, Enabled and Visible so far.
+gxBasic gives them Name, Enabled and Visible, the keys and the mouse, and the
+table view's Click and ItemClick (A13), so far.
 
 ## Calling DLLs
 

@@ -243,6 +243,21 @@ void gx_error(NBasic *nb, const Module *mod, int line, int col, const char *fmt,
 
 /*---------------------------------------------------------------------------*/
 
+/* (A13) What the program may not mean, said beside the errors; it is still made */
+void gx_warning(NBasic *nb, const Module *mod, int line, int col, const char *fmt, ...)
+{
+    char text[512];
+    va_list ap;
+    if (nb->messages.n >= 200)
+        return;
+    va_start(ap, fmt);
+    vsnprintf(text, sizeof(text), fmt, ap);
+    va_end(ap);
+    vec_push(nb, &nb->messages, ar_printf(nb, "%s:%d:%d: warning: %s", mod != NULL ? mod->path : "gxbasic", line, col, text));
+}
+
+/*---------------------------------------------------------------------------*/
+
 void gx_output(NBasic *nb, const char *name, Buf *text)
 {
     vec_push(nb, &nb->out_names, ar_printf(nb, "%s", name));

@@ -1,0 +1,77 @@
+object handlers: TForm
+  Caption = 'Handlers'
+  ClientWidth = 320
+  ClientHeight = 240
+  KeyPreview = True
+  object pic: TPictureBox
+    Left = 10
+    Top = 10
+    Width = 100
+    Height = 60
+  end
+  object ok: TButton
+    Left = 130
+    Top = 10
+    Width = 75
+    Height = 25
+    Caption = 'OK'
+  end
+  object txt: TEdit
+    Left = 10
+    Top = 80
+    Width = 120
+    Height = 23
+  end
+  object lbl: TLabel
+    Left = 140
+    Top = 84
+    Width = 60
+    Height = 16
+    Caption = 'Label'
+  end
+  object bar: TTrackBar
+    Left = 10
+    Top = 112
+    Width = 150
+    Height = 30
+    Max = 10
+  end
+  object opt_0: TCheckBox
+    Index = 0
+    Left = 170
+    Top = 115
+    Width = 60
+    Height = 20
+    Caption = 'One'
+  end
+  object opt_1: TCheckBox
+    Index = 1
+    Left = 240
+    Top = 115
+    Width = 60
+    Height = 20
+    Caption = 'Two'
+  end
+  object rows: TListView
+    Left = 10
+    Top = 150
+    Width = 140
+    Height = 80
+    Items.Strings = (
+      'Alpha'
+      'Beta'
+      'Gamma')
+  end
+  object tabs: TPageControl
+    Left = 160
+    Top = 150
+    Width = 150
+    Height = 80
+    object tabs_one: TTabSheet
+      Caption = 'One'
+    end
+    object tabs_two: TTabSheet
+      Caption = 'Two'
+    end
+  end
+end
