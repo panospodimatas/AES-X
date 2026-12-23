@@ -93,6 +93,12 @@ if (Test-Path "$langout\bin\gxpascal.exe") {
         Set-Content "$sdk\bin\$c.cmd" $cmd -NoNewline -Encoding ascii
     }
     Write-Host "SDK: gxbasic.cmd, gxpascal.cmd and their libraries in $sdk"
+    # gxAda stays in its own folder (lang\doc\gxada.md); the SDK gets the command that finds it
+    $gxada = if ($env:AESXCL_GXADA) { $env:AESXCL_GXADA } else { 'D:\claudelocal\gxada\sdk' }
+    if (Test-Path "$gxada\bin\gxada.exe") {
+        $cmd = (Get-Content "$repo\sdk\gxada.cmd" -Raw).Replace('@GXADA@', $gxada).Replace("`r`n", "`n").Replace("`n", "`r`n")
+        Set-Content "$sdk\bin\gxada.cmd" $cmd -NoNewline -Encoding ascii
+    }
 }
 else { Write-Host "SDK: no compilers (lang\build.ps1 first)" -ForegroundColor Yellow }
 Write-Host "built $out\libgx.a, libgxbasic.a, libgxpgui.a and compsc"

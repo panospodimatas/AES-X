@@ -1,0 +1,11 @@
+--- /d/claudelocal/gxada/build/gnatlink.adb.orig	2026-12-23 19:07:52.816563800 +0200
++++ gnatlink.adb	2026-12-23 19:07:52.880534000 +0200
+@@ -902,7 +902,7 @@
+          RB_Nlast     := Nlast;
+          RB_File_Pos  := ftell (Fd);
+ 
+-         if RB_File_Pos = -1 then
++         if Long_Long_Integer (RB_File_Pos) = -1 then
+             Exit_With_Error ("Error getting file position");
+          end if;
+       end Store_File_Context;

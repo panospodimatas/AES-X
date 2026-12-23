@@ -1,0 +1,31 @@
+diff --git a/llvm-interface/Makefile b/llvm-interface/Makefile
+index 0f887e9..c9e771a 100644
+--- a/llvm-interface/Makefile
++++ b/llvm-interface/Makefile
+@@ -309,7 +309,7 @@ gnatlib-shared:
+ 	  LIBRARY_KIND=dynamic gnatlib
+ 
+ gnatlib-bc:
+-	+PATH=$(pwd)/bin:$(clang_path):$$PATH \
++	+PATH="$(pwd)/bin;$(clang_path);$$PATH" \
+ 	$(GPRBUILD) -c --subdirs=bc -j$(PROCS) \
+ 	  -P$(RTSDIR)/libada \
+ 	  -XCFLAGS="$(CFLAGS) -I../../adainclude -I../../include -emit-llvm"
+@@ -320,7 +320,7 @@ gnatlib-bc:
+ 	@cd $(RTSOBJ)/bc && $(RM) *.bc && $(MV) libgnat.bc-tmp libgnat.bc && $(MV) libgnarl.bc-tmp libgnarl.bc
+ 
+ quicklib: $(RTSDIR) $(LIBEXEC_DIR)
+-	+PATH=$(pwd)/bin:$(clang_path):$$PATH \
++	+PATH="$(pwd)/bin;$(clang_path);$$PATH" \
+ 	$(GPRBUILD) -p --target=$(target) $(RTSSWITCH) -j$(PROCS) -P$(RTSDIR)/libada \
+ 	  -XCFLAGS="$(CFLAGS) -I$(LLVM_INCLUDE_DIR)" \
+ 	  -XEXTRALIBFLAGS="$(EXTRALIBFLAGS)" \
+@@ -373,7 +373,7 @@ zfp-build:
+ 	  cp -p $(GNAT_SRC)/libgnat/$$f $(ZFPINCLUDE); \
+ 	done
+ 	cp -p zfp/*.* $(ZFPINCLUDE)
+-	+PATH=$(pwd)/bin:$(clang_path):$$PATH \
++	+PATH="$(pwd)/bin;$(clang_path);$$PATH" \
+ 	$(GPRBUILD) -p --target=$(target) --RTS=zfp -j$(PROCS) -P$(ZFPINCLUDE)/zfp \
+ 	  -XCFLAGS="$(CFLAGS)" \
+ 	  -XEXTRALIBFLAGS="$(EXTRALIBFLAGS)" \

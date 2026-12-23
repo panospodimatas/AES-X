@@ -24,6 +24,7 @@ BSDs, and on GemX, in each system's own current look.
   project importer), with HiSoft BASIC and GFA BASIC modes.
 - The suite's two compilers are **gxBasic** and **gxPascal** (the user, 2026-12-03): NappBasic and
   NappPascal carried over onto AESXCL.
+- **gxAda** is the third (the user, 2026-12-23): full standard Ada, GNAT's front end on LLVM (`lang/doc/gxada.md`).
 - All the language capabilities NappBuilder has today, without NAppGUI.
 
 ## The idea
@@ -45,6 +46,7 @@ BSDs, and on GemX, in each system's own current look.
 | C | NappBuilder's C (llvm-mingw) | Pure C |
 | BASIC | **gxBasic**, from NappBasic (Visual Basic 6, BASIC to C, no COM) | HiSoft BASIC, GFA BASIC |
 | Pascal | **gxPascal**, from NappPascal (Delphi-style Object Pascal to C) | Pure Pascal, ST Pascal Plus, Personal Pascal (and Turbo Pascal as `{$MODE TP}`) |
+| Ada | **gxAda**, GNAT's front end on LLVM (Ada 2022; console programs so far) | none |
 
 Atari libraries come with the dialects and work on top of them: for Pascal, the GEM units,
 GEMSUBS/AUXSUBS and ObjectGEM (an object-oriented GEM framework).
