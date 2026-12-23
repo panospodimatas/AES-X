@@ -365,6 +365,42 @@ GxStr np_formatdatetime(GxStr fmt, double d)
     /* Delphi drops the milliseconds (VB6's Format rounds to the second) */
     double days = floor(d);
     long long ms = llround((d - days) * 86400000.0);
+    const char *f = gx_cstr(fmt);
+    int32_t n = np_slen(fmt), i, z = 0;
+    for (i = 0; i < n; i++)
+        if (f[i] == 'z' || f[i] == 'Z')
+            z = 1;
+    if (z)
+    {
+        /* z and zzz, Delphi's milliseconds (VB6 has none): written in, as quoted text, outside quotes */
+        size_t cap = (size_t)n * 4 + 16, len = 0;
+        char *b = malloc(cap);
+        char q = 0;
+        GxStr nf, r;
+        for (i = 0; i < n; i++)
+        {
+            char c = f[i];
+            if (q == 0 && (c == 'z' || c == 'Z'))
+            {
+                int k = 1;
+                while (i + k < n && (f[i + k] == 'z' || f[i + k] == 'Z'))
+                    k++;
+                len += (size_t)snprintf(b + len, cap - len, k >= 3 ? "\"%03d\"" : "\"%d\"", (int)(ms % 1000));
+                i += (k >= 3 ? 3 : 1) - 1;
+                continue;
+            }
+            if (q == 0 && (c == '"' || c == '\''))
+                q = c;
+            else if (q != 0 && c == q)
+                q = 0;
+            b[len++] = c;
+        }
+        nf = gx_snew(b, (int32_t)len);
+        free(b);
+        r = gx_format_date(days + (double)(ms / 1000) / 86400.0, nf);
+        gx_sfree(&nf);
+        return r;
+    }
     return gx_format_date(days + (double)(ms / 1000) / 86400.0, fmt);
 }
 

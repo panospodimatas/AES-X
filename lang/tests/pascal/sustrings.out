@@ -1,0 +1,30 @@
+12 HW
+4 8 7 -1 -1
+8 4 10 3
+5 10 2 1
+TRUE FALSE FALSE TRUE TRUE TRUE
+HELLO, WORLD hello, world World Hello Hello!, World
+Hello|Hello World|HeLLo!, WorLd|Hello!, There
+[x y][x y  ][  x y][hi]
+[   ab][ab...][abcdef]
+'it''s' it's "abc"
+3 FALSE TRUE TRUE TRUE TRUE
+a, b, c b-c
+TRUE 0 TRUE 0 TRUE FALSE
+**** 43 -7 TRUE 12 -1
+7 FALSE a{b}c x=5
+split1 4 [a][b][][c]
+split2 3 [a][b][c]
+split3 3 [a][b][]
+split4 2 [a][b]
+split5 1 []
+split6 4 [a][b][c][d]
+split7 2 [a][b]
+split8 3 [one][two][three]
+split9 3 [a]["b,c"][d]
+split10 2 [x(1,2)][y]
+split11 3 [][a][]
+2 b
+3 c
+2 5
+TRUE ab bc

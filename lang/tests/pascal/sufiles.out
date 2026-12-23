@@ -1,0 +1,32 @@
+create TRUE
+write 13
+seek 13 7
+seek64 13
+flush TRUE
+open TRUE
+read 13 Hello, FILES!
+read at end 0
+date TRUE
+truncate TRUE 5
+missing TRUE
+age TRUE TRUE TRUE
+age out TRUE TRUE
+filedate 2024-02-29 13:45:30
+attr TRUE 0 -1 FALSE
+found a.txt 5
+found b.dat 3
+found sub/
+txt 1 a.txt
+files only 2 a.txt b.dat
+none TRUE
+search TRUE TRUE
+expand TRUE
+relative ..\..\d\y.txt
+relative c\y.txt
+relative D:\y.txt
+drive C: \\srv\share []
+lead \a a TRUE
+concat a\b\c
+temp TRUE TRUE TRUE
+setcur TRUE TRUE TRUE FALSE
+cleaned TRUE

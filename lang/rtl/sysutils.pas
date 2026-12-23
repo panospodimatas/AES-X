@@ -52,6 +52,10 @@ type
     CurrencyString: string;
     ShortDateFormat: string;
     LongTimeFormat: string;
+    { (after the run time's fields) StrToDate's and StrToTime's }
+    DateSeparator: Char;
+    TimeSeparator: Char;
+    TwoDigitYearCenturyWindow: Word;
   end;
 
   EConvertError = class(Exception);
@@ -78,6 +82,11 @@ type
   public
     ErrorCode: Integer;
   end;
+  EArgumentException = class(Exception);
+  EArgumentOutOfRangeException = class(EArgumentException);
+  EArgumentNilException = class(EArgumentException);
+  EEncodingError = class(Exception);
+  ENotImplemented = class(Exception);
   { Classes' (Classes names them too) }
   EListError = class(Exception);
   EStringListError = class(EListError);
@@ -176,8 +185,11 @@ function GetEnvironmentVariable(const Name: string): string;
 procedure Sleep(Milliseconds: Cardinal);
 procedure FreeAndNil(var Obj);
 procedure Abort;
-procedure RaiseLastOSError;
+procedure RaiseLastOSError; overload;
+procedure RaiseLastOSError(LastError: Integer); overload;
 function SysErrorMessage(ErrorCode: Integer): string;
+
+{$I sysutilsx.inc}
 
 implementation
 
@@ -824,8 +836,22 @@ end;
 
 procedure RaiseLastOSError;
 begin
-  raise EOSError.Create('System error');
+  RaiseLastOSError(GetLastOSError);
 end;
+
+procedure RaiseLastOSError(LastError: Integer);
+var
+  E: EOSError;
+begin
+  if LastError <> 0 then
+    E := EOSError.CreateFmt('System error, (OS Code %d):' + sLineBreak + '%s', [LastError, SysErrorMessage(LastError)])
+  else
+    E := EOSError.Create('Unknown operating system error code');
+  E.ErrorCode := LastError;
+  raise E;
+end;
+
+{$I sysutilsx_imp.inc}
 
 initialization
   np_set_exchook(@MakeExcept);
@@ -834,8 +860,14 @@ initialization
   FormatSettings.CurrencyString := '';
   FormatSettings.ShortDateFormat := np_shortdateformat;
   FormatSettings.LongTimeFormat := 'hh:nn:ss';
+  FormatSettings.DateSeparator := DateSepOf(FormatSettings.ShortDateFormat);
+  FormatSettings.TimeSeparator := ':';
+  FormatSettings.TwoDigitYearCenturyWindow := 50;
   DecimalSeparator := FormatSettings.DecimalSeparator;
   ThousandSeparator := FormatSettings.ThousandSeparator;
   { numbers' text (Format, FloatToStr, StrToFloat) as the program sets these }
   np_formatsettings(@FormatSettings, @DecimalSeparator, @ThousandSeparator);
+
+finalization
+  TEncoding.FreeEncodings;
 end.

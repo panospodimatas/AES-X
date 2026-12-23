@@ -1,0 +1,29 @@
+utf8 41C3A9E282ACF09F9880 10
+utf16le 4100E900AC203DD800DE 5
+back TRUE
+utf16be 004100E920ACD83DDE00
+back TRUE
+ascii 61627E
+convert 68006900
+preamble EFBBBF FFFE FEFF
+codepage 65001 1200 1201
+bom 2 TRUE
+nobom 0 TRUE
+standard TRUE
+part cde
+bytesof 3 120 xyz
+utf8encode TRUE TRUE 2
+widebytes 6F006B00 ok
+comparemem TRUE FALSE TRUE
+sb abc42 True-xxx 14
+sb [abc42 True-yyy]
+sb [42 True-yyy] [4
+sb 7-z! 7-z
+sb seven z TRUE
+sb Sev
+sb equals TRUE
+sb range
+guid 01234567 89AB EF {01234567-89AB-CDEF-0123-456789ABCDEF}
+guid try FALSE TRUE TRUE
+guid new 38 {} - FALSE TRUE
+guid bad: EConvertError
