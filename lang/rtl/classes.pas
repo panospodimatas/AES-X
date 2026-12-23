@@ -369,6 +369,8 @@ type
   TThreadMethod = procedure of object;
   TThreadPriority = (tpIdle, tpLowest, tpLower, tpNormal, tpHigher, tpHighest, tpTimeCritical);
   EThread = class(Exception);
+  { a parser's (TParser's, jsonscanner's) }
+  EParserError = class(Exception);
 
   TThread = class
   private

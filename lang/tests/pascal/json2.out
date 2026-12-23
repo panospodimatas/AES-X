@@ -1,0 +1,238 @@
+-- good and bad text
+[]: nil
+  strict: nil
+[   ]: nil
+  strict: nil
+[[1,]: EJSONParser: Error at line 1, Pos 0: Unexpected EOF encountered.
+  strict: EJSONParser: Error at line 1, Pos 0: Unexpected EOF encountered.
+[[1,]]: EJSONParser: Error at line 1, Pos 4: Unexpected token (]) encountered.
+  strict: EJSONParser: Error at line 1, Pos 4: Unexpected token (]) encountered.
+[[1,2,]]: EJSONParser: Error at line 1, Pos 6: Unexpected token (]) encountered.
+  strict: EJSONParser: Error at line 1, Pos 6: Unexpected token (]) encountered.
+[{"a":1,}]: EJSONParser: Error at line 1, Pos 8: Unexpected token (}) encountered.
+  strict: EJSONParser: Error at line 1, Pos 8: Unexpected token (}) encountered.
+[{"a" 1}]: EJSONParser: Error at line 1, Pos 6: Expected colon (:), got token "1".
+  strict: EJSONParser: Error at line 1, Pos 6: Expected colon (:), got token "1".
+[{1:2}]: EScannerError: Invalid character at line 1, pos 2: ':'
+  strict: EScannerError: Invalid character at line 1, pos 2: ':'
+[[1 2]]: EJSONParser: Error at line 1, Pos 4: Expected comma (,) or square bracket (]), got token "2".
+  strict: EJSONParser: Error at line 1, Pos 4: Expected comma (,) or square bracket (]), got token "2".
+["abc]: EScannerError: string exceeds end of line 1
+  strict: EScannerError: string exceeds end of line 1
+[[1]x]: TJSONArray [1]
+  strict: EScannerError: Invalid character at line 1, pos 3: 'x'
+[[1] x]: TJSONArray [1]
+  strict: EScannerError: Invalid character at line 1, pos 4: 'x'
+[[1]]]: TJSONArray [1]
+  strict: EJSONParser: Error at line 1, Pos 4: Expected EOF, but got ]
+[]]: EJSONParser: Error at line 1, Pos 1: Unexpected token (]) encountered.
+  strict: EJSONParser: Error at line 1, Pos 1: Unexpected token (]) encountered.
+[}]: EJSONParser: Error at line 1, Pos 1: Unexpected token (}) encountered.
+  strict: EJSONParser: Error at line 1, Pos 1: Unexpected token (}) encountered.
+[,]: EJSONParser: Error at line 1, Pos 1: Unexpected token (,) encountered.
+  strict: EJSONParser: Error at line 1, Pos 1: Unexpected token (,) encountered.
+[tru]: EJSONParser: Error at line 1, Pos 3: Unexpected token (tru) encountered.
+  strict: EScannerError: Invalid character at line 1, pos 0: 't'
+[TRUE]: TJSONBoolean true
+  strict: EScannerError: Invalid character at line 1, pos 0: 'T'
+[Null]: TJSONNull null
+  strict: EScannerError: Invalid character at line 1, pos 0: 'N'
+[truex]: TJSONBoolean true
+  strict: EScannerError: Invalid character at line 1, pos 0: 't'
+[nullnull]: TJSONNull null
+  strict: EScannerError: Invalid character at line 1, pos 0: 'n'
+['single']: TJSONString "single"
+  strict: EScannerError: Invalid character at line 1, pos 0: '''
+[{a:1}]: TJSONObject { "a" : 1 }
+  strict: EScannerError: Invalid character at line 1, pos 1: 'a'
+[{"a":b}]: EJSONParser: Error at line 1, Pos 6: Unexpected token (b) encountered.
+  strict: EScannerError: Invalid character at line 1, pos 5: 'b'
+[01]: TJSONIntegerNumber 1
+  strict: EScannerError: Invalid character at line 1, pos 1: '1'
+[-01]: TJSONIntegerNumber -1
+  strict: EScannerError: Invalid character at line 1, pos 2: '1'
+[.5]: TJSONFloatNumber 5.0000000000000000E-001
+  strict: EScannerError: Invalid character at line 1, pos 0: '.'
+[1.]: EScannerError: Invalid character at line 1, pos 1: '.'
+  strict: EScannerError: Invalid character at line 1, pos 1: '.'
+[1.e5]: TJSONFloatNumber 1.0000000000000000E+005
+  strict: EScannerError: Invalid character at line 1, pos 1: '.'
+[1e]: EScannerError: Invalid character at line 1, pos 2: '#0'
+  strict: EScannerError: Invalid character at line 1, pos 2: '#0'
+[1e+]: EScannerError: Invalid character at line 1, pos 3: '#0'
+  strict: EScannerError: Invalid character at line 1, pos 3: '#0'
+[-]: EScannerError: Invalid character at line 1, pos 1: '#0'
+  strict: EScannerError: Invalid character at line 1, pos 1: '#0'
+[-x]: EScannerError: Invalid character at line 1, pos 1: 'x'
+  strict: EScannerError: Invalid character at line 1, pos 1: 'x'
+[1x]: EScannerError: Invalid character at line 1, pos 1: 'x'
+  strict: EScannerError: Invalid character at line 1, pos 1: 'x'
+[1:]: EScannerError: Invalid character at line 1, pos 1: ':'
+  strict: EScannerError: Invalid character at line 1, pos 1: ':'
+[{"a":1,"a":2}]: EJSON: Duplicate object member: "a"
+  strict: EJSON: Duplicate object member: "a"
+["\q"]: EScannerError: Invalid character at line 1, pos 2: 'q'
+  strict: EScannerError: Invalid character at line 1, pos 2: 'q'
+["\u12G4"]: EScannerError: Invalid character at line 1, pos 5: 'G'
+  strict: EScannerError: Invalid character at line 1, pos 5: 'G'
+["a#9b"]: TJSONString "a\tb"
+  strict: EScannerError: Invalid character at line 1, pos 2: '#9'
+["a#1b"]: TJSONString "a\u0001b"
+  strict: EScannerError: Invalid character at line 1, pos 2: '#1'
+[[1,#10  2,#10  x]]: EJSONParser: Error at line 3, Pos 3: Unexpected token (x) encountered.
+  strict: EScannerError: Invalid character at line 3, pos 2: 'x'
+[[#13#101,#13#10@]]: EScannerError: Invalid character at line 3, pos 0: '@'
+  strict: EScannerError: Invalid character at line 3, pos 0: '@'
+[[1, /* c */ 2]]: EScannerError: Invalid character at line 1, pos 4: '/'
+  strict: EScannerError: Invalid character at line 1, pos 4: '/'
+[// hi#10[1]]: EScannerError: Invalid character at line 2, pos 0: '/'
+  strict: EScannerError: Invalid character at line 2, pos 0: '/'
+[{"k":[true,false,null,{}],"n":-12.5e-3}]: TJSONObject { "k" : [true, false, null, {}], "n" : -1.2500000000000001E-002 }
+  strict: TJSONObject { "k" : [true, false, null, {}], "n" : -1.2500000000000001E-002 }
+[  [ ]  ]: TJSONArray []
+  strict: TJSONArray []
+[[{}, [], {"a": [{"b": null}]}]]: TJSONArray [{}, [], { "a" : [{ "b" : null }] }]
+  strict: TJSONArray [{}, [], { "a" : [{ "b" : null }] }]
+[["a#10b", 1]]: TJSONArray ["a\nb", 1]
+  strict: EScannerError: Invalid character at line 2, pos 3: '#10'
+-- options
+trailing comma ignored: TJSONArray [1, 2]
+trailing comma ignored (object): TJSONObject { "a" : 1 }
+trailing comma, strict: EJSONParser: Error at line 1, Pos 4: Unexpected token (]) encountered.
+duplicates ignored: TJSONObject { "a" : 1, "b" : 2 }
+comments: TJSONArray [1, 2, 3]
+comment, no option: EScannerError: Invalid character at line 1, pos 4: '/'
+bad comment: EScannerError: Invalid character at line 1, pos 5: 'x'
+comment at end: TJSONArray [1]
+parser options: TRUE FALSE
+  then: TRUE
+use utf8 false: TRUE
+-- unicode
+"\u0041\u0062c" -> 416263
+"\ud83d\ude00" -> F09F9880
+"x\ud83d\ude00y\uD83D\uDE00" -> 78F09F988079F09F9880
+"\ud83d" -> 
+"\ude00|" -> 7C
+"\ud83d|" -> 7C
+"\u0000|\u0041\u0000|" -> 7C41007C
+"\u0041\ud83d\ude00" -> 41
+"\u0041\n" -> 410A
+"a\"b\\c\/d\b\f\n\r\t\'" -> 6122625C632F64080C0A0D0927
+"\u0041" -> 41
+"\u004" -> EScannerError: Invalid character at line 1, pos 6: '"'
+"\ -> EScannerError: string exceeds end of line 1
+{"\u0041\ud83d\ude00":1} -> name 41
+-- streams
+C3A9 2 20
+bom skipped: [7]
+bom kept: EScannerError: Invalid character at line 1, pos 0: '#239'
+from position 2: [true, "two"]
+GetJSON of a stream: [true, "two"]
+-- tokens
+tokens of [{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}]:
+  9 "" row 1 col 1 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  2 "a" row 1 col 4 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  1 "" row 1 col 5 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  8 "" row 1 col 6 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  1 "" row 1 col 7 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  11 "" row 1 col 8 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  3 "1" row 1 col 9 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  7 "" row 1 col 10 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  1 "" row 1 col 11 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  3 "-2.5e3" row 1 col 17 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  7 "" row 1 col 18 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  1 "" row 1 col 19 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  4 "true" row 1 col 23 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  7 "" row 1 col 24 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  1 "" row 1 col 25 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  5 "false" row 1 col 30 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  7 "" row 1 col 31 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  1 "" row 1 col 32 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  6 "null" row 1 col 36 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  7 "" row 1 col 37 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  1 "" row 1 col 38 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  2 "q" row 1 col 41 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  12 "" row 1 col 42 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  7 "" row 1 col 43 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  1 "" row 1 col 44 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  13 "b" row 1 col 45 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  8 "" row 1 col 46 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  1 "" row 1 col 47 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  13 "x" row 1 col 48 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  10 "" row 1 col 49 line "{"a" : [1, -2.5e3, true, false, null, 'q'], b: x}"
+  0 "" row 1 col 0 line ""
+tokens of [  [1,#10  "two",#13#10   3]#10]:
+  1 "" row 2 col 2 line "  [1,"
+  11 "" row 2 col 3 line "  [1,"
+  3 "1" row 2 col 4 line "  [1,"
+  7 "" row 2 col 5 line "  [1,"
+  1 "" row 3 col 2 line "  "two","
+  2 "two" row 3 col 7 line "  "two","
+  7 "" row 3 col 8 line "  "two","
+  1 "" row 4 col 3 line "   3]"
+  3 "3" row 4 col 4 line "   3]"
+  12 "" row 4 col 5 line "   3]"
+  0 "" row 4 col 0 line ""
+tokens of [/* one#10two */ // three#104]:
+  14 " one<EOL>two " row 3 col 6 line "two */ // three"
+  1 "" row 3 col 7 line "two */ // three"
+  14 " three" row 3 col 0 line "4"
+  3 "4" row 3 col 1 line "4"
+  0 "4" row 3 col 0 line ""
+tokens of []:
+  0 "" row 1 col 0 line ""
+tokens of [TRUE trueX nul _id9]:
+  4 "TRUE" row 1 col 4 line "TRUE trueX nul _id9"
+  1 "" row 1 col 5 line "TRUE trueX nul _id9"
+  4 "trueX" row 1 col 10 line "TRUE trueX nul _id9"
+  1 "" row 1 col 11 line "TRUE trueX nul _id9"
+  13 "nul" row 1 col 14 line "TRUE trueX nul _id9"
+  1 "" row 1 col 15 line "TRUE trueX nul _id9"
+  13 "_id9" row 1 col 19 line "TRUE trueX nul _id9"
+  0 "_id9" row 1 col 0 line ""
+tokens of [[1, @]]:
+  11 "" row 1 col 1 line "[1, @]"
+  3 "1" row 1 col 2 line "[1, @]"
+  7 "" row 1 col 3 line "[1, @]"
+  1 "" row 1 col 4 line "[1, @]"
+  EScannerError: Invalid character at line 1, pos 4: '@'
+tokens of ["open]:
+  EScannerError: string exceeds end of line 1
+tokens of ["esc\]:
+  EScannerError: string exceeds end of line 1
+tokens of ["a#10b" 1]:
+  2 "a#10b" row 2 col 5 line ""a"
+  1 "" row 2 col 6 line ""a"
+  3 "1" row 2 col 7 line ""a"
+  1 "" row 2 col 0 line "b" 1"
+  13 "b" row 2 col 1 line "b" 1"
+  EScannerError: string exceeds end of line 2
+scanner: FALSE TRUE TRUE
+  then: TRUE FALSE TRUE
+stream scanner: 11 3 2
+-- events
+  {
+  key a
+  [
+  number text 1
+  integer 1
+  number text 3000000000
+  int64 3000000000
+  number text 18446744073709551615
+  qword 18446744073709551615
+  number text 2.5
+  float 2.500
+  string s
+  boolean TRUE
+  null
+  ]
+  key o
+  {
+  }
+  }
+-- handlers
+TRUE TRUE
+by the stream handler: [3]
+no handler: EJSON: No JSON parser handler installed. Recompile your project with the jsonparser unit included
+stream, only a string handler: TRUE
+back: [6]

@@ -520,6 +520,54 @@ end;
 
 { ---- TBytesStream ---- }
 
+constructor TOwnerStream.Create(ASource: TStream);
+begin
+  inherited Create;
+  FSource := ASource;
+end;
+
+destructor TOwnerStream.Destroy;
+begin
+  if FOwner then
+    FreeAndNil(FSource);
+  inherited Destroy;
+end;
+
+{ ---- THandleStream ---- }
+
+constructor THandleStream.Create(AHandle: THandle);
+begin
+  inherited Create;
+  FHandle := AHandle;
+end;
+
+function THandleStream.Read(var Buffer; Count: Longint): Longint;
+begin
+  Result := FileRead(FHandle, Buffer, Count);
+  if Result < 0 then
+    Result := 0;
+end;
+
+function THandleStream.Write(const Buffer; Count: Longint): Longint;
+begin
+  Result := FileWrite(FHandle, Buffer, Count);
+  if Result < 0 then
+    Result := 0;
+end;
+
+function THandleStream.Seek(const Offset: Int64; Origin: TSeekOrigin): Int64;
+begin
+  Result := FileSeek(FHandle, Offset, Ord(Origin));
+end;
+
+procedure THandleStream.SetSize(const NewSize: Int64);
+begin
+  { (the size first: it may grow the file past the position) }
+  if not FileTruncate(FHandle, NewSize) then
+    raise EInOutError.Create('Error setting stream size');
+  Seek(NewSize, soBeginning);
+end;
+
 constructor TBytesStream.Create;
 begin
   inherited Create;
@@ -796,6 +844,23 @@ begin
   FStream.WriteBuffer(Buffer, Count);
 end;
 
+{ a number in the stream as little-endian, whatever the machine's (the 68000's is big-endian) }
+procedure TWriter.WriteLE(const Buffer; Count: Longint);
+{$IFDEF ENDIAN_BIG}
+var
+  T: array[0..15] of Byte;
+  I: Integer;
+{$ENDIF}
+begin
+{$IFDEF ENDIAN_BIG}
+  for I := 0 to Count - 1 do
+    T[I] := PByte(PtrUInt(@Buffer) + PtrUInt(Count - 1 - I))^;
+  WriteBytes(T[0], Count);
+{$ELSE}
+  WriteBytes(Buffer, Count);
+{$ENDIF}
+end;
+
 procedure TWriter.Write(const Buffer; Count: Longint);
 begin
   WriteBytes(Buffer, Count);
@@ -845,7 +910,7 @@ begin
       WriteData(M);
       WriteValue(vaBinary);
       N := M.Size;
-      WriteBytes(N, 4);
+      WriteLE(N, 4);
       if N > 0 then
         WriteBytes(M.Memory^, N);
     finally
@@ -952,7 +1017,7 @@ var
 begin
   WriteValue(vaSingle);
   S := Value;
-  WriteBytes(S, 4);
+  WriteLE(S, 4);
 end;
 
 { (Currency's scaled 64-bit integer, as Delphi's) }
@@ -962,7 +1027,7 @@ var
 begin
   WriteValue(vaCurrency);
   Q := Round(Value * 10000);
-  WriteBytes(Q, 8);
+  WriteLE(Q, 8);
 end;
 
 procedure TWriter.WriteDate(const Value: TDateTime);
@@ -971,7 +1036,7 @@ var
 begin
   WriteValue(vaDate);
   D := Value;
-  WriteBytes(D, 8);
+  WriteLE(D, 8);
 end;
 
 procedure TWriter.WriteIdent(const Ident: string);
@@ -1016,18 +1081,18 @@ begin
   begin
     WriteValue(vaInt16);
     I := Value;
-    WriteBytes(I, 2);
+    WriteLE(I, 2);
   end
   else if (Value >= -2147483648) and (Value <= 2147483647) then
   begin
     WriteValue(vaInt32);
     L := Value;
-    WriteBytes(L, 4);
+    WriteLE(L, 4);
   end
   else
   begin
     WriteValue(vaInt64);
-    WriteBytes(Value, 8);
+    WriteLE(Value, 8);
   end;
 end;
 
@@ -1252,7 +1317,7 @@ begin
   else
   begin
     WriteValue(vaLString);
-    WriteBytes(N, 4);
+    WriteLE(N, 4);
   end;
   if N > 0 then
     WriteBytes(Value[1], N);
@@ -1267,7 +1332,7 @@ begin
   B := TEncoding.Unicode.GetBytes(Value);
   WriteValue(vaWString);
   N := Length(B) div 2;
-  WriteBytes(N, 4);
+  WriteLE(N, 4);
   if Length(B) > 0 then
     WriteBytes(B[0], Length(B));
 end;
@@ -1280,7 +1345,7 @@ begin
   B := TEncoding.Unicode.GetBytes(Value);
   WriteValue(vaUString);
   N := Length(B) div 2;
-  WriteBytes(N, 4);
+  WriteLE(N, 4);
   if Length(B) > 0 then
     WriteBytes(B[0], Length(B));
 end;
@@ -1313,6 +1378,22 @@ begin
   FStream.ReadBuffer(Buf, Count);
 end;
 
+procedure TReader.ReadLE(var Buf; Count: LongInt);
+{$IFDEF ENDIAN_BIG}
+var
+  T: array[0..15] of Byte;
+  I: Integer;
+{$ENDIF}
+begin
+{$IFDEF ENDIAN_BIG}
+  Read(T[0], Count);
+  for I := 0 to Count - 1 do
+    PByte(PtrUInt(@Buf) + PtrUInt(I))^ := T[Count - 1 - I];
+{$ELSE}
+  Read(Buf, Count);
+{$ENDIF}
+end;
+
 function TReader.ReadByte: Byte;
 begin
   Read(Result, 1);
@@ -1320,17 +1401,17 @@ end;
 
 function TReader.ReadWord: Word;
 begin
-  Read(Result, 2);
+  ReadLE(Result, 2);
 end;
 
 function TReader.ReadDWord: LongWord;
 begin
-  Read(Result, 4);
+  ReadLE(Result, 4);
 end;
 
 function TReader.ReadQWord: QWord;
 begin
-  Read(Result, 8);
+  ReadLE(Result, 8);
 end;
 
 function TReader.ReadStr: string;
@@ -1609,7 +1690,7 @@ begin
   if NextValue = vaSingle then
   begin
     ReadValue;
-    Read(Result, 4);
+    ReadLE(Result, 4);
   end
   else
     Result := ReadInteger;
@@ -1622,7 +1703,7 @@ begin
   if NextValue = vaDate then
   begin
     ReadValue;
-    Read(D, 8);
+    ReadLE(D, 8);
     Result := D;
   end
   else
@@ -1636,7 +1717,7 @@ begin
   if NextValue = vaCurrency then
   begin
     ReadValue;
-    Read(Q, 8);
+    ReadLE(Q, 8);
     Result := Q / 10000;
   end
   else
@@ -1669,11 +1750,11 @@ begin
       end;
     vaInt16:
       begin
-        Read(I, 2);
+        ReadLE(I, 2);
         Result := I;
       end;
     vaInt32:
-      Read(Result, 4);
+      ReadLE(Result, 4);
   else
     raise EReadError.Create('Invalid value for property');
   end;
@@ -1684,7 +1765,7 @@ begin
   if NextValue = vaInt64 then
   begin
     ReadValue;
-    Read(Result, 8);
+    ReadLE(Result, 8);
   end
   else
     Result := ReadInteger;

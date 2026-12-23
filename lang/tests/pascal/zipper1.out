@@ -1,0 +1,55 @@
+-- zipping
+entries: 6
+start hello.txt|start data.bin|start empty.txt|start |start inner.txt|start streamed.txt|
+zip written: TRUE, temporary file gone: TRUE
+-- Examine
+comment: made by zipper1
+hello.txt: size 39, crc AB6C78EB, directory FALSE, disk name ""
+data.bin: size 70000, crc 013D2DE5, directory FALSE, disk name ""
+empty.txt: size 0, crc 00000000, directory FALSE, disk name ""
+sub/: size 0, crc 00000000, directory TRUE, disk name ""
+sub/inner.txt: size 15, crc CDB254EB, directory FALSE, disk name ""
+streamed.txt: size 21, crc CC7D24E6, directory FALSE, disk name ""
+streamed.txt dated 2024-05-17 13:45:30
+-- UnZipAllFiles
+entries: 6
+hello.txt: TRUE
+data.bin: TRUE
+empty.txt: TRUE 0
+sub: TRUE
+sub/inner.txt: TRUE
+streamed.txt: TRUE
+-- UnZipFiles, Flat
+inner.txt: TRUE
+hello.txt: TRUE
+data.bin: FALSE, sub: FALSE
+class Unzip of empty.txt: TRUE
+-- OnCreateStream / OnDoneStream
+  hello.txt: 39 bytes, crc AB6C78EB, today
+  data.bin: 70000 bytes, crc 013D2DE5, today
+  empty.txt: 0 bytes, crc 00000000, today
+  sub/: 0 bytes, crc 00000000, today
+  sub/inner.txt: 15 bytes, crc CDB254EB, today
+  streamed.txt: 21 bytes, crc CC7D24E6, 2024-05-17 13:45:30
+  comment: made by zipper1
+-- SaveToStream, read back from memory
+  dir/a.txt: 5000 bytes, crc 4CF45976, 2001-02-03 04:05:06
+  b.txt: 1 bytes, crc 71BEEFF9, 2030-12-31 23:59:58
+-- the zip Free Pascal made
+  docs/stored.txt: 24 bytes, crc 51AFF7C1, 2021-03-04 05:06:08
+  docs/deflated.txt: 508 bytes, crc FCFF1D1E, 2022-12-31 23:59:58
+  empty.dat: 0 bytes, crc 00000000, 1999-01-01 00:00:00
+  comment: cross-check
+-- the zip gxPascal made
+  docs/stored.txt: 24 bytes, crc 51AFF7C1, 2021-03-04 05:06:08
+  docs/deflated.txt: 508 bytes, crc FCFF1D1E, 2022-12-31 23:59:58
+  empty.dat: 0 bytes, crc 00000000, 1999-01-01 00:00:00
+  comment: cross-check
+-- errors
+not a zip: EZipError
+no such file: EFOpenError
+two bytes: EZipError
+zipping a missing file: EZipError
+  docs/deflated.txt: 508 bytes, crc FCFF1D1E, 2022-12-31 23:59:58
+wrong CRC: EZipError
+folder removed: TRUE

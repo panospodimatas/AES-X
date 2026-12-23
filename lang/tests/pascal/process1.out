@@ -1,0 +1,39 @@
+waitonexit: running FALSE exitstatus 3 exitcode 3
+pid>0 TRUE handle<>0 TRUE
+wait: TRUE running FALSE exitstatus 5 exitcode 5
+poll: running FALSE exitcode 0
+streams: input TRUE output TRUE stderr TRUE
+echo: 2 line(s)
+  [one]
+  [two words]
+closeinput: input FALSE
+upper: 3 line(s)
+  HELLO PIPES
+  SECOND LINE
+  lines 2
+upper exitcode 0
+out: 1 line(s)
+  to-out
+err: 1 line(s)
+  to-err
+err exitcode 2
+stderrtooutput: stderr FALSE
+merged: 2 line(s)
+  to-out
+  to-err
+commandline: executable TRUE parameters 3
+  echo|x|y z
+commandline: 2 line(s)
+  [x]
+  [y z]
+cwd: 1 line(s)
+  procsub
+env: 2 line(s)
+  GXPROCTEST=hello env
+  GXPROCNOTSET=
+sleep: running TRUE
+  waitonexit(50) FALSE
+  terminate TRUE
+  running FALSE
+missing: EProcess TRUE
+empty: EProcess: Cannot execute empty command-line

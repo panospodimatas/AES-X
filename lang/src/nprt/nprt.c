@@ -445,9 +445,14 @@ void np_ssetchar(GxStr *s, int32_t i, uint8_t c)
 {
     if (*s == NULL || i < 1 || i > (*s)->len)
         return;
+    /* the character count as it was (a copy i_unique makes has the same bytes, not their count), less the old byte's,
+     * plus the new one's (a byte that isn't a UTF-8 continuation byte starts a character): no count from the start
+     * each time, so S[I] := c in a loop stays linear */
+    int32_t nch = (*s)->nch;
     i_unique(s, (*s)->len);
+    uint8_t old = (uint8_t)(*s)->s[i - 1];
     ((char *)(*s)->s)[i - 1] = (char)c;
-    i_recount(*s);
+    (*s)->nch = nch + ((c & 0xC0) != 0x80) - ((old & 0xC0) != 0x80);
 }
 
 /*---------------------------------------------------------------------------*/

@@ -109,6 +109,34 @@
     property Bytes: TBytes read GetBytes;
   end;
 
+  { A stream over another one, Source (freed with it when SourceOwner): base64's and zstream's streams are }
+  TOwnerStream = class(TStream)
+  protected
+    FOwner: Boolean;
+    FSource: TStream;
+  public
+    constructor Create(ASource: TStream);
+    destructor Destroy; override;
+    property Source: TStream read FSource;
+    property SourceOwner: Boolean read FOwner write FOwner;
+  end;
+
+  { A stream over a SysUtils file handle (FileOpen's, FileCreate's, a pipe's), read and written with FileRead and
+    FileWrite; the handle stays open when the stream goes. (Free Pascal's TFileStream descends from it; ours
+    keeps its own file and doesn't.) }
+  THandleStream = class(TStream)
+  private
+    FHandle: THandle;
+  protected
+    procedure SetSize(const NewSize: Int64); override;
+  public
+    constructor Create(AHandle: THandle);
+    function Read(var Buffer; Count: Longint): Longint; override;
+    function Write(const Buffer; Count: Longint): Longint; override;
+    function Seek(const Offset: Int64; Origin: TSeekOrigin): Int64; override;
+    property Handle: THandle read FHandle;
+  end;
+
   { A list for threads: LockList, then UnlockList (Add and Remove lock it themselves) }
   TThreadList = class
   private
@@ -177,6 +205,7 @@
     procedure WriteValue(Value: TValueType);
     procedure WriteStr(const Value: string);
     procedure WriteBytes(const Buffer; Count: Longint);
+    procedure WriteLE(const Buffer; Count: Longint);   { a number, little-endian (the stream format's) }
   public
     procedure DefineProperty(const Name: string; ReadData: TReaderProc; WriteData: TWriterProc;
       HasData: Boolean); override;
@@ -238,6 +267,7 @@
     function EndOfList: Boolean;
     function NextValue: TValueType;
     procedure Read(var Buf; Count: LongInt); virtual;
+    procedure ReadLE(var Buf; Count: LongInt);          { a number, little-endian (the stream format's) }
     function ReadBoolean: Boolean;
     function ReadChar: Char;
     procedure ReadCollection(Collection: TCollection);

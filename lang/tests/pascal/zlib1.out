@@ -1,0 +1,67 @@
+zlibVersion: TRUE
+-- checksums
+crc32 of nothing: 00000000
+crc32 123456789: CBF43926
+crc32 in two parts: CBF43926
+crc32_combine: CBF43926
+crc32 fox: 414FA339
+adler32 of nothing: 00000001
+adler32 Wikipedia: 11E60398
+adler32_combine: 11E60398
+crc32 100000: 0CF057C3 adler32: 7C842E78
+-- compress and uncompress
+0 bytes: compress 0, within compressBound TRUE
+  uncompress 0: 0 TRUE
+1 bytes: compress 0, within compressBound TRUE
+  uncompress 0: 1 TRUE
+1000 bytes: compress 0, within compressBound TRUE
+  uncompress 0: 1000 TRUE
+100000 bytes: compress 0, within compressBound TRUE
+  uncompress 0: 100000 TRUE
+300000 bytes: compress 0, within compressBound TRUE
+  uncompress 0: 300000 TRUE
+compress2 levels 0 to 9 round trip: TRUE
+compress2 level 10: -2
+-- errors
+output too small: -5
+input cut short: -3
+not zlib data: -3
+check value changed: -3
+compress output too small: -5
+zError(Z_DATA_ERROR): data error
+zError(Z_BUF_ERROR): buffer error
+zError(Z_STREAM_END): stream end
+-- deflate and inflate in pieces
+data: 250000 crc32 A3D2F769 adler32 4B92A2B6
+zlib: inflate 1, 250000 TRUE, deflate's adler 4B92A2B6, inflate's 4B92A2B6
+raw: inflate 1, 250000 TRUE
+gzip: inflate 1, 250000 TRUE, deflate's crc A3D2F769, inflate's A3D2F769
+gzip found by itself: 1 TRUE
+a byte at a time: 1 TRUE
+nothing: 1 0 adler 00000001
+-- stream errors
+deflateInit level 42: -2
+deflateInit2 windowBits 3: -2
+inflateEnd without inflateInit: -2
+deflate without deflateInit: -2
+inflateInit: 0
+inflate of text: -3 (incorrect header check)
+inflateEnd: 0
+deflate Z_FINISH: 1
+and again: 1
+deflateReset: 0 total_in 0
+deflateEnd: 0
+deflateBound(1000) >= 1000: TRUE
+-- .gz files
+gzopen to write: TRUE
+gzwrite: 30000
+gzclose: 0
+gzopen to read: TRUE
+gzgets: first line
+gzgets: second line
+gzeof: FALSE
+gzread: 30000 TRUE
+gzeof: TRUE
+gzclose: 0
+gzopen of a missing file: FALSE
+folder removed: TRUE

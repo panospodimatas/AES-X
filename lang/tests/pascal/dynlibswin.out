@@ -1,0 +1,10 @@
+loaded TRUE suffix dll
+found TRUE
+lstrlenA 5
+missing proc TRUE
+by name again TRUE
+unloaded TRUE
+unicode name TRUE TRUE
+missing lib TRUE error said TRUE
+nil handle proc TRUE unload FALSE
+sizes char 1 short 2 int 4 long 4 longlong 8 size_t 8 float 4 double 8

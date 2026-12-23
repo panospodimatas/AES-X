@@ -2222,6 +2222,9 @@ static Node *i_typecast(P *p, Type *t, Pos pos)
     n->op = 1; /* explicit */
     /* a cast of a variable to a type of the same size is a variable too */
     n->lvalue = (e->lvalue && (t->size == e->ty->size || t->size == 0 || e->ty->size == 0) && !(type_ordinal(t) && type_ordinal(e->ty) == 0 && e->ty->k == T_REAL)) || e->ty->k == T_UNTYPED;
+    /* PChar(S) of a string is np_s2pchar's result, not S's bytes: no variable (PByte(PChar(S)) took its address) */
+    if (i_pchar(t) && (e->ty->k == T_STR || e->ty->k == T_SSTR))
+        n->lvalue = 0;
     return n;
 }
 
