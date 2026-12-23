@@ -1,0 +1,31 @@
+notify +1+2-1+3x2-3+4-4+5-5
+owns TRUE
+items 4 4 3 2
+instance 3 1 -1
+delete freed "4"
+extract freed "4" 1
+replace freed "42"
+remove freed "421" 1
+sorted 5 3
+free freed "42135"
+not owned ""
+fp each 60 <1><2><3>
+fp 2 3 2 TFPList
+fp freed 231
+components 2 C1 C3
+components 1 C1
+classes 3 TComponent TBigThing 1
+classes 2 TComponent TBigThing 1
+stack 3 3 3 2 TRUE FALSE
+stack TRUE TRUE
+queue 1 1 2 1
+ostack TRUE TThing 8
+ostack "8"
+oqueue 1 2
+bucket TRUE FALSE 3
+bucket TRUE 300 FALSE
+bucket remove 300 TRUE
+bucket dup
+bucket missing
+bucket each FALSE TRUE
+obucket 2 TRUE FALSE

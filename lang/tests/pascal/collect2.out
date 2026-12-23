@@ -1,0 +1,29 @@
+log +U+U+U
+3 (3,4):0 (1,2):1 (2,9):2
+index 2 TRUE TPoint3
+3 (2,9):2 (3,4):0 (1,2):1
+3 (1,2):1 (3,4):0 (2,9):2
+3 (2,9):2 (1,2):1 (3,4):0
+sort log U
+3 (1,2):1 (2,9):2 (3,4):0
+4 (1,2):1 (7,0):3 (2,9):2 (3,4):0
+find TRUE TRUE 7
+delete log -xU
+3 (1,2):1 (2,9):2 (3,4):0
+update log ++U
+enum sum 6
+5 (1,2):0 (2,9):1 (3,4):2 (0,0):3 (0,0):4
+assign TRUE 1
+moved log xU+U 6 4
+clear log xxxxU 0
+names TPoints TPoints[0]
+owned TRUE Holder.Points Holder.Points[1]
+bytes 5 0
+bytes 7 TRUE hellohe
+bytes 3 l
+threadlist 2
+threadlist 2 1 1
+threadlist dup
+threadlist 0
+intfpersistent -1 -1
+anonymous TRUE

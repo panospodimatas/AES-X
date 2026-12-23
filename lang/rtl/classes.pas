@@ -1,6 +1,8 @@
 unit Classes;
-{ gxPascal's Classes: lists, string lists, streams, TPersistent, TComponent.
-  Written from Delphi's and Free Pascal's documentation. }
+{ gxPascal's Classes: lists, string lists, streams, TPersistent, TComponent, threads; collections,
+  TBytesStream, TThreadList, TInterfacedPersistent, and components in Free Pascal's and Delphi's binary
+  format (TReader, TWriter, RegisterClass) in classesx.inc. Written from Delphi's and Free Pascal's
+  documentation. }
 
 { Delphi's mode, whatever the program's }
 {$MODE DELPHI}
@@ -26,6 +28,7 @@ type
   TDuplicates = (dupIgnore, dupAccept, dupError);
   TSeekOrigin = (soBeginning, soCurrent, soEnd);
   TListSortCompare = function(Item1, Item2: Pointer): Integer;
+  TListNotification = (lnAdded, lnExtracted, lnDeleted);
 
   { A list of pointers }
   TList = class;
@@ -40,8 +43,10 @@ type
     procedure SetCount(NewCount: Integer);
     function GetCapacity: Integer;
     procedure SetCapacity(NewCapacity: Integer);
+    procedure DeleteAt(Index: Integer);
   protected
     procedure Error(const Msg: string; Data: Integer);
+    procedure Notify(Ptr: Pointer; Action: TListNotification); virtual;
   public
     destructor Destroy; override;
     function Add(Item: Pointer): Integer;
@@ -63,6 +68,10 @@ type
     property Items[Index: Integer]: Pointer read Get write Put; default;
   end;
 
+  { Free Pascal's list without notices: a TList here }
+  TFPList = class(TList)
+  end;
+
   { for P in List: its items }
   TListEnumerator = class(TObject)
   private
@@ -78,12 +87,21 @@ type
   TStrings = class;
   TStringsEnumerator = class;
 
-  { Persistent objects: Assign copies one into another }
+  TFiler = class;
+  TReader = class;
+  TWriter = class;
+  TComponent = class;
+  TCollection = class;
+
+  { Persistent objects: Assign copies one into another; their published properties a filer's }
   TPersistent = class(TObject)
   protected
     procedure AssignTo(Dest: TPersistent); virtual;
+    procedure DefineProperties(Filer: TFiler); virtual;
+    function GetOwner: TPersistent; virtual;
   public
     procedure Assign(Source: TPersistent); virtual;
+    function GetNamePath: string; virtual;
   end;
 
   TStream = class;
@@ -231,6 +249,10 @@ type
     function CopyFrom(Source: TStream; Count: Int64): Int64;
     function ReadAnsiString: string;
     procedure WriteAnsiString(const S: string);
+    { a component, its published properties and its children, in the binary format (TWriter's) }
+    procedure WriteComponent(Instance: TComponent);
+    procedure WriteDescendent(Instance, Ancestor: TComponent);
+    function ReadComponent(Instance: TComponent): TComponent;
     property Position: Int64 read GetPosition write SetPosition;
     property Size: Int64 read GetSize write SetSize;
   end;
@@ -280,9 +302,14 @@ type
   end;
 
   { Components: an owner frees what it owns }
-  TComponent = class;
   TComponentName = string;
   TOperation = (opInsert, opRemove);
+  TComponentStateItem = (csLoading, csReading, csWriting, csDestroying, csDesigning, csAncestor, csUpdating,
+    csFixups, csFreeNotification, csInline, csDesignInstance);
+  TComponentState = set of TComponentStateItem;
+  TComponentStyleItem = (csInheritable, csCheckPropAvail, csSubComponent, csTransient);
+  TComponentStyle = set of TComponentStyleItem;
+  TGetChildProc = procedure(Child: TComponent) of object;
 
   TComponent = class(TPersistent)
   private
@@ -291,12 +318,24 @@ type
     FTag: NativeInt;
     FComponents: TList;
     FFreeNotifies: TList;
+    FComponentState: TComponentState;
+    FComponentStyle: TComponentStyle;
     function GetComponent(Index: Integer): TComponent;
     function GetComponentCount: Integer;
     function GetComponentIndex: Integer;
   protected
     procedure Notification(AComponent: TComponent; Operation: TOperation); virtual;
     procedure SetName(const NewName: TComponentName); virtual;
+    { streaming's (TWriter, TReader) }
+    procedure GetChildren(Proc: TGetChildProc; Root: TComponent); virtual;
+    function GetChildOwner: TComponent; virtual;
+    function GetChildParent: TComponent; virtual;
+    function GetOwner: TPersistent; override;
+    procedure Loaded; virtual;
+    procedure ReadState(Reader: TReader); virtual;
+    procedure WriteState(Writer: TWriter); virtual;
+    procedure SetChildOrder(Child: TComponent; Order: Integer); virtual;
+    procedure SetParentComponent(Value: TComponent); virtual;
   public
     constructor Create(AOwner: TComponent); virtual;
     destructor Destroy; override;
@@ -306,12 +345,20 @@ type
     procedure RemoveFreeNotification(AComponent: TComponent);
     procedure InsertComponent(AComponent: TComponent);
     procedure RemoveComponent(AComponent: TComponent);
+    procedure BeforeDestruction; override;
+    function GetNamePath: string; override;
+    function GetParentComponent: TComponent; virtual;
+    function HasParent: Boolean; virtual;
+    procedure SetSubComponent(IsSubComponent: Boolean);
     property Components[Index: Integer]: TComponent read GetComponent;
     property ComponentCount: Integer read GetComponentCount;
     property ComponentIndex: Integer read GetComponentIndex;
+    property ComponentState: TComponentState read FComponentState;
+    property ComponentStyle: TComponentStyle read FComponentStyle;
     property Owner: TComponent read FOwner;
-    property Name: TComponentName read FName write SetName;
-    property Tag: NativeInt read FTag write FTag;
+  published
+    property Name: TComponentName read FName write SetName stored False;
+    property Tag: NativeInt read FTag write FTag default 0;
   end;
 
   TComponentClass = class of TComponent;
@@ -357,6 +404,8 @@ type
     function WaitFor: LongWord;
     class procedure Synchronize(AThread: TThread; AMethod: TThreadMethod); overload;
     class procedure Queue(AThread: TThread; AMethod: TThreadMethod); overload;
+    { a thread that runs AProc, made suspended (Start it), freed when it ends }
+    class function CreateAnonymousThread(const AProc: TProc): TThread; static;
     class function CurrentThread: TThread;
     class function CheckTerminated: Boolean;
     class procedure Sleep(Milliseconds: Cardinal);
@@ -372,11 +421,16 @@ type
     property FatalException: TObject read FFatalException;
   end;
 
+{$I classesx.inc}
+
 { The main thread: run what threads have handed it (Synchronize, Queue), waiting up to Timeout ms
   for something; whether anything ran }
 function CheckSynchronize(Timeout: Integer = 0): Boolean;
 
 implementation
+
+uses
+  TypInfo;
 
 { TList }
 
@@ -398,11 +452,23 @@ begin
   Result := FList[Index];
 end;
 
+{ (what is added to the list and taken out of it, not nil, for a descendant that keeps objects) }
+procedure TList.Notify(Ptr: Pointer; Action: TListNotification);
+begin
+end;
+
 procedure TList.Put(Index: Integer; Item: Pointer);
+var
+  Old: Pointer;
 begin
   if (Index < 0) or (Index >= FCount) then
     Error('List index out of bounds (%d)', Index);
+  Old := FList[Index];
   FList[Index] := Item;
+  if Old <> nil then
+    Notify(Old, lnDeleted);
+  if Item <> nil then
+    Notify(Item, lnAdded);
 end;
 
 function TList.GetCapacity: Integer;
@@ -423,6 +489,8 @@ var
 begin
   if NewCount < 0 then
     Error('List count out of bounds (%d)', NewCount);
+  while FCount > NewCount do
+    Delete(FCount - 1);
   if NewCount > Length(FList) then
     SetLength(FList, NewCount);
   for I := FCount to NewCount - 1 do
@@ -437,6 +505,8 @@ begin
   FList[FCount] := Item;
   Result := FCount;
   Inc(FCount);
+  if Item <> nil then
+    Notify(Item, lnAdded);
 end;
 
 procedure TList.Insert(Index: Integer; Item: Pointer);
@@ -451,9 +521,11 @@ begin
     FList[I] := FList[I - 1];
   FList[Index] := Item;
   Inc(FCount);
+  if Item <> nil then
+    Notify(Item, lnAdded);
 end;
 
-procedure TList.Delete(Index: Integer);
+procedure TList.DeleteAt(Index: Integer);
 var
   I: Integer;
 begin
@@ -462,6 +534,17 @@ begin
   for I := Index to FCount - 2 do
     FList[I] := FList[I + 1];
   Dec(FCount);
+  FList[FCount] := nil;
+end;
+
+procedure TList.Delete(Index: Integer);
+var
+  P: Pointer;
+begin
+  P := Get(Index);
+  DeleteAt(Index);
+  if P <> nil then
+    Notify(P, lnDeleted);
 end;
 
 function TList.IndexOf(Item: Pointer): Integer;
@@ -482,16 +565,23 @@ begin
 end;
 
 function TList.Extract(Item: Pointer): Pointer;
+var
+  I: Integer;
 begin
-  if Remove(Item) >= 0 then
-    Result := Item
-  else
-    Result := nil;
+  Result := nil;
+  I := IndexOf(Item);
+  if I >= 0 then
+  begin
+    Result := Item;
+    DeleteAt(I);
+    Notify(Result, lnExtracted);
+  end;
 end;
 
 procedure TList.Clear;
 begin
-  FCount := 0;
+  while FCount > 0 do
+    Delete(FCount - 1);
   SetLength(FList, 0);
 end;
 
@@ -507,12 +597,19 @@ end;
 procedure TList.Move(CurIndex, NewIndex: Integer);
 var
   P: Pointer;
+  I: Integer;
 begin
   if CurIndex <> NewIndex then
   begin
+    { (the item stays in the list: no notices) }
     P := Get(CurIndex);
-    Delete(CurIndex);
-    Insert(NewIndex, P);
+    if (NewIndex < 0) or (NewIndex >= FCount) then
+      Error('List index out of bounds (%d)', NewIndex);
+    DeleteAt(CurIndex);
+    for I := FCount downto NewIndex + 1 do
+      FList[I] := FList[I - 1];
+    FList[NewIndex] := P;
+    Inc(FCount);
   end;
 end;
 
@@ -1878,5 +1975,7 @@ class function TThread.GetTickCount64: QWord;
 begin
   Result := SysUtils.GetTickCount64;
 end;
+
+{$I classesx_imp.inc}
 
 end.

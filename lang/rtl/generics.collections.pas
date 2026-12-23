@@ -1,9 +1,10 @@
 unit Generics.Collections;
 
 { gxPascal's RTL: the generic collections. TList<T>, TObjectList<T>,
-  TStack<T>, TQueue<T>, TDictionary<TKey, TValue> (its pairs in the order they
-  were added), TObjectDictionary<TKey, TValue>, TPair<TKey, TValue> and TArray's
-  Sort and BinarySearch. Comparisons and hashes are Generics.Defaults'. }
+  TStack<T>, TQueue<T>, TObjectStack<T>, TObjectQueue<T>, TDictionary<TKey, TValue>
+  (its pairs in the order they were added), TObjectDictionary<TKey, TValue>,
+  THashSet<T>, TPair<TKey, TValue> and TArray's Sort and BinarySearch.
+  Comparisons and hashes are Generics.Defaults'. }
 
 { Delphi's mode, whatever the program's }
 {$MODE DELPHI}
@@ -99,6 +100,9 @@ type
   private
     FItems: TArray<T>;
     FCount: Integer;
+    function Take: T;
+  protected
+    procedure Notify(const Item: T; Action: TCollectionNotification); virtual;
   public
     destructor Destroy; override;
     procedure Push(const Value: T);
@@ -116,6 +120,9 @@ type
     FItems: TArray<T>;
     FHead, FCount: Integer;
     procedure Grow;
+    function Take: T;
+  protected
+    procedure Notify(const Item: T; Action: TCollectionNotification); virtual;
   public
     destructor Destroy; override;
     procedure Enqueue(const Value: T);
@@ -178,6 +185,53 @@ type
     procedure ValueNotify(const Value: TValue; Action: TCollectionNotification); override;
   public
     constructor Create(AOwnerships: TDictionaryOwnerships);
+  end;
+
+  { a stack and a queue that free the objects they remove (Pop, Dequeue, Clear), as they own them;
+    Extract hands one over }
+  TObjectStack<T: class> = class(TStack<T>)
+  private
+    FOwnsObjects: Boolean;
+  protected
+    procedure Notify(const Item: T; Action: TCollectionNotification); override;
+  public
+    constructor Create(AOwnsObjects: Boolean = True);
+    property OwnsObjects: Boolean read FOwnsObjects write FOwnsObjects;
+  end;
+
+  TObjectQueue<T: class> = class(TQueue<T>)
+  private
+    FOwnsObjects: Boolean;
+  protected
+    procedure Notify(const Item: T; Action: TCollectionNotification); override;
+  public
+    constructor Create(AOwnsObjects: Boolean = True);
+    property OwnsObjects: Boolean read FOwnsObjects write FOwnsObjects;
+  end;
+
+  { A set of values (each once), by their hashes: in the order added here }
+  THashSet<T> = class
+  private
+    FItems: TDictionary<T, Boolean>;
+    function GetCount: Integer;
+  public
+    constructor Create; overload;
+    constructor Create(const AComparer: IEqualityComparer<T>); overload;
+    destructor Destroy; override;
+    function Add(const AValue: T): Boolean;
+    function AddRange(const AValues: array of T): Boolean;
+    function Remove(const AValue: T): Boolean;
+    function Extract(const AValue: T): T;
+    procedure Clear;
+    function Contains(const AValue: T): Boolean;
+    procedure UnionWith(AHashSet: THashSet<T>);
+    procedure IntersectWith(AHashSet: THashSet<T>);
+    procedure ExceptWith(AHashSet: THashSet<T>);
+    procedure SymmetricExceptWith(AHashSet: THashSet<T>);
+    procedure TrimExcess;
+    function ToArray: TArray<T>;
+    function GetEnumerator: TArrayEnumerator<T>;
+    property Count: Integer read GetCount;
   end;
 
   { TArray.Sort<Integer>(A), TArray.BinarySearch<string>(A, 'x', I) }
@@ -608,15 +662,26 @@ begin
     SetLength(FItems, FCount * 2 + 4);
   FItems[FCount] := Value;
   Inc(FCount);
+  Notify(Value, cnAdded);
 end;
 
-function TStack<T>.Pop: T;
+procedure TStack<T>.Notify(const Item: T; Action: TCollectionNotification);
+begin
+end;
+
+function TStack<T>.Take: T;
 begin
   if FCount = 0 then
     raise EListError.Create('Stack empty');
   Dec(FCount);
   Result := FItems[FCount];
   FItems[FCount] := Default(T);
+end;
+
+function TStack<T>.Pop: T;
+begin
+  Result := Take;
+  Notify(Result, cnRemoved);
 end;
 
 function TStack<T>.Peek: T;
@@ -628,13 +693,15 @@ end;
 
 function TStack<T>.Extract: T;
 begin
-  Result := Pop;
+  Result := Take;
+  Notify(Result, cnExtracted);
 end;
 
 procedure TStack<T>.Clear;
 begin
+  while FCount > 0 do
+    Pop;
   SetLength(FItems, 0);
-  FCount := 0;
 end;
 
 function TStack<T>.ToArray: TArray<T>;
@@ -677,9 +744,14 @@ begin
     Grow;
   FItems[(FHead + FCount) mod Length(FItems)] := Value;
   Inc(FCount);
+  Notify(Value, cnAdded);
 end;
 
-function TQueue<T>.Dequeue: T;
+procedure TQueue<T>.Notify(const Item: T; Action: TCollectionNotification);
+begin
+end;
+
+function TQueue<T>.Take: T;
 begin
   if FCount = 0 then
     raise EListError.Create('Queue empty');
@@ -687,6 +759,12 @@ begin
   FItems[FHead] := Default(T);
   FHead := (FHead + 1) mod Length(FItems);
   Dec(FCount);
+end;
+
+function TQueue<T>.Dequeue: T;
+begin
+  Result := Take;
+  Notify(Result, cnRemoved);
 end;
 
 function TQueue<T>.Peek: T;
@@ -698,11 +776,14 @@ end;
 
 function TQueue<T>.Extract: T;
 begin
-  Result := Dequeue;
+  Result := Take;
+  Notify(Result, cnExtracted);
 end;
 
 procedure TQueue<T>.Clear;
 begin
+  while FCount > 0 do
+    Dequeue;
   SetLength(FItems, 0);
   FHead := 0;
   FCount := 0;
@@ -720,6 +801,162 @@ end;
 function TQueue<T>.GetEnumerator: TArrayEnumerator<T>;
 begin
   Result := TArrayEnumerator<T>.Create(ToArray, FCount);
+end;
+
+{ TObjectStack, TObjectQueue }
+
+constructor TObjectStack<T>.Create(AOwnsObjects: Boolean = True);
+begin
+  inherited Create;
+  FOwnsObjects := AOwnsObjects;
+end;
+
+procedure TObjectStack<T>.Notify(const Item: T; Action: TCollectionNotification);
+begin
+  inherited Notify(Item, Action);
+  if FOwnsObjects and (Action = cnRemoved) then
+    TObject(Item).Free;
+end;
+
+constructor TObjectQueue<T>.Create(AOwnsObjects: Boolean = True);
+begin
+  inherited Create;
+  FOwnsObjects := AOwnsObjects;
+end;
+
+procedure TObjectQueue<T>.Notify(const Item: T; Action: TCollectionNotification);
+begin
+  inherited Notify(Item, Action);
+  if FOwnsObjects and (Action = cnRemoved) then
+    TObject(Item).Free;
+end;
+
+{ THashSet: a dictionary's keys }
+
+constructor THashSet<T>.Create;
+begin
+  inherited Create;
+  FItems := TDictionary<T, Boolean>.Create;
+end;
+
+constructor THashSet<T>.Create(const AComparer: IEqualityComparer<T>);
+begin
+  inherited Create;
+  FItems := TDictionary<T, Boolean>.Create(AComparer);
+end;
+
+destructor THashSet<T>.Destroy;
+begin
+  FItems.Free;
+  inherited Destroy;
+end;
+
+function THashSet<T>.GetCount: Integer;
+begin
+  Result := FItems.Count;
+end;
+
+function THashSet<T>.Add(const AValue: T): Boolean;
+begin
+  Result := FItems.TryAdd(AValue, True);
+end;
+
+function THashSet<T>.AddRange(const AValues: array of T): Boolean;
+var
+  I: Integer;
+begin
+  Result := True;
+  for I := 0 to High(AValues) do
+    if not Add(AValues[I]) then
+      Result := False;
+end;
+
+function THashSet<T>.Remove(const AValue: T): Boolean;
+begin
+  Result := FItems.ContainsKey(AValue);
+  if Result then
+    FItems.Remove(AValue);
+end;
+
+function THashSet<T>.Extract(const AValue: T): T;
+begin
+  if FItems.ContainsKey(AValue) then
+  begin
+    Result := FItems.ExtractPair(AValue).Key;
+  end
+  else
+    Result := Default(T);
+end;
+
+procedure THashSet<T>.Clear;
+begin
+  FItems.Clear;
+end;
+
+function THashSet<T>.Contains(const AValue: T): Boolean;
+begin
+  Result := FItems.ContainsKey(AValue);
+end;
+
+procedure THashSet<T>.UnionWith(AHashSet: THashSet<T>);
+var
+  A: TArray<T>;
+  I: Integer;
+begin
+  A := AHashSet.ToArray;
+  for I := 0 to High(A) do
+    Add(A[I]);
+end;
+
+procedure THashSet<T>.IntersectWith(AHashSet: THashSet<T>);
+var
+  A: TArray<T>;
+  I: Integer;
+begin
+  A := ToArray;
+  for I := 0 to High(A) do
+    if not AHashSet.Contains(A[I]) then
+      Remove(A[I]);
+end;
+
+procedure THashSet<T>.ExceptWith(AHashSet: THashSet<T>);
+var
+  A: TArray<T>;
+  I: Integer;
+begin
+  A := AHashSet.ToArray;
+  for I := 0 to High(A) do
+    Remove(A[I]);
+end;
+
+procedure THashSet<T>.SymmetricExceptWith(AHashSet: THashSet<T>);
+var
+  A: TArray<T>;
+  I: Integer;
+begin
+  A := AHashSet.ToArray;
+  for I := 0 to High(A) do
+    if Contains(A[I]) then
+      Remove(A[I])
+    else
+      Add(A[I]);
+end;
+
+procedure THashSet<T>.TrimExcess;
+begin
+end;
+
+function THashSet<T>.ToArray: TArray<T>;
+begin
+  Result := FItems.Keys;
+end;
+
+function THashSet<T>.GetEnumerator: TArrayEnumerator<T>;
+var
+  A: TArray<T>;
+begin
+  A := FItems.Keys;
+  Result := TArrayEnumerator<T>.Create(A, Length(A));
 end;
 
 { TDictionary: its pairs in arrays, in the order added; FSlots (a power of two)
