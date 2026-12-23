@@ -26,4 +26,3 @@ threadlist 2 1 1
 threadlist dup
 threadlist 0
 intfpersistent -1 -1
-anonymous TRUE

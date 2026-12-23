@@ -1,0 +1,7 @@
+relative ..\..\d\y.txt
+relative c\y.txt
+relative D:\y.txt
+drive C: \\srv\share []
+lead \a a TRUE
+concat a\b\c
+mixed TRUE y.txt

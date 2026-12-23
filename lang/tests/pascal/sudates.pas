@@ -1,5 +1,5 @@
 program sudates;
-{ SysUtils' dates and times from text, the system's last error, ExecuteProcess }
+{ SysUtils' dates and times from text and the system's last error (ExecuteProcess: suexec) }
 uses SysUtils;
 
 var
@@ -87,20 +87,13 @@ begin
   WriteLn('encode ', TryEncodeDate(2024, 2, 30, D), ' ', TryEncodeTime(23, 59, 59, 999, D), ' ', TryEncodeTime(24, 0, 0, 0, D));
 
   FileOpen('no such file.txt', fmOpenRead);
-  WriteLn('oserror ', GetLastOSError);
+  WriteLn('oserror ', GetLastOSError <> 0);
   try
     RaiseLastOSError(2);
   except
     on E: EOSError do
       WriteLn('raised ', E.ErrorCode, ' ', Pos('System error, (OS Code 2)', E.Message) = 1);
   end;
-  WriteLn('exec ', ExecuteProcess(GetEnvironmentVariable('ComSpec'), '/c exit 3'));
-  try
-    ExecuteProcess('Z:\no\such\program.exe', '');
-  except
-    on E: EOSError do
-      WriteLn('exec failed ', E.ClassName, ' ', E.ErrorCode <> 0);
-  end;
-  Beep;
+  {$IFDEF WINDOWS} Beep; {$ENDIF}  { (elsewhere a BEL on the output, as FPC's) }
   WriteLn('done');
 end.

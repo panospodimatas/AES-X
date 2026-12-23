@@ -20,13 +20,10 @@ txt 1 a.txt
 files only 2 a.txt b.dat
 none TRUE
 search TRUE TRUE
-expand TRUE
-relative ..\..\d\y.txt
-relative c\y.txt
-relative D:\y.txt
-drive C: \\srv\share []
-lead \a a TRUE
-concat a\b\c
+expand TRUE TRUE
+relative TRUE
+lead TRUE a TRUE
+concat TRUE
 temp TRUE TRUE TRUE
 setcur TRUE TRUE TRUE FALSE
 cleaned TRUE

@@ -1,6 +1,6 @@
 program collect2;
 { Classes' TCollection, TCollectionItem, TOwnedCollection, TBytesStream, TThreadList,
-  TInterfacedPersistent, TThread.CreateAnonymousThread }
+  TInterfacedPersistent (CreateAnonymousThread: anonthread) }
 uses SysUtils, Classes;
 
 type
@@ -37,7 +37,6 @@ type
 
 var
   Log: string;
-  Done: Boolean;
 
 function TPoint3.GetDisplayName: string;
 begin
@@ -104,10 +103,6 @@ begin
   WriteLn(C.Count, ' ', S);
 end;
 
-procedure Background;
-begin
-  Done := True;
-end;
 
 var
   C, C2: TPoints;
@@ -120,7 +115,6 @@ var
   L: TList;
   IP: TInterfacedPersistent;
   Intf: IInterface;
-  T: TThread;
   I: Integer;
 begin
   C := TPoints.Create(TPoint3);
@@ -227,12 +221,4 @@ begin
   WriteLn('intfpersistent ', Intf._AddRef, ' ', Intf._Release);
   Intf := nil;
   IP.Free;
-
-  Done := False;
-  T := TThread.CreateAnonymousThread(Background);
-  T.Start;
-  for I := 1 to 500 do
-    if not Done then
-      Sleep(10);
-  WriteLn('anonymous ', Done);
 end.

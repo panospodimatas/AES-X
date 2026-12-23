@@ -1,4 +1,5 @@
 program anonthread;
+// not: web (a page has no threads: BeginThread raises EThread)
 uses SysUtils, Classes;
 { (gxPascal only: Free Pascal 3.2.2 has no anonymous methods or TProc; checked by hand) }
 var

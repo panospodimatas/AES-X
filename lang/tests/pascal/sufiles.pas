@@ -110,15 +110,12 @@ begin
   WriteLn('none ', FindFirst('sfdir' + PathDelim + '*.zzz', faAnyFile, SR) <> 0);
   FindClose(SR);
 
-  WriteLn('search ', FileSearch('c.txt', 'sfdir;sfdir' + PathDelim + 'sub') <> '', ' ', FileSearch('q.txt', 'sfdir') = '');
+  WriteLn('search ', FileSearch('c.txt', 'sfdir' + PathSep + 'sfdir' + PathDelim + 'sub') <> '', ' ', FileSearch('q.txt', 'sfdir') = '');
   T := ExpandFileName('sfdir' + PathDelim + 'sub' + PathDelim + '..' + PathDelim + 'a.txt');
-  WriteLn('expand ', T = IncludeTrailingPathDelimiter(GetCurrentDir) + 'sfdir' + PathDelim + 'a.txt');
-  WriteLn('relative ', ExtractRelativePath('C:\a\b\c\x.txt', 'C:\a\d\y.txt'));
-  WriteLn('relative ', ExtractRelativePath('C:\a\b\', 'C:\a\b\c\y.txt'));
-  WriteLn('relative ', ExtractRelativePath('C:\a\b\', 'D:\y.txt'));
-  WriteLn('drive ', ExtractFileDrive('C:\x\y'), ' ', ExtractFileDrive('\\srv\share\x'), ' [', ExtractFileDrive('x\y'), ']');
-  WriteLn('lead ', IncludeLeadingPathDelimiter('a'), ' ', ExcludeLeadingPathDelimiter('\a'), ' ', IsPathDelimiter('a\b', 2));
-  WriteLn('concat ', ConcatPaths(['a', 'b\', '\c']));
+  WriteLn('expand ', T = ExpandFileName('sfdir' + PathDelim + 'a.txt'), ' ', Copy(T, Length(T) - 10, 11) = 'sfdir' + PathDelim + 'a.txt');
+  WriteLn('relative ', ExtractRelativePath('sfdir' + PathDelim + 'sub' + PathDelim, 'sfdir' + PathDelim + 'a.txt') = '..' + PathDelim + 'a.txt');
+  WriteLn('lead ', IncludeLeadingPathDelimiter('a') = PathDelim + 'a', ' ', ExcludeLeadingPathDelimiter(PathDelim + 'a'), ' ', IsPathDelimiter('a' + PathDelim + 'b', 2));
+  WriteLn('concat ', ConcatPaths(['a', 'b' + PathDelim, PathDelim + 'c']) = 'a' + PathDelim + 'b' + PathDelim + 'c');
   WriteLn('temp ', GetTempDir <> '', ' ', IsPathDelimiter(GetTempDir, Length(GetTempDir)), ' ', DirectoryExists(GetTempDir));
   WriteLn('setcur ', SetCurrentDir('sfdir'), ' ', FileExists('a.txt'), ' ', SetCurrentDir('..'), ' ', SetCurrentDir('nodir'));
 
