@@ -2015,8 +2015,6 @@ short aes_shel_envrn(char **value, const char *name)
 }
 
 /* ---- test steps for the Open dialog (a modal loop of Windows's own): a thread fills it in ---- */
-static wchar_t g_answer[MAX_PATH];
-
 /* a window as Windows shows it, to a PNG (PrintWindow): wshot's, and dlgshot's for a native dialog */
 static void save_window(HWND hw, const char *path)
 {
@@ -2041,44 +2039,114 @@ static void save_window(HWND hw, const char *path)
     DeleteDC(dc);
 }
 
+/* the main thread's dialog on the screen: any, or one with the control id (0: any) */
+struct dialog_want {
+    int id;
+    HWND found;
+};
+
 static BOOL CALLBACK find_dialog(HWND h, LPARAM lp)
 {
+    struct dialog_want *w = (struct dialog_want *)lp;
     wchar_t cls[32];
     GetClassNameW(h, cls, 32);
-    if (!wcscmp(cls, L"#32770")) {
-        *(HWND *)lp = h;
+    if (!wcscmp(cls, L"#32770") && IsWindowVisible(h) && (!w->id || GetDlgItem(h, w->id))) {
+        w->found = h;
         return FALSE;
     }
     return TRUE;
 }
 
+/* the dialog once it has come: up to 10 s waited for it */
+static HWND await_dialog(int id)
+{
+    for (int k = 0; k < 100; k++) {
+        struct dialog_want w = { id, NULL };
+        Sleep(100);
+        EnumThreadWindows(g_main_thread, find_dialog, (LPARAM)&w);
+        if (w.found)
+            return w.found;
+    }
+    return NULL;
+}
+
+static BOOL CALLBACK find_view(HWND h, LPARAM lp)
+{
+    wchar_t cls[32];
+    GetClassNameW(h, cls, 32);
+    if (!wcscmp(cls, L"SHELLDLL_DefView") && IsWindowVisible(h)) {
+        *(int *)lp = 1;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* until the dialog is loaded: its thread has answered at once four times in a row (0.4 s), and the Open dialog has
+ * its list of files, which comes last -- a name typed before that is lost, or ends the program inside Windows's
+ * comdlg32.  20 s at most, then as it is; 0: the dialog has gone */
+static int await_loaded(HWND dlg, int files)
+{
+    ULONGLONG end = GetTickCount64() + 20000;
+    int quick = 0;
+    while (quick < 4 && GetTickCount64() < end) {
+        ULONGLONG t;
+        DWORD_PTR r;
+        int view = !files;
+        Sleep(100);
+        if (!IsWindow(dlg))
+            return 0;
+        if (!view)
+            EnumChildWindows(dlg, find_view, (LPARAM)&view);
+        t = GetTickCount64();
+        if (SendMessageTimeoutW(dlg, WM_NULL, 0, 0, SMTO_NORMAL, 1000, &r) && GetTickCount64() - t < 50 && view)
+            quick++;
+        else
+            quick = 0;
+    }
+    return IsWindow(dlg);
+}
+
+/* the answer taken: the dialog gone within 3 s, or waiting for a box of its own (disabled) */
+static int answered(HWND dlg)
+{
+    for (int k = 0; k < 30; k++) {
+        Sleep(100);
+        if (!IsWindow(dlg) || !IsWindowVisible(dlg) || !IsWindowEnabled(dlg))
+            return 1;
+    }
+    return 0;
+}
+
 static DWORD WINAPI file_answer(LPVOID p)
 {
-    (void)p;
-    for (int k = 0; k < 100; k++) {
-        Sleep(100);
-        HWND dlg = NULL;
-        EnumThreadWindows(g_main_thread, find_dialog, (LPARAM)&dlg);
-        if (!dlg)
-            continue;
-        Sleep(300);
-        if (g_answer[0]) {
-            SetDlgItemTextW(dlg, 1148, g_answer);    /* the file name's box (cmb13) */
-            PostMessageW(dlg, WM_COMMAND, IDOK, 0);
-        } else {
-            PostMessageW(dlg, WM_COMMAND, IDCANCEL, 0);
+    wchar_t *name = p, got[MAX_PATH];       /* its own: the next file: step may come while this one ends */
+    HWND dlg = await_dialog(1148);          /* the file name's box (cmb13) */
+    for (int k = 0; dlg && k < 5 && await_loaded(dlg, 1); k++) {
+        if (name[0]) {
+            SetDlgItemTextW(dlg, 1148, name);
+            if (!GetDlgItemTextW(dlg, 1148, got, MAX_PATH) || wcscmp(got, name))
+                continue;                   /* not taken: once more */
         }
-        return 0;
+        PostMessageW(dlg, WM_COMMAND, name[0] ? IDOK : IDCANCEL, 0);
+        if (answered(dlg))
+            break;
     }
+    free(name);
     return 0;
 }
 
 static void start_file_answer(const char *path)
 {
-    to_wide(path, g_answer, MAX_PATH);
-    HANDLE t = CreateThread(NULL, 0, file_answer, NULL, 0, NULL);
+    wchar_t *name = calloc(MAX_PATH, sizeof(*name));
+    HANDLE t = NULL;
+    if (name) {
+        to_wide(path, name, MAX_PATH);
+        t = CreateThread(NULL, 0, file_answer, name, 0, NULL);
+    }
     if (t)
         CloseHandle(t);
+    else
+        free(name);
 }
 
 /* dlg:ID -- the next dialog of Windows's (a message box, the colour or the font dialog) answered with that
@@ -2086,13 +2154,8 @@ static void start_file_answer(const char *path)
 static DWORD WINAPI dlg_answer(LPVOID p)
 {
     int id = (int)(intptr_t)p;
-    for (int k = 0; k < 100; k++) {
-        Sleep(100);
-        HWND dlg = NULL;
-        EnumThreadWindows(g_main_thread, find_dialog, (LPARAM)&dlg);
-        if (!dlg)
-            continue;
-        Sleep(300);
+    HWND dlg = await_dialog(0);
+    for (int k = 0; dlg && k < 5 && await_loaded(dlg, 0); k++) {
         if (g_dlgshot[0]) {
             save_window(dlg, g_dlgshot);
             g_dlgshot[0] = 0;
@@ -2104,7 +2167,8 @@ static DWORD WINAPI dlg_answer(LPVOID p)
             PostMessageW(b, BM_CLICK, 0, 0);
         else
             PostMessageW(dlg, WM_COMMAND, (WPARAM)id, 0);
-        return 0;
+        if (answered(dlg))
+            break;
     }
     return 0;
 }
