@@ -1,0 +1,160 @@
+# A13: gxBasic toward VB6
+
+Not started. Whether and when it starts is the user's call (2026-12-23). The list comes from the General session's
+comparison of gxBasic with Visual Basic 6. On 2026-12-23 it was checked against the code and corrected (file:line
+below). COM, OCX, `CreateObject`/`GetObject` and OLE stay out, as `lang\doc\gxbasic.md` says ("never").
+
+## Why so many members fail: the design-time tables
+
+gxBasic finds a control's members by name with `ncomp_member(comp, name, NCL_BASIC)` (`gx\basic\gxgui.c:626`). It
+accepts only the entries of AESXCL's component tables (`aesxcl\ncomp\ncdesc.c`) that are flagged `NCM_GET`, `NCM_SET`
+or `NCM_METHOD` (`ncdesc.c:810-826`). Drawn controls go to `gxdraw_invoke` first (`gx\basic\gxdraw.c:1185`). Any
+other name returns 0, and `gx_ocall` raises error 438 (`lang\src\gxrt\gxobj.c:250`).
+
+So a property the designer sets is not there at run time when its entry has no flag. Examples are Width, Height and
+ToolTipText (`i_EDIT`, `ncdesc.c:98-111`), Password, Alignment and MultiSelect. AESXCL's own `ax_member_get`/`set`
+(`aesxcl\ax_desc.c:3069`) already knows most of them by their Delphi names: Left, Top, Width, Height, Tag, TabOrder,
+TabStop, SelStart, SelLength, SelText, MaxLength, PasswordChar, Sorted, TopIndex, Selected, Hint and Font.\*. Most
+of part 1 is therefore flags and a few `NCM_METHOD` entries in `ncdesc.c`, plus a run-time path to those setters,
+not new library code. The C API has them too (`aesxcl\aesxcl.h`):
+
+- `ax_set_bounds` (187) and `ax_set_left/top/width/height`, with getters.
+- `ax_set_font(c, name, size, style)` (555), `ax_set_color` (552), `ax_set_hint` (587).
+- `ax_set_sel_start/_length/_text` (254-260), `ax_set_max_length` (250), `ax_set_password_char` (252).
+- `ax_set_sorted` (337), `ax_items_insert` (325), `ax_set_item` (330), `ax_set_selected`/`ax_sel_count` (333-335),
+  `ax_set_top_index` (338).
+- `ax_set_tab_order` (214), `ax_set_tab_stop` (216), `ax_set_tag` (218), `ax_active_control` (222).
+- `ax_set_key_preview` (315), `ax_on_key_down` (142; there is no `ax_on_key_up`), `ax_on_close_query` (147).
+- `ax_on_mouse_down/move/up/over/wheel` (647-662), `ax_popup` (809).
+
+## The gaps (checked 2026-12-23)
+
+### 1. Controls and forms
+
+- **a) Handlers dropped without a word.**
+  - `i_formdef` (`lang\src\gxbasic\emit.c:5744`) wires only the 14 names of `events[]`: Click, Change, Timer,
+    GotFocus, LostFocus, KeyPress, DblClick, Paint, PathChange, PatternChange, Find, Replace, Execute, DrawCell.
+  - On forms it wires Form_Load, Form_Initialize, Form_Resize, Form_Unload and Form_LanguageChange. Form_Load and
+    Form_Initialize count only when they have no parameters; otherwise they are skipped without a message
+    (`emit.c:6026-6044`).
+  - A `Sub` for any other event is not wired, and nothing is said. Examples: `Text1_KeyDown`, `List1_Scroll`,
+    Form_Click, Form_KeyDown, Form_Activate, Form_QueryUnload, Form_Paint, Form_Terminate.
+  - The compiler has no warnings at all. There are only two errors: an event the control lacks (`emit.c:5788`), and
+    wrong parameters (`:5806`).
+  - MouseDown, MouseMove and MouseUp are in the tables for PictureBox, View and Shape (`ncdesc.c:584-597`), but
+    gxBasic has no handlers for them (`lang\src\gxrt\gxrt.h:427`).
+  - First step: a warning for every `<control>_<event>` and `Form_<event>` Sub that is not wired.
+- **b) Common members.**
+  - Error 438: Left, Top, Width, Height, Tag, TabIndex, TabStop, Font, FontName, ToolTipText, MousePointer,
+    Container, Parent and hWnd.
+  - BackColor works only on PictureBox, Panel, Toolbar and Shape. ForeColor works on PictureBox, and can be set on
+    DrawGrid. FontSize and FontBold work on PictureBox only.
+  - Refresh exists on PictureBox and on the drive, folder and file lists. Move and ZOrder exist on no control.
+- **c) TextBox.**
+  - Missing: SelStart, SelLength, SelText, MaxLength, PasswordChar, Alignment. (Password and Alignment exist only
+    at design time.)
+  - Locked can be set but not read.
+  - RichTextBox has SelText (set only), `Select(start, length)` and SelFontName and related members
+    (`ncdesc.c:192-207`).
+- **d) ListBox and ComboBox.**
+  - They have AddItem with one argument, Clear, RemoveItem, ListCount, List(i) read-only, Text read-only and
+    ListIndex (`ncdesc.c:124-131`).
+  - Missing: assignment to List(i), ItemData, Selected, SelCount, NewIndex, TopIndex, Sorted, and AddItem with an
+    index. FileListBox does have Selected(i) (`gxdraw.c:1098`).
+- **e) Form.**
+  - `gx_form_invoke` knows Show, Hide, Controls, Caption and Visible (`gxgui.c:494-551`).
+  - Missing: Left, Top, Width, Height, Move, WindowState, KeyPreview, ActiveControl, Icon, Enabled, PopupMenu,
+    Refresh, SetFocus, ZOrder, Cls, PrintForm.
+  - A PopupMenu component has Popup(X, Y) and PopupAtCursor (`ncdesc.c:572`). Form.PopupMenu could use them.
+- **f) Controls at run time.**
+  - `Load` takes only a form: "Load takes a form" (`builtin.c:1352-1356`). So `Load opt(1)` for a control array is
+    refused.
+  - `Me.Controls` makes a new Collection, without keys (`gxgui.c:508-524`). `Controls(1)` and `Controls("Text1")`
+    give 438, because Controls takes no arguments. `Me.Controls.Item(1)`, `.Count` and `For Each` do work.
+  - `Controls.Add` only adds to that temporary collection, so no control appears.
+- **g) ListView and tabs.**
+  - VB's ListView is gxBasic's "TableView": its ColumnHeaders and MultiSelect exist only at design time. Programs
+    cannot add rows, and it has no events (`ncdesc.c:223,630`).
+  - The page control, "TabStrip", has Tab and Tabs and no events (`:497,654`). TabControl does have a Change event
+    (`:653`).
+- **h) PictureBox.**
+  - Missing: Point, PaintPicture, TextWidth, TextHeight, Scale, Image, DrawStyle, DrawMode, AutoSize, FontName,
+    FontItalic, hDC.
+  - It has Picture, ForeColor, BackColor, Cls, PSet, Line, Circle, Print, Refresh, FillColor, FillStyle, DrawWidth,
+    CurrentX/Y, ScaleWidth/Height, AutoRedraw, FontSize, FontBold and ScaleMode (`ncdesc.c:259-279`,
+    `gxdraw.c:801-866`).
+
+### 2. Language and library
+
+- **Statements.**
+  - `On x GoTo/GoSub` stops with "comes in a later phase" (`parse.c:1822`).
+  - `On Error GoTo -1` is refused: only a label or 0 is allowed (`parse.c:1487-1497`).
+  - LSet, RSet, Lock, Unlock and `Width #` are not handled.
+  - `Date =` and `Time =` are refused: Date and Time are read-only builtins (`builtin.c:209`).
+- **Functions.**
+  - On gxBasic's "later" list (`i_LATER`, `builtin.c:282-284`): CDec, Filter, MidB, CallByName, Partition,
+    SendKeys, AppActivate, GetAttr, SetAttr, Erl. LeftB, RightB, AscB and ChrB are there too.
+  - Not there at all: CVErr, IsError, ChDrive, InStrB, SavePicture, LoadResPicture, LoadResData.
+  - Format takes at most 2 arguments (`builtin.c:229`).
+  - `i_LATER` also lists CreateObject and GetObject, which the doc calls "never". The message and the doc should
+    agree.
+- **Settings.** GetSetting, SaveSetting, DeleteSetting and GetAllSettings are missing.
+- **Financial.** All are missing: Pmt, FV, PV, NPV, NPer, Rate, IPmt, PPmt, IRR, MIRR, SLN, SYD, DDB.
+- **Objects.**
+  - Screen has Width, Height, TwipsPerPixelX/Y and MousePointer (`builtin.c:1518-1532`). Missing: ActiveForm,
+    ActiveControl, Fonts, FontCount.
+  - App.HelpFile is a read-only stub that returns "" (`:1414,1468`). App.LogEvent is missing.
+  - Err has Number, Description, Source, LastDllError, Raise and Clear (`:1538-1578`). Missing: HelpFile,
+    HelpContext.
+  - MsgBox and InputBox take at most 3 arguments (`builtin.c:259-260`). VB6 adds helpfile and context, and
+    InputBox's xpos and ypos. These are compile errors, not 438.
+
+### 3. Classes
+
+`New` makes only Collection and CommonDialog (`emit.c:1022-1031`). The run time's other classes are Picture,
+Control and the control-array object.
+
+Missing:
+
+- Printer, with ShowPrinter.
+- Database and Recordset (SQLite first).
+- Dictionary, FileSystemObject, TextStream.
+- HTTP, Socket.
+- StdFont, RegExp, JSON, XML.
+
+The General session suggested that printing, the database and the network belong to both languages: one C library,
+used by gxBasic's classes and by gxPascal's units.
+
+### 4. Later
+
+UserControl, data-bound controls, a real scroll bar, diagonal lines (VB's Line control), ScaleMode beyond
+PictureBox's, MDI.
+
+### 5. The documentation
+
+Parts of `lang\doc\gxbasic.md` describe the NappBuilder days:
+
+- Line 285, "**Forms are layouts:** no Left/Top/Width/Height", contradicts line 72 (controls placed by Left, Top,
+  Width and Height, in pixels).
+- Line 290: "ShowPrinter is not there; programs print with NAppGUI."
+- Lines 295, 313 and 317 give Linux "with GTK 3" and the dialogs, Clipboard and Screen as GTK's. They are
+  AESXCL's now (`ax_message_dlg`, `ax_clipboard_*`, `gxgui.c:760, 806-835`).
+- Lines 368-369 say GemX's forms are NAppGUI's. Line 394 says timers tick in NAppGUI's loop.
+- Lines 5-8 name the web and GemX as "NappBuilder's targets".
+- Lines 103-105 do not say that other Form_ handlers are ignored.
+
+## Steps (a proposal; each one ends in tests under `lang\tests\basic`)
+
+| Step | What |
+|------|------|
+| V1 | **Handlers.** Warn about every unwired `<control>_<event>` and `Form_<event>` Sub. Wire KeyDown, KeyUp, MouseDown, MouseMove, MouseUp and Scroll on controls. On forms, wire Click, DblClick, KeyDown, KeyUp, KeyPress, the mouse events, Activate, Deactivate, QueryUnload, Paint and Terminate. Wire ListView's Click and ItemClick and TabStrip's Click. |
+| V2 | **Common members at run time.** Flag the designer's entries, and add a run-time path to `ax_member_get`/`set` for Left, Top, Width, Height, Move, Tag, TabIndex, TabStop, ToolTipText, Font and Font\*, BackColor, ForeColor, MousePointer, Parent, Container, hWnd, ZOrder and Refresh on every control. |
+| V3 | **Each control's members.** TextBox (1c), the lists (1d), the Form (1e), ListView rows (ListItems.Add, SubItems), TabStrip, PictureBox (1h). |
+| V4 | **Controls at run time.** `Load ctl(i)` and `Unload ctl(i)` for control arrays; `Controls(i)` and `Controls("name")`; `Controls.Add`. |
+| V5 | **The language.** The statements, functions, settings (an INI file per program off Windows, the registry on Windows, as VB's), the financial functions, and Screen, App and Err (part 2). Fix `gxbasic.md` (part 5). |
+| V6 | **Classes.** First the ones that are run time only: Dictionary, FileSystemObject with TextStream, StdFont, RegExp. Then Printer, Database and Recordset on SQLite, HTTP and Socket, JSON and XML, shared with gxPascal where it fits. |
+| V7 | **Later** (part 4), each its own decision. |
+
+Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
+`lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what
+changed.

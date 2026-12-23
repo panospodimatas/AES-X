@@ -228,6 +228,7 @@ they build unchanged:
 | A10 | Web: a canvas shell for the browser target (WebAssembly), as NappBuilder has now | the same tests pass in a browser |
 | A11 | Port the NAppGUI apps and NappBuilder's IDE (as AESBuilder, on the SDK) | no program links NAppGUI |
 | A12 | Remove NAppGUI: `gem/nappgui`, NappAES, the recipes, NappBuilder's NAppGUI builds | nothing refers to it |
+| A13 | gxBasic toward VB6 (`doc/a13-plan.md`, 2026-12-23): handlers it drops, controls' run-time members, controls made at run time, the missing statements, functions and classes. Not started: the user decides whether and when | each step's tests behave as VB6's documentation says |
 
 **Pure C track (parallel, from A2):** legacy Atari programs are recompiled from Pure C sources (the
 user, 2026-12-02: sources, not 68k binaries). Pure C assumes a 16-bit `int`, which clang cannot give;
