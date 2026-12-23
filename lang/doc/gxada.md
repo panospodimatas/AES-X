@@ -68,6 +68,39 @@ full conformity.
 
 To repeat it: `acats.py windows-x64`, or `acats.py linux-x64` and then `acats-vm.py` (`lang/tests/gxada/acats`).
 
+## Real programs: 18 Alire crates
+
+2026-12-23: 18 crates from [Alire](https://alire.ada.dev/) (compilers, compression, pictures, PDF, XML, cryptography, numerics)
+compiled with gxAda and with GNAT 16.1 on Windows x64, their tests run with both, and every output and file compared.
+15 of the 18 build as they are, and `json` with one line of its settings left out. Of 234 test runs none is wrong: 210 give the
+same output and files as GNAT 16.1's to the byte, and in the other 24 only times, random numbers and the wording of
+tracebacks differ, but for `zipada`'s picture (below). `mathpaqs`' `test_float_poly` did not end within 9 minutes with either compiler.
+Not run: `vss_text`'s 28, `yeison`'s demo, and the XML conformance suites, which are not in `xmlada`'s archive.
+
+They found six faults in the compiler, all fixed, each with a test in `lang/tests/gxada`:
+
+| Fault | Test |
+| --- | --- |
+| **Wrong branch of a `case` with `others`**, in a generic instance, beside a wide range of values | `t12_cases` |
+| `Storage_Error` from a plain `new` passed over a handler in the same procedure | `t12_cases` |
+| Compiler never ended: a bound such as `Rec.Part'Range` in a nested procedure | `t11_bounds` |
+| Compiler crashed with `-g`: array bounds beyond 32 bits | `t11_bounds` |
+| A parameter whose type comes from a `limited with`, used in a nested procedure, was refused | `t14_limwith` |
+| `-Og` was refused; it is now `-O1` | |
+
+Not faults of gxAda:
+
+- `json`, `yeison`, and two test programs of `hac`: GNAT 16.1 refuses the same lines. Without its `No_Implementation_Extensions` line, `json` builds and passes.
+- `vss_text`: refused by both. One refusal is common to both. The other is only GNAT's newer front end's (GCC 17): a deferred
+  constant returned by an expression function "is frozen before completion". Not settled whether Ada's rules ask for that.
+- `zipada`'s LZMA encoder, with `-O2`: one of the test pictures comes back with 12 wrong bytes, and right with `-O1` or with GNAT 16.1.
+  The encoder changes a record by its own name while the same record is also an `in out` parameter. RM 6.2 calls that a bounded
+  error, and the old value may be read. Where Ada promises the new value (`aliased` parameters, tagged, limited and atomic types)
+  gxAda gives it: `t13_alias`.
+
+GPRbuild works with gxAda, through a configuration file (`--config=`). The scripts are in `lang/tests/gxada/crates`; the crates
+themselves are not in this repository.
+
 ## Building it
 
 Everything is built on Windows; a VM only runs finished Linux programs. No MSYS2. The scripts are in `lang/src/gxada/tools`
@@ -96,6 +129,7 @@ The patches (`lang/src/gxada/patches`), for `gnat_src` unless said otherwise:
 | `apply-raise-gcc.py` | A declaration that Clang's `unwind.h` lacks |
 | `apply-adaint-spawn.py`, `apply-env-utf8.py` | Arguments and the environment in UTF-16 on Windows; they were ANSI |
 | `apply-stack-guard.py` | Stack overflow on Windows (after `apply-raise-gcc.py`) |
+| `apply-crate-fixes.py` | Six compiler faults the Alire crates found (above); its paths start at `llvm-interface` |
 
 Tests: `lang/tests/gxada/test.py [linux]`, and `lang/tests/gxada/acats`.
 

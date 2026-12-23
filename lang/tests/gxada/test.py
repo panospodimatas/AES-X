@@ -7,7 +7,7 @@ GX = 'D:/claudelocal/gxada/sdk/bin/gxada.exe'
 ENV = dict(os.environ, PATH=r'C:\Windows\System32;C:\Windows')
 OUT = tempfile.mkdtemp(prefix='gxada-', dir='D:/claudelocal/gxada/build')
 PROGS = {'hello': ('t1_hello/hello.adb', []), 'generics': ('t2_generics/gen.adb', []), 'exceptions': ('t3_exceptions/exc.adb', ['-gnata']),
-         'controlled': ('t4_controlled/ctlmain.adb', []), 'tasks': ('t5_tasks/tsk.adb', []), 'environment': ('t8_environment/envs.adb', []), 'stack': ('t10_stack/stack.adb', []), 'cfile': ('t7_cfile/withc.adb', [HERE + '/t7_cfile/twice.c'])}
+         'controlled': ('t4_controlled/ctlmain.adb', []), 'tasks': ('t5_tasks/tsk.adb', []), 'environment': ('t8_environment/envs.adb', []), 'stack': ('t10_stack/stack.adb', []), 'cases': ('t12_cases/cases.adb', []), 'alias': ('t13_alias/alias.adb', []), 'limwith': ('t14_limwith/limwith.adb', []), 'bounds': ('t11_bounds/bounds.adb', []), 'cfile': ('t7_cfile/withc.adb', [HERE + '/t7_cfile/twice.c'])}
 def gx(*a, exe=GX, cwd=OUT):
     p = subprocess.run([exe, *a], cwd=cwd, env=ENV, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=100)
     return p.returncode, p.stdout + p.stderr
