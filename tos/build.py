@@ -34,6 +34,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(REPO, 'lang', 'src', 'third'))
+import third  # noqa: E402
 GEMX = os.environ.get('AXL_GEMX', r'D:\claudelocal\wt\GemX')
 TC = os.environ.get('AXL_M68K', r'D:\claudelocal\m68k-mint')
 CTOP = os.environ.get('AXL_CROSS', r'D:\claudelocal\aesxcl-sdk')
@@ -255,6 +257,9 @@ def gx():
     libdir = os.path.join(SDK, 'lib')
     for name, srcs in libs:
         objs = compile('gx_' + name, srcs, inc)
+        if name == 'nprt':                  # (gxPascal group 4: zlib-ng's C in it, linked when used; no SQLite here)
+            for tname, tsrcs, tflags in third.groups('tos'):
+                objs += compile('gx_' + tname, tsrcs, inc + tflags)
         a = os.path.join(libdir, 'lib%s.a' % name)
         if os.path.exists(a):
             os.remove(a)

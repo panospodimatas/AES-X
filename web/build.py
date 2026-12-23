@@ -28,6 +28,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import emenv  # noqa: E402
+sys.path.insert(0, os.path.join(REPO, 'lang', 'src', 'third'))
+import third  # noqa: E402
 
 GEMX = os.environ.get('AXWEB_GEMX', r'D:\claudelocal\wt\GemX')
 TOP = os.environ.get('AXWEB_TOP', r'D:\claudelocal\aesxcl-web')
@@ -192,22 +194,25 @@ def includes():
             ['-I' + os.path.join(d, 'include', s) for s in ('', 'cairo', 'freetype2', 'pixman-1', 'fribidi')])
 
 
-def library(env, name, srcs, extra=()):
-    """lib\\NAME.a from the sources (C, or C++ for .cpp), their objects in obj\\NAME (several at once)"""
+def library(env, name, srcs, extra=(), more=()):
+    """lib\\NAME.a from the sources (C, or C++ for .cpp), their objects in obj\\NAME (several at once); MORE: (source,
+    its own flags) pairs into it too"""
     tools = emenv.tools()
     od = os.path.join(OBJ, name)
     shutil.rmtree(od, ignore_errors=True)
     os.makedirs(od)
 
     def one(s):
+        s, own = s if isinstance(s, tuple) else (s, [])
         o = os.path.join(od, os.path.basename(os.path.dirname(s)) + '_' + os.path.splitext(os.path.basename(s))[0] + '.o')
         cxx = s.endswith(('.cpp', '.cxx'))
         return o if run([tools['em++' if cxx else 'emcc']] + (CXXFLAGS if cxx else CFLAGS) + includes() + list(extra) +
-                        ['-c', s, '-o', o], env) else None
+                        own + ['-c', s, '-o', o], env) else None
+    srcs = list(srcs) + list(more)
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
         done = list(pool.map(one, srcs))
     objs = [o for o in done if o]
-    failed = [os.path.basename(s) for s, o in zip(srcs, done) if not o]
+    failed = [os.path.basename(s[0] if isinstance(s, tuple) else s) for s, o in zip(srcs, done) if not o]
     if failed:
         die('%d failed: %s' % (len(failed), ' '.join(failed)))
     lib = os.path.join(OUT, 'lib', name + '.a')
@@ -350,7 +355,9 @@ def gx_libraries(env):
             ('bgi', cfiles(os.path.join(lang, 'bgi'))), ('gx', cfiles(gx)),
             ('gxbasic', cfiles(os.path.join(gx, 'basic')) + [os.path.join(lang, 'ncomp', 'ncdialog.c')]),
             ('gxpgui', cfiles(os.path.join(gx, 'pascal')))]
-    got = [library(env, 'lib' + n, srcs, inc) for n, srcs in libs]
+    # (gxPascal group 4: zlib-ng's and SQLite's C in libnprt.a, linked when used -- each group with its own flags)
+    more = {'nprt': [(s, f) for _, srcs, f in third.groups('web') for s in srcs]}
+    got = [library(env, 'lib' + n, srcs, inc, more.get(n, ())) for n, srcs in libs]
     # (G5) the BGI without its window (BGI_NO_WINDOW), for a program node runs (gxtest.py's console cases): no page, no
     # GemX AES nor VDI to link with
     got.append(library(env, 'libbgi_node', cfiles(os.path.join(lang, 'bgi')), inc + ['-DBGI_NO_WINDOW']))
