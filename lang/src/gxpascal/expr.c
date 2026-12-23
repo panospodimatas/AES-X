@@ -1425,7 +1425,16 @@ static Node **i_match_args(P *p, Node **args, int nargs, Param *params, int npar
             continue;
         }
         if (a->k == E_CALL && a->noparens && pa->ty->k == T_PROC)
-            s += 2;
+        {
+            /* a routine or method as a value: better where its parameters (and its object) are the
+               procedure type's, as with an overload for "of object" and one for a routine */
+            Sym *o;
+            int fits = 0;
+            for (o = a->sym; o != NULL && !fits; o = o->overload)
+                if (o->proc != NULL && type_same(pa->ty, i_proc_type(p, o->proc)))
+                    fits = 1;
+            s += fits ? 3 : 1;
+        }
         else if (!p_assignable(p, pa->ty, a))
         {
             if (report)
@@ -1437,6 +1446,20 @@ static Node **i_match_args(P *p, Node **args, int nargs, Param *params, int npar
             s += 3;
         else if (pa->ty->k == a->ty->k)
             s += 2;
+        else if (pa->ty->k == T_OPEN && pa->ty->base != NULL && pa->ty->base != p->np->t_varrec)
+        {
+            /* [',', ';'] for array of Char before array of string: as its elements fit the element type */
+            Node *list = a->k == E_SETCONS ? a : (a->k == E_CONST && a->v.k == V_SET && a->a != NULL) ? a->a : NULL;
+            int k, worst = 3;
+            for (k = 0; list != NULL && k < list->nargs; k++)
+            {
+                Type *et = list->args[k]->ty;
+                int es = type_same(pa->ty->base, et) ? 3 : type_host(pa->ty->base)->k == type_host(et)->k ? 2 : 1;
+                if (es < worst)
+                    worst = es;
+            }
+            s += list != NULL && list->nargs > 0 ? worst : 1;
+        }
         else
             s += 1;
         out[i] = report ? p_convert(p, a, pa->ty, ar_printf(p->np, "the argument for '%s'", pa->name)) : a;
@@ -1721,14 +1744,26 @@ static Node *i_method_call(P *p, Node *obj, Sym *msym, Pos pos, int nodispatch)
     Node **args;
     if (!parens && msym->k == SK_PROC && !msym->proc->isctor)
     {
-        /* obj.Method without arguments it needs: the method as a value (an event's) */
-        int i, nreq = 0;
+        /* obj.Method without arguments it needs: the method as a value (an event's); an overload
+           that needs none is called ('42'.ToInteger beside the class's ToInteger(S)) */
+        int i, nreq = 0, bare = 0;
+        Sym *o;
         for (i = 0; i < msym->proc->nparams; i++)
         {
             if (msym->proc->params[i].def == NULL)
                 nreq = i + 1;
         }
-        if (nreq > 0)
+        for (o = msym->overload; o != NULL && !bare; o = o->overload)
+        {
+            int oreq = 0;
+            if (o->k != SK_PROC)
+                continue;
+            for (i = 0; i < o->proc->nparams; i++)
+                if (o->proc->params[i].def == NULL)
+                    oreq = i + 1;
+            bare = oreq == 0;
+        }
+        if (nreq > 0 && !bare)
         {
             n->sym = msym;
             n->a = obj;
@@ -2193,6 +2228,53 @@ static Node *i_typecast(P *p, Type *t, Pos pos)
 /*---------------------------------------------------------------------------*/
 
 /* After a name: the routine's call, a field of a with, a constant, ... */
+/* TRec.Create(...) makes one; TRec.Method a class method; TRec.X a constant or class var; for a plain type its
+ * helper's (string.Join, Integer.Parse): rt the record or the helper, at its '.' */
+static Node *i_type_member(P *p, Type *rt, const char *tname)
+{
+    Node *n;
+    const char *mname;
+    Sym *m;
+    Pos mpos;
+    p_next(p);
+    i_skip_specialize(p);
+    mpos = TOK.pos;
+    mname = p_ident(p);
+    m = class_find(rt, np_lower(p->np, mname));
+    if ((m == NULL || m->k == SK_PROC) && TOK.k == TK_LT && i_generic_member(p, rt, mname))
+    {
+        /* TRec.From<Integer>(...): a generic class method's instance */
+        return p_generic_member_call(p, p_const_node(p, rt, mpos), rt, mname, mpos);
+    }
+    if (m == NULL)
+    {
+        np_error(p->np, mpos, "the record %s has no member '%s'", tname, mname);
+        return i_int_node(p, 0, NULL, mpos);
+    }
+    if (m->k == SK_PROC)
+    {
+        Node *dummy = p_const_node(p, rt, mpos);
+        if (m->proc->isrecctor)
+        {
+            n = i_method_call(p, dummy, m, mpos, 0);
+            n->a = NULL;
+            n->isctorcall = 1;
+            n->ty = rt;
+            return n;
+        }
+        if (!m->proc->isclassmethod)
+        {
+            np_error(p->np, mpos, "'%s' needs a record, not its type", mname);
+            return i_int_node(p, 0, NULL, mpos);
+        }
+        return i_method_call(p, dummy, m, mpos, 0);
+    }
+    if (m->k == SK_CONST || (m->k == SK_VAR && m->classvar))
+        return i_member_access(p, NULL, m, mpos);
+    np_error(p->np, mpos, "'%s' needs a record, not its type", mname);
+    return i_int_node(p, 0, NULL, mpos);
+}
+
 static Node *i_name(P *p, Sym *s, Pos pos, int withno, int statement)
 {
     Node *n;
@@ -2230,50 +2312,28 @@ static Node *i_name(P *p, Sym *s, Pos pos, int withno, int statement)
     case SK_TYPE:
         if (TOK.k == TK_LPAREN)
             return i_typecast(p, s->ty, pos);
+        if (TOK.k == TK_DOT && s->ty != NULL && !i_advrec(s->ty) && !type_isclasslike(s->ty) && s->ty->k != T_INTF &&
+            s->ty->k != T_CLASSREF && p_helper_for(p, s->ty) != NULL)
+            /* Integer.Parse, Char.IsDigit: the type's helper's class members */
+            return i_type_member(p, p_helper_for(p, s->ty), s->name);
         if (i_advrec(s->ty) && TOK.k == TK_DOT)
+            return i_type_member(p, s->ty, s->name);
+        if (TOK.k == TK_DOT && s->ty != NULL && s->ty->k == T_ENUM && s->ty->values != NULL &&
+            lex_peek(p->lx)->k == TK_ID)
         {
-            /* TRec.Create(...) makes one; TRec.Method a class method; TRec.X a constant or class var */
-            Type *rt = s->ty;
-            const char *mname;
-            Sym *m;
-            Pos mpos;
-            p_next(p);
-            i_skip_specialize(p);
-            mpos = TOK.pos;
-            mname = p_ident(p);
-            m = class_find(rt, np_lower(p->np, mname));
-            if ((m == NULL || m->k == SK_PROC) && TOK.k == TK_LT && i_generic_member(p, rt, mname))
-            {
-                /* TRec.From<Integer>(...): a generic class method's instance */
-                return p_generic_member_call(p, p_const_node(p, rt, mpos), rt, mname, mpos);
-            }
-            if (m == NULL)
-            {
-                np_error(p->np, mpos, "the record %s has no member '%s'", s->name, mname);
-                return i_int_node(p, 0, NULL, mpos);
-            }
-            if (m->k == SK_PROC)
-            {
-                Node *dummy = p_const_node(p, rt, mpos);
-                if (m->proc->isrecctor)
+            /* TStringSplitOptions.ExcludeEmpty: an enumeration's value by its type's name (Delphi's) */
+            const char *vname = lex_peek(p->lx)->text;
+            int i;
+            for (i = 0; i < s->ty->nvalues; i++)
+                if (np_eq(s->ty->values[i]->name, vname))
                 {
-                    n = i_method_call(p, dummy, m, mpos, 0);
-                    n->a = NULL;
-                    n->isctorcall = 1;
-                    n->ty = rt;
+                    Sym *v = s->ty->values[i];
+                    p_next(p);
+                    p_next(p);
+                    n = p_const_node(p, v->ty, pos);
+                    n->v = v->v;
                     return n;
                 }
-                if (!m->proc->isclassmethod)
-                {
-                    np_error(p->np, mpos, "'%s' needs a record, not its type", mname);
-                    return i_int_node(p, 0, NULL, mpos);
-                }
-                return i_method_call(p, dummy, m, mpos, 0);
-            }
-            if (m->k == SK_CONST || (m->k == SK_VAR && m->classvar))
-                return i_member_access(p, NULL, m, mpos);
-            np_error(p->np, mpos, "'%s' needs a record, not its type", mname);
-            return i_int_node(p, 0, NULL, mpos);
         }
         /* a class's name as a value: its class table (TFoo.Create, x is TFoo); an object's, for TObj.Init */
         if (s->ty == NULL)
@@ -2305,10 +2365,16 @@ static Node *i_name(P *p, Sym *s, Pos pos, int withno, int statement)
         if (pr->ofclass != NULL)
         {
             /* a method by its name: on Self, or on the object of a with */
-            Node *obj = withno == -2 ? i_self(p, pos, 1) : withno >= 0 ? i_withref(p, withno, pos) : NULL;
+            Node *obj = withno == -2 ? i_self(p, pos, 0) : withno >= 0 ? i_withref(p, withno, pos) : NULL;
+            if (obj == NULL && withno == -2 && pr->isclassmethod)
+                /* a static class method's sibling (a record's or a helper's, no Self): by its type */
+                return i_method_call(p, p_const_node(p, pr->ofclass, pos), s, pos, 0);
             if (obj == NULL)
             {
-                np_error(p->np, pos, "the method '%s' needs an object", s->name);
+                if (withno == -2)
+                    (void)i_self(p, pos, 1);
+                else
+                    np_error(p->np, pos, "the method '%s' needs an object", s->name);
                 return i_int_node(p, 0, NULL, pos);
             }
             return i_method_call(p, obj, s, pos, 0);
@@ -2658,6 +2724,12 @@ Node *p_designator(P *p, int statement)
         p_next(p);
         e = i_name(p, s, pos, withno, statement);
     }
+    else if (TOK.k == KW_STRING && lex_peek(p->lx)->k == TK_DOT && p_helper_for(p, p->np->t_str) != NULL)
+    {
+        /* string.Join(...), string.Empty: the string helper's class members */
+        p_next(p);
+        e = i_type_member(p, p_helper_for(p, p->np->t_str), "string");
+    }
     else if (TOK.k == KW_STRING)
     {
         /* string(x) */
@@ -2713,6 +2785,13 @@ static Node *i_factor(P *p)
     {
         n = i_str_node(p, TOK.str, TOK.slen, pos);
         p_next(p);
+        if (TOK.k == TK_DOT && p_helper_for(p, p->np->t_str) != NULL)
+        {
+            /* 'a,b'.Split([',']), 'x'.Length: a string's helper (a one-character literal a string too) */
+            n = i_selectors(p, p_convert(p, n, p->np->t_str, "a string"));
+            if (n->k == E_PROP)
+                n = p_prop_read(p, n);
+        }
         return n;
     }
     case KW_NIL:

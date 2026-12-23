@@ -1449,10 +1449,16 @@ static char *i_method_callc(E *e, Node *n)
         {
             /* (a managed one the temporary owns: its last one released first, as i_hold does) */
             const char *t = i_temp(e, obj->ty);
-            {
-                const char *q1 = ctype(e, obj->ty), *q2 = ex(e, obj);
-                self = i_fmt(e, "(%s__fini(&%s), %s = %s, &%s)", q1, t, t, q2, t);
-            }
+            const char *q2 = ex(e, obj);
+            /* a helper's Self of a string (S.Trim.ToUpper), an interface or a dynamic array: their own release */
+            if (obj->ty->k == T_STR)
+                self = i_fmt(e, "(gx_sfree(&%s), %s = %s, &%s)", t, t, q2, t);
+            else if (obj->ty->k == T_INTF)
+                self = i_fmt(e, "(np_ifree(&%s), %s = %s, &%s)", t, t, q2, t);
+            else if (obj->ty->k == T_DYN)
+                self = i_fmt(e, "(np_dfree((void **)&%s, sizeof(*%s), %s), %s = %s, &%s)", t, t, i_elops(e, obj->ty->base), t, q2, t);
+            else
+                self = i_fmt(e, "(%s__fini(&%s), %s = %s, &%s)", ctype(e, obj->ty), t, t, q2, t);
         }
         else
         {
@@ -3175,7 +3181,17 @@ static char *i_builtin(E *e, Node *n)
         }
     case B_MOVE:
         {
-            const char *q1 = i_addr(e, a[1]), *q2 = i_addressable(a[0]) ? i_addr(e, a[0]) : ex(e, a[0]), *q3 = ex(e, a[2]);
+            const char *q1 = i_addr(e, a[1]), *q2, *q3;
+            if (a[0]->k == E_STRCHAR && a[0]->a->ty->k == T_STR)
+            {
+                /* Move(S[1], ...) from a string: its bytes read, the string not made its own (a constant's
+                   copy would be no one's) */
+                const char *s1 = exb(e, a[0]->a), *s2 = ex(e, a[0]->b);
+                q2 = i_fmt(e, "(np_s2pchar(%s) + (%s) - 1)", s1, s2);
+            }
+            else
+                q2 = i_addressable(a[0]) ? i_addr(e, a[0]) : ex(e, a[0]);
+            q3 = ex(e, a[2]);
             return i_fmt(e, "memmove((void *)%s, (const void *)%s, (size_t)(%s))", q1, q2, q3);
         }
     case B_INCLUDE:

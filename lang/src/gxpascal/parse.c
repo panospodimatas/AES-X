@@ -1307,7 +1307,7 @@ static void i_text_start(P *p, GenText *g)
 /* A type's text, up to its ';': class/record/object/interface ... end, or anything else */
 static void i_skip_typedecl(P *p)
 {
-    int depth = 0;
+    int depth = 0, parens = 0;
     for (;;)
     {
         switch ((int)TOK.k)
@@ -1315,8 +1315,16 @@ static void i_skip_typedecl(P *p)
         case TK_EOF:
             return;
         case TK_SEMI:
-            if (depth == 0)
+            /* (not a parameter list's: reference to procedure(A: T1; B: T2)) */
+            if (depth == 0 && parens == 0)
                 return;
+            break;
+        case TK_LPAREN:
+            parens++;
+            break;
+        case TK_RPAREN:
+            if (parens > 0)
+                parens--;
             break;
         case KW_RECORD:
         case KW_OBJECT:
