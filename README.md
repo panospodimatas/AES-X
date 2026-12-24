@@ -33,7 +33,7 @@ BSDs, and on GemX, in each system's own current look.
   windows, events, menus and dialogs from the OS, drawing from the OS's own graphics where that
   is the better fit (GDI on Windows) and cairo elsewhere. On GemX the AES is the real one.
 - **One toolkit:** AESXCL, components modelled on the VCL's, on the AES, in C, C++ (C++Builder style), Pascal
-  (Delphi style) and Basic (Visual Basic style), drawn in each system's current theme.
+  (Delphi style), Basic (Visual Basic style) and Ada, drawn in each system's current theme.
 - **An SDK first:** headers, a library and a build command, for the command line and any editor
   (Geany, for example).
 - **Then an IDE:** AESBuilder, like NappBuilder (form designer, Object Inspector), on the same SDK.
@@ -46,7 +46,7 @@ BSDs, and on GemX, in each system's own current look.
 | C | NappBuilder's C (llvm-mingw) | Pure C |
 | BASIC | **gxBasic**, from NappBasic (Visual Basic 6, BASIC to C, no COM) | HiSoft BASIC, GFA BASIC |
 | Pascal | **gxPascal**, from NappPascal (Delphi-style Object Pascal to C) | Pure Pascal, ST Pascal Plus, Personal Pascal (and Turbo Pascal as `{$MODE TP}`) |
-| Ada | **gxAda**, GNAT's front end on LLVM (Ada 2022; console programs so far) | none |
+| Ada | **gxAda**, GNAT's front end on LLVM (Ada 2022; AESXCL as tagged types; Windows x64 and Linux x64 so far) | none |
 
 Atari libraries come with the dialects and work on top of them: for Pascal, the GEM units,
 GEMSUBS/AUXSUBS and ObjectGEM (an object-oriented GEM framework).

@@ -5,8 +5,10 @@
 --
 --  It runs the tools in libexec\bin: gnatmake (compiles what changed), gnatbind, clang (the
 --  program's C files), then clang and lld to link.  gnatlink is not used: it links for this
---  machine whatever the target is.  Targets are the files targets\<name>.cfg (see Read_Target).
+--  machine whatever the target is.  AESXCL's Ada units are always found; a program that uses them gets
+--  AESXCL's library and fonts beside it.  Targets are the files targets\<name>.cfg (see Read_Target).
 
+with Ada.Calendar;
 with Ada.Command_Line;        use Ada.Command_Line;
 with Ada.Containers.Indefinite_Vectors;
 with Ada.Directories;
@@ -44,6 +46,7 @@ procedure Gxada is
 
    Triple, Sysroot, Exe_Suffix : Unbounded_String;
    Target_Link, Target_C       : Vector;
+   Target_Aesxcl               : Vector;        --  the link's when the program uses AESXCL
 
    Home : Unbounded_String;     --  gxAda's own folder
 
@@ -79,7 +82,7 @@ procedure Gxada is
       P ("  -I dir         more folders of Ada units (the program's own is searched anyway)");
       P ("  -g             debug information, no optimisation, assertions and contracts checked");
       P ("  -O0 .. -O3     optimisation (default -O1)");
-      P ("  -console, -windows   the kind of Windows program (default -console)");
+      P ("  -console, -windows   the kind of Windows program (default -console, with AESXCL -windows)");
       P ("  -gnat...       GNAT's own options, as -gnata (assertions checked), -gnatwa (warnings)");
       P ("  -gen dir       where objects go (default: gen\<program>\<target> beside the program)");
       P ("  -f             compile everything again");
@@ -170,6 +173,7 @@ procedure Gxada is
    --    triple   the target's triple        sysroot   its headers and libraries
    --    suffix   programs' (.exe)           link      one option for the link, each on its line
    --    c        one option for C files, each on its line
+   --    aesxcl   as link, for programs that use AESXCL
 
    procedure Read_Target is
       Name : constant String := -Home & "/targets/" & (-Target) & ".cfg";
@@ -214,6 +218,8 @@ procedure Gxada is
                      Target_Link.Append (V);
                   elsif K = "c" then
                      Target_C.Append (V);
+                  elsif K = "aesxcl" then
+                     Target_Aesxcl.Append (V);
                   else
                      raise Usage_Error with Name & ": unknown key " & K;
                   end if;
@@ -271,9 +277,11 @@ procedure Gxada is
       Here  : constant String := Dirs.Containing_Directory (-Prog);
       Rts   : constant String := "--RTS=" & (-Home) & "/rts/" & (-Target);
       Tgt   : constant String := "--target=" & (-Triple);
+      Ax    : constant String := -Home & "/aesxcl/";     --  AESXCL's units, libraries, run files
       Args  : Vector;
       Objs  : Vector;
       Libs  : Vector;
+      Has_Aesxcl : Boolean := False;
 
       procedure Add_Includes (Dash : String);
       procedure Add_Includes (Dash : String) is
@@ -282,7 +290,45 @@ procedure Gxada is
          for D of Includes loop
             Args.Append (Dash & D);
          end loop;
+         Args.Append (Dash & Ax & "ada");
+         if Dirs.Exists (Ax & (-Target) & "/ada") then
+            Args.Append (Dash & Ax & (-Target) & "/ada");
+         end if;
       end Add_Includes;
+
+      procedure Copy_Run_Files (From, To : String);
+      --  What is in From, folders too, where To has it not or has another
+      procedure Copy_Run_Files (From, To : String) is
+         use type Ada.Calendar.Time, Dirs.File_Size, Dirs.File_Kind;
+         S : Dirs.Search_Type;
+         E : Dirs.Directory_Entry_Type;
+      begin
+         Dirs.Create_Path (To);
+         Dirs.Start_Search (S, From, "");
+         while Dirs.More_Entries (S) loop
+            Dirs.Get_Next_Entry (S, E);
+            declare
+               Name : constant String := Dirs.Simple_Name (E);
+               Src  : constant String := Dirs.Full_Name (E);
+               Dst  : constant String := To & "/" & Name;
+            begin
+               if Name in "." | ".." then
+                  null;
+               elsif Dirs.Kind (E) = Dirs.Directory then
+                  Copy_Run_Files (Src, Dst);
+               elsif not Dirs.Exists (Dst)
+                 or else Dirs.Size (Dst) /= Dirs.Size (Src)
+                 or else Dirs.Modification_Time (Dst) < Dirs.Modification_Time (Src)
+               then
+                  if Verbose then
+                     Put_Line (Standard_Error, "copy " & Src & " " & Dst);
+                  end if;
+                  Dirs.Copy_File (Src, Dst);
+               end if;
+            end;
+         end loop;
+         Dirs.End_Search (S);
+      end Copy_Run_Files;
 
    begin
       if Gen_Dir = "" then
@@ -371,6 +417,7 @@ procedure Gxada is
             begin
                if L /= "" and then L /= "LINKER OPTION LIST" then
                   Libs.Append (L);      --  an option, or an object's or a library's file name
+                  Has_Aesxcl := Has_Aesxcl or else L = "-laesxcl";
                end if;
             end;
          end loop;
@@ -401,6 +448,13 @@ procedure Gxada is
 
       --  Link
 
+      if Has_Aesxcl then
+         if not Dirs.Exists (Ax & (-Target) & "/run") then
+            raise Step_Failed with "AESXCL is not here for " & (-Target);
+         elsif Subsystem = "" then
+            Subsystem := +"-mwindows";
+         end if;
+      end if;
       Args := [Tgt, "--sysroot=" & (-Sysroot), "-fuse-ld=lld", "-o", -Out_File];
       if Debug then
          Args.Append ("-g");
@@ -414,6 +468,13 @@ procedure Gxada is
       for L of Link_Args loop
          Args.Append (L);
       end loop;
+      if Has_Aesxcl then
+         Args.Append ("-L" & Ax & (-Target) & "/lib");
+         Args.Append ("-L" & Ax & (-Target) & "/run");
+         for L of Target_Aesxcl loop
+            Args.Append (L);
+         end loop;
+      end if;
       for L of Libs loop
          Args.Append (L);
       end loop;
@@ -421,6 +482,9 @@ procedure Gxada is
          Args.Append (L);
       end loop;
       Run (Tool ("clang"), Args);
+      if Has_Aesxcl then
+         Copy_Run_Files (Ax & (-Target) & "/run", Dirs.Containing_Directory (-Out_File));
+      end if;
    end Build;
 
 begin

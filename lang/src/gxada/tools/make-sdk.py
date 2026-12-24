@@ -4,6 +4,8 @@
 #   rts\<target>          the Ada runtime library of each target
 #   targets\<target>.cfg  how to compile and link for it
 #   mingw                 Windows' headers and libraries (from the GNAT archive)
+#   aesxcl\ada            AESXCL for Ada; aesxcl\<target>: its units of that target (ada), what programs link with (lib)
+#                         and what goes beside them (run) -- tools\build-aesxcl.py makes the last two
 # Folders are updated in place; nothing outside sdk is written.
 import os, shutil, subprocess, sys
 
@@ -51,6 +53,14 @@ for f in os.listdir(f'{R}/gnat/{GCC}'):
 
 for f in os.listdir(f'{HERE}/targets'):
     copy(f'{HERE}/targets/{f}', f'{SDK}/targets/{f}')
+
+for f in os.listdir(f'{HERE}/aesxcl'):
+    if f.endswith(('.ads', '.adb')):
+        copy(f'{HERE}/aesxcl/{f}', f'{SDK}/aesxcl/ada/{f}')
+for name in ('windows', 'linux'):
+    copy(f'{HERE}/aesxcl/{name}/aesxcl-raw-memory.adb', f'{SDK}/aesxcl/{name}-x64/ada/aesxcl-raw-memory.adb')
+    for part in ('lib', 'run'):
+        tree(f'{R}/aesxcl/{name}-x64/{part}', f'{SDK}/aesxcl/{name}-x64/{part}')
 
 # The command, by gxAda: the first time with GNAT-LLVM's own tools, then by the gxada already there
 os.makedirs(f'{SDK}/bin', exist_ok=True)

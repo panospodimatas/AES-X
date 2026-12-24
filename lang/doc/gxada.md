@@ -3,8 +3,8 @@
 gxAda is the Ada side of AES-X: full standard Ada (Ada 2022), not a subset. Its front end and runtime library are GNAT's,
 its code comes from LLVM (AdaCore's GNAT-LLVM). SPARK's proof tools are not part of it.
 
-Today: console programs for Windows x64 and Linux x64, made on Windows. Forms on AESXCL, the other systems and AESBuilder's
-support come next. There is no Atari target.
+Today: console programs and programs with windows (AESXCL) for Windows x64 and Linux x64, made on Windows. The other systems
+and AESBuilder's support come next. There is no Atari target.
 
 ## A first program
 
@@ -34,7 +34,7 @@ themselves, and only when they changed. File names follow GNAT: `Shapes.Round` i
 | `-I dir` | More folders of Ada units; the program's own is searched anyway |
 | `-g` | Debug information, no optimisation, assertions and contracts checked |
 | `-O0` to `-O3` | Optimisation (default `-O1`) |
-| `-console`, `-windows` | The kind of Windows program (default `-console`) |
+| `-console`, `-windows` | The kind of Windows program (default `-console`; with AESXCL `-windows`) |
 | `-gnat...` | GNAT's own options: `-gnata` checks assertions, `-gnatwa` gives more warnings |
 | `-gen dir` | Where objects go (default `gen\<program>\<target>` beside the program) |
 | `-f`, `-v` | Compile everything again; show the commands |
@@ -47,6 +47,66 @@ C files are compiled with the program, for `pragma Import (C, ...)`. Errors are 
 - File names, arguments and environment variables are UTF-8 in Ada strings, Greek included, also for programs started with
   `GNAT.OS_Lib.Spawn`.
 - A stack overflow is `Storage_Error`, every time and in tasks too, without `-fstack-check`.
+
+## Windows: AESXCL
+
+`with AESXCL...;` is all a program needs: gxada finds the units, links AESXCL and puts its library and fonts beside the
+program (`aesxcl.dll` and `fonts` on Windows, `libaesxcl.so` and `fonts` on Linux). Those go with the program when it is
+given to somebody. On Linux start it from its own folder: AESXCL looks for `fonts` in the current one.
+
+| Unit | |
+| --- | --- |
+| `AESXCL` | What every component has: places, texts, fonts, colours, events, lists (`Items`) |
+| `AESXCL.Controls` | 57 components: `Button`, `Edit`, `Memo`, `List_View`, `String_Grid`, `Timer`, `Image_List`... |
+| `AESXCL.Menus`, `AESXCL.Dialogs` | Menus; the file, folder, colour, font and find dialogs, `Show_Message`, `Ask`, `Input_Query` |
+| `AESXCL.Forms` | `Form`; form files (`.xfm`) read and written |
+| `AESXCL.Application` | `Run`, unhandled exceptions, languages |
+| `AESXCL.Canvases` | Drawing, bitmaps, the clipboard's text |
+| `AESXCL.Posting` | How other tasks reach the windows |
+| `AESXCL.Automation` | The running program described and operated, for tests |
+| `AESXCL.Raw` | The whole C API as it is (`aesxcl.h`) |
+
+```ada
+with AESXCL.Application;
+with Main_Form;
+procedure Hello is
+begin
+   Main_Form.Form.Create ("Hello", 220, 60);
+   Main_Form.Press.Create (Main_Form.Form, 10, 15, 200, 28, "Press me");
+   Main_Form.Press.On_Click (Main_Form.Clicked'Access);
+   AESXCL.Application.Run (Main_Form.Form);
+end Hello;
+
+with AESXCL.Controls; with AESXCL.Forms;
+package Main_Form is
+   Form  : AESXCL.Forms.Form;
+   Press : AESXCL.Controls.Button;
+   procedure Clicked (Sender : in out AESXCL.Component'Class);     --  its body: Press.Set_Caption ("Thank you");
+end Main_Form;
+```
+
+`lang/examples/ada-greeter` has the same with a form file.
+
+- A component is an object of the program's; `Create` makes its control. The control goes when the object does, and an
+  object whose control has gone (its form was freed) says so with `AESXCL_Error` instead of using it.
+- Names are Delphi's with Ada's underscores: `ItemIndex` is `Item_Index` and `Set_Item_Index`, `OnClick` is `On_Click`.
+  Three differ: `Color` is `Ground`, a combo box's or dialog's own `Color` is `Chosen_Color`, a value list's `Values` is
+  `Value_Of`. `Get_Text`, `Set_Member` and `Call` reach any member by its Delphi name.
+- Handlers are library-level procedures. `Sender` is the program's own object, so a type derived from `Button` keeps its
+  own fields.
+- An exception that a handler does not handle never goes into C: `Application.On_Exception` gets it, or else a message box
+  shows it, and the program goes on.
+- `Form.Load ("main.xfm", [Bind ("Edit1", Form.Edit_1), Bind ("Button1Click", Button_1_Click'Access)])` reads a form file.
+  A name that is missing, of another class or with other parameters is an `AESXCL_Error` that lists them all. The file
+  goes with the program.
+- Only the task that runs the application may use components. Another one uses `AESXCL.Posting`: `Post` sends a message
+  that the application's task handles, `Run_In_Application` waits until a procedure has run there.
+- Texts are UTF-8 in `String`. Write sources in UTF-8 without `-gnatW8`, which would make a Greek letter one character.
+- `TCodeEdit` has no Ada type yet, only `AESXCL.Raw.Code`, on Windows.
+
+The units are in `lang/src/gxada/aesxcl`. `AESXCL.Raw` and the component units are written by `tools/make-raw.py` and
+`tools/make-controls.py` from AESXCL's headers; after a change there, run both, then `tools/build-aesxcl.py` and
+`tools/make-sdk.py`. `test.py` says when they are not up to date.
 
 ## Conformity
 
