@@ -1,5 +1,4 @@
 program zstream1;
-// not: tos (it stops with an error on the Atari part way, in zlib-ng with larger data: open, doc\pascal-libs-plan.md)
 
 { Free Pascal's zstream unit: TCompressionStream and TDecompressionStream round trips (0 bytes to 1 MB, every level,
   zlib format and raw deflate), reading in pieces, seeking, corrupt and cut-off data, TGZFileStream on a file.

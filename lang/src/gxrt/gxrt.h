@@ -46,7 +46,7 @@ typedef struct gxstr_s
 {
     int32_t ref;   /* references, < 0 for a literal */
     int32_t len;   /* bytes */
-    int32_t nch;   /* characters */
+    int32_t nch;   /* characters; -1: not counted yet (gx_len counts them when asked: read it, not this) */
     int32_t cp;    /* the bytes' code page (gxPascal's AnsiString(CP)): 0 UTF-8 (the system's), 65535 none */
     const char *s; /* the bytes and a '\0' */
 } gxstr_t;
@@ -274,6 +274,8 @@ void gx_sfree(GxStr *s);
 void gx_sset(GxStr *dst, GxStr src);
 void gx_smove(GxStr *dst, GxStr *src);
 GxStr gx_snew(const char *bytes, int32_t len);
+/* A string only s holds (its ref is 1), of len bytes now (> 0), in place when it can be: the new ones are 0 */
+void gx_sresize(GxStr *s, int32_t len);
 
 /* Code pages (gxPascal's AnsiString(CP), RawByteString): a string's (65001 for UTF-8, the
    system's), the string in another (a reference to it when the same; 65535 keeps it as it is),

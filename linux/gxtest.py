@@ -282,7 +282,7 @@ def compare(c, res):
     err = [l for l in lines(res.get(c.name + '.stderr', '')) if l and not l.startswith('theme: ')]
     code = res.get(c.name + '.code', '').strip()
     if code == '124':
-        return 'did not end in 60 s'
+        return 'did not end in time (killed; its last output may be missing)'
     if c.runtime is not None:
         allof = out + err
         if (c.code is None and code == '0') or (c.code is not None and code != str(c.code)) or \

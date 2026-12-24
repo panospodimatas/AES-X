@@ -343,7 +343,7 @@ void gx_pr_to(GxObj *o, int32_t nl)
 void gx_pr_s(int32_t ch, GxStr s)
 {
     if (s != NULL)
-        i_out(ch, s->s, s->len, s->nch);
+        i_out(ch, s->s, s->len, gx_len(s));
     else if (ch > 0)
         i_file(ch);
 }
@@ -709,7 +709,7 @@ double gx_in_date(int32_t ch)
     double d;
     if (s != NULL && s->len > 2 && s->s[0] == '#' && s->s[s->len - 1] == '#')
     {
-        GxStr in = gx_mid(s, 2, s->nch - 2);
+        GxStr in = gx_mid(s, 2, gx_len(s) - 2);
         d = gx_s2date(in);
         gx_sfree(&in);
     }
@@ -739,7 +739,7 @@ GxVar gx_in_v(int32_t ch)
         v = gx_vfromb(GX_B(s->s[1] == 'T'));
     else if (s->len > 2 && s->s[0] == '#' && s->s[s->len - 1] == '#')
     {
-        GxStr in = gx_mid(s, 2, s->nch - 2);
+        GxStr in = gx_mid(s, 2, gx_len(s) - 2);
         v = gx_vfromd(gx_s2date(in), GXV_DATE);
         gx_sfree(&in);
     }

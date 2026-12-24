@@ -1,5 +1,4 @@
 program zlib1;
-// not: tos (it stops with an error on the Atari part way, in zlib-ng with larger data: open, doc\pascal-libs-plan.md)
 
 { Free Pascal's zlib unit (the zlib C library's API): checksums, compress and uncompress, deflate and inflate on a
   z_stream in pieces (zlib, raw and gzip formats), the error codes, .gz files. Only what doesn't depend on the

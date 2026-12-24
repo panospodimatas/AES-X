@@ -133,11 +133,14 @@ Google and Office APIs, GTK, the MySQL, PostgreSQL and Oracle units.
 - **zlib's `z_off_t` on the web** is C's `off_t`, 64-bit under Emscripten: `crc32_combine`/`adler32_combine`
   (and gzseek ...) were declared with 32 bits, and wasm-ld made those calls traps. zlib.pas has `z_off_t = Int64`
   there.
-- **Open: zlib on Atari TOS stops with an error on larger data.** zipper1 passes there (deflate and inflate of
-  small files), and zlib1's and zstream1's first parts print what FPC prints, so zlib-ng computes right on the
-  big-endian 68000; but zlib1 stops in crc32 of 250,000 bytes (100,000 worked) and zstream1 in compressing 4097
-  bytes at level 0. Not the stack (512 KB made no difference) and not zlib-ng's chorba CRC (WITHOUT_CHORBA made
-  none). Both tests are `// not: tos` until it is found.
+- **`SetLength` on a string was quadratic when growing it piece by piece**: each call made a new string, copied it
+  and counted its characters twice. zlib1 (inflate a byte at a time, 250,000 times) and zstream1 therefore ran past
+  any time limit on TOS and were killed; it looked like a zlib fault there, and wasn't one: zlib-ng does 250,000
+  bytes on the emulated TT in about a second, the same results as elsewhere. Fixed: a string only one variable holds
+  is resized in place (gx_sresize), its memory in steps of up to 1/8 (i_room), and the characters are counted only
+  when asked for (`nch` -1: gx_len counts), also after `@S[1]`, `Read(S[1])` and `Move`. On the TT, to 16,000 bytes a
+  byte at a time: 173 s before, 0.5 s now. Test: strgrow. (What a killed program printed ends at a full stdio buffer,
+  1,024 bytes, not where it was.)
 - **The web: many `try` blocks in one routine.** A `try` is a `setjmp`, and Emscripten's default setjmp support
   instruments every call in a routine that calls setjmp: a routine with ~45 try blocks (json1's first main body)
   became a 47 MB WebAssembly function, past the browser's limit. Tests keep their routines short; the real fix
