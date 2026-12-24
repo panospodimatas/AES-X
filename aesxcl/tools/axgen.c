@@ -149,8 +149,6 @@ static void member(const NCMember *m, const char *base)
         return;
     }
     int get = (m->flags & (NCM_GET | NCM_DESIGN)) != 0, set = (m->flags & (NCM_SET | NCM_DESIGN)) != 0;
-    if (np && (!strcmp(n, "Cells") || !strcmp(n, "Keys") || !strcmp(n, "Values") || !strcmp(n, "ItemText")))
-        set = 1;                            /* (the member layer sets these too: Cells[c][r] = "x") */
     if (m->type == NCT_LIST) {              /* Items->Add(...) */
         fprintf(o, "    TStrings *_list_%s() { return List(\"%s\"); }\n", n, n);
         fprintf(o, "    __declspec(property(get = _list_%s)) TStrings *%s;\n", n, n);

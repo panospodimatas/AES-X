@@ -253,7 +253,7 @@ static void i_member(Out *o, const NComp *comp, const NCMember *m, char done[][4
             o_add(o, "    a[0] = ncval_int(0);\n");
         o_add(o, "    return nctl_get(c, ncomp_member(c->comp, \"%s\", %s), a, %u, &v) == NC_OK ? %s : %s;\n}\n\n", name, lang, np, val, none);
     }
-    if (m->flags & NCM_SET)
+    if ((m->flags & NCM_SET) && np == 0)    /* (nctl_set takes no index: SetCell, SetValue) */
     {
         o_add(o, "NCOMP_INLINE int ncomp_%s_%s(NCtl *c, %s%svalue)\n{\n", comp_name, cname, i_ctype(m->type), strchr(i_ctype(m->type), '*') != NULL ? "" : " ");
         o_add(o, "    NCVal v = %s(value);\n    uint32_t e;\n", i_ncval(m->type));

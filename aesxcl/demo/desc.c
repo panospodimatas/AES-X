@@ -318,6 +318,31 @@ static void make_all(void)
     }
 }
 
+/* the indexed properties programs set: a cell, a node's text, a pair's key and value; an index missing or out of range is
+ * an error and changes nothing */
+static void indexed(void)
+{
+    AxControl *g = ax_create_component("TStringGrid", Form1, "IndexedGrid");
+    AxControl *t = ax_create_component("TTreeView", Form1, "IndexedTree");
+    AxControl *l = ax_create_component("TValueListEditor", Form1, "IndexedList");
+    AxNode kid = ax_node_add(t, ax_node_add(t, -1, "Fruit"), "Apple");
+    AxValue x = S("x"), at[2] = { I(1), I(2) }, far[2] = { I(1), I(99) }, i0 = I(0), before = I(-1), past = I(99), k = I(kid);
+    AxValue key = S("Name"), key2 = S("Year"), lines = S("Name=Ada"), got;
+    ax_member_set(l, "Strings", NULL, 0, &lines);
+    int set = !ax_member_set(g, "Cells", at, 2, &x) && !strcmp(ax_cell(g, 1, 2), "x") &&
+              !ax_member_set(t, "ItemText", &k, 1, &x) && !strcmp(ax_node_text(t, kid), "x") &&
+              !ax_member_set(l, "Values", &key, 1, &x) && !ax_member_set(l, "Values", &key2, 1, &x) &&
+              !ax_member_set(l, "Keys", &i0, 1, &x) && !ax_member_get(l, "Strings", NULL, 0, &got) && !strcmp(got.s, "x=x\nYear=x");
+    char *title = strdup(ax_cell(l, 0, 0));
+    int bad = ax_member_set(g, "Cells", NULL, 0, &x) == AX_MEMBER_BADINDEX && ax_member_set(g, "Cells", at, 1, &x) == AX_MEMBER_BADINDEX &&
+              ax_member_set(g, "Cells", far, 2, &x) == AX_MEMBER_BADINDEX && !*ax_cell(g, 0, 0) && !*ax_cell(g, 1, 0) &&
+              ax_member_set(t, "ItemText", &past, 1, &x) == AX_MEMBER_BADINDEX && ax_member_set(l, "Keys", &before, 1, &x) == AX_MEMBER_BADINDEX &&
+              ax_member_set(l, "Keys", &past, 1, &x) == AX_MEMBER_BADINDEX && !strcmp(ax_cell(l, 0, 0), title);
+    printf("indexed: set %s, bad index %s\n", set ? "ok" : "FAIL", bad ? "ok" : "FAIL");
+    free(title);
+    ax_free(g), ax_free(t), ax_free(l);
+}
+
 static void Run(AxControl *s, void *d)
 {
     (void)d;
@@ -329,6 +354,7 @@ static void Run(AxControl *s, void *d)
     printf("total: %d components (%d not made), %d members: ok %d, kept %d, missing %d, bad %d, readonly %d, differs %d, "
            "interactive %d, skipped %d\n", tot_comp, tot_failed, tot_mem, tot_ok, tot_kept, tot_none, tot_bad, tot_ro,
            tot_diff, tot_inter, tot_skip);
+    indexed();
     ax_end_update(Form1);
 }
 
