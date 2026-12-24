@@ -1,0 +1,18 @@
+127.0.0.1 0 TRUE 5 -1
+127.0.0.1 TRUE TRUE 127.0.0.1 0
+server: from 127.0.0.1, TInetSocket
+server: 11 bytes
+client: HELLO THERE 0
+server: allowed FALSE
+server: allowed TRUE
+server: from 127.0.0.1, TInetSocket
+server: 6 bytes
+client 2: SECOND
+server: idle three times
+handler: connected
+server: from 127.0.0.1, TInetSocket
+server: 16 bytes
+client: THROUGH HANDLERS
+ESocketError 0 Host name resolution for "no.such.host.invalid" failed.
+ESocketError 4 TRUE
+ESocketError 2 TRUE

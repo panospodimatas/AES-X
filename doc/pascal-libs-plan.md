@@ -28,7 +28,7 @@ gxPascal builds for Windows (x64, x86, arm64), 12 Linux/BSD kits, GemX, the web 
 | --- | --- | --- | --- | --- |
 | DynLibs, CTypes | yes | yes | yes (LoadLibrary gives NilHandle) | yes (LoadLibrary gives NilHandle) |
 | Process, Pipes | yes | yes | no (a page starts no programs) | no |
-| Sockets | yes (Winsock) | yes | no | no |
+| Sockets, SSockets | yes (Winsock) | yes | compile, every call fails | compile, every call fails |
 | Windows | yes | no | no | no |
 | fpjson/jsonparser, base64, md5, sha1, crc, regexpr, dom/xmlread/xmlwrite | yes | yes | yes | yes |
 | zlib, zstream, zipper | yes | yes | yes | yes, if the C fits (else no) |
@@ -104,7 +104,9 @@ Google and Office APIs, GTK, the MySQL, PostgreSQL and Oracle units.
   - A cast of a TVarRec variable's field (`AnsiString(E.VAnsiString)`) is refused; only an open-array element works.
   - Variant to UTF8String is refused in an assignment.
   - QWord is treated as signed: `High(QWord) div 10` = 0, comparisons and `div`/`mod` wrong above 2^63.
-  - `IntToStr` of a LongWord or QWord: "fits more than one of its overloads".
+  - `IntToStr` of a Word, LongWord or QWord: "fits more than one of its overloads". Fixed (with Sockets): between
+    overloads that fit alike the nearest number type wins, one that holds every value of the argument's first
+    (`i_distance`, expr.c); SysUtils has FPC's QWord overload. Test: overnum.
   - `property Items; default;` (an inherited property redeclared) isn't accepted.
   - `WriteLn` of text with `#13#10` writes `\r\r\n` on Windows.
   - `{$MODE OBJFPC}` doesn't turn on `{$H+}`.
@@ -179,3 +181,17 @@ Google and Office APIs, GTK, the MySQL, PostgreSQL and Oracle units.
 - 2026-12-23: zlib-ng and SQLite built into `libnprt.a` on every target (TOS: zlib only), their flags in one list,
   `lang\src\third\third.py` (lang\build.ps1 has the same for Windows). Tests that print FPC's `sLineBreak`
   (CR LF on Windows, LF elsewhere) show it as `<EOL>` or count it as one LF, so one `.out` serves every target.
+- 2026-12-24: `sockets` and `ssockets` (TInetSocket, TInetServer, TUnixSocket, TUnixServer, TSocketHandler), their C in
+  `lang\src\nprt\npsock.c` (Winsock loaded at the first call: no program's link line changes). The numbers are in
+  `lang\rtl\sockconst.inc`, made by `lang\tools\sockconst.py` from every kit's own C headers, because they differ:
+  32-bit Linux with 64-bit time alone (riscv32, GemX's musl) has its own SO_RCVTIMEO, and FPC's NetBSD table is an
+  older NetBSD's. Tests sockaddr1, sockets1, ssockets1 print what FPC prints; the address routines read 120,000
+  random texts as FPC's do. ssockets2 is where ours does more: Linger keeps its seconds, ConnectTimeout counts
+  milliseconds (FPC: whole seconds), SetNonBlocking works on Windows, BytesAvailable is real, no SIGPIPE. IPv6
+  addresses as text are right where FPC's writes `::` twice. Not there: the deprecated Text and File calls
+  (Sock2Text ...), `resolve` and `netdb` (TInetSocket looks names up with the system's resolver), IPv6 in SSockets.
+- 2026-12-24: TStream's `ReadBuffer` and `WriteBuffer` go on until all is there, as FPC's (a pipe or a socket gives
+  what it has: they raised at the first short read); `CopyFrom(S, 0)` reads to the end, not to Size; ReadByte ...
+  WriteQWord. Test: streampart.
+  All of it run on Windows (134), Linux x64 (153), the web (141), TOS (144); the six new tests also on FreeBSD x64,
+  NetBSD riscv64 and Linux riscv32.
