@@ -105,6 +105,7 @@ var
 function Format(const Fmt: string; const Args: array of const): string; external name 'np_format';
 function IntToStr(Value: Integer): string; overload;
 function IntToStr(Value: Int64): string; overload;
+function IntToStr(Value: QWord): string; overload;
 function UIntToStr(Value: QWord): string;
 function IntToHex(Value: Int64; Digits: Integer): string;
 function StrToInt(const S: string): Integer;
@@ -274,6 +275,11 @@ end;
 function IntToStr(Value: Int64): string;
 begin
   Str(Value, Result);
+end;
+
+function IntToStr(Value: QWord): string;
+begin
+  Result := UIntToStr(Value);
 end;
 
 function UIntToStr(Value: QWord): string;

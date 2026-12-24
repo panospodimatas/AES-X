@@ -1357,12 +1357,29 @@ static Node *i_setcons(P *p)
 
 /*---------------------------------------------------------------------------*/
 
-/* Arguments of a call to a routine with these parameters; checks and converts them */
+/* How far a number's type is from a parameter's of its kind, for overloads that fit alike (IntToStr of a Word:
+ * Integer's, not Int64's): 0 the same; a type that holds every value the nearer the smaller it is, of its own sign
+ * before the other's; then those that don't hold them all */
+static int i_distance(const Type *param, const Type *arg)
+{
+    int ps = 0, as = 0, holds;
+    if (param->k != arg->k || (param->k != T_INT && param->k != T_REAL))
+        return 0;
+    while ((1 << ps) < param->size)
+        ps++;
+    while ((1 << as) < arg->size)
+        as++;
+    holds = param->isunsigned == arg->isunsigned ? ps >= as : arg->isunsigned && ps > as;
+    return (ps > as ? ps - as : as - ps) * 2 + (param->isunsigned != arg->isunsigned) + (holds ? 0 : 16);
+}
+
+/* Arguments of a call to a routine with these parameters; checks and converts them.  SCORE: how well they fit, -1
+ * not at all; i_distance counts only between overloads that fit alike otherwise */
 static Node **i_match_args(P *p, Node **args, int nargs, Param *params, int nparams, int report, int *score, Pos pos, const char *name)
 {
     Node **out;
     int i;
-    int s = 0;
+    int s = 0, far = 0;
     int nreq = 0;
     for (i = 0; i < nparams; i++)
     {
@@ -1445,7 +1462,10 @@ static Node **i_match_args(P *p, Node **args, int nargs, Param *params, int npar
         else if (type_same(pa->ty, a->ty))
             s += 3;
         else if (pa->ty->k == a->ty->k)
+        {
             s += 2;
+            far += i_distance(pa->ty, a->ty);
+        }
         else if (pa->ty->k == T_OPEN && pa->ty->base != NULL && pa->ty->base != p->np->t_varrec)
         {
             /* [',', ';'] for array of Char before array of string: as its elements fit the element type */
@@ -1464,7 +1484,7 @@ static Node **i_match_args(P *p, Node **args, int nargs, Param *params, int npar
             s += 1;
         out[i] = report ? p_convert(p, a, pa->ty, ar_printf(p->np, "the argument for '%s'", pa->name)) : a;
     }
-    *score = s;
+    *score = s * 1024 + (far < 1023 ? 1023 - far : 0);
     return out;
 }
 
