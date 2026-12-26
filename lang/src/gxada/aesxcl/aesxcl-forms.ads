@@ -82,6 +82,9 @@ package AESXCL.Forms is
 
    procedure On_Show (Self : in out Form; Handler : Notify_Handler);
    procedure On_Hide (Self : in out Form; Handler : Notify_Handler);
+   procedure On_Activate (Self : in out Form; Handler : Notify_Handler);
+   procedure On_Deactivate (Self : in out Form; Handler : Notify_Handler);
+   --  Its window comes on top; another form of the program takes its place there
    procedure On_Close (Self : in out Form; Handler : Close_Handler);
    procedure On_Close_Query (Self : in out Form; Handler : Close_Query_Handler);
    procedure On_Language_Change (Self : in out Form; Handler : Notify_Handler);

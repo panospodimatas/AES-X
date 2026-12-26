@@ -151,11 +151,12 @@ package AESXCL is
       Hide_Event, Timer_Event, Select_Event, Drop_Down_Event, Close_Up_Event, Click_Check_Event,
       Scroll_Event, Popup_Event, Moved_Event, Column_Click_Event, Section_Resize_Event, Expanded_Event,
       Collapsed_Event, Find_Event, Replace_Event, Execute_Event, Update_Event, Paint_Event,
-      Language_Change_Event,
+      Activate_Event, Deactivate_Event, Language_Change_Event,
       --  the others have handlers of their own kind
-      Key_Press_Event, Key_Down_Event, Mouse_Down_Event, Mouse_Move_Event, Mouse_Up_Event,
-      Mouse_Over_Event, Mouse_Wheel_Event, Close_Event, Close_Query_Event, Draw_Cell_Event);
+      Key_Press_Event, Key_Down_Event, Key_Up_Event, Mouse_Down_Event, Mouse_Move_Event,
+      Mouse_Up_Event, Mouse_Over_Event, Mouse_Wheel_Event, Close_Event, Close_Query_Event, Draw_Cell_Event);
    subtype Notify_Event_Id is Event_Id range Click_Event .. Language_Change_Event;
+   subtype Key_Event_Id is Event_Id range Key_Down_Event .. Key_Up_Event;
    subtype Mouse_Event_Id is Event_Id range Mouse_Down_Event .. Mouse_Over_Event;
 
    --  Any component's events by name; each type has its own as On_Click and the like.  null: none.
@@ -163,7 +164,8 @@ package AESXCL is
    procedure Set_Handler (Self : in out Component'Class; Event : Notify_Event_Id; Handler : Notify_Handler);
    procedure Set_Handler (Self : in out Component'Class; Event : Mouse_Event_Id; Handler : Mouse_Handler);
    procedure Set_Handler (Self : in out Component'Class; Handler : Key_Press_Handler);
-   procedure Set_Handler (Self : in out Component'Class; Handler : Key_Handler);
+   procedure Set_Handler (Self : in out Component'Class; Event : Key_Event_Id; Handler : Key_Handler);
+   procedure Set_Handler (Self : in out Component'Class; Handler : Key_Handler);     --  Key_Down_Event's
    procedure Set_Handler (Self : in out Component'Class; Handler : Wheel_Handler);
    procedure Set_Handler (Self : in out Component'Class; Handler : Close_Handler);
    procedure Set_Handler (Self : in out Component'Class; Handler : Close_Query_Handler);
@@ -248,6 +250,8 @@ package AESXCL is
    procedure On_Exit (Self : in out Window_Control; Handler : Notify_Handler);
    procedure On_Key_Press (Self : in out Window_Control; Handler : Key_Press_Handler);
    procedure On_Key_Down (Self : in out Window_Control; Handler : Key_Handler);
+   procedure On_Key_Up (Self : in out Window_Control; Handler : Key_Handler);
+   --  AESXCL is not told of a key's release: On_Key_Up comes once the key has done its work
 
    -----------
    -- Lists --

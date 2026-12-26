@@ -500,9 +500,12 @@ package body AESXCL is
          when Execute_Event         => "OnExecute",
          when Update_Event          => "OnUpdate",
          when Paint_Event           => "OnPaint",
+         when Activate_Event        => "OnActivate",
+         when Deactivate_Event      => "OnDeactivate",
          when Language_Change_Event => "OnLanguageChange",
          when Key_Press_Event       => "OnKeyPress",
          when Key_Down_Event        => "OnKeyDown",
+         when Key_Up_Event          => "OnKeyUp",
          when Mouse_Down_Event      => "OnMouseDown",
          when Mouse_Move_Event      => "OnMouseMove",
          when Mouse_Up_Event        => "OnMouseUp",
@@ -549,12 +552,17 @@ package body AESXCL is
       Connect (Self, S, (if Handler = null then null else To_Proc (On_Key_Press_C'Access)));
    end Set_Handler;
 
-   procedure Set_Handler (Self : in out Component'Class; Handler : Key_Handler) is
+   procedure Set_Handler (Self : in out Component'Class; Event : Key_Event_Id; Handler : Key_Handler) is
       Ax : constant Handle := H (Self) with Unreferenced;
-      S  : constant Slot_Access := Slot_For (Self, Key_Down_Event);
+      S  : constant Slot_Access := Slot_For (Self, Event);
    begin
       S.Key := Handler;
       Connect (Self, S, (if Handler = null then null else To_Proc (On_Key_C'Access)));
+   end Set_Handler;
+
+   procedure Set_Handler (Self : in out Component'Class; Handler : Key_Handler) is
+   begin
+      Set_Handler (Self, Key_Down_Event, Handler);
    end Set_Handler;
 
    procedure Set_Handler (Self : in out Component'Class; Handler : Wheel_Handler) is
@@ -862,6 +870,11 @@ package body AESXCL is
    begin
       Set_Handler (Self, Handler);
    end On_Key_Down;
+
+   procedure On_Key_Up (Self : in out Window_Control; Handler : Key_Handler) is
+   begin
+      Set_Handler (Self, Key_Up_Event, Handler);
+   end On_Key_Up;
 
    -----------
    -- Lists --

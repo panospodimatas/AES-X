@@ -120,6 +120,9 @@ end Main_Form;
   own fields.
 - An exception that a handler does not handle never goes into C: `Application.On_Exception` gets it, or else a message box
   shows it, and the program goes on.
+- `On_Key_Up` comes once the key has done its work: AESXCL is not told of a key's release. A form's `On_Activate` and
+  `On_Deactivate` tell which of the program's own forms is on top. The three need AESXCL of 2026-12-24 or later. An older
+  GemX has an older one: setting them there, or loading a form that names them, raises `AESXCL_Error` ("no event OnKeyUp").
 - `Form.Load ("main.xfm", [Bind ("Edit1", Form.Edit_1), Bind ("Button1Click", Button_1_Click'Access)])` reads a form file.
   A name that is missing, of another class or with other parameters is an `AESXCL_Error` that lists them all. The file
   goes with the program.

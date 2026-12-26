@@ -20,7 +20,8 @@ def slower(script, target):      # RISC-V is emulated here: three times the scri
 
 DIALOGS = 'wait:400;dlg:6;clickw:50,22;wait:300;dlg:1;clickw:140,22;wait:300;clickw:230,22;wait:900;close'
 FORMS = {'controls': ('t15_controls/controls.adb', '', ()), 'formfile': ('t16_forms/formfile.adb', '', ('t16_forms/main.xfm',)),
-         'posting': ('t17_posting/posting.adb', '', ()), 'members': ('', '', ()), 'dialogs': ('t19_dialogs/dialogs.adb', DIALOGS, ())}
+         'posting': ('t17_posting/posting.adb', '', ()), 'members': ('', '', ()), 'dialogs': ('t19_dialogs/dialogs.adb', DIALOGS, ()),
+         'events': ('t24_events/events.adb', 'wait:1500;type:a;wait:1500;type:b;wait:1500;type:c;wait:1500;type:d', ())}
 RUNS = lambda target: target in ('windows-x64', 'windows-x86')      # the others' programs are only built here
 def gx(*a, exe=GX, cwd=OUT):
     p = subprocess.run([exe, *a], cwd=cwd, env=ENV, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=100)

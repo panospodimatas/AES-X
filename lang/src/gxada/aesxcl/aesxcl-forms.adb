@@ -186,8 +186,8 @@ package body AESXCL.Forms is
                      Set_Handler (Owner.all, Event, B.Mouse);
                   elsif B.Kind = To_Key_Press and then Event = Key_Press_Event then
                      Set_Handler (Owner.all, B.Key_Press);
-                  elsif B.Kind = To_Key and then Event = Key_Down_Event then
-                     Set_Handler (Owner.all, B.Key);
+                  elsif B.Kind = To_Key and then Event in Key_Event_Id then
+                     Set_Handler (Owner.all, Event, B.Key);
                   elsif B.Kind = To_Close and then Event = Close_Event then
                      Set_Handler (Owner.all, B.Close);
                   elsif B.Kind = To_Close_Query and then Event = Close_Query_Event then
@@ -382,6 +382,16 @@ package body AESXCL.Forms is
    begin
       Set_Handler (Self, Hide_Event, Handler);
    end On_Hide;
+
+   procedure On_Activate (Self : in out Form; Handler : Notify_Handler) is
+   begin
+      Set_Handler (Self, Activate_Event, Handler);
+   end On_Activate;
+
+   procedure On_Deactivate (Self : in out Form; Handler : Notify_Handler) is
+   begin
+      Set_Handler (Self, Deactivate_Event, Handler);
+   end On_Deactivate;
 
    procedure On_Close (Self : in out Form; Handler : Close_Handler) is
    begin
