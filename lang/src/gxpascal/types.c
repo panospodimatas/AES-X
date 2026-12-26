@@ -712,10 +712,12 @@ void np_system(NPascal *np)
             const char *name;
             int code;
         } vf[] = {{"VInteger", 0}, {"VBoolean", 1}, {"VChar", 2}, {"VExtended", 3}, {"VString", 4}, {"VPointer", 5}, {"VPChar", 6}, {"VObject", 7},
-                  {"VClass", 8}, {"VWideChar", 9}, {"VAnsiString", 11}, {"VInterface", 14}, {"VInt64", 16}};
+                  {"VClass", 8}, {"VWideChar", 9}, {"VPWideChar", 10}, {"VAnsiString", 11}, {"VCurrency", 12}, {"VVariant", 13}, {"VInterface", 14},
+                  {"VWideString", 15}, {"VInt64", 16}, {"VQWord", 17}, {"VUnicodeString", 18}};
         Type *vr = type_new(np, T_RECORD);
         Type *const ft[] = {np->t_int32, np->t_bool, np->t_char, np->t_real, np->t_ptr, np->t_ptr, np->t_pchar, np->t_ptr,
-                            np->t_ptr, np->t_wchar, np->t_ptr, np->t_ptr, np->t_int64};
+                            np->t_ptr, np->t_wchar, np->t_ptr, np->t_ptr, np->t_real, np->t_ptr, np->t_ptr,
+                            np->t_ptr, np->t_int64, np->t_int64, np->t_ptr};
         int k, n = (int)(sizeof(vf) / sizeof(vf[0]));
         vr->fields = ar_alloc(np, sizeof(Sym *) * (size_t)(n + 1));
         vr->fields[0] = ar_alloc(np, sizeof(Sym));
@@ -749,9 +751,15 @@ void np_system(NPascal *np)
         i_iconst(np, s, "vtObject", np->t_int32, 7);
         i_iconst(np, s, "vtClass", np->t_int32, 8);
         i_iconst(np, s, "vtWideChar", np->t_int32, 9);
+        i_iconst(np, s, "vtPWideChar", np->t_int32, 10);
         i_iconst(np, s, "vtAnsiString", np->t_int32, 11);
+        i_iconst(np, s, "vtCurrency", np->t_int32, 12);
+        i_iconst(np, s, "vtVariant", np->t_int32, 13);
         i_iconst(np, s, "vtInterface", np->t_int32, 14);
+        i_iconst(np, s, "vtWideString", np->t_int32, 15);
         i_iconst(np, s, "vtInt64", np->t_int32, 16);
+        i_iconst(np, s, "vtQWord", np->t_int32, 17);
+        i_iconst(np, s, "vtUnicodeString", np->t_int32, 18);
         np->t_arrcons = type_new(np, T_OPEN);
         np->t_arrcons->base = NULL;
     }

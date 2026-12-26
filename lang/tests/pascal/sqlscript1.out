@@ -1,0 +1,101 @@
+---
+before or after
+1 0 <select 1|>
+2 0 < select 2|>
+3 3 <select|  3||>
+4 3 < select 'a;b', "c;d" from t|>
+before or after
+FALSE
+---
+before or after
+1 0 </* a ; comment */ select 1|>
+2 2 < -- one; two|select 2 -- tail|, 3|>
+3 3 < /* x| y */ insert /* in */ it|>
+4 7 <last one|>
+before or after
+FALSE
+---
+before or after
+1 0 < select 1|>
+2 2 <select 2 |, 3|>
+3 3 <  insert  it|>
+before or after
+FALSE
+---
+before or after
+1 0 <one|>
+commit
+2 0 < two|>
+commit
+commit
+3 0 < commitment|>
+commit
+before or after
+FALSE
+---
+before or after
+1 0 < create trigger x begin a; b; end|>
+2 0 < after|>
+3 0 < more|>
+before or after
+FALSE
+---
+before or after
+1 0 < yes|>
+2 0 < yes2|>
+3 0 < done|>
+before or after
+FALSE
+---
+before or after
+raised ESQLScript #ENDIF without #IFDEF
+FALSE
+---
+before or after
+raised ESQLScript #ELSE without #IFDEF
+FALSE
+---
+before or after
+1 0 <a|>
+2 0 < fail|>
+exception no good 1  fail
+raised Exception no good
+FALSE
+---
+before or after
+1 0 <a|>
+2 0 < fail goon|>
+exception no good 1  fail goon
+3 0 < b|>
+before or after
+FALSE
+---
+before or after
+1 0 <a|>
+2 0 < stop|>
+before or after
+TRUE
+---
+before or after
+1 0 <create f as $$ a; b; $$ lang|>
+2 0 < g $body$ c; $$ d; $body$|>
+3 0 < h|>
+before or after
+FALSE
+---
+before or after
+directive CONNECT [here]
+1 0 < connected|>
+directive CONNECT []
+2 1 < x|>
+before or after
+FALSE
+---
+before or after
+1 0 <commit|>
+2 0 < x|>
+before or after
+FALSE
+SET TERM,#IFDEF,#IFNDEF,#ELSE,#ENDIF,#DEFINE,#UNDEF,#UNDEFINE,
+s.t s
+u 

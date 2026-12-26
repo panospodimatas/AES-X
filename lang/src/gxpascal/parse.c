@@ -3324,7 +3324,7 @@ static const char *i_operator_header(P *p, Param **params, int *nparams, Type **
     case KW_IN: op = "In"; break;
     case TK_ASSIGN: op = "Implicit"; break;
     case TK_ID:
-        op = np_eq(TOK.text, "explicit") ? "Explicit" : np_eq(TOK.text, "inc") ? "Inc" : np_eq(TOK.text, "dec") ? "Dec" : NULL;
+        op = np_eq(TOK.text, "explicit") ? "Explicit" : np_eq(TOK.text, "inc") ? "Inc" : np_eq(TOK.text, "dec") ? "Dec" : np_eq(TOK.text, "enumerator") ? "Enumerator" : NULL;
         break;
     default:
         break;
@@ -4140,9 +4140,9 @@ static Node *i_block2(P *p, Node *a, Node *b, Pos pos)
  *   np_e := c.GetEnumerator; [try] while np_e.MoveNext do begin x := np_e.Current; s end
  *   [finally np_e.Free end: an object's]
  */
-static Node *i_for_enum(P *p, Node *n, Node *x, Node *c, Pos pos)
+static Node *i_for_enum(P *p, Node *n, Node *x, Node *c, Node *get, Pos pos)
 {
-    Node *get = p_member(p, c, "GetEnumerator", pos), *ev, *cond, *cur, *pre, *body;
+    Node *ev, *cond, *cur, *pre, *body;
     Sym *e;
     Type *et;
     if (get == NULL || get->ty == NULL || get->ty->k == T_VOID)
@@ -4209,8 +4209,11 @@ static Node *i_for_in(P *p, Node *n, Node *x, Pos pos)
     if (c->k == E_PROP)
         c = p_prop_read(p, c);
     t = c->ty;
+    /* Free Pascal's operator Enumerator (C: T), then the type's own GetEnumerator */
+    if (t != NULL && (get = p_enumerator(p, c, pos)) != NULL)
+        return i_for_enum(p, n, x, c, get, pos);
     if (t != NULL && (type_isclasslike(t) || t->k == T_INTF || (t->k == T_RECORD && t->members != NULL)))
-        return i_for_enum(p, n, x, c, pos);
+        return i_for_enum(p, n, x, c, p_member(p, c, "GetEnumerator", pos), pos);
     if (t == NULL || !(t->k == T_ARRAY || t->k == T_DYN || t->k == T_OPEN || t->k == T_STR || t->k == T_SSTR || t->k == T_SET))
     {
         np_error(p->np, c->pos, "for..in needs an array, a string, a set or something with GetEnumerator");
@@ -4773,7 +4776,13 @@ Node *p_statement(P *p)
         return n;
     case KW_INHERITED:
     {
-        Node *e = p_inherited(p, pos, 1);
+        /* (inherited Items[I] := x; inherited Items[I].Free) */
+        Node *e = p_designator(p, 1);
+        if (TOK.k == TK_ASSIGN && e->k == E_PROP)
+        {
+            p_next(p);
+            return p_prop_write(p, e, p_expr(p), pos);
+        }
         if (e->k == E_CALL)
         {
             n = node_new(p, S_CALL, pos);

@@ -111,6 +111,7 @@ Node *p_length(P *p, Node *e, Pos pos);
 
 /* obj.name read as the parser reads it (a method without arguments called, a property's value); NULL if there is none */
 Node *p_member(P *p, Node *obj, const char *name, Pos pos);
+Node *p_enumerator(P *p, Node *c, Pos pos);
 
 /* The class or record helper for t the place sees (its unit's last, then the used units', the last first), or NULL */
 Type *p_helper_for(P *p, Type *t);

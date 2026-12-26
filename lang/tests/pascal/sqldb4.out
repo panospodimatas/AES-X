@@ -1,0 +1,14 @@
+14 TSQLite3Connection : unable to open database file
+FALSE
+TRUE
+TRUE
+787 TSQLite3Connection : FOREIGN KEY constraint failed
+10
+1000 row 1000
+500500
+TRUE 777 row 500
+row 999
+a,b
+1000 500500
+8 TSQLite3Connection : attempt to write a readonly database
+FALSE

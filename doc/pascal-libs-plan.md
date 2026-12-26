@@ -69,8 +69,8 @@ their licences. GemX's tree is only read, never changed.
 ## Group 5: later
 
 PNG and JPEG reading (`fpimage`, `fpreadpng`, `fpreadjpeg`; AESXCL already reads both through stb_image, so these
-can be a thin layer); PDF writing (`fppdf`); FPCUnit (`fpcunit`, `testregistry`, a console runner); SQLDB
-(`sqldb`, `db`, `sqlite3conn`: SQLite only). Each one is planned when it comes up.
+can be a thin layer); PDF writing (`fppdf`); FPCUnit (`fpcunit`, `testregistry`, a console runner). SQLDB
+(`sqldb`, `db`, `sqlite3conn`: SQLite only) is done, see the status. Each one is planned when it comes up.
 
 Never ranked, so not planned: uriparser, character, fgl, system.uitypes, system.netencoding, getopts, custapp and
 the rest of `result.txt`. Easy ones (getopts, fgl, uriparser) can join group 4 if a program needs them.
@@ -93,8 +93,8 @@ Google and Office APIs, GTK, the MySQL, PostgreSQL and Oracle units.
   in `expr.c` (`PChar(S)` of a string is no variable). Needs the lang rebuild.
 - **`SetString`** was missing from System: added to `sysunit.c` (AnsiString and UnicodeString). Needs the rebuild.
 - **`Pointer(S)`** of a string is the string's header here, not its characters (FPC: the characters, nil for '').
-  FPC code reads strings through it (`Move(Pointer(S)^, ...)`). The fix must keep `Pointer(S) := nil` working,
-  so the cast needs to know whether it is read or written. To fix with group 3, where C calls use it most.
+  FPC code reads strings through it (`Move(Pointer(S)^, ...)`). Fixed with SQLDB: the address of the characters,
+  nil for ''; `string(P)` finds the string again. Test: strptr.
 - **`external 'lib' name 'x'`** kept the Pascal-mangled C name (`unit__X`), which nothing defined. Fixed with the
   Windows unit: it is the C name `x`. A Windows DLL's import library is linked when llvm-mingw has one; a function
   no import library has is looked up at its first call (GetProcAddress). `{$LINKLIB}`, `index` and `delayed` are
@@ -253,3 +253,33 @@ Google and Office APIs, GTK, the MySQL, PostgreSQL and Oracle units.
   record that holds a dynamic array of itself.
   All of it run on Windows (157), Linux x64 (168), FreeBSD x64 (167), the web (154), TOS (157); the new tests and
   those near them (17) on NetBSD riscv64 and Linux riscv32.
+- 2026-12-26: SQLDB (group 5): `db`, `bufdataset`, `sqldb`, `sqlite3conn`, with `sqltypes`, `sqlscript`,
+  `bufdataset_parser` (filters and calculated conditions), `dbconst`, `fmtbcd` and `maskutils`. The database is SQLite
+  alone, the one built into the run time: nothing to install. Not on TOS, which has no SQLite; `db` and `bufdataset`
+  are there (records in memory and in files).
+  What there is: TSQLQuery with ApplyUpdates and its generated insert, update, delete and refresh statements or the
+  program's own; parameters and macros; transactions with commit, rollback and the retaining ones; master and
+  detail; filters, indexes, bookmarks, Locate, Lookup, lookup and calculated fields; lists of tables, columns, indexes and
+  sequences; TSQLScript, TSQLStatement, TSQLConnector; the log; every TxxxField. BufDataset's binary files are Free
+  Pascal's: each reads the other's.
+  Tests bufdata1-3, dbparams1, fmtbcd1, sqlscript1, sqldb1-4 print what FPC prints with the same SQLite, but for these,
+  where ours does more or is right: a lookup field has its value before the first scroll, too; TSQLConnector can read
+  back a new record's number; a filter's `*` and `/` come before `+` and `-`; a NOT NULL column makes its field Required
+  without SQLite's column metadata; an index that is descending on one field is so on that field alone; FormatBCD
+  groups money by thousands.
+  Not there: XML and other data packets for BufDataset (`xmldatapacketreader`), `memds`, `dbf`, `sdfdata`,
+  `sqlite3ds`, the other databases' connections (MySQL, PostgreSQL, ODBC, Firebird ...), loading SQLite extensions.
+  Found on the way, in the compiler and run time, all fixed:
+  - arrays of arrays (`array of array of string`) did not compile when anything used their elements' release, and
+    `SetLength(A, 3, 4)` was refused. Test: dynarr2d.
+  - a call without arguments did not find an ancestor's overload when the class had only one with arguments
+    (`Query.ApplyUpdates`). Test: overbare.
+  - `inherited` before a property. Test: inhprops.
+  - `1 shl 40` was 0 in the modes other than FPC's. Test: shiftconst.
+  - a TStringList did not say OnChange after `Text :=`, `Assign` or BeginUpdate ... EndUpdate; OnChanging is new.
+    Test: listchange.
+  - DateToStr and its kin did not follow DefaultFormatSettings. Test: datesettings.
+  - the strings of an `array of const` by `VAnsiString`. Test: varrecstr.
+  100,000 records written, read, sorted and searched: as fast as Free Pascal or faster, but for a filter.
+  All of it run on Windows (176), Linux x64 (187), FreeBSD x64 (186), the web (172), TOS (172); the new tests and
+  those near them (30) on NetBSD riscv64 and Linux riscv32.

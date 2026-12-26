@@ -1,0 +1,14 @@
+3 50255
+9 2 TStringField 10 FALSE
+Id Name D T W C N B Wide 
+01n1 memo 1 ab1 3 2026-12-01 01:02:03 1.25; 12two memo 2 ab2 3 2026-12-02 02:02:03 2.50; 03n3  ab3 3 2026-12-03 03:02:03 3.75; 05n5 memo 5 ab5 3 2026-12-05 05:02:03 6.25; 
+1n1 2n2 3n3 4n4 5n5 
+4 9
+n1memo 1
+lookup 3 3
+  2 2|7|two|
+  2 5|8|n5|
+  2 9|9|null|
+TRUE TRUE
+EDatabaseError Field "Qty" error: "x" is not a valid integer
+EDatabaseError  : Field Id is required, but not supplied.

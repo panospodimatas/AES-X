@@ -1,0 +1,43 @@
+text
+chg 0
+ch 1 [a/]
+text2
+chg 1
+ch 2 [b/c/]
+add
+chg 2
+ch 3 [b/c/d/]
+clear
+chg 3
+ch 0 []
+clear2
+assign
+chg 0
+ch 2 [m/n/]
+chg 2
+ch 4 [m/n/m/n/]
+chg 4
+ch 4 [m/n/m/n/]
+chg 4
+ch 4 [n/m/m/n/]
+chg 4
+ch 4 [m/m/n/n/]
+chg 4
+ch 4 [m/m/n/n/]
+comma
+chg 4
+ch 2 [x/y/]
+del
+chg 2
+ch 1 [y/]
+chg 1
+ch 1 [q/]
+upd
+chg 1
+ch 3 [q/1/2/]
+empty
+chg 3
+ch 0 []
+empty2
+chg 0
+ch 0 []

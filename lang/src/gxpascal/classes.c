@@ -192,6 +192,8 @@ static Proc *i_method(P *p, Type *cls, int vis, int classmethod)
             pr->isabstract = 1;
         else if (np_eq(TOK.text, "static"))
             pr->isstaticclass = 1;
+        else if (np_eq(TOK.text, "overload"))
+            pr->isoverload = 1;
         else if (np_eq(TOK.text, "message"))
         {
             /* message WM_PAINT, message 'text': TObject.Dispatch, DispatchStr find it by that */
@@ -223,7 +225,7 @@ static Proc *i_method(P *p, Type *cls, int vis, int classmethod)
             p_expect(p, TK_SEMI);
             continue;
         }
-        else if (!(np_eq(TOK.text, "overload") || np_eq(TOK.text, "reintroduce") || np_eq(TOK.text, "cdecl") || np_eq(TOK.text, "stdcall") ||
+        else if (!(np_eq(TOK.text, "reintroduce") || np_eq(TOK.text, "cdecl") || np_eq(TOK.text, "stdcall") ||
                    np_eq(TOK.text, "pascal") || np_eq(TOK.text, "register") || np_eq(TOK.text, "inline") || np_eq(TOK.text, "final") ||
                    np_eq(TOK.text, "deprecated") || np_eq(TOK.text, "platform")))
             break;
@@ -800,7 +802,24 @@ Type *p_class_type(P *p, Sym *tsym, Type *forward)
         Type *c;
         p_next(p);
         pos = TOK.pos;
-        c = p_type(p);
+        if (TOK.k == TK_ID && lex_peek(p->lx)->k == TK_SEMI && p_lookup(p, TOK.key, NULL) == NULL && p_autouse(p, TOK.key) == NULL)
+        {
+            /* class of TFoo, with TFoo only later in the section: declared now, as TFoo = class; does */
+            const char *cname = p_ident(p);
+            Sym *cs = p_declare(p, p->scope, SK_TYPE, cname, pos);
+            c = type_new(p->np, T_CLASS);
+            c->unit = p->u;
+            c->tsym = cs;
+            c->size = p->np->t_ptr->size;
+            c->isforward = 1;
+            c->members = ar_alloc(p->np, sizeof(Scope));
+            c->members->unit = p->u;
+            cs->ty = c;
+            if (p->proc == NULL)
+                vec_push(p->np, &p->u->types, c);
+        }
+        else
+            c = p_type(p);
         if (c->k != T_CLASS)
             np_error(p->np, pos, "class of needs a class");
         t = type_new(p->np, T_CLASSREF);

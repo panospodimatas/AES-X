@@ -186,9 +186,22 @@ static char i_locthou(void)
     return i_loc.thou[0];
 }
 
+/* A call's own FormatSettings (the overloads with that parameter): numbers' text has these
+   until the old ones (what this returns) are given back */
+static _Thread_local const uint8_t *i_usefs;
+
+void *np_usesettings(void *fs)
+{
+    void *old = (void *)i_usefs;
+    i_usefs = fs;
+    return old;
+}
+
 static char i_dec(void)
 {
     char d = i_locdec();
+    if (i_usefs != NULL)
+        return (char)i_usefs[0];
     if (i_olddec != NULL && (char)*i_olddec != d)
         return (char)*i_olddec;
     return i_fs != NULL ? (char)i_fs[0] : d;
@@ -197,6 +210,8 @@ static char i_dec(void)
 static char i_thou(void)
 {
     char t = i_locthou();
+    if (i_usefs != NULL)
+        return (char)i_usefs[1];
     if (i_oldthou != NULL && (char)*i_oldthou != t)
         return (char)*i_oldthou;
     return i_fs != NULL ? (char)i_fs[1] : t;
@@ -355,7 +370,21 @@ GxStr np_floattostrf(double v, int32_t fmt, int32_t precision, int32_t digits)
 
 GxStr np_formatfloat(GxStr fmt, double v)
 {
-    return gx_format_n(v, fmt);
+    GxStr r = gx_format_n(v, fmt);
+    char ld = i_locdec(), lt = i_locthou(), d = i_dec(), t = i_thou();
+    if (r != NULL && (ld != d || (lt != t && t != '\0')))
+    {
+        /* the locale's separators as FormatSettings has them */
+        int32_t i, n = np_slen(r);
+        char *b = malloc((size_t)n + 1);
+        memcpy(b, gx_cstr(r), (size_t)n);
+        for (i = 0; i < n; i++)
+            b[i] = b[i] == ld ? d : b[i] == lt && t != '\0' ? t : b[i];
+        gx_sfree(&r);
+        r = gx_snew(b, n);
+        free(b);
+    }
+    return r;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -578,6 +607,15 @@ static void i_add(char **out, size_t *len, size_t *cap, const char *s, size_t n)
 
 /*---------------------------------------------------------------------------*/
 
+static void (*i_varstr)(const void *v, GxStr *r);
+
+void np_setvarstr(void *f)
+{
+    i_varstr = (void (*)(const void *, GxStr *))f;
+}
+
+/*---------------------------------------------------------------------------*/
+
 GxStr np_format(GxStr fmt, NPVarRec *args, intptr_t args__high)
 {
     const char *f = gx_cstr(fmt);
@@ -585,12 +623,13 @@ GxStr np_format(GxStr fmt, NPVarRec *args, intptr_t args__high)
     intptr_t argi = 0, nargs = args__high + 1;
     size_t cap = (size_t)n + 64, len = 0;
     char *out = malloc(cap);
-    GxStr r;
+    GxStr r, held = NULL;
 #define FERR()                                                                                          \
     do                                                                                                  \
     {                                                                                                   \
         char msg[256];                                                                                  \
         free(out);                                                                                      \
+        gx_sfree(&held);                                                                                \
         snprintf(msg, sizeof(msg), "Format '%s' invalid or incompatible with argument", f);             \
         np_throwc(1000, msg);                                                                           \
     } while (0)
@@ -742,11 +781,24 @@ GxStr np_format(GxStr fmt, NPVarRec *args, intptr_t args__high)
             const char *s = "";
             int32_t sl = 0;
             char ch;
+            NPVarRec vs;
+            GxStr hs = NULL;
+            if (a->VType == 13 && i_varstr != NULL)
+            {
+                /* a Variant: its string, held like any other argument's */
+                gx_sfree(&held);
+                i_varstr(a->VVariant, &held);
+                vs = np_vr_str(held);
+                hs = held;
+                a = &vs;
+            }
             switch (a->VType)
             {
             case 11:
-                s = gx_cstr(a->VAnsiString);
-                sl = np_slen(a->VAnsiString);
+                if (hs == NULL)
+                    hs = np_ptr2s(a->VAnsiString);
+                s = gx_cstr(hs);
+                sl = np_slen(hs);
                 break;
             case 4:
                 s = (const char *)a->VString + 1;
@@ -808,6 +860,7 @@ GxStr np_format(GxStr fmt, NPVarRec *args, intptr_t args__high)
 #undef FERR
     r = gx_snew(out, (int32_t)len);
     free(out);
+    gx_sfree(&held);
     return r;
 }
 

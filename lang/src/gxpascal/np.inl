@@ -558,6 +558,7 @@ struct _proc_t
     int isdtor;
     int isclassmethod;
     int isstaticclass;  /* class method with static: no Self */
+    int isoverload; /* a method with overload: calls see the ancestors' of its name too */
     int isrecctor;     /* a record's constructor: a method, and TRec.Create(...) makes a record */
     int isoperator;    /* a record's class operator: its key is "operator <name>" */
     int heapframe;     /* it makes anonymous methods: its frame is on the heap, counted, kept by them */
@@ -644,6 +645,7 @@ struct _node_t
     int lvalue;
     int temp;          /* the temporary that holds its value, -1 none */
     int loop;          /* S_FOR/S_WHILE/...: its number; S_BREAK etc.: the loop's */
+    int wraps; /* a constant shifted out of 32 bits (1 shl 31): its low bits go into a 32-bit variable */
     int down;
     CaseArm *arms;
     int narms;

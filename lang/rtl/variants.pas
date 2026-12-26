@@ -86,6 +86,7 @@ type
     class operator Implicit(const V: string): Variant;
     class operator Implicit(V: Char): Variant;
     class operator Implicit(const V: IInterface): Variant;
+    class operator Implicit(const V: TBytes): Variant;
     class operator Implicit(const V: Variant): ShortInt;
     class operator Implicit(const V: Variant): SmallInt;
     class operator Implicit(const V: Variant): LongInt;
@@ -101,6 +102,7 @@ type
     class operator Implicit(const V: Variant): ShortString;
     class operator Implicit(const V: Variant): Char;
     class operator Implicit(const V: Variant): IInterface;
+    class operator Implicit(const V: Variant): TBytes;
     class operator Add(const A, B: Variant): Variant;
     class operator Subtract(const A, B: Variant): Variant;
     class operator Multiply(const A, B: Variant): Variant;
@@ -164,6 +166,8 @@ type
       18: (VAnys7: Int64; VAnys8: Double; VAnys9: Pointer; VArray: Pointer);
   end;
 
+  TVariantRelationship = (vrEqual, vrLessThan, vrGreaterThan, vrNotEqual);
+
   TVarArrayBound = record
     ElementCount: LongInt;
     LowBound: LongInt;
@@ -194,7 +198,7 @@ function VarAsType(const V: Variant; AVarType: TVarType): Variant;
 function VarSameValue(const A, B: Variant): Boolean;
 procedure VarClear(var V: Variant);
 procedure VarCopy(var Dest: Variant; const Source: Variant);
-function VarCompareValue(const A, B: Variant): Integer;
+function VarCompareValue(const A, B: Variant): TVariantRelationship;
 
 { Variant arrays (one dimension or more, their elements one after another) }
 function VarArrayCreate(const Bounds: array of Integer; AVarType: TVarType): Variant;
@@ -204,6 +208,26 @@ function VarArrayLowBound(const A: Variant; Dim: Integer): Integer;
 function VarArrayHighBound(const A: Variant; Dim: Integer): Integer;
 function VarArrayGet(const A: Variant; const Indices: array of Integer): Variant;
 procedure VarArrayPut(var A: Variant; const Value: Variant; const Indices: array of Integer);
+
+{ dynamic arrays: their elements in a variant array (TBytes: varByte's) and back }
+procedure DynArrayToVariant(var V: Variant; const DynArray: TBytes); overload;
+procedure DynArrayFromVariant(var DynArray: TBytes; const V: Variant); overload;
+
+{ Values of another unit's (FmtBCD's): VarCustom's type is AVarType, its text and its number the
+  value's (Variants computes with them as with a Double); VarCustomData gives the value back }
+type
+  INPVarCustom = interface
+    function ToText: string;
+    function ToFloat: Double;
+    function Data: Pointer;
+  end;
+
+const
+  varCustomFirst = $010F;
+
+function VarCustom(const Value: INPVarCustom; AVarType: TVarType): Variant;
+function VarIsCustom(const V: Variant): Boolean;
+function VarCustomData(const V: Variant): Pointer;
 
 implementation
 
@@ -319,6 +343,8 @@ begin
   else
     if IsIntType(V.FType) then
       Result := V.FInt
+    else if VarIsCustom(V) then
+      Result := Round((V.FIntf as INPVarCustom).ToFloat)
     else
     begin
       CastError(V, ToType);
@@ -344,6 +370,8 @@ begin
       Result := QWord(V.FInt)
     else if IsIntType(V.FType) then
       Result := V.FInt
+    else if VarIsCustom(V) then
+      Result := (V.FIntf as INPVarCustom).ToFloat
     else
     begin
       CastError(V, ToType);
@@ -409,9 +437,20 @@ begin
   else
     if IsIntType(V.FType) then
       Result := IntToStr(V.FInt)
+    else if VarIsCustom(V) then
+      Result := (V.FIntf as INPVarCustom).ToText
     else
       CastError(V, 'String');
   end;
+end;
+
+{ %s of a Variant, for Format }
+procedure FormatText(V: Pointer; R: Pointer); cdecl;
+type
+  PVar = ^Variant;
+  PStr = ^string;
+begin
+  PStr(R)^ := VarToStr(PVar(V)^);
 end;
 
 { Variant's own }
@@ -1069,6 +1108,27 @@ begin
     (A.FType <> varNull) and (B.FType <> varNull) and (Compare(A, B) = 0);
 end;
 
+{ Values of another unit's }
+
+function VarCustom(const Value: INPVarCustom; AVarType: TVarType): Variant;
+begin
+  Result.FType := AVarType;
+  Result.FIntf := Value;
+end;
+
+function VarIsCustom(const V: Variant): Boolean;
+begin
+  Result := (V.FType >= varCustomFirst) and (V.FType and varArray = 0) and (V.FType <= $0FFF) and (V.FIntf <> nil);
+end;
+
+function VarCustomData(const V: Variant): Pointer;
+begin
+  if VarIsCustom(V) then
+    Result := (V.FIntf as INPVarCustom).Data
+  else
+    Result := nil;
+end;
+
 procedure VarClear(var V: Variant);
 begin
   V := Unassigned;
@@ -1079,11 +1139,15 @@ begin
   Dest := Source;
 end;
 
-function VarCompareValue(const A, B: Variant): Integer;
+function VarCompareValue(const A, B: Variant): TVariantRelationship;
 begin
-  Result := Compare(A, B);
-  if Result = 2 then
-    Result := 0;
+  case Compare(A, B) of
+    -1: Result := vrLessThan;
+    0: Result := vrEqual;
+    1: Result := vrGreaterThan;
+  else
+    Result := vrNotEqual;
+  end;
 end;
 
 { Variant arrays }
@@ -1196,4 +1260,50 @@ begin
     R.Items[Place(R, Indices)] := VarAsType(Value, R.ElemType);
 end;
 
+{ Bytes }
+
+procedure DynArrayToVariant(var V: Variant; const DynArray: TBytes);
+var
+  I: Integer;
+  R: TNPVarArray;
+begin
+  V := VarArrayCreate([0, High(DynArray)], varByte);
+  R := ArrayOf(V);
+  for I := 0 to High(DynArray) do
+    R.Items[I].FInt := DynArray[I];
+end;
+
+procedure DynArrayFromVariant(var DynArray: TBytes; const V: Variant);
+var
+  I: Integer;
+  R: TNPVarArray;
+begin
+  if V.FType and varArray = 0 then
+    DynArray := nil
+  else
+  begin
+    R := ArrayOf(V);
+    SetLength(DynArray, Length(R.Items));
+    for I := 0 to High(R.Items) do
+      DynArray[I] := R.Items[I];
+  end;
+end;
+
+class operator Variant.Implicit(const V: TBytes): Variant;
+begin
+  DynArrayToVariant(Result, V);
+end;
+
+class operator Variant.Implicit(const V: Variant): TBytes;
+begin
+  if V.FType and varArray = 0 then
+    CastError(V, 'array of Byte');
+  Result := nil;
+  DynArrayFromVariant(Result, V);
+end;
+
+procedure np_setvarstr(F: Pointer); external;
+
+initialization
+  np_setvarstr(@FormatText);
 end.

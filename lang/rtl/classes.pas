@@ -129,6 +129,9 @@ type
     procedure PutObject(Index: Integer; AObject: TObject); virtual;
     function GetTextStr: string; virtual;
     procedure SetTextStr(const Value: string); virtual;
+    { Updating: the first BeginUpdate; not: the last EndUpdate }
+    procedure SetUpdateState(Updating: Boolean); virtual;
+    property UpdateCount: Integer read FUpdateCount;
     procedure Error(const Msg: string; Data: Integer);
   public
     constructor Create;
@@ -200,6 +203,7 @@ type
     FCaseSensitive: Boolean;
     FOwnsObjects: Boolean;
     FOnChange: TNotifyEvent;
+    FOnChanging: TNotifyEvent;
     procedure SetSorted(Value: Boolean);
     procedure SetCaseSensitive(Value: Boolean);
     procedure QuickSort(L, R: Integer; Compare: TStringListSortCompare);
@@ -211,6 +215,8 @@ type
     procedure Put(Index: Integer; const S: string); override;
     procedure PutObject(Index: Integer; AObject: TObject); override;
     procedure Changed; virtual;
+    procedure Changing; virtual;
+    procedure SetUpdateState(Updating: Boolean); override;
     function CompareStrings(const S1, S2: string): Integer; virtual;
   public
     constructor Create; overload;
@@ -232,6 +238,7 @@ type
     property CaseSensitive: Boolean read FCaseSensitive write SetCaseSensitive;
     property OwnsObjects: Boolean read FOwnsObjects write FOwnsObjects;
     property OnChange: TNotifyEvent read FOnChange write FOnChange;
+    property OnChanging: TNotifyEvent read FOnChanging write FOnChanging;
   end;
 
   { Streams }
@@ -791,8 +798,13 @@ procedure TStrings.AddStrings(Strings: TStrings);
 var
   I: Integer;
 begin
-  for I := 0 to Strings.Count - 1 do
-    AddObject(Strings[I], Strings.Objects[I]);
+  BeginUpdate;
+  try
+    for I := 0 to Strings.Count - 1 do
+      AddObject(Strings[I], Strings.Objects[I]);
+  finally
+    EndUpdate;
+  end;
 end;
 
 procedure TStrings.Append(const S: string);
@@ -804,21 +816,38 @@ procedure TStrings.Assign(Source: TPersistent);
 begin
   if Source is TStrings then
   begin
-    Clear;
-    AddStrings(TStrings(Source));
+    { (one change; from itself: nothing to do) }
+    if Source = Self then
+      Exit;
+    BeginUpdate;
+    try
+      Clear;
+      AddStrings(TStrings(Source));
+    finally
+      EndUpdate;
+    end;
   end
   else
     inherited Assign(Source);
 end;
 
+procedure TStrings.SetUpdateState(Updating: Boolean);
+begin
+end;
+
 procedure TStrings.BeginUpdate;
 begin
+  if FUpdateCount = 0 then
+    SetUpdateState(True);
   Inc(FUpdateCount);
 end;
 
 procedure TStrings.EndUpdate;
 begin
-  Dec(FUpdateCount);
+  if FUpdateCount > 0 then
+    Dec(FUpdateCount);
+  if FUpdateCount = 0 then
+    SetUpdateState(False);
 end;
 
 procedure TStrings.InsertObject(Index: Integer; const S: string; AObject: TObject);
@@ -834,10 +863,15 @@ var
 begin
   S := Strings[Index1];
   O := Objects[Index1];
-  Strings[Index1] := Strings[Index2];
-  Objects[Index1] := Objects[Index2];
-  Strings[Index2] := S;
-  Objects[Index2] := O;
+  BeginUpdate;
+  try
+    Strings[Index1] := Strings[Index2];
+    Objects[Index1] := Objects[Index2];
+    Strings[Index2] := S;
+    Objects[Index2] := O;
+  finally
+    EndUpdate;
+  end;
 end;
 
 procedure TStrings.Move(CurIndex, NewIndex: Integer);
@@ -849,8 +883,13 @@ begin
   begin
     S := Strings[CurIndex];
     O := Objects[CurIndex];
-    Delete(CurIndex);
-    InsertObject(NewIndex, S, O);
+    BeginUpdate;
+    try
+      Delete(CurIndex);
+      InsertObject(NewIndex, S, O);
+    finally
+      EndUpdate;
+    end;
   end;
 end;
 
@@ -1158,6 +1197,9 @@ end;
 
 destructor TStringList.Destroy;
 begin
+  { nobody is told of its end }
+  FOnChange := nil;
+  FOnChanging := nil;
   Clear;
   inherited Destroy;
 end;
@@ -1166,6 +1208,20 @@ procedure TStringList.Changed;
 begin
   if (FUpdateCount = 0) and Assigned(FOnChange) then
     FOnChange(Self);
+end;
+
+procedure TStringList.Changing;
+begin
+  if (FUpdateCount = 0) and Assigned(FOnChanging) then
+    FOnChanging(Self);
+end;
+
+procedure TStringList.SetUpdateState(Updating: Boolean);
+begin
+  if Updating then
+    Changing
+  else
+    Changed;
 end;
 
 function TStringList.CompareStrings(const S1, S2: string): Integer;
@@ -1207,6 +1263,7 @@ begin
     Error('Operation not allowed on sorted list', 0);
   if (Index < 0) or (Index >= FCount) then
     Error('List index out of bounds (%d)', Index);
+  Changing;
   FList[Index].FString := S;
   Changed;
 end;
@@ -1215,7 +1272,9 @@ procedure TStringList.PutObject(Index: Integer; AObject: TObject);
 begin
   if (Index < 0) or (Index >= FCount) then
     Error('List index out of bounds (%d)', Index);
+  Changing;
   FList[Index].FObject := AObject;
+  Changed;
 end;
 
 function TStringList.Find(const S: string; var Index: Integer): Boolean;
@@ -1292,6 +1351,7 @@ var
 begin
   if (Index < 0) or (Index > FCount) then
     Error('List index out of bounds (%d)', Index);
+  Changing;
   Grow;
   for I := FCount downto Index + 1 do
     FList[I] := FList[I - 1];
@@ -1307,6 +1367,7 @@ var
 begin
   if (Index < 0) or (Index >= FCount) then
     Error('List index out of bounds (%d)', Index);
+  Changing;
   if FOwnsObjects then
     FList[Index].FObject.Free;
   for I := Index to FCount - 2 do
@@ -1321,6 +1382,9 @@ procedure TStringList.Clear;
 var
   I: Integer;
 begin
+  if FCount = 0 then
+    Exit;
+  Changing;
   if FOwnsObjects then
     for I := 0 to FCount - 1 do
       FList[I].FObject.Free;
@@ -1337,6 +1401,7 @@ begin
     Error('List index out of bounds (%d)', Index1);
   if (Index2 < 0) or (Index2 >= FCount) then
     Error('List index out of bounds (%d)', Index2);
+  Changing;
   T := FList[Index1];
   FList[Index1] := FList[Index2];
   FList[Index2] := T;
@@ -1388,6 +1453,7 @@ procedure TStringList.CustomSort(Compare: TStringListSortCompare);
 begin
   if FCount > 1 then
   begin
+    Changing;
     QuickSort(0, FCount - 1, Compare);
     Changed;
   end;

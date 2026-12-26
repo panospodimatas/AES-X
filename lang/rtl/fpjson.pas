@@ -2264,17 +2264,6 @@ end;
 
 { ---- array of const ---- }
 
-{ (the element by its index: gxPascal reads a string in a TVarRec only from the open array itself) }
-{ element I's AnsiString, shared (gxPascal: string(VAnsiString) would not count the reference) }
-function VarRecString(const Elements: array of const; I: Integer): string;
-var
-  S: string;
-begin
-  Pointer(S) := Elements[I].VAnsiString;
-  Result := S;
-  Pointer(S) := nil;
-end;
-
 function VarRecToJSON(const Elements: array of const; I: Integer; const SourceType: string): TJSONData;
 begin
   Result := nil;
@@ -2284,7 +2273,7 @@ begin
     vtChar: Result := CreateJSON(TJSONStringType(Elements[I].VChar));
     vtExtended: Result := CreateJSON(TJSONFloat(Elements[I].VExtended));
     vtString: Result := CreateJSON(TJSONStringType(PShortString(Elements[I].VString)^));
-    vtAnsiString: Result := CreateJSON(TJSONStringType(VarRecString(Elements, I)));
+    vtAnsiString: Result := CreateJSON(TJSONStringType(string(Elements[I].VAnsiString)));
     vtPChar: Result := CreateJSON(TJSONStringType(StrPas(Elements[I].VPChar)));
     vtPointer:
       if Elements[I].VPointer <> nil then
@@ -2961,7 +2950,7 @@ begin
     case Elements[I].VType of
       vtChar: AName := TJSONStringType(Elements[I].VChar);
       vtString: AName := TJSONStringType(PShortString(Elements[I].VString)^);
-      vtAnsiString: AName := TJSONStringType(VarRecString(Elements, I));
+      vtAnsiString: AName := TJSONStringType(string(Elements[I].VAnsiString));
       vtPChar: AName := TJSONStringType(StrPas(Elements[I].VPChar));
     else
       DoError(SErrNameMustBeString, [I + 1]);

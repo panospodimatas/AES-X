@@ -1,0 +1,55 @@
+active FALSE
+active TRUE
+active TRUE
+Ann Bob Cid Dora 
+FALSE FALSE
+twice: EDatabaseError Transaction already active
+TRUE Kyiv
+FALSE
+Ann Bob Cid 
+Cid Ann 
+Bob 
+Cid Bob Ann 
+Bob 
+Bob 
+Cid 
+parse: EDatabaseError Filtering  is only possible if ParseSQL is True
+3
+Ann Bob 
+Ann: pen ink
+Bob: cup
+Cid:
+cust,ord,sqlite_sequence
+sqlite_master
+id,name,city
+cust
+5
+2
+  ord_what what;cid FALSE TRUE
+  sqlite_autoindex_ord_1 no;cid TRUE TRUE
+2
+  cust_city city FALSE FALSE
+  $PRIMARY_KEY$ id TRUE TRUE
+3 cust
+procs: EDatabaseError The metadata is not available for this type of database.
+syntax: ESQLDatabaseError TSQLite3Connection : near "selec": syntax error 1 []
+key: ESQLDatabaseError TSQLite3Connection : UNIQUE constraint failed: cust.id 1555 []
+table: ESQLDatabaseError TSQLite3Connection : no such table: nothere 1 []
+empty: EDatabaseError SQL statement not set
+noselect: EDatabaseError Cannot open a non-select statement
+nodb: EDatabaseError Database not assigned!
+required: EDatabaseError  : Field name is required, but not supplied.
+apply: EUpdateError An error occurred while applying the updates in a record: TSQLite3Connection : UNIQUE constraint failed: cust.id
+1
+  [prepare] TQuerySQLStatement : select * from cust where id <= :top
+  [execute] TQuerySQLStatement : select * from cust where id <= :top
+  [fetch] select * from cust where id <= :top
+  [fetch] select * from cust where id <= :top
+  [fetch] select * from cust where id <= :top
+  [prepare] TQuerySQLStatement : update cust set "id"=:"id","name"=:"name","city"=:"city" where ("id"= :"OLD_id")
+  [execute] TQuerySQLStatement : update cust set "id"=:"id","name"=:"name","city"=:"city" where ("id"= :"OLD_id")
+  [prepare] TQuerySQLStatement : insert into cust (name, city) values (:n, :c)
+  [execute] TQuerySQLStatement : insert into cust (name, city) values (:n, :c)
+  [commit] trans : Commit and retaining transaction
+  [rollback] trans : Rolling back transaction
+  [execute] TQuerySQLStatement : insert into cust (name, city) values (:n, :c)

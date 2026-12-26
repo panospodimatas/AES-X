@@ -486,6 +486,47 @@ GxStr np_ss2s(const uint8_t *ss)
 
 /*---------------------------------------------------------------------------*/
 
+/* the C library's own literals, whose characters aren't after their gxstr_t */
+static struct
+{
+    const void *p;
+    GxStr s;
+} i_ptrlits[64];
+
+GxStr np_ptr2s(const void *p)
+{
+    GxStr s = (GxStr)p - 1;
+    int i;
+    if (p == NULL)
+        return NULL;
+    if (s->s == (const char *)p)
+        return s;
+    i = (int)(((uintptr_t)p >> 2) % 64);
+    if (i_ptrlits[i].p != p || strcmp(i_ptrlits[i].s->s, p) != 0)
+    {
+        i_ptrlits[i].s = gx_snew(p, (int32_t)strlen(p)); /* (whoever still uses the one before keeps it) */
+        i_ptrlits[i].p = p;
+    }
+    return i_ptrlits[i].s;
+}
+
+void np_ptrsets(void **p, GxStr s, int owned)
+{
+    GxStr old = np_ptr2s(*p), n = s;
+    if (s != NULL && (s->s != (const char *)(s + 1) || s->len == 0))
+    {
+        n = s->len != 0 ? gx_snew(s->s, s->len) : NULL;
+        if (owned)
+            gx_sfree(&s);
+    }
+    else if (!owned)
+        n = gx_sref(s);
+    *p = n != NULL ? (void *)n->s : NULL;
+    gx_sfree(&old);
+}
+
+/*---------------------------------------------------------------------------*/
+
 GxStr np_pchar2s(const uint8_t *p)
 {
     if (p == NULL)

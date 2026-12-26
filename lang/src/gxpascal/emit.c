@@ -33,6 +33,7 @@ struct _emitter_t
     Vec jumps;      /* Jump *: the loops and try blocks around, for Exit, Break, Continue */
     int ntries;
     Vec dfinis;     /* Type * of the dynamic arrays whose finalizer this unit has */
+    Vec dops;       /* Type * of the dynamic arrays that are elements of others, whose operations this unit has */
     Buf pre;        /* what the routine being written needs before it: closures' Invoke and table */
     Vec thunks;     /* Proc *: those whose closure this unit has */
     Vec cbs;        /* Proc *: those whose np_cb_ (Pure Pascal's routine as a C callback) this unit has */
@@ -379,6 +380,12 @@ static char *ex(E *e, Node *n);
 static char *i_addr(E *e, Node *n);
 static const char *i_temp(E *e, Type *t);
 
+/* Pointer(S): a value, not a variable's bytes */
+static int i_strptr(const Node *n)
+{
+    return n->k == E_CONV && n->ty->k == T_PTR && n->a->ty->k == T_STR;
+}
+
 static int i_isbit(const Node *n)
 {
     return n != NULL && n->k == E_INDEX && n->a != NULL && n->a->ty != NULL && n->a->ty->k == T_ARRAY && n->a->ty->ebits > 0;
@@ -412,6 +419,14 @@ static void i_managed_ops(E *e, Type *t)
     const char *c = t->cname;
     int i, nvf;
     Sym **vf = i_vfields(t, &nvf);
+    /* what its arrays of arrays need: written before the functions that use it */
+    for (i = 0; i < nvf; i++)
+    {
+        if (vf[i]->ty->k == T_DYN)
+            (void)i_elops(e, vf[i]->ty->base);
+    }
+    if (t->k == T_ARRAY && t->base->k == T_DYN)
+        (void)i_elops(e, t->base->base);
     /* its management operators: declared first (Copy's source by its address too) */
     if (t->k == T_RECORD || t->k == T_OBJECT)
     {
@@ -533,8 +548,22 @@ static const char *i_elops(E *e, Type *el)
         return "&np_ops_i";
     if (el->k == T_DYN)
     {
-        np_error(e->np, (Pos){0}, "dynamic arrays of dynamic arrays come later");
-        return "NULL";
+        /* an array of arrays: each element released and referenced as an array */
+        const char *q1, *q2;
+        int i, id = el->id;
+        for (i = 0; i < e->dops.n; i++)
+        {
+            if (e->dops.p[i] == el)
+                return i_fmt(e, "&np_dops_%d", id);
+        }
+        vec_push(e->np, &e->dops, el);
+        q1 = ctype(e, el);
+        q2 = i_elops(e, el->base);
+        buf_printf(e->types, "#ifndef NP_DO_%d\n#define NP_DO_%d\n", id, id);
+        buf_printf(e->types, "static NP_UNUSED void np_dfin_%d(void *p) { np_dfree((void **)p, sizeof(**(__typeof__(%s) *)p), %s); }\n", id, q1, q2);
+        buf_printf(e->types, "static NP_UNUSED void np_dadd_%d(void *p) { (void)np_dref(*(void **)p); }\n", id);
+        buf_printf(e->types, "static NP_UNUSED const NPElOps np_dops_%d = {np_dfin_%d, np_dadd_%d, NULL};\n#endif\n", id, id, id);
+        return i_fmt(e, "&np_dops_%d", id);
     }
     if (i_managed(el))
         return i_fmt(e, "&%s__elops", ctype(e, el));
@@ -753,6 +782,8 @@ static const char *ctype(E *e, Type *t)
     case T_OPEN:
         if (t->base->k == T_SSTR)
             return i_fmt(e, "uint8_t (*)[%d]", t->base->sslen + 1);
+        if (t->base->k == T_DYN && t->base->base->k == T_SSTR)
+            return i_fmt(e, "__typeof__(%s) *", ctype(e, t->base));
         return i_fmt(e, "%s *", ctype(e, t->base));
     case T_SET:
         return "NPSet";
@@ -938,7 +969,9 @@ static int i_owned(const Node *n)
             return 1; /* a string in another code page: a new one */
         /* (string(P^) of an untyped P^ is the string there, not a new one: TValue.AsType<string>'s -- A11) */
         return t->k == T_STR && n->a->ty != NULL && n->a->ty->k != T_STR && n->a->ty->k != T_UNTYPED &&
-               !(n->op == 1 && n->a->ty->k == T_STR);
+               !(n->op == 1 && (n->a->ty->k == T_STR ||
+                                /* (string(P), P a Pointer: the string at P, still P's) */
+                                (n->a->ty->k == T_PTR && !i_pchar(n->a->ty) && !i_pwchar(n->a->ty))));
     case E_BUILTIN:
         return t->k == T_STR || (t->k == T_DYN && n->op == B_COPY);
     default:
@@ -1034,10 +1067,10 @@ static char *i_strlitcp(E *e, const char *s, int len, int cp)
             nch++;
     }
     e->nlits++;
-    buf_printf(&e->lits, "static gxstr_t np_L%d = GX_LITCP(", e->nlits);
+    buf_printf(&e->lits, "NP_LIT(np_L%d, ", e->nlits);
     i_cbytes(&e->lits, s, len);
     buf_printf(&e->lits, ", %d, %d, %d);\n", len, nch, cp);
-    return i_fmt(e, "(&np_L%d)", e->nlits);
+    return i_fmt(e, "(&np_L%d.h)", e->nlits);
 }
 
 /* An AnsiString literal: a static gxstr_t */
@@ -1052,10 +1085,10 @@ static char *i_strlit(E *e, const char *s, int len)
             nch++;
     }
     e->nlits++;
-    buf_printf(&e->lits, "static gxstr_t np_L%d = GX_LIT(", e->nlits);
+    buf_printf(&e->lits, "NP_LIT(np_L%d, ", e->nlits);
     i_cbytes(&e->lits, s, len);
-    buf_printf(&e->lits, ", %d, %d);\n", len, nch);
-    return i_fmt(e, "(&np_L%d)", e->nlits);
+    buf_printf(&e->lits, ", %d, %d, 0);\n", len, nch);
+    return i_fmt(e, "(&np_L%d.h)", e->nlits);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1263,6 +1296,8 @@ static char *i_addr(E *e, Node *n)
         return ex(e, n);
     if (n->k == E_VAR && n->sym->ty->k == T_UNTYPED)
         return ex(e, n);
+    if ((n->k == E_CONV && n->op == 1 && n->ty->k == T_STR && n->a->ty->k == T_PTR) || (n->k == E_CONV && n->op == 1 && i_strptr(n) && n->a->lvalue))
+        np_error(e->np, n->pos, "a string seen as a pointer, or a pointer as a string, can be read and assigned to, but not changed in place: use a string variable");
     if (n->k == E_STRCHAR && n->a->ty->k == T_STR)
     {
         const char *q1 = ex(e, n->a), *q2 = ex(e, n->b);
@@ -1313,6 +1348,17 @@ static char *i_varrec(E *e, Node *a)
         return i_fmt(e, "np_vr_cls(%s)", ex(e, a));
     case T_INTF:
         return i_fmt(e, "np_vr_intf((%s).obj)", exb(e, a));
+    case T_RECORD:
+        /* a Variant (vtVariant): where it is */
+        if (i_addressable(a))
+            return i_fmt(e, "np_vr_var((void *)&%s)", ex(e, a));
+        {
+            const char *tn = i_temp(e, t);
+            const char *v = ex(e, a);
+            if (!i_owned(a))
+                return i_fmt(e, "np_vr_var((%s = %s, (void *)&%s))", tn, v, tn);
+            return i_fmt(e, "np_vr_var((%s__fini(&%s), %s = %s, (void *)&%s))", ctype(e, t), tn, tn, v, tn);
+        }
     default:
         if (i_pchar(t))
             return i_fmt(e, "np_vr_pchar(%s)", ex(e, a));
@@ -1645,7 +1691,7 @@ static char *i_conv(E *e, Node *n)
             return i_fmt(e, "((uint8_t *)%s)", at);
         return i_fmt(e, "(*(%s *)%s)", ctype(e, to), at);
     }
-    if (n->op == 1 && n->lvalue && a->lvalue && (to->k == T_PTR || to->k == T_CLASS) && (from->k == T_PTR || from->k == T_CLASS || from->k == T_INT) && to->size == from->size)
+    if (n->op == 1 && n->lvalue && a->lvalue && !i_strptr(a) && (to->k == T_PTR || to->k == T_CLASS) && (from->k == T_PTR || from->k == T_CLASS || from->k == T_INT) && to->size == from->size)
     {
         /* PChar(P) as a variable (Inc(PChar(P), 2), a var argument): the same bytes seen as the type */
         {
@@ -1756,6 +1802,8 @@ static char *i_conv(E *e, Node *n)
             return i_fmt(e, "np_ss2s(%s)", ex(e, a));
         if (i_pchar(from))
             return i_fmt(e, "np_pchar2s(%s)", ex(e, a));
+        if (from->k == T_PTR)
+            return i_fmt(e, "np_ptr2s(%s)", ex(e, a)); /* Pointer(S) back to S */
         if (from->k == T_ARRAY)
             return i_fmt(e, "np_carr2s(%s.a, %lld)", ex(e, a), (long long)type_count(from));
         return ex(e, a);
@@ -1815,6 +1863,8 @@ static char *i_conv(E *e, Node *n)
         return i_fmt(e, "np_wptr(%s)", i_hold(e, e->np->t_str, i_fmt(e, "np_s2w(%s)", exb(e, a))));
     if (i_pchar(to) && (from->k == T_STR))
         return i_fmt(e, "np_s2pchar(%s)", exb(e, a));
+    if (to->k == T_PTR && from->k == T_STR)
+        return i_fmt(e, "((%s)np_s2ptr(%s))", ctype(e, to), exb(e, a)); /* its characters, nil for '' */
     if (i_pchar(to) && from->k == T_SSTR)
         return i_fmt(e, "((uint8_t *)(%s) + 1)", ex(e, a));
     if ((type_ordinal(to) || to->k == T_PTR || to->k == T_PROC || to->k == T_DYN) &&
@@ -2381,9 +2431,23 @@ static void i_assign(E *e, Buf *b, Node *lhs, Node *rhs)
         }
         return;
     }
+    if (lhs->k == E_CONV && lhs->op == 1 && i_strptr(lhs))
+    {
+        /* Pointer(S) := P (nil, mostly): S's bytes, without counting */
+        const char *q1 = ex(e, lhs->a), *q2 = ex(e, rhs);
+        buf_printf(b, "%s = np_ptr2s(%s);\n", q1, q2);
+        return;
+    }
     switch (t->k)
     {
     case T_STR:
+        if (lhs->k == E_CONV && lhs->op == 1 && lhs->a->ty->k == T_PTR)
+        {
+            /* string(P) := S: P holds the string from now on */
+            const char *q1 = i_addr(e, lhs->a), *q2 = ex(e, rhs);
+            buf_printf(b, "np_ptrsets((void **)%s, %s, %d);\n", q1, q2, i_owned(rhs) != 0);
+            return;
+        }
         if (i_owned(rhs))
         {
             const char *q1 = ex(e, rhs), *q2 = ex(e, lhs), *q3 = ex(e, lhs);
@@ -2836,6 +2900,37 @@ static char *i_builtin(E *e, Node *n)
         {
             const char *q1 = ex(e, a[0]), *q2 = ex(e, a[1]);
             return i_fmt(e, "np_ss_setlength(%s, %d, %s)", q1, i_ssmax(t0), q2);
+        }
+        if (t0->k == T_DYN && na > 2)
+        {
+            /* SetLength(A, 3, 4): A's length, then that of each of its arrays (the lengths read first) */
+            Buf b = {0};
+            Type *t = t0;
+            char *r;
+            int i;
+            buf_add(&b, "({ ");
+            for (i = 1; i < na; i++)
+            {
+                const char *q1 = ex(e, a[i]);
+                buf_printf(&b, "int64_t np_n%d = %s; ", i, q1);
+            }
+            {
+                const char *q1 = ex(e, a[0]);
+                buf_printf(&b, "__typeof__(%s) *np_p1 = &%s; ", q1, q1);
+            }
+            for (i = 1; i < na; i++, t = t->base)
+            {
+                const char *q2 = i_elops(e, t->base);
+                buf_printf(&b, "np_dsetlength((void **)np_p%d, np_n%d, sizeof(**np_p%d), %s); ", i, i, i, q2);
+                if (i < na - 1)
+                    buf_printf(&b, "for (int64_t np_i%d = 0; np_i%d < np_n%d; np_i%d++) { __typeof__(**np_p%d) *np_p%d = &(*np_p%d)[np_i%d]; ", i, i, i, i, i, i + 1, i, i);
+            }
+            for (i = 1; i < na - 1; i++)
+                buf_add(&b, "} ");
+            buf_add(&b, "(void)0; })");
+            r = ar_strdup(e->np, b.p);
+            buf_free(&b);
+            return r;
         }
         if (t0->k == T_DYN)
         {

@@ -299,6 +299,27 @@ int np_is_low(const void *p);
 void *np_extproc(const char *lib, const char *name, int index);
 void np_utf8acp(void); /* the Windows unit: npacp.c */
 static inline uint8_t *np_s2pchar(GxStr s) { return (uint8_t *)(s != NULL ? s->s : ""); }
+/* A literal: its characters right after the gxstr_t, as in a string made at run time, so that np_ptr2s finds
+   the one from the other */
+#define NP_LIT(name, text, len, nch, cp)       \
+    static struct                              \
+    {                                          \
+        gxstr_t h;                             \
+        char t[(len) + 1];                     \
+    } name = {{-1, len, nch, cp, name.t}, text}
+/* Pointer(S): the characters, NULL for '' (who writes there may change how many there are) */
+static inline void *np_s2ptr(GxStr s)
+{
+    if (s == NULL || s->len == 0)
+        return NULL;
+    if (s->ref >= 0)
+        s->nch = -1;
+    return (void *)s->s;
+}
+/* string(P), with P from Pointer(S) or a TVarRec: S itself, not a reference of its own */
+GxStr np_ptr2s(const void *p);
+/* string(P) := S: P holds a reference */
+void np_ptrsets(void **p, GxStr s, int owned);
 GxStr np_scopy(GxStr s, int32_t i, int32_t n);
 int32_t np_spos(GxStr sub, GxStr s, int32_t start);
 void np_sdelete(GxStr *s, int32_t i, int32_t n);
@@ -819,9 +840,15 @@ typedef struct npvarrec_s
         void *VObject;
         const void *VClass;
         uint16_t VWideChar;
-        GxStr VAnsiString;
+        const void *VAnsiString; /* the characters (np_s2ptr) */
         void *VInterface;
         int64_t VInt64;
+        int64_t VQWord;
+        double VCurrency;
+        void *VVariant;
+        void *VPWideChar;
+        void *VWideString;
+        void *VUnicodeString;
     };
 } NPVarRec;
 
@@ -842,8 +869,9 @@ static inline NPVarRec np_vr_pchar(uint8_t *v) { NPVarRec r = np_vr_(6); r.VPCha
 static inline NPVarRec np_vr_obj(void *v) { NPVarRec r = np_vr_(7); r.VObject = v; return r; }
 static inline NPVarRec np_vr_cls(const void *v) { NPVarRec r = np_vr_(8); r.VClass = v; return r; }
 static inline NPVarRec np_vr_wchar(uint16_t v) { NPVarRec r = np_vr_(9); r.VWideChar = v; return r; }
-static inline NPVarRec np_vr_str(GxStr v) { NPVarRec r = np_vr_(11); r.VAnsiString = v; return r; }
+static inline NPVarRec np_vr_str(GxStr v) { NPVarRec r = np_vr_(11); r.VAnsiString = np_s2ptr(v); return r; }
 static inline NPVarRec np_vr_intf(void *v) { NPVarRec r = np_vr_(14); r.VInterface = v; return r; }
+static inline NPVarRec np_vr_var(void *v) { NPVarRec r = np_vr_(13); r.VVariant = v; return r; }
 static inline NPVarRec np_vr_i64(int64_t v) { NPVarRec r = np_vr_(16); r.VInt64 = v; return r; }
 
 /*---------------------------------------------------------------------------*/
@@ -860,6 +888,8 @@ NP_NORETURN void np_throw(int32_t code, GxStr msg);
 NP_NORETURN void np_throwc(int32_t code, const char *msg);
 
 GxStr np_format(GxStr fmt, NPVarRec *args, intptr_t args__high);
+/* %s of a Variant: the Variants unit's function for its string (set when that unit starts) */
+void np_setvarstr(void *f);
 /* FloatToStr: 15 digits, the locale's decimal separator */
 GxStr np_floattostr(double v);
 /* FloatToStrF's ffGeneral, ffFixed, ffExponent, ffNumber */
@@ -875,6 +905,7 @@ GxStr np_stringreplace(GxStr s, GxStr from, GxStr to, int32_t all, int32_t ignor
 /* The locale's: 0 decimal separator, 1 thousands separator */
 uint8_t np_locchar(int32_t which);
 void np_formatsettings(void *fs, uint8_t *dec, uint8_t *thou);
+void *np_usesettings(void *fs);
 GxStr np_shortdateformat(void);
 int np_fileexists(GxStr name, int32_t dir);
 int np_deletefile(GxStr name);

@@ -1,0 +1,92 @@
+no fields: Exception Can not create a dataset when there are no fielddefinitions or fields defined
+TRUETRUETRUE00
+filled [7 7/7 7 DEFAULT_ORDER ]: 1:delta(2) 2:alpha(2) 3:charlie(2) 4:bravo(2) 5:echo(2) 6:alpha(2) 7:golf(2) 
+1|delta|1.5|2026-01-10 06:00:00|True|10000000000|1.1234|1234567.89011|note 1|w7||3|
+7|golf|10.5|2026-07-10 06:00:00|True|70000000000|7.1234|1234567.89017|note 7|w1||21|
+6 3 FALSEFALSE
+-110
+3
+alpha
+TRUE2TRUE4FALSE4
+TRUE6TRUE3TRUE5TRUE5
+charlie  5 10.5
+2
+index: EDatabaseError  : Index 'nope' not found
+packets 0: EDatabaseError PacketRecords has to be larger then 0
+max: EDatabaseError Operation cannot be performed on an active dataset
+recno: EDatabaseError Could not find the requested record.
+not editing: EDatabaseError  : Operation not allowed, dataset "" is not in an edit or insert state.
+no name: EDatabaseError Cannot create index "%s": No fields available.
+memo index: EDatabaseError Field "Notes" has an invalid field type (Memo) to base index on.
+filter: EDatabaseError Index based on unknown field "Nope".
+memo key: EDatabaseError Field "Notes" has an invalid field type (Memo) to base index on.
+: fine
+Id > 3 [7 4/4 7 DEFAULT_ORDER ]: 4:bravo(2) 5:echo(2) 6:alpha(2) 7:golf(2) 
+: fine
+Name = 'alpha' [7 6/6 7 DEFAULT_ORDER ]: 2:alpha(2) 6:alpha(2) 
+: fine
+Name = '*a' [7 6/6 7 DEFAULT_ORDER ]: 1:delta(2) 2:alpha(2) 6:alpha(2) 
+: fine
+Name = '*ph*' [7 6/6 7 DEFAULT_ORDER ]: 2:alpha(2) 6:alpha(2) 
+: fine
+Name = 'a*' [7 6/6 7 DEFAULT_ORDER ]: 2:alpha(2) 6:alpha(2) 
+: fine
+(Id=1 or Id=2) and not (Price > 2) [7 1/1 7 DEFAULT_ORDER ]: 1:delta(2) 
+: fine
+Price * 2 > 6 + 1 [7 3/3 7 DEFAULT_ORDER ]: 3:charlie(2) 4:bravo(2) 5:echo(2) 6:alpha(2) 7:golf(2) 
+: fine
+Upper(Name) = 'ALPHA' [7 6/6 7 DEFAULT_ORDER ]: 2:alpha(2) 6:alpha(2) 
+: fine
+SubStr(Name,2,2) = 'lp' [7 6/6 7 DEFAULT_ORDER ]: 2:alpha(2) 6:alpha(2) 
+: fine
+Left(Name, 1) = 'g' [7 7/7 7 DEFAULT_ORDER ]: 7:golf(2) 
+: fine
+DTOS(Day) = '20260310' [7 3/3 7 DEFAULT_ORDER ]: 3:charlie(2) 
+: fine
+Str(Id) = '3' [7 3/3 7 DEFAULT_ORDER ]: 3:charlie(2) 
+: fine
+Id <> 3 and Id <= 5 [7 4/4 7 DEFAULT_ORDER ]: 1:delta(2) 2:alpha(2) 4:bravo(2) 5:echo(2) 
+: fine
+Flag [7 4/4 7 DEFAULT_ORDER ]: 1:delta(2) 2:alpha(2) 3:charlie(2) 4:bravo(2) 5:echo(2) 6:alpha(2) 7:golf(2) 
+: fine
+-Id = -4 [7 4/4 7 DEFAULT_ORDER ]: 4:bravo(2) 
+: fine
+Name = "ALPHA" [7 6/6 7 DEFAULT_ORDER ]: 2:alpha(2) 6:alpha(2) 
+: fine
+Name = 'a*' [7 1/1 7 DEFAULT_ORDER ]: 
+odd [7 1/1 7 DEFAULT_ORDER ]: 1:delta(2) 3:charlie(2) 5:echo(2) 7:golf(2) 
+FALSETRUE
+odd below 5 [7 3/3 7 DEFAULT_ORDER ]: 1:delta(2) 3:charlie(2) 
+all [7 3/3 7 DEFAULT_ORDER ]: 1:delta(2) 2:alpha(2) 3:charlie(2) 4:bravo(2) 5:echo(2) 6:alpha(2) 7:golf(2) 
+merged [7 3/3 0 DEFAULT_ORDER ]: 1:delta(0) 2:alpha(0) 3:charlie(0) 4:bravo(0) 5:echo(0) 6:alpha(0) 7:golf(0) 
+note 1 FALSE 6
+changed
+note 1
+one two was note 1
+TRUETRUE
+new
+TRUE
+ByName [7 1/2 2 ByName Name]: 2:alpha(1) 6:alpha(0) 4:bravo(0) 3:charlie(0) 1:delta(1) 5:echo(0) 7:golf(0) 
+custom [7 1/7 2 CUSTOM_ORDER Name DESC;Id DESC]: 7:golf(0) 5:echo(0) 1:delta(1) 3:charlie(0) 4:bravo(0) 6:alpha(0) 2:alpha(1) 
+day [7 1/7 2 CUSTOM_ORDER Day DESC]: 7:golf(0) 6:alpha(0) 5:echo(0) 3:charlie(0) 2:alpha(1) 1:delta(1) 4:bravo(0) 
+wide [7 1/7 2 CUSTOM_ORDER Wide]: 7:golf(0) 6:alpha(0) 5:echo(0) 4:bravo(0) 3:charlie(0) 2:alpha(1) 1:delta(1) 
+bcd [7 1/7 2 CUSTOM_ORDER Bcd DESC]: 7:golf(0) 6:alpha(0) 5:echo(0) 4:bravo(0) 3:charlie(0) 2:alpha(1) 1:delta(1) 
+edited [7 1/5 1 By Name]: 5:aaa(1) 2:alpha(0) 6:alpha(0) 4:bravo(0) 3:charlie(0) 1:delta(0) 7:golf(0) 
+added [8 5/8 2 By Name]: 5:aaa(1) 2:alpha(0) 6:alpha(0) 4:bravo(0) 8:cc(2) 3:charlie(0) 1:delta(0) 7:golf(0) 
+inserted [9 9/9 3 By Name]: 5:aaa(1) 2:alpha(0) 6:alpha(0) 4:bravo(0) 8:cc(2) 3:charlie(0) 1:delta(0) 7:golf(0) 9:zz(2) 
+deleted [8 8/9 4 By Name]: 5:aaa(1) 2:alpha(0) 6:alpha(0) 4:bravo(0) 8:cc(2) 3:charlie(0) 1:delta(0) 9:zz(2) 
+default [8 7/9 4 DEFAULT_ORDER ]: 1:delta(0) 2:alpha(0) 3:charlie(0) 4:bravo(0) 5:aaa(1) 6:alpha(0) 9:zz(2) 8:cc(2) 
+cancelled [7 7/7 0 DEFAULT_ORDER ]: 1:delta(0) 2:alpha(0) 3:charlie(0) 4:bravo(0) 5:echo(0) 6:alpha(0) 7:golf(0) 
+changes [7 7/10 4 DEFAULT_ORDER ]: 1:delta(0) 2:alpha(0) 4:bravo(0) 5:echo(0) 6:six(1) 7:golf(0) 10:ten(2) 
+apply:   apply 2 id 3->3 charlie->charlie
+  apply 0 id 6->6 alpha->six
+EUpdateError no way
+after failure [7 7/10 4 DEFAULT_ORDER ]: 1:delta(0) 2:alpha(0) 4:bravo(0) 5:echo(0) 6:six(1) 7:golf(0) 10:ten(2) 
+4
+reverted [7 5/6 3 DEFAULT_ORDER ]: 1:delta(0) 2:alpha(0) 4:bravo(0) 5:echo(0) 6:alpha(0) 7:golf(0) 10:ten(2) 
+apply:   apply 1 id ->10 ->ten
+fine
+applied [7 5/6 0 DEFAULT_ORDER ]: 1:delta(0) 2:alpha(0) 4:bravo(0) 5:echo(0) 6:alpha(0) 7:golf(0) 10:ten(0) 
+last deleted [6 6/7 1 DEFAULT_ORDER ]: 1:delta(0) 2:alpha(0) 4:bravo(0) 5:echo(0) 6:alpha(0) 7:golf(0) 
+0TRUETRUE0
+back [7 7/10 0 DEFAULT_ORDER ]: 1:delta(0) 2:alpha(0) 4:bravo(0) 5:echo(0) 6:alpha(0) 7:golf(0) 10:ten(0) 
