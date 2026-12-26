@@ -2102,6 +2102,45 @@ begin
   end;
 end;
 
+{ TRawByteStringStream }
+
+constructor TRawByteStringStream.Create(const AData: RawByteString = '');
+begin
+  inherited Create;
+  WriteString(AData);
+  Position := 0;
+end;
+
+function TRawByteStringStream.DataString: RawByteString;
+var
+  P: Longint;
+begin
+  P := Position;
+  Position := 0;
+  Result := ReadString(Size);
+  Position := P;
+end;
+
+function TRawByteStringStream.ReadString(Count: Longint): RawByteString;
+var
+  N: Longint;
+begin
+  N := Size - Position;
+  if N > Count then
+    N := Count;
+  if N < 0 then
+    N := 0;
+  SetLength(Result, N);
+  if N > 0 then
+    ReadBuffer(Result[1], N);
+end;
+
+procedure TRawByteStringStream.WriteString(const AString: RawByteString);
+begin
+  if Length(AString) > 0 then
+    WriteBuffer(AString[1], Length(AString));
+end;
+
 initialization
 
 finalization

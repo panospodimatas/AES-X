@@ -109,6 +109,15 @@
     property Bytes: TBytes read GetBytes;
   end;
 
+  { (Free Pascal's: the bytes as they are) }
+  TRawByteStringStream = class(TBytesStream)
+  public
+    constructor Create(const AData: RawByteString = ''); overload;
+    function DataString: RawByteString;
+    function ReadString(Count: Longint): RawByteString;
+    procedure WriteString(const AString: RawByteString);
+  end;
+
   { A stream over another one, Source (freed with it when SourceOwner): base64's and zstream's streams are }
   TOwnerStream = class(TStream)
   protected

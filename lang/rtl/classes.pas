@@ -132,6 +132,8 @@ type
     procedure Error(const Msg: string; Data: Integer);
   public
     constructor Create;
+    { A line's name and value; without the separator all of it is the value }
+    procedure GetNameValue(Index: Integer; out AName, AValue: string);
     function Add(const S: string): Integer; virtual;
     function AddObject(const S: string; AObject: TObject): Integer; virtual;
     function AddPair(const Name, Value: string): TStrings;
@@ -306,7 +308,7 @@ type
   private
     function GetDataString: string;
   public
-    constructor Create(const AString: string);
+    constructor Create(const AString: string = '');
     function ReadString(Count: Longint): string;
     procedure WriteString(const AString: string);
     property DataString: string read GetDataString;
@@ -894,6 +896,17 @@ begin
     if Get(I) <> Strings[I] then
       Exit;
   Result := True;
+end;
+
+procedure TStrings.GetNameValue(Index: Integer; out AName, AValue: string);
+var
+  P: Integer;
+  S: string;
+begin
+  S := Get(Index);
+  P := Pos(NameValueSeparator, S);
+  AName := Copy(S, 1, P - 1);
+  AValue := Copy(S, P + 1, MaxInt);
 end;
 
 function TStrings.GetName(Index: Integer): string;
@@ -1724,7 +1737,7 @@ end;
 
 { TStringStream }
 
-constructor TStringStream.Create(const AString: string);
+constructor TStringStream.Create(const AString: string = '');
 begin
   inherited Create;
   WriteString(AString);
