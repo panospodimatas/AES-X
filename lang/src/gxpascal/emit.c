@@ -233,6 +233,11 @@ static int i_pchar(const Type *t)
     return t != NULL && t->k == T_PTR && t->base != NULL && t->base->k == T_CHAR;
 }
 
+static int i_pwchar(const Type *t)
+{
+    return t != NULL && t->k == T_PTR && t->base != NULL && t->base->k == T_WCHAR;
+}
+
 /*---------------------------------------------------------------------------*/
 
 /* A declaration of name with type t: "int32_t x", "uint8_t s[256]" */
@@ -245,7 +250,7 @@ static char *i_decl(E *e, Type *t, const char *name)
 
 /*---------------------------------------------------------------------------*/
 
-static void i_record_members(E *e, Buf *b, Type *t, int parent, int depth)
+static void i_record_members(E *e, Buf *b, Type *t, int64_t parent, int depth)
 {
     int i, j;
     Vec arms = {0};
@@ -269,16 +274,20 @@ static void i_record_members(E *e, Buf *b, Type *t, int parent, int depth)
         {
             /* the arm of this part the field is in, directly or in a variant part of the arm's
                own (TEvent's evKeyDown: (case Integer of 0: (KeyCode: Word); ...)) */
-            int c = f->typedconst;
+            int64_t c = f->typedconst;
             while (c >= 1000 && c / 1000 - 1 != parent)
                 c = c / 1000 - 1;
             if (c >= 1000)
             {
                 int dup = 0;
                 for (j = 0; j < arms.n; j++)
-                    dup |= (intptr_t)arms.p[j] == c;
+                    dup |= *(int64_t *)arms.p[j] == c;
                 if (!dup)
-                    vec_push(e->np, &arms, (void *)(intptr_t)c);
+                {
+                    int64_t *arm = ar_alloc(e->np, sizeof(*arm));
+                    *arm = c;
+                    vec_push(e->np, &arms, arm);
+                }
             }
         }
     }
@@ -290,7 +299,7 @@ static void i_record_members(E *e, Buf *b, Type *t, int parent, int depth)
         buf_add(b, "    union {\n");
         for (j = 0; j < arms.n; j++)
         {
-            int code = (int)(intptr_t)arms.p[j];
+            int64_t code = *(int64_t *)arms.p[j];
             for (k = 0; k < depth; k++)
                 buf_add(b, "    ");
             buf_add(b, "        struct {\n");
@@ -303,7 +312,7 @@ static void i_record_members(E *e, Buf *b, Type *t, int parent, int depth)
                 {
                     for (k = 0; k < depth; k++)
                         buf_add(b, "    ");
-                    buf_printf(b, "            char np_arm%d_;\n", code);
+                    buf_printf(b, "            char np_arm%lld_;\n", (long long)code);
                 }
             }
             for (k = 0; k < depth; k++)
@@ -448,7 +457,7 @@ static void i_managed_ops(E *e, Type *t)
             else if (ft->k == T_INTF)
                 buf_printf(b, "    np_ifree(&p->%s);\n", fn);
             else if (ft->k == T_DYN)
-                buf_printf(b, "    np_dfree((void **)&p->%s, sizeof(*p->%s), %s);\n", fn, fn, i_managed(ft->base) ? i_fmt(e, "&%s__ops", ctype(e, ft)) : "NULL");
+                buf_printf(b, "    np_dfree((void **)&p->%s, sizeof(*p->%s), %s);\n", fn, fn, i_elops(e, ft->base));
             else if (i_managed(ft))
                 buf_printf(b, "    %s__fini(&p->%s);\n", ctype(e, ft), fn);
         }
@@ -462,7 +471,7 @@ static void i_managed_ops(E *e, Type *t)
         else if (el->k == T_INTF)
             buf_add(b, "        np_ifree(&p->a[i]);\n");
         else if (el->k == T_DYN)
-            buf_printf(b, "        np_dfree((void **)&p->a[i], sizeof(*p->a[i]), %s);\n", i_managed(el->base) ? i_fmt(e, "&%s__ops", ctype(e, el)) : "NULL");
+            buf_printf(b, "        np_dfree((void **)&p->a[i], sizeof(*p->a[i]), %s);\n", i_elops(e, el->base));
         else
             buf_printf(b, "        %s__fini(&p->a[i]);\n", ctype(e, el));
     }
@@ -955,6 +964,29 @@ static char *i_hold(E *e, Type *t, const char *v)
 /*---------------------------------------------------------------------------*/
 /* Constants */
 
+/* UTF-8 as C's UTF-16 literal: each unit by its number, in a piece of its own */
+static char *i_wstring(E *e, const char *s, int len)
+{
+    Buf b = {0};
+    char *r;
+    int i = 0;
+    buf_add(&b, "((uint16_t *)u\"\"");
+    while (i < len)
+    {
+        uint32_t c = np_u8next(s, len, &i);
+        if (c >= 32 && c < 127 && c != '"' && c != '\\' && c != '?')
+            buf_printf(&b, " u\"%c\"", (int)c);
+        else if (c >= 0x10000)
+            buf_printf(&b, " u\"\\x%x\" u\"\\x%x\"", 0xD800 | ((c - 0x10000) >> 10), 0xDC00 | ((c - 0x10000) & 0x3FF));
+        else
+            buf_printf(&b, " u\"\\x%x\"", c);
+    }
+    buf_add(&b, ")");
+    r = ar_strdup(e->np, b.p);
+    buf_free(&b);
+    return r;
+}
+
 static void i_cbytes(Buf *b, const char *s, int len)
 {
     int i;
@@ -1108,6 +1140,8 @@ static char *i_const(E *e, Node *n)
             const char *tn = i_temp(e, e->np->t_sstr);
             return i_fmt(e, "(np_ss_lit(%s, 255, %s, %d), %s)", tn, i_cstring(e, n->v.s, n->v.slen), n->v.slen, tn);
         }
+        if (t != NULL && i_pwchar(t))
+            return i_wstring(e, n->v.s, n->v.slen);
         if (t != NULL && i_pchar(t))
             return i_fmt(e, "((uint8_t *)%s)", i_cstring(e, n->v.s, n->v.slen));
         return i_strlitcp(e, n->v.s, n->v.slen, t != NULL && t->k == T_STR ? t->cp : 0);
@@ -1282,6 +1316,8 @@ static char *i_varrec(E *e, Node *a)
     default:
         if (i_pchar(t))
             return i_fmt(e, "np_vr_pchar(%s)", ex(e, a));
+        if (i_pwchar(t))
+            return i_fmt(e, "np_vr_pchar(np_s2pchar(%s))", i_hold(e, e->np->t_str, i_fmt(e, "np_pwchar2s(%s)", ex(e, a))));
         return i_fmt(e, "np_vr_ptr((void *)(%s))", ex(e, a));
     }
 }
@@ -1371,7 +1407,15 @@ static char *i_args(E *e, Param *params, int nparams, Node **args, int nargs, co
             }
         }
         else if (pa->mode == PM_VAR || pa->mode == PM_OUT)
+            v = i_fmt(e, pa->ty->k == T_PTR && !type_same(pa->ty, a->ty) ? "(void *)%s" : "%s", i_addr(e, a));
+        else if (pa->byref && a->lvalue && type_same(pa->ty, a->ty))
             v = i_addr(e, a);
+        else if (pa->byref)
+        {
+            /* an external routine's constref: a value's, in a temporary */
+            const char *tn = i_temp(e, pa->ty);
+            v = i_fmt(e, "(%s = %s, &%s)", tn, ex(e, a), tn);
+        }
         else if (pa->ty->k == T_PROC && pa->ty->ofobject && a->ty->k == T_NIL)
             v = "((NPMethod){0})";
         else if (pa->ty->k == T_INTF && a->ty->k == T_NIL && pa->mode != PM_VAR && pa->mode != PM_OUT)
@@ -1609,6 +1653,12 @@ static char *i_conv(E *e, Node *n)
             return i_fmt(e, "(*(%s *)%s)", q1, q2);
         }
     }
+    if (n->op == 1 && n->lvalue && a->lvalue && ((to->k == T_PTR && from->k == T_PROC && !from->ofobject) || (to->k == T_PROC && !to->ofobject && from->k == T_PTR)))
+    {
+        /* Pointer(F) := GetProcAddress(...): the procedure variable's own bytes, not what it calls */
+        const char *q1 = ctype(e, to), *q2 = i_addr(e, a);
+        return i_fmt(e, "(*(%s *)%s)", q1, q2);
+    }
     if (n->op == 1 && n->lvalue && a->lvalue && to->k == T_INT && (from->k == T_PTR || from->k == T_CLASS || from->k == T_INT || from->k == T_ENUM || from->k == T_BOOL || from->k == T_CHAR))
     {
         /* LongInt(P), Word(X) as a variable (Inc(LongInt(P)), a var argument, an assignment's left):
@@ -1694,7 +1744,13 @@ static char *i_conv(E *e, Node *n)
     case T_REAL:
         return i_fmt(e, "((%s)(%s))", to->cname, ex(e, a));
     case T_STR:
-        if (from->k == T_CHAR || from->k == T_WCHAR)
+        if (from->k == T_WCHAR)
+            return i_fmt(e, "np_wchar2s((uint16_t)(%s))", ex(e, a));
+        if (i_pwchar(from))
+            return i_fmt(e, "np_pwchar2s(%s)", ex(e, a));
+        if (from->k == T_ARRAY && from->base->k == T_WCHAR)
+            return i_fmt(e, "np_wcarr2s(%s.a, %lld)", ex(e, a), (long long)type_count(from));
+        if (from->k == T_CHAR)
             return i_fmt(e, "np_char2s((uint8_t)(%s))", ex(e, a));
         if (from->k == T_SSTR)
             return i_fmt(e, "np_ss2s(%s)", ex(e, a));
@@ -1709,7 +1765,13 @@ static char *i_conv(E *e, Node *n)
         if (from->k == T_SSTR)
             return ex(e, a);
         tn = i_temp(e, e->np->t_sstr);
-        if (from->k == T_CHAR || from->k == T_WCHAR)
+        if (from->k == T_WCHAR || i_pwchar(from) || (from->k == T_ARRAY && from->base->k == T_WCHAR))
+        {
+            const char *v = from->k == T_WCHAR ? i_fmt(e, "np_wchar2s((uint16_t)(%s))", ex(e, a)) : from->k == T_PTR ? i_fmt(e, "np_pwchar2s(%s)", ex(e, a))
+                                               : i_fmt(e, "np_wcarr2s(%s.a, %lld)", ex(e, a), (long long)type_count(from));
+            return i_fmt(e, "(np_s2ss(%s, 255, %s), %s)", tn, i_hold(e, e->np->t_str, v), tn);
+        }
+        if (from->k == T_CHAR)
             return i_fmt(e, "(np_ss_char(%s, 255, (uint8_t)(%s)), %s)", tn, ex(e, a), tn);
         if (from->k == T_STR)
             return i_fmt(e, "(np_s2ss(%s, 255, %s), %s)", tn, exb(e, a), tn);
@@ -1727,6 +1789,8 @@ static char *i_conv(E *e, Node *n)
             const char *arg = from->k == T_STR ? i_fmt(e, "np_s2pchar(%s)", exb(e, a)) : (from->k == T_CHAR || from->k == T_WCHAR) ? i_fmt(e, "(uint8_t)(%s)", ex(e, a)) : i_fmt(e, "(const uint8_t *)(%s)", ex(e, a));
             return i_fmt(e, "({ %s np_v; %s(np_v.a, %lld, %s); np_v; })", ctype(e, to), fn, (long long)type_count(to), arg);
         }
+        if (to->base != NULL && to->base->k == T_WCHAR && from->k == T_STR)
+            return i_fmt(e, "({ %s np_v; np_wchars(np_v.a, %lld, %s); np_v; })", ctype(e, to), (long long)type_count(to), exb(e, a));
         /* an array of the same shape (another type's): the same bytes */
         if (from->k == T_ARRAY)
         {
@@ -1747,6 +1811,8 @@ static char *i_conv(E *e, Node *n)
     if (n->op != 1)
         return ex(e, a);
     /* explicit casts */
+    if (i_pwchar(to) && from->k == T_STR)
+        return i_fmt(e, "np_wptr(%s)", i_hold(e, e->np->t_str, i_fmt(e, "np_s2w(%s)", exb(e, a))));
     if (i_pchar(to) && (from->k == T_STR))
         return i_fmt(e, "np_s2pchar(%s)", exb(e, a));
     if (i_pchar(to) && from->k == T_SSTR)
@@ -2614,6 +2680,8 @@ static char *i_builtin(E *e, Node *n)
             return i_fmt(e, "(%s__high + 1)", i_varplace(e, a[0]->sym));
         if (i_pchar(t0))
             return i_fmt(e, "((int32_t)strlen((const char *)%s))", ex(e, a[0]));
+        if (i_pwchar(t0))
+            return i_fmt(e, "((int32_t)np_wlen(%s))", ex(e, a[0]));
         return "0";
     case B_HIGH:
     {
@@ -3877,7 +3945,7 @@ static char *i_params(E *e, Proc *pr, int named)
             else
                 buf_printf(&b, "const uint8_t *%s%s", nm, named && nm[0] != '\0' ? "__in" : "");
         }
-        else if (pa->mode == PM_VAR || pa->mode == PM_OUT)
+        else if (pa->mode == PM_VAR || pa->mode == PM_OUT || (pa->byref && pr->external))
             buf_printf(&b, "%s *%s", ctype(e, t), nm);
         else
             buf_printf(&b, "%s %s", ctype(e, t), nm);
@@ -4081,6 +4149,94 @@ static int i_linked(E *e, Buf *b, Proc *pr)
     return 0;
 }
 
+/*---------------------------------------------------------------------------*/
+
+/* A library's name as a linker takes it: "user32.dll", 'libfoo.so.6', "libz.a", "winspool.drv" -> user32, foo, z, winspool */
+static char *i_libname(E *e, const char *lib)
+{
+    const char *s = lib, *q;
+    char *r, *d;
+    for (q = lib; *q; q++)
+        if (*q == '/' || *q == '\\')
+            s = q + 1;
+    if (strncmp(s, "lib", 3) == 0 && s[3] != '\0')
+        s += 3;
+    r = ar_strdup(e->np, s);
+    for (d = r; *d; d++)
+        if (strncmp(d, ".so", 3) == 0 || np_eq(d, ".dll") || np_eq(d, ".a") || np_eq(d, ".drv") || np_eq(d, ".dylib"))
+        {
+            *d = '\0';
+            break;
+        }
+    return r;
+}
+
+/* Windows' libraries there is an import library for (the programs' toolchain's); another DLL is loaded at the first call */
+static int i_winlib(const char *n)
+{
+    static const char *const libs[] = {
+        "advapi32", "avicap32", "avifil32", "avrt", "bcrypt", "cabinet", "cfgmgr32", "comctl32", "comdlg32", "credui", "crypt32", "cryptui", "d2d1",
+        "d3d11", "d3d12", "d3d9", "dbghelp", "dhcpcsvc", "dnsapi", "dsound", "dwmapi", "dwrite", "dxgi", "gdi32", "gdiplus", "glu32", "hid",
+        "imagehlp", "imm32", "iphlpapi", "kernel32", "mf", "mfplat", "mpr", "msacm32", "msi", "msimg32", "msvfw32", "mswsock", "ncrypt", "netapi32",
+        "normaliz", "ole32", "oleacc", "oleaut32", "oledlg", "opengl32", "pdh", "powrprof", "propsys", "psapi", "rasapi32", "rpcrt4", "secur32",
+        "setupapi", "shcore", "shell32", "shlwapi", "tapi32", "urlmon", "user32", "userenv", "usp10", "uxtheme", "version", "wevtapi", "winhttp",
+        "wininet", "winmm", "winscard", "winspool", "wintrust", "winusb", "wlanapi", "wldap32", "ws2_32", "wsock32", "wtsapi32",
+    };
+    size_t i;
+    for (i = 0; i < sizeof(libs) / sizeof(libs[0]); i++)
+        if (np_eq(libs[i], n))
+            return 1;
+    return 0;
+}
+
+/* The object asks the linker for the library: Windows' linker by a directive, ELF's by .deplibs */
+static void i_linklib(E *e, Buf *b, const char *lib)
+{
+    char *n = i_libname(e, lib), *g, *d;
+    static const char *const libc[] = {"c", "m", "pthread", "dl", "rt", "util", "gcc"};
+    size_t i;
+    int own = 0;
+    for (d = n; *d; d++)
+        if (*d == '"' || (unsigned char)*d <= ' ')
+            return;
+    g = ar_strdup(e->np, n);
+    for (d = g; *d; d++)
+        if (!isalnum((unsigned char)*d))
+            *d = '_';
+    for (i = 0; i < sizeof(libc) / sizeof(libc[0]); i++)
+        own |= strcmp(libc[i], n) == 0;
+    if (own)
+        return;
+    for (d = n; i_winlib(n) && *d; d++)
+        *d = (char)tolower((unsigned char)*d);
+    buf_printf(b, "#ifndef NP_LIB_%s\n#define NP_LIB_%s\n#if defined(_WIN32)\nNP_LINKLIB(\"%s\")\n#elif defined(__ELF__) && !defined(__m68k__)\n#pragma comment(lib, \"%s\")\n#endif\n#endif\n", g, g, n, n);
+}
+
+/* external 'lib' name 'x' (Windows' API, a shared library's): the unit's own C name for it, so that several
+ * declarations of one routine and C's own headers do not meet, and the library's for the linker.  A DLL that
+ * the linker has no import library for is loaded at the first call. */
+static void i_extlibproto(E *e, Buf *b, Proc *pr)
+{
+    const char *cn = pr->extname != NULL ? pr->extname : pr->sym->name, *rt = i_rettype(e, pr);
+    char *n = i_libname(e, pr->extlib);
+    int known = i_winlib(n), i;
+    if (!known || pr->extindex != 0)
+    {
+        buf_printf(b, "#if defined(_WIN32)\nstatic __attribute__((unused)) %s %s(%s)\n{\n    static %s (*np_x)(%s);\n    if (np_x == NULL)\n        *(void **)&np_x = np_extproc(%s, %s, %d);\n    %snp_x(",
+                   rt, pr->cname, i_params(e, pr, 2), rt, i_params(e, pr, 0), i_cstring(e, pr->extlib, (int)strlen(pr->extlib)), i_cstring(e, cn, (int)strlen(cn)), pr->extindex,
+                   strcmp(rt, "void") == 0 ? "" : "return ");
+        for (i = 0; i < pr->nparams; i++)
+            buf_printf(b, pr->params[i].ty->k == T_OPEN ? "%snp_a%d, np_a%d__high" : "%snp_a%d", i > 0 ? ", " : "", i, i);
+        buf_add(b, ");\n}\n#else\n");
+    }
+    i_linklib(e, b, pr->extlib);
+    buf_printf(b, "extern %s %s(%s) __asm__(NP_ULP %s);\n", rt, pr->cname, i_params(e, pr, 1), i_cstring(e, cn, (int)strlen(cn)));
+    if (!known || pr->extindex != 0)
+        buf_add(b, "#endif\n");
+}
+
+/*---------------------------------------------------------------------------*/
+
 static void i_proto(E *e, Buf *b, Proc *pr)
 {
     if (pr->trap != 0)
@@ -4095,6 +4251,11 @@ static void i_proto(E *e, Buf *b, Proc *pr)
     if (pr->external && pr->extlib == NULL)
     {
         buf_printf(b, "extern %s %s(%s);\n", i_rettype(e, pr), pr->cname, i_params(e, pr, 1));
+        return;
+    }
+    if (pr->external)
+    {
+        i_extlibproto(e, b, pr);
         return;
     }
     buf_printf(b, "%s%s %s(%s);\n", pr->level > 0 ? "static " : "", i_rettype(e, pr), pr->cname, i_params(e, pr, 1));
@@ -4659,6 +4820,8 @@ static char *i_init(E *e, Node *n, Type *t)
     {
         if (t->k == T_REAL && n->v.k == V_INT)
             return i_reallit(e, (double)n->v.i);
+        if (i_pwchar(t) && n->v.k == V_STR)
+            return i_wstring(e, n->v.s, n->v.slen);
         if (i_pchar(t) && n->v.k == V_STR)
             return i_fmt(e, "(uint8_t *)%s", i_cstring(e, n->v.s, n->v.slen));
         if (n->v.k == V_SET)
@@ -4793,6 +4956,43 @@ static const char *i_published(E *e, Buf *b, Type *t, const char *c)
     return r;
 }
 
+/* A class's message methods (TObject.Dispatch, DispatchStr), NULL when it has none */
+static const char *i_messages(E *e, Buf *b, Type *t, const char *c)
+{
+    Sym *s, *o;
+    Buf rows = {0};
+    if (t->members == NULL)
+        return NULL;
+    for (s = t->members->first; s != NULL; s = s->next)
+    {
+        for (o = s; o != NULL && s->k == SK_PROC; o = o->overload)
+        {
+            if (o->k != SK_PROC || o->proc == NULL || o->proc->ofclass != t || o->proc->ismsg == 0)
+                continue;
+            if (o->proc->ismsg == 1)
+                buf_printf(&rows, "    {%lldLL, NULL, ", (long long)o->proc->msgid);
+            else
+            {
+                const char *q;
+                buf_add(&rows, "    {0, \"");
+                for (q = o->proc->msgstr; *q != 0; q++)
+                    buf_printf(&rows, (*q >= '0' && *q <= '9') || (*q >= 'a' && *q <= 'z') || (*q >= 'A' && *q <= 'Z') || *q == ' ' ? "%c" : "\\%03o", (unsigned char)*q);
+                buf_add(&rows, "\", ");
+            }
+            /* a virtual one through the object's own table: a descendant may override it */
+            if (o->proc->vslot >= 0)
+                buf_printf(&rows, "NULL, %d},\n", o->proc->vslot);
+            else
+                buf_printf(&rows, "(void *)%s, -1},\n", o->proc->cname);
+        }
+    }
+    if (rows.p == NULL)
+        return NULL;
+    buf_printf(b, "static const NPMessage %s__msg[] = {\n%s    {0, NULL, NULL, -1}\n};\n\n", c, rows.p);
+    buf_free(&rows);
+    return i_fmt(e, "%s__msg", c);
+}
+
 static void i_classtable(E *e, Buf *b, Type *t)
 {
     const char *c = i_classdef(e, t);
@@ -4854,15 +5054,16 @@ static void i_classtable(E *e, Buf *b, Type *t)
     {
         const char *intfs = t->k == T_CLASS ? i_itables(e, b, t) : NULL;
         const char *pub = t->k == T_CLASS ? i_published(e, b, t, c) : NULL;
+        const char *msg = t->k == T_CLASS ? i_messages(e, b, t, c) : NULL;
         int any = 0;
         for (i = 0; i < t->allfields.n; i++)
             any |= i_hasinit(((Sym *)t->allfields.p[i])->ty);
-        buf_printf(b, "const NPClass %s = {%s, \"%s\", sizeof(%s), %s__vm, %s, %s, %s, %s, %s};\n\n", i_tablename(e, t),
+        buf_printf(b, "const NPClass %s = {%s, \"%s\", sizeof(%s), %s__vm, %s, %s, %s, %s, %s, %s};\n\n", i_tablename(e, t),
                    t->parent != NULL ? i_fmt(e, "&%s", i_tablename(e, t->parent)) : "NULL",
                    t->tsym != NULL ? (t->tsym->rtname != NULL ? t->tsym->rtname : t->tsym->name) : "", c, c,
                    t->k == T_OBJECT ? (i_managed(t) ? i_fmt(e, "%s__tfini", c) : "NULL") : t->managed ? i_fmt(e, "%s__fini", c) : "NULL",
                    intfs != NULL ? intfs : "NULL", t->k == T_CLASS ? i_rtti(e, t) : "NULL",
-                   pub != NULL ? pub : "NULL", any && t->k == T_CLASS ? i_fmt(e, "%s__init", c) : "NULL");
+                   pub != NULL ? pub : "NULL", any && t->k == T_CLASS ? i_fmt(e, "%s__init", c) : "NULL", msg != NULL ? msg : "NULL");
     }
 }
 
@@ -5753,6 +5954,8 @@ static void i_unit(NPascal *np, Unit *u)
             buf_printf(&h, "#include \"%s.np.h\"\n", ((Unit *)u->uses.p[i])->cname);
         buf_add(&h, "\n");
     }
+    for (i = 0; i < u->linklibs.n; i++)
+        i_linklib(e, e->types, u->linklibs.p[i]);
     for (i = 0; i < u->types.n; i++)
         (void)ctype(e, u->types.p[i]);
     {

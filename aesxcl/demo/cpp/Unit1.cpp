@@ -64,6 +64,19 @@ void __fastcall TForm1::FormCreate(TObject *Sender)
     ComboBox1->Items->Add("Greetings");
     std::printf("created: %d components, list %d, combo \"%s\", memo \"%s\"\n", ComponentCount,
                 ListBox1->Items->Count, ComboBox1->Text.c_str(), Memo1->Lines->Strings[0].c_str());
+    // the indexed properties, set and read back
+    TStringGrid *cells = new TStringGrid(this);
+    TTreeView *tree = new TTreeView(this);
+    TValueListEditor *pairs = new TValueListEditor(this);
+    cells->Visible = false, tree->Visible = false, pairs->Visible = false;
+    tree->AddChild(-1, "old");
+    pairs->InsertRow("Name", "Ada");
+    cells->Cells[1][2] = "x";
+    tree->ItemText[0] = "new";
+    pairs->Values["Name"] = "Grace";
+    pairs->Keys[0] = "First";
+    std::printf("indexed: Cells \"%s\" ItemText \"%s\" Keys \"%s\" Values \"%s\"\n", cells->Cells[1][2].c_str(),
+                tree->ItemText[0].c_str(), pairs->Keys[0].c_str(), pairs->Values["First"].c_str());
 }
 //---------------------------------------------------------------------------
 void __fastcall TForm1::Button1Click(TObject *Sender)

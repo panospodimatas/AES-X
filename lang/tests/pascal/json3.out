@@ -1,0 +1,20 @@
+-- consumer
+{ Ka [ #1 I1 #-2 I-2 #5000000000 L5000000000 #1.25 F125 Sx B0 N ] Kb { } } 
+-- big
+32172 { "key0" : [0, "v0", true], "key1" : [1, "v1", false], "key2
+1000 TRUE v777 500
+100 key9 99 TRUE
+3069
+-- deep
+300 bottom FALSE 724208 TRUE
+TRUE
+-- array of const
+["short", "pchar", "ansi", "c", "chars", 7, 2.2500000000000000E+000, -3, true, null]
+TJSONString TJSONString TJSONString TJSONString TJSONString TJSONInt64Number TJSONFloatNumber TJSONIntegerNumber TJSONBoolean TJSONNull 
+{ "short" : 1, "pchar" : 2, "ansi" : 3, "c" : 4, "chars" : 5 }
+{ "x" : { "y" : [1, {}] } }
+-- escapes in keys and values
+{ "quote\"key" : "back\\slash", "tab\tkey" : "line\nfeed", "slash/key" : "</script>", "ctl\u0001" : "\u001F" }
+{ quote\"key : "back\\slash", tab\tkey : "line\nfeed", slash/key : "</script>", ctl\u0001 : "\u001F" }
+TRUE TRUE
+{ "quote\"key" : "back\\slash", "tab\tkey" : "line\nfeed", "slash/key" : "<\/script>", "ctl\u0001" : "\u001F" }

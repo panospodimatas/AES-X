@@ -36,7 +36,7 @@ void gxbind_init(GxBind *b, const GxCtlDef *d, void *base, AxControl *form, GxFi
 /* A component a program makes (not in a form): a timer, a dialog, an image list ... (its descriptor's word) */
 int gxbind_alone(GxBind *b, const char *word, GxFire fire, void *data);
 
-/* event (gxevent_t) wanted */
+/* event (gxevent_t) wanted: the components' NC_EV_ ones, and gxBasic's own (GXE_KEYDOWN ...: A13) */
 void gxbind_want(GxBind *b, int32_t event);
 
 /* Every event its component has (ncomp_events) */
@@ -49,6 +49,9 @@ void gxbind_listen(GxBind *b);
  * GX_METHOD; NC_OK, NC_NONE or an error (ncomprt.h); out's string good until the control changes. What it makes
  * happen (VB6's: a list's Click as its ListIndex is set) goes to fire, or to *event when event is not NULL */
 int gxbind_member(GxBind *b, const char *name, const nclang_t lang, const int32_t op, const NCVal *args, const uint32_t nargs, NCVal *out, uint32_t *event);
+
+/* (A13) GEM's key (scan << 8 | ASCII) as Windows' virtual key (VB6's vbKey, Delphi's VK_), 0 none of them */
+int32_t gxbind_vk(uint16_t key);
 
 /* A timer stops ticking */
 void gxbind_stop(GxBind *b);

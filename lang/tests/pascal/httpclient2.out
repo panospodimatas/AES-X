@@ -1,0 +1,97 @@
+-- /short
+EHTTPClient 200 OK: The connection ended before the whole answer had come
+-- /short-chunk
+EHTTPClient 200 OK: The connection ended before the whole answer had come
+-- /bad-chunk
+EHTTPClient 200 OK: Chunk line end missing
+-- /shut
+EHTTPClient 0 : The server closed the connection without an answer
+-- /none
+EHTTPClient 404 Not Here: Unexpected response status code: 404
+-- /early
+after two others
+(200, new connections: 1)
+-- /slow
+EHTTPClient 0 : The server sent nothing for 200 ms
+-- /login
+GET /echo HTTP/1.1
+Host: 127.0.0.1:PORT
+Connection: close
+Cookie: id=8; x=y
+
+
+(200, new connections: 2)
+id=8,x=y
+-- /abroad
+GET /echo HTTP/1.1
+Host: localhost:PORT
+Connection: close
+
+
+(200, new connections: 2)
+GET /echo HTTP/1.1
+Host: 127.0.0.1:PORT
+Connection: close
+
+
+POST /echo HTTP/1.1
+Host: 127.0.0.1:PORT
+Content-Type: text/plain
+Connection: close
+Content-Length: 8
+
+the form
+GET /echo/a%20b%0D%0AX:%20y HTTP/1.1
+Host: 127.0.0.1:PORT
+Connection: close
+
+
+GET /echo/Special:Page HTTP/1.1
+Host: 127.0.0.1:PORT
+Connection: close
+
+
+-- /echo
+GET /echo HTTP/1.1
+Host: 127.0.0.1:PORT
+
+
+(200, new connections: 1)
+-- /early
+after two others
+(200, new connections: 0)
+-- /login
+GET /echo HTTP/1.1
+Host: 127.0.0.1:PORT
+Cookie: id=8; x=y
+
+
+(200, new connections: 0)
+-- /echo
+GET /echo HTTP/1.1
+Host: 127.0.0.1:PORT
+Cookie: id=8; x=y
+
+
+(200, new connections: 0)
+-- /last
+I close, as I say
+(200, new connections: 0)
+-- /echo
+GET /echo HTTP/1.1
+Host: 127.0.0.1:PORT
+
+
+(200, new connections: 1)
+-- /bye
+I close without a word
+(200, new connections: 0)
+-- /echo
+GET /echo HTTP/1.1
+Host: 127.0.0.1:PORT
+
+
+(200, new connections: 1)
+TRUE
+FALSE
+ESSLSocketError 4 1 TRUE

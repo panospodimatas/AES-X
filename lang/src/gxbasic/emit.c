@@ -5730,12 +5730,129 @@ static const char *i_cquoted(NBasic *nb, const char *s)
 
 /*---------------------------------------------------------------------------*/
 
-/* Handlers a control can have: Click and Change */
+/* A handler's event: its name, its arguments (VB6's, after a control array's Index), which of them it may change
+ * (bits: KeyAscii, KeyCode, Cancel) -- a control's by gxevent_t number (gxrt.h), a form's by gxformevent_t */
+typedef struct
+{
+    const char *name;
+    int nargs;
+    int changes;
+    const char *args;
+} i_Event;
+
+static const i_Event i_CTL_EVENTS[] = {
+    {"Click", 0, 0, ""}, {"Change", 0, 0, ""}, {"Timer", 0, 0, ""}, {"GotFocus", 0, 0, ""}, {"LostFocus", 0, 0, ""},
+    {"KeyPress", 1, 1, "KeyAscii As Integer"}, {"DblClick", 0, 0, ""}, {"Paint", 0, 0, ""}, {"PathChange", 0, 0, ""},
+    {"PatternChange", 0, 0, ""}, {"Find", 0, 0, ""}, {"Replace", 0, 0, ""}, {"Execute", 0, 0, ""}, {"DrawCell", 0, 0, ""},
+    {"MouseDown", 4, 0, "Button As Integer, Shift As Integer, X As Single, Y As Single"},
+    {"MouseMove", 4, 0, "Button As Integer, Shift As Integer, X As Single, Y As Single"},
+    {"MouseUp", 4, 0, "Button As Integer, Shift As Integer, X As Single, Y As Single"},
+    {"KeyDown", 2, 1, "KeyCode As Integer, Shift As Integer"}, {"KeyUp", 2, 1, "KeyCode As Integer, Shift As Integer"},
+    {"Scroll", 0, 0, ""}, {"ItemClick", 1, 0, "Item As Long"}};
+
+#define i_FIRST_A13 14 /* (MouseDown on: A13's, a control without them a warning, not an error as before) */
+
+static const i_Event i_FORM_EVENTS[] = {
+    {"Click", 0, 0, ""}, {"DblClick", 0, 0, ""}, {"KeyDown", 2, 1, "KeyCode As Integer, Shift As Integer"},
+    {"KeyUp", 2, 1, "KeyCode As Integer, Shift As Integer"}, {"KeyPress", 1, 1, "KeyAscii As Integer"},
+    {"MouseDown", 4, 0, "Button As Integer, Shift As Integer, X As Single, Y As Single"},
+    {"MouseMove", 4, 0, "Button As Integer, Shift As Integer, X As Single, Y As Single"},
+    {"MouseUp", 4, 0, "Button As Integer, Shift As Integer, X As Single, Y As Single"},
+    {"Activate", 0, 0, ""}, {"Deactivate", 0, 0, ""}, {"QueryUnload", 2, 1, "Cancel As Integer, UnloadMode As Integer"},
+    {"Paint", 0, 0, ""}};
+
+/* VB6's events (and gxBasic's own): a Sub <control>_<one of them> that nothing calls is warned about */
+static const char *const i_VB_EVENTS[] = {
+    "Activate", "AfterColEdit", "AfterColUpdate", "AfterDelete", "AfterInsert", "AfterLabelEdit", "AfterUpdate",
+    "BeforeClick", "BeforeColEdit", "BeforeLabelEdit", "BeforeUpdate", "ButtonClick", "ButtonDropDown",
+    "ButtonMenuClick", "Change", "Click", "ColumnClick", "Collapse", "DblClick", "Deactivate", "DownClick", "DragDrop",
+    "DragOver", "DrawCell", "DropDown", "Execute", "Expand", "Find", "GotFocus", "Initialize", "ItemCheck", "ItemClick",
+    "KeyDown", "KeyPress", "KeyUp", "LanguageChange", "LinkClose", "LinkError", "LinkExecute", "LinkNotify", "LinkOpen",
+    "Load", "LostFocus", "MouseDown", "MouseMove", "MouseUp", "NodeCheck", "NodeClick", "OLECompleteDrag",
+    "OLEDragDrop", "OLEDragOver", "OLEGiveFeedback", "OLESetData", "OLEStartDrag", "PanelClick", "PanelDblClick",
+    "Paint", "PathChange", "PatternChange", "QueryUnload", "Replace", "Reposition", "Resize", "RowColChange", "Scroll",
+    "SelChange", "Terminate", "Timer", "Unload", "UpClick", "Validate", NULL};
+
+/* Handlers a control can have: its component's events (a drawn one's are its own), or its kind's (menu items,
+ * timers); (A13) the keys where it takes the focus, the mouse where it is drawn, a slider's Scroll, a table view's
+ * Click and ItemClick, a page control's (TabStrip's) Click */
 static int i_takes(const FCtl *c, int event)
 {
-    /* By its component's events (a drawn one's are its own), or its kind's (menu items, timers) */
     uint32_t events = c->comp != NULL ? ncomp_events(c->comp) : nbasic_form_events((uint32_t)c->kind);
-    return (int)((events >> event) & 1);
+    const char *word = c->comp != NULL ? c->comp->nform : "";
+    int k = c->kind;
+    if (event < i_FIRST_A13 && ((events >> event) & 1))
+        return 1;
+    switch (event)
+    {
+    case 0:
+        return strcmp(word, "tableview") == 0 || strcmp(word, "pagecontrol") == 0;
+    case 14:
+    case 15:
+    case 16:
+        return ((events >> event) & 1) || (k != NC_KIND_MENUITEM && k != NC_KIND_TIMER && k != NC_KIND_NONVISUAL && k != NC_KIND_HLINE &&
+                                           k != NC_KIND_VLINE && k != NC_KIND_WEBVIEW);
+    case 17:
+    case 18:
+        return k == NC_KIND_BUTTON || k == NC_KIND_CHECK || k == NC_KIND_CHECK3 || k == NC_KIND_RADIO || k == NC_KIND_EDIT || k == NC_KIND_POPUP ||
+               k == NC_KIND_COMBO || k == NC_KIND_LISTBOX || k == NC_KIND_SLIDER || k == NC_KIND_UPDOWN || k == NC_KIND_TEXTVIEW ||
+               k == NC_KIND_TABLEVIEW || k == NC_KIND_PICTURE || k == NC_KIND_VIEW || k == NC_KIND_DRIVELIST || k == NC_KIND_DIRLIST ||
+               k == NC_KIND_FILELIST;
+    case 19:
+        return k == NC_KIND_SLIDER;
+    case 20:
+        return k == NC_KIND_TABLEVIEW;
+    default:
+        return 0;
+    }
+}
+
+/* Its parameters as the event has them: Integer, Long, Single or Double each, no array, optional or ParamArray */
+static int i_handler_fits(const Proc *p, int want)
+{
+    int n;
+    if (p->is_func || p->params.n != want)
+        return 0;
+    for (n = 0; n < want; ++n)
+    {
+        const Param *pm = p->params.p[n];
+        int k = pm->ty.k;
+        if (pm->ty.arr || pm->optional || pm->paramarray || (k != TY_INTEGER && k != TY_LONG && k != TY_SINGLE && k != TY_DOUBLE))
+            return 0;
+    }
+    return 1;
+}
+
+/* The call of handler P: a control array's Index (index >= 0) first, then the event's arguments from args[]; what
+ * it may change put back.  pre, call, post: the C before, the arguments, after */
+static void i_handler_call(NBasic *nb, const Proc *p, const i_Event *ev, int index, Buf *pre, Buf *call, Buf *post)
+{
+    int n, first = index >= 0 ? 1 : 0;
+    for (n = 0; n < p->params.n; ++n)
+    {
+        const Param *pm = p->params.p[n];
+        const char *ct = em_ctype(pm->ty.k);
+        int a = n - first;
+        const char *value = a < 0 ? ar_printf(nb, "%d", index) : ar_printf(nb, "args[%d]", a);
+        if (pm->byval)
+        {
+            buf_printf(call, ", (%s)%s", ct, value);
+            continue;
+        }
+        buf_printf(pre, "    %s _a%d = (%s)%s;\n", ct, n, ct, value);
+        buf_printf(call, ", &_a%d", n);
+        if (a >= 0 && ((ev->changes >> a) & 1))
+            buf_printf(post, "    args[%d] = (int16_t)_a%d;\n", a, n);
+    }
+}
+
+static int i_is_vb_event(const char *name)
+{
+    int i;
+    for (i = 0; i_VB_EVENTS[i] != NULL; ++i)
+        if (gx_eq(i_VB_EVENTS[i], name))
+            return 1;
+    return 0;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -5743,11 +5860,12 @@ static int i_takes(const FCtl *c, int event)
 /* A form's GxFormDef: its .xfm (the form AESXCL makes), its controls by their names, handlers by their names */
 static void i_formdef(NBasic *nb, Module *mod, Buf *out)
 {
-    static const char *events[] = {"Click", "Change", "Timer", "GotFocus", "LostFocus", "KeyPress", "DblClick", "Paint", "PathChange", "PatternChange", "Find", "Replace", "Execute", "DrawCell"};
-    Buf ctl = {NULL, 0, 0}, evt = {NULL, 0, 0};
+    Buf ctl = {NULL, 0, 0}, evt = {NULL, 0, 0}, fev = {NULL, 0, 0};
     int i, k, nevt = 0;
+    uint32_t fevents = 0;
     Ctx cc;
     Sym *un, *rs, *lc;
+    Vec seen = {NULL, 0, 0};                /* (A13) the handlers wired, or wrong: not warned about */
     i_constctx(&cc, nb, mod);
     /* The form: its .xfm's text, which AESXCL makes into the form (its menus too) */
     {
@@ -5773,63 +5891,70 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
          * name in the form the .xfm made (no path, no picture: the .xfm has them) */
         buf_printf(&ctl, "%s    {\"%s\", %d, 0, NULL, offsetof(struct %s_s, %s), %d, 0, %d, %d, %s, NULL, NULL, 0, 0u, 0u, 0u, (float)0, 0, NULL, %s, 0, NULL}", i > 0 ? ",\n" : "",
                    c->name, c->kind, mod->name, field, !c->disabled, c->interval, c->index - 1, array, c->comp != NULL ? i_cquoted(nb, c->comp->nform) : "NULL");
-        for (k = 0; k < (int)(sizeof(events) / sizeof(events[0])); ++k)
+        for (k = 0; k < (int)(sizeof(i_CTL_EVENTS) / sizeof(i_CTL_EVENTS[0])); ++k)
         {
-            Sym *h = scope_find(mod->scope, ar_printf(nb, "%s_%s", c->name, events[k]));
+            const i_Event *ev = &i_CTL_EVENTS[k];
+            Sym *h = scope_find(mod->scope, ar_printf(nb, "%s_%s", c->name, ev->name));
             Proc *p;
-            int want, n;
+            int want;
             Buf call = {NULL, 0, 0}, pre = {NULL, 0, 0}, post = {NULL, 0, 0};
             if (h == NULL || h->kind != SY_PROC)
                 continue;
             p = h->proc;
             if (!i_takes(c, k))
             {
-                if (first)
-                    em_err(&cc, h->line, h->col, "'%s' has no %s event", c->name, events[k]);
-                continue;
+                if (first && k < i_FIRST_A13)
+                {
+                    em_err(&cc, h->line, h->col, "'%s' has no %s event", c->name, ev->name);
+                    vec_push(nb, &seen, p);
+                }
+                continue;                   /* (A13's: the warning below) */
             }
-            /* (Index As Integer) of a control array, then (KeyAscii As Integer) of KeyPress */
-            want = (c->index > 0) + (k == 5);
-            for (n = 0; n < p->params.n && !p->is_func && p->params.n == want; ++n)
-            {
-                Param *pm = p->params.p[n];
-                if (pm->ty.arr || (pm->ty.k != TY_INTEGER && pm->ty.k != TY_LONG) || pm->optional || pm->paramarray)
-                    break;
-            }
-            if (p->is_func || p->params.n != want || n != want)
+            if (first)
+                vec_push(nb, &seen, p);
+            want = (c->index > 0) + ev->nargs;
+            if (!i_handler_fits(p, want))
             {
                 if (first)
-                    em_err(&cc, h->line, h->col, "%s_%s takes %s", c->name, events[k],
-                           want == 0 ? "no parameters" : (c->index > 0 && k == 5 ? "(Index As Integer, KeyAscii As Integer)" : (c->index > 0 ? "(Index As Integer)" : "(KeyAscii As Integer)")));
+                    em_err(&cc, h->line, h->col, "%s_%s takes %s", c->name, ev->name,
+                           want == 0 ? "no parameters" : ar_printf(nb, "(%s%s%s)", c->index > 0 ? "Index As Integer" : "", c->index > 0 && ev->nargs > 0 ? ", " : "", ev->args));
                 continue;
             }
-            for (n = 0; n < want; ++n)
-            {
-                Param *pm = p->params.p[n];
-                const char *ct = pm->ty.k == TY_LONG ? "int32_t" : "int16_t";
-                int is_key = n == want - 1 && k == 5;
-                const char *value = is_key ? "*key" : ar_printf(nb, "%d", c->index - 1);
-                if (pm->byval)
-                {
-                    buf_printf(&call, ", (%s)%s", ct, value);
-                }
-                else
-                {
-                    buf_printf(&pre, "    %s _a%d = (%s)%s;\n", ct, n, ct, value);
-                    buf_printf(&call, ", &_a%d", n);
-                    if (is_key)
-                        buf_printf(&post, "    *key = (int16_t)_a%d;\n", n);
-                }
-            }
-            buf_printf(out, "static void %s__e%d_%s(GxForm *f, int16_t *key)\n{\n%s%s    %s((%s)f%s);\n%s}\n", mod->name, i, events[k], pre.p != NULL ? pre.p : "",
-                       k == 5 ? "" : "    (void)key;\n", p->cname, mod->cptr, call.p != NULL ? call.p : "", post.p != NULL ? post.p : "");
-            buf_printf(&evt, "%s    {%d, %d, %s__e%d_%s}", nevt > 0 ? ",\n" : "", i, k, mod->name, i, events[k]);
+            i_handler_call(nb, p, ev, c->index > 0 ? c->index - 1 : -1, &pre, &call, &post);
+            buf_printf(out, "static void %s__e%d_%s(GxForm *f, int16_t *args)\n{\n%s%s    %s((%s)f%s);\n%s}\n", mod->name, i, ev->name, ev->nargs == 0 ? "    (void)args;\n" : "",
+                       pre.p != NULL ? pre.p : "", p->cname, mod->cptr, call.p != NULL ? call.p : "", post.p != NULL ? post.p : "");
+            buf_printf(&evt, "%s    {%d, %d, %s__e%d_%s}", nevt > 0 ? ",\n" : "", i, k, mod->name, i, ev->name);
             nevt++;
             buf_free(&call);
             buf_free(&pre);
             buf_free(&post);
         }
     }
+    /* (A13) The form's own events: Form_Click ... Form_Paint, one handler of them all by gxformevent_t */
+    for (k = 0; k < (int)(sizeof(i_FORM_EVENTS) / sizeof(i_FORM_EVENTS[0])); ++k)
+    {
+        const i_Event *ev = &i_FORM_EVENTS[k];
+        Sym *h = scope_find(mod->scope, ar_printf(nb, "Form_%s", ev->name));
+        Buf call = {NULL, 0, 0}, pre = {NULL, 0, 0}, post = {NULL, 0, 0};
+        if (h == NULL || h->kind != SY_PROC)
+            continue;
+        vec_push(nb, &seen, h->proc);
+        if (!i_handler_fits(h->proc, ev->nargs))
+        {
+            em_err(&cc, h->line, h->col, "Form_%s takes %s", ev->name, ev->nargs == 0 ? "no parameters" : ar_printf(nb, "(%s)", ev->args));
+            continue;
+        }
+        i_handler_call(nb, h->proc, ev, -1, &pre, &call, &post);
+        buf_printf(&fev, "    case %d: /* Form_%s */\n    {\n%s    %s((%s)f%s);\n%s        break;\n    }\n", k, ev->name, pre.p != NULL ? pre.p : "",
+                   h->proc->cname, mod->cptr, call.p != NULL ? call.p : "", post.p != NULL ? post.p : "");
+        fevents |= 1u << k;
+        buf_free(&call);
+        buf_free(&pre);
+        buf_free(&post);
+    }
+    if (fevents != 0)
+        buf_printf(out, "static void %s__event(GxForm *f, int32_t event, int16_t *args)\n{\n    (void)args;\n    switch (event)\n    {\n%s    default:\n        break;\n    }\n}\n", mod->name, fev.p);
+    buf_free(&fev);
     rs = scope_find(mod->scope, "Form_Resize");
     if (rs != NULL && rs->kind == SY_PROC)
     {
@@ -5873,6 +5998,40 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
         else
             buf_printf(out, "static void %s__unload(GxForm *f, int16_t *cancel)\n{\n    (void)cancel;\n    %s((%s)f);\n}\n", mod->name, p->cname, mod->cptr);
     }
+    /* (A13) A Sub <control>_<event> or Form_<event> that nothing calls: VB6's event, or gxBasic's, that this
+     * control or a form has not got here (the others -- Load, Initialize, Resize, Unload, LanguageChange,
+     * Terminate -- are the module's to call) */
+    for (i = 0; i < mod->procs.n; ++i)
+    {
+        Proc *p = mod->procs.p[i];
+        const char *bar = p->name != NULL ? strrchr(p->name, '_') : NULL, *event;
+        const char *who;
+        FCtl *c;
+        int n;
+        if (bar == NULL || bar == p->name || p->prop != 0 || p->lib != NULL)
+            continue;
+        event = bar + 1;
+        who = ar_strndup(nb, p->name, (size_t)(bar - p->name));
+        if (!i_is_vb_event(event))
+            continue;
+        for (n = 0; n < seen.n && seen.p[n] != p; ++n)
+            ;
+        if (n < seen.n)
+            continue;
+        if (gx_eq(who, "Form"))
+        {
+            static const char *const own[] = {"Load", "Initialize", "Resize", "Unload", "LanguageChange", "Terminate", NULL};
+            for (n = 0; own[n] != NULL && !gx_eq(own[n], event); ++n)
+                ;
+            if (own[n] == NULL)
+                gx_warning(nb, mod, p->line, p->col, "Form_%s is not called: a form has no %s event in gxBasic", event, event);
+            continue;
+        }
+        c = i_first_ctl(mod, who);
+        if (c != NULL)
+            gx_warning(nb, mod, p->line, p->col, "%s is not called: '%s' (%s) has no %s event in gxBasic", p->name, c->name,
+                       c->comp != NULL ? c->comp->basic : c->kind == NC_KIND_MENUITEM ? "Menu" : c->kind == NC_KIND_TIMER ? "Timer" : "control", event);
+    }
     if (mod->fctls.n > 0)
         buf_printf(out, "static const GxCtlDef %s__ctl[] = {\n%s};\n", mod->name, ctl.p);
     if (nevt > 0)
@@ -5889,9 +6048,10 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
     {
         buf_add(out, "NULL");
     }
-    buf_printf(out, ", %s__layout, %d, %s, %d, %s, NULL, %s, %s, %s, %s};\n", mod->name, mod->fctls.n, mod->fctls.n > 0 ? ar_printf(nb, "%s__ctl", mod->name) : "NULL", nevt,
+    buf_printf(out, ", %s__layout, %d, %s, %d, %s, NULL, %s, %s, %s, %s, %uu, %s};\n", mod->name, mod->fctls.n, mod->fctls.n > 0 ? ar_printf(nb, "%s__ctl", mod->name) : "NULL", nevt,
                nevt > 0 ? ar_printf(nb, "%s__evt", mod->name) : "NULL", un != NULL ? ar_printf(nb, "%s__unload", mod->name) : "NULL",
-               "NULL", rs != NULL ? ar_printf(nb, "%s__resize", mod->name) : "NULL", lc != NULL ? ar_printf(nb, "%s__language", mod->name) : "NULL");
+               "NULL", rs != NULL ? ar_printf(nb, "%s__resize", mod->name) : "NULL", lc != NULL ? ar_printf(nb, "%s__language", mod->name) : "NULL",
+               fevents, fevents != 0 ? ar_printf(nb, "%s__event", mod->name) : "NULL");
     buf_free(&ctl);
     buf_free(&evt);
 }
@@ -6023,9 +6183,18 @@ static void i_class_module(NBasic *nb, Module *mod, Buf *header, Buf *structs)
         buf_add(&out, types.p);
     if (mod->is_form)
     {
-        Sym *fi = scope_find(mod->scope, "Form_Initialize");
-        if (ini == NULL && fi != NULL && fi->kind == SY_PROC && !fi->proc->is_func && fi->proc->params.n == 0)
+        Sym *fi = scope_find(mod->scope, "Form_Initialize"), *ld = scope_find(mod->scope, "Form_Load"), *ft = scope_find(mod->scope, "Form_Terminate");
+        /* (A13: a Form_Load, Form_Initialize or Form_Terminate with parameters was skipped without a word) */
+        if (fi != NULL && fi->kind == SY_PROC && (fi->proc->is_func || fi->proc->params.n > 0))
+            em_err(&cc, fi->line, fi->col, "Form_Initialize is a Sub without parameters");
+        else if (ini == NULL && fi != NULL && fi->kind == SY_PROC)
             ini = fi;
+        if (ld != NULL && ld->kind == SY_PROC && (ld->proc->is_func || ld->proc->params.n > 0))
+            em_err(&cc, ld->line, ld->col, "Form_Load is a Sub without parameters");
+        if (ft != NULL && ft->kind == SY_PROC && (ft->proc->is_func || ft->proc->params.n > 0))
+            em_err(&cc, ft->line, ft->col, "Form_Terminate is a Sub without parameters");
+        else if (ter == NULL && ft != NULL && ft->kind == SY_PROC)
+            ter = ft;                       /* (A13: as the form's object goes, VB6's Terminate) */
         i_formdef(nb, mod, &out);
         buf_printf(&out, "\n%s %s__default = NULL;\n", mod->cptr, mod->name);
     }

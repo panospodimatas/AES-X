@@ -1,0 +1,45 @@
+== loading
+initialize: 1
+handle: TRUE loaded: TRUE
+again: 2 try: 3 ansi: 4
+another library: EInOutError TRUE
+failed: TRUE
+still loaded: TRUE
+released: TRUE TRUE
+initialize: 1 version >= 3.0.0: TRUE
+== a new file
+folder: TRUE TRUE file there: FALSE
+open: 0
+insert: 101
+insert: 101
+autocommit: 1 total changes: 2
+close: 0
+file there: TRUE
+== opened again, read-only
+open: 0
+  1 text as written: TRUE 12.50 blob 1000 bytes, 0 wrong
+  2 text as written: FALSE 0.25 blob 0 bytes, 0 wrong
+write: 8 attempt to write a readonly database
+close: 0
+== opened again, read-write
+open: 0
+updated: 2
+sum 25.50 rows 2
+blob open: 0 bytes: 1000
+read at 10: 0 70 77 84 91
+read past the end: 1
+blob close: 0
+memory: 0
+backup: TRUE
+step: 101 remaining: 0
+finish: 0
+  copied: FALSE 6
+  copied: TRUE 18
+close: 0 0
+== a file that isn't there
+open: 14 unable to open database file
+close: 0
+made: FALSE
+== cleaning up
+delete: TRUE FALSE
+remove folder: TRUE FALSE

@@ -1,0 +1,168 @@
+-- version and defaults
+0.987
+ModifierStr gsr-imx IFALSE RTRUE STRUE GTRUE MFALSE XFALSE
+SpaceChars " \x09\x0A\x0D\x0C" WordChars "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"
+LineSeparators "\x0D\x0A\x0B\x0C" LinePairedSeparator "\x0D\x0A"
+UseOsLineEndOnReplace TRUE SlowChecksSizeMax 2000 EmptyInputRaisesError FALSE
+SubExprMatchCount before any Exec -1 MatchPos[0] -1
+ErrorMsg No errors / TRegExpr compile: ParseReg: unmatched () / TRegExpr exec: ExecNext without Exec(Pos) / Unknown error
+-- modifiers
+gri-smx
+xmgri-s
+xmr-isg
+xmgsri
+-irsgmx
+-irsgmx
+ERegExpr: Unknown error | code 1013 pos 0 | LastError 1013 then 0 CompilerErrorPos 0
+after bad ModifierStr: i-rsgmx
+-- Exec, ExecPos, ExecNext, InputString
+Exec TRUE 2 1 1 count 2 [2] -1 -1 ""
+Exec(4) TRUE 4 22
+ExecPos(5) TRUE 5 2 2 
+ExecPos TRUE 2
+ExecPos(2, True) TRUE 2
+ExecPos(3, True) FALSE -1 count -1
+ExecPos(7, False, True) TRUE 8 33
+ExecPos(5, False, True) TRUE 5 2
+ExecPos(10) FALSE ExecPos(11) FALSE
+Match[7] "" MatchPos[7] -1 MatchLen[7] -1
+  loop 2 1 9 2 -1
+  loop 4 2 88 4 5
+after the loop -1 -1
+InputString clears: -1 z7 then Exec TRUE 7
+Exec('') FALSE -1
+a* on '' FALSE on b TRUE 1 0
+ExecNext 2
+ExecNext -1
+ERegExpr: TRegExpr exec: ExecNext without Exec(Pos) | code 1007 pos 0 | LastError 1007 then 0 CompilerErrorPos 0
+ERegExpr: TRegExpr exec: offset must be >0 | code 1006 pos 0 | LastError 1006 then 0 CompilerErrorPos 0
+ERegExpr: TRegExpr exec: empty input string | code 1005 pos 0 | LastError 1005 then 0 CompilerErrorPos 0
+ERegExpr: TRegExpr exec: empty expression | code 1003 pos 0 | LastError 1003 then 0 CompilerErrorPos 0
+ERegExpr: TRegExpr compile: ParseReg: unmatched () (pos 1) | code 103 pos 1 | LastError 103 then 0 CompilerErrorPos 0
+Compile ok, LastError 0 Exec TRUE c
+-- 89 groups
+TRUE 89 109 89
+"(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)": ERegExpr: TRegExpr compile: ParseReg: too many () (pos 268) | code 102 pos 268 | LastError 102 then 0 CompilerErrorPos 0
+"(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(?:a)(a)": ERegExpr: TRegExpr compile: ParseReg: too many () (pos 446) | code 102 pos 446 | LastError 102 then 0 CompilerErrorPos 0
+-- compile errors
+"(": ERegExpr: TRegExpr compile: ParseReg: unmatched () (pos 1) | code 103 pos 1 | LastError 103 then 0 CompilerErrorPos 0
+"(a": ERegExpr: TRegExpr compile: ParseReg: unmatched () (pos 2) | code 103 pos 2 | LastError 103 then 0 CompilerErrorPos 0
+"a)": ERegExpr: TRegExpr compile: ParseReg: unmatched () (pos 1) | code 104 pos 1 | LastError 104 then 0 CompilerErrorPos 0
+"[a": ERegExpr: TRegExpr compile: unmatched [] (pos 2) | code 113 pos 2 | LastError 113 then 0 CompilerErrorPos 0
+"[": ERegExpr: TRegExpr compile: unmatched [] (pos 1) | code 113 pos 1 | LastError 113 then 0 CompilerErrorPos 0
+"*a": ERegExpr: TRegExpr compile: ?+*{ follows nothing (pos 1) | code 115 pos 1 | LastError 115 then 0 CompilerErrorPos 0
+"a|*": ERegExpr: TRegExpr compile: ?+*{ follows nothing (pos 3) | code 115 pos 3 | LastError 115 then 0 CompilerErrorPos 0
+"+": ERegExpr: TRegExpr compile: ?+*{ follows nothing (pos 1) | code 115 pos 1 | LastError 115 then 0 CompilerErrorPos 0
+"a**": ERegExpr: TRegExpr compile: nested *?+ (pos 2) | code 107 pos 2 | LastError 107 then 0 CompilerErrorPos 0
+"a*?+": ERegExpr: TRegExpr compile: nested *?+ (pos 3) | code 107 pos 3 | LastError 107 then 0 CompilerErrorPos 0
+"a???": ERegExpr: TRegExpr compile: nested *?+ (pos 3) | code 107 pos 3 | LastError 107 then 0 CompilerErrorPos 0
+"a{2}{3}": ERegExpr: TRegExpr compile: nested *?+ (pos 4) | code 107 pos 4 | LastError 107 then 0 CompilerErrorPos 0
+"a{x}": ERegExpr: TRegExpr compile: incorrect {} braces (pos 2) | code 121 pos 2 | LastError 121 then 0 CompilerErrorPos 0
+"x{": ERegExpr: TRegExpr compile: incorrect {} braces (pos 2) | code 121 pos 2 | LastError 121 then 0 CompilerErrorPos 0
+"a{2": ERegExpr: TRegExpr compile: incorrect {} braces (pos 3) | code 121 pos 3 | LastError 121 then 0 CompilerErrorPos 0
+"a{2,x}": ERegExpr: TRegExpr compile: incorrect {} braces (pos 4) | code 121 pos 4 | LastError 121 then 0 CompilerErrorPos 0
+"a{,2}": ERegExpr: TRegExpr compile: incorrect {} braces (pos 2) | code 121 pos 2 | LastError 121 then 0 CompilerErrorPos 0
+"a{3,2}": ERegExpr: TRegExpr compile: braces {} min param greater then max (pos 5) | code 124 pos 5 | LastError 124 then 0 CompilerErrorPos 0
+"a{123456789}": ERegExpr: TRegExpr compile: braces {} argument too big (pos 11) | code 122 pos 11 | LastError 122 then 0 CompilerErrorPos 0
+"a{1,123456789}": ERegExpr: TRegExpr compile: braces {} argument too big (pos 13) | code 122 pos 13 | LastError 122 then 0 CompilerErrorPos 0
+"\": ERegExpr: TRegExpr compile: trailing \ (pos 1) | code 116 pos 1 | LastError 116 then 0 CompilerErrorPos 0
+"ab\": ERegExpr: TRegExpr compile: trailing \ (pos 3) | code 116 pos 3 | LastError 116 then 0 CompilerErrorPos 0
+"[\": ERegExpr: TRegExpr compile: parse atom trailing \ (pos 2) | code 110 pos 2 | LastError 110 then 0 CompilerErrorPos 0
+"[z-a]": ERegExpr: TRegExpr compile: invalid [] range (pos 3) | code 109 pos 3 | LastError 109 then 0 CompilerErrorPos 0
+"[a-\d]": ERegExpr: TRegExpr compile: metachar after "-" in [] range (pos 3) | code 118 pos 3 | LastError 118 then 0 CompilerErrorPos 0
+"[a-\x40]": ERegExpr: TRegExpr compile: invalid [] range (pos 6) | code 109 pos 6 | LastError 109 then 0 CompilerErrorPos 0
+"\xZZ": ERegExpr: TRegExpr compile: bad hex digit (pos 2) | code 108 pos 2 | LastError 108 then 0 CompilerErrorPos 0
+"\x4": ERegExpr: TRegExpr compile: no hex code after \x (pos 3) | code 111 pos 3 | LastError 111 then 0 CompilerErrorPos 0
+"\x4G": ERegExpr: TRegExpr compile: bad hex digit (pos 3) | code 108 pos 3 | LastError 108 then 0 CompilerErrorPos 0
+"\x": ERegExpr: TRegExpr compile: no hex code after \x (pos 2) | code 111 pos 2 | LastError 111 then 0 CompilerErrorPos 0
+"\x{123}": ERegExpr: TRegExpr compile: hex code after \x is too big (pos 5) | code 112 pos 5 | LastError 112 then 0 CompilerErrorPos 0
+"\x{12": ERegExpr: TRegExpr compile: no hex code after \x (pos 5) | code 111 pos 5 | LastError 111 then 0 CompilerErrorPos 0
+"\x{1G}": ERegExpr: TRegExpr compile: bad hex digit (pos 4) | code 108 pos 4 | LastError 108 then 0 CompilerErrorPos 0
+"\c1": ERegExpr: TRegExpr compile: no letter "A".."Z" after \c (pos 2) | code 117 pos 2 | LastError 117 then 0 CompilerErrorPos 0
+"\c": ERegExpr: TRegExpr compile: no letter "A".."Z" after \c (pos 2) | code 117 pos 2 | LastError 117 then 0 CompilerErrorPos 0
+"(?#abc": ERegExpr: TRegExpr compile: unclosed (?#comment) (pos 6) | code 125 pos 6 | LastError 125 then 0 CompilerErrorPos 0
+"(?z)": ERegExpr: TRegExpr compile: unrecognized modifier (pos 3) | code 127 pos 3 | LastError 127 then 0 CompilerErrorPos 0
+"(?i": ERegExpr: TRegExpr compile: unrecognized modifier (pos 3) | code 127 pos 3 | LastError 127 then 0 CompilerErrorPos 0
+"(?i:abc)": ERegExpr: TRegExpr compile: unrecognized modifier (pos 7) | code 127 pos 7 | LastError 127 then 0 CompilerErrorPos 0
+"(?=a)": ERegExpr: TRegExpr compile: unrecognized modifier (pos 4) | code 127 pos 4 | LastError 127 then 0 CompilerErrorPos 0
+"(a*)*": ERegExpr: TRegExpr compile: *+ operand could be empty (pos 4) | code 106 pos 4 | LastError 106 then 0 CompilerErrorPos 0
+"(a|)+": ERegExpr: TRegExpr compile: *+ operand could be empty (pos 4) | code 106 pos 4 | LastError 106 then 0 CompilerErrorPos 0
+"(a?){2}": ERegExpr: TRegExpr compile: *+ operand could be empty (pos 4) | code 106 pos 4 | LastError 106 then 0 CompilerErrorPos 0
+"^*": ERegExpr: TRegExpr compile: *+ operand could be empty (pos 1) | code 106 pos 1 | LastError 106 then 0 CompilerErrorPos 0
+"\b+": ERegExpr: TRegExpr compile: *+ operand could be empty (pos 2) | code 106 pos 2 | LastError 106 then 0 CompilerErrorPos 0
+"(?:a": ERegExpr: TRegExpr compile: ParseReg: unmatched () (pos 4) | code 103 pos 4 | LastError 103 then 0 CompilerErrorPos 0
+"a(b(c)": ERegExpr: TRegExpr compile: ParseReg: unmatched () (pos 6) | code 103 pos 6 | LastError 103 then 0 CompilerErrorPos 0
+"a b *": compiled
+-- separators
+ 1 5 8
+pair ""
+ 1 5 8
+ 1
+ERegExpr: TRegExpr compile: LinePairedSeparator must countain two different chars or be empty (pos 0) | code 128 pos 0 | LastError 128 then 0 CompilerErrorPos 0
+ERegExpr: TRegExpr compile: LinePairedSeparator must countain two different chars or be empty (pos 0) | code 128 pos 0 | LastError 128 then 0 CompilerErrorPos 0
+pair "\x0A\x0D"
+TRUE foo-bar
+TRUE 4 2
+-- Replace
+abc | abc xabcx | X | FALSE => "X xXx"
+(\w+)@(\w+)\.com | joe@ex.com, ann@b.com | $2 at $1 [$0] [$&] [${&}] ${1}x | TRUE => "ex at joe [joe@ex.com] [joe@ex.com] [joe@ex.com] joex, b at ann [ann@b.com] [ann@b.com] [ann@b.com] annx"
+(\w+)@(\w+)\.com | joe@ex.com | $2 at $1 | FALSE => "$2 at $1"
+(\w+)@(\w+)\.com | joe@ex.com | $12 ${12} $3 $ $a ${ ${1 ${x} \$1 \\ | TRUE => "$ $ $ $ $a ${ ${1 ${x} $1 \"
+(a)(b)? | ab a | [$1|$2] | TRUE => "[a|b] [a|]"
+(\w)(\w*) | hello world | \u$1$2 \U$1$2\E \l$1 \L$2 | TRUE => "Hello HelloE h ello World WorldE w orld"
+(\w+) | Hello World | \L$1-\U$1-\uabc-\Uab-\lXY | TRUE => "hello-HELLO-Abc-Ab-xY world-WORLD-Abc-Ab-xY"
+(\w+) | ab | \u\l$1 \U\t$1 | TRUE => "ab \x09ab"
+(\w+) | ab | a\tb\nc\rd\fe\ag\eh | TRUE => "a\x09b<EOL>c\x0Dd\x0Ce\x07g\x1Bh"
+x* | abc | - | FALSE => "-a-b-c-"
+a* | baaac | X | FALSE => "XbXXcX"
+\b | ab cd | | | FALSE => "|ab| |cd|"
+\s+ |   a  b   |   | FALSE => " a b "
+(\d+) | a1b22 | <$1$1> | TRUE => "a<11>b<2222>"
+\xC3\xA9 | caf\xC3\xA9 \xC3\xA9 | e | FALSE => "cafe e"
+(.) | ab | $1$ | TRUE => "a$b$"
+(.) | ab | \ | TRUE => "\\"
+ReplaceEx "<O1> <T2> <T3>"
+Replace(func) "<F4> <F5>"
+Substitute "[/]" after Exec TRUE "[xyz/x]"
+-- stand-alone functions
+TRUE FALSE FALSE TRUE
+"cAndy A"
+"c<$1>ndy"
+"c<aaa>ndy"
+"c<a><a><a>ndy"
+"c<aaa>ndy"
+"c<a><a><a>ndy"
+"()()"
+"a
+b -"
+"- -"
+"a\x0Ab"
+"a<EOL>b"
+"> a\x0A> b"
+"- a b"
+"abc\$cd\.\(x\)\[y\]\{z\}\|\\\^\*\+\?-/"
+"" "plain"
+TRUE
+-- Split
+split , 4: "a" "b" "" "c"
+split again (adds) 6: "a" "b" "" "c" "x" "y"
+SplitRegExpr 4: "a" "b" "c" ""
+SplitRegExpr x* 5: "" "a" "b" "c" ""
+no match 1: "no commas"
+empty 1: ""
+groups 3: "a" "b" "c"
+-- RegExprSubExpressions
+(a(b)c)(d) => 0: "(a(b)c)(d)" 1/10 "a(b)c" 1/7 "b" 3/3 "d" 8/3
+x(a|b)y => 0: "x(a|b)y" 1/7 "a|b" 2/5
+(a => -1: "(a" 1/2 "" 0/0
+a) => 2: "a)" 1/2
+[a => -2: "[a" 1/2
+(?:a)(b) => 0: "(?:a)(b)" 1/8 "b" 6/3
+(?:a(b)) => 8: "(?:a(b))" 1/8
+a\(b\)(c) => 0: "a\(b\)(c)" 1/9 "c" 7/3
+[(]a(b) => 0: "[(]a(b)" 1/7 "b" 5/3
+(?x)(a#)\x0A(b) => -1: "(?x)(a#)\x0A(b)" 1/12 "" 0/0 "b" 10/3
+#(a) => 0: "#(a)" 1/4 "a" 2/3
+([)]) => 0: "[)]" 1/5
+ => 0: "" 1/0
+#(a) extended => 0 1

@@ -526,7 +526,7 @@ Attr *p_attributes(P *p)
 }
 
 /* Field lists: a; b, c: T; case [tag:] T of v: (fields); ... */
-static void i_fields(P *p, Type *rec, Vec *fields, Scope *fs, int variant)
+static void i_fields(P *p, Type *rec, Vec *fields, Scope *fs, int64_t variant)
 {
     /* a record's methods, properties ... (advanced records) end the fields here */
     for (;;)
@@ -614,13 +614,13 @@ static void i_fields(P *p, Type *rec, Vec *fields, Scope *fs, int variant)
             p_expect(p, TK_COLON);
             p_expect(p, TK_LPAREN);
             arm++;
-            i_fields(p, rec, fields, fs, 1000 * (variant + 1) + arm);
+            i_fields(p, rec, fields, fs, 1000 * ((int64_t)variant + 1) + arm);
             /* the fields of this arm: marked with the arm, so emit.c makes a struct of them */
             for (i = first; i < fields->n; i++)
             {
                 Sym *f = fields->p[i];
                 if (f->typedconst == 0)
-                    f->typedconst = 1000 * (variant + 1) + arm;
+                    f->typedconst = 1000 * ((int64_t)variant + 1) + arm;
             }
             p_expect(p, TK_RPAREN);
             if (!p_accept(p, TK_SEMI))
@@ -1387,8 +1387,10 @@ static Unit *i_gen_unit(NPascal *np, Unit **slot, const char *name, Generic *g)
         u->cname = name;
         u->path = name;
         u->iface = ar_alloc(np, sizeof(Scope));
+        u->iface->np = np;
         u->iface->unit = u;
         u->impl = ar_alloc(np, sizeof(Scope));
+        u->impl->np = np;
         u->impl->unit = u;
         u->impl->parent = u->iface;
         *slot = u;
@@ -3021,6 +3023,7 @@ void p_routine_params(P *p, Param **params, int *nparams, Type **result, int isf
             do
             {
                 PMode mode = PM_VALUE;
+                int byref = 0;
                 Vec names = {0};
                 Type *ty = NULL;
                 Node *def = NULL;
@@ -3031,9 +3034,10 @@ void p_routine_params(P *p, Param **params, int *nparams, Type **result, int isf
                     mode = PM_CONST;
                 else if (TOK.k == TK_ID && np_eq(TOK.text, "constref") && lex_peek(p->lx)->k == TK_ID)
                 {
-                    /* Free Pascal's constref: a const parameter here */
+                    /* Free Pascal's constref: a const parameter here, its address in an external routine */
                     p_next(p);
                     mode = PM_CONST;
+                    byref = 1;
                 }
                 else if (TOK.k == TK_ID && np_eq(TOK.text, "out") && lex_peek(p->lx)->k == TK_ID)
                 {
@@ -3086,6 +3090,7 @@ void p_routine_params(P *p, Param **params, int *nparams, Type **result, int isf
                     pa->mode = mode;
                     pa->def = def;
                     pa->attrs = attrs;
+                    pa->byref = byref;
                     vec_push(p->np, &ps, pa);
                 }
             } while (p_accept(p, TK_SEMI));
@@ -3148,6 +3153,24 @@ static const char *i_ckeyword(NPascal *np, const char *name)
     if (name[0] == '_' || strncmp(name, "np_", 3) == 0 || strncmp(name, "gx_", 3) == 0 || strncmp(name, "NP", 2) == 0 || strncmp(name, "Gx", 2) == 0 || strncmp(name, "GX", 2) == 0)
         return ar_printf(np, "%s_", name);
     return name;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* external 'lib' name 'x': a constant string (a Char's too), NULL and the message for anything else */
+static const char *i_extstr(P *p, const char *what)
+{
+    Pos pos = TOK.pos;
+    Node *e = p_expr(p);
+    if (e->k == E_CONST && e->v.k == V_STR)
+        return e->v.s;
+    if (e->k == E_CONST && e->ty != NULL && e->ty->k == T_CHAR)
+    {
+        char c = (char)e->v.i;
+        return ar_strndup(p->np, &c, 1);
+    }
+    np_error(p->np, pos, "%s", what);
+    return NULL;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -3461,29 +3484,20 @@ static void i_routine(P *p, int interface)
         {
             p_next(p);
             pr->external = 1;
-            if (TOK.k == TK_STR)
-            {
-                pr->extlib = TOK.str;
-                p_next(p);
-            }
-            else if (TOK.k == TK_ID && !np_eq(TOK.text, "name"))
-            {
-                Sym *c = p_lookup(p, TOK.key, NULL);
-                if (c != NULL && c->k == SK_CONST && c->v.k == V_STR)
-                    pr->extlib = c->v.s;
-                p_next(p);
-            }
+            if (TOK.k == TK_STR || (TOK.k == TK_ID && !np_eq(TOK.text, "name") && !np_eq(TOK.text, "index")))
+                pr->extlib = i_extstr(p, "the library's name as a string expected");
             if (TOK.k == TK_ID && np_eq(TOK.text, "name"))
             {
                 p_next(p);
-                if (TOK.k == TK_STR)
-                {
-                    pr->extname = TOK.str;
-                    p_next(p);
-                }
-                else
-                    np_error(p->np, TOK.pos, "the external name as a string expected");
+                pr->extname = i_extstr(p, "the external name as a string expected");
             }
+            else if (TOK.k == TK_ID && np_eq(TOK.text, "index") && pr->extlib != NULL)
+            {
+                p_next(p);
+                pr->extindex = (int)p_constint(p, NULL);
+            }
+            if (TOK.k == TK_ID && np_eq(TOK.text, "delayed"))
+                p_next(p); /* Delphi's: the library loaded at the first call */
             p_accept(p, TK_SEMI);
             continue;
         }
@@ -3586,6 +3600,8 @@ static void i_routine(P *p, int interface)
         else
             vec_push(p->np, &p->u->procs, pr);
     }
+    for (nparams = 0; !(pr->external && pr->trap == 0) && nparams < pr->nparams; nparams++)
+        pr->params[nparams].byref = 0;
     if (interface || pr->forward || pr->external)
         return;
 
@@ -5089,8 +5105,10 @@ Unit *np_unit_text(NPascal *np, const char *name, const char *path, const char *
     u->cname = i_cname(np, name);
     vec_push(np, &np->units, u);
     u->iface = ar_alloc(np, sizeof(Scope));
+    u->iface->np = np;
     u->iface->unit = u;
     u->impl = ar_alloc(np, sizeof(Scope));
+    u->impl->np = np;
     u->impl->unit = u;
     u->impl->parent = u->iface;
     if (np_eq(name, "system"))
@@ -5202,6 +5220,7 @@ void np_parse_program(NPascal *np, Unit *u)
     lex_open(&u->lx, np, u, u->path, u->text, u->size);
     i_parser(p, np, u);
     u->iface = ar_alloc(np, sizeof(Scope));
+    u->iface->np = np;
     u->iface->unit = u;
     u->impl = u->iface;
     p->scope = u->iface;

@@ -84,6 +84,7 @@ static GxObj **i_LATER = NULL;          /* references to release when no window 
 static int32_t i_NLATER = 0;
 static GxForm **i_FORMS = NULL;         /* the forms shown */
 static int32_t i_NFORMS = 0;
+static GxForm *i_ACTIVE = NULL;         /* (A13) hidden: the form shown last, its Activate had (no window says) */
 
 static i_Ext *i_ext(GxForm *f)
 {
@@ -94,6 +95,8 @@ static AxControl *i_form(GxForm *f)
 {
     return (AxControl *)f->window;
 }
+
+static int32_t i_DEPTH = 0;              /* (A13) the form handlers running now (i_run, i_form_event, Form_Unload) */
 
 static void i_later(GxObj *o)
 {
@@ -114,7 +117,26 @@ static void i_flush(void)
 static void i_run(GxForm *f, void (*fn)(GxForm *f, int16_t *key), int16_t *key)
 {
     gx_oref((GxObj *)f);
+    i_DEPTH++;
     fn(f, key);
+    i_DEPTH--;
+    i_later((GxObj *)f);
+}
+
+/* (A13) A form's own event's handler, args as gxrt.h's gxevent_t has them */
+static int i_has(GxForm *f, int32_t event)
+{
+    return f->def != NULL && f->def->event != NULL && (f->def->events & (1u << event)) != 0;
+}
+
+static void i_form_event(GxForm *f, int32_t event, int16_t *args)
+{
+    if (!i_has(f, event))
+        return;
+    gx_oref((GxObj *)f);
+    i_DEPTH++;
+    f->def->event(f, event, args);
+    i_DEPTH--;
     i_later((GxObj *)f);
 }
 
@@ -153,6 +175,8 @@ static void i_shown(GxForm *f, int shown)
 /* It goes from the screen, as the program or the user had it */
 static void i_gone(GxForm *f)
 {
+    if (i_ACTIVE == f)
+        i_ACTIVE = NULL;
     f->shown = 0;
     i_SHOWN--;
     i_shown(f, 0);
@@ -177,14 +201,23 @@ static void i_hide(GxForm *f)
     i_gone(f);
 }
 
-/* Form_Unload, Cancel as it says; 1 when the form may go */
-static int i_unload(GxForm *f)
+/* Form_QueryUnload (mode: VB6's UnloadMode, A13), then Form_Unload, Cancel as they say; 1 when the form may go */
+static int i_unload(GxForm *f, int16_t mode)
 {
     int16_t cancel = 0;
+    if (i_has(f, GXF_QUERYUNLOAD))
+    {
+        int16_t a[2] = {0, mode};
+        i_form_event(f, GXF_QUERYUNLOAD, a);
+        if (a[0] != 0)
+            return 0;
+    }
     if (f->def->unload != NULL)
     {
         gx_oref((GxObj *)f);
+        i_DEPTH++;
         f->def->unload(f, &cancel);
+        i_DEPTH--;
         i_later((GxObj *)f);
     }
     return cancel == 0;
@@ -196,7 +229,7 @@ static void i_OnCloseQuery(AxControl *sender, int *can_close, void *data)
     GxForm *f = data;
     (void)sender;
     if (!i_ext(f)->hiding)
-        *can_close = i_unload(f);
+        *can_close = i_unload(f, 0);   /* (vbFormControlMenu) */
 }
 
 static void i_OnClose(AxControl *sender, int *action, void *data)
@@ -214,6 +247,61 @@ static void i_OnResize(AxControl *sender, void *data)
     (void)sender;
     if (f->shown && f->def->resize != NULL)
         i_run(f, f->def->resize, NULL);
+}
+
+/* (A13) the form's own events from AESXCL's */
+static int16_t i_vbshift(unsigned ks)
+{
+    return (int16_t)(((ks & AX_SSSHIFT) ? 1 : 0) | ((ks & AX_SSCTRL) ? 2 : 0) | ((ks & AX_SSALT) ? 4 : 0));
+}
+
+static void i_FormClick(AxControl *s, void *data) { (void)s; i_form_event(data, GXF_CLICK, NULL); }
+static void i_FormDblClick(AxControl *s, void *data) { (void)s; i_form_event(data, GXF_DBLCLICK, NULL); }
+static void i_FormActivate(AxControl *s, void *data) { (void)s; i_form_event(data, GXF_ACTIVATE, NULL); }
+static void i_FormDeactivate(AxControl *s, void *data) { (void)s; i_form_event(data, GXF_DEACTIVATE, NULL); }
+static void i_FormPaint(AxControl *s, void *data) { (void)s; i_form_event(data, GXF_PAINT, NULL); }
+
+static void i_form_key(GxForm *f, int32_t event, uint16_t *key, unsigned shift)
+{
+    int16_t a[2];
+    a[0] = (int16_t)gxbind_vk(*key), a[1] = i_vbshift(shift);
+    if (a[0] == 0)
+        return;
+    i_form_event(f, event, a);
+    if (a[0] == 0)
+        *key = 0;
+}
+
+static void i_FormKeyDown(AxControl *s, uint16_t *key, unsigned shift, void *data) { (void)s; i_form_key(data, GXF_KEYDOWN, key, shift); }
+static void i_FormKeyUp(AxControl *s, uint16_t *key, unsigned shift, void *data) { (void)s; i_form_key(data, GXF_KEYUP, key, shift); }
+
+static void i_FormKeyPress(AxControl *s, uint32_t *key, void *data)
+{
+    (void)s;
+    if (*key > 0x7FFF)
+        return;
+    int16_t k = (int16_t)*key;
+    i_form_event(data, GXF_KEYPRESS, &k);
+    *key = (uint32_t)(uint16_t)k;
+}
+
+static void i_form_mouse(GxForm *f, int32_t event, int button, unsigned shift, int x, int y)
+{
+    int16_t a[4];
+    a[0] = (int16_t)(button == AX_MBLEFT ? 1 : button == AX_MBRIGHT ? 2 : button == AX_MBMIDDLE ? 4 : 0);
+    a[1] = i_vbshift(shift), a[2] = (int16_t)x, a[3] = (int16_t)y;
+    i_form_event(f, event, a);
+}
+
+static void i_FormMouseDown(AxControl *s, int b, unsigned sh, int x, int y, void *data) { (void)s; i_form_mouse(data, GXF_MOUSEDOWN, b, sh, x, y); }
+static void i_FormMouseMove(AxControl *s, int b, unsigned sh, int x, int y, void *data) { (void)s; i_form_mouse(data, GXF_MOUSEMOVE, b, sh, x, y); }
+static void i_FormMouseUp(AxControl *s, int b, unsigned sh, int x, int y, void *data) { (void)s; i_form_mouse(data, GXF_MOUSEUP, b, sh, x, y); }
+
+static void i_FormMouseOver(AxControl *s, int b, unsigned sh, int x, int y, void *data)
+{
+    (void)s, (void)b;
+    if (x >= 0 && y >= 0)
+        i_form_mouse(data, GXF_MOUSEMOVE, AX_MBNONE, sh, x, y);
 }
 
 /* A6d: the program's language changed (its .xfm words already are in it): Form_LanguageChange */
@@ -400,6 +488,32 @@ void gx_form_init(GxForm *f, const GxFormDef *def)
         ax_on_resize(form, i_OnResize, f);
     if (def->language != NULL)
         ax_on_language_change(form, i_OnLanguageChange, f);
+    /* (A13) the form's own events: where it has no control (the mouse), no control focused or KeyPreview (keys) */
+    if (i_has(f, GXF_CLICK))
+        ax_on_click(form, i_FormClick, f);
+    if (i_has(f, GXF_DBLCLICK))
+        ax_on_dbl_click(form, i_FormDblClick, f);
+    if (i_has(f, GXF_KEYDOWN))
+        ax_on_key_down(form, i_FormKeyDown, f);
+    if (i_has(f, GXF_KEYUP))
+        ax_on_key_up(form, i_FormKeyUp, f);
+    if (i_has(f, GXF_KEYPRESS))
+        ax_on_key_press(form, i_FormKeyPress, f);
+    if (i_has(f, GXF_MOUSEDOWN))
+        ax_on_mouse_down(form, i_FormMouseDown, f);
+    if (i_has(f, GXF_MOUSEMOVE))
+    {
+        ax_on_mouse_move(form, i_FormMouseMove, f);
+        ax_on_mouse_over(form, i_FormMouseOver, f);
+    }
+    if (i_has(f, GXF_MOUSEUP))
+        ax_on_mouse_up(form, i_FormMouseUp, f);
+    if (i_has(f, GXF_ACTIVATE))
+        ax_on_activate(form, i_FormActivate, f);
+    if (i_has(f, GXF_DEACTIVATE))
+        ax_on_deactivate(form, i_FormDeactivate, f);
+    if (i_has(f, GXF_PAINT))
+        ax_on_paint(form, i_FormPaint, f);
 
     /* What the user does is listened to; the timers tick from now on (in the loop, after Form_Load) */
     for (i = 0; i < def->nctl; ++i)
@@ -460,7 +574,15 @@ void gx_form_show(GxForm *f, int32_t modal)
     if (f->def->resize != NULL)
         i_run(f, f->def->resize, NULL);
     if (i_HIDDEN)
+    {
+        /* (A13) no window to be on top: the form shown last is the active one, as its window would be */
+        GxForm *was = i_ACTIVE;
+        i_ACTIVE = f;
+        if (was != NULL && was != f && was->shown)
+            i_form_event(was, GXF_DEACTIVATE, NULL);
+        i_form_event(f, GXF_ACTIVATE, NULL);
         return;
+    }
     if (modal)
     {
         f->modal = 1;
@@ -481,12 +603,17 @@ void gx_form_unload(GxObj *o)
     GxForm *f = (GxForm *)gx_ochk(o);
     if (f->def == NULL)
         gx_err(13);
-    if (i_unload(f))
+    if (i_unload(f, 1))                 /* (vbFormCode) */
     {
         i_Ext *x = i_ext(f);
-        if (!f->shown && x != NULL && x->loading)
+        int loading = !f->shown && x != NULL && x->loading;
+        if (loading)
             x->unloaded = 1;
         i_hide(f);
+        /* (A13) the program's own code (Sub Main's, no handler running): what it let go goes now, so a
+         * Set x = Nothing after it has the form's Terminate there, as VB6's */
+        if (!loading && !i_RUNNING && i_MODALS == 0 && i_DEPTH == 0)
+            i_flush();
     }
 }
 

@@ -183,7 +183,9 @@ def cases(target):
                             code=1 if m.group(1) == 'runtime' else 0, both=True))
     for bas in sorted(glob.glob(os.path.join(b, 'gui', '*.bas'))):
         out = bas[:-4] + '.out'
-        if os.path.exists(out):
+        srcs = modules(bas, os.path.join(b, 'gui'))
+        # (A13: "' inject:" -- AES-X's test AES as its user, Windows's alone -- and "' only:" are skipped here)
+        if os.path.exists(out) and not only(srcs) and not re.search(r"(?m)^' inject: ", read(bas)):
             m = re.search(r"(?m)^' hidden: (\d+)", read(bas))
             got.append(Case('basic-gui', 'bas-gui-' + os.path.basename(bas)[:-4], src=modules(bas, os.path.join(b, 'gui')),
                             out=out, hidden=m.group(1) if m else '1', both=True))
@@ -280,7 +282,7 @@ def compare(c, res):
     err = [l for l in lines(res.get(c.name + '.stderr', '')) if l and not l.startswith('theme: ')]
     code = res.get(c.name + '.code', '').strip()
     if code == '124':
-        return 'did not end in 60 s'
+        return 'did not end in time (killed; its last output may be missing)'
     if c.runtime is not None:
         allof = out + err
         if (c.code is None and code == '0') or (c.code is not None and code != str(c.code)) or \
@@ -358,15 +360,15 @@ def main(argv):
             info = tarfile.TarInfo('run.sh')
             info.size, info.mode = len(script), 0o755
             tar.addfile(info, io.BytesIO(script))
-        r, text = test.ssh('rm -rf %s && mkdir -p %s && tar xzf - -C %s' % (REMOTE, REMOTE, REMOTE), buf.getvalue(), 600)
+        r, text = test.ssh('rm -rf %s && mkdir -p %s && gzip -dc | tar xf - -C %s' % (REMOTE, REMOTE, REMOTE), buf.getvalue(), 600)
         if r:
             sys.exit('gxtest: could not send to the VM: ' + text)
         test.ssh('pkill -x Xvfb; (Xvfb :9 -screen 0 1024x768x24 -nolisten tcp >/dev/null 2>&1 &); sleep 1', timeout=30)
         test.ssh('sh %s/run.sh >/dev/null 2>&1' % REMOTE, timeout=7200)
         test.ssh('pkill -x Xvfb', timeout=30)
         res = {}
-        raw = subprocess.run(build.SSH + [test.PATHS + 'cd %s && tar czf - *.stdout *.stderr *.code $(ls -d */screen.txt '
-                                          '2>/dev/null)' % REMOTE], capture_output=True, timeout=600).stdout
+        raw = subprocess.run(build.SSH + [test.PATHS + 'cd %s && tar cf - *.stdout *.stderr *.code $(ls -d */screen.txt '
+                                          '2>/dev/null) | gzip -c' % REMOTE], capture_output=True, timeout=600).stdout
         with tarfile.open(fileobj=io.BytesIO(raw), mode='r:gz') as tar:
             for m in tar.getmembers():
                 if m.isfile():

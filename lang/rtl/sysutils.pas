@@ -105,6 +105,7 @@ var
 function Format(const Fmt: string; const Args: array of const): string; external name 'np_format';
 function IntToStr(Value: Integer): string; overload;
 function IntToStr(Value: Int64): string; overload;
+function IntToStr(Value: QWord): string; overload;
 function UIntToStr(Value: QWord): string;
 function IntToHex(Value: Int64; Digits: Integer): string;
 function StrToInt(const S: string): Integer;
@@ -119,7 +120,8 @@ function FormatFloat(const Fmt: string; Value: Double): string;
 function StrToFloat(const S: string): Double;
 function StrToFloatDef(const S: string; const Default: Double): Double;
 function TryStrToFloat(const S: string; out Value: Double): Boolean;
-function BoolToStr(B: Boolean; UseBoolStrs: Boolean = False): string;
+function BoolToStr(B: Boolean; UseBoolStrs: Boolean = False): string; overload;
+function BoolToStr(B: Boolean; const TrueS, FalseS: string): string; overload;
 function StrToBool(const S: string): Boolean;
 function StrToBoolDef(const S: string; Default: Boolean): Boolean;
 function Trim(const S: string): string;
@@ -145,6 +147,28 @@ function WrapText(const Line: string; MaxCol: Integer): string;
 function IsValidIdent(const Ident: string): Boolean;
 function CharInSet(C: Char; const CharSet: TSysCharSet): Boolean;
 function StrPas(P: PChar): string;
+function StrLen(P: PChar): SizeInt;
+function StrEnd(P: PChar): PChar;
+function StrMove(Dest, Source: PChar; Count: SizeInt): PChar;
+function StrCopy(Dest, Source: PChar): PChar;
+function StrECopy(Dest, Source: PChar): PChar;
+function StrLCopy(Dest, Source: PChar; MaxLen: SizeInt): PChar;
+function StrCat(Dest, Source: PChar): PChar;
+function StrLCat(Dest, Source: PChar; MaxLen: SizeInt): PChar;
+function StrComp(Str1, Str2: PChar): SizeInt;
+function StrIComp(Str1, Str2: PChar): SizeInt;
+function StrLComp(Str1, Str2: PChar; MaxLen: SizeInt): SizeInt;
+function StrLIComp(Str1, Str2: PChar; MaxLen: SizeInt): SizeInt;
+function StrScan(P: PChar; C: Char): PChar;
+function StrRScan(P: PChar; C: Char): PChar;
+function StrPos(Str1, Str2: PChar): PChar;
+function StrUpper(P: PChar): PChar;
+function StrLower(P: PChar): PChar;
+function StrAlloc(Size: SizeInt): PChar;
+function StrNew(P: PChar): PChar;
+function StrPCopy(Dest: PChar; const Source: string): PChar;
+function StrPLCopy(Dest: PChar; const Source: string; MaxLen: SizeInt): PChar;
+procedure StrDispose(P: PChar);
 
 { Dates and times: days since 30 December 1899 }
 function Now: TDateTime;
@@ -192,6 +216,9 @@ function SysErrorMessage(ErrorCode: Integer): string;
 {$I sysutilsx.inc}
 
 implementation
+
+uses
+  Strings;
 
 { the runtime's (nprt, gxrt) }
 function np_floattostr(V: Double): string; external;
@@ -274,6 +301,11 @@ end;
 function IntToStr(Value: Int64): string;
 begin
   Str(Value, Result);
+end;
+
+function IntToStr(Value: QWord): string;
+begin
+  Result := UIntToStr(Value);
 end;
 
 function UIntToStr(Value: QWord): string;
@@ -372,6 +404,11 @@ function StrToFloatDef(const S: string; const Default: Double): Double;
 begin
   if not TryStrToFloat(S, Result) then
     Result := Default;
+end;
+
+function BoolToStr(B: Boolean; const TrueS, FalseS: string): string;
+begin
+  if B then Result := TrueS else Result := FalseS;
 end;
 
 function BoolToStr(B: Boolean; UseBoolStrs: Boolean = False): string;
@@ -578,6 +615,116 @@ end;
 function CharInSet(C: Char; const CharSet: TSysCharSet): Boolean;
 begin
   Result := C in CharSet;
+end;
+
+function StrLen(P: PChar): SizeInt;
+begin
+  Result := Strings.StrLen(P);
+end;
+
+function StrEnd(P: PChar): PChar;
+begin
+  Result := Strings.StrEnd(P);
+end;
+
+function StrMove(Dest, Source: PChar; Count: SizeInt): PChar;
+begin
+  Result := Strings.StrMove(Dest, Source, Count);
+end;
+
+function StrCopy(Dest, Source: PChar): PChar;
+begin
+  Result := Strings.StrCopy(Dest, Source);
+end;
+
+function StrECopy(Dest, Source: PChar): PChar;
+begin
+  Result := Strings.StrECopy(Dest, Source);
+end;
+
+function StrLCopy(Dest, Source: PChar; MaxLen: SizeInt): PChar;
+begin
+  Result := Strings.StrLCopy(Dest, Source, MaxLen);
+end;
+
+function StrCat(Dest, Source: PChar): PChar;
+begin
+  Result := Strings.StrCat(Dest, Source);
+end;
+
+function StrLCat(Dest, Source: PChar; MaxLen: SizeInt): PChar;
+begin
+  Result := Strings.StrLCat(Dest, Source, MaxLen);
+end;
+
+function StrComp(Str1, Str2: PChar): SizeInt;
+begin
+  Result := Strings.StrComp(Str1, Str2);
+end;
+
+function StrIComp(Str1, Str2: PChar): SizeInt;
+begin
+  Result := Strings.StrIComp(Str1, Str2);
+end;
+
+function StrLComp(Str1, Str2: PChar; MaxLen: SizeInt): SizeInt;
+begin
+  Result := Strings.StrLComp(Str1, Str2, MaxLen);
+end;
+
+function StrLIComp(Str1, Str2: PChar; MaxLen: SizeInt): SizeInt;
+begin
+  Result := Strings.StrLIComp(Str1, Str2, MaxLen);
+end;
+
+function StrScan(P: PChar; C: Char): PChar;
+begin
+  Result := Strings.StrScan(P, C);
+end;
+
+function StrRScan(P: PChar; C: Char): PChar;
+begin
+  Result := Strings.StrRScan(P, C);
+end;
+
+function StrPos(Str1, Str2: PChar): PChar;
+begin
+  Result := Strings.StrPos(Str1, Str2);
+end;
+
+function StrUpper(P: PChar): PChar;
+begin
+  Result := Strings.StrUpper(P);
+end;
+
+function StrLower(P: PChar): PChar;
+begin
+  Result := Strings.StrLower(P);
+end;
+
+function StrAlloc(Size: SizeInt): PChar;
+begin
+  Result := Strings.StrAlloc(Size);
+end;
+
+function StrNew(P: PChar): PChar;
+begin
+  Result := Strings.StrNew(P);
+end;
+
+function StrPCopy(Dest: PChar; const Source: string): PChar;
+begin
+  Result := Strings.StrMove(Dest, PChar(Source), Length(Source) + 1);
+end;
+
+function StrPLCopy(Dest: PChar; const Source: string; MaxLen: SizeInt): PChar;
+begin
+  Result := Strings.StrLCopy(Dest, PChar(Source), MaxLen);
+end;
+
+procedure StrDispose(P: PChar);
+begin
+  Strings.StrDispose(P);
 end;
 
 function StrPas(P: PChar): string;

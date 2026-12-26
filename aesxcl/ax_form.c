@@ -587,6 +587,10 @@ static AxControl *form_at(short mx, short my)
     return form_of_handle(wind_find(mx, my));
 }
 
+static AxControl *g_mup;                    /* (A13) the control whose OnMouseUp a press waits to tell */
+static int g_mup_button;
+static void mouse_up_now(short mx, short my, short ks);
+
 /* the button held down on c: 1 let go over it.  pressed: c drawn pressed while the mouse is over it */
 static int track(AxControl *c, int pressed)
 {
@@ -605,6 +609,7 @@ static int track(AxControl *c, int pressed)
                               &mx, &my, &mb, &ks, &key, &clk);
         if (ev & MU_BUTTON) {
             inside = mx >= x && my >= y && mx < x + w && my < y + h;
+            mouse_up_now(mx, my, ks);       /* (A13: before its OnClick, as VB6's) */
             break;
         }
         if (ev & MU_M1) {
@@ -645,6 +650,7 @@ static void drag_select(AxControl *c)
         if (ev & MU_BUTTON)
             break;
     }
+    mouse_up_now(mx, my, ks);
 }
 
 int ax_is_hot(const AxControl *c)
@@ -728,7 +734,7 @@ static void context_menu(AxControl *c, short mx, short my)
         }
 }
 
-static void click(short mx, short my, short mb, short clicks, short ks)
+static void click_do(short mx, short my, short mb, short clicks, short ks)
 {
     tip_hide(1);
     AxControl *form = form_at(mx, my);
@@ -780,6 +786,74 @@ static void click(short mx, short my, short mb, short clicks, short ks)
     }
     if (clicks >= 2)
         ax_fire(c, EV_DBLCLICK);
+}
+
+static int alive(const AxControl *c);
+
+static void fire_mouse(AxControl *c, int ev, int button, short ks, short mx, short my)
+{
+    short x, y;
+    ax_abs_xy(c, &x, &y);
+    ((AxMouseEvent)c->ev[ev].fn)(c, button, (unsigned)(ks & 0xFF), mx - x, my - y, c->ev[ev].data);
+}
+
+/* the OnMouseUp a press waits to tell (click): as the button is let go */
+static void mouse_up_now(short mx, short my, short ks)
+{
+    AxControl *c = g_mup;
+    g_mup = NULL;
+    if (c && alive(c) && c->ev[EV_MOUSEUP].fn)
+        fire_mouse(c, EV_MOUSEUP, g_mup_button, ks, mx, my);
+}
+
+/* (A13) the mouse on a control that is not a paint box (its own does this), or on a form where it has no control:
+ * OnMouseDown, what a press does there, OnMouseMove as it moves held, OnMouseUp as it is let go -- VB6's order: a
+ * button's, a check box's OnMouseUp as it is let go (track), before its OnClick; a label's, an image's, a form's
+ * OnClick after its OnMouseUp */
+static void click(short mx, short my, short mb, short clicks, short ks)
+{
+    AxControl *form = form_at(mx, my), *c = NULL;
+    if (form && !(g_nmodal && form != modal_top()))
+        c = control_at(form, mx, my);
+    if (!c || ax_fires_own_mouse(c) || !ax_effectively_enabled(c) ||
+        !(c->ev[EV_MOUSEDOWN].fn || c->ev[EV_MOUSEMOVE].fn || c->ev[EV_MOUSEUP].fn)) {
+        click_do(mx, my, mb, clicks, ks);
+        return;
+    }
+    int button = (mb & 2) && !(mb & 1) ? AX_MBRIGHT : AX_MBLEFT;
+    int plain = button == AX_MBLEFT && !(c->cls && c->cls->mouse) && c->kind != AX_BUTTON && c->kind != AX_CHECKBOX &&
+                c->kind != AX_RADIOBUTTON && c->kind != AX_EDIT;    /* (click_do's own: an OnClick, at once) */
+    short mask = button == AX_MBRIGHT ? 2 : 1, px = mx, py = my, pks = ks, b, key, clk, msg[16];
+    g_clicks = clicks > 0 ? clicks : 1;
+    if (c->ev[EV_MOUSEDOWN].fn)
+        fire_mouse(c, EV_MOUSEDOWN, button, ks, mx, my);
+    g_clicks = 1;
+    if (!alive(c))
+        return;
+    if (!plain) {
+        g_mup = c, g_mup_button = button;
+        click_do(px, py, mb, clicks, pks);
+    }
+    graf_mkstate(&mx, &my, &b, &ks);
+    while ((b & mask) && alive(c) && c->form->f->whandle) {     /* still held: its moves, until let go */
+        short ev = evnt_multi(MU_BUTTON | MU_M1 | MU_TIMER, 1, mask, 0, 1, mx, my, 1, 1, 0, 0, 0, 0, 0, msg, 50, &mx,
+                              &my, &b, &ks, &key, &clk);
+        if (ev & MU_BUTTON)
+            break;
+        if ((ev & MU_M1) && alive(c) && c->ev[EV_MOUSEMOVE].fn)
+            fire_mouse(c, EV_MOUSEMOVE, button, ks, mx, my);
+        run_timers(1);
+    }
+    if (!plain) {
+        mouse_up_now(mx, my, ks);           /* (when the press's own wait has not told it) */
+        return;
+    }
+    if (!alive(c))
+        return;
+    if (c->ev[EV_MOUSEUP].fn)
+        fire_mouse(c, EV_MOUSEUP, button, ks, mx, my);
+    if (alive(c))
+        click_do(px, py, mb, clicks, pks);
 }
 
 /* ---- hints (A6b): a tool tip, the mouse resting on a control with a Hint (or a parent's, as the VCL's) -------- */
@@ -1022,7 +1096,7 @@ static AxControl *radio_step(AxControl *a, int back)
     return NULL;
 }
 
-static void keyboard(short key, short ks)
+static void key_do(short key, short ks)
 {
     tip_hide(1);
     short top, d1, d2, d3;
@@ -1039,7 +1113,7 @@ static void keyboard(short key, short ks)
     struct ax_form *f = form->f;
     AxControl *a = f->active;
     uint16_t k = ax_key_norm((uint16_t)key, ks);    /* (GemX's End, Alt and a letter: a PC's) */
-    if (f->key_preview && !key_down(form, &k, ks))
+    if ((f->key_preview || !a) && !key_down(form, &k, ks))    /* (A13: a form with no control focused: its own) */
         return;
     if (a && !key_down(a, &k, ks))
         return;
@@ -1071,8 +1145,13 @@ static void keyboard(short key, short ks)
             return;                         /* (a self-drawn component may want Alt: a combo box's Alt+Down) */
     }
     if (ch >= ' ' || ch == 8 || ch == 13 || ch == 27) {    /* OnKeyPress: the form's first with KeyPreview */
-        if ((f->key_preview && !key_press(form, &ch)) || (a && !key_press(a, &ch)))
+        uint32_t was = ch;
+        if (((f->key_preview || !a) && !key_press(form, &ch)) || (a && !key_press(a, &ch)))
             return;
+        if (ch != was && ch < 0x80) {       /* (A13) the handler's character (VB6's KeyAscii changed): what an edit types */
+            k = (uint16_t)((k & 0xFF00) | ch);
+            ascii = (int)ch;
+        }
     }
     if (scan == 0x0F && (ks & AX_SSCTRL)) { /* Ctrl+Tab: the page control's next page (Shift: the previous) */
         ax_pages_key(form, a, (ks & AX_SSSHIFT) != 0);
@@ -1132,6 +1211,32 @@ static void keyboard(short key, short ks)
             tab(form, back);
         }
     }
+}
+
+/* (A13) a key, then its OnKeyUp (GEM has no release: once the key is done with), the form's first as it had the
+ * key's OnKeyDown, then the control's that had the focus as the key came */
+static void keyboard(short key, short ks)
+{
+    short top, d1, d2, d3;
+    wind_get(0, WF_TOP, &top, &d1, &d2, &d3);
+    AxControl *form = form_of_handle(top);
+    if (!form || (g_nmodal && form != modal_top())) {
+        key_do(key, ks);
+        return;
+    }
+    AxControl *a = form->f->active;
+    int preview = form->f->key_preview || !a;
+    uint16_t k = ax_key_norm((uint16_t)key, ks);
+    key_do(key, ks);
+    if (!alive(form))
+        return;
+    if (preview && form->ev[EV_KEYUP].fn) {
+        ((AxKeyEvent)form->ev[EV_KEYUP].fn)(form, &k, (unsigned)ks, form->ev[EV_KEYUP].data);
+        if (!k)
+            return;
+    }
+    if (a && a != form && alive(a) && a->ev[EV_KEYUP].fn)
+        ((AxKeyEvent)a->ev[EV_KEYUP].fn)(a, &k, (unsigned)ks, a->ev[EV_KEYUP].data);
 }
 
 /* ---- the windows' messages ---------------------------------------------------------------------------------- */
@@ -1213,6 +1318,7 @@ static int message(short *m)
     case WM_REDRAW: {
         GRECT r = { m[4], m[5], m[6], m[7] };
         ax_form_paint(form, &r);
+        ax_fire(form, EV_PAINT);           /* (A13: a form's OnPaint, after it is drawn) */
         break;
     }
     case WM_TOPPED:
@@ -1347,6 +1453,27 @@ void ax_evnt_m1(short *x, short *y, short *w, short *h)
     }
 }
 
+/* (A13) the form whose window is on top, its OnActivate; the one that was, its OnDeactivate -- VB6's: only as
+ * another of the program's forms comes to the top (not as it closes, not for another program's window) */
+static AxControl *g_top_form;
+
+static void activation(void)
+{
+    short top, d1, d2, d3;
+    wind_get(0, WF_TOP, &top, &d1, &d2, &d3);
+    AxControl *form = form_of_handle(top), *was = g_top_form;
+    if (form && !form->visible)
+        form = NULL;
+    if (was && !(alive(was) && was->visible))
+        g_top_form = was = NULL;            /* (closed, hidden: no OnDeactivate; shown again, OnActivate again) */
+    if (!form || form == was)
+        return;
+    g_top_form = form;
+    if (was)
+        ax_fire(was, EV_DEACTIVATE);
+    ax_fire(form, EV_ACTIVATE);
+}
+
 int ax_evnt(void *evnt)
 {
     EVNT *e = evnt;
@@ -1367,6 +1494,7 @@ int ax_evnt(void *evnt)
         }
     }
     hot_at(e->mx, e->my);
+    activation();
     run_timers(1);
     tip_tick();
     ax_actions_idle();                      /* the actions' OnUpdate */
@@ -1541,6 +1669,8 @@ void ax_show(AxControl *c)
         ax_menu_bar_show(c);
     ax_trace_form(c);
     ax_fire(c, EV_SHOW);
+    activation();                           /* (A13: VB6's Load, Activate, then Paint) */
+    ax_fire(c, EV_PAINT);
 }
 
 void ax_hide(AxControl *c)

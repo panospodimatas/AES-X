@@ -33,6 +33,8 @@ import concurrent.futures, glob, os, shutil, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import build  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'lang', 'src', 'third'))
+import third  # noqa: E402
 
 CTOP = os.environ.get('AXL_CROSS', r'D:\claudelocal\aesxcl-sdk')
 LLVM = os.environ.get('AXL_LLVM', r'D:\claudelocal\llvm-mingw\llvm-mingw-20261020-ucrt-x86_64')
@@ -221,6 +223,9 @@ class Target:
         own = [a for i, a in enumerate(self.inc) if a != '-include' and (i == 0 or self.inc[i - 1] != '-include')]
         for name, srcs in libs:
             objs = self.compile('gx_' + name, srcs, inc, own)
+            if name == 'nprt':              # (gxPascal group 4: zlib-ng's and SQLite's C in it, linked when used)
+                for tname, tsrcs, tflags in third.groups('linux'):
+                    objs += self.compile('gx_' + tname, tsrcs, inc + tflags, own)
             a = os.path.join(libdir, 'lib%s.a' % name)
             if os.path.exists(a):
                 os.remove(a)

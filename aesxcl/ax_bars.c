@@ -151,7 +151,10 @@ static void tb_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
         return;
     }
     if (ev == AXM_HOLD && r->grab) {
+        int was = r->pos;
         tb_set(c, tb_value_at(c, p));
+        if (r->pos != was)
+            ax_fire(c, EV_SCROLL);         /* (A13: as its thumb is dragged, VB6's scroll bar's Scroll) */
         return;
     }
     if (ev == AXM_UP && r->grab) {

@@ -1,0 +1,81 @@
+9 #document [] L= P= U=
+  7 pi [some data] L= P= U=
+  1 root [] L= P= U= @a=2 @b=1 @id=8 @name=Test @zebra=z
+    1 p:item [] L=item P=p U=urn:x @q:at=v2 @plain=v3
+    1 item [] L= P= U=
+      3 #text [hello] L= P= U=
+    8 #comment [note] L= P= U=
+    4 #cdata-section [<&>] L= P= U=
+hello<&>|4|1|3
+1
+2
+1
+2
+hello,hello,
+Xyye 2 yye
+1 Xyyello
+1 EDOMError 5 EDOMError in DOMDocument.CreateElement
+2 EDOMHierarchyRequest 3 EDOMHierarchyRequest in Document.InsertBefore
+3 EDOMWrongDocument 4 EDOMWrongDocument in NodeWC.InsertBefore
+4 EDOMHierarchyRequest 3 EDOMHierarchyRequest in NodeWC.InsertBefore (cycle in tree)
+5 EDOMNotFound 8 EDOMNotFound in NodeWC.RemoveChild
+6 EDOMIndexSize 1 EDOMIndexSize in CharacterData.InsertData
+7 EDOMError 14 EDOMError in Document.CreateElementNS
+8 EDOMError 14 EDOMError in Document.CreateElementNS
+9 EDOMError 14 EDOMError in Document.CreateElementNS
+10 EDOMError 14 EDOMError in Document.CreateAttributeNS
+11 EDOMHierarchyRequest 3 EDOMHierarchyRequest in NodeWC.InsertBefore (cycle in tree)
+12 EDOMHierarchyRequest 3 EDOMHierarchyRequest in Node.InsertBefore
+13 EDOMNotSupported 9 EDOMNotSupported in XMLDocument.SetXMLVersion
+14 EDOMNotFound 8 EDOMNotFound in NamedNodeMap.RemoveNamedItem
+15 EDOMError 10 EDOMError in NamedNodeMap.SetNamedItem
+16 EDOMError 5 EDOMError in XMLDocument.CreateProcessingInstruction
+17 EDOMError 14 EDOMError in Document.CreateElementNS
+18 EDOMError 14 EDOMError in Document.CreateElementNS
+19 EDOMError 5 EDOMError in DOMDocument.CreateElement
+FALSE
+9 #document [] L= P= U=
+  1 root [] L= P= U= @a=2 @b=1 @id=8 @name=Test
+    1 p:item [] L=item P=p U=urn:x @q:at=v2 @plain=v3
+    1 f1 [] L= P= U=
+    3 #text [ft] L= P= U=
+    1 item [] L= P= U=
+      3 #text [new] L= P= U=
+    8 #comment [note] L= P= U=
+    4 #cdata-section [<&>] L= P= U=
+    1 item [] L= P= U=
+      3 #text [hello] L= P= U=
+TRUE FALSE TRUE urn:x p TRUE
+zz:item item
+9 #document [] L= P= U=
+  7 pi [some data] L= P= U=
+  1 root [] L= P= U= @a=2 @b=1 @id=8 @name=Test
+    1 zz:item [] L=item P=zz U=urn:x @q:at=v2 @plain=v3
+    1 f1 [] L= P= U=
+    3 #text [ft] L= P= U=
+    1 rep [] L= P= U=
+    8 #comment [note] L= P= U=
+    4 #cdata-section [<&>] L= P= U=
+    1 item [] L= P= U=
+      3 #text [hello] L= P= U=
+2 0 TRUE TRUE TRUE TRUE
+TRUETRUEFALSE
+p:doc pub sys 0 urn:p
+TRUE
+TRUE two TRUE TRUE
+FALSE 0
+two three 2
+k zz zz FALSE
+0
+3
+2 1
+p:doc 1 TRUE 2
+9 #document [] L= P= U=
+  1 p:doc [] L=doc P=p U=urn:p @k=two three @a:z=zz
+    1 y [] L= P= U=
+      1 w [] L= P= U=
+        1 w [] L= P= U=
+FALSE TRUE
+EDOMNotFound in NodeWC.RemoveChild
+EDOMError in Node.CheckReadOnly 7
+EDOMError in Node.CheckReadOnly 7

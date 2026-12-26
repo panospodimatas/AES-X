@@ -330,7 +330,7 @@ static const NCMember i_STRINGGRID[] = {
     D("fixedcols", "FixedCols", "FixedCols", NCT_INT, NCM_RW | NCM_EXTRA),
     D("fixedrows", "FixedRows", "FixedRows", NCT_INT, NCM_RW | NCM_EXTRA),
     i_GRID_RUN,
-    PX("Cells", "Cell", NCT_STR, NCM_GET, "ACol, ARow: Integer"),
+    PX("Cells", "Cell", NCT_STR, NCM_RW, "ACol, ARow: Integer"),
     M("SetCell", "SetCell", NCT_VOID, "ACol, ARow: Integer; Value: string")};
 
 /* A grid the program draws: in OnDrawCell, DrawCol and DrawRow tell which cell, and the drawing
@@ -356,7 +356,7 @@ static const NCMember i_TREEVIEW[] = {
     D("size", "Width", "Width", NCT_SIZE, 0),
     D("node", "Items", "Nodes", NCT_LIST, NCM_EXTRA),
     P("Count", "Count", NCT_INT, NCM_GET),
-    PX("ItemText", "NodeText", NCT_STR, NCM_GET, "Index: Integer"),
+    PX("ItemText", "NodeText", NCT_STR, NCM_RW, "Index: Integer"),
     PX("ParentIndex", "Parent", NCT_INT, NCM_GET, "Index: Integer"),
     P("Selected", "SelectedIndex", NCT_INT, NCM_RW),
     P("SelectedPath", "SelectedPath", NCT_STR, NCM_GET),
@@ -370,8 +370,8 @@ static const NCMember i_VALUELIST[] = {
     D("pair", "Strings", "Pairs", NCT_LIST, NCM_EXTRA),
     i_GRID_RUN,
     P("Count", "Count", NCT_INT, NCM_GET),
-    PX("Keys", "Key", NCT_STR, NCM_GET, "Index: Integer"),
-    PX("Values", "Value", NCT_STR, NCM_GET, "Key: string"),
+    PX("Keys", "Key", NCT_STR, NCM_RW, "Index: Integer"),
+    PX("Values", "Value", NCT_STR, NCM_RW, "Key: string"),
     M("SetValue", "SetValue", NCT_VOID, "Key, Value: string"),
     M("InsertRow", "InsertRow", NCT_VOID, "Key, Value: string")};
 

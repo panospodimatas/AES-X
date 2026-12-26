@@ -155,6 +155,16 @@ Parts of `lang\doc\gxbasic.md` describe the NappBuilder days:
 | V6 | **Classes.** First the ones that are run time only: Dictionary, FileSystemObject with TextStream, StdFont, RegExp. Then Printer, Database and Recordset on SQLite, HTTP and Socket, JSON and XML, shared with gxPascal where it fits. |
 | V7 | **Later** (part 4), each its own decision. |
 
+**Status.** V1 done 2026-12-23: the handlers above wired (AESXCL's OnKeyUp, OnActivate, OnDeactivate and the
+mouse's order, gxBasic's run time and compiler), a warning for each handler gxBasic never calls, and an error for a
+handler whose parameters don't fit. Tests: `gui\handlerstest` (no window), `gui\handlersinput` (AES-X's test
+script as the user, Windows), `errors\handlerwarn`, `errors\handlersig`, `errors\formload`. Found on the way and
+fixed in AESXCL: a picture box's and a shape's mouse events came twice, a KeyPress handler's changed character was
+not what the edit typed, Activate came after Paint and a closing form had Deactivate (VB6: only as another of the
+program's forms comes to the top); in gx, a form unloaded by Sub Main kept a reference until Sub Main ended (its
+Terminate late). Not as VB6 (unchanged, as before A13): gxBasic loads a form as its object is made, VB6 as its
+controls or own properties are first used; Unload keeps the object, and `x.Visible` after it doesn't load it again.
+
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what
 changed.

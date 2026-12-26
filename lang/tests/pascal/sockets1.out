@@ -1,0 +1,35 @@
+socket: ok
+bind: ok
+listen: ok
+getsockname: ok
+16 TRUE 127.0.0.1 TRUE
+connect: ok
+accept: ok
+client name: ok
+the server sees the client's port: TRUE 127.0.0.1
+client peer: ok
+the client sees the server's port: TRUE
+sent 13
+peeked 5 Hello
+got 13 Hello, server
+nodelay: ok
+nodelay read: ok
+type: ok
+no error: ok
+big: 50000 50000 50000
+shutdown: ok
+the server gets 0
+and sends 3
+the client gets 3 Bye
+close: ok
+connect to a closed port: -1 TRUE
+udp bind: ok
+udp sent 7 3
+udp got 7 one two from 127.0.0.1
+udp got 3 one
+udp sent 4
+udp got 4 back
+no socket: -1 TRUE
+not connected: -1 TRUE
+port taken: -1 TRUE
+no such type: -1 TRUE

@@ -140,9 +140,14 @@ void ax_on_enter(AxControl *c, AxNotifyEvent fn, void *data);           /* the f
 void ax_on_exit(AxControl *c, AxNotifyEvent fn, void *data);            /* the focus went */
 void ax_on_key_press(AxControl *c, AxKeyPressEvent fn, void *data);
 void ax_on_key_down(AxControl *c, AxKeyEvent fn, void *data);
+/* (A13) OnKeyUp: GEM has no key's release, so the key's OnKeyUp follows once the key is done with (its OnKeyDown,
+ * OnKeyPress, what the control did with it), the same key and shift; a form's as its OnKeyDown has them */
+void ax_on_key_up(AxControl *c, AxKeyEvent fn, void *data);
 void ax_on_resize(AxControl *c, AxNotifyEvent fn, void *data);
 void ax_on_show(AxControl *c, AxNotifyEvent fn, void *data);            /* a form */
 void ax_on_hide(AxControl *c, AxNotifyEvent fn, void *data);
+void ax_on_activate(AxControl *c, AxNotifyEvent fn, void *data);        /* (A13) a form: its window on top, the */
+void ax_on_deactivate(AxControl *c, AxNotifyEvent fn, void *data);      /* keys' (another's: deactivated) */
 void ax_on_close(AxControl *c, AxCloseEvent fn, void *data);
 void ax_on_close_query(AxControl *c, AxCloseQueryEvent fn, void *data);
 void ax_on_timer(AxControl *c, AxNotifyEvent fn, void *data);           /* a timer's */
@@ -644,6 +649,9 @@ void ax_execute_action(AxControl *action);  /* Execute: OnExecute */
 typedef void (*AxMouseEvent)(AxControl *sender, int button, unsigned shift, int x, int y, void *data);
 enum { AX_MBLEFT, AX_MBRIGHT, AX_MBMIDDLE };                /* TMouseButton */
 void ax_on_paint(AxControl *c, AxNotifyEvent fn, void *data);
+/* a paint box's; (A13) any other control's and a form's too: pressed on it (the form: where it has no control),
+ * then OnMouseMove as it moves with the button held, OnMouseUp as it is let go -- after the control has done what a
+ * press does (a button's click: OnClick before OnMouseUp) */
 void ax_on_mouse_down(AxControl *c, AxMouseEvent fn, void *data);
 int ax_mouse_clicks(void);         /* in OnMouseDown: 1, 2 the second press of a double click (the AES's count) */
 void ax_on_mouse_move(AxControl *c, AxMouseEvent fn, void *data);  /* with the button held */

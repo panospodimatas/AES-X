@@ -194,8 +194,32 @@ static Proc *i_method(P *p, Type *cls, int vis, int classmethod)
             pr->isstaticclass = 1;
         else if (np_eq(TOK.text, "message"))
         {
+            /* message WM_PAINT, message 'text': TObject.Dispatch, DispatchStr find it by that */
+            Node *m;
             p_next(p);
-            (void)p_expr(p);
+            m = p_expr(p);
+            if (m->k == E_CONST && m->v.k == V_INT && m->ty->k == T_INT)
+            {
+                pr->ismsg = 1;
+                pr->msgid = m->v.i;
+            }
+            else if (m->k == E_CONST && m->v.k == V_STR)
+            {
+                pr->ismsg = 2;
+                pr->msgstr = ar_printf(p->np, "%.*s", (int)m->v.slen, m->v.s);
+            }
+            else if (m->k == E_CONST && m->v.k == V_INT && m->ty->k == T_CHAR)
+            {
+                pr->ismsg = 2;
+                pr->msgstr = ar_printf(p->np, "%c", (int)m->v.i);
+            }
+            else
+                np_error(p->np, m->pos, "message needs a constant number or string");
+            if (pr->ismsg != 0 && (cls->k != T_CLASS || pr->isfunc || pr->nparams != 1 || pr->params[0].mode != PM_VAR))
+            {
+                np_error(p->np, pos, "a message method is a class's procedure with one var parameter");
+                pr->ismsg = 0;
+            }
             p_expect(p, TK_SEMI);
             continue;
         }

@@ -11,7 +11,7 @@
 # run times' Atari ways are TOS's too), else NAME.unix.out, else NAME.out.  Each program is built by the m68k GCC as lib\gx.txt says (NAME.PRG: the AES starts each, the run time's
 # calls into GEM -- its scrap, the desktop's size -- being a GEM program's), in a folder of its own (the case's name:
 # D: is VFAT) on D:, and the cases are shared among AXL_TOS_JOBS (4) TTs at once (tos\hatari\run.py, autorun's
-# "split on": stdout and stderr apart), each case AXL_GX_SECS (120) at most.  Built into AXL_CROSS\tos-m68k\gx.
+# "split on": stdout and stderr apart), each case AXL_GX_SECS (600) at most.  Built into AXL_CROSS\tos-m68k\gx.
 import concurrent.futures, glob, os, re, shutil, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -32,7 +32,7 @@ tb = load('tosbuild', os.path.join(HERE, 'build.py'))
 NAME = tb.NAME
 TOP = os.path.join(tb.CTOP, NAME, 'gx')
 JOBS = int(os.environ.get('AXL_TOS_JOBS', '4'))
-SECS = int(os.environ.get('AXL_GX_SECS', '120'))
+SECS = int(os.environ.get('AXL_GX_SECS', '600'))    # (regex3: some 300-600 s of the emulated TT's time)
 
 
 def build_case(c):

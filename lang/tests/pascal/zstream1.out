@@ -1,0 +1,105 @@
+-- round trips
+0 bytes, crc 00000000
+  clnone raw=FALSE: 0 TRUE 00000000
+  clnone raw=TRUE: 0 TRUE 00000000
+  clfastest raw=FALSE: 0 TRUE 00000000
+  clfastest raw=TRUE: 0 TRUE 00000000
+  cldefault raw=FALSE: 0 TRUE 00000000
+  cldefault raw=TRUE: 0 TRUE 00000000
+  clmax raw=FALSE: 0 TRUE 00000000
+  clmax raw=TRUE: 0 TRUE 00000000
+1 bytes, crc 930695ED
+  clnone raw=FALSE: 1 TRUE 930695ED
+  clnone raw=TRUE: 1 TRUE 930695ED
+  clfastest raw=FALSE: 1 TRUE 930695ED
+  clfastest raw=TRUE: 1 TRUE 930695ED
+  cldefault raw=FALSE: 1 TRUE 930695ED
+  cldefault raw=TRUE: 1 TRUE 930695ED
+  clmax raw=FALSE: 1 TRUE 930695ED
+  clmax raw=TRUE: 1 TRUE 930695ED
+100 bytes, crc C8E0A5E7
+  clnone raw=FALSE: 100 TRUE C8E0A5E7
+  clnone raw=TRUE: 100 TRUE C8E0A5E7
+  clfastest raw=FALSE: 100 TRUE C8E0A5E7
+  clfastest raw=TRUE: 100 TRUE C8E0A5E7
+  cldefault raw=FALSE: 100 TRUE C8E0A5E7
+  cldefault raw=TRUE: 100 TRUE C8E0A5E7
+  clmax raw=FALSE: 100 TRUE C8E0A5E7
+  clmax raw=TRUE: 100 TRUE C8E0A5E7
+4097 bytes, crc 23976414
+  clnone raw=FALSE: 4097 TRUE 23976414
+  clnone raw=TRUE: 4097 TRUE 23976414
+  clfastest raw=FALSE: 4097 TRUE 23976414
+  clfastest raw=TRUE: 4097 TRUE 23976414
+  cldefault raw=FALSE: 4097 TRUE 23976414
+  cldefault raw=TRUE: 4097 TRUE 23976414
+  clmax raw=FALSE: 4097 TRUE 23976414
+  clmax raw=TRUE: 4097 TRUE 23976414
+65536 bytes, crc 66880128
+  clnone raw=FALSE: 65536 TRUE 66880128
+  clnone raw=TRUE: 65536 TRUE 66880128
+  clfastest raw=FALSE: 65536 TRUE 66880128
+  clfastest raw=TRUE: 65536 TRUE 66880128
+  cldefault raw=FALSE: 65536 TRUE 66880128
+  cldefault raw=TRUE: 65536 TRUE 66880128
+  clmax raw=FALSE: 65536 TRUE 66880128
+  clmax raw=TRUE: 65536 TRUE 66880128
+1048576 bytes, crc 15EF5B4C
+  cldefault raw=FALSE: 1048576 TRUE 15EF5B4C
+  cldefault raw=TRUE: 1048576 TRUE 15EF5B4C
+  clmax raw=FALSE: 1048576 TRUE 15EF5B4C
+  clmax raw=TRUE: 1048576 TRUE 15EF5B4C
+-- exact reads
+ReadBuffer 5000: TRUE position 5000
+read past the end: 0
+and again: 0
+-- seeking
+read: TRUE position 4
+seek 0: position 0
+read: TRUE position 4
+seek -4: position 0
+read: TRUE position 4
+seek 4: position 4
+60 bytes:
+  seek 10: 10 TRUE position 15
+  seek +5: 20 TRUE position 25
+  seek 0: 0 TRUE position 5
+  seek 30: 30 TRUE position 35
+  seek -10: 25 TRUE position 30
+120 bytes:
+  seek 10: 10 TRUE position 15
+  seek +5: 20 TRUE position 25
+  seek 0: 0 TRUE position 5
+  seek 30: 30 TRUE position 35
+  seek -10: 25 TRUE position 30
+180 bytes:
+  seek 10: 10 TRUE position 15
+  seek +5: 20 TRUE position 25
+  seek 0: 0 TRUE position 5
+  seek 30: 30 TRUE position 35
+  seek -10: 25 TRUE position 30
+-- seek errors
+seek -1: Edecompressionerror
+seek from the end: Edecompressionerror
+seek past the end: Edecompressionerror
+-- bad data
+not zlib: Edecompressionerror
+whole: ok 20000
+cut in half: Edecompressionerror
+check value changed: Edecompressionerror
+empty: Edecompressionerror
+-- OnProgress
+compression progressed: TRUE
+decompression progressed: TRUE
+-- TGZFileStream
+written: TRUE
+read back: 200000 TRUE
+seek 1000: TRUE position 1020
+write to a file read: Egzfileerror
+missing file: Egzfileerror
+folder removed: TRUE
+-- the wrong direction
+read from a compression stream: EStreamError
+write to a decompression stream: EStreamError
+EDecompressionError is an EZlibError: TRUE
+EZlibError is an EStreamError: TRUE

@@ -411,6 +411,12 @@ static void view_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
     ax_paintbox_class.mouse(c, ev, x, y, clicks, ks);
 }
 
+/* (A13) a paint box's, a shape's, a picture box's: their OnMouseDown ... are their own (pb_mouse), not ax_form's */
+int ax_fires_own_mouse(const AxControl *c)
+{
+    return c && c->cls && (c->cls == &ax_paintbox_class || c->cls->mouse == view_mouse);
+}
+
 /* ---- TShape ---------------------------------------------------------------------------------------------------- */
 
 enum { SH_RECT, SH_SQUARE, SH_OVAL, SH_CIRCLE, SH_ROUNDRECT, SH_ROUNDSQUARE };
@@ -2222,9 +2228,11 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
         if (v == VAR_VALUELIST && (IS("Keys") || IS("Values"))) {
             if (IS("Keys")) {
                 int i = arg_int(args, nargs, 0, -1);
-                if (in)
+                if (in) {
+                    if (i < 0 || i + 1 >= ax_row_count(c))      /* (row 0 is the titles) */
+                        return AX_MEMBER_BADINDEX;
                     ax_set_cell(c, 0, i + 1, v_str(in));
-                else
+                } else
                     out_str(out, i >= 0 && i < vl_count(c) ? ax_cell(c, 0, i + 1) : "");
             } else {
                 const char *key = arg_str(args, nargs, 0);
@@ -2266,6 +2274,8 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
                 if (IS("ParentIndex"))
                     return AX_MEMBER_READONLY;
                 ax_node_set_text(c, i, v_str(in));
+                if (strcmp(ax_node_text(c, i), v_str(in)))      /* (a node it has not) */
+                    return AX_MEMBER_BADINDEX;
             } else if (IS("ItemText"))
                 out_str(out, ax_node_text(c, i));
             else
@@ -3088,7 +3098,15 @@ int ax_member_set(AxControl *c, const char *name, const AxValue *args, int nargs
         return AX_MEMBER_NONE;
     if (mem && !(mem->flags & (NCM_SET | NCM_DESIGN)))
         return AX_MEMBER_READONLY;
-    return prop(c, m, mem, args, nargs < 0 ? 0 : nargs, value, NULL);
+    if (nargs < 0)
+        nargs = 0;
+    if (mem) {                              /* Cells = "x" without its column and row: no cell */
+        nctype_t types[8];
+        uint32_t req;
+        if (ncomp_params(mem, types, 8, &req) > (uint32_t)nargs)
+            return AX_MEMBER_BADINDEX;
+    }
+    return prop(c, m, mem, args, nargs, value, NULL);
 }
 
 int ax_member_call(AxControl *c, const char *name, const AxValue *args, int nargs, AxValue *out)

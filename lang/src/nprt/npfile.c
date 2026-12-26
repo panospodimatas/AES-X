@@ -297,6 +297,23 @@ static void i_put(NPText *t, const char *s, size_t n)
         t->put(s, (intptr_t)n);
         return;
     }
+#if defined(_WIN32)
+    if (t->f == stdout || t->f == stderr)
+    {
+        /* the console's text mode makes CR LF of an LF: not CR CR LF of one that has its CR */
+        size_t i;
+        for (i = 0; i + 1 < n; i++)
+        {
+            if (s[i] != '\r' || s[i + 1] != '\n')
+                continue;
+            if (fwrite(s, 1, i, t->f) != i)
+                i_err(101);
+            s += i + 1;
+            n -= i + 1;
+            i = 0;
+        }
+    }
+#endif
     if (fwrite(s, 1, n, t->f) != n)
         i_err(101);
 }
@@ -565,7 +582,7 @@ void np_writeln(NPText *t)
     }
 #if defined(_WIN32)
     /* files get CR LF, as the Atari's and DOS's; the console only LF (its text mode adds CR) */
-    if (t->f != stdout)
+    if (t->f != stdout && t->f != stderr)
     {
         i_put(t, "\r\n", 2);
         return;

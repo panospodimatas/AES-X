@@ -1,0 +1,44 @@
+http://www.example.com/
+  http|||www.example.com|0|/||||TRUE
+  http://www.example.com/ TRUE
+HTTPS://user:pass@www.example.com:8080/some/path/doc.html?x=1&y=2#here
+  HTTPS|user|pass|www.example.com|8080|/some/path/|doc.html|x=1&y=2|here|TRUE
+  https://user:pass@www.example.com:8080/some/path/doc.html?x=1&y=2#here TRUE
+http://host
+  http|||host|0|||||TRUE
+  http://host TRUE
+ftp://me@host/%7Ename/a%20b
+  ftp|me||host|0|/~name/|a b|||TRUE
+  ftp://me@host/~name/a%20b TRUE
+http://[::1]:80/x
+  http|||[::1]|80|/|x|||TRUE
+  http://[::1]:80/x TRUE
+mailto:someone@example.com
+  mailto||||0||someone@example.com|||FALSE
+  mailto:someone@example.com TRUE
+/just/a/path
+  ||||0|/just/a/|path|||FALSE
+  /just/a/path FALSE
+doc
+  ||||0||doc|||FALSE
+  doc FALSE
+../up/..
+  ||||0|../up/..||||FALSE
+  ../up/.. FALSE
+
+  ||||0|||||FALSE
+   FALSE
+http 80 x%20y
+d.html -> http://me:pw@host:81/a/b/d.html
+./d/e?z -> http://me:pw@host:81/a/b/d/e?z
+../d -> http://me:pw@host:81/a/d
+../../../d -> http://me:pw@host:81/d
+/d -> http://me:pw@host:81/d
+//other/d -> http://other/d
+?q=2 -> http://me:pw@host:81/a/b/c.html?q=2
+#there -> http://me:pw@host:81/a/b/c.html?q=1#there
+ftp://x/y -> ftp://x/y
+c -> nothing
+file:dir/a%20b.txt
+TRUE TRUE
+FALSE

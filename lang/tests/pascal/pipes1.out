@@ -1,0 +1,23 @@
+streams TRUE TRUE handles differ TRUE
+available at first 0
+written 10 available 10
+read 3 "hel" position 3 available 7
+seek +2 from current = 5 available 5
+seek to 6 = 6 available 4
+seek to 6 again = 6
+read 4 "pipe" position 10
+input seek to 0: EPipeSeek: Cannot seek on pipes
+input seek from end: EPipeSeek: Cannot seek on pipes
+input seek back: EPipeSeek: Cannot seek on pipes
+input size: EPipeSeek: Cannot seek on pipes
+input write: EStreamError: Writing to TInputPipeStream is not supported
+output seek: EStreamError: Invalid stream operation TOutputPipeStream.Seek
+output position: EStreamError: Invalid stream operation TOutputPipeStream.Seek
+output read: EStreamError: Reading from TOutputPipeStream is not supported
+after close: read 3 "xyz"
+after close: read 0 available 0
+createpipehandles TRUE
+handle write 9 handle TRUE
+available 9
+read "by handle"
+readbuffer at the end: EReadError: Stream read error

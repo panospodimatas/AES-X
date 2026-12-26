@@ -132,6 +132,8 @@ type
     procedure Error(const Msg: string; Data: Integer);
   public
     constructor Create;
+    { A line's name and value; without the separator all of it is the value }
+    procedure GetNameValue(Index: Integer; out AName, AValue: string);
     function Add(const S: string): Integer; virtual;
     function AddObject(const S: string; AObject: TObject): Integer; virtual;
     function AddPair(const Name, Value: string): TStrings;
@@ -244,9 +246,20 @@ type
     function Read(var Buffer; Count: Longint): Longint; virtual; abstract;
     function Write(const Buffer; Count: Longint): Longint; virtual; abstract;
     function Seek(const Offset: Int64; Origin: TSeekOrigin): Int64; virtual; abstract;
+    { All of Count, in as many Reads or Writes as it takes (a pipe or a socket gives what it has), or an error }
     procedure ReadBuffer(var Buffer; Count: Longint);
     procedure WriteBuffer(const Buffer; Count: Longint);
+    { Count 0: Source from its start to its end }
     function CopyFrom(Source: TStream; Count: Int64): Int64;
+    { numbers as this CPU has them in memory (Free Pascal's) }
+    function ReadByte: Byte;
+    function ReadWord: Word;
+    function ReadDWord: Cardinal;
+    function ReadQWord: QWord;
+    procedure WriteByte(B: Byte);
+    procedure WriteWord(W: Word);
+    procedure WriteDWord(D: Cardinal);
+    procedure WriteQWord(Q: QWord);
     function ReadAnsiString: string;
     procedure WriteAnsiString(const S: string);
     { a component, its published properties and its children, in the binary format (TWriter's) }
@@ -295,7 +308,7 @@ type
   private
     function GetDataString: string;
   public
-    constructor Create(const AString: string);
+    constructor Create(const AString: string = '');
     function ReadString(Count: Longint): string;
     procedure WriteString(const AString: string);
     property DataString: string read GetDataString;
@@ -369,6 +382,8 @@ type
   TThreadMethod = procedure of object;
   TThreadPriority = (tpIdle, tpLowest, tpLower, tpNormal, tpHigher, tpHighest, tpTimeCritical);
   EThread = class(Exception);
+  { a parser's (TParser's, jsonscanner's) }
+  EParserError = class(Exception);
 
   TThread = class
   private
@@ -881,6 +896,17 @@ begin
     if Get(I) <> Strings[I] then
       Exit;
   Result := True;
+end;
+
+procedure TStrings.GetNameValue(Index: Integer; out AName, AValue: string);
+var
+  P: Integer;
+  S: string;
+begin
+  S := Get(Index);
+  P := Pos(NameValueSeparator, S);
+  AName := Copy(S, 1, P - 1);
+  AValue := Copy(S, P + 1, MaxInt);
 end;
 
 function TStrings.GetName(Index: Integer): string;
@@ -1415,15 +1441,75 @@ begin
 end;
 
 procedure TStream.ReadBuffer(var Buffer; Count: Longint);
+var
+  P: PByte;
+  N: Longint;
 begin
-  if (Count <> 0) and (Read(Buffer, Count) <> Count) then
-    raise EReadError.Create('Stream read error');
+  P := @Buffer;
+  while Count > 0 do
+  begin
+    N := Read(P^, Count);
+    if N <= 0 then
+      raise EReadError.Create('Stream read error');
+    Inc(P, N);
+    Dec(Count, N);
+  end;
 end;
 
 procedure TStream.WriteBuffer(const Buffer; Count: Longint);
+var
+  P: PByte;
+  N: Longint;
 begin
-  if (Count <> 0) and (Write(Buffer, Count) <> Count) then
-    raise EWriteError.Create('Stream write error');
+  P := @Buffer;
+  while Count > 0 do
+  begin
+    N := Write(P^, Count);
+    if N <= 0 then
+      raise EWriteError.Create('Stream write error');
+    Inc(P, N);
+    Dec(Count, N);
+  end;
+end;
+
+function TStream.ReadByte: Byte;
+begin
+  ReadBuffer(Result, SizeOf(Result));
+end;
+
+procedure TStream.WriteByte(B: Byte);
+begin
+  WriteBuffer(B, SizeOf(B));
+end;
+
+function TStream.ReadWord: Word;
+begin
+  ReadBuffer(Result, SizeOf(Result));
+end;
+
+procedure TStream.WriteWord(W: Word);
+begin
+  WriteBuffer(W, SizeOf(W));
+end;
+
+function TStream.ReadDWord: Cardinal;
+begin
+  ReadBuffer(Result, SizeOf(Result));
+end;
+
+procedure TStream.WriteDWord(D: Cardinal);
+begin
+  WriteBuffer(D, SizeOf(D));
+end;
+
+function TStream.ReadQWord: QWord;
+begin
+  ReadBuffer(Result, SizeOf(Result));
+end;
+
+procedure TStream.WriteQWord(Q: QWord);
+begin
+  WriteBuffer(Q, SizeOf(Q));
 end;
 
 function TStream.CopyFrom(Source: TStream; Count: Int64): Int64;
@@ -1433,8 +1519,18 @@ var
 begin
   if Count = 0 then
   begin
+    { (to where Read gives no more: not every stream knows its size) }
+    Result := 0;
     Source.Position := 0;
-    Count := Source.Size;
+    repeat
+      N := Source.Read(Buf, SizeOf(Buf));
+      if N > 0 then
+      begin
+        WriteBuffer(Buf, N);
+        Inc(Result, N);
+      end;
+    until N <= 0;
+    Exit;
   end;
   Result := Count;
   while Count > 0 do
@@ -1641,7 +1737,7 @@ end;
 
 { TStringStream }
 
-constructor TStringStream.Create(const AString: string);
+constructor TStringStream.Create(const AString: string = '');
 begin
   inherited Create;
   WriteString(AString);

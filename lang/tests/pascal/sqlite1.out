@@ -1,0 +1,118 @@
+== library
+config log: 0
+  log tag 4242 a message of our own
+version >= 3.0.0: TRUE
+version text: TRUE TRUE
+complete: 1 0
+errstr: constraint failed / database is locked
+open: 0 TRUE
+autocommit: 1
+test control, byte order: 123410
+test control, optimizations: 0 TRUE
+== insert
+prepare: 0
+parameters: 6 :text 4 (nil)
+step: 101 changes: 1 rowid: 1
+reset: 0 clear: 0
+step: 101 changes: 1 rowid: 2
+finalize: 0
+rowid: 10 total changes: 3
+== select
+columns: 7
+  0 id INTEGER
+  1 i INTEGER
+  2 big INTEGER
+  3 d REAL
+  4 s TEXT
+  5 b BLOB
+  6 n (nil)
+sql: select * from t order by id
+row, data count 7
+  id (1): 1 int 1
+  i (1): -42 int -42
+  big (1): 1234567890123456789 int 2112454933
+  d (2): 3.250
+  s (3): caf<C3><A9> na<C3><AF>ve <CE><B1><CE><B2><CE><B3> [19 bytes 636166C3A9206E61C3AF766520CEB1CEB2CEB3]
+  b (4): 5 bytes 00017F80FF
+  n (5): NULL (nil) 0
+row, data count 7
+  id (1): 2 int 2
+  i (1): 7 int 7
+  big (1): -9000000000 int -410065408
+  d (2): -0.500
+  s (3): pla [3 bytes 706C61]
+  b (5): NULL (nil) 0
+  n (5): NULL (nil) 0
+row, data count 7
+  id (1): 10 int 10
+  i (1): 1 int 1
+  big (5): NULL (nil) 0
+  d (5): NULL (nil) 0
+  s (3): ten [3 bytes 74656E]
+  b (5): NULL (nil) 0
+  n (5): NULL (nil) 0
+end: 101
+conversions: 12 2.5 42 42.0
+== errors
+prepare: 1 TRUE
+errcode: 1 near "selec": syntax error
+prepare: 1
+errmsg: no such table: nosuchtable
+step: 19 errcode: 19 extended: 1555 (1555)
+errmsg: UNIQUE constraint failed: t.id
+finalize: 19
+exec: 1 table t already exists
+bind out of range: 0 25
+== exec with a callback
+  row1: id=1 s=caf<C3><A9> na<C3><AF>ve <CE><B1><CE><B2><CE><B3> n=(nil)
+  row2: id=2 s=pla n=(nil)
+  row3: id=10 s=ten n=(nil)
+exec: 0 rows: 3
+stopped: 4 rows: 1 query aborted
+== transactions
+rows: 3
+autocommit in a transaction: 0
+rows inside: 5
+rows after rollback: 3 autocommit: 1
+rows after commit: 4
+rows after rollback to a savepoint: 4
+== functions of the program's own
+twice: 0
+greet: 0
+sumsq: 0
+  42 2.5 1 hello, world!
+  step 1: twice: a number expected
+  14
+  0
+  1 2
+  2 4
+  10 20
+  11 22
+== aggregates
+  6 46 1 20 7.666666666666667
+  east 1 1
+  north 3 20
+  south 2 25
+  south 25
+  north 20
+  1+3+5+7+10+20
+== 1000 rows in a transaction
+failed steps: 0 last rowid: 1000
+  1000 1501500 3 3000 item999
+  item1
+  item500
+  item1000
+updated: 100
+deleted: 100 left: 900
+== sqlite3_get_table
+get_table: 0
+rows 3 columns 2
+ region sum(amount) east 1 north 20 south 25
+== sqlite3_config, sqlite3_db_config
+config after initialize: 21
+enable foreign keys: 0 1
+query triggers: 0 1
+exec 19: FOREIGN KEY constraint failed
+disable foreign keys: 0 0
+children: 1
+close: 0

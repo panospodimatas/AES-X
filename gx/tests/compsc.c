@@ -134,6 +134,10 @@ static void i_test(Comps *form)
     /* Grids: a string grid's cells, a value list's keys and values */
     i_check(ncomp_stringgrid_get_colcount(&form->nc_grid) == 3 && ncomp_stringgrid_get_rowcount(&form->nc_grid) == 4 && ncomp_stringgrid_get_fixedrows(&form->nc_grid) == 1, "the string grid's size");
     i_check(ncomp_stringgrid_setcell(&form->nc_grid, 1, 2, "B2") == NC_OK && str_equ_c(ncomp_stringgrid_get_cells(&form->nc_grid, 1, 2), "B2") && ncomp_stringgrid_setcell(&form->nc_grid, 9, 0, "x") == NC_ERR_INDEX, "its cells");
+    {
+        NCVal v = ncval_str("x");           /* (nctl_set takes no index) */
+        i_check(nctl_set(&form->nc_grid, ncomp_member(form->nc_grid.comp, "Cells", NCL_PASCAL), &v, NULL) == NC_ERR_INDEX && ncomp_stringgrid_get_cells(&form->nc_grid, 0, 0)[0] == '\0', "Cells set without a cell");
+    }
     i_check(ncomp_stringgrid_row(&form->nc_grid, 3) == NC_OK && ncomp_stringgrid_get_row(&form->nc_grid) == 3 && ncomp_stringgrid_row(&form->nc_grid, 0) == NC_ERR_VALUE, "choosing a row (not a fixed one)");
     i_check(ncomp_stringgrid_rowcount(&form->nc_grid, 2) == NC_OK && ncomp_stringgrid_get_row(&form->nc_grid) == 1 && ncomp_stringgrid_colcount(&form->nc_grid, 0) == NC_ERR_VALUE, "fewer rows");
     i_check(ncomp_valuelisteditor_get_count(&form->nc_props) == 2 && str_equ_c(ncomp_valuelisteditor_get_keys(&form->nc_props, 0), "Name") && str_equ_c(ncomp_valuelisteditor_get_values(&form->nc_props, "Size"), "3"), "the value list");

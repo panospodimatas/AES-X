@@ -29,20 +29,31 @@ function Invoke-Tool([string] $exe, [string[]] $toolArgs) {
     return $true
 }
 
-function Build-Objects([string] $name, [object[]] $sources) {
+function Build-Objects([string] $name, [object[]] $sources, [string[]] $extra = @()) {
     $dir = "$out\obj\$name"
     New-Item -ItemType Directory -Force $dir | Out-Null
     $objs = @()
     foreach ($f in $sources) {
         $o = "$dir\$([System.IO.Path]::GetFileNameWithoutExtension($f)).o"
-        if (Invoke-Tool $cc ($cflags + @('-c', $f, '-o', $o))) { $objs += $o }
+        if (Invoke-Tool $cc ($cflags + $extra + @('-c', $f, '-o', $o))) { $objs += $o }
     }
     return $objs
 }
 
-function Build-Library([string] $name, [object[]] $sources) {
+# (gxPascal group 4) lang\src\third's C with its own flags, as third.py lists it for the other targets: into libnprt.a
+function Build-Third {
+    $z = "$src\third\zlib-ng"
+    $zsrc = @(Get-ChildItem "$z\*.c", "$z\arch\generic\*.c" | Where-Object Name -ne 'cpu_features.c' | ForEach-Object FullName)
+    $objs = @(Build-Objects 'zlib' $zsrc @("-I$z", '-DZLIB_COMPAT', '-DDISABLE_RUNTIME_CPU_DETECTION', '-DWITH_ALL_FALLBACKS', '-w'))
+    $objs += @(Build-Objects 'sqlite' @("$src\third\sqlite\sqlite3.c") @('-DSQLITE_THREADSAFE=1', '-DSQLITE_OMIT_LOAD_EXTENSION', '-w'))
+    if ($objs.Count -ne $zsrc.Count + 1) { $script:errors++ }
+    return $objs
+}
+
+function Build-Library([string] $name, [object[]] $sources, [object[]] $more = @()) {
     $objs = @(Build-Objects $name $sources)
     if ($objs.Count -ne $sources.Count) { return }
+    $objs += $more
     Remove-Item -ErrorAction SilentlyContinue "$out\lib\lib$name.a"
     if (Invoke-Tool $ar (@('rcs', "$out\lib\lib$name.a") + $objs)) { Write-Host "built: lib$name.a" -ForegroundColor Cyan }
 }
@@ -60,7 +71,7 @@ function Sources([string] $dir) { return @(Get-ChildItem "$dir\*.c" | ForEach-Ob
 $ncdesc = @("$repo\aesxcl\ncomp\ncdesc.c")
 # the run times: gxBasic's (gxrt: gxPascal's programs link it too), gxPascal's (nprt), the BGI (C and Pascal)
 Build-Library 'gxrt' (Sources "$src\gxrt")
-Build-Library 'nprt' (Sources "$src\nprt")
+Build-Library 'nprt' (Sources "$src\nprt") (Build-Third)    # (zlib-ng and SQLite in it: linked when used)
 Build-Library 'bgi' (Sources "$src\bgi")
 # gxPascal: the compiler as a library (the tool and the IDE link it), the tool, the Delphi and C header importers
 Build-Library 'gxpascal' ((Sources "$src\gxpascal") + $ncdesc + @("$repo\aesxcl\form\xfm.c"))

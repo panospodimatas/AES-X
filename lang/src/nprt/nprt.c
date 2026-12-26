@@ -405,18 +405,11 @@ static void i_unique(GxStr *s, int32_t len)
 
 /*---------------------------------------------------------------------------*/
 
-/* After writing bytes: the character count again */
+/* After writing bytes: the character count isn't known (gx_len counts when it is asked) */
 static void i_recount(GxStr s)
 {
-    int32_t i, n = 0;
-    if (s == NULL)
-        return;
-    for (i = 0; i < s->len; i++)
-    {
-        if (((unsigned char)s->s[i] & 0xC0) != 0x80)
-            n++;
-    }
-    s->nch = n;
+    if (s != NULL)
+        s->nch = -1;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -436,7 +429,17 @@ uint8_t *np_saddr(GxStr *s, int32_t i)
     if (*s == NULL || i < 1 || i > (*s)->len)
         return &none;
     i_unique(s, (*s)->len);
+    i_recount(*s);                      /* (its bytes may be written through the address: Read(S[1]), Move) */
     return (uint8_t *)(*s)->s + i - 1;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* UniqueString: s's text its own, not another string's too */
+void np_suniquestr(GxStr *s)
+{
+    if (*s != NULL)
+        i_unique(s, (*s)->len);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -445,9 +448,14 @@ void np_ssetchar(GxStr *s, int32_t i, uint8_t c)
 {
     if (*s == NULL || i < 1 || i > (*s)->len)
         return;
+    /* the character count as it was (a copy i_unique makes has the same bytes, not their count), less the old byte's,
+     * plus the new one's (a byte that isn't a UTF-8 continuation byte starts a character): no count from the start
+     * each time, so S[I] := c in a loop stays linear */
+    int32_t nch = (*s)->nch;
     i_unique(s, (*s)->len);
+    uint8_t old = (uint8_t)(*s)->s[i - 1];
     ((char *)(*s)->s)[i - 1] = (char)c;
-    i_recount(*s);
+    (*s)->nch = nch < 0 ? -1 : nch + ((c & 0xC0) != 0x80) - ((old & 0xC0) != 0x80);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -634,7 +642,13 @@ void np_ssetlength(GxStr *s, int64_t n)
 {
     if (n > INT32_MAX - 64)
         np_runerror(203);
-    i_unique(s, (int32_t)n);
+    if (n > 0 && *s != NULL && (*s)->ref == 1)
+    {
+        if ((*s)->len != (int32_t)n)
+            gx_sresize(s, (int32_t)n);
+    }
+    else
+        i_unique(s, (int32_t)n);
     i_recount(*s);
 }
 

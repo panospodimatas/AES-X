@@ -1,0 +1,43 @@
+runcommand TRUE
+  output: 2 line(s)
+  [one]
+  [two words]
+runcommand exit 4: FALSE output 0
+runcommand err: TRUE
+  output: 1 line(s)
+  to-out
+runcommand err merged: TRUE
+  output: 2 line(s)
+  to-out
+  to-err
+runcommand forbidden options: TRUE
+  output: 1 line(s)
+  [w]
+runcommandindir: 0 exitstatus 0
+  output: 1 line(s)
+  procsub2
+runcommandindir exit 6: 0 exitstatus 6
+runcommandindir (boolean): TRUE
+  output: 1 line(s)
+  procsub2
+runcommandindir (boolean) exit 1: FALSE
+runcommandindir (command line): TRUE
+  output: 1 line(s)
+  procsub2
+runcommand (command line): TRUE
+  output: 2 line(s)
+  [a b]
+  [c]
+runcommand (command line) exit 9: FALSE
+runcommand missing: FALSE output 0
+runcommandindir missing: 1
+big TRUE
+  output: 204800 bytes, 2048 lines, sum 454614
+  first 000001hijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuv
+  last  002048abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmno
+big with errors TRUE
+  output: 102400 bytes, 1024 lines, sum 375014
+  first 000001hijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuv
+  last  001024qrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcde
+big with errors merged TRUE
+  output: 153600 bytes, 1536 lines

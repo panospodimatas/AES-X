@@ -1,0 +1,7 @@
+200 -100 60000 -30000
+4000000000 -2000000000 -5000000000 5000000000
+18446744073709551615
+Integer Integer Integer Integer Int64 Integer Int64
+SmallInt SmallInt LongWord SmallInt LongWord Int64 Int64
+Byte Integer Integer Integer
+Integer Int64 Int64 string

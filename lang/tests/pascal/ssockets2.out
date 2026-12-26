@@ -1,0 +1,15 @@
+linger 7
+linger -1
+TRUE TRUE
+waiting: 0
+waiting: 10
+waiting: 6
+timeout 200
+read -1 TRUE TRUE
+write -1 TRUE
+took one after 5 idle calls: TRUE 1 A
+served 3, sum 60600
+served 3, sum 60600
+file left: FALSE
+4 TRUE
+pair 0 1 1 p

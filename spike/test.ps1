@@ -184,7 +184,8 @@ Invoke-Case 'tools' 'wait:1200;clickw:13,14;clickw:90,14;wait:150;clickw:90,14;w
 # and called by name (desc.c prints the coverage; kept: nothing shows it yet, A6)
 Invoke-Case 'descriptors' 'wait:2500;wshot:t-desc.png;close' @(
     '~total: 62 components (0 not made), 675 members:', '~missing 0, bad 0, readonly 0, differs 0',
-    '~TRadioGroup            TRadioGroup    11 members: ok 11', '~TSelectDirectoryDialog TSelectDirectoryDialog  5 members: ok 4') 'desc.exe'
+    '~TRadioGroup            TRadioGroup    11 members: ok 11', '~TSelectDirectoryDialog TSelectDirectoryDialog  5 members: ok 4',
+    'indexed: set ok, bad index ok') 'desc.exe'
 # A3r: GEM resources as forms (testdata\rsc: CF-Lib's, WinDom's and FlyDials' demos as GemX carries them, ORCS's
 # fo_al from rscview), named by the editor's names file: a C header, ORCS's .RSO, none
 $rsc = '..\testdata\rsc'
@@ -230,7 +231,7 @@ foreach ($fmt in 'hrd', 'def', 'dfn') {
 # A4: a C++Builder project (demo\cpp: Project1.cpp, Unit1.cpp/.h/.dfm) -- its form file loaded, its fields and
 # handlers bound by name, a component made in code, closures, String, TStrings, the close event
 Invoke-Case 'cpp-form' 'wait:1500;clickw:300,23;wait:300;clickw:40,56;wait:200;clickw:300,23;wait:300;clickw:380,320;wait:200;wshot:t-cpp.png;clickw:470,320' @(
-    'bitmap: 0000FF FFFFFF FF0000 000000', 'clipboard picture: 1 20x20 FF0000', 'clipboard text: "C++ clipboard" 1 0', 'language changed: de', 'word: TXT_NO_SUCH_WORD', 'created: 28 components, list 4, combo "Hello", memo "Greetings appear here."', 'greeted: Hello, World! x1 (from Button1)',
+    'bitmap: 0000FF FFFFFF FF0000 000000', 'clipboard picture: 1 20x20 FF0000', 'clipboard text: "C++ clipboard" 1 0', 'language changed: de', 'word: TXT_NO_SUCH_WORD', 'created: 28 components, list 4, combo "Hello", memo "Greetings appear here."', 'indexed: Cells "x" ItemText "new" Keys "First" Values "Grace"', 'greeted: Hello, World! x1 (from Button1)',
     'upper case: 1', 'greeted: HELLO, WORLD! x1 (from Button1)', 'cleared: 0 lines', 'closed: 2 greetings, memo 0 lines, repeat Once') 'cppdemo.exe'
 # A5a: a grid layout (a .nform's): natural sizes, margins, the expanding column and row, alignments, a nested
 # layout and a framed group, at the natural size and grown

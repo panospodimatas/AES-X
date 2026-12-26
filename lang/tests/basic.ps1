@@ -4,7 +4,9 @@
       .out. A line "' modules: a.bas b.cls" adds modules; "' locale: el-GR" runs it in that locale (else en-US);
       "' only: linux" (or web, gemx) leaves it out here.
    2. Every tests\basic\errors\<name>.bas: "' error: <line>: <text>" must not compile, gxbasic saying so at that
-      line; "' runtime: <text>" must stop with that error (exit 1); "' stderr: <text>" print it to stderr (exit 0).
+      line; "' runtime: <text>" must stop with that error (exit 1); "' stderr: <text>" print it to stderr (exit 0);
+      (A13) "' warning: <line>: <text>" lines must compile, gxbasic warning so at each line (its C not built: a
+      form's needs gx\'s libraries). "' modules: a.frm" adds modules, from errors\ (a form's .xfm beside it).
   Programs with forms: gx\basic.ps1 (gxBasic's forms on AESXCL).
     .\basic.ps1 [-Only name,...]
 #>
@@ -79,9 +81,22 @@ foreach ($bas in Get-ChildItem "$Root\tests\basic\errors\*.bas") {
     $name = $bas.BaseName
     if (-not (Test-Wanted $name)) { continue }
     $first = (Get-Content -Encoding UTF8 $bas.FullName -TotalCount 1)
-    if ($first -match "^' error: (\d+): (.*)$") {
+    $mods = @(Select-String -Path $bas.FullName -Pattern "^' modules: (.*)$" | Select-Object -First 1 | ForEach-Object {
+        $_.Matches[0].Groups[1].Value -split '\s+' | Where-Object { $_ } | ForEach-Object { "$Root\tests\basic\errors\$_" } })
+    if ($first -match "^' warning: ") {
+        $warns = @(Get-Content -Encoding UTF8 $bas.FullName | Where-Object { $_ -match "^' warning: (\d+): (.*)$" })
+        $wdir = "$work\warn-$name"
+        New-Item -ItemType Directory -Force $wdir | Out-Null
+        $r = Invoke-Native $gxbasic (@('-o', $wdir, $bas.FullName) + $mods)
+        $missing = @($warns | Where-Object { $_ -match "^' warning: (\d+): (.*)$" | Out-Null; $l = $Matches[1]; $t = $Matches[2]
+            -not ($r.Text | Where-Object { $_ -match ":${l}:\d+: warning: " -and $_.Contains($t) }) })
+        $extra = @($r.Text | Where-Object { $_ -match ': warning: ' }).Count - $warns.Count
+        if ($r.Code -ne 0 -or $missing.Count -or $extra -ne 0) { "basic: errors\$name FAIL"; $missing | ForEach-Object { "  missing $_" }; $r.Text | Select-Object -First 8; $fails++ }
+        else { "basic: errors\$name" }
+    }
+    elseif ($first -match "^' error: (\d+): (.*)$") {
         $line = $Matches[1]; $text = $Matches[2]
-        $r = Invoke-Native $gxbasic @('-o', $env:TEMP, $bas.FullName)
+        $r = Invoke-Native $gxbasic (@('-o', $env:TEMP, $bas.FullName) + $mods)
         $hit = $r.Text | Where-Object { $_ -match ":${line}:\d+: error: " -and $_.Contains($text) }
         if ($r.Code -eq 0 -or -not $hit) { "basic: errors\$name FAIL"; $r.Text | Select-Object -First 5; $fails++ }
         else { "basic: errors\$name" }

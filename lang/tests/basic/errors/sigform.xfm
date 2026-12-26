@@ -1,0 +1,12 @@
+object sigform: TForm
+  Caption = 'Signature'
+  ClientWidth = 200
+  ClientHeight = 100
+  object ok: TButton
+    Left = 10
+    Top = 10
+    Width = 75
+    Height = 25
+    Caption = 'OK'
+  end
+end

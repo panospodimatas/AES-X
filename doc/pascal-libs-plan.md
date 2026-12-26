@@ -1,0 +1,255 @@
+# gxPascal's libraries: groups 3 to 5
+
+Groups 1 and 2 of the gap list (SysUtils, Classes, Generics.Collections, Contnrs) are done: a3 f5bbb36..018ef75,
+2026-12-23. This plan is for the rest of the list the GemX session drew up from its probe
+(`D:\claudelocal\aesx-pasprobe\result.txt`, 160 checks against Free Pascal 3.2.2). The user asked to continue
+with it on 2026-12-23 ("Continue with the plan for gxPascal and gxBasic"). gxBasic's A13 V1 comes first.
+
+## Ground rules
+
+- **Free Pascal's names, our code.** Each unit has the name and the declarations of Free Pascal's (`fpjson`,
+  `base64`, `md5` ...). Programs written for FPC then compile unchanged. The code is ours: FPC's sources
+  (`D:\claudelocal\ref\fpc-3.2.2`) are read for the declarations and for what the routines do, not copied.
+  This is the same rule as for groups 1-2.
+- **Checked against FPC.** Every unit gets tests in `lang\tests\pascal`. Their `.out` files are made by FPC
+  3.2.2 (`cmp.py`: FPC and gxPascal must print the same). Where FPC and Delphi differ, FPC wins, because the
+  names are FPC's.
+- **What the compiler already has.** The probe passes `external 'lib'` declarations, `cdecl` callbacks,
+  interfaces with GUIDs and late-bound variants. No compiler work is foreseen. Anything that turns up goes to
+  `lang\src\gxpascal` with a test, as in group 1.
+- **C where C is the sensible route.** SQLite, zlib and HTTPS are thin units over C libraries, as the GemX
+  session suggested. Everything small is plain Pascal, so it runs on every target, Atari TOS included.
+
+## Targets
+
+gxPascal builds for Windows (x64, x86, arm64), 12 Linux/BSD kits, GemX, the web (wasm) and Atari TOS (68k).
+
+| Unit | Windows | Linux, BSD, GemX | Web | TOS |
+| --- | --- | --- | --- | --- |
+| DynLibs, CTypes | yes | yes | yes (LoadLibrary gives NilHandle) | yes (LoadLibrary gives NilHandle) |
+| Process, Pipes | yes | yes | no (a page starts no programs) | no |
+| Sockets, SSockets | yes (Winsock) | yes | compile, every call fails | compile, every call fails |
+| Windows | yes | no | no | no |
+| fpjson/jsonparser, base64, md5, sha1, crc, regexpr, dom/xmlread/xmlwrite | yes | yes | yes | yes |
+| zlib, zstream, zipper | yes | yes | yes | yes, if the C fits (else no) |
+| sqlite3 | yes | yes | yes | no |
+| fphttpclient (HTTPS), uriparser, httpprotocol | yes (Schannel) | yes (the system's OpenSSL) | compile, every request fails | compile, every request fails |
+
+"no" is marked in each test with `// not: web tos`, as the thread tests are. Where a unit doesn't exist on a target,
+`uses` reports a missing unit at compile time, not a crash.
+
+## Group 3: system access
+
+| Unit | What | How |
+| --- | --- | --- |
+| `CTypes` | cint, clong, csize_t, cchar ... | Type aliases sized per target (LP64 on Unix, LLP64 on Windows, 32-bit on wasm and TOS) |
+| `DynLibs` | LoadLibrary, GetProcedureAddress, FreeLibrary, NilHandle, SharedSuffix | LoadLibraryW / dlopen in `nprt` (npsys.c) |
+| `Process` | TProcess: Executable, Parameters, Options (poWaitOnExit, poUsePipes, poStderrToOutPut), Input/Output/Stderr streams, ExitStatus, Running, Terminate; RunCommand | CreateProcessW with pipes / posix_spawn with pipes, in a new `npproc.c` |
+| `Pipes` | TInputPipeStream, TOutputPipeStream, CreatePipeHandles, NumBytesAvailable | The handles `npproc.c` makes, over THandleStream |
+| `Sockets` | fpSocket, fpBind, fpListen, fpAccept, fpConnect, fpSend, fpRecv, CloseSocket, TInetSockAddr, StrToNetAddr | Thin over Winsock2 / BSD sockets |
+| `Windows`, `Messages` | The Win32 API by Free Pascal's names: 3,800 types, 640 records, 3,200 functions, 12,000 constants, the macros | `external` declarations made from mingw-w64's headers by `lang\tools\winunit` (Free Pascal's sources give the names only) |
+
+## Group 4: everyday libraries
+
+| Unit(s) | What | How |
+| --- | --- | --- |
+| `base64` | EncodeStringBase64, DecodeStringBase64, TBase64EncodingStream/DecodingStream | Pascal |
+| `md5`, `sha1`, `crc` | MD5String/MD5File/MD5Print, SHA1String/SHA1Print, crc32, crc64 | Pascal |
+| `fpjson`, `jsonparser`, `jsonscanner` | TJSONData, TJSONObject, TJSONArray, GetJSON, FormatJSON, AsJSON | Pascal |
+| `regexpr` | TRegExpr (Expression, Exec, ExecNext, Match[], Replace, ModifierI ...), ExecRegExpr, ReplaceRegExpr | Our own backtracking engine, in Pascal. FPC's dialect, which is Perl's. PCRE2 isn't needed. |
+| `dom`, `xmlread`, `xmlwrite` (`xpath` later) | TXMLDocument, TDOMNode, ReadXMLFile, WriteXMLFile | Pascal |
+| `zlib`, `zstream`, `zipper` | compress/uncompress, TCompressionStream/TDecompressionStream, TZipper/TUnZipper | zlib-ng's C (zlib licence) built into `nprt`; the units in Pascal over it |
+| `sqlite3` (`sqlite3dyn` as an alias) | The SQLite C API: sqlite3_open, _prepare_v2, _step, _column_* ... | SQLite's amalgamation (public domain) built into a library of its own, linked when the unit is used |
+| `fphttpclient`, `opensslsockets` | TFPHTTPClient: Get, Post, SimpleGet, RequestHeaders, ResponseStatusCode, HTTPS | One HTTP/1.1 client of our own over SSockets everywhere. TLS: Windows' own (Schannel: no OpenSSL to ship); Linux, BSD, GemX: the system's libssl/libcrypto, loaded at run time. `opensslsockets` is there for FPC's `uses` |
+
+**The C sources need no download.** GemX's package tree already has SQLite 3.55.0 (`D:\claudelocal\gemx\src\pkg\sqlite`,
+the amalgamation) and zlib-ng 2.3.3 (`...\pkg\zlib-ng`). They would be copied into AES-X as `lang\src\third\` with
+their licences. GemX's tree is only read, never changed.
+
+## Group 5: later
+
+PNG and JPEG reading (`fpimage`, `fpreadpng`, `fpreadjpeg`; AESXCL already reads both through stb_image, so these
+can be a thin layer); PDF writing (`fppdf`); FPCUnit (`fpcunit`, `testregistry`, a console runner); SQLDB
+(`sqldb`, `db`, `sqlite3conn`: SQLite only). Each one is planned when it comes up.
+
+Never ranked, so not planned: uriparser, character, fgl, system.uitypes, system.netencoding, getopts, custapp and
+the rest of `result.txt`. Easy ones (getopts, fgl, uriparser) can join group 4 if a program needs them.
+
+**Left out** (the GemX session's "we can skip"): the web server (fphttpserver, fpweb), COM (comobj, activex),
+Google and Office APIs, GTK, the MySQL, PostgreSQL and Oracle units.
+
+## Order
+
+1. Group 3: CTypes, DynLibs, Process and Pipes, then Sockets, then Windows.
+2. Group 4, the plain Pascal units first: base64, md5/sha1/crc, fpjson, regexpr, dom/xml.
+3. Group 4's C-backed units: zlib/zstream/zipper, sqlite3, then fphttpclient.
+4. Each step: tests with FPC `.out` files, `pascal.ps1` on Windows, web and Linux (Debian VM) gxtest, TOS where
+   it applies, the cross kits rebuilt, both AESBuilder copies updated, committed locally. Pushes need the user's yes.
+5. Group 5 when asked.
+
+## Compiler items found on the way
+
+- **`PByte(PChar(S))`** (a cast of `PChar(S)`) took the address of `np_s2pchar`'s result: C did not compile. Fixed
+  in `expr.c` (`PChar(S)` of a string is no variable). Needs the lang rebuild.
+- **`SetString`** was missing from System: added to `sysunit.c` (AnsiString and UnicodeString). Needs the rebuild.
+- **`Pointer(S)`** of a string is the string's header here, not its characters (FPC: the characters, nil for '').
+  FPC code reads strings through it (`Move(Pointer(S)^, ...)`). The fix must keep `Pointer(S) := nil` working,
+  so the cast needs to know whether it is read or written. To fix with group 3, where C calls use it most.
+- **`external 'lib' name 'x'`** kept the Pascal-mangled C name (`unit__X`), which nothing defined. Fixed with the
+  Windows unit: it is the C name `x`. A Windows DLL's import library is linked when llvm-mingw has one; a function
+  no import library has is looked up at its first call (GetProcAddress). `{$LINKLIB}`, `index` and `delayed` are
+  read too. `stdcall` still writes nothing: x64 has one calling convention, and gxpascal.cmd builds x64 only.
+  An x86 Windows kit would need it.
+- **Found by fpjson and regexpr** (worked around in the units, compiler not changed yet):
+  - `string(A[I].VAnsiString)` doesn't add a reference: the string is freed twice (heap corruption).
+  - A cast of a TVarRec variable's field (`AnsiString(E.VAnsiString)`) is refused; only an open-array element works.
+  - Variant to UTF8String is refused in an assignment.
+  - QWord is treated as signed: `High(QWord) div 10` = 0, comparisons and `div`/`mod` wrong above 2^63.
+  - `IntToStr` of a Word, LongWord or QWord: "fits more than one of its overloads". Fixed (with Sockets): between
+    overloads that fit alike the nearest number type wins, one that holds every value of the argument's first
+    (`i_distance`, expr.c); SysUtils has FPC's QWord overload. Test: overnum.
+  - `property Items; default;` (an inherited property redeclared) isn't accepted.
+  - `WriteLn` of text with `#13#10` writes `\r\r\n` on Windows.
+  - `{$MODE OBJFPC}` doesn't turn on `{$H+}`.
+  - A class method can't be assigned to an `of object` variable; a typed const of a method type set to nil makes
+    bad C.
+  - SysUtils has no `EStackOverflow`/`EExternal`; `as` says "Invalid class typecast" (FPC: "Invalid type cast");
+    StrToInt's and StrToBool's messages differ from FPC's.
+- **A hint directive after a property** (`property X: Integer read F write F; deprecated;`) is refused
+  (`':' expected`); FPC accepts it. Process's deprecated properties go without it for now.
+- **Procedure types:** a cast of a cast of a procedure variable (`PtrInt(Pointer(D))`) makes bad C ("cannot take
+  the address of an rvalue"); a constant cast to a procedure type (`const C = TP(nil)`) is refused ("needs a value
+  known when compiling"). Found by sqlite3.
+- **No `varargs`:** C functions with `...` (`sqlite3_config`, `sqlite3_log` ...) are Pascal overloads over a
+  prototype padded with pointer-sized arguments (wasm: the vararg buffer C's ABI uses there).
+- **`S[I] := c` recounted the whole string** (np_ssetchar's character count): filling a 1 MB string took 89 s.
+  Fixed in nprt: the count changes by the old and the new byte alone.
+- **`@S[1]` of a `const` string parameter leaks** a unique copy (np_saddr) when the string is shared; FPC makes no
+  copy there. Open (the units use PChar(S)).
+- **System has no `AllocMem`; SysUtils has no `FileSetDate`, `FileSetAttr`.** Open. (`StrComp`, `StrPCopy` and
+  SysUtils' other PChar routines came with the Windows unit. Test: pcharsys.)
+- **json3 and regex3 on TOS need more than the runner's old 120 s** of the emulated TT's time (regex3 300-600 s;
+  tos\gxtest.py's limit is now 600 s).
+- **Classes' filers wrote numbers in the machine's byte order** (groups 1-2's TWriter/TReader): on the 68000 a
+  `.dfm`-style binary stream had big-endian integers and reals. Found by TOS's filer test; fixed: they go through
+  WriteLE/ReadLE (the stream format is little-endian everywhere).
+- **zlib's `z_off_t` on the web** is C's `off_t`, 64-bit under Emscripten: `crc32_combine`/`adler32_combine`
+  (and gzseek ...) were declared with 32 bits, and wasm-ld made those calls traps. zlib.pas has `z_off_t = Int64`
+  there.
+- **`SetLength` on a string was quadratic when growing it piece by piece**: each call made a new string, copied it
+  and counted its characters twice. zlib1 (inflate a byte at a time, 250,000 times) and zstream1 therefore ran past
+  any time limit on TOS and were killed; it looked like a zlib fault there, and wasn't one: zlib-ng does 250,000
+  bytes on the emulated TT in about a second, the same results as elsewhere. Fixed: a string only one variable holds
+  is resized in place (gx_sresize), its memory in steps of up to 1/8 (i_room), and the characters are counted only
+  when asked for (`nch` -1: gx_len counts), also after `@S[1]`, `Read(S[1])` and `Move`. On the TT, to 16,000 bytes a
+  byte at a time: 173 s before, 0.5 s now. Test: strgrow. (What a killed program printed ends at a full stdio buffer,
+  1,024 bytes, not where it was.)
+- **The web: many `try` blocks in one routine.** A `try` is a `setjmp`, and Emscripten's default setjmp support
+  instruments every call in a routine that calls setjmp: a routine with ~45 try blocks (json1's first main body)
+  became a 47 MB WebAssembly function, past the browser's limit. Tests keep their routines short; the real fix
+  is Emscripten's wasm setjmp (`-sSUPPORT_LONGJMP=wasm`) for every web library and program, a toolchain change of
+  its own.
+- **`UnicodeString` and `WideString` are `AnsiString`** (System), so `strings.md`'s P20b isn't built yet. Units
+  declare one AnsiString overload where FPC has both.
+
+- **Found by the Windows unit, all fixed:**
+  - `message` methods were read and forgotten: `Dispatch` always called `DefaultHandler`. Now each class has a table
+    of them (NPClass's `msg`); `DispatchStr`, `DefaultHandlerStr` and a bare `inherited` in one work as FPC's. Test:
+    msgmethods.
+  - `PWideChar(S)` gives the text as UTF-16 (a copy kept to the routine's end); arrays of WideChar and PWideChar go
+    into strings. Tests: winextern, winwide, widechars.
+  - Arrays of Char compared with strings and with each other, `PChar(Arr)`, a string into an array that starts
+    at 1. Test: chararrays.
+  - Variant records inside variant records, more than three deep, lost fields. `constref`, `UniqueString`, a typed
+    pointer for a `var Pointer` parameter. Test: recdeep.
+  - `Pointer(F) := GetProcAddress(...)`. Test: proccast.
+  - `{$ERROR}`, `{$FATAL}`, `{$STOP}`, `{$WARNING}` and `{$MESSAGE}` did nothing. Test: errors\fatal.
+
+## Status
+
+- 2026-12-23: plan written; A13 V1 first, then this.
+- 2026-12-23: group 4's first units -- `base64` (strings and both streams), `md5` (MD2, MD4, MD5), `sha1`, `crc`
+  (crc32, crc64) -- and Classes' `TOwnerStream`. `tests\pascal\hashes.pas` (RFC and FIPS vectors, streams,
+  strict and MIME decoding, files): its `.out` is FPC's, and gxPascal prints the same with the work-arounds above
+  (the test as written needs the rebuild).
+- 2026-12-23: `ctypes`, `dynlibs` (over new `np_dl_*` in nprt's npsys.c), `tests\pascal\dynlibswin.pas`
+  (needs the nprt rebuild). SQLite 3.55.0 and zlib-ng 2.3.3 copied to `lang\src\third` (user's yes); not built
+  yet.
+- 2026-12-23: `fpjson`, `jsonscanner`, `jsonreader`, `jsonparser` (tests json1-3) and `regexpr` (tests regex1-3,
+  plus 28,000 random cases against FPC) written by two subagents under the same rules; all six tests print what
+  FPC prints. Not matched: FPC's Windows code-page conversions in fpjson (ours keeps UTF-8, as FPC on Linux),
+  case folding above ASCII in regexpr, and FPC's stack-overflow cases (an ERegExpr instead).
+- 2026-12-23: `process`, `pipes` (and `processunicode` as an alias), `THandleStream` in Classes, and their C in
+  `lang\src\nprt\npproc.c` (CreateProcessW and pipes on Windows, fork/exec and pipes on Unix, stubs on the web
+  and TOS); tests process1, process2, pipes1 print what FPC prints on Windows. Unix not yet run. Differences: a
+  pipe stream's Handle is a C run-time descriptor on Windows (SysUtils' FileRead works on those), not a Win32 HANDLE;
+  TFileStream doesn't descend from THandleStream; ExitCode after WaitOnExit is the real code on Unix (FPC: 0).
+- 2026-12-23: `sqlite3` (every name of FPC 3.2.2's, from SQLite 3.55's header, plus newer ones) and `sqlite3dyn`
+  (re-exports it; InitializeSqlite and the rest succeed without loading anything); tests sqlite1, sqlite2 print what
+  FPC prints (FPC run with a sqlite3.dll built from the same amalgamation). Column metadata, extension loading and
+  sqlite3_key aren't in our build: those return nil or SQLITE_ERROR.
+- 2026-12-23: `zlib`, `zbase`, `paszlib`, `zstream`, `zipper` over zlib-ng; tests zlib1, zstream1, zipper1 print
+  what FPC prints (FPC's zlib run with a zlib1.dll built from the same zlib-ng). Zips made by either open in the
+  other and in Python's zipfile; z_stream's layout checked against zlib.h on LLP64, LP64, 32-bit and wasm. Not as
+  FPC: unzipped files keep no date or attributes (no FileSetDate), symbolic links come out as files, no TShrinker.
+- 2026-12-23: zlib-ng and SQLite built into `libnprt.a` on every target (TOS: zlib only), their flags in one list,
+  `lang\src\third\third.py` (lang\build.ps1 has the same for Windows). Tests that print FPC's `sLineBreak`
+  (CR LF on Windows, LF elsewhere) show it as `<EOL>` or count it as one LF, so one `.out` serves every target.
+- 2026-12-24: `sockets` and `ssockets` (TInetSocket, TInetServer, TUnixSocket, TUnixServer, TSocketHandler), their C in
+  `lang\src\nprt\npsock.c` (Winsock loaded at the first call: no program's link line changes). The numbers are in
+  `lang\rtl\sockconst.inc`, made by `lang\tools\sockconst.py` from every kit's own C headers, because they differ:
+  32-bit Linux with 64-bit time alone (riscv32, GemX's musl) has its own SO_RCVTIMEO, and FPC's NetBSD table is an
+  older NetBSD's. Tests sockaddr1, sockets1, ssockets1 print what FPC prints; the address routines read 120,000
+  random texts as FPC's do. ssockets2 is where ours does more: Linger keeps its seconds, ConnectTimeout counts
+  milliseconds (FPC: whole seconds), SetNonBlocking works on Windows, BytesAvailable is real, no SIGPIPE. IPv6
+  addresses as text are right where FPC's writes `::` twice. Not there: the deprecated Text and File calls
+  (Sock2Text ...), `resolve` and `netdb` (TInetSocket looks names up with the system's resolver), IPv6 in SSockets.
+- 2026-12-24: TStream's `ReadBuffer` and `WriteBuffer` go on until all is there, as FPC's (a pipe or a socket gives
+  what it has: they raised at the first short read); `CopyFrom(S, 0)` reads to the end, not to Size; ReadByte ...
+  WriteQWord. Test: streampart.
+  All of it run on Windows (134), Linux x64 (153), the web (141), TOS (144); the six new tests also on FreeBSD x64,
+  NetBSD riscv64 and Linux riscv32.
+- 2026-12-26: `fphttpclient` with `sslsockets`, `opensslsockets`, `sslbase`, `httpdefs` (EHTTP alone), `uriparser` and
+  `httpprotocol`; the TLS in `lang\src\nprt\nptls.c` (Schannel, or OpenSSL 1.1 and 3 through dlopen; memory buffers, so
+  time limits and MSG_NOSIGNAL stay SSockets'). Not WinHTTP as planned: one client behaves alike on every system.
+  Certificates are checked unless VerifySSLCertificate is False (FPC checks none); what else differs is in
+  fphttpclient.pas's head. Tests httpclient1, uri1, httpprotocol1, classesmore1 print what FPC prints; httpclient2 is
+  where ours does more. The suites' tests have their server in the program and need no network; https was tried
+  against a Python server with good, expired, self-signed, wrong-host and unknown-issuer certificates, TLS 1.2 and
+  1.3, cut connections and proxies: the same on Windows, Linux x64
+  and riscv32, FreeBSD x64 and NetBSD riscv64 but for the systems' own words for three handshake errors.
+  `cthreads` is an empty unit, so that Free Pascal's programs with threads build on Unix as they are.
+  All of it run on Windows (139), Linux x64 (157), the web (143), TOS (146); the new tests also on the other three.
+  Not there: a server's side of TLS, client certificates, compressed answers, IPv6, fphttpserver.
+- 2026-12-26: `Windows` and `Messages`, for programs on Windows alone (elsewhere the compiler says so and stops).
+  `py lang\tools\winunit\winunit.py LLVM-MINGW FPC-SOURCES` makes the include files and compares every record with
+  C's: 4,697 sizes and field offsets, all equal. 7,267 constants shared with FPC's unit: 18 differ, where FPC
+  has old or 32-bit values and ours are the headers'. Of 2,824 FPC functions called with FPC's own parameter types,
+  35 are refused, nearly all where FPC's declaration is not what C has.
+  Text: a program that uses the unit gets a manifest that makes UTF-8 its ANSI code page (npacp.c; Windows 10 1903
+  on), so the A functions take and give gxPascal's strings whole; a program's own manifest comes before it.
+  Tests winbase, winuser, winctrls, winextern, winwide print what FPC prints but for Greek text, which FPC's console
+  output loses; winutf8 is ours alone. Forms' programs may use the unit beside Forms, Graphics and the rest.
+  Not there: `wsprintf`, dial-up networking (RAS), 16-bit leftovers, `ShellApi`/`CommCtrl` as units of their own (their
+  names are in Windows). dfmimport still leaves Windows and Messages out of an imported project's `uses`, because
+  such projects are meant for every system.
+  All of it run on Windows (152), Linux x64 (164), the web (150), TOS (153); the new tests that are not Windows'
+  also on FreeBSD x64, NetBSD riscv64 and Linux riscv32.
+- 2026-12-26: `dom`, `xmlread`, `xmlwrite`, with `xmlutils`, `dtdmodel` and `xmlreader` (its types only: the error, the
+  input source, the options). The reader is our own parser, straight into the tree: DTDs, the external one too,
+  entities, namespaces, validation, XML 1.1, UTF-8, UTF-16, ISO-8859-1 and RegisterDecoder. DOMString is `string`
+  (UTF-8), so lengths and offsets count bytes.
+  Compared with FPC 3.2.2 by programs that make random input: about 126,000 damaged documents, 1 in 400 or fewer read
+  differently, and the kinds looked at are FPC's faults or the order and place of two messages (FPC drops a text that
+  is `>` alone, takes letters after `<?xml` for the declaration, says line 0 for a default attribute); 799 random
+  sequences of 400 tree operations, 696 alike, the rest from three FPC faults (two `xmlns` on one element; SetPrefix
+  refused for an element named xmlns; an attribute written with a prefix that a nearer element gave another meaning). FPC's unit hangs when a node is
+  put into itself: ours raises EDOMHierarchyRequest. A 12 MB document: read 0.25 s (FPC 0.22), written 0.2 s (0.08);
+  100,000 elements inside each other are read, where FPC's stack overflows.
+  Tests xmldom, xmlrd, xmlwr. Not there: TXMLReader (reading piece by piece), `xpath`, `xmlconf`, `sax`.
+  Found on the way, in the compiler and run time: two PChars were compared by their text (now by address, as FPC); a
+  record with a dynamic array of managed elements did not compile in some places; on Windows' console a string with
+  CR LF got CR CR LF; `BoolToStr` with the two texts. Tests ptrdyn, concrlf. Still refused, with a clear message: a
+  record that holds a dynamic array of itself.
+  All of it run on Windows (157), Linux x64 (168), FreeBSD x64 (167), the web (154), TOS (157); the new tests and
+  those near them (17) on NetBSD riscv64 and Linux riscv32.

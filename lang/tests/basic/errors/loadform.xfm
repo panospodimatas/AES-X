@@ -1,0 +1,5 @@
+object loadform: TForm
+  Caption = 'Load'
+  ClientWidth = 200
+  ClientHeight = 100
+end

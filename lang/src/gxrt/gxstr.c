@@ -72,9 +72,9 @@ int32_t i_offset(GxStr s, int32_t index)
     int32_t i, n = 0;
     if (s == NULL || index <= 0)
         return 0;
-    if (index >= s->nch)
+    if (index >= gx_len(s))
         return s->len;
-    if (s->nch == s->len)
+    if (gx_len(s) == s->len)
         return index;
     for (i = 0; i < s->len; ++i)
     {
@@ -191,14 +191,26 @@ void gx_smove(GxStr *dst, GxStr *src)
 
 /*---------------------------------------------------------------------------*/
 
-/* A string of len bytes, filled from bytes when not NULL */
+/* The bytes allocated for a string of len: some 1/8 more than it needs at most, in steps, so that a string growing a
+ * little at a time is moved only now and then (it is worked out from len alone: every string has this much) */
+static size_t i_room(int32_t len)
+{
+    size_t n = sizeof(gxstr_t) + (size_t)len + 1, step = 16;
+    while (step <= n / 16)
+        step *= 2;
+    return (n + step - 1) / step * step;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* A string of len bytes, filled from bytes when not NULL; nch its characters, -1 when not known (gx_len counts) */
 static GxStr i_snew(const char *bytes, int32_t len, int32_t nch)
 {
     GxStr s;
     char *p;
     if (len <= 0)
         return NULL;
-    s = i_alloc(sizeof(gxstr_t) + (size_t)len + 1);
+    s = i_alloc(i_room(len));
     p = (char *)(s + 1);
     if (bytes != NULL)
         memcpy(p, bytes, (size_t)len);
@@ -206,7 +218,7 @@ static GxStr i_snew(const char *bytes, int32_t len, int32_t nch)
     s->ref = 1;
     __atomic_add_fetch(&i_live, 1, __ATOMIC_RELAXED);
     s->len = len;
-    s->nch = nch >= 0 ? nch : i_nchars(p, len);
+    s->nch = nch;
     s->cp = 0;
     s->s = p;
     return s;
@@ -221,9 +233,36 @@ GxStr gx_snew(const char *bytes, int32_t len)
 
 /*---------------------------------------------------------------------------*/
 
+void gx_sresize(GxStr *s, int32_t len)
+{
+    GxStr str = *s;
+    int32_t old = str->len;
+    if (i_room(len) != i_room(old))
+    {
+        str = realloc(str, i_room(len));
+        if (str == NULL)
+            gx_err(7);
+        str->s = (const char *)(str + 1);
+        *s = str;
+    }
+    if (len > old)
+        memset((char *)str->s + old, 0, (size_t)(len - old));
+    ((char *)str->s)[len] = '\0';
+    str->len = len;
+    str->nch = -1;
+}
+
+/*---------------------------------------------------------------------------*/
+
 int32_t gx_len(GxStr s)
 {
-    return s != NULL ? s->nch : 0;
+    int32_t n;
+    if (s == NULL)
+        return 0;
+    n = s->nch;
+    if (n < 0)
+        s->nch = n = i_nchars(s->s, s->len);
+    return n;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -253,7 +292,7 @@ GxStr gx_cat(GxStr a, GxStr b)
     }
     if ((int64_t)a->len + b->len > INT32_MAX - 64)
         gx_err(14);
-    s = i_snew(NULL, a->len + b->len, a->nch + b->nch);
+    s = i_snew(NULL, a->len + b->len, a->nch >= 0 && b->nch >= 0 ? a->nch + b->nch : -1);
     memcpy((char *)s->s, a->s, (size_t)a->len);
     memcpy((char *)s->s + a->len, b->s, (size_t)b->len);
     s->cp = a->cp == 65535 ? b->cp : a->cp;
@@ -395,12 +434,12 @@ GxStr gx_sconvcp(GxStr s, int32_t cp)
 static GxStr i_sub(GxStr s, int32_t from, int32_t n)
 {
     int32_t b0, b1;
-    if (s == NULL || from >= s->nch || n <= 0)
+    if (s == NULL || from >= gx_len(s) || n <= 0)
         return NULL;
-    if (from <= 0 && n >= s->nch)
+    if (from <= 0 && n >= gx_len(s))
         return gx_sref(s);
-    if (n > s->nch - from)
-        n = s->nch - from;
+    if (n > gx_len(s) - from)
+        n = gx_len(s) - from;
     b0 = i_offset(s, from);
     b1 = i_offset(s, from + n);
     return i_snew(s->s + b0, b1 - b0, n);
@@ -604,7 +643,7 @@ GxStr gx_ltrim(GxStr s)
         return NULL;
     while (i < s->len && s->s[i] == ' ')
         ++i;
-    return i_sub(s, i, s->nch - i);
+    return i_sub(s, i, gx_len(s) - i);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -617,7 +656,7 @@ GxStr gx_rtrim(GxStr s)
     i = s->len;
     while (i > 0 && s->s[i - 1] == ' ')
         --i;
-    return i_sub(s, 0, s->nch - (s->len - i));
+    return i_sub(s, 0, gx_len(s) - (s->len - i));
 }
 
 /*---------------------------------------------------------------------------*/
@@ -751,7 +790,7 @@ GxStr gx_replace(GxStr s, GxStr find, GxStr with, int32_t start, int32_t count, 
             at = (count == -1 || done < count) && ki + find->len <= key->len && memcmp(key->s + ki, find->s, (size_t)find->len) == 0;
             if (at)
             {
-                int32_t wl = with != NULL ? with->len : 0, chars = find->nch;
+                int32_t wl = with != NULL ? with->len : 0, chars = gx_len(find);
                 if (n + (int64_t)wl + 4 > cap)
                 {
                     cap = (n + (int64_t)wl + 4) * 2;

@@ -979,3 +979,163 @@ GxStr np_syserrormessage(int32_t code)
     const char *s = strerror(code);
     return gx_snew(s, (int32_t)strlen(s));
 }
+
+/*---------------------------------------------------------------------------*/
+/* (dynlibs) A shared library loaded while the program runs: LoadLibraryW, dlopen. The web page and the Atari load
+   none. The last failure's text for GetLoadErrorStr */
+
+#if defined(__wasm__) || defined(__EMSCRIPTEN__) || defined(__MINT__) || defined(__mc68000__)
+#define NP_NO_DL 1
+#elif !defined(_WIN32)
+#include <dlfcn.h>
+#endif
+
+static _Thread_local char i_dlerr[512];
+
+void *np_dl_open(GxStr name)
+{
+    const char *n = name != NULL ? name->s : "";
+#if defined(NP_NO_DL)
+    (void)n;
+    snprintf(i_dlerr, sizeof(i_dlerr), "%s", "Dynamic libraries are not available on this platform");
+    return NULL;
+#elif defined(_WIN32)
+    int len = MultiByteToWideChar(CP_UTF8, 0, n, -1, NULL, 0);
+    wchar_t *w = (wchar_t *)malloc(sizeof(wchar_t) * (size_t)(len > 0 ? len : 1));
+    HMODULE h;
+    if (w == NULL)
+        return NULL;
+    w[0] = 0;
+    if (len > 0)
+        MultiByteToWideChar(CP_UTF8, 0, n, -1, w, len);
+    h = LoadLibraryW(w);
+    free(w);
+    i_dlerr[0] = 0;
+    if (h == NULL)
+    {
+        DWORD code = GetLastError();
+        wchar_t msg[256];
+        DWORD k = FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, code, 0, msg, 256, NULL);
+        while (k > 0 && (msg[k - 1] == L'\r' || msg[k - 1] == L'\n' || msg[k - 1] == L' ' || msg[k - 1] == L'.'))
+            msg[--k] = 0;
+        if (k == 0 || WideCharToMultiByte(CP_UTF8, 0, msg, -1, i_dlerr, (int)sizeof(i_dlerr), NULL, NULL) == 0)
+            snprintf(i_dlerr, sizeof(i_dlerr), "error %lu", (unsigned long)code);
+    }
+    return (void *)h;
+#else
+    void *h = dlopen(n, RTLD_LAZY);
+    i_dlerr[0] = 0;
+    if (h == NULL)
+    {
+        const char *e = dlerror();
+        snprintf(i_dlerr, sizeof(i_dlerr), "%s", e != NULL ? e : "dlopen failed");
+    }
+    return h;
+#endif
+}
+
+void *np_dl_sym(void *lib, GxStr name)
+{
+    if (lib == NULL)
+        return NULL;
+#if defined(NP_NO_DL)
+    (void)name;
+    return NULL;
+#elif defined(_WIN32)
+    return (void *)GetProcAddress((HMODULE)lib, name != NULL ? name->s : "");
+#else
+    return dlsym(lib, name != NULL ? name->s : "");
+#endif
+}
+
+/* Windows: by its number in the library's exports */
+void *np_dl_ordinal(void *lib, uintptr_t ordinal)
+{
+#if defined(_WIN32)
+    return lib != NULL ? (void *)GetProcAddress((HMODULE)lib, (LPCSTR)ordinal) : NULL;
+#else
+    (void)lib;
+    (void)ordinal;
+    return NULL;
+#endif
+}
+
+int np_dl_close(void *lib)
+{
+    if (lib == NULL)
+        return 0;
+#if defined(NP_NO_DL)
+    return 0;
+#elif defined(_WIN32)
+    return FreeLibrary((HMODULE)lib) ? 1 : 0;
+#else
+    return dlclose(lib) == 0;
+#endif
+}
+
+/* external 'foo.dll' name 'x' (or index n) where the linker has no import library for foo: found at the
+   first call; without it the program ends as with a missing file */
+void *np_extproc(const char *lib, const char *name, int index)
+{
+    GxStr l = gx_snew(lib, (int32_t)strlen(lib)), n = gx_snew(name, (int32_t)strlen(name));
+    void *h = np_dl_open(l), *p = h == NULL ? NULL : index != 0 ? np_dl_ordinal(h, (uintptr_t)index) : np_dl_sym(h, n);
+    gx_sfree(&l);
+    gx_sfree(&n);
+    if (p == NULL)
+    {
+        fprintf(stderr, h == NULL ? "%s: %s\n" : "%s has no %s\n", lib, h == NULL ? i_dlerr : name);
+        np_runerror(2);
+    }
+    return p;
+}
+
+GxStr np_dl_error(void)
+{
+    return gx_snew(i_dlerr, (int32_t)strlen(i_dlerr));
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* HInstance: the module the program's code is in (a DLL's own); MainInstance: the .exe's; CmdShow: how the one
+   who started the program wants its window.  Elsewhere there is one module: 0 */
+#ifdef _WIN32
+
+extern IMAGE_DOS_HEADER __ImageBase;
+
+NPUPtr np_hinstance(void)
+{
+    return (uintptr_t)&__ImageBase;
+}
+
+NPUPtr np_maininstance(void)
+{
+    return (uintptr_t)GetModuleHandleW(NULL);
+}
+
+int32_t np_cmdshow(void)
+{
+    STARTUPINFOW si;
+    memset(&si, 0, sizeof(si));
+    si.cb = sizeof(si);
+    GetStartupInfoW(&si);
+    return (si.dwFlags & STARTF_USESHOWWINDOW) != 0 ? si.wShowWindow : SW_SHOWNORMAL;
+}
+
+#else
+
+NPUPtr np_hinstance(void)
+{
+    return 0;
+}
+
+NPUPtr np_maininstance(void)
+{
+    return 0;
+}
+
+int32_t np_cmdshow(void)
+{
+    return 1;
+}
+
+#endif
