@@ -104,11 +104,10 @@ BA3006B
 -- The test itself lacks a body: GPack2 declares procedure Lock (line 92) and nothing completes it
 B830006
 
--- NOT in the list, the front end differs (GNAT 16.1 the same, but for B416001):
+-- NOT in the list, the front end differs (GNAT 16.1 the same, but for B416001; and B611011 and B611018, fixed
+-- here by apply-class-b.py):
 --   B35A001  aspect Small names a constant that a later declaration hides after the type is frozen: not reported (13.1.1)
 --   B416001  one overloaded indexing function unfit beside a fit one: a warning. The front end follows AI22-0154, newer than the test
---   B611011  Post'Class => Obj'Old.I with Obj an access parameter: legal, rejected
---   B611018  an abstract type that inherits different Pre'Class: legal, rejected on its full view
 --   BA16001  instantiating or renaming a library generic whose body is not there yet: rejected; accepted with the body
 --   BD11001  an unknown aspect: a warning; an error with pragma Restrictions (No_Unrecognized_Aspects)
 --   BDC1002  Alignment => 1 for an Integer object: rejected, GNAT wants at least 4

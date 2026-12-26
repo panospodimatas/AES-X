@@ -3,7 +3,7 @@
 #   linux: also runs the Linux x64 programs, in the Debian 12 VM; vm: also those of the targets named (vms.py; VMs must be up)
 import os, re, shlex, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
-import gemx_play
+import boxes, gemx_play
 from vms import LIBRARIES, MUSL, VMS, program, runner, send, ssh
 HERE = os.path.dirname(os.path.abspath(__file__))
 GX = 'D:/claudelocal/gxada/sdk/bin/gxada.exe'
@@ -11,7 +11,7 @@ GX = 'D:/claudelocal/gxada/sdk/bin/gxada.exe'
 ENV = dict(os.environ, PATH=r'C:\Windows\System32;C:\Windows')
 OUT = tempfile.mkdtemp(prefix='gxada-', dir='D:/claudelocal/gxada/build')
 PROGS = {'hello': ('t1_hello/hello.adb', []), 'generics': ('t2_generics/gen.adb', []), 'exceptions': ('t3_exceptions/exc.adb', ['-gnata']),
-         'controlled': ('t4_controlled/ctlmain.adb', []), 'tasks': ('t5_tasks/tsk.adb', []), 'environment': ('t8_environment/envs.adb', []), 'overflow': ('t22_overflow/overflow.adb', []), 'stack': ('t10_stack/stack.adb', []), 'cases': ('t12_cases/cases.adb', []), 'alias': ('t13_alias/alias.adb', []), 'limwith': ('t14_limwith/limwith.adb', []), 'bounds': ('t11_bounds/bounds.adb', []), 'nested': ('t21_nested/nested.adb', []), 'cfile': ('t7_cfile/withc.adb', [HERE + '/t7_cfile/twice.c'])}
+         'controlled': ('t4_controlled/ctlmain.adb', []), 'tasks': ('t5_tasks/tsk.adb', []), 'environment': ('t8_environment/envs.adb', []), 'overflow': ('t22_overflow/overflow.adb', []), 'stack': ('t10_stack/stack.adb', []), 'cases': ('t12_cases/cases.adb', []), 'alias': ('t13_alias/alias.adb', []), 'limwith': ('t14_limwith/limwith.adb', []), 'bounds': ('t11_bounds/bounds.adb', []), 'nested': ('t21_nested/nested.adb', []), 'contracts': ('t23_contracts/contracts.adb', ['-gnata']), 'cfile': ('t7_cfile/withc.adb', [HERE + '/t7_cfile/twice.c'])}
 WINDOWS_ONLY = {'stdcall': ('t20_stdcall/stdc.adb', [])}
 # Programs with windows: each in a folder of its own, AESXCL's files beside it; the script presses their buttons
 def slower(script, target):      # RISC-V is emulated here: three times the script's waits, as AES-X's own tests
@@ -48,8 +48,9 @@ def form(name, target, *opts):
     if rc or t: return False, t[-900:]
     if not RUNS(target): return os.path.exists(exe) and (target.startswith('gemx') or os.path.exists(d + ('/aesxcl.dll' if 'windows' in target else '/libaesxcl.so'))), 'built'
     clip = target == 'windows-x64' and not opts      # the PC's one clipboard: only one program may try it
-    p = subprocess.run([exe], cwd=d, env=dict(ENV, **({'AESW_INJECT': script} if script else {}), **({'CLIPBOARD_TEST': '1'} if clip else {})), capture_output=True, text=True, encoding='utf-8', timeout=60)
-    return p.returncode == 0 and 'PASS' in p.stdout, p.stdout + p.stderr
+    rc, t, again = boxes.run([exe], d, dict(ENV, **({'AESW_INJECT': script} if script else {}), **({'CLIPBOARD_TEST': '1'} if clip else {})))
+    if again: print(f'note: {tag}: {again} message box(es) clicked again (boxes.py)')
+    return rc == 0 and 'PASS' in t, f'{rc}: {t}'
 def generated():
     t = os.path.join(os.path.dirname(os.path.dirname(HERE)), 'src', 'gxada', 'tools')
     r = [subprocess.run([sys.executable, f'{t}/{f}', '-check'], capture_output=True, text=True) for f in ('make-raw.py', 'make-controls.py')]
@@ -59,6 +60,11 @@ def write(p, s):
 def errors():
     f = write(OUT + '/bad/bad.adb', 'procedure Bad is\nbegin\n   Y := 1;\nend Bad;\n'); rc, t = gx(f)
     return rc == 1 and re.search(r'^[A-Za-z]:.*bad\.adb:3:0?4: error: ', t, re.M) is not None, t
+def refused():
+    f = HERE + '/t23_contracts/refused.ads'; want = {i for i, l in enumerate(open(f, encoding='utf-8'), 1) if '-- ERROR' in l}
+    p = subprocess.run([os.path.dirname(os.path.dirname(GX)) + '/libexec/bin/llvm-gcc', '--target=x86_64-w64-windows-gnu', f'--RTS={os.path.dirname(os.path.dirname(GX))}/rts/windows-x64', '-c', '-gnatc', '-gnatf', '-gnatws', f], cwd=OUT, env=ENV, capture_output=True, text=True, timeout=100)
+    got = {int(n) for n in re.findall(r'^refused\.ads:(\d+):', p.stdout + p.stderr, re.M)}
+    return got == want, f'wanted {sorted(want)}, got {p.stdout + p.stderr}'
 def usage():
     r = [gx(), gx('-T', 'nowhere', f'{HERE}/t1_hello/hello.adb'), gx(OUT + '/none.adb'), gx('-zz')]
     return all(x[0] == 2 and 'gxada' in x[1] for x in r), str(r)
@@ -121,7 +127,7 @@ def linkopt():
     return rc == 0 and run(OUT + '/lopt.exe') == (0, 'PASS linker options'), t
 cases |= {f'stdcall {t} {" ".join(o)}': (lambda t=t, o=o: prog('stdcall', t, *o)) for t in ('windows-x64', *(m for m in MORE if 'windows' in m)) for o in ([], ['-O2'])}
 cases |= {f'window: {n} {t} {" ".join(o)}': (lambda n=n, t=t, o=o: form(n, t, *o)) for n in FORMS for t, o in (('windows-x64', []), ('windows-x64', ['-g']), ('linux-x64', []), *((m, o) for m in MORE for o in ([], ['-g'])))}
-cases |= {'generated units up to date': generated, 'errors': errors, 'pragma Linker_Options': linkopt, 'usage': usage, 'greek folder, changed unit': greek, 'gxAda in another folder': moved, 'no extra DLLs': dlls}
+cases |= {'generated units up to date': generated, 'errors': errors, 'contracts refused': refused, 'pragma Linker_Options': linkopt, 'usage': usage, 'greek folder, changed unit': greek, 'gxAda in another folder': moved, 'no extra DLLs': dlls}
 def one(k):
     try: ok, t = cases[k]()
     except Exception as e: ok, t = False, repr(e)
