@@ -9,10 +9,10 @@ import os, re, shutil, subprocess, sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = 'D:/claudelocal/gxada/aesxcl'
-DIST = 'D:/claudelocal/dist/AESBuilder-all'                       # AES-X's Windows libraries, as released
-AESX = os.path.abspath(HERE + '/../../..').replace(os.sep, '/')      # x86 and arm64: spike\build.ps1 -Arch ... here first
+DIST = 'D:/claudelocal/dist/AESBuilder-all'                       # the system font
+AESX = os.path.abspath(HERE + '/../../..').replace(os.sep, '/')      # spike\build.ps1 [-Arch x86 | arm64] here first
 UNIX = 'D:/claudelocal/aesxcl-sdk/targets'
-WINDOWS = {'windows-x64': (DIST + '/sdk', 'x86_64', 'i386:x86-64'),
+WINDOWS = {'windows-x64': (AESX + '/spike/out/sdk', 'x86_64', 'i386:x86-64'),
            'windows-x86': (AESX + '/spike/out-x86/sdk', 'i686', 'i386'),
            'windows-arm64': (AESX + '/spike/out-arm64/sdk', 'aarch64', 'arm64')}
 LLVM = 'D:/claudelocal/llvm-mingw/llvm-mingw-20261020-ucrt-x86_64/bin'

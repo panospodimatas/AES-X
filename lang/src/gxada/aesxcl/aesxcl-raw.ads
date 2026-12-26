@@ -347,12 +347,18 @@ package AESXCL.Raw is
      with Import, Convention => C, External_Name => "ax_on_key_press";
    procedure ax_on_key_down (c : AxControl; fn : AxKeyEvent; data : System.Address)
      with Import, Convention => C, External_Name => "ax_on_key_down";
+   procedure ax_on_key_up (c : AxControl; fn : AxKeyEvent; data : System.Address)
+     with Import, Convention => C, External_Name => "ax_on_key_up";
    procedure ax_on_resize (c : AxControl; fn : AxNotifyEvent; data : System.Address)
      with Import, Convention => C, External_Name => "ax_on_resize";
    procedure ax_on_show (c : AxControl; fn : AxNotifyEvent; data : System.Address)
      with Import, Convention => C, External_Name => "ax_on_show";
    procedure ax_on_hide (c : AxControl; fn : AxNotifyEvent; data : System.Address)
      with Import, Convention => C, External_Name => "ax_on_hide";
+   procedure ax_on_activate (c : AxControl; fn : AxNotifyEvent; data : System.Address)
+     with Import, Convention => C, External_Name => "ax_on_activate";
+   procedure ax_on_deactivate (c : AxControl; fn : AxNotifyEvent; data : System.Address)
+     with Import, Convention => C, External_Name => "ax_on_deactivate";
    procedure ax_on_close (c : AxControl; fn : AxCloseEvent; data : System.Address)
      with Import, Convention => C, External_Name => "ax_on_close";
    procedure ax_on_close_query (c : AxControl; fn : AxCloseQueryEvent; data : System.Address)
