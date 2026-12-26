@@ -83,7 +83,7 @@ if not defined KIND (
 )
 set "CFILES="
 for %%F in ("%GEN%\*.c") do call set CFILES=%%CFILES%% "%%~fF"
-"%AESXCL_LLVM%\bin\clang.exe" --target=x86_64-w64-mingw32 -std=gnu11 %OPT% -w %KIND% -I"%SDK%\include" -I"%GEN%" %CFILES% %CFLAGS% -o "%OUTFILE%" -L"%SDK%\lib" -lgxbasic -lgx -lgxrt -laesxcl -llexilla -lscintilla -lc++ -static -limm32 -lole32 -loleaut32 -luuid -lmsimg32 -lpthread -lgdi32 -luser32 -lcomdlg32 -luxtheme -ldwmapi -lshell32 -lshlwapi -lcomctl32 -lwinmm
+"%AESXCL_LLVM%\bin\clang.exe" --target=x86_64-w64-mingw32 -std=gnu11 %OPT% -fno-strict-aliasing -w %KIND% -I"%SDK%\include" -I"%GEN%" %CFILES% %CFLAGS% -o "%OUTFILE%" -L"%SDK%\lib" -lgxbasic -lgx -lgxrt -laesxcl -llexilla -lscintilla -lc++ -static -limm32 -lole32 -loleaut32 -luuid -lmsimg32 -lpthread -lgdi32 -luser32 -lcomdlg32 -luxtheme -ldwmapi -lshell32 -lshlwapi -lcomctl32 -lwinmm
 if errorlevel 1 exit /b 1
 if not defined FORMS exit /b 0
 for %%F in ("%OUTFILE%") do set "OUTDIR=%%~dpF"

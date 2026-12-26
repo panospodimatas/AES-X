@@ -43,11 +43,7 @@ type
   TInternalState = internal_state;
   PInternalState = internal_statep;
 
-{$IFDEF WEB}
-  z_off_t = Int64;    { (zlib's z_off_t is C's off_t there, and Emscripten's off_t is 64-bit) }
-{$ELSE}
   z_off_t = coff_t;
-{$ENDIF}
 
   { zlib.h's z_stream, field for field }
   z_stream = record

@@ -44,7 +44,7 @@ function Build-Basic([string] $name, [string[]] $sources) {
     $r = Invoke-Native $gxbasic (@('-o', $dir) + $sources)
     if ($r.Code -ne 0) { return $r.Text }
     $c = @(Get-ChildItem "$dir\*.c" | ForEach-Object FullName)
-    $r = Invoke-Native $cc (@('-std=gnu11', '-O1', "-I$Root\src", '-o', "$dir\$name.exe") + $c + @("-L$out\lib", '-lgxrt'))
+    $r = Invoke-Native $cc (@('-std=gnu11', '-O1', '-fno-strict-aliasing', "-I$Root\src", '-o', "$dir\$name.exe") + $c + @("-L$out\lib", '-lgxrt'))
     if ($r.Code -ne 0) { return @('clang:') + $r.Text }
     return $null
 }

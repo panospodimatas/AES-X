@@ -68,9 +68,8 @@ their licences. GemX's tree is only read, never changed.
 
 ## Group 5: later
 
-PNG and JPEG reading (`fpimage`, `fpreadpng`, `fpreadjpeg`; AESXCL already reads both through stb_image, so these
-can be a thin layer); PDF writing (`fppdf`). SQLDB (`sqldb`, `db`, `sqlite3conn`: SQLite only) and FPCUnit
-(`fpcunit`, `testregistry`, a console runner) are done, see the status. Each one is planned when it comes up.
+PDF writing (`fppdf`). SQLDB (`sqldb`, `db`, `sqlite3conn`: SQLite only), FPCUnit (`fpcunit`, `testregistry`, a
+console runner) and images (`fpimage` with PNG, JPEG and BMP) are done, see the status. Each one is planned when it comes up.
 
 Never ranked, so not planned: uriparser, character, fgl, system.uitypes, system.netencoding, getopts and
 the rest of `result.txt`. Easy ones (getopts, fgl, uriparser) can join group 4 if a program needs them.
@@ -311,3 +310,40 @@ Google and Office APIs, GTK, the MySQL, PostgreSQL and Oracle units.
   `GetEnvironmentString`, `IsConsole`, `BackTraceStrFunc`.
   All of it run on Windows (182), Linux x64 (193), FreeBSD x64 (192), the web (178), TOS (178); the new tests and those near
   them (42) on NetBSD riscv64 and Linux riscv32.
+- 2026-12-27: images (group 5): `fpimage` (colours, palettes, TFPMemoryImage, the compact images, the handlers),
+  `fpreadpng`/`fpwritepng`, `fpreadjpeg`/`fpwritejpeg`, `fpreadbmp`/`fpwritebmp`, with `pngcomn`, `bmpcomn` and `fpimgcmn`.
+  All in Pascal, so on every target; PNG over our zlib. JPEG is in a unit of ours, `gxjpeg` (baseline and progressive,
+  read and written), whose arithmetic follows the Independent JPEG Group's library: this software is based in part on the
+  work of the Independent JPEG Group. Tests: fpimage1, fpimgpng, fpimgjpg, fpimgbmp.
+  Compared with FPC 3.2.2: 95 PNG files read the same; 864 JPEG files written byte for byte the same; 68 JPEG files, in
+  6 ways each, read the same but for what follows; bitmaps of 1 to 24 bits written byte for byte the same. 1,530
+  damaged files, also with range checks: read or refused, no crash (FPC has access violations).
+  Where FPC 3.2.2 goes wrong and gxPascal does not:
+  - PNG: grey with alpha is written as black; a line filter chosen in DetermineFilter spoils the line.
+  - BMP: the reader turns round the alpha the writer stores (32 bits); wrong pixels for masks of 10 bits, for a long
+    header with masks, for a gap before the pixels, and for runs that skip (skipped pixels are colour 0 here; Windows
+    makes them black). Checked against Windows' own decoder.
+  - CreateWebSafePalette makes one colour; `UsePalette := False` leaves garbage in the pixels.
+  Other differences: a grey JPEG is not dithered (it is as Windows reads it); CMYK is worked out from the inks, always
+  as Adobe's programs store it; a JPEG error says why ("JPEG error: ..."); where a cut file's data ends, one block can
+  differ; ImageSize of an empty file is 0 x 0.
+  Not there: the other formats (GIF, TIFF, TGA, PNM, XPM, PCX), `fpcanvas` and what draws with it, `fpquantizer`,
+  `fpditherer`.
+  Found on the way, in the compiler and run time, all fixed. Test: fpcnames.
+  - a character of a list's string, `List[I][2]` (of any indexed property), did not compile.
+  - `a <> b` of records with only an operator `=`; a property that reads or writes a field within a record field
+    (`read FPoint.X`); a function whose result is a routine, called without parentheses (`FDecide := DecideWhat`);
+    `P := GetMem(Size)`.
+  - the C compiler was free to break programs that reuse memory under another type (`@Buffer`, `absolute`, a pointer's
+    cast), and did: compressing (TCompressionStream, TZipper) failed on RISC-V, "stream error". A program's C is now
+    compiled with `-fno-strict-aliasing` everywhere, on the web with `-fwrapv` too. AESBuilder needs it in its targets'
+    `gxflags`, GemX in its own build of gxPascal programs.
+  - on TOS a Single or Double kept the 68881's extra digits after an assignment (`-fexcess-precision=standard`).
+  - `coff_t` and zlib's `z_off_t` were 32 bits on 32-bit BSD, GemX and Linux riscv32, where C's are 64.
+  The RISC-V rounds had left out the zlib tests; they run all tests from now on.
+  New in the run time: SarShortint, SarSmallint, SarLongint, SarInt64; TByteArray, TWordArray and their pointers;
+  TSmallPoint; Point, Rect, Bounds, PointsEqual, InvalidPoint and the types by `uses Classes` alone.
+  All of it run on Windows (187), Linux x64 (198), FreeBSD x64 (197), the web (183), TOS (183), NetBSD riscv64 (197) and
+  Linux riscv32 (198, but for 5). Those 5 are the test machine's: Pascal's locale and vartest and Basic's locale and
+  strings, as its small Linux has no locales, and Basic's classes, where QEMU 11.1.0 finds two equal registers unequal after
+  `li a3,1; mul; mulh; srai` in one block (right when a jump stands before them).

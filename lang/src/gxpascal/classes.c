@@ -325,6 +325,36 @@ static Sym *i_accessor(P *p, Type *cls, Pos *pos)
     return s;
 }
 
+/* read FRect.TopLeft.X: the fields after the first, NULL-ended; NULL when there are none */
+static Sym **i_subfields(P *p, Sym *s, Type **ty)
+{
+    Vec v = {0};
+    if (s == NULL || s->k != SK_FIELD)
+        return NULL;
+    *ty = s->ty;
+    while (TOK.k == TK_DOT)
+    {
+        Pos pos;
+        const char *name;
+        Sym *f;
+        p_next(p);
+        pos = TOK.pos;
+        name = p_ident(p);
+        f = *ty != NULL && (*ty)->k == T_RECORD ? class_find(*ty, np_lower(p->np, name)) : NULL;
+        if (f == NULL || f->k != SK_FIELD)
+        {
+            np_error(p->np, pos, "the record has no field '%s'", name);
+            break;
+        }
+        vec_push(p->np, &v, f);
+        *ty = f->ty;
+    }
+    if (v.n == 0)
+        return NULL;
+    vec_push(p->np, &v, NULL);
+    return (Sym **)v.p;
+}
+
 /*---------------------------------------------------------------------------*/
 
 static void i_property(P *p, Type *cls, int vis, int classprop)
@@ -422,15 +452,19 @@ static void i_property(P *p, Type *cls, int vis, int classprop)
             break;
         if (np_eq(TOK.text, "read"))
         {
+            Type *rt = NULL;
             p_next(p);
             pp->read = i_accessor(p, cls, &apos);
-            if (pp->read != NULL && pp->read->k == SK_FIELD && !type_same(pp->read->ty, s->ty) && pp->read->ty->k != s->ty->k)
+            pp->rsub = i_subfields(p, pp->read, &rt);
+            if (pp->read != NULL && pp->read->k == SK_FIELD && !type_same(rt, s->ty) && rt->k != s->ty->k)
                 np_error(p->np, apos, "the field '%s' is not %s", pp->read->name, type_name(p->np, s->ty));
         }
         else if (np_eq(TOK.text, "write"))
         {
+            Type *wt = NULL;
             p_next(p);
             pp->write = i_accessor(p, cls, &apos);
+            pp->wsub = i_subfields(p, pp->write, &wt);
         }
         else if (np_eq(TOK.text, "index"))
         {

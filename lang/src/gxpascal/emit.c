@@ -3147,7 +3147,17 @@ static char *i_builtin(E *e, Node *n)
             return i_fmt(e, "(%s__fini(%s), np_dispose(%s))", ctype(e, bt), v, v);
         return i_fmt(e, "np_dispose(%s)", v);
     }
+    case B_SAR8:
+    case B_SAR16:
+    case B_SAR32:
+    case B_SAR64:
+        {
+            const char *q1 = ctype(e, n->ty), *q2 = ex(e, a[0]), *q3 = n->nargs == 2 ? ex(e, a[1]) : "1";
+            return i_fmt(e, "((%s)((%s)(%s) >> ((%s) & %d)))", q1, q1, q2, q3, n->ty->size * 8 - 1);
+        }
     case B_GETMEM:
+        if (n->nargs == 1)
+            return i_fmt(e, "np_new((size_t)(%s))", ex(e, a[0]));
         {
             const char *q1 = ex(e, a[0]), *q2 = ex(e, a[1]);
             return i_fmt(e, "(%s = np_new((size_t)(%s)))", q1, q2);

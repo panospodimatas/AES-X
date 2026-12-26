@@ -711,6 +711,10 @@ typedef enum _builtin_t
     B_NEW,
     B_DISPOSE,
     B_GETMEM,
+    B_SAR8, /* SarShortint, SarSmallint, SarLongint, SarInt64 */
+    B_SAR16,
+    B_SAR32,
+    B_SAR64,
     B_FREEMEM,
     B_ASSIGNED,
     B_ASSIGN,
@@ -1051,6 +1055,7 @@ struct _prop_t
 {
     Sym *read;         /* a field or a method, NULL when write-only */
     Sym *write;
+    Sym **rsub, **wsub; /* the fields within it, a record: read FPoint.X (NULL-ended; NULL none) */
     Param *params;     /* array properties: Items[I: Integer] */
     int nparams;
     int hasindex;      /* index n */

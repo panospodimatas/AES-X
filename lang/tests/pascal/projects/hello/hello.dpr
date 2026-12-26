@@ -21,6 +21,9 @@ begin
   {$IFDEF CPUARM}
   WriteLn('the target''s CPU');
   {$ENDIF}
+  {$IFDEF CPURISCV}
+  WriteLn('the target''s CPU');
+  {$ENDIF}
   {$IFDEF CPUWASM32}
   WriteLn('the target''s CPU');
   {$ENDIF}

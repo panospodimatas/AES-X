@@ -47,7 +47,16 @@ type
   cssize_t = PtrInt;     pcssize_t = ^cssize_t;
   u_long = culong;
   u_short = cushort;
+{ C's off_t: 64 bits on the BSDs, GemX, the web and Linux's 32-bit RISC-V, else a long }
+{$IFDEF GEMX}{$DEFINE CTYPES_OFF64}{$ENDIF}
+{$IFDEF BSD}{$DEFINE CTYPES_OFF64}{$ENDIF}
+{$IFDEF WEB}{$DEFINE CTYPES_OFF64}{$ENDIF}
+{$IFDEF CPURISCV32}{$DEFINE CTYPES_OFF64}{$ENDIF}
+{$IFDEF CTYPES_OFF64}
+  coff_t = Int64;
+{$ELSE}
   coff_t = clong;
+{$ENDIF}
   cfloat = Single;       pcfloat = ^cfloat;
   cdouble = Double;      pcdouble = ^cdouble;
   clongdouble = Double;  pclongdouble = ^clongdouble;

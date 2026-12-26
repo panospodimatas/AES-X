@@ -56,7 +56,7 @@ CC = os.path.join(A.llvm, 'bin', 'x86_64-w64-mingw32-clang.exe')
 FPC = os.path.join(A.fpc, 'bin', 'i386-win32', 'fpc.exe')
 SYSLIBS = ['-lshlwapi', '-lcomctl32', '-lole32', '-loleaut32', '-luuid', '-lcomdlg32',
            '-lshell32', '-lgdi32', '-luser32', '-lwinmm']
-CFLAGS = ['-std=gnu11', '-O1', '-fwrapv', '-w']
+CFLAGS = ['-std=gnu11', '-O1', '-fwrapv', '-fno-strict-aliasing', '-w']
 
 
 def where(path):

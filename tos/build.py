@@ -230,6 +230,9 @@ def programs(a):
 # math.h has the 68881's round, floor and the rest inline: its round halves to even, not as C's -- libm's then;
 # gxtls.h: _Thread_local a section of its own, the green threads' -- tos\gxcompat\pthread.h)
 GX_CFLAGS = ['-std=gnu11', '-fwrapv', '-D_GNU_SOURCE', '-D__NO_MATH_INLINES', '-include', 'gxtls.h']
+# a program's C has these too: memory is reused under other types, and a Single or Double holds no more digits than its
+# type has (the 68881 keeps 80 bits)
+GX_PROG = ['-fno-strict-aliasing', '-fexcess-precision=standard']
 # (its link: nanosleep and usleep the green threads', each a turn for the others meanwhile)
 GX_LDFLAGS = ['-Wl,--wrap=nanosleep,--wrap=usleep']
 GX_INC = ['include', 'include/aesxcl', 'include/gxcompat']
@@ -282,7 +285,7 @@ def gx():
     with open(os.path.join(libdir, 'gx.txt'), 'w') as f:      # (how a gx program builds: AESBuilder's, tos\gxtest.py's)
         f.write('# gxBasic and gxPascal on TOS: gxbasic or gxpascal -T tos-m68k, then GCC on their C '
                 '({kit}: this kit)\n')
-        f.write('cflags: %s\n' % ' '.join(CPU + GX_CFLAGS + ['-I{kit}/' + i for i in GX_INC]))
+        f.write('cflags: %s\n' % ' '.join(CPU + GX_CFLAGS + GX_PROG + ['-I{kit}/' + i for i in GX_INC]))
         for k, v in GX_LIBS.items():
             f.write('%s: %s\n' % (k, ' '.join(CPU + GX_LDFLAGS + ['-L{kit}/lib', '-Wl,--start-group'] + v +
                                               ['-lgem', '-lm', '-Wl,--end-group'])))

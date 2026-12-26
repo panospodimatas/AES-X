@@ -58,7 +58,8 @@ def main(argv):
         files.append((os.path.abspath(a.bundle), gbx))
         program = gbx + '/' + name + '.prg'
     dirs = [os.path.abspath(s) for s in a.sources if os.path.isdir(s)]
-    extra = (['-I' + build.GX_INC] if a.gx else []) + ['-I' + d for d in dirs] + build.AX_INC + \
+    # (gx's C: integers wrap, and memory is reused under other types)
+    extra = (['-fwrapv', '-fno-strict-aliasing', '-I' + build.GX_INC] if a.gx else []) + ['-I' + d for d in dirs] + build.AX_INC + \
         ['-I' + os.path.abspath(i) for i in a.inc] + ['-D' + d for d in a.defs] + (build.sci_includes() if a.sci else [])
     srcs = []
     for s in a.sources:

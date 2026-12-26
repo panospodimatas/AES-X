@@ -703,6 +703,8 @@ Node *p_convert(P *p, Node *e, Type *to, const char *what)
         return e;
     }
     /* a routine as a value, written without @; a method with its object */
+    if (to->k == T_PROC && e->k == E_CALL && e->noparens && e->sym != NULL && e->field != 99 && type_same(to, from) && !type_same(to, i_proc_type(p, e->sym->proc)))
+        return e; /* a function whose result is such a routine: called (Decide := DecideWhat) */
     if (to->k == T_PROC && e->k == E_CALL && e->noparens && e->sym != NULL)
     {
         Node *r = node_new(p, E_PROCREF, e->pos);
@@ -1200,6 +1202,15 @@ static Node *i_binop(P *p, int op, Node *a, Node *b, Pos pos)
         args[1] = b;
         if (name != NULL && (n = i_op_call(p, name, args, 2, NULL, pos)) != NULL)
             return n;
+        /* a <> b without an operator of its own: not (a = b), as Free Pascal */
+        if (op == TK_NE && (f = i_op_call(p, "Equal", args, 2, NULL, pos)) != NULL && f->ty == p->np->t_bool)
+        {
+            n = node_new(p, E_UNOP, pos);
+            n->op = KW_NOT;
+            n->a = f;
+            n->ty = f->ty;
+            return n;
+        }
         if ((op == KW_AND || op == KW_OR || op == KW_XOR) && (n = i_op_call(p, op == KW_AND ? "BitwiseAnd" : op == KW_OR ? "BitwiseOr" : "BitwiseXor", args, 2, NULL, pos)) != NULL)
             return n;
         if (name != NULL && (i_advrec(ta) || i_advrec(tb)))
@@ -2200,6 +2211,23 @@ static Node **i_prop_args(P *p, Node *n, Node *value, int *count)
 
 /*---------------------------------------------------------------------------*/
 
+/* the field f, or one within it (read FPoint.X) */
+static Node *i_prop_sub(P *p, Node *f, Sym **sub)
+{
+    for (; sub != NULL && *sub != NULL; sub++)
+    {
+        Node *g = node_new(p, E_FIELD, f->pos);
+        g->a = f;
+        g->sym = *sub;
+        g->ty = (*sub)->ty;
+        g->lvalue = f->lvalue;
+        f = g;
+    }
+    return f;
+}
+
+/*---------------------------------------------------------------------------*/
+
 Node *p_prop_read(P *p, Node *n)
 {
     Prop *pp = n->sym->prop;
@@ -2216,7 +2244,7 @@ Node *p_prop_read(P *p, Node *n)
         f->sym = r;
         f->ty = r->ty;
         f->lvalue = n->a->ty->k == T_CLASS ? 1 : n->a->lvalue;
-        return f;
+        return i_prop_sub(p, f, pp->rsub);
     }
     {
         Node *c = node_new(p, E_CALL, n->pos);
@@ -2257,9 +2285,10 @@ Node *p_prop_write(P *p, Node *n, Node *rhs, Pos pos)
         f->sym = w;
         f->ty = w->ty;
         f->lvalue = 1;
+        f = i_prop_sub(p, f, pp->wsub);
         s = node_new(p, S_ASSIGN, pos);
         s->a = f;
-        s->b = p_convert(p, rhs, w->ty, "the property");
+        s->b = p_convert(p, rhs, f->ty, "the property");
         return s;
     }
     {
@@ -2728,7 +2757,7 @@ static Node *i_selectors(P *p, Node *e)
     {
         Pos pos = TOK.pos;
         /* a property followed by more: its value */
-        if (e->k == E_PROP && (TOK.k == TK_DOT || TOK.k == TK_CARET || (TOK.k == TK_LBRACK && e->sym->prop->nparams == 0) || TOK.k == TK_LPAREN))
+        if (e->k == E_PROP && (TOK.k == TK_DOT || TOK.k == TK_CARET || TOK.k == TK_LBRACK || TOK.k == TK_LPAREN))
             e = p_prop_read(p, e);
         if (TOK.k == TK_DOT)
         {
@@ -4290,11 +4319,29 @@ Node *p_builtin(P *p, Sym *sym, Pos pos, int statement)
         }
         return n;
     case B_GETMEM:
-        NEED(2, 2);
+        NEED(1, 2);
+        if (na == 1)
+        {
+            /* P := GetMem(Size) */
+            a[0] = p_convert(p, a[0], np->t_nint, "the size");
+            n->ty = np->t_ptr;
+            return n;
+        }
         i_need_var(p, a[0], "GetMem");
         if (a[0]->ty->k != T_PTR)
             np_error(np, pos, "GetMem needs a pointer variable");
         a[1] = p_convert(p, a[1], np->t_nint, "the size");
+        return n;
+    case B_SAR8:
+    case B_SAR16:
+    case B_SAR32:
+    case B_SAR64:
+        /* a shift to the right that keeps the sign, by 1 or so many bits */
+        NEED(1, 2);
+        n->ty = b == B_SAR8 ? np->t_int8 : b == B_SAR16 ? np->t_int16 : b == B_SAR32 ? np->t_int32 : np->t_int64;
+        a[0] = p_convert(p, a[0], n->ty, "the number");
+        if (na == 2)
+            a[1] = p_convert(p, a[1], np->t_int32, "the number of bits");
         return n;
     case B_FREEMEM:
         NEED(1, 2);

@@ -243,7 +243,7 @@ def build_case(t, c, top):
     gl = ['-laesxcl'] + t.ldpath + t.libs if gui else []
     lib = os.path.join(kit, 'lib')
     prog = os.path.join(c.dir, c.prog)
-    args = t.base + t.cxxlib + ['-std=gnu11', '-O1', '-fwrapv', '-ffp-contract=off'] + (['-w'] if basic or gui else WARN) + inc + \
+    args = t.base + t.cxxlib + ['-std=gnu11', '-O1', '-fwrapv', '-fno-strict-aliasing', '-ffp-contract=off'] + (['-w'] if basic or gui else WARN) + inc + \
         (['-x', 'c'] + cfiles + ['-x', 'none'] if gui else cfiles) + ['-L' + lib] + libs + gl + ['-lm', '-lpthread', '-Wl,-rpath,$ORIGIN/../lib', '-o', prog]
     if t.netbsd:
         args += ['-Wl,-rpath,/usr/pkg/lib:/usr/X11R7/lib']

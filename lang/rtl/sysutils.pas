@@ -41,6 +41,11 @@ type
   TDate = type TDateTime;
   TTime = type TDateTime;
   TSysCharSet = set of Char;
+  { memory as bytes or words (a pointer goes beyond the array's own end) }
+  TByteArray = array[0..32767] of Byte;
+  PByteArray = ^TByteArray;
+  TWordArray = array[0..16383] of Word;
+  PWordArray = ^TWordArray;
   TReplaceFlag = (rfReplaceAll, rfIgnoreCase);
   TReplaceFlags = set of TReplaceFlag;
   TFloatFormat = (ffGeneral, ffExponent, ffFixed, ffNumber, ffCurrency);

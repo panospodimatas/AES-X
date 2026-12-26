@@ -2739,10 +2739,7 @@ type
     cyItem: LongInt;
     ptStart: TPoint;
   end;
-  POINTS = record
-    x: SHORT;
-    y: SHORT;
-  end;
+  POINTS = Types.TSmallPoint;
   GESTUREINFO = record
     cbSize: UINT;
     dwFlags: DWORD;

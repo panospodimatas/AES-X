@@ -10,7 +10,8 @@
  * looks there before the -I folders, a Delphi one after them. Writes <dir>/<Unit>.np.h
  * and .np.c for every unit and the program, and npmain.c (main()); files whose
  * text did not change are left alone. Build them with src on the include path,
- * the nprt and gxrt libraries, and -fwrapv (Pascal's integers wrap).
+ * the nprt and gxrt libraries,, -fwrapv (Pascal's integers wrap) and
+ * -fno-strict-aliasing (its memory is reused under other types: @Buffer, absolute, a pointer's cast).
  * A unit with a form ({$R *.xfm}) also gets <Unit>.nf.c (the form's text and its
  * components). A program that uses Forms links AES-X's gx libraries too
  * (libgxpgui, libgxbasic, libgx) and AESXCL's.

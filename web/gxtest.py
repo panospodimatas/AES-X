@@ -63,7 +63,7 @@ def build_case(c, env):
         libs = (['-lnprt', '-lgxrt'] if not (c.kind == 'graph' and c.src.endswith('.c')) else []) + ['-lbgi_node']
     pre = os.path.join(c.dir, 'env.js')
     open(pre, 'w').write(PRE)
-    args = ['-std=gnu11', '-O1', '-fwrapv', '-w', '-I' + build.GX_INC, '-I' + gen] + cfiles + ['-L' + LIB] + libs + \
+    args = ['-std=gnu11', '-O1', '-fwrapv', '-fno-strict-aliasing', '-w', '-I' + build.GX_INC, '-I' + gen] + cfiles + ['-L' + LIB] + libs + \
         ['-lm', '-sNODERAWFS', '-sEXIT_RUNTIME', '-sALLOW_MEMORY_GROWTH', '-sSTACK_SIZE=1MB', '-sENVIRONMENT=node',
          '-sEXPORTED_RUNTIME_METHODS=ENV', '--pre-js', pre, '-o', os.path.join(c.dir, c.prog + '.js')]
     rsp = os.path.join(c.dir, c.prog + '.rsp')

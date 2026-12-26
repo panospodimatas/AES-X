@@ -73,7 +73,7 @@ def build_case(c):
         libs = tb.GX_LIBS['c-bgi']
     inc = ['-I' + os.path.join(tb.SDK, *i.split('/')) for i in tb.GX_INC] + ['-I' + gen]
     prog = os.path.join(c.dir, c.prog + '.PRG')
-    args = tb.CPU + tb.GX_CFLAGS + ['-O1', '-w'] + inc + cfiles + tb.GX_LDFLAGS + \
+    args = tb.CPU + tb.GX_CFLAGS + tb.GX_PROG + ['-O1', '-w'] + inc + cfiles + tb.GX_LDFLAGS + \
         ['-L' + os.path.join(tb.SDK, 'lib'), '-Wl,--start-group'] + libs + \
         ['-lgem', '-lm', '-Wl,--end-group', '-o', prog]
     rsp = os.path.join(c.dir, 'cc.rsp')

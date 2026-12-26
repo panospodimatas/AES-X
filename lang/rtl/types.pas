@@ -28,9 +28,16 @@ type
   end;
   PSize = ^TSize;
 
+  TSmallPoint = record
+    X: SmallInt;
+    Y: SmallInt;
+  end;
+  PSmallPoint = ^TSmallPoint;
+
 function Point(AX, AY: Integer): TPoint;
 function Rect(ALeft, ATop, ARight, ABottom: Integer): TRect;
 function Bounds(ALeft, ATop, AWidth, AHeight: Integer): TRect;
+function SmallPoint(AX, AY: SmallInt): TSmallPoint;
 function PtInRect(const R: TRect; const P: TPoint): Boolean;
 function IsRectEmpty(const R: TRect): Boolean;
 function OffsetRect(var R: TRect; DX, DY: Integer): Boolean;
@@ -61,6 +68,12 @@ end;
 function Bounds(ALeft, ATop, AWidth, AHeight: Integer): TRect;
 begin
   Result := Rect(ALeft, ATop, ALeft + AWidth, ATop + AHeight);
+end;
+
+function SmallPoint(AX, AY: SmallInt): TSmallPoint;
+begin
+  Result.X := AX;
+  Result.Y := AY;
 end;
 
 function PtInRect(const R: TRect; const P: TPoint): Boolean;

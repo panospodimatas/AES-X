@@ -19,7 +19,7 @@ $gxbasic = "$langout\bin\gxbasic.exe"
 $vbimport = "$langout\bin\vbimport.exe"
 foreach ($f in $gxbasic, "$langout\lib\libgxrt.a", "$out\libgxbasic.a") { if (-not (Test-Path $f)) { throw "missing $f (lang\build.ps1, then gx\build.ps1)" } }
 $clang = Join-Path $Llvm 'bin\clang.exe'
-$flags = @('--target=x86_64-w64-mingw32', '-std=gnu11', '-O1', '-w', "-I$out\include", "-I$sdk\include", "-I$repo\lang\src")
+$flags = @('--target=x86_64-w64-mingw32', '-std=gnu11', '-O1', '-fno-strict-aliasing', '-w', "-I$out\include", "-I$sdk\include", "-I$repo\lang\src")
 $libs = @("-L$out", '-lgxbasic', '-lgx', "-L$langout\lib", '-lgxrt', "-L$sdk\lib", '-laesxcl', '-llexilla', '-lscintilla', '-lc++', '-static',
           '-limm32', '-lole32', '-loleaut32', '-luuid', '-lmsimg32', '-lpthread', '-lgdi32', '-luser32', '-lcomdlg32', '-luxtheme',
           '-ldwmapi', '-lshell32', '-lshlwapi', '-lwinmm', '-mwindows')

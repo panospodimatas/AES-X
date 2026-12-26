@@ -10,9 +10,14 @@ unit Classes;
 interface
 
 uses
-  SysUtils;
+  SysUtils, Types;
 
 type
+  { (Free Pascal's Classes has these, too) }
+  TPoint = Types.TPoint;
+  TRect = Types.TRect;
+  TSmallPoint = Types.TSmallPoint;
+
   EListError = SysUtils.EListError;
   EStringListError = SysUtils.EStringListError;
   EStreamError = SysUtils.EStreamError;
@@ -448,6 +453,16 @@ type
   end;
 
 {$I classesx.inc}
+
+function Point(AX, AY: Integer): TPoint;
+function SmallPoint(AX, AY: SmallInt): TSmallPoint;
+function Rect(ALeft, ATop, ARight, ABottom: Integer): TRect;
+function Bounds(ALeft, ATop, AWidth, AHeight: Integer): TRect;
+function PointsEqual(const P1, P2: TPoint): Boolean; overload;
+function PointsEqual(const P1, P2: TSmallPoint): Boolean; overload;
+function InvalidPoint(X, Y: Integer): Boolean; overload;
+function InvalidPoint(const At: TPoint): Boolean; overload;
+function InvalidPoint(const At: TSmallPoint): Boolean; overload;
 
 { The main thread: run what threads have handed it (Synchronize, Queue), waiting up to Timeout ms
   for something; whether anything ran }
@@ -2158,6 +2173,53 @@ end;
 class function TThread.GetTickCount64: QWord;
 begin
   Result := SysUtils.GetTickCount64;
+end;
+
+{ points and rectangles }
+
+function Point(AX, AY: Integer): TPoint;
+begin
+  Result := Types.Point(AX, AY);
+end;
+
+function SmallPoint(AX, AY: SmallInt): TSmallPoint;
+begin
+  Result := Types.SmallPoint(AX, AY);
+end;
+
+function Rect(ALeft, ATop, ARight, ABottom: Integer): TRect;
+begin
+  Result := Types.Rect(ALeft, ATop, ARight, ABottom);
+end;
+
+function Bounds(ALeft, ATop, AWidth, AHeight: Integer): TRect;
+begin
+  Result := Types.Bounds(ALeft, ATop, AWidth, AHeight);
+end;
+
+function PointsEqual(const P1, P2: TPoint): Boolean;
+begin
+  Result := (P1.X = P2.X) and (P1.Y = P2.Y);
+end;
+
+function PointsEqual(const P1, P2: TSmallPoint): Boolean;
+begin
+  Result := (P1.X = P2.X) and (P1.Y = P2.Y);
+end;
+
+function InvalidPoint(X, Y: Integer): Boolean;
+begin
+  Result := (X = -1) and (Y = -1);
+end;
+
+function InvalidPoint(const At: TPoint): Boolean;
+begin
+  Result := InvalidPoint(At.X, At.Y);
+end;
+
+function InvalidPoint(const At: TSmallPoint): Boolean;
+begin
+  Result := InvalidPoint(At.X, At.Y);
 end;
 
 {$I classesx_imp.inc}
