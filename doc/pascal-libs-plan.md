@@ -33,7 +33,7 @@ gxPascal builds for Windows (x64, x86, arm64), 12 Linux/BSD kits, GemX, the web 
 | fpjson/jsonparser, base64, md5, sha1, crc, regexpr, dom/xmlread/xmlwrite | yes | yes | yes | yes |
 | zlib, zstream, zipper | yes | yes | yes | yes, if the C fits (else no) |
 | sqlite3 | yes | yes | yes | no |
-| fphttpclient (HTTPS) | yes | yes | no in V1 | no |
+| fphttpclient (HTTPS), uriparser, httpprotocol | yes (Schannel) | yes (the system's OpenSSL) | compile, every request fails | compile, every request fails |
 
 "no" is marked in each test with `// not: web tos`, as the thread tests are. Where a unit doesn't exist on a target,
 `uses` reports a missing unit at compile time, not a crash.
@@ -60,7 +60,7 @@ gxPascal builds for Windows (x64, x86, arm64), 12 Linux/BSD kits, GemX, the web 
 | `dom`, `xmlread`, `xmlwrite` (`xpath` later) | TXMLDocument, TDOMNode, ReadXMLFile, WriteXMLFile | Pascal |
 | `zlib`, `zstream`, `zipper` | compress/uncompress, TCompressionStream/TDecompressionStream, TZipper/TUnZipper | zlib-ng's C (zlib licence) built into `nprt`; the units in Pascal over it |
 | `sqlite3` (`sqlite3dyn` as an alias) | The SQLite C API: sqlite3_open, _prepare_v2, _step, _column_* ... | SQLite's amalgamation (public domain) built into a library of its own, linked when the unit is used |
-| `fphttpclient`, `opensslsockets` | TFPHTTPClient: Get, Post, SimpleGet, RequestHeaders, ResponseStatusCode, HTTPS | Windows: WinHTTP (part of Windows: no OpenSSL to ship). Linux, BSD, GemX: the system's libssl/libcrypto, loaded at run time (DynLibs), plus our own HTTP/1.1 over Sockets. `opensslsockets` is an empty unit kept for FPC's `uses` |
+| `fphttpclient`, `opensslsockets` | TFPHTTPClient: Get, Post, SimpleGet, RequestHeaders, ResponseStatusCode, HTTPS | One HTTP/1.1 client of our own over SSockets everywhere. TLS: Windows' own (Schannel: no OpenSSL to ship); Linux, BSD, GemX: the system's libssl/libcrypto, loaded at run time. `opensslsockets` is there for FPC's `uses` |
 
 **The C sources need no download.** GemX's package tree already has SQLite 3.55.0 (`D:\claudelocal\gemx\src\pkg\sqlite`,
 the amalgamation) and zlib-ng 2.3.3 (`...\pkg\zlib-ng`). They would be copied into AES-X as `lang\src\third\` with
@@ -195,3 +195,15 @@ Google and Office APIs, GTK, the MySQL, PostgreSQL and Oracle units.
   WriteQWord. Test: streampart.
   All of it run on Windows (134), Linux x64 (153), the web (141), TOS (144); the six new tests also on FreeBSD x64,
   NetBSD riscv64 and Linux riscv32.
+- 2026-12-26: `fphttpclient` with `sslsockets`, `opensslsockets`, `sslbase`, `httpdefs` (EHTTP alone), `uriparser` and
+  `httpprotocol`; the TLS in `lang\src\nprt\nptls.c` (Schannel, or OpenSSL 1.1 and 3 through dlopen; memory buffers, so
+  time limits and MSG_NOSIGNAL stay SSockets'). Not WinHTTP as planned: one client behaves alike on every system.
+  Certificates are checked unless VerifySSLCertificate is False (FPC checks none); what else differs is in
+  fphttpclient.pas's head. Tests httpclient1, uri1, httpprotocol1, classesmore1 print what FPC prints; httpclient2 is
+  where ours does more. The suites' tests have their server in the program and need no network; https was tried
+  against a Python server with good, expired, self-signed, wrong-host and unknown-issuer certificates, TLS 1.2 and
+  1.3, cut connections and proxies: the same on Windows, Linux x64
+  and riscv32, FreeBSD x64 and NetBSD riscv64 but for the systems' own words for three handshake errors.
+  `cthreads` is an empty unit, so that Free Pascal's programs with threads build on Unix as they are.
+  All of it run on Windows (139), Linux x64 (157), the web (143), TOS (146); the new tests also on the other three.
+  Not there: a server's side of TLS, client certificates, compressed answers, IPv6, fphttpserver.
