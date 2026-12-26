@@ -156,6 +156,17 @@ AESBuilder makes, builds and debugs Ada projects with gxAda (its `doc/plan.md`, 
 
 GDB is not tried. It knows Ada, but these programs no longer say that they are Ada.
 
+## Code help in an editor
+
+AdaCore's [Ada Language Server](https://github.com/AdaCore/ada_language_server) (tried: 2027.0.202610121, the ready Windows build)
+works with gxAda's run-time library and AESXCL's units: errors as typed, completion, parameters, declarations, formatting.
+`make-sdk.py` puts it in `SDK/lsp` when its release is unpacked in `dl/als`. It is a separate program under the GPL-3.0, and
+not in this repository.
+
+It needs to be told about gxAda with a project file that names the source folders, and a configuration file
+(`gprConfigurationFile` in its settings) with `Runtime_Dir` set to `SDK/rts/TARGET`. AESBuilder writes both (`src/intel.c`,
+`start_ada`). A path with other than English letters does not work, in its `--config` or for a project.
+
 ## Conformity
 
 ACATS is Ada's public conformity test suite. These are its executable tests (ACATS 4.2 as the GCC sources carry it: classes

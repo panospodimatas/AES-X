@@ -3,6 +3,7 @@
 #   libexec\bin           GNAT-LLVM's tools, clang, lld, llvm-ar; libexec\lib\clang: clang's own headers
 #   rts\<target>          the Ada runtime library of each target
 #   targets\<target>.cfg  how to compile and link for it
+#   lsp                   AdaCore's Ada Language Server, for editors (when its release is in dl\als)
 #   mingw                 Windows' headers and libraries for x64 (from the GNAT archive)
 #   mingw-llvm            the same for x86 and arm64 (from llvm-mingw)
 #   aesxcl\ada            AESXCL for Ada; aesxcl\<target>: its units of that target (ada), what programs link with (lib)
@@ -48,6 +49,12 @@ for t in ('clang', 'ld.lld', 'llvm-ar'):
     copy(f'{R}/build/llvm/bin/{t}.exe', f'{SDK}/libexec/bin/{t}.exe')
 tree(f'{R}/build/llvm/lib/clang/21/include', f'{SDK}/libexec/lib/clang/21/include')
 copy(f'{HERE}/lldb/gxada_lldb.py', f'{SDK}/lldb/gxada_lldb.py')                   # LLDB's view of Ada's strings
+ALS = f'{R}/dl/als/x/integration/vscode/ada/x64/win32/ada_language_server.exe'          # AdaCore's release, as it came
+if os.path.exists(ALS):
+    copy(ALS, f'{SDK}/lsp/ada_language_server.exe')
+    with open(f'{SDK}/lsp/README.txt', 'w', newline='\r\n') as f:
+        f.write("Ada Language Server 2027.0.202610121, AdaCore's own build, unchanged. A separate program under the GPL-3.0;\n"
+                "its source: https://github.com/AdaCore/ada_language_server\n")
 
 TARGETS = {f[:-4]: re.search(r'^triple = (.*)$', open(f'{HERE}/targets/{f}', encoding='utf-8').read(), re.M).group(1)
            for f in sorted(os.listdir(f'{HERE}/targets'))}
