@@ -154,10 +154,33 @@ do exactly that. On Windows `ImpDef.Equivalent_File_Names` ignores case, as its 
 - On FreeBSD the tests run with `ulimit -s 8192` (see "Targets").
 - Windows arm64: all 2578 were built, none run.
 
-**Not yet run: the class B tests**, programs a compiler must reject; GCC's copy leaves them out. So this is not a claim of
-full conformity.
+### Class B: programs that must be rejected
+
+GCC's copy leaves these out, so they come from the ACAA's own ACATS 4.2 (ada-auth.org), graded with its own tool `GRADE`, by
+line numbers. gxAda for Windows x64, 2026-12-26; the rules are checked by the same front end for every target.
+
+| Tests | Passed by `GRADE` | Passed by hand | Differ |
+| --- | --- | --- | --- |
+| 1484 | 1384 | 93 | 7 |
+
+By hand means that every marked error is reported, but on another line of the same construct, or only once the test is split
+because the compiler stops at the first group of errors, or together with errors that follow from it. Each of the 93 is in
+`class-b-manual.txt` with its reason. The seven that differ:
+
+| Test | What happens |
+| --- | --- |
+| `b35a001` | Aspect `Small` names a constant that a later declaration hides after the type is frozen: not reported |
+| `b611011` | `Post'Class => Obj'Old.I` with `Obj` an access parameter: legal, but rejected. `Obj.I'Old` is accepted |
+| `b611018` | An abstract type that inherits two different `Pre'Class` for one operation: legal, but rejected |
+| `ba16001` | A library generic without its body is instantiated or renamed: rejected until the body is there |
+| `bd11001` | An unknown aspect gets a warning, and an error with `pragma Restrictions (No_Unrecognized_Aspects)` |
+| `bdc1002` | `Alignment => 1` for an `Integer` object: legal, but rejected; the compiler wants at least 4 |
+| `b416001` | An unfit indexing function beside a fit one gets a warning: the front end follows AI22-0154, newer than the test |
+
+GCC's GNAT 16.1 differs in the same tests but the last. This is not a formal conformity assessment.
 
 To repeat it: `acats.py windows-x64`, or `acats.py linux-x64` and then `acats-vm.py linux-x64` (`lang/tests/gxada/acats`).
+Class B: `acats_b.py gxada`, then `acats_b.py gxada grade`.
 
 ## Real programs: 18 Alire crates
 

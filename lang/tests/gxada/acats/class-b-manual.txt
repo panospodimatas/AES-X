@@ -1,0 +1,114 @@
+-- ACATS 4.2 class B tests that GRADE calls failed and that pass when graded by hand (User's Guide 5.6.2, 6.4).
+-- The compiler reports every marked error of these. The tests that really differ are at the end, and are not in the list.
+
+-- The error is reported in the same declaration, statement or unit, but on another line than the mark's:
+B22001G  -- the string's first line, not its second
+B25002B  -- VT, CR, FF, HT: the line break moves the mark
+B26001A
+B26002A
+B26005A
+B391001
+B3A1001  -- a type without a completion: at the package body that should have it
+B3A1002
+B3A1003
+B3A1004  -- wrong completions: at the incomplete type, naming the completion's line
+B3A1005
+B431002
+B431004
+B431005
+B63009A
+B63009B
+B63009C
+B63103A
+B750A01
+B750A02
+B750A04
+B750A05
+B750A06
+B750A08  -- conditional expressions of a limited type: at the expression, not at the branch
+B750A09
+B750A10
+B750A11
+B750A12
+B750A13
+B830001  -- a child against a homograph: at the child
+B83026B
+B831001
+B851003
+B95020A
+B95020B
+BA11012  -- at the with clause, not at the unit's name
+BA2011A
+BA21A03
+BC3123C
+BC3604A
+BC3604B
+BC51022
+BD2C02A
+BD8004B
+BD8004C  -- at the machine code beside the GOTO; without the GOTO it is accepted
+BDB4001
+BDD2002
+BXC3001
+BXC3002
+BXE2009
+BXE2010
+
+-- GNAT stops at the first group of errors. Split, with the errors already reported taken out, the rest are reported:
+B393012
+B393013
+B452001
+B670001
+B83E01D
+B940010
+B940011
+BA11005
+BDE0011
+
+-- Errors at unmarked lines that only follow from a marked one, and go when that is taken out:
+B33102A
+B33102B
+B33102C
+B33102D
+B33102E
+B433004  -- the assignments marked OK use objects whose declarations are the marked errors
+B457001
+B457004
+B49007A
+B551001
+B660001
+B680001
+B720001
+B74304A
+B74304B
+B83F02A
+B83F02C
+BA11009
+BA11014
+BC3002E
+BD8004A
+BDD2004
+BDD2005
+BDE0003
+
+-- A unit made obsolete by a later file: GNAT keeps sources, not compiled units, so it reports the unit that no longer fits:
+BA1020A
+BA1020B
+BA1020C
+BA14001
+BA14002
+BA14003
+BA3006A
+BA3006B
+
+-- The test itself lacks a body: GPack2 declares procedure Lock (line 92) and nothing completes it
+B830006
+
+-- NOT in the list, the front end differs (GNAT 16.1 the same, but for B416001):
+--   B35A001  aspect Small names a constant that a later declaration hides after the type is frozen: not reported (13.1.1)
+--   B416001  one overloaded indexing function unfit beside a fit one: a warning. The front end follows AI22-0154, newer than the test
+--   B611011  Post'Class => Obj'Old.I with Obj an access parameter: legal, rejected
+--   B611018  an abstract type that inherits different Pre'Class: legal, rejected on its full view
+--   BA16001  instantiating or renaming a library generic whose body is not there yet: rejected; accepted with the body
+--   BD11001  an unknown aspect: a warning; an error with pragma Restrictions (No_Unrecognized_Aspects)
+--   BDC1002  Alignment => 1 for an Integer object: rejected, GNAT wants at least 4
