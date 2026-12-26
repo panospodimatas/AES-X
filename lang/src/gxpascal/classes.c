@@ -664,11 +664,14 @@ void p_class_body(P *p, Type *t)
         parent = p->np->t_tobject;
     if (parent == NULL && isintf && p->np->t_iinterface != NULL && t != p->np->t_iinterface)
         parent = p->np->t_iinterface;
-    /* ['{GUID}']: COM's, not needed here */
+    /* ['{GUID}']: GetInterface finds the interface by it */
     if (isintf && TOK.k == TK_LBRACK)
     {
+        Node *g;
         p_next(p);
-        (void)p_expr(p);
+        g = p_expr(p);
+        if (g->k == E_CONST && g->v.k == V_STR)
+            t->guid = ar_strndup(p->np, g->v.s, (size_t)g->v.slen);
         p_expect(p, TK_RBRACK);
     }
     t->parent = parent;

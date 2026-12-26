@@ -217,6 +217,9 @@ function ChangeFileExt(const FileName, Extension: string): string;
 function IncludeTrailingPathDelimiter(const S: string): string;
 function ExcludeTrailingPathDelimiter(const S: string): string;
 function GetEnvironmentVariable(const Name: string): string;
+{ the environment's strings, NAME=value, numbered from 1 }
+function GetEnvironmentVariableCount: Integer;
+function GetEnvironmentString(Index: Integer): string;
 
 { Others }
 procedure Sleep(Milliseconds: Cardinal);
@@ -259,6 +262,8 @@ function np_createdir(const Name: string): Integer; external;
 function np_removedir(const Name: string): Integer; external;
 function np_getcurrentdir: string; external;
 function np_getenv(const Name: string): string; external;
+function np_envcount: LongInt; external;
+function np_envstr(Index: LongInt): string; external;
 procedure np_sleep(Ms: Integer); external;
 function np_tickcount: Int64; external;
 function np_syserrormessage(Code: Integer): string; external;
@@ -1014,6 +1019,16 @@ begin
   Result := S;
   if (Length(Result) > 1) and (Result[Length(Result)] = PathDelim) then
     SetLength(Result, Length(Result) - 1);
+end;
+
+function GetEnvironmentVariableCount: Integer;
+begin
+  Result := np_envcount;
+end;
+
+function GetEnvironmentString(Index: Integer): string;
+begin
+  Result := np_envstr(Index);
 end;
 
 function GetEnvironmentVariable(const Name: string): string;

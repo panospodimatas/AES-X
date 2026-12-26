@@ -163,6 +163,79 @@
     property Duplicates: TDuplicates read FDuplicates write FDuplicates;
   end;
 
+  { A list of interfaces, each counted while it is in it; it locks itself }
+  IInterfaceList = interface
+    ['{285DEA8A-B865-11D1-AAA7-00C04FB17A72}']
+    function Get(I: Integer): IUnknown;
+    function GetCapacity: Integer;
+    function GetCount: Integer;
+    procedure Put(I: Integer; Item: IUnknown);
+    procedure SetCapacity(NewCapacity: Integer);
+    procedure SetCount(NewCount: Integer);
+    procedure Clear;
+    procedure Delete(Index: Integer);
+    procedure Exchange(Index1, Index2: Integer);
+    function First: IUnknown;
+    function IndexOf(const Item: IUnknown): Integer;
+    function Add(Item: IUnknown): Integer;
+    procedure Insert(I: Integer; Item: IUnknown);
+    function Last: IUnknown;
+    function Remove(Item: IUnknown): Integer;
+    procedure Lock;
+    procedure Unlock;
+    property Capacity: Integer read GetCapacity write SetCapacity;
+    property Count: Integer read GetCount write SetCount;
+    property Items[Index: Integer]: IUnknown read Get write Put; default;
+  end;
+
+  TInterfaceList = class;
+
+  TInterfaceListEnumerator = class
+  private
+    FList: TInterfaceList;
+    FPosition: Integer;
+  public
+    constructor Create(AList: TInterfaceList);
+    function GetCurrent: IUnknown;
+    function MoveNext: Boolean;
+    property Current: IUnknown read GetCurrent;
+  end;
+
+  TInterfaceList = class(TInterfacedObject, IInterfaceList)
+  private
+    FItems: array of IUnknown;
+    FCount: Integer;
+    FLock: TRTLCriticalSection;
+    procedure CheckIndex(I, Limit: Integer);
+    procedure Grow;
+  protected
+    function Get(I: Integer): IUnknown;
+    function GetCapacity: Integer;
+    function GetCount: Integer;
+    procedure Put(I: Integer; Item: IUnknown);
+    procedure SetCapacity(NewCapacity: Integer);
+    procedure SetCount(NewCount: Integer);
+  public
+    constructor Create;
+    destructor Destroy; override;
+    procedure Clear;
+    procedure Delete(Index: Integer);
+    procedure Exchange(Index1, Index2: Integer);
+    function First: IUnknown;
+    function GetEnumerator: TInterfaceListEnumerator;
+    function IndexOf(const Item: IUnknown): Integer;
+    function Add(Item: IUnknown): Integer;
+    procedure Insert(I: Integer; Item: IUnknown);
+    function Last: IUnknown;
+    function Remove(Item: IUnknown): Integer;
+    procedure Lock;
+    procedure Unlock;
+    function Expand: TInterfaceList;
+    property Capacity: Integer read GetCapacity write SetCapacity;
+    property Count: Integer read GetCount write SetCount;
+    property Items[Index: Integer]: IUnknown read Get write Put; default;
+  end;
+
   { A persistent object with an interface, counted by its owner's (not freed by its count) }
   TInterfacedPersistent = class(TPersistent, IInterface)
   private

@@ -381,6 +381,8 @@ static char *i_addr(E *e, Node *n);
 static const char *i_temp(E *e, Type *t);
 
 /* Pointer(S): a value, not a variable's bytes */
+static char *i_init(E *e, Node *n, Type *t);
+
 static int i_strptr(const Node *n)
 {
     return n->k == E_CONV && n->ty->k == T_PTR && n->a->ty->k == T_STR;
@@ -1298,6 +1300,8 @@ static char *i_addr(E *e, Node *n)
         return ex(e, n);
     if ((n->k == E_CONV && n->op == 1 && n->ty->k == T_STR && n->a->ty->k == T_PTR) || (n->k == E_CONV && n->op == 1 && i_strptr(n) && n->a->lvalue))
         np_error(e->np, n->pos, "a string seen as a pointer, or a pointer as a string, can be read and assigned to, but not changed in place: use a string variable");
+    if (n->k == E_CONV && n->op == 1 && n->ty->k == T_PTR && n->a->ty->k == T_INTF)
+        np_error(e->np, n->pos, "an interface seen as a pointer can be read and assigned to, but not changed in place");
     if (n->k == E_STRCHAR && n->a->ty->k == T_STR)
     {
         const char *q1 = ex(e, n->a), *q2 = ex(e, n->b);
@@ -1586,6 +1590,9 @@ static char *i_method_callc(E *e, Node *n)
             call = i_fmt(e, "%s(%s)", pr->cname, i_join(e, i_fmt(e, "%s, NULL", c), args));
         return i_fmt(e, "((%s)%s)", ctype(e, n->ty), call);
     }
+    else if (pr->isctor && virt)
+        /* a virtual constructor called for the object itself, from another of its constructors: the descendant's */
+        call = i_fmt(e, "({ %s np_o = (%s)(%s); ((%s)np_o->_class->vm[%d])(%s); })", selft, selft, exb(e, obj), fnt, pr->vslot, i_join(e, "NULL, np_o", args));
     else if (pr->isctor)
         call = i_fmt(e, "%s(%s)", pr->cname, i_join(e, i_fmt(e, "NULL, (%s)(%s)", selft, exb(e, obj)), args));
     else
@@ -1721,6 +1728,10 @@ static char *i_conv(E *e, Node *n)
         const char *q1 = ctype(e, to), *q2 = exb(e, a), *q3 = ex(e, n->b);
         return i_fmt(e, "((%s)np_as((void *)(%s), %s))", q1, q2, q3);
     }
+    if (to->k == T_INTF && (from->k == T_PTR || from->k == T_NIL))
+        return i_fmt(e, "np_ptr2i(%s)", ex(e, a));
+    if (from->k == T_INTF && (to->k == T_PTR || to->k == T_INT))
+        return i_fmt(e, "((%s)%snp_i2ptr(%s))", ctype(e, to), to->k == T_INT ? "(intptr_t)" : "", exb(e, a));
     if (to->k == T_INTF)
     {
         /* an object as an interface: its class's table for it; an interface as its ancestor: the same */
@@ -2400,8 +2411,10 @@ static char *ex(E *e, Node *n)
         if (n->sym != NULL && n->sym->proc != NULL)
             return (char *)n->sym->proc->cname;
         return "NULL";
-    case E_RANGE:
     case E_AGG:
+        /* (a TGUID made of an interface's name) */
+        return i_fmt(e, "((%s)%s)", ctype(e, n->ty), i_init(e, n, n->ty));
+    case E_RANGE:
     default:
         np_error(e->np, n->pos, "internal: expression %d", n->k);
         return "0";
@@ -2429,6 +2442,13 @@ static void i_assign(E *e, Buf *b, Node *lhs, Node *rhs)
             const char *q1 = ex(e, lhs->a), *q2 = ex(e, lhs->b), *q3 = ex(e, rhs);
             buf_printf(b, "np_ssetchar(&%s, %s, (uint8_t)(%s));\n", q1, q2, q3);
         }
+        return;
+    }
+    if (lhs->k == E_CONV && lhs->op == 1 && lhs->ty->k == T_PTR && lhs->a->ty->k == T_INTF)
+    {
+        /* Pointer(I) := P: the interface without counting (a child's reference to its parent) */
+        const char *q1 = ex(e, lhs->a), *q2 = ex(e, rhs);
+        buf_printf(b, "%s = np_ptr2i(%s);\n", q1, q2);
         return;
     }
     if (lhs->k == E_CONV && lhs->op == 1 && i_strptr(lhs))
@@ -3135,6 +3155,12 @@ static char *i_builtin(E *e, Node *n)
     case B_FREEMEM:
         return i_fmt(e, "np_dispose(%s)", ex(e, a[0]));
     case B_SUPPORTS:
+    if (a[1]->ty->k == T_RECORD)
+    {
+        const char *o = t0->k == T_INTF ? i_fmt(e, "(%s).obj", exb(e, a[0])) : i_fmt(e, "(%s)", exb(e, a[0]));
+        const char *g = i_temp(e, a[1]->ty), *v = ex(e, a[1]);
+        return i_fmt(e, "(%s = %s, np_getinterface((void *)%s, &%s, %s))", g, v, o, g, na == 3 ? i_addr(e, a[2]) : "NULL");
+    }
     {
         const char *o = t0->k == T_INTF ? i_fmt(e, "(%s).obj", exb(e, a[0])) : i_fmt(e, "(%s)", exb(e, a[0]));
         return i_fmt(e, "np_supports((void *)%s, &%s__info, %s)", o, i_classname(e, a[1]->v.cls), na == 3 ? i_addr(e, a[2]) : "NULL");
@@ -3964,7 +3990,10 @@ static void st(E *e, Buf *b, Node *n)
     case S_RAISE:
         i_ind(e, b);
         if (n->a != NULL)
-            buf_printf(b, "np_raise((void *)(%s));\n", exb(e, n->a));
+        {
+            const char *q1 = exb(e, n->a), *q2 = n->b != NULL ? ex(e, n->b) : "NULL";
+            buf_printf(b, "np_raise_at((void *)(%s), (void *)(%s));\n", q1, q2);
+        }
         else
             buf_printf(b, "({ void *np_r = np_e%d; np_e%d = NULL; np_raise(np_r); });\n", n->withno, n->withno);
         return;
@@ -5023,15 +5052,23 @@ static const char *i_itables(E *e, Buf *b, Type *t)
    their names, a method's code, a field's place; NULL when it has none */
 static const char *i_published(E *e, Buf *b, Type *t, const char *c)
 {
-    Sym *s, *o;
+    Sym *s, *o, **all;
     Buf rows = {0};
     const char *r;
+    int n = 0;
     if (t->members == NULL)
         return NULL;
+    /* in the order they are declared (the scope's list has the last one first): np_methodat's, a test class's tests */
     for (s = t->members->first; s != NULL; s = s->next)
+        n += s->visibility == 3;
+    all = ar_alloc(e->np, sizeof(Sym *) * (size_t)(n + 1));
+    for (s = t->members->first, r = NULL; s != NULL; s = s->next)
     {
-        if (s->visibility != 3)
-            continue;
+        if (s->visibility == 3)
+            all[--n] = s;
+    }
+    for (; (s = all[n]) != NULL; n++)
+    {
         if (s->k == SK_PROC)
         {
             for (o = s; o != NULL; o = o->overload)
@@ -6120,8 +6157,8 @@ static void i_unit(NPascal *np, Unit *u)
         if (t->k == T_CLASS || t->k == T_OBJECT)
             i_classtable(e, &code, t);
         else if (t->k == T_INTF)
-            buf_printf(&code, "const NPIntfInfo %s__info = {\"%s\", %s};\n\n", i_classname(e, t), t->tsym != NULL ? t->tsym->name : "",
-                       t->parent != NULL ? i_fmt(e, "&%s__info", i_classname(e, t->parent)) : "NULL");
+            buf_printf(&code, "const NPIntfInfo %s__info = {\"%s\", %s, %s};\n\n", i_classname(e, t), t->tsym != NULL ? t->tsym->name : "",
+                       t->parent != NULL ? i_fmt(e, "&%s__info", i_classname(e, t->parent)) : "NULL", t->guid != NULL ? i_cstring(e, t->guid, (int)strlen(t->guid)) : "NULL");
     }
     /* the Rtti unit's tables of the unit's types */
     for (i = 0; i < u->types.n; i++)

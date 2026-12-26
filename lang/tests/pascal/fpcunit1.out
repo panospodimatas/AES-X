@@ -1,0 +1,88 @@
+25 run, 0 errors, 22 failures, 0 ignored, FALSE
+TChecks.Strings: "text" expected: <one> but was: <two>
+TChecks.Integers: "number" expected: <1> but was: <2>
+TChecks.Int64s:  expected: <1099511627776> but was: <2199023255552>
+TChecks.QWords: "big" expected: <18446744073709551615> but was: <0>
+TChecks.Doubles: "far" expected: <1.5> but was: <2.25>
+TChecks.Booleans:  expected: <True> but was: <False>
+TChecks.Chars: "letter" expected: <a> but was: <b>
+TChecks.Classes_: "class" expected: <TThing> but was: <<NIL>>
+TChecks.NotSame: "one object"expected not same
+TChecks.NotNull: not there
+TChecks.NullIntf: no interface
+TChecks.WrongClass: class: Exception EListError expected but EConvertError was raised
+TChecks.WrongMessage: msg: "Exception raised but exception property Message differs: " expected: <other> but was: <raised>
+TChecks.NoException: none: Exception EConvertError expected but no exception was raised
+TChecks.Formatted: 3 of four
+TChecks.DUnitEquals: "letters" expected: <a> but was: <b>
+TChecks.DUnitNotEquals: "letters" expected: not equal to <a> but was: <a>
+TChecks.DUnitFalse: it is
+Expected:
+"False"
+But was:
+"True"
+TChecks.DUnitIs: "kind" expected: <TStringList> but was: <TPlain>
+TChecks.DUnitFail: sum
+Expected:
+"1"
+But was:
+"2"
+TChecks.ExpectedMissing: it should : Exception EConvertError expected but no exception was raised
+TChecks.ExpectedOther: Exception raised but exception property Message differs:  expected: <lowered> but was: <raised>
+12 3 Parts
+suite "" 12
+suite "Parts" 9
+suite "Shared" 2
+suite "TShared" 2
+  TShared.First
+  end First
+  TShared.Second
+  end Second
+end suite "TShared"
+end suite "Shared"
+suite "Stages" 5
+suite "TStages" 5
+  TStages.InSetUp
+    error Exception [SETUP] up
+  end InSetUp
+  TStages.InTest
+    error EAbort test
+  end InTest
+  TStages.InTearDown
+    TRUE FALSE 2 [TEARDOWN] down
+  end InTearDown
+  TStages.Ignored
+    TRUE TRUE 1 not now
+  end Ignored
+  TStages.Nothing
+  end Nothing
+end suite "TStages"
+end suite "Stages"
+suite "TShared" 2
+  TShared.First
+  end First
+  TShared.Second
+  end Second
+end suite "TShared"
+end suite "Parts"
+once, before 2 tests of TShared
+suite "TShared" 2
+  TShared.First
+  end First
+  TShared.Second
+  end Second
+end suite "TShared"
+once, after
+suite "TPlain" 1
+  TPlain.
+    TRUE FALSE 1 TPlain does not inherit from TTestCase
+  end 
+end suite "TPlain"
+end suite ""
+12 run, 2 errors, 2 failures, 1 ignored, FALSE
+TRUE Nothing InTest TRUE TRUE 3
+12 run, 0 errors, 0 failures, 0 ignored, TRUE
+TStages.Nothing: Assert not called during test.
+NotThere(TStages): ByHand.NotThere: Method <NotThere> not found
+1 FALSE
+ expected: <Close> but was: <Read>

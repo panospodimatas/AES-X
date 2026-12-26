@@ -3360,6 +3360,25 @@ begin
   Result := TimeStamp.Time + Int64(TimeStamp.Date) * MSecsPerDay;
 end;
 
+procedure ShowException(ExceptObject: TObject; ExceptAddr: Pointer);
+var
+  S: string;
+  Msg: ShortString;
+begin
+  S := Format('Exception at %p: %s', [ExceptAddr, ExceptObject.ClassName]);
+  if ExceptObject is Exception then
+    S := S + ':'#10 + Exception(ExceptObject).Message;
+  if S[Length(S)] <> '.' then
+    S := S + '.';
+  if IsConsole then
+    WriteLn(S)
+  else if Assigned(OnShowException) then
+  begin
+    Msg := S;
+    OnShowException(Msg);
+  end;
+end;
+
 function ComposeDateTime(Date, Time: TDateTime): TDateTime;
 begin
   if Date < 0 then

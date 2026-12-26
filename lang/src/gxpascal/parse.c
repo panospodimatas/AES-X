@@ -3258,8 +3258,12 @@ static void i_method_impl_cls(P *p, Pos pos, Tok kind, Type *cls, const char *cn
             continue;
         if (nparams == 0 && result == NULL)
         {
-            pr = o;
-            break;
+            /* no header repeated: the one without parameters, else the first still to be written */
+            if (pr == NULL || o->nparams == 0)
+                pr = o;
+            if (o->nparams == 0)
+                break;
+            continue;
         }
         for (i = 0; same && i < nparams; i++)
             same = o->params[i].mode == params[i].mode && type_same(o->params[i].ty, params[i].ty);
@@ -3519,10 +3523,13 @@ static void i_routine(P *p, int interface)
     for (sym = prev; sym != NULL && sym->k == SK_PROC; sym = sym->overload)
     {
         Proc *o = sym->proc;
-        if (!o->defined && !o->external && (o->forward || o->ininterface) && !interface && (nparams == 0 && result == NULL ? 1 : i_same_params(o, params, nparams, result)))
+        if (!o->defined && !o->external && (o->forward || o->ininterface) && !interface && (nparams == 0 && result == NULL && !pr->forward ? 1 : i_same_params(o, params, nparams, result)))
         {
-            existing = o;
-            break;
+            /* no header repeated: the one without parameters, else the first still to be written */
+            if (existing == NULL || o->nparams == 0)
+                existing = o;
+            if (nparams > 0 || result != NULL || pr->forward || o->nparams == 0)
+                break;
         }
     }
     if (existing != NULL)
@@ -4762,11 +4769,15 @@ Node *p_statement(P *p)
             n->a = p_expr(p);
             if (n->a->ty == NULL || n->a->ty->k != T_CLASS)
                 np_error(p->np, n->a->pos, "raise needs an object of a class (an exception)");
-            /* raise E at Address: the address is the Atari's and Delphi's, not needed here */
+            /* raise E at Address: ExceptAddr gives it */
             if (TOK.k == TK_ID && np_eq(TOK.text, "at"))
             {
                 p_next(p);
-                (void)p_expr(p);
+                n->b = p_expr(p);
+                if (n->b->ty != NULL && n->b->ty->k != T_NIL)
+                    n->b = p_convert(p, n->b, p->np->t_ptr, "the address");
+                if (p_accept(p, TK_COMMA))
+                    (void)p_expr(p); /* (the frame) */
             }
         }
         else if (p->nhandlers == 0)

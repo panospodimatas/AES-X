@@ -15,6 +15,7 @@
 /* each thread's own frames */
 _Thread_local NPFrame *np_top = NULL;
 static _Thread_local void *i_exc = NULL;
+static _Thread_local void *i_excaddr, *i_handaddr; /* where it was raised; the handled one's */
 
 /*---------------------------------------------------------------------------*/
 
@@ -125,6 +126,105 @@ int np_supports(void *obj, const NPIntfInfo *info, NPIntf *out)
 
 /*---------------------------------------------------------------------------*/
 
+static int i_sameguid(const char *g, const uint8_t *id)
+{
+    /* the text's bytes in the record's order: D1, D2, D3 are numbers */
+    char b[40];
+    uint32_t d1;
+    uint16_t d2, d3;
+    int i;
+    memcpy(&d1, id, 4);
+    memcpy(&d2, id + 4, 2);
+    memcpy(&d3, id + 6, 2);
+    snprintf(b, sizeof(b), "{%08lX-%04X-%04X-%02X%02X-%02X%02X%02X%02X%02X%02X}", (unsigned long)d1, d2, d3, id[8], id[9], id[10], id[11], id[12], id[13], id[14], id[15]);
+    for (i = 0; b[i] != '\0'; i++)
+    {
+        if (toupper((unsigned char)g[i]) != b[i])
+            return 0;
+    }
+    return g[i] == '\0';
+}
+
+int32_t np_getinterface(void *obj, void *guid, void *out)
+{
+    const NPClass *c;
+    NPIntf r = {NULL, NULL};
+    for (c = obj != NULL ? ((NPObj *)obj)->_class : NULL; c != NULL && r.obj == NULL; c = c->parent)
+    {
+        const NPIntfEntry *e;
+        for (e = c->intfs; e != NULL && e->info != NULL && r.obj == NULL; e++)
+        {
+            if (e->info->guid != NULL && i_sameguid(e->info->guid, guid))
+            {
+                r.obj = obj;
+                r.t = e->t;
+            }
+        }
+    }
+    if (out != NULL)
+        np_iassign(out, r);
+    return r.obj != NULL;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* An interface is two pointers here; Pointer(I) is the place where they are kept, one for each pair ever asked
+   for (a hash table; an object's place in memory comes back for another, so it does not grow with every object) */
+static NPIntf **i_pairs;
+static uint32_t i_npairs, i_cappairs;
+static int32_t i_pairlock;
+
+static uint32_t i_pairslot(NPIntf i, NPIntf **tab, uint32_t cap)
+{
+    uint64_t h = ((uint64_t)(uintptr_t)i.obj ^ ((uint64_t)(uintptr_t)i.t << 7)) * 0x9E3779B97F4A7C15ull;
+    uint32_t k = (uint32_t)(h >> 32) & (cap - 1);
+    while (tab[k] != NULL && (tab[k]->obj != i.obj || tab[k]->t != i.t))
+        k = (k + 1) & (cap - 1);
+    return k;
+}
+
+void *np_i2ptr(NPIntf i)
+{
+    NPIntf *r;
+    uint32_t k;
+    if (i.obj == NULL)
+        return NULL;
+    while (np_ilcmpxchg(&i_pairlock, 1, 0) != 0)
+        ;
+    if ((i_npairs + 1) * 2 > i_cappairs)
+    {
+        uint32_t cap = i_cappairs != 0 ? i_cappairs * 2 : 64, j;
+        NPIntf **tab = calloc(cap, sizeof(NPIntf *));
+        if (tab == NULL)
+        {
+            np_ilxchg(&i_pairlock, 0);
+            np_runerror(203);
+        }
+        for (j = 0; j < i_cappairs; j++)
+        {
+            if (i_pairs[j] != NULL)
+                tab[i_pairslot(*i_pairs[j], tab, cap)] = i_pairs[j];
+        }
+        free(i_pairs);
+        i_pairs = tab;
+        i_cappairs = cap;
+    }
+    k = i_pairslot(i, i_pairs, i_cappairs);
+    r = i_pairs[k];
+    if (r == NULL && (r = malloc(sizeof(NPIntf))) != NULL)
+    {
+        *r = i;
+        i_pairs[k] = r;
+        i_npairs++;
+    }
+    np_ilxchg(&i_pairlock, 0);
+    if (r == NULL)
+        np_runerror(203);
+    return r;
+}
+
+/*---------------------------------------------------------------------------*/
+
 void np_ifini(void *p)
 {
     np_ifree((NPIntf *)p);
@@ -212,6 +312,21 @@ GxStr np_methodname(const NPClass *c, void *code)
     return NULL;
 }
 
+GxStr np_methodat(const NPClass *c, int32_t index, void **code)
+{
+    const NPPublished *p;
+    *code = NULL;
+    for (p = c != NULL ? c->pub : NULL; p != NULL && p->name != NULL; p++)
+    {
+        if (p->code != NULL && index-- == 0)
+        {
+            *code = p->code;
+            return gx_snew(p->name, (int32_t)strlen(p->name));
+        }
+    }
+    return NULL;
+}
+
 void *np_fieldaddress(void *obj, GxStr name)
 {
     const NPClass *c = obj != NULL ? ((NPObj *)obj)->_class : NULL;
@@ -268,6 +383,23 @@ static void i_unhandled(void *exc)
 
 /*---------------------------------------------------------------------------*/
 
+void np_raise_at(void *exc, void *addr)
+{
+#if !defined(__EMSCRIPTEN__)
+    if (addr == NULL)
+        addr = __builtin_return_address(0);
+#endif
+    i_excaddr = addr;
+    np_raise(exc);
+}
+
+void *np_exc_addr(void)
+{
+    return i_handaddr;
+}
+
+/*---------------------------------------------------------------------------*/
+
 void np_raise(void *exc)
 {
     if (exc == NULL)
@@ -303,6 +435,7 @@ void *np_exc_take(void)
     void *e = i_exc;
     i_exc = NULL;
     i_handling = e;
+    i_handaddr = i_excaddr;
     return e;
 }
 

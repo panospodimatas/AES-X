@@ -1,0 +1,56 @@
+== -a,--beta=2,-c,x,file
+[]
+beta=2,c=x | file
+TRUE TRUE FALSE "x" ""
+x;2;
+1
+== -ab,-c,one,-c,two,--beta=three,--gamma
+[]
+c=one,c=two,beta=three | 
+FALSE TRUE FALSE "two" ""
+two;one;three;
+0
+== -z,-,--alpha=1,--beta,--none,v
+[Invalid option at position 1: "z" / Invalid option at position 2: "-" / Option at position 3 does not allow an argument: alpha / Option at position 4 needs an argument : beta / Invalid option at position 5: "none"]
+alpha=1 | v
+TRUE TRUE FALSE "" ""
+;
+list error
+== -d,opt,-d,--gamma=g=h
+[]
+d=opt,gamma=g=h | 
+FALSE FALSE FALSE "" "g=h"
+
+0
+== -A,--ALPHA,--file=F
+[Invalid option at position 1: "A" / Invalid option at position 2: "ALPHA" / Invalid option at position 3: "file"]
+file=F | 
+FALSE FALSE FALSE "" ""
+
+list error
+== -A,--ALPHA,--file=F
+[]
+file=F | 
+TRUE FALSE TRUE "" ""
+
+0
+== /a,-x,//beta=1
+[]
+beta=1 | -x
+TRUE TRUE FALSE "1" ""
+1;
+1
+
+log 1 one
+log 2 2 and three
+log 3 seen
+round 1
+round 2
+told second
+round 3
+Title TRUE 3 TRUE
+round 2
+told second
+2 9
+TRUE TRUE
+TRUE TRUE

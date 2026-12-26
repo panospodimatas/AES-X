@@ -1,0 +1,24 @@
+0 part 10
+1 part 20
+2 part 30
+removed 1
+0 part 10
+1 part 30
+TRUE 1 2
+TRUE thing 2
+FALSE TRUE
+{A0A0A0A0-1111-2222-3333-444455556666} TRUE FALSE
+TRUE thing 2 FALSE
+TRUE TRUE thing 2 2
+TRUE 1
+2
+one left
+thing freed at 2
+none left
+weak: thing 0, 1
+1
+thing freed at 0
+there 4660
+again 77
+TRUE
+TRUE TRUE

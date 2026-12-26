@@ -135,7 +135,7 @@ void np_throw(int32_t code, GxStr msg)
         i_inhook = 0;
         if (msg == NULL)
             gx_sfree(&m);
-        np_raise(exc);
+        np_raise_at(exc, NULL);
     }
     np_error_halt(code, msg != NULL ? gx_cstr(msg) : NULL);
 }
@@ -154,7 +154,7 @@ void np_throwc(int32_t code, const char *msg)
         exc = i_hook(code, m);
         i_inhook = 0;
         gx_sfree(&m);
-        np_raise(exc);
+        np_raise_at(exc, NULL);
     }
     np_throw(code, m);
 }
@@ -975,6 +975,62 @@ GxStr np_getcurrentdir(void)
         return NULL;
     return gx_snew(b, (int32_t)strlen(b));
 #endif
+}
+
+/*---------------------------------------------------------------------------*/
+
+#if defined(_WIN32)
+static GxStr i_env(int32_t index, int32_t *count)
+{
+    wchar_t *all = GetEnvironmentStringsW(), *p = all;
+    GxStr r = NULL;
+    int32_t n = 0;
+    for (; p != NULL && *p; p += wcslen(p) + 1)
+    {
+        if (++n == index)
+        {
+            int len = WideCharToMultiByte(CP_UTF8, 0, p, -1, NULL, 0, NULL, NULL);
+            char *u = malloc((size_t)(len > 0 ? len : 1));
+            if (u != NULL && len > 0)
+            {
+                WideCharToMultiByte(CP_UTF8, 0, p, -1, u, len, NULL, NULL);
+                r = gx_snew(u, len - 1);
+            }
+            free(u);
+        }
+    }
+    if (all != NULL)
+        FreeEnvironmentStringsW(all);
+    *count = n;
+    return r;
+}
+#else
+extern char **environ;
+static GxStr i_env(int32_t index, int32_t *count)
+{
+    GxStr r = NULL;
+    int32_t n = 0;
+    for (; environ != NULL && environ[n] != NULL; n++)
+    {
+        if (n + 1 == index)
+            r = gx_snew(environ[n], (int32_t)strlen(environ[n]));
+    }
+    *count = n;
+    return r;
+}
+#endif
+
+int32_t np_envcount(void)
+{
+    int32_t n;
+    (void)i_env(0, &n);
+    return n;
+}
+
+GxStr np_envstr(int32_t index)
+{
+    int32_t n;
+    return i_env(index, &n);
 }
 
 /*---------------------------------------------------------------------------*/

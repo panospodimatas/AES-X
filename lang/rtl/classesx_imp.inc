@@ -615,6 +615,248 @@ begin
   Result := FData;
 end;
 
+{ ---- TInterfaceList ---- }
+
+constructor TInterfaceListEnumerator.Create(AList: TInterfaceList);
+begin
+  inherited Create;
+  FList := AList;
+  FPosition := -1;
+end;
+
+function TInterfaceListEnumerator.GetCurrent: IUnknown;
+begin
+  Result := FList[FPosition];
+end;
+
+function TInterfaceListEnumerator.MoveNext: Boolean;
+begin
+  Inc(FPosition);
+  Result := FPosition < FList.Count;
+end;
+
+constructor TInterfaceList.Create;
+begin
+  inherited Create;
+  InitCriticalSection(FLock);
+end;
+
+destructor TInterfaceList.Destroy;
+begin
+  Clear;
+  DoneCriticalSection(FLock);
+  inherited Destroy;
+end;
+
+procedure TInterfaceList.Lock;
+begin
+  EnterCriticalSection(FLock);
+end;
+
+procedure TInterfaceList.Unlock;
+begin
+  LeaveCriticalSection(FLock);
+end;
+
+procedure TInterfaceList.CheckIndex(I, Limit: Integer);
+begin
+  if (I < 0) or (I >= Limit) then
+    raise EListError.CreateFmt('List index out of bounds (%d)', [I]);
+end;
+
+procedure TInterfaceList.Grow;
+begin
+  if FCount = Length(FItems) then
+    SetLength(FItems, FCount + FCount div 2 + 4);
+end;
+
+function TInterfaceList.Get(I: Integer): IUnknown;
+begin
+  Lock;
+  try
+    CheckIndex(I, FCount);
+    Result := FItems[I];
+  finally
+    Unlock;
+  end;
+end;
+
+procedure TInterfaceList.Put(I: Integer; Item: IUnknown);
+begin
+  Lock;
+  try
+    CheckIndex(I, FCount);
+    FItems[I] := Item;
+  finally
+    Unlock;
+  end;
+end;
+
+function TInterfaceList.GetCapacity: Integer;
+begin
+  Result := Length(FItems);
+end;
+
+function TInterfaceList.GetCount: Integer;
+begin
+  Result := FCount;
+end;
+
+procedure TInterfaceList.SetCapacity(NewCapacity: Integer);
+begin
+  Lock;
+  try
+    if NewCapacity < FCount then
+      raise EListError.CreateFmt('List capacity (%d) exceeded.', [NewCapacity]);
+    SetLength(FItems, NewCapacity);
+  finally
+    Unlock;
+  end;
+end;
+
+procedure TInterfaceList.SetCount(NewCount: Integer);
+var
+  I: Integer;
+begin
+  Lock;
+  try
+    if NewCount < 0 then
+      raise EListError.CreateFmt('List count out of bounds (%d)', [NewCount]);
+    if NewCount > Length(FItems) then
+      SetLength(FItems, NewCount);
+    for I := NewCount to FCount - 1 do
+      FItems[I] := nil;
+    FCount := NewCount;
+  finally
+    Unlock;
+  end;
+end;
+
+procedure TInterfaceList.Clear;
+begin
+  Lock;
+  try
+    FCount := 0;
+    FItems := nil;
+  finally
+    Unlock;
+  end;
+end;
+
+procedure TInterfaceList.Delete(Index: Integer);
+var
+  I: Integer;
+begin
+  Lock;
+  try
+    CheckIndex(Index, FCount);
+    for I := Index to FCount - 2 do
+      FItems[I] := FItems[I + 1];
+    Dec(FCount);
+    FItems[FCount] := nil;
+  finally
+    Unlock;
+  end;
+end;
+
+procedure TInterfaceList.Exchange(Index1, Index2: Integer);
+var
+  T: IUnknown;
+begin
+  Lock;
+  try
+    CheckIndex(Index1, FCount);
+    CheckIndex(Index2, FCount);
+    T := FItems[Index1];
+    FItems[Index1] := FItems[Index2];
+    FItems[Index2] := T;
+  finally
+    Unlock;
+  end;
+end;
+
+function TInterfaceList.First: IUnknown;
+begin
+  Result := Get(0);
+end;
+
+function TInterfaceList.Last: IUnknown;
+begin
+  Result := Get(FCount - 1);
+end;
+
+function TInterfaceList.GetEnumerator: TInterfaceListEnumerator;
+begin
+  Result := TInterfaceListEnumerator.Create(Self);
+end;
+
+function TInterfaceList.IndexOf(const Item: IUnknown): Integer;
+begin
+  Lock;
+  try
+    Result := 0;
+    while (Result < FCount) and (FItems[Result] <> Item) do
+      Inc(Result);
+    if Result = FCount then
+      Result := -1;
+  finally
+    Unlock;
+  end;
+end;
+
+function TInterfaceList.Add(Item: IUnknown): Integer;
+begin
+  Lock;
+  try
+    Grow;
+    Result := FCount;
+    FItems[Result] := Item;
+    Inc(FCount);
+  finally
+    Unlock;
+  end;
+end;
+
+procedure TInterfaceList.Insert(I: Integer; Item: IUnknown);
+var
+  K: Integer;
+begin
+  Lock;
+  try
+    CheckIndex(I, FCount + 1);
+    Grow;
+    for K := FCount downto I + 1 do
+      FItems[K] := FItems[K - 1];
+    FItems[I] := Item;
+    Inc(FCount);
+  finally
+    Unlock;
+  end;
+end;
+
+function TInterfaceList.Remove(Item: IUnknown): Integer;
+begin
+  Lock;
+  try
+    Result := IndexOf(Item);
+    if Result >= 0 then
+      Delete(Result);
+  finally
+    Unlock;
+  end;
+end;
+
+function TInterfaceList.Expand: TInterfaceList;
+begin
+  Lock;
+  try
+    Grow;
+  finally
+    Unlock;
+  end;
+  Result := Self;
+end;
+
 { ---- TThreadList ---- }
 
 constructor TThreadList.Create;
@@ -699,11 +941,12 @@ begin
     Result := -1;
 end;
 
-{ (gxPascal's interfaces are its classes' own: no interface by its GUID here) }
 function TInterfacedPersistent.QueryInterface(const IID: TGUID; out Obj): HResult;
 begin
-  Pointer(Obj) := nil;
-  Result := HResult($80004002);
+  if GetInterface(IID, Obj) then
+    Result := 0
+  else
+    Result := HResult($80004002);
 end;
 
 procedure TInterfacedPersistent.AfterConstruction;

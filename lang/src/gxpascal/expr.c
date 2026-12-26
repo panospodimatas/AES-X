@@ -4,6 +4,7 @@
  */
 
 #include "parse.inl"
+#include <ctype.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -499,6 +500,47 @@ static Node *i_conv_op(P *p, Node *e, Type *to, int explicit)
 
 /*---------------------------------------------------------------------------*/
 
+/* System's TGUID */
+static int i_isguid(P *p, const Type *t)
+{
+    return t != NULL && t->k == T_RECORD && t->nfields == 4 && t->unit == p->np->sysunit && t->tsym != NULL && np_eq(t->tsym->name, "TGUID");
+}
+
+/* '{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}' as a TGUID constant, or NULL */
+static Node *i_guid_node(P *p, Type *t, const char *g, Pos pos)
+{
+    static const int at[16] = {1, 3, 5, 7, 10, 12, 15, 17, 20, 22, 25, 27, 29, 31, 33, 35};
+    unsigned v[16];
+    Node *n, *d4;
+    int i;
+    if (g == NULL || strlen(g) != 38 || g[0] != '{' || g[37] != '}' || g[9] != '-' || g[14] != '-' || g[19] != '-' || g[24] != '-')
+        return NULL;
+    for (i = 0; i < 16; i++)
+    {
+        const char *hex = "0123456789abcdef";
+        const char *h = strchr(hex, tolower((unsigned char)g[at[i]])), *l = strchr(hex, tolower((unsigned char)g[at[i] + 1]));
+        if (h == NULL || l == NULL)
+            return NULL;
+        v[i] = (unsigned)((h - hex) << 4 | (l - hex));
+    }
+    n = node_new(p, E_AGG, pos);
+    n->ty = t;
+    n->nargs = 4;
+    n->args = ar_alloc(p->np, sizeof(Node *) * 4);
+    n->args[0] = i_int_node(p, (int64_t)v[0] << 24 | v[1] << 16 | v[2] << 8 | v[3], t->fields[0]->ty, pos);
+    n->args[1] = i_int_node(p, v[4] << 8 | v[5], t->fields[1]->ty, pos);
+    n->args[2] = i_int_node(p, v[6] << 8 | v[7], t->fields[2]->ty, pos);
+    d4 = n->args[3] = node_new(p, E_AGG, pos);
+    d4->ty = t->fields[3]->ty;
+    d4->nargs = 8;
+    d4->args = ar_alloc(p->np, sizeof(Node *) * 8);
+    for (i = 0; i < 8; i++)
+        d4->args[i] = i_int_node(p, v[8 + i], d4->ty->base, pos);
+    return n;
+}
+
+/*---------------------------------------------------------------------------*/
+
 int p_assignable(P *p, Type *to, Node *e)
 {
     Type *from = e->ty;
@@ -508,6 +550,9 @@ int p_assignable(P *p, Type *to, Node *e)
         return 1;
     /* a routine or method for a "reference to" */
     if (to->k == T_INTF && to->isref && i_ref_closure(p, e, to) != NULL)
+        return 1;
+    /* an interface's name where a TGUID is wanted */
+    if (i_isguid(p, to) && e->k == E_CONST && ((e->v.k == V_CLASS && e->v.cls->k == T_INTF && e->v.cls->guid != NULL) || (e->v.k == V_STR && e->v.slen == 38)))
         return 1;
     /* a record's Implicit operator */
     if (i_ops(p, to, from) && i_conv_op(p, e, to, 0) != NULL)
@@ -549,7 +594,7 @@ int p_assignable(P *p, Type *to, Node *e)
             return 1;
         if (from->k == T_PTR && (to->base == NULL || from->base == NULL))
             return 1;
-        if (to->base == NULL && (from->k == T_CLASS || from->k == T_CLASSREF))
+        if (to->base == NULL && (from->k == T_CLASS || from->k == T_CLASSREF || from->k == T_INTF))
             return 1;
         /* Turbo Pascal: a pointer to a descendant object is a pointer to its ancestor */
         if (from->k == T_PTR && to->base->k == T_OBJECT && from->base->k == T_OBJECT && class_descends(from->base, to->base))
@@ -717,6 +762,14 @@ Node *p_convert(P *p, Node *e, Type *to, const char *what)
             return c;
         }
     }
+    if (i_isguid(p, to) && e->k == E_CONST && (e->v.k == V_CLASS || e->v.k == V_STR))
+    {
+        Node *g = i_guid_node(p, to, e->v.k == V_CLASS ? e->v.cls->guid : ar_strndup(p->np, e->v.s, (size_t)e->v.slen), e->pos);
+        if (g != NULL)
+            return g;
+        np_error(p->np, e->pos, "a GUID is written '{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}'");
+        return e;
+    }
     /* constants: folded to the wanted type */
     if (e->k == E_CONST)
     {
@@ -859,7 +912,7 @@ Node *p_convert(P *p, Node *e, Type *to, const char *what)
             return i_conv_node(p, e, to);
         if (from->k == T_ARRAY)
             return i_conv_node(p, e, to); /* array of Char as PChar: its first element's address */
-        if (to->base == NULL && (from->k == T_CLASS || from->k == T_CLASSREF))
+        if (to->base == NULL && (from->k == T_CLASS || from->k == T_CLASSREF || from->k == T_INTF))
             return i_conv_node(p, e, to);
         return e;
     case T_REAL:
@@ -1606,7 +1659,8 @@ static Node **i_match_args(P *p, Node **args, int nargs, Param *params, int npar
         }
         else
         {
-            s += 1;
+            /* nil: an untyped pointer before a typed one, an object or an interface (Free Pascal) */
+            s += a->ty->k == T_NIL && pa->ty->k == T_PTR && pa->ty->base == NULL ? 2 : 1;
             if (i_pwchar(pa->ty) && a->k == E_CONST)
                 far += 8; /* a constant string: a PChar's before a PWideChar's */
         }
@@ -2393,6 +2447,10 @@ static Node *i_typecast(P *p, Type *t, Pos pos)
         ; /* TFoo(x): unchecked, as Delphi */
     else if ((t->k == T_PTR || t->k == T_PROC || t->k == T_DYN) && (e->ty->k == T_PTR || e->ty->k == T_NIL || e->ty->k == T_INT || e->ty->k == T_PROC || e->ty->k == T_DYN || e->k == E_PROCREF))
         ;
+    else if ((t->k == T_PTR || t->k == T_INT) && e->ty->k == T_INTF)
+        ; /* Pointer(I): the interface kept in a list, not counted */
+    else if (t->k == T_INTF && (e->ty->k == T_PTR || e->ty->k == T_NIL))
+        ; /* IFoo(P): it back */
     else if (t->k == T_INT && (e->ty->k == T_PTR || e->ty->k == T_NIL || e->ty->k == T_PROC || e->ty->k == T_CLASS || e->ty->k == T_CLASSREF))
         ;
     else if ((t->k == T_STR || t->k == T_SSTR) && (i_strlike(e->ty) || i_pchar(e->ty) || i_pwchar(e->ty) || (i_charr(e->ty) && e->lvalue)))
@@ -2438,6 +2496,11 @@ static Node *i_typecast(P *p, Type *t, Pos pos)
     n->lvalue = (e->lvalue && (t->size == e->ty->size || t->size == 0 || e->ty->size == 0) && !(type_ordinal(t) && type_ordinal(e->ty) == 0 && e->ty->k == T_REAL)) || e->ty->k == T_UNTYPED;
     /* PChar(S) of a string is np_s2pchar's result, not S's bytes: no variable (PByte(PChar(S)) took its address) */
     if (i_pchar(t) && (e->ty->k == T_STR || e->ty->k == T_SSTR))
+        n->lvalue = 0;
+    /* Pointer(I) := P (a reference that does not count): only assigned to, no variable in place */
+    if (e->ty->k == T_INTF && t->k != T_INTF)
+        n->lvalue = t->k == T_PTR && e->lvalue;
+    if (t->k == T_INTF && (e->ty->k == T_PTR || e->ty->k == T_NIL))
         n->lvalue = 0;
     return n;
 }
@@ -3303,6 +3366,15 @@ int64_t p_constint(P *p, Type **ty)
 Node *p_typedconst(P *p, Type *ty)
 {
     Pos pos = TOK.pos;
+    if (i_isguid(p, ty) && TOK.k == TK_STR)
+    {
+        /* IID: TGUID = '{...}' */
+        Node *s = p_expr(p), *g = s->k == E_CONST && s->v.k == V_STR ? i_guid_node(p, ty, ar_strndup(p->np, s->v.s, (size_t)s->v.slen), pos) : NULL;
+        if (g != NULL)
+            return g;
+        np_error(p->np, pos, "a GUID is written '{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}'");
+        return s;
+    }
     if (ty->k == T_ARRAY)
     {
         Node *n = node_new(p, E_AGG, pos);
@@ -4191,8 +4263,16 @@ Node *p_builtin(P *p, Sym *sym, Pos pos, int statement)
         /* Supports(obj, IFoo[, out I]): does its class implement IFoo */
         if (a[0]->ty->k != T_CLASS && a[0]->ty->k != T_INTF)
             np_error(np, a[0]->pos, "Supports needs an object or an interface");
+        if (i_isguid(p, a[1]->ty))
+        {
+            /* Supports(Obj, IID[, I]): the interface by its GUID */
+            if (na == 3)
+                i_need_var(p, a[2], "Supports");
+            n->ty = np->t_bool;
+            return n;
+        }
         if (a[1]->k != E_CONST || a[1]->v.k != V_CLASS || a[1]->v.cls->k != T_INTF)
-            np_error(np, a[1]->pos, "Supports needs an interface's name");
+            np_error(np, a[1]->pos, "Supports needs an interface's name or a TGUID");
         if (na == 3)
         {
             i_need_var(p, a[2], "Supports");

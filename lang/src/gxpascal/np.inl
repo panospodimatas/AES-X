@@ -349,6 +349,7 @@ struct _type_t
     Vec intfs;          /* T_CLASS: the interfaces it says it implements */
     Proc *vproc_unused;
     Type *helperfor;    /* a class or record helper (a T_RECORD of members, no fields): the type it helps */
+    const char *guid;   /* T_INTF: its ['{...}'] */
     int isref;          /* T_INTF: "reference to procedure/function": params, nparams, result say which; its Invoke */
     struct _generic_t *ofgen; /* an instance of a generic type (TList<Integer>): which, and with what */
     Type **genargs;

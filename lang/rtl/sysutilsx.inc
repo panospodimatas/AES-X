@@ -409,6 +409,16 @@ function StrToCurr(const S: string; const AFormatSettings: TFormatSettings): Cur
 function TryStrToCurr(const S: string; out Value: Currency): Boolean; overload;
 function TryStrToCurr(const S: string; out Value: Currency; const AFormatSettings: TFormatSettings): Boolean; overload;
 function StrToCurrDef(const S: string; Default: Currency): Currency;
+type
+  { a log's entries }
+  TEventType = (etCustom, etInfo, etWarning, etError, etDebug);
+  TEventTypes = set of TEventType;
+
+var
+  { where ShowException's message goes when there is no console }
+  OnShowException: procedure(var Msg: ShortString) = nil;
+
+procedure ShowException(ExceptObject: TObject; ExceptAddr: Pointer);
 function TryStrToBool(const S: string; out Value: Boolean): Boolean;
 function DateToStr(const DateTime: TDateTime; const AFormatSettings: TFormatSettings): string; overload;
 function TimeToStr(const DateTime: TDateTime; const AFormatSettings: TFormatSettings): string; overload;

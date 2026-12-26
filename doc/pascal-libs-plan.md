@@ -69,10 +69,10 @@ their licences. GemX's tree is only read, never changed.
 ## Group 5: later
 
 PNG and JPEG reading (`fpimage`, `fpreadpng`, `fpreadjpeg`; AESXCL already reads both through stb_image, so these
-can be a thin layer); PDF writing (`fppdf`); FPCUnit (`fpcunit`, `testregistry`, a console runner). SQLDB
-(`sqldb`, `db`, `sqlite3conn`: SQLite only) is done, see the status. Each one is planned when it comes up.
+can be a thin layer); PDF writing (`fppdf`). SQLDB (`sqldb`, `db`, `sqlite3conn`: SQLite only) and FPCUnit
+(`fpcunit`, `testregistry`, a console runner) are done, see the status. Each one is planned when it comes up.
 
-Never ranked, so not planned: uriparser, character, fgl, system.uitypes, system.netencoding, getopts, custapp and
+Never ranked, so not planned: uriparser, character, fgl, system.uitypes, system.netencoding, getopts and
 the rest of `result.txt`. Easy ones (getopts, fgl, uriparser) can join group 4 if a program needs them.
 
 **Left out** (the GemX session's "we can skip"): the web server (fphttpserver, fpweb), COM (comobj, activex),
@@ -283,3 +283,31 @@ Google and Office APIs, GTK, the MySQL, PostgreSQL and Oracle units.
   100,000 records written, read, sorted and searched: as fast as Free Pascal or faster, but for a filter.
   All of it run on Windows (176), Linux x64 (187), FreeBSD x64 (186), the web (172), TOS (172); the new tests and
   those near them (30) on NetBSD riscv64 and Linux riscv32.
+- 2026-12-27: FPCUnit (group 5): `fpcunit`, `testregistry`, `testdecorator`, `testutils`, `fpcunitreport`, the reports
+  `plaintestreport`, `xmltestreport` and `latextestreport`, the runners `consoletestrunner` and `simpletestrunner`,
+  `ubmockobject`, and `custapp` (TCustomApplication with its options), which the runners stand on. On every target.
+  Tests fpcunit1 (every check, passed and failed; suites, registry, decorators, a mock) and fpcunit2 (the runner's
+  options and its four formats) print what FPC prints. Free Pascal's own tests of fpcunit, run from outside the
+  repository, pass, all 96 (FPC 3.2.2's own unit fails one of them with an access violation). The runner with 41 command
+  lines and custapp's options with 530 did as FPC does, but for these: the help text is ours; `-ca`, a group with an
+  option that needs an argument before its end, where FPC reads past the string; a test without a name in `--list`
+  as text, where FPC prints what was in memory; `CheckOptions` follows an overridden `GetParams` (test custapp1).
+  Differences: a failure's place is an address, there are no line numbers; `string` and UnicodeString, Currency and
+  Double are one type here, so one overload stands for both; minutes in a report are minutes (FPC writes the month).
+  Not there: `testreport` and `digesttestreport`; `xmlreporter`, whose original is under the GPL (`xmltestreport` does
+  the same); custapp's SingleInstance.
+  Found on the way, in the compiler and run time, all fixed:
+  - interfaces and pointers: `Pointer(I)`, `IFoo(P)`, `Pointer(I) := P` (a reference that does not count) and an
+    interface where a Pointer is wanted. Tests: intfptr, intflist.
+  - an interface's GUID was read and forgotten: `GetInterface`, `Supports` with a TGUID, `IID: TGUID = '{...}'`, an
+    interface's name as a TGUID, `QueryInterface`. TComponent has IInterface, as FPC's. Test: intfptr.
+  - `raise E at Address` and `ExceptAddr`. Test: intfptr.
+  - a virtual constructor called from another of the object's constructors ran the ancestor's, not the
+    descendant's. Test: ctorself.
+  - a body without its header (`constructor TFoo.Create;`) was taken for the first overload, not for the one without
+    parameters; `procedure P; overload; forward;` after another P for that one's body. Test: ctorself.
+  - `nil` for overloads with TObject and Pointer was refused as ambiguous: the untyped pointer's, as FPC. Test: intflist.
+  New in the run time: TInterfaceList, `ShowException`, `OnShowException`, TEventType, `GetEnvironmentVariableCount`,
+  `GetEnvironmentString`, `IsConsole`, `BackTraceStrFunc`.
+  All of it run on Windows (182), Linux x64 (193), FreeBSD x64 (192), the web (178), TOS (178); the new tests and those near
+  them (42) on NetBSD riscv64 and Linux riscv32.

@@ -331,7 +331,7 @@ type
   TComponentStyle = set of TComponentStyleItem;
   TGetChildProc = procedure(Child: TComponent) of object;
 
-  TComponent = class(TPersistent)
+  TComponent = class(TPersistent, IInterface)
   private
     FOwner: TComponent;
     FName: TComponentName;
@@ -356,6 +356,10 @@ type
     procedure WriteState(Writer: TWriter); virtual;
     procedure SetChildOrder(Child: TComponent; Order: Integer); virtual;
     procedure SetParentComponent(Value: TComponent); virtual;
+    { a component that has interfaces is not freed by them }
+    function QueryInterface(const IID: TGUID; out Obj): HRESULT; virtual;
+    function _AddRef: Integer;
+    function _Release: Integer;
   public
     constructor Create(AOwner: TComponent); virtual;
     destructor Destroy; override;
@@ -1836,6 +1840,24 @@ begin
 end;
 
 { TComponent }
+
+function TComponent.QueryInterface(const IID: TGUID; out Obj): HRESULT;
+begin
+  if GetInterface(IID, Obj) then
+    Result := 0
+  else
+    Result := HRESULT($80004002);
+end;
+
+function TComponent._AddRef: Integer;
+begin
+  Result := -1;
+end;
+
+function TComponent._Release: Integer;
+begin
+  Result := -1;
+end;
 
 constructor TComponent.Create(AOwner: TComponent);
 begin

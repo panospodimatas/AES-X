@@ -1,0 +1,17 @@
+base
+next
+base s
+5 Yy,Mm,Zz,Aa,Bb TRUE
+base
+next
+base 1
+5 Yy,Mm,Zz,Aa,Bb TRUE
+base
+next
+other 3
+5 Yy,Mm,Zz,Aa,Bb TRUE
+base
+base 2
+0 Mm,Zz,Aa,Bb TRUE
+none
+3

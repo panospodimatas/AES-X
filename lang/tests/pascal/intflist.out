@@ -1,0 +1,30 @@
+0
+1
+2
+3
+4
+TRUE
+5: 1 2 3 4 5
+(1 freed) 
+5: 5 10 3 4 2
+2 2 -1 5 2
+(5 freed) 
+6: nil 10 4 2 nil nil
+FALSE TRUE TRUE TRUE FALSE FALSE 
+EListError
+(4 freed) (2 freed) 
+20 3
+(10 freed) 
+(3 freed) 
+pointer FALSE
+untyped FALSE
+pointer
+pointer
+pointer FALSE
+pointer TRUE
+object TRUE
+interface
+class
+object
+TRUE TRUE 7 1
+(7 freed) 

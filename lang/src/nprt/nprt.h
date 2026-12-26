@@ -565,6 +565,8 @@ int32_t np_dispatch(void *self, void *msg, int32_t str);
    method by name, a method's name by its code, an object's published field by name */
 void *np_methodaddress(const NPClass *c, GxStr name);
 GxStr np_methodname(const NPClass *c, void *code);
+/* the class's own published method at the index (0 ...), NULL after the last */
+GxStr np_methodat(const NPClass *c, int32_t index, void **code);
 void *np_fieldaddress(void *obj, GxStr name);
 
 /* An object of a class starts with its class's table */
@@ -658,6 +660,7 @@ struct npintfinfo_s
 {
     const char *name;
     const NPIntfInfo *parent;
+    const char *guid;           /* '{...}', NULL when it has none */
 };
 
 /* A class table's interfaces: each with the class's table for it; the list ends with NULL */
@@ -681,6 +684,15 @@ NPIntf np_getintf(void *obj, const NPIntfInfo *info);
 NPIntf np_getintf_x(void *obj, const NPIntfInfo *info);
 /* Supports(obj, IFoo, I): out gets a reference of its own */
 int np_supports(void *obj, const NPIntfInfo *info, NPIntf *out);
+/* TObject.GetInterface: the interface with this TGUID (out, an interface variable or NULL, gets a reference) */
+int32_t np_getinterface(void *obj, void *guid, void *out);
+/* Pointer(I) and IFoo(P): a pointer that stands for the interface, the same one each time; nothing counted */
+void *np_i2ptr(NPIntf i);
+static inline NPIntf np_ptr2i(const void *p)
+{
+    NPIntf r = {NULL, NULL};
+    return p != NULL ? *(const NPIntf *)p : r;
+}
 
 static inline void np_iaddref(NPIntf i)
 {
@@ -807,6 +819,9 @@ static inline void np_untry(NPFrame *f)
 
 /* Raises the exception (an object of a class): the cleanup frames up to the next try release theirs */
 NP_NORETURN void np_raise(void *exc);
+/* raise E [at Address]: ExceptAddr gives the address, without one the raise's own */
+NP_NORETURN void np_raise_at(void *exc, void *addr);
+void *np_exc_addr(void);
 /* In a handler: the exception being handled */
 void *np_exc_take(void);
 /* After a handler: the exception's destructor */
@@ -914,6 +929,9 @@ int np_createdir(GxStr name);
 int np_removedir(GxStr name);
 GxStr np_getcurrentdir(void);
 GxStr np_getenv(GxStr name);
+/* the environment's strings, NAME=value, from 1 */
+int32_t np_envcount(void);
+GxStr np_envstr(int32_t index);
 void np_sleep(int32_t ms);
 int64_t np_tickcount(void);
 GxStr np_syserrormessage(int32_t code);
