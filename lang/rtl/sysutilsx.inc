@@ -389,3 +389,48 @@ function GetLastOSError: Integer;
 function ExecuteProcess(const Path: string; const ComLine: string): Integer; overload;
 function ExecuteProcess(const Path: string; const ComLine: array of string): Integer; overload;
 procedure Beep;
+
+{ numbers and dates by the FormatSettings given (the last parameter), and Currency's (a Double here) }
+function Format(const Fmt: string; const Args: array of const; const AFormatSettings: TFormatSettings): string; overload;
+function FloatToStr(Value: Double; const AFormatSettings: TFormatSettings): string; overload;
+function FloatToStrF(Value: Double; Format: TFloatFormat; Precision, Digits: Integer; const AFormatSettings: TFormatSettings): string; overload;
+function FormatFloat(const Fmt: string; Value: Double; const AFormatSettings: TFormatSettings): string; overload;
+function StrToFloat(const S: string; const AFormatSettings: TFormatSettings): Double; overload;
+function StrToFloatDef(const S: string; const Default: Double; const AFormatSettings: TFormatSettings): Double; overload;
+function TryStrToFloat(const S: string; out Value: Double; const AFormatSettings: TFormatSettings): Boolean; overload;
+function CurrToStr(Value: Currency): string; overload;
+function CurrToStr(Value: Currency; const AFormatSettings: TFormatSettings): string; overload;
+function CurrToStrF(Value: Currency; Format: TFloatFormat; Digits: Integer): string; overload;
+function CurrToStrF(Value: Currency; Format: TFloatFormat; Digits: Integer; const AFormatSettings: TFormatSettings): string; overload;
+function FormatCurr(const Format: string; Value: Currency): string; overload;
+function FormatCurr(const Format: string; Value: Currency; const AFormatSettings: TFormatSettings): string; overload;
+function StrToCurr(const S: string): Currency; overload;
+function StrToCurr(const S: string; const AFormatSettings: TFormatSettings): Currency; overload;
+function TryStrToCurr(const S: string; out Value: Currency): Boolean; overload;
+function TryStrToCurr(const S: string; out Value: Currency; const AFormatSettings: TFormatSettings): Boolean; overload;
+function StrToCurrDef(const S: string; Default: Currency): Currency;
+function TryStrToBool(const S: string; out Value: Boolean): Boolean;
+function DateToStr(const DateTime: TDateTime; const AFormatSettings: TFormatSettings): string; overload;
+function TimeToStr(const DateTime: TDateTime; const AFormatSettings: TFormatSettings): string; overload;
+function DateTimeToStr(const DateTime: TDateTime; const AFormatSettings: TFormatSettings; ForceTimeIfZero: Boolean = False): string; overload;
+function FormatDateTime(const Fmt: string; DateTime: TDateTime; const AFormatSettings: TFormatSettings): string; overload;
+procedure DateTimeToString(out Result: string; const FormatStr: string; const DateTime: TDateTime); overload;
+procedure DateTimeToString(out Result: string; const FormatStr: string; const DateTime: TDateTime; const AFormatSettings: TFormatSettings); overload;
+
+type
+  { days since 1 January 1 (that day 1), and milliseconds since midnight }
+  TTimeStamp = record
+    Time: LongInt;
+    Date: LongInt;
+  end;
+  TFileName = string;
+  PTimeStamp = ^TTimeStamp;
+
+const
+  DateDelta = 693594;
+
+function DateTimeToTimeStamp(DateTime: TDateTime): TTimeStamp;
+function TimeStampToDateTime(const TimeStamp: TTimeStamp): TDateTime;
+function MSecsToTimeStamp(MSecs: Comp): TTimeStamp;
+function TimeStampToMSecs(const TimeStamp: TTimeStamp): Comp;
+function ComposeDateTime(Date, Time: TDateTime): TDateTime;

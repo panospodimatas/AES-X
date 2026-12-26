@@ -37,6 +37,7 @@ const
 
 type
   TDateTime = type Double;
+  PDateTime = ^TDateTime;
   TDate = type TDateTime;
   TTime = type TDateTime;
   TSysCharSet = set of Char;
@@ -56,6 +57,9 @@ type
     DateSeparator: Char;
     TimeSeparator: Char;
     TwoDigitYearCenturyWindow: Word;
+    CurrencyFormat, NegCurrFormat, CurrencyDecimals: Byte;
+    ListSeparator: Char;
+    LongDateFormat, ShortTimeFormat, TimeAMString, TimePMString: string;
   end;
 
   EConvertError = class(Exception);
@@ -98,11 +102,13 @@ type
 
 var
   FormatSettings: TFormatSettings;
+  { Free Pascal's name for it }
+  DefaultFormatSettings: TFormatSettings absolute FormatSettings;
   DecimalSeparator: Char;
   ThousandSeparator: Char;
 
 { Strings }
-function Format(const Fmt: string; const Args: array of const): string; external name 'np_format';
+function Format(const Fmt: string; const Args: array of const): string; overload; external name 'np_format';
 function IntToStr(Value: Integer): string; overload;
 function IntToStr(Value: Int64): string; overload;
 function IntToStr(Value: QWord): string; overload;
@@ -114,12 +120,12 @@ function StrToIntDef(const S: string; Default: Integer): Integer;
 function StrToInt64Def(const S: string; Default: Int64): Int64;
 function TryStrToInt(const S: string; out Value: Integer): Boolean;
 function TryStrToInt64(const S: string; out Value: Int64): Boolean;
-function FloatToStr(Value: Double): string;
-function FloatToStrF(Value: Double; Format: TFloatFormat; Precision, Digits: Integer): string;
-function FormatFloat(const Fmt: string; Value: Double): string;
-function StrToFloat(const S: string): Double;
-function StrToFloatDef(const S: string; const Default: Double): Double;
-function TryStrToFloat(const S: string; out Value: Double): Boolean;
+function FloatToStr(Value: Double): string; overload;
+function FloatToStrF(Value: Double; Format: TFloatFormat; Precision, Digits: Integer): string; overload;
+function FormatFloat(const Fmt: string; Value: Double): string; overload;
+function StrToFloat(const S: string): Double; overload;
+function StrToFloatDef(const S: string; const Default: Double): Double; overload;
+function TryStrToFloat(const S: string; out Value: Double): Boolean; overload;
 function BoolToStr(B: Boolean; UseBoolStrs: Boolean = False): string; overload;
 function BoolToStr(B: Boolean; const TrueS, FalseS: string): string; overload;
 function StrToBool(const S: string): Boolean;
@@ -157,6 +163,13 @@ function StrCat(Dest, Source: PChar): PChar;
 function StrLCat(Dest, Source: PChar; MaxLen: SizeInt): PChar;
 function StrComp(Str1, Str2: PChar): SizeInt;
 function StrIComp(Str1, Str2: PChar): SizeInt;
+{ (AnsiCompareStr's and AnsiCompareText's order) }
+function AnsiStrComp(S1, S2: PChar): Integer;
+function AnsiStrIComp(S1, S2: PChar): Integer;
+function AnsiStrLComp(S1, S2: PChar; MaxLen: Cardinal): Integer;
+function AnsiStrLIComp(S1, S2: PChar; MaxLen: Cardinal): Integer;
+{ Size bytes, all 0 }
+function AllocMem(Size: SizeUInt): Pointer;
 function StrLComp(Str1, Str2: PChar; MaxLen: SizeInt): SizeInt;
 function StrLIComp(Str1, Str2: PChar; MaxLen: SizeInt): SizeInt;
 function StrScan(P: PChar; C: Char): PChar;
@@ -181,10 +194,10 @@ procedure DecodeTime(const DateTime: TDateTime; out Hour, Min, Sec, MSec: Word);
 function DayOfWeek(const DateTime: TDateTime): Integer;
 function IsLeapYear(Year: Word): Boolean;
 function IncMonth(const DateTime: TDateTime; NumberOfMonths: Integer = 1): TDateTime;
-function DateToStr(const DateTime: TDateTime): string;
-function TimeToStr(const DateTime: TDateTime): string;
-function DateTimeToStr(const DateTime: TDateTime): string;
-function FormatDateTime(const Fmt: string; DateTime: TDateTime): string;
+function DateToStr(const DateTime: TDateTime): string; overload;
+function TimeToStr(const DateTime: TDateTime): string; overload;
+function DateTimeToStr(const DateTime: TDateTime): string; overload;
+function FormatDateTime(const Fmt: string; DateTime: TDateTime): string; overload;
 function GetTickCount64: QWord;
 
 { Files and folders }
@@ -220,6 +233,10 @@ implementation
 uses
   Strings;
 
+var
+  { FormatSettings as the program found them }
+  SystemSettings: TFormatSettings;
+
 { the runtime's (nprt, gxrt) }
 function np_floattostr(V: Double): string; external;
 function np_floattostrf(V: Double; Fmt, Precision, Digits: Integer): string; external;
@@ -233,6 +250,7 @@ function np_comparetext(const A, B: string): Integer; external;
 function np_stringreplace(const S, F, T: string; All, IgnoreCase: Integer): string; external;
 function np_locchar(Which: Integer): Char; external;
 procedure np_formatsettings(FS: Pointer; Dec, Thou: PChar); external;
+function np_usesettings(FS: Pointer): Pointer; external;
 function np_shortdateformat: string; external;
 function np_fileexists(const Name: string; Dir: Integer): Integer; external;
 function np_deletefile(const Name: string): Integer; external;
@@ -512,6 +530,32 @@ end;
 function AnsiSameText(const S1, S2: string): Boolean;
 begin
   Result := np_comparetext(S1, S2) = 0;
+end;
+
+function AnsiStrComp(S1, S2: PChar): Integer;
+begin
+  Result := AnsiCompareStr(S1, S2);
+end;
+
+function AnsiStrIComp(S1, S2: PChar): Integer;
+begin
+  Result := AnsiCompareText(S1, S2);
+end;
+
+function AnsiStrLComp(S1, S2: PChar; MaxLen: Cardinal): Integer;
+begin
+  Result := AnsiCompareStr(Copy(string(S1), 1, MaxLen), Copy(string(S2), 1, MaxLen));
+end;
+
+function AnsiStrLIComp(S1, S2: PChar; MaxLen: Cardinal): Integer;
+begin
+  Result := AnsiCompareText(Copy(string(S1), 1, MaxLen), Copy(string(S2), 1, MaxLen));
+end;
+
+function AllocMem(Size: SizeUInt): Pointer;
+begin
+  GetMem(Result, Size);
+  FillChar(Result^, Size, 0);
 end;
 
 function AnsiQuotedStr(const S: string; Quote: Char): string;
@@ -814,23 +858,43 @@ begin
   Result := EncodeDate(YY, MM, D) + Frac(DateTime);
 end;
 
+{ Whether the program has set FormatSettings' pictures of dates and times: then these are used, else the
+  system's own }
+function OwnDates: Boolean;
+begin
+  Result := (FormatSettings.ShortDateFormat <> SystemSettings.ShortDateFormat) or
+    (FormatSettings.LongTimeFormat <> SystemSettings.LongTimeFormat) or
+    (FormatSettings.DateSeparator <> SystemSettings.DateSeparator) or
+    (FormatSettings.TimeSeparator <> SystemSettings.TimeSeparator) or
+    (FormatSettings.LongDateFormat <> SystemSettings.LongDateFormat) or
+    (FormatSettings.ShortTimeFormat <> SystemSettings.ShortTimeFormat);
+end;
+
 function DateToStr(const DateTime: TDateTime): string;
 begin
+  if OwnDates then
+    Exit(DateToStr(DateTime, FormatSettings));
   Result := gx_formatdt(DateTime, 2);
 end;
 
 function TimeToStr(const DateTime: TDateTime): string;
 begin
+  if OwnDates then
+    Exit(TimeToStr(DateTime, FormatSettings));
   Result := gx_formatdt(DateTime, 3);
 end;
 
 function DateTimeToStr(const DateTime: TDateTime): string;
 begin
+  if OwnDates then
+    Exit(DateTimeToStr(DateTime, FormatSettings));
   Result := gx_formatdt(DateTime, 0);
 end;
 
 function FormatDateTime(const Fmt: string; DateTime: TDateTime): string;
 begin
+  if OwnDates then
+    Exit(FormatDateTime(Fmt, DateTime, FormatSettings));
   Result := np_formatdatetime(Fmt, DateTime);
 end;
 
@@ -1010,6 +1074,15 @@ initialization
   FormatSettings.DateSeparator := DateSepOf(FormatSettings.ShortDateFormat);
   FormatSettings.TimeSeparator := ':';
   FormatSettings.TwoDigitYearCenturyWindow := 50;
+  FormatSettings.CurrencyFormat := 1;
+  FormatSettings.NegCurrFormat := 5;
+  FormatSettings.CurrencyDecimals := 2;
+  FormatSettings.ListSeparator := ',';
+  FormatSettings.LongDateFormat := 'dd" "mmmm" "yyyy';
+  FormatSettings.ShortTimeFormat := 'hh:nn';
+  FormatSettings.TimeAMString := 'AM';
+  FormatSettings.TimePMString := 'PM';
+  SystemSettings := FormatSettings;
   DecimalSeparator := FormatSettings.DecimalSeparator;
   ThousandSeparator := FormatSettings.ThousandSeparator;
   { numbers' text (Format, FloatToStr, StrToFloat) as the program sets these }

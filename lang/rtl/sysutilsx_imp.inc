@@ -3073,3 +3073,297 @@ procedure Beep;
 begin
   np_su_beep;
 end;
+
+{ Numbers and dates by the FormatSettings given }
+
+function Format(const Fmt: string; const Args: array of const; const AFormatSettings: TFormatSettings): string;
+var
+  Old: Pointer;
+begin
+  Old := np_usesettings(@AFormatSettings);
+  try
+    Result := Format(Fmt, Args);
+  finally
+    np_usesettings(Old);
+  end;
+end;
+
+function FloatToStr(Value: Double; const AFormatSettings: TFormatSettings): string;
+var
+  Old: Pointer;
+begin
+  Old := np_usesettings(@AFormatSettings);
+  Result := np_floattostr(Value);
+  np_usesettings(Old);
+end;
+
+function FloatToStrF(Value: Double; Format: TFloatFormat; Precision, Digits: Integer; const AFormatSettings: TFormatSettings): string;
+var
+  Old: Pointer;
+begin
+  Old := np_usesettings(@AFormatSettings);
+  if Format = ffCurrency then
+    Result := AFormatSettings.CurrencyString + np_floattostrf(Value, Ord(ffNumber), Precision, Digits)
+  else
+    Result := np_floattostrf(Value, Ord(Format), Precision, Digits);
+  np_usesettings(Old);
+end;
+
+function FormatFloat(const Fmt: string; Value: Double; const AFormatSettings: TFormatSettings): string;
+var
+  Old: Pointer;
+begin
+  Old := np_usesettings(@AFormatSettings);
+  Result := np_formatfloat(Fmt, Value);
+  np_usesettings(Old);
+end;
+
+function TryStrToFloat(const S: string; out Value: Double; const AFormatSettings: TFormatSettings): Boolean;
+var
+  Old: Pointer;
+  V: Double;
+begin
+  Old := np_usesettings(@AFormatSettings);
+  V := 0;
+  Result := np_trystrtofloat(S, V) <> 0;
+  Value := V;
+  np_usesettings(Old);
+end;
+
+function StrToFloat(const S: string; const AFormatSettings: TFormatSettings): Double;
+begin
+  if not TryStrToFloat(S, Result, AFormatSettings) then
+    ConvertError(S, 'floating point value');
+end;
+
+function StrToFloatDef(const S: string; const Default: Double; const AFormatSettings: TFormatSettings): Double;
+begin
+  if not TryStrToFloat(S, Result, AFormatSettings) then
+    Result := Default;
+end;
+
+function CurrToStr(Value: Currency): string;
+begin
+  Result := CurrToStr(Value, FormatSettings);
+end;
+
+function CurrToStr(Value: Currency; const AFormatSettings: TFormatSettings): string;
+begin
+  { four decimals at most }
+  Result := FloatToStrF(Value, ffFixed, 19, 4, AFormatSettings);
+  while Result[Length(Result)] = '0' do
+    SetLength(Result, Length(Result) - 1);
+  if Result[Length(Result)] = AFormatSettings.DecimalSeparator then
+    SetLength(Result, Length(Result) - 1);
+  if Result = '-0' then
+    Result := '0';
+end;
+
+function CurrToStrF(Value: Currency; Format: TFloatFormat; Digits: Integer): string;
+begin
+  Result := FloatToStrF(Value, Format, 19, Digits);
+end;
+
+function CurrToStrF(Value: Currency; Format: TFloatFormat; Digits: Integer; const AFormatSettings: TFormatSettings): string;
+begin
+  Result := FloatToStrF(Value, Format, 19, Digits, AFormatSettings);
+end;
+
+function FormatCurr(const Format: string; Value: Currency): string;
+begin
+  Result := FormatFloat(Format, Value);
+end;
+
+function FormatCurr(const Format: string; Value: Currency; const AFormatSettings: TFormatSettings): string;
+begin
+  Result := FormatFloat(Format, Value, AFormatSettings);
+end;
+
+function TryStrToCurr(const S: string; out Value: Currency; const AFormatSettings: TFormatSettings): Boolean;
+var
+  V: Double;
+begin
+  Result := TryStrToFloat(S, V, AFormatSettings);
+  { Currency's four decimals }
+  if Abs(V) < 922337203685477.0 then
+    V := Round(V * 10000) / 10000;
+  Value := V;
+end;
+
+function TryStrToCurr(const S: string; out Value: Currency): Boolean;
+begin
+  Result := TryStrToCurr(S, Value, FormatSettings);
+end;
+
+function StrToCurr(const S: string; const AFormatSettings: TFormatSettings): Currency;
+begin
+  if not TryStrToCurr(S, Result, AFormatSettings) then
+    ConvertError(S, 'floating point value');
+end;
+
+function StrToCurr(const S: string): Currency;
+begin
+  Result := StrToCurr(S, FormatSettings);
+end;
+
+function StrToCurrDef(const S: string; Default: Currency): Currency;
+begin
+  if not TryStrToCurr(S, Result, FormatSettings) then
+    Result := Default;
+end;
+
+function TryStrToBool(const S: string; out Value: Boolean): Boolean;
+var
+  V: Double;
+begin
+  Result := True;
+  if TryStrToFloat(S, V) then
+    Value := V <> 0
+  else if SameText(S, 'True') then
+    Value := True
+  else
+  begin
+    Value := False;
+    Result := SameText(S, 'False');
+  end;
+end;
+
+{ A date's picture with AFormatSettings' own pictures and separators written into it }
+function DatePicture(const Fmt: string; const FS: TFormatSettings; Depth: Integer): string;
+var
+  I, J: Integer;
+  C: Char;
+  P: string;
+begin
+  Result := '';
+  I := 1;
+  while I <= Length(Fmt) do
+  begin
+    C := Fmt[I];
+    J := I;
+    if (C = '"') or (C = '''') then
+    begin
+      Inc(J);
+      while (J <= Length(Fmt)) and (Fmt[J] <> C) do
+        Inc(J);
+      Result := Result + Copy(Fmt, I, J - I + 1);
+      I := J + 1;
+      Continue;
+    end;
+    { am/pm, a/p and ampm: as they are }
+    if SameText(Copy(Fmt, I, 5), 'am/pm') then
+    begin
+      Result := Result + Copy(Fmt, I, 5);
+      Inc(I, 5);
+      Continue;
+    end;
+    if SameText(Copy(Fmt, I, 3), 'a/p') then
+    begin
+      Result := Result + Copy(Fmt, I, 3);
+      Inc(I, 3);
+      Continue;
+    end;
+    while (J <= Length(Fmt)) and (UpCase(Fmt[J]) = UpCase(C)) do
+      Inc(J);
+    P := Copy(Fmt, I, J - I);
+    if Depth < 3 then
+      case UpCase(C) of
+        'C': P := DatePicture(FS.ShortDateFormat + '" "' + FS.LongTimeFormat, FS, Depth + 1);
+        'D':
+          if Length(P) = 5 then
+            P := DatePicture(FS.ShortDateFormat, FS, Depth + 1)
+          else if Length(P) > 5 then
+            P := DatePicture(FS.LongDateFormat, FS, Depth + 1);
+        'T':
+          if Length(P) = 1 then
+            P := DatePicture(FS.ShortTimeFormat, FS, Depth + 1)
+          else
+            P := DatePicture(FS.LongTimeFormat, FS, Depth + 1);
+      end;
+    if C = '/' then
+      P := '"' + StringOfChar(FS.DateSeparator, J - I) + '"'
+    else if C = ':' then
+      P := '"' + StringOfChar(FS.TimeSeparator, J - I) + '"';
+    Result := Result + P;
+    I := J;
+  end;
+end;
+
+function FormatDateTime(const Fmt: string; DateTime: TDateTime; const AFormatSettings: TFormatSettings): string;
+var
+  P: string;
+begin
+  P := DatePicture(Fmt, AFormatSettings, 0);
+  if P = '' then
+    P := DatePicture('c', AFormatSettings, 0);
+  Result := np_formatdatetime(P, DateTime);
+end;
+
+function DateToStr(const DateTime: TDateTime; const AFormatSettings: TFormatSettings): string;
+begin
+  Result := FormatDateTime('ddddd', DateTime, AFormatSettings);
+end;
+
+function TimeToStr(const DateTime: TDateTime; const AFormatSettings: TFormatSettings): string;
+begin
+  Result := FormatDateTime('tt', DateTime, AFormatSettings);
+end;
+
+function DateTimeToStr(const DateTime: TDateTime; const AFormatSettings: TFormatSettings; ForceTimeIfZero: Boolean = False): string;
+begin
+  if (Frac(DateTime) = 0) and not ForceTimeIfZero then
+    Result := DateToStr(DateTime, AFormatSettings)
+  else
+    Result := DateToStr(DateTime, AFormatSettings) + ' ' + TimeToStr(DateTime, AFormatSettings);
+end;
+
+procedure DateTimeToString(out Result: string; const FormatStr: string; const DateTime: TDateTime);
+begin
+  Result := FormatDateTime(FormatStr, DateTime);
+end;
+
+procedure DateTimeToString(out Result: string; const FormatStr: string; const DateTime: TDateTime; const AFormatSettings: TFormatSettings);
+begin
+  Result := FormatDateTime(FormatStr, DateTime, AFormatSettings);
+end;
+
+{ Time stamps }
+
+function DateTimeToTimeStamp(DateTime: TDateTime): TTimeStamp;
+var
+  D: Double;
+begin
+  if DateTime < 0 then
+    D := DateTime * MSecsPerDay - 0.5
+  else
+    D := DateTime * MSecsPerDay + 0.5;
+  Result.Time := Abs(Trunc(D)) mod MSecsPerDay;
+  Result.Date := DateDelta + Trunc(D) div MSecsPerDay;
+end;
+
+function TimeStampToDateTime(const TimeStamp: TTimeStamp): TDateTime;
+begin
+  Result := ComposeDateTime(TimeStamp.Date - DateDelta, TimeStamp.Time / MSecsPerDay);
+end;
+
+function MSecsToTimeStamp(MSecs: Comp): TTimeStamp;
+var
+  M: Int64;
+begin
+  M := Trunc(MSecs);
+  Result.Date := M div MSecsPerDay;
+  Result.Time := M - Int64(Result.Date) * MSecsPerDay;
+end;
+
+function TimeStampToMSecs(const TimeStamp: TTimeStamp): Comp;
+begin
+  Result := TimeStamp.Time + Int64(TimeStamp.Date) * MSecsPerDay;
+end;
+
+function ComposeDateTime(Date, Time: TDateTime): TDateTime;
+begin
+  if Date < 0 then
+    Result := Trunc(Date) - Abs(Frac(Time))
+  else
+    Result := Trunc(Date) + Abs(Frac(Time));
+end;

@@ -95,6 +95,35 @@ begin
     Exclude(FComponentStyle, csSubComponent);
 end;
 
+{ ---- TBasicAction ---- }
+
+function TBasicAction.HandlesTarget(Target: TObject): Boolean;
+begin
+  Result := False;
+end;
+
+procedure TBasicAction.UpdateTarget(Target: TObject);
+begin
+end;
+
+procedure TBasicAction.ExecuteTarget(Target: TObject);
+begin
+end;
+
+function TBasicAction.Execute: Boolean;
+begin
+  Result := Assigned(FOnExecute);
+  if Result then
+    FOnExecute(Self);
+end;
+
+function TBasicAction.Update: Boolean;
+begin
+  Result := Assigned(FOnUpdate);
+  if Result then
+    FOnUpdate(Self);
+end;
+
 { ---- TStream's components ---- }
 
 procedure TStream.WriteComponent(Instance: TComponent);

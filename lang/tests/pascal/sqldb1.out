@@ -1,0 +1,77 @@
+i Integer 0 -1 TLongintField
+li Largeint 0 -1 TLargeintField
+bi Largeint 0 -1 TLargeintField
+si Smallint 0 -1 TSmallintField
+ti Smallint 0 -1 TSmallintField
+w Word 0 -1 TWordField
+b Boolean 0 -1 TBooleanField
+r Float 0 -1 TFloatField
+f Float 0 -1 TFloatField
+d Float 0 -1 TFloatField
+ts DateTime 0 -1 TDateTimeField
+dt DateTime 0 -1 TDateTimeField
+da Date 0 -1 TDateField
+tm Time 0 -1 TTimeField
+cu Currency 0 -1 TCurrencyField
+mo Currency 0 -1 TCurrencyField
+v String 5 -1 TStringField
+v2 String 255 -1 TStringField
+ch FixedChar 3 -1 TStringField
+n BCD 2 10 TBCDField
+n2 Largeint 0 -1 TLargeintField
+n3 FMTBcd 10 30 TFMTBCDField
+n4 Largeint 0 -1 TLargeintField
+n5 BCD 4 18 TBCDField
+t Memo 0 -1 TMemoField
+cl Memo 0 -1 TMemoField
+bl Blob 0 -1 TBlobField
+nc FixedWideChar 4 -1 TWideStringField
+nv WideString 6 -1 TWideStringField
+ncl WideMemo 0 -1 TWideMemoField
+vb VarBytes 8 -1 TVarBytesField
+bn Bytes 4 -1 TBytesField
+odd String 255 -1 TStringField
+none String 255 -1 TStringField
+1|2|9000000000|4|5|6|True|1.5000|2.5000|3.5000|2026-12-31 23:59:58.250|2026-01-02 03:04:00.000|2026-02-03 00:00:00.000|1899-12-30 12:34:56.000|12.3456|99.9900|
+<null>|<null>|<null>|<null>|<null>|<null>|False|<null>|<null>|<null>|2026-12-31 18:00:00.000|2027-01-01 00:00:00.000|2027-01-01 00:00:00.000|1899-12-30 12:00:00.000|<null>|17.0000|
+toolong|vv|abcdef|12.3400|17|1234567890.0987654|123|5.4321|a memo|clob|4|wide|wider|nclob|2|4|geo|7|
+<null>|<null>|<null>|<null>|<null>|<null>|<null>|<null>|<null>|<null>|<null>|<null>|<null>|<null>|<null>|<null>|<null>|<null>|
+n Largeint 0 -1 TLargeintField
+av Float 0 -1 TFloatField
+mv String 255 -1 TStringField
+tx String 255 -1 TStringField
+nu String 255 -1 TStringField
+4|1.0000|toolong|text|<null>|
+i Largeint 0 -1 TLargeintField
+si Largeint 0 -1 TLargeintField
+w Largeint 0 -1 TLargeintField
+ti Largeint 0 -1 TLargeintField
+b Boolean 0 -1 TBooleanField
+0
+2 k v
+1|int|integer|42|2|
+2|large|integer|1099511627776|13|
+3|float|real|2.25|4|
+4|currency|real|3.5|3|
+5|bool|integer|1|1|
+6|string|text|it's|4|
+7|memo|text|memo|4|
+8|date|real|2461400.5|9|
+9|datetime|real|2461401.25|10|
+10|time|real|2415018.75|10|
+11|bcd|text|123456.789|10|
+12|null|null|<null>|<null>|
+13|blob|blob||4|
+14|var|blob|variant|7|
+2
+int|
+memo|
+3 TRUE
+0 1
+1
+11
+1|first|12.5000|12345678901234.568|1999-09-09 00:00:00.000|2000-01-02 12:00:00.000|True|some note|8|wide|1.2345|
+10|second|<null>|<null>|<null>|<null>|<null>|<null>|<null>|<null>|<null>|
+11|third|3.0000|<null>|<null>|<null>|<null>|<null>|<null>|<null>|<null>|
+1|renamed|12.5000|12345678901234.568|1999-09-09 00:00:00.000|2000-01-02 12:00:00.000|True|<null>|8|wide|1.2345|
+10|second|<null>|<null>|<null>|<null>|False|changed|<null>|<null>|<null>|

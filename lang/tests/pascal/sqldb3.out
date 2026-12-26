@@ -1,0 +1,27 @@
+SQLite3
+Connect to a SQLite3 database directly via the client library
+EDatabaseError  : Unknown connector type: "Other"
+TRUE TRUE TRUE
+dir SAY hello
+1|x;y|5|| 2|:p|2|| 
+1|x|5|| 2|y|5|| 
+3 5
+TRUE
+x
+1|new|5|x| 2|y|5|| 3|def|5|gone| 
+1|new|100|x| 2|y|5|| 3|def|5|gone| 
+err 0 0 EDatabaseError
+1
+1|new|7|x| 2|y|5|| 3|def|5|gone| 
+TRUE FALSE 0 4
+1|new|7|x| 2|y|5|| 3|def|5|gone| 
+3| 
+2
+1|one| 2|two| 
+TRUE
+2
+1
+FALSE
+1|all| 2|all| 
+1|all| 2|all| 
+all all 

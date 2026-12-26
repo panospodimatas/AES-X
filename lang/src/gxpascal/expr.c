@@ -472,15 +472,29 @@ static Node *i_op_call(P *p, const char *name, Node **args, int nargs, Type *res
 
 /*---------------------------------------------------------------------------*/
 
+/* Free Pascal's operator Enumerator of c's type: its call, or NULL */
+Node *p_enumerator(P *p, Node *c, Pos pos)
+{
+    return p->np->globalops ? i_op_call(p, "Enumerator", &c, 1, NULL, pos) : NULL;
+}
+
+/*---------------------------------------------------------------------------*/
+
 /* A record's Implicit (or, explicit, also its Explicit) operator from e's type to to: its call, or NULL */
 static Node *i_conv_op(P *p, Node *e, Type *to, int explicit)
 {
-    Node *n;
-    if (to == NULL || e->ty == NULL || type_same(e->ty, to) || !i_ops(p, to, e->ty))
+    static int within;
+    Node *n = NULL;
+    /* (a conversion operator's own argument is not converted by another one) */
+    if (within || to == NULL || e->ty == NULL || type_same(e->ty, to) || !i_ops(p, to, e->ty))
         return NULL;
-    if (explicit && (n = i_op_call(p, "Explicit", &e, 1, to, e->pos)) != NULL)
-        return n;
-    return i_op_call(p, "Implicit", &e, 1, to, e->pos);
+    within = 1;
+    if (explicit)
+        n = i_op_call(p, "Explicit", &e, 1, to, e->pos);
+    if (n == NULL)
+        n = i_op_call(p, "Implicit", &e, 1, to, e->pos);
+    within = 0;
+    return n;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -730,6 +744,14 @@ Node *p_convert(P *p, Node *e, Type *to, const char *what)
                 c->v.i = (int64_t)(int32_t)(uint32_t)e->v.i;
                 return c;
             }
+            if (e->wraps && to->k == T_INT && to->size == 4 && (e->v.i < to->lo || e->v.i > to->hi))
+            {
+                /* I := 1 shl 31 (Free Pascal only warns) */
+                Node *c = p_const_node(p, to, e->pos);
+                c->v = e->v;
+                c->v.i = to->isunsigned ? (int64_t)(uint32_t)e->v.i : (int64_t)(int32_t)(uint32_t)e->v.i;
+                return c;
+            }
             if ((e->v.i < to->lo || e->v.i > to->hi) && !(to->size == 8 && to->isunsigned))
                 np_error(p->np, e->pos, "the value %lld is outside %s (%lld..%lld)", (long long)e->v.i, type_name(p->np, to), (long long)to->lo, (long long)to->hi);
             return e;
@@ -820,6 +842,14 @@ Node *p_convert(P *p, Node *e, Type *to, const char *what)
     case T_CLASSREF:
     case T_OBJECT:
     case T_INTF:
+        /* a class's name stays a constant (a typed constant's table of classes) */
+        if (to->k == T_CLASSREF && e->k == E_CONST && e->v.k == V_CLASS)
+        {
+            Node *c = node_new(p, E_CONST, e->pos);
+            *c = *e;
+            c->ty = to;
+            return c;
+        }
         /* to an ancestor: C needs the cast; an object to an interface: its class's table for it */
         if (from->k != T_NIL)
             return i_conv_node(p, e, to);
@@ -1317,6 +1347,13 @@ static Node *i_binop(P *p, int op, Node *a, Node *b, Pos pos)
         /* Free Pascal's mode: constants shifted in 64 bits (1 shl 19), not in a 16-bit Integer */
         if ((op == KW_SHL || op == KW_SHR) && p_mode(p) == MODE_FPC && a->k == E_CONST && b->k == E_CONST && ta->k == T_INT && ta->size < 8)
             ty = p->np->t_int64;
+        /* the other modes: when 32 bits don't hold the result (1 shl 40, 1 shl 31) */
+        else if (op == KW_SHL && !MODE_OLD(p_mode(p)) && a->k == E_CONST && b->k == E_CONST && ta->k == T_INT && ta->size < 8)
+        {
+            int64_t r = (int64_t)((uint64_t)a->v.i << (b->v.i & 63));
+            if (r < INT32_MIN || r > (ty->isunsigned ? (int64_t)UINT32_MAX : INT32_MAX))
+                ty = p->np->t_int64;
+        }
         opty = ty;
     }
     else if (op == KW_AND || op == KW_OR || op == KW_XOR)
@@ -1340,7 +1377,10 @@ static Node *i_binop(P *p, int op, Node *a, Node *b, Pos pos)
     }
     f = i_fold_binop(p, op, a, b, ty, pos);
     if (f != NULL)
+    {
+        f->wraps = op == KW_SHL && ty->size == 8 && ta->size < 8;
         return f;
+    }
     n = node_new(p, E_BINOP, pos);
     n->op = op;
     n->a = a;
@@ -1472,6 +1512,13 @@ static Node **i_match_args(P *p, Node **args, int nargs, Param *params, int npar
     {
         Param *pa = &params[i];
         Node *a = i < nargs ? args[i] : pa->def;
+        if (i >= nargs)
+        {
+            /* a default value fits, but says nothing for this overload: one without it comes before */
+            far++;
+            out[i] = report ? p_convert(p, a, pa->ty, ar_printf(p->np, "the argument for '%s'", pa->name)) : a;
+            continue;
+        }
         /* the Atari's Pascals: LongInt(P) for a var LongInt (ObjectGEM's GetCookie('MagX', LongInt(pmagx))):
            the pointer's bytes, their first four */
         if ((pa->mode == PM_VAR || pa->mode == PM_OUT) && a->k == E_CONV && a->op == 1 && a->lvalue && a->a != NULL &&
@@ -1838,6 +1885,35 @@ Node *p_self_node(P *p, Pos pos)
     return i_self(p, pos, 0);
 }
 
+/* Whether a method of msym's name needs no arguments: one of its class, or, as long as they are
+   declared overload, of an ancestor (Query.ApplyUpdates where the class has ApplyUpdates(MaxErrors)) */
+static int i_has_bare(Sym *msym)
+{
+    Sym *o = msym;
+    while (o != NULL && o->k == SK_PROC)
+    {
+        Type *cls = o->proc->ofclass;
+        int over = 0;
+        const char *key = o->key;
+        for (; o != NULL; o = o->overload)
+        {
+            int i, nreq = 0;
+            if (o->k != SK_PROC)
+                continue;
+            over |= o->proc->isoverload;
+            for (i = 0; i < o->proc->nparams; i++)
+            {
+                if (o->proc->params[i].def == NULL)
+                    nreq = i + 1;
+            }
+            if (nreq == 0)
+                return 1;
+        }
+        o = over && cls != NULL && cls->parent != NULL ? class_find(cls->parent, key) : NULL;
+    }
+    return 0;
+}
+
 static Node *i_method_call(P *p, Node *obj, Sym *msym, Pos pos, int nodispatch)
 {
     Node *n = node_new(p, E_CALL, pos);
@@ -1847,24 +1923,7 @@ static Node *i_method_call(P *p, Node *obj, Sym *msym, Pos pos, int nodispatch)
     {
         /* obj.Method without arguments it needs: the method as a value (an event's); an overload
            that needs none is called ('42'.ToInteger beside the class's ToInteger(S)) */
-        int i, nreq = 0, bare = 0;
-        Sym *o;
-        for (i = 0; i < msym->proc->nparams; i++)
-        {
-            if (msym->proc->params[i].def == NULL)
-                nreq = i + 1;
-        }
-        for (o = msym->overload; o != NULL && !bare; o = o->overload)
-        {
-            int oreq = 0;
-            if (o->k != SK_PROC)
-                continue;
-            for (i = 0; i < o->proc->nparams; i++)
-                if (o->proc->params[i].def == NULL)
-                    oreq = i + 1;
-            bare = oreq == 0;
-        }
-        if (nreq > 0 && !bare)
+        if (!i_has_bare(msym))
         {
             n->sym = msym;
             n->a = obj;
@@ -2355,6 +2414,8 @@ static Node *i_typecast(P *p, Type *t, Pos pos)
         ;
     else if (e->ty->k == T_UNTYPED)
         ; /* an untyped var parameter seen as a type */
+    else if (t->k == T_STR && e->ty->k == T_PTR)
+        ; /* string(P), P a Pointer: the string there (Pointer(S) back, a TVarRec's VAnsiString) */
     else if ((e->ty->k == T_FILE || e->ty->k == T_TEXT) && t->k == T_RECORD && e->lvalue)
         ; /* FileRec(F), TextRec(T): the file variable's own record (nprt.h's NPFile, NPText) */
     else if ((t->size != e->ty->size && t->size != 0 && e->ty->size != 0) || !e->lvalue)
@@ -2798,6 +2859,40 @@ static Node *i_selectors(P *p, Node *e)
         {
             Node *d;
             p_next(p);
+            if (e->k == E_FIELD && e->a != NULL && e->a->ty == p->np->t_varrec && e->sym != NULL && e->ty != NULL)
+            {
+                /* TVarRec's values are in place here, behind pointers in Free Pascal: V.VInt64^ is V.VInt64 */
+                const char *f = e->sym->key;
+                if (strcmp(f, "vint64") == 0 || strcmp(f, "vqword") == 0 || strcmp(f, "vextended") == 0 || strcmp(f, "vcurrency") == 0)
+                    continue;
+                if (strcmp(f, "vstring") == 0 || strcmp(f, "vvariant") == 0)
+                {
+                    Type *vt = NULL;
+                    if (f[1] == 's')
+                        vt = p->np->t_sstr;
+                    else
+                    {
+                        Sym *vs = p_lookup(p, "variant", NULL);
+                        if (vs == NULL)
+                            vs = p_autouse(p, "variant");
+                        if (vs != NULL && vs->k == SK_TYPE)
+                            vt = vs->ty;
+                    }
+                    if (vt != NULL)
+                    {
+                        Type *pt = type_new(p->np, T_PTR);
+                        pt->base = vt;
+                        pt->size = p->np->t_ptr->size;
+                        pt->unit = p->u;
+                        d = node_new(p, E_DEREF, pos);
+                        d->a = i_conv_node(p, e, pt);
+                        d->ty = vt;
+                        d->lvalue = 1;
+                        e = d;
+                        continue;
+                    }
+                }
+            }
             if (e->ty == NULL || e->ty->k != T_PTR)
             {
                 np_error(p->np, pos, "'^' needs a pointer");
@@ -3858,11 +3953,25 @@ Node *p_builtin(P *p, Sym *sym, Pos pos, int statement)
         n->ty = np->t_void;
         return n;
     case B_SETLENGTH:
-        NEED(2, 2);
+        NEED(2, 16);
         i_need_var(p, a[0], "SetLength");
         if (a[0]->ty->k != T_STR && a[0]->ty->k != T_SSTR && a[0]->ty->k != T_DYN)
             np_error(np, pos, "SetLength needs a string or a dynamic array");
         a[1] = p_convert(p, a[1], np->t_nint, "the length");
+        {
+            /* SetLength(A, 3, 4): a length for each dimension */
+            int i;
+            for (i = 2, t = a[0]->ty; i < na; i++)
+            {
+                if (t->k != T_DYN || t->base->k != T_DYN)
+                {
+                    np_error(np, pos, "SetLength has more lengths than the array has dimensions");
+                    break;
+                }
+                t = t->base;
+                a[i] = p_convert(p, a[i], np->t_nint, "the length");
+            }
+        }
         return n;
     case B_COPY:
         NEED(1, 3);

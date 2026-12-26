@@ -309,6 +309,30 @@
   EMethodNotFound = class(EFilerError);
   EInvalidImage = class(EFilerError);
 
+  { What the user can do, for whatever has it as a target (a data link, say) }
+  TBasicAction = class(TComponent)
+  private
+    FActionComponent: TComponent;
+    FOnExecute: TNotifyEvent;
+    FOnUpdate: TNotifyEvent;
+  public
+    function HandlesTarget(Target: TObject): Boolean; virtual;
+    procedure UpdateTarget(Target: TObject); virtual;
+    procedure ExecuteTarget(Target: TObject); virtual;
+    function Execute: Boolean; virtual;
+    function Update: Boolean; virtual;
+    property ActionComponent: TComponent read FActionComponent write FActionComponent;
+    property OnExecute: TNotifyEvent read FOnExecute write FOnExecute;
+    property OnUpdate: TNotifyEvent read FOnUpdate write FOnUpdate;
+  end;
+
+  { how text sits in its column or control }
+  TAlignment = (taLeftJustify, taRightJustify, taCenter);
+
+var
+  { a program's own way to show an exception that a component handles itself }
+  ApplicationHandleException: procedure(Sender: TObject) of object;
+
 const
   { the binary format's first four bytes }
   FilerSignature: array[1..4] of Char = 'TPF0';

@@ -1,0 +1,45 @@
+[select * from t where a=? and b=? or c=?] $ 2
+ 0 1 0 <a>1 <b>1
+[select ':x' , ":y", a::int, b /* :c */ -- :d
+ where z=$1] $ 1
+ 0 <z>1
+[select ':x' , ":y", a::int, b /* :c */ -- :d
+ where z=$1] $ 1
+ 0 <z>1
+[cost $1 $$ $$$1 $$$2] $$$ 2
+ 0 1 <a>1 <b>1
+[a ? b ? c ?] $ 2
+ 0 0 1 <>1 <q>1
+[$1 $2;$3,$4)(] $ 4
+ 0 1 2 3 <a b>1 <c>1 <d>1 <e>1
+[x := 1, y : z, ?] $ 1
+ 0 <w>1
+[x = 'it''s :a' ? 'c\' :d' ?] $ 2
+ 0 1 <b>1 <e>1
+[x = 'it''s :a' ? 'c\' ? ?] $ 3
+ 0 1 2 <b>1 <d'>1 <e>1
+[EDatabaseError: Parameter "zz" not found
+[?] $ 1
+ 0 <>1
+[] $ 0
+
+[a-b/c ?] $ 1
+ 0 <p>1
+update t set a=?,b=? where c=?
+a 3 TRUE FALSE 4
+b 1 TRUE FALSE 5
+c 11 TRUE FALSE 8
+TRUETRUE3
+TRUETRUE3
+6 1.50 2
+1 abc
+TRUE
+7 TRUE
+5-1
+25 12345678901
+2 12
+4 12
+16 m
+7 1.2500
+EDatabaseError: Parameter "no" not found
+a|3b|7
