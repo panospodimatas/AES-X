@@ -119,7 +119,8 @@ package AESXCL is
 
    function Name (Self : Component) return String;
    procedure Set_Name (Self : in out Component; Value : String);
-   function Tag (Self : Component) return Long_Long_Integer;     --  the program's own number
+   function Tag (Self : Component) return Long_Long_Integer;     --  the program's own number, as large as an address:
+   --  on 32-bit targets a larger Value raises Constraint_Error
    procedure Set_Tag (Self : in out Component; Value : Long_Long_Integer);
 
    --------------

@@ -1,17 +1,27 @@
-# gxada's tests: test.py [linux]   (linux: also runs the Linux x64 programs, in the Debian 12 VM, which must be up)
-import os, re, shutil, subprocess, sys, tempfile
+# gxada's tests: test.py [linux] [vm] [target ...]   (windows-x64 and linux-x64, and the targets named)
+#   only: just the targets named
+#   linux: also runs the Linux x64 programs, in the Debian 12 VM; vm: also those of the targets named (vms.py; VMs must be up)
+import os, re, shlex, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
+import gemx_play
+from vms import LIBRARIES, MUSL, VMS, program, runner, send, ssh
 HERE = os.path.dirname(os.path.abspath(__file__))
 GX = 'D:/claudelocal/gxada/sdk/bin/gxada.exe'
 # Nothing of the other toolchains on the PATH: gxada must do with its own folder
 ENV = dict(os.environ, PATH=r'C:\Windows\System32;C:\Windows')
 OUT = tempfile.mkdtemp(prefix='gxada-', dir='D:/claudelocal/gxada/build')
 PROGS = {'hello': ('t1_hello/hello.adb', []), 'generics': ('t2_generics/gen.adb', []), 'exceptions': ('t3_exceptions/exc.adb', ['-gnata']),
-         'controlled': ('t4_controlled/ctlmain.adb', []), 'tasks': ('t5_tasks/tsk.adb', []), 'environment': ('t8_environment/envs.adb', []), 'stack': ('t10_stack/stack.adb', []), 'cases': ('t12_cases/cases.adb', []), 'alias': ('t13_alias/alias.adb', []), 'limwith': ('t14_limwith/limwith.adb', []), 'bounds': ('t11_bounds/bounds.adb', []), 'cfile': ('t7_cfile/withc.adb', [HERE + '/t7_cfile/twice.c'])}
+         'controlled': ('t4_controlled/ctlmain.adb', []), 'tasks': ('t5_tasks/tsk.adb', []), 'environment': ('t8_environment/envs.adb', []), 'overflow': ('t22_overflow/overflow.adb', []), 'stack': ('t10_stack/stack.adb', []), 'cases': ('t12_cases/cases.adb', []), 'alias': ('t13_alias/alias.adb', []), 'limwith': ('t14_limwith/limwith.adb', []), 'bounds': ('t11_bounds/bounds.adb', []), 'nested': ('t21_nested/nested.adb', []), 'cfile': ('t7_cfile/withc.adb', [HERE + '/t7_cfile/twice.c'])}
+WINDOWS_ONLY = {'stdcall': ('t20_stdcall/stdc.adb', [])}
 # Programs with windows: each in a folder of its own, AESXCL's files beside it; the script presses their buttons
+def slower(script, target):      # RISC-V is emulated here: three times the script's waits, as AES-X's own tests
+    return re.sub(r'wait:(\d+)', lambda m: f'wait:{int(m[1]) * 3}', script) if 'riscv' in target else script
+
+
 DIALOGS = 'wait:400;dlg:6;clickw:50,22;wait:300;dlg:1;clickw:140,22;wait:300;clickw:230,22;wait:900;close'
 FORMS = {'controls': ('t15_controls/controls.adb', '', ()), 'formfile': ('t16_forms/formfile.adb', '', ('t16_forms/main.xfm',)),
          'posting': ('t17_posting/posting.adb', '', ()), 'members': ('', '', ()), 'dialogs': ('t19_dialogs/dialogs.adb', DIALOGS, ())}
+RUNS = lambda target: target in ('windows-x64', 'windows-x86')      # the others' programs are only built here
 def gx(*a, exe=GX, cwd=OUT):
     p = subprocess.run([exe, *a], cwd=cwd, env=ENV, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=100)
     return p.returncode, p.stdout + p.stderr
@@ -19,13 +29,13 @@ def run(exe):
     p = subprocess.run([exe], env=ENV, capture_output=True, text=True, timeout=60)
     return p.returncode, p.stdout.strip()
 def prog(name, target, *opts):
-    src, extra = PROGS[name]; tag = f'{name}-{target}{"".join(opts)}'
+    src, extra = (PROGS | WINDOWS_ONLY)[name]; tag = f'{name}-{target}{"".join(opts)}'
     exe = f'{OUT}/{tag}' + ('.exe' if 'windows' in target else '')
     rc, t = gx('-T', target, *opts, *extra, '-gen', f'{OUT}/gen/{tag}', '-o', exe, f'{HERE}/{src}')
     if rc: return False, t[-500:]
-    if 'windows' in target:
+    if RUNS(target):
         rc, t = run(exe); return rc == 0 and t.startswith('PASS'), t
-    return open(exe, 'rb').read(4) == b'\x7fELF', 'built'
+    return open(exe, 'rb').read(4)[:2] in (b'\x7fE', b'MZ'), 'built'
 def form(name, target, *opts):
     src, script, files = FORMS[name]; tag = f'{name}-{target}{"".join(opts)}'; d = f'{OUT}/w/{tag}'
     os.makedirs(d); src = f'{HERE}/{src}'
@@ -36,8 +46,9 @@ def form(name, target, *opts):
     exe = f'{d}/{name}' + ('.exe' if 'windows' in target else '')
     rc, t = gx('-T', target, '-console', *opts, '-gen', f'{OUT}/gen/{tag}', '-o', exe, src)
     if rc or t: return False, t[-900:]
-    if 'windows' not in target: return open(exe, 'rb').read(4) == b'\x7fELF' and os.path.exists(d + '/libaesxcl.so'), 'built'
-    p = subprocess.run([exe], cwd=d, env=dict(ENV, **({'AESW_INJECT': script} if script else {}), **({} if opts else {'CLIPBOARD_TEST': '1'})), capture_output=True, text=True, encoding='utf-8', timeout=60)
+    if not RUNS(target): return os.path.exists(exe) and (target.startswith('gemx') or os.path.exists(d + ('/aesxcl.dll' if 'windows' in target else '/libaesxcl.so'))), 'built'
+    clip = target == 'windows-x64' and not opts      # the PC's one clipboard: only one program may try it
+    p = subprocess.run([exe], cwd=d, env=dict(ENV, **({'AESW_INJECT': script} if script else {}), **({'CLIPBOARD_TEST': '1'} if clip else {})), capture_output=True, text=True, encoding='utf-8', timeout=60)
     return p.returncode == 0 and 'PASS' in p.stdout, p.stdout + p.stderr
 def generated():
     t = os.path.join(os.path.dirname(os.path.dirname(HERE)), 'src', 'gxada', 'tools')
@@ -72,33 +83,53 @@ def dlls():
     prog('hello', 'windows-x64', '-O2'); b = open(OUT + '/hello-windows-x64-O2.exe', 'rb').read()
     names = {m.decode().lower() for m in re.findall(rb'[A-Za-z0-9_\-+.]+\.dll', b, re.I)}
     return not any(n.startswith(('libg', 'libstd', 'libwinp')) for n in names), names
-def linux_run():
-    k = ['-i', 'D:/98.VMs/Qemu/x64/Debian12/ssh/id_ed25519', '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR', '-o', 'ConnectTimeout=10']
-    fs = [f'{n}-linux-x64' for n in PROGS]
-    subprocess.run(['scp', '-P', '2223', *k, *fs, 'panos@127.0.0.1:/tmp/'], cwd=OUT, check=True, capture_output=True)
-    p = subprocess.run(['ssh', '-p', '2223', *k, 'panos@127.0.0.1', 'cd /tmp; for f in ' + ' '.join(fs) + '; do chmod +x $f; timeout 60 ./$f; done'], capture_output=True, text=True)
+def vm_run(target):
+    fs = [f'{n}-{target}' for n in PROGS]; top = '/tmp/gxada-progs-' + target
+    ssh(target, f'rm -rf {top}; mkdir {top}', check=True)
+    if target in MUSL:
+        for f in fs: b = program(target, f'{OUT}/{f}'); open(f'{OUT}/{f}', 'wb').write(b)
+    send(target, [f'{OUT}/{f}' for f in fs], top + '/')
+    p = ssh(target, f'cd {top}; for f in {" ".join(fs)}; do chmod +x $f; echo "$f: "; timeout {VMS[target][4]} {runner(target)}./$f; done', text=True)
     return p.stdout.count('PASS') == len(fs) and 'FAIL' not in p.stdout, p.stdout + p.stderr
-def linux_forms():
-    k = ['-i', 'D:/98.VMs/Qemu/x64/Debian12/ssh/id_ed25519', '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR', '-o', 'ConnectTimeout=10']
-    top = '/tmp/gxada-forms'; host = 'panos@127.0.0.1'; first = f'{OUT}/w/controls-linux-x64'
-    subprocess.run(['ssh', '-p', '2223', *k, host, f'rm -rf {top}; mkdir {top}'], check=True)
-    more = [f'{OUT}/w/{n}-linux-x64/{n}' for n in FORMS if n != 'controls'] + [f'{HERE}/{f}' for x in FORMS.values() for f in x[2]]
-    subprocess.run(['scp', '-q', '-r', '-P', '2223', *k, *(f'{first}/{x}' for x in os.listdir(first)), *more, f'{host}:{top}/'], check=True, capture_output=True)
-    go = ' '.join(f'''(AESW_INJECT="{x[1]}" timeout 60 xvfb-run -a ./{n} >{n}.out 2>&1; sleep 0) &''' if x[1] else f'(timeout 60 xvfb-run -a ./{n} >{n}.out 2>&1) &' for n, x in FORMS.items())
-    p = subprocess.run(['ssh', '-p', '2223', *k, host, f'cd {top}; chmod +x {" ".join(FORMS)}; {go} wait; cat *.out'], capture_output=True, text=True, encoding='utf-8')
+def vm_forms(target):
+    top = '/tmp/gxada-forms-' + target; first = f'{OUT}/w/controls-{target}'
+    ssh(target, f'rm -rf {top}; mkdir {top}', check=True)
+    more = [f'{OUT}/w/{n}-{target}/{n}' for n in FORMS if n != 'controls'] + [f'{HERE}/{f}' for x in FORMS.values() for f in x[2]]
+    send(target, [*(f'{first}/{x}' for x in os.listdir(first)), *more], top + '/')
+    if target.startswith('gemx'):                           # one screen: one after the other
+        t = ''
+        for n, x in FORMS.items():
+            with ThreadPoolExecutor(1) as ex:
+                f = ex.submit(ssh, target, f'cd {top}; chmod +x {n}; AXTRACE=1 GEMTRACE=1 timeout {VMS[target][4]} ./{n} >{n}.out 2>&1; grep -a "PASS\\|FAIL\\|raised" {n}.out || echo "FAIL {n}: nothing"', text=True, encoding='utf-8')
+                if x[1]:
+                    try: gemx_play.play(target, f'{top}/{n}.out', x[1])
+                    except Exception as e: t += f'FAIL {n}: {e}\n'
+                t += f.result().stdout
+        return t.count('PASS') == len(FORMS) and 'FAIL' not in t, t
+    go = ' '.join(f'''(AESW_INJECT="{slower(x[1], target)}"; [ "$AESW_INJECT" ] && export AESW_INJECT; {LIBRARIES.get(target, "")} timeout {VMS[target][4]} $X ./{n} >{n}.out 2>&1) &''' for n, x in FORMS.items())
+    # each window program on a screen of its own (xvfb-run: Debian), or all on one (the BSDs)
+    screen = '''PATH=$PATH:/usr/X11R7/bin:/usr/local/bin; X="xvfb-run -a"; if ! command -v xvfb-run >/dev/null; then X=; Xvfb :19 >/dev/null 2>&1 & S=$!; export DISPLAY=:19; sleep 5; fi'''
+    run = f'''cd {top}; chmod +x {" ".join(FORMS)}; {screen}; {go} for f in {" ".join(FORMS)}; do while [ ! -s $f.done ]; do sleep 1; done; done; [ "$S" ] && kill $S; cat *.out'''.replace('.out 2>&1) &', '.out 2>&1; echo $? >DONE) &')
+    for n in FORMS: run = run.replace(f'>{n}.out 2>&1; echo $? >DONE', f'>{n}.out 2>&1; echo $? >{n}.done')
+    p = ssh(target, 'sh -c ' + shlex.quote(run), text=True, encoding='utf-8')
     return p.stdout.count('PASS') == len(FORMS) and 'FAIL' not in p.stdout, p.stdout + p.stderr
-cases = {f'{n} {t} {" ".join(o)}': (lambda n=n, t=t, o=o: prog(n, t, *o)) for n in PROGS for t, o in (('windows-x64', []), ('windows-x64', ['-g']), ('linux-x64', []))}
+MORE = [a for a in sys.argv[1:] if '-' in a]
+cases = {f'{n} {t} {" ".join(o)}': (lambda n=n, t=t, o=o: prog(n, t, *o)) for n in PROGS for t, o in (('windows-x64', []), ('windows-x64', ['-g']), ('linux-x64', []), *((m, o) for m in MORE for o in ([], ['-g'])))}
 def linkopt():
     subprocess.run(['D:/claudelocal/gxada/sdk/libexec/bin/clang.exe', '--target=x86_64-w64-windows-gnu', '-c', HERE + '/t7_cfile/twice.c', '-o', OUT + '/twice.o'], check=True)
     rc, t = gx('-gen', OUT + '/gen/lopt', '-o', OUT + '/lopt.exe', HERE + '/t9_linker_options/lopt.adb')
     return rc == 0 and run(OUT + '/lopt.exe') == (0, 'PASS linker options'), t
-cases |= {f'window: {n} {t} {" ".join(o)}': (lambda n=n, t=t, o=o: form(n, t, *o)) for n in FORMS for t, o in (('windows-x64', []), ('windows-x64', ['-g']), ('linux-x64', []))}
+cases |= {f'stdcall {t} {" ".join(o)}': (lambda t=t, o=o: prog('stdcall', t, *o)) for t in ('windows-x64', *(m for m in MORE if 'windows' in m)) for o in ([], ['-O2'])}
+cases |= {f'window: {n} {t} {" ".join(o)}': (lambda n=n, t=t, o=o: form(n, t, *o)) for n in FORMS for t, o in (('windows-x64', []), ('windows-x64', ['-g']), ('linux-x64', []), *((m, o) for m in MORE for o in ([], ['-g'])))}
 cases |= {'generated units up to date': generated, 'errors': errors, 'pragma Linker_Options': linkopt, 'usage': usage, 'greek folder, changed unit': greek, 'gxAda in another folder': moved, 'no extra DLLs': dlls}
 def one(k):
     try: ok, t = cases[k]()
     except Exception as e: ok, t = False, repr(e)
     return k, ok, t
+if 'only' in sys.argv: cases = {k: f for k, f in cases.items() if any(f' {m} ' in k + ' ' for m in MORE)}
 with ThreadPoolExecutor(6) as ex: res = list(ex.map(one, cases))
-if 'linux' in sys.argv: cases['linux x64 programs in the VM'] = linux_run; cases['linux x64 windows in the VM'] = linux_forms; res += [one('linux x64 programs in the VM'), one('linux x64 windows in the VM')]
+UP = (['linux-x64'] if 'linux' in sys.argv else []) + ([m for m in MORE if m in VMS] if 'vm' in sys.argv else [])
+for t in UP:
+    for k, f in ((f'{t} programs in the VM', vm_run), *([] if t in MUSL else [(f'{t} windows in the VM', vm_forms)])): cases[k] = lambda f=f, t=t: f(t); res.append(one(k))
 for k, ok, t in res: print('ok  ' if ok else 'FAIL', k, '' if ok else f'\n     {t}')
 print(sum(r[1] for r in res), 'of', len(res), '-', OUT)

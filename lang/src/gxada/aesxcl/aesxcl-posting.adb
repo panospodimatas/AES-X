@@ -2,6 +2,7 @@
 --  SPDX-License-Identifier: GPL-2.0-or-later
 
 with Ada.Containers.Doubly_Linked_Lists;
+with Ada.Real_Time;
 with Ada.Unchecked_Deallocation;
 with AESXCL.Controls;
 with AESXCL.Raw;
@@ -155,10 +156,15 @@ package body AESXCL.Posting is
 
    procedure Handle_All (Drop : Boolean);
    procedure Handle_All (Drop : Boolean) is
+      use Ada.Real_Time;
+      Start : constant Time := Clock;
       I     : Item;
       Found : Boolean;
    begin
       loop
+         --  Not until the queue is empty: tasks that post without a pause fill it as fast, and the
+         --  windows would never get their turn again.  The rest is for the timer's next time.
+         exit when not Drop and then Clock - Start > Milliseconds (10);
          Queue.Get (I, Found);
          exit when not Found;
          if I.M /= null then
@@ -186,7 +192,7 @@ package body AESXCL.Posting is
    --  The queue is looked at by a timer of the main form's
 
    type Timer_Access is access AESXCL.Controls.Timer;
-   Clock : Timer_Access;
+   Poll : Timer_Access;
 
    procedure Tick (Sender : in out Component'Class);
    procedure Tick (Sender : in out Component'Class) is
@@ -199,13 +205,13 @@ package body AESXCL.Posting is
    procedure On_Form_Made is
       Main : constant Component_Access := Object_Of (Raw.ax_main_form);     --  null: none yet
    begin
-      if Clock = null then
-         Clock := new AESXCL.Controls.Timer;
+      if Poll = null then
+         Poll := new AESXCL.Controls.Timer;
       end if;
-      if Main /= null and then not Clock.Is_Created then
-         Clock.Create (Main.all, "AxPostingTimer");
-         Clock.Set_Interval (20);
-         Clock.On_Timer (Tick'Access);
+      if Main /= null and then not Poll.Is_Created then
+         Poll.Create (Main.all, "AxPostingTimer");
+         Poll.Set_Interval (20);
+         Poll.On_Timer (Tick'Access);
          Queue.Open;
       end if;
    end On_Form_Made;
@@ -213,8 +219,8 @@ package body AESXCL.Posting is
    procedure On_Form_Saving;
    procedure On_Form_Saving is
    begin
-      if Clock /= null and then Clock.Is_Created then
-         Clock.Destroy;
+      if Poll /= null and then Poll.Is_Created then
+         Poll.Destroy;
       end if;
    end On_Form_Saving;
 

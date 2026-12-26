@@ -98,14 +98,14 @@ package body Work is
       Application.On_Exception (On_Error'Access);
       declare
          A : Worker (1); B : Worker (2); C : Worker (3); D : Worker (4);
-         X, Y : Caller;
+         Callers : array (1 .. 4) of Caller;      --  together they call without a pause: the windows must go on
       begin
          Application.Run (Form);
       end;
       Check (Total = Tasks * Steps, "messages" & Total'Image);
       Check (Calls >= Tasks * Steps / 50, "calls" & Calls'Image);
       Check (Results.Count_Refused = Tasks, "refused in other tasks" & Results.Count_Refused'Image);
-      Check (Results.Count_Raised = 2, "raised in the task" & Results.Count_Raised'Image);
-      Check (Results.Count_Ended = 2, "released at the end" & Results.Count_Ended'Image);
+      Check (Results.Count_Raised = 4, "raised in the task" & Results.Count_Raised'Image);
+      Check (Results.Count_Ended = 4, "released at the end" & Results.Count_Ended'Image);
    end Go;
 end Work;

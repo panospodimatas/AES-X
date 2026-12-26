@@ -178,8 +178,12 @@ package body App is
       Check (F.Hello.Left = 5 and F.Hello.Top = 6 and F.Hello.Width = 107 and F.Hello.Height = 28, "bounds");
       F.List.Set_Anchors ([Left | Top | Bottom => True, Right => False]);
       Check (F.List.Anchors = [Left | Top | Bottom => True, Right => False], "Anchors");
-      F.Hello.Set_Tag (-12345678901);
-      Check (F.Hello.Tag = -12345678901, "Tag");
+      declare
+         Value : constant Long_Long_Integer := (if Standard'Address_Size = 64 then -12345678901 else -1234567890);
+      begin
+         F.Hello.Set_Tag (Value);
+         Check (F.Hello.Tag = Value, "Tag");
+      end;
       F.Hello.Set_Enabled (False);
       Check (not F.Hello.Enabled, "Enabled");
       Raises ("AESXCL.AESXCL_ERROR", No_Member'Access, "no member");

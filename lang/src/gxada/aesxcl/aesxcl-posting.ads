@@ -17,7 +17,8 @@ package AESXCL.Posting is
    procedure Handle (M : in out Message) is abstract;
 
    procedure Post (M : Message'Class);
-   --  M is copied.  After the run has ended it is dropped.
+   --  M is copied.  After the run has ended it is dropped.  Many messages at once are handled in parts, with the
+   --  windows' own events in between.
 
    procedure Run_In_Application (Action : not null access procedure);
    --  Wait until the application's task has run Action; what it raises is raised here.  Called by that

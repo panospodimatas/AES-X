@@ -3,8 +3,8 @@
 gxAda is the Ada side of AES-X: full standard Ada (Ada 2022), not a subset. Its front end and runtime library are GNAT's,
 its code comes from LLVM (AdaCore's GNAT-LLVM). SPARK's proof tools are not part of it.
 
-Today: console programs and programs with windows (AESXCL) for Windows x64 and Linux x64, made on Windows. The other systems
-and AESBuilder's support come next. There is no Atari target.
+Console programs and programs with windows (AESXCL) for Windows, Linux, FreeBSD, NetBSD and GemX, 26 targets in all
+(below), made on Windows. AESBuilder's support comes next. There is no Atari target.
 
 ## A first program
 
@@ -30,7 +30,7 @@ themselves, and only when they changed. File names follow GNAT: `Shapes.Round` i
 | Option | |
 | --- | --- |
 | `-o file` | The program (default: beside `program.adb`) |
-| `-T target` | `windows-x64` (default), `linux-x64`: a file in gxAda's `targets` folder |
+| `-T target` | `windows-x64` (default), `linux-arm64`...: a file in gxAda's `targets` folder ("Targets", below) |
 | `-I dir` | More folders of Ada units; the program's own is searched anyway |
 | `-g` | Debug information, no optimisation, assertions and contracts checked |
 | `-O0` to `-O3` | Optimisation (default `-O1`) |
@@ -42,6 +42,30 @@ themselves, and only when they changed. File names follow GNAT: `Shapes.Round` i
 C files are compiled with the program, for `pragma Import (C, ...)`. Errors are `file:line:col: error: ...`. The exit code is
 0, 1 for an error in the program, 2 for a wrong command. Windows programs need no DLLs of ours or GNAT's.
 
+## Targets
+
+A target's name is its system and its CPU. **Tested** means that ACATS's executable tests and gxAda's own have run on that
+system and CPU, with none failed ("Conformity", below).
+
+| System | x64 | x32 (x86) | arm64 | arm32 | riscv64 | riscv32 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `windows-` | tested | tested, as `windows-x86` | built only | | | |
+| `linux-` | tested | tested | tested | tested | tested | tested |
+| `freebsd-` | tested | tested | tested | tested | built only | |
+| `netbsd-` | tested | tested | tested | tested | tested | built only |
+| `gemx-` | tested | tested, no windows | tested, no windows | tested, no windows | tested, no windows | tested, no windows |
+
+- **Built only**: the run-time library and the test programs compile and link, and nothing of it has run. There is no Windows
+  ARM PC here to run them on, no FreeBSD riscv64 machine is set up, and NetBSD's riscv32 kernel does not start in QEMU.
+- **No windows**: the tests ran on Debian with GemX's own C library and unwinder, not in GemX itself, and programs with
+  windows were only built. GemX x64 was tested in GemX.
+- Where the CPU is not x64 or x86 it was emulated (QEMU), not real hardware.
+- At least: Windows 10; glibc as each `.cfg` file says; FreeBSD 14.5; NetBSD 11.1. Each needs its system's headers and
+  libraries on this PC (`sysroot` in the file).
+- On 32-bit targets `Tag` of a component holds 32 bits.
+- FreeBSD's main stack may grow to 512 MB or more, and an exception from a stack overflow then passes every frame in it: with
+  small frames that takes long. `ulimit -s 8192` gives it Linux's size.
+
 ## On Windows
 
 - File names, arguments and environment variables are UTF-8 in Ada strings, Greek included, also for programs started with
@@ -51,8 +75,8 @@ C files are compiled with the program, for `pragma Import (C, ...)`. Errors are 
 ## Windows: AESXCL
 
 `with AESXCL...;` is all a program needs: gxada finds the units, links AESXCL and puts its library and fonts beside the
-program (`aesxcl.dll` and `fonts` on Windows, `libaesxcl.so` and `fonts` on Linux). Those go with the program when it is
-given to somebody. On Linux start it from its own folder: AESXCL looks for `fonts` in the current one.
+program (`aesxcl.dll` and `fonts` on Windows, `libaesxcl.so` and `fonts` on Linux and the BSDs; GemX has them itself). Those
+go with the program when it is given to somebody. On Linux and the BSDs start it from its own folder: AESXCL looks for `fonts` in the current one.
 
 | Unit | |
 | --- | --- |
@@ -110,23 +134,30 @@ The units are in `lang/src/gxada/aesxcl`. `AESXCL.Raw` and the component units a
 
 ## Conformity
 
-ACATS is Ada's public conformity test suite. Its executable tests (ACATS 4.2 as the GCC sources carry it: classes A, C, D, E
-and L), 2026-12-23, with `-O2`:
+ACATS is Ada's public conformity test suite. These are its executable tests (ACATS 4.2 as the GCC sources carry it: classes
+A, C, D, E and L), with `-O2`, 2026-12-24. **On each of the 23 tested targets above the outcome is the same**, and the same
+as that of GCC's GNAT 16.1 on Windows x64:
 
-| | Tests | Passed | Not applicable | Checked by eye | Failed |
-| --- | --- | --- | --- | --- | --- |
-| gxAda, Windows x64 | 2578 | 2537 | 31 | 10 | 0 |
-| gxAda, Linux x64 (Debian 12) | 2578 | 2537 | 31 | 10 | 0 |
-| GCC's GNAT 16.1, Windows x64 | 2578 | 2537 | 31 | 10 | 0 |
+| Tests | Passed | Not applicable | Checked by eye | Failed |
+| --- | --- | --- | --- | --- |
+| 2578 | 2537 | 31 | 10 | 0 |
 
-The three agree on every test. Ten tests ask a person to compare their output, or a compiler listing, with a description:
-gxAda's was read and is right. `cz1101a` and `cz1103a` fail on purpose, in a way they describe, and count as passed when
-they do exactly that. On Windows `ImpDef.Equivalent_File_Names` ignores case, as its comments ask.
+Ten tests ask a person to compare their output, or a compiler listing, with a description: gxAda's was read, on Windows x64
+and Linux x64, and is right. `cz1101a` and `cz1103a` fail on purpose, in a way they describe, and count as passed when they
+do exactly that. On Windows `ImpDef.Equivalent_File_Names` ignores case, as its comments ask.
+
+- **Waiting times.** Some tests give another task one millisecond, which GCC's copy of `ImpDef` says "may be too small"
+  (ACATS's own values are longer). On emulated CPUs `c974013` and `c394001` failed now and then for it: with the processor
+  kept busy `c394001` passed 38 times of 60 with 1 ms, and 60 of 60 with 100 ms. `acats.py` now sets 100 ms for ARM and
+  RISC-V. The runs of ARM, of NetBSD riscv64 and of both riscv32 targets were made before that, with 1 ms; the tests that
+  failed in them (`c974013` on FreeBSD arm64 and arm32 and on GemX arm32) passed when repeated alone.
+- On FreeBSD the tests run with `ulimit -s 8192` (see "Targets").
+- Windows arm64: all 2578 were built, none run.
 
 **Not yet run: the class B tests**, programs a compiler must reject; GCC's copy leaves them out. So this is not a claim of
 full conformity.
 
-To repeat it: `acats.py windows-x64`, or `acats.py linux-x64` and then `acats-vm.py` (`lang/tests/gxada/acats`).
+To repeat it: `acats.py windows-x64`, or `acats.py linux-x64` and then `acats-vm.py linux-x64` (`lang/tests/gxada/acats`).
 
 ## Real programs: 18 Alire crates
 
@@ -175,8 +206,8 @@ and work in `D:\claudelocal\gxada`:
 | llvm-bindings | commit 1d30e6a8575f |
 
 1. Unpack them, and give GNAT-LLVM's files Unix line endings: `fix-eol.py`.
-2. Apply the patches (below), `setup`, `build-opt`, then `quicklib`: `build-gnat-llvm.sh`.
-3. The Linux runtime: `build-rts-linux-x64.sh`, then `build-rts-linux-x64.py`.
+2. Apply the patches (below; `apply-llvm.py` before LLVM is built), `setup`, `build-opt`, then `quicklib`: `build-gnat-llvm.sh`.
+3. The other targets' run-time libraries: `build-rts.py TARGET -src` for each, and AESXCL: `build-aesxcl.py`.
 4. The tools again, by gxAda itself: `build-tools.py`. Then its folder, ready to use: `make-sdk.py`.
 
 The patches (`lang/src/gxada/patches`), for `gnat_src` unless said otherwise:
@@ -191,7 +222,22 @@ The patches (`lang/src/gxada/patches`), for `gnat_src` unless said otherwise:
 | `apply-stack-guard.py` | Stack overflow on Windows (after `apply-raise-gcc.py`) |
 | `apply-crate-fixes.py` | Six compiler faults the Alire crates found (above); its paths start at `llvm-interface` |
 
-Tests: `lang/tests/gxada/test.py [linux]`, and `lang/tests/gxada/acats`.
+For the targets other than Windows x64 and Linux x64, after those (`apply-stage3.sh` runs all but the first two):
+
+| Patch | Why |
+| --- | --- |
+| `apply-llvm.py` | LLVM itself: ARM's nested procedures and exception tables, RISC-V's and ARMv6's CPU, trampolines, the BSDs' unwinders, NetBSD's stack alignment |
+| `apply-libunwind-win32.py` | 32-bit Windows (`build-rts.py` applies it): the unwinder did not find a function's first instruction, so that a stack overflow there passed its handler (`t22_overflow`); and it asked Windows for all modules at every frame, which was slow |
+| `apply-seh-x86.py` | 32-bit Windows: access violations and stack overflow as exceptions |
+| `apply-win-arm64.py`, `apply-objrea-arm64.py` | Windows on ARM: the run-time library, tracebacks |
+| `apply-bsd.py` | NetBSD, which GNAT does not have, and FreeBSD on ARM and RISC-V |
+| `apply-linux.py` | Linux on ARM and RISC-V: stack overflow, atomic counters; musl |
+| `apply-unwind-pe-arm.py` | 32-bit ARM's exception tables |
+| `sigentry.c` | The unwinder's way out of a signal handler, where the system does not describe it |
+| `trampexec.c`, `musl-compat.c` | Callbacks from nested procedures; names of glibc's that musl lacks |
+
+Tests: `lang/tests/gxada/test.py [linux] [vm] [target ...]`, and `lang/tests/gxada/acats`. `vms.py` there says which virtual
+machine runs which target.
 
 ## Licences
 

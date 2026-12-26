@@ -449,7 +449,7 @@ procedure Gxada is
       --  Link
 
       if Has_Aesxcl then
-         if not Dirs.Exists (Ax & (-Target) & "/run") then
+         if not Dirs.Exists (Ax & (-Target)) then
             raise Step_Failed with "AESXCL is not here for " & (-Target);
          elsif Subsystem = "" then
             Subsystem := +"-mwindows";
@@ -482,7 +482,7 @@ procedure Gxada is
          Args.Append (L);
       end loop;
       Run (Tool ("clang"), Args);
-      if Has_Aesxcl then
+      if Has_Aesxcl and then Dirs.Exists (Ax & (-Target) & "/run") then     --  (GemX has AESXCL itself)
          Copy_Run_Files (Ax & (-Target) & "/run", Dirs.Containing_Directory (-Out_File));
       end if;
    end Build;
