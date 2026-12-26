@@ -1,0 +1,95 @@
+[<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<?xml-stylesheet type="text/xsl" href="a.xsl"?>
+<root a="&lt;&quot;&amp;'&gt;&#x9;&#xA;&#xD;" b="">
+  <e>a&lt;b&gt;&amp;c
+d
+e
+f	"</e>
+  <empty/>
+  <!--one
+two-->
+  <![CDATA[x]]]]><![CDATA[>y]]]]>
+  <?p q r?>
+  <?p?>
+  <f>
+    <g/>t
+    <h/>
+  </f>
+</root>
+]
+[
+<e>a&lt;b&gt;&amp;c
+d
+e
+f	"</e>]
+[
+<f>
+  <g/>t
+  <h/>
+</f>]
+[ a="&lt;&quot;&amp;'&gt;&#x9;&#xA;&#xD;"]
+EConvertError Illegal character
+[
+<e>bad]
+[
+<e>α中😀</e>]
+[<?xml version="1.0" encoding="utf-8"?>
+<p:root xmlns:p="urn:a" xmlns:NS1="urn:b" xmlns:NS2="urn:c" NS1:y="2" NS2:z="3" NS1:x="1">
+  <plain>
+    <deflt xmlns="urn:d" xml:lang="el">
+      <back xmlns=""/>
+      <same/>
+    </deflt>
+  </plain>
+</p:root>
+]
+[<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE r PUBLIC "pp" "nofile.dtd"[<!ENTITY e "x<b/>y">
+<!ATTLIST r d CDATA "v">]>
+<r k="1&e2;"/>
+]
+[<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE r [<!ENTITY e "x<b/>y">
+<!ENTITY f "ff"><!ATTLIST r d CDATA "v">]>
+<r k="1&f;2">&e; z &f;
+</r>
+]
+[<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE r [<!ENTITY e "x<b/>y">
+<!ENTITY f "ff"><!ATTLIST r d CDATA "v">]>
+<r k="1ff2">x<b/>y z ff</r>
+]
+[<?xml version="1.0" encoding="utf-8"?>
+<a xmlns="u1" xmlns:p="u2">
+  <p:b d="2" p:c="1"/>
+  <c xmlns=""/>
+  <d xmlns:p="u3" p:q="4"/>
+</a>
+]
+[<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<!-- a -->
+<a/>
+<!-- b -->
+<?c d?>
+]
+[<?xml version="1.0" encoding="utf-8"?>~<r>~	<s>~		<t/>~	</s>~</r>~]
+[<?xml version="1.0" encoding="utf-8"?>
+<r>
+  <s>
+    <t/>
+  </s>
+</r>
+]
+[<?xml version="1.0" encoding="utf-8"?>
+<r>
+  <s>
+    <t/>
+  </s>
+</r>
+]
+three one two
+[<?xml version="1.0" encoding="utf-8"?>
+<root xmlns="urn:a" xmlns:q="urn:q">
+  <e xmlns:NS1="urn:3" xmlns:NS2="urn:2" xmlns:NS3="urn:1" NS1:k="three" NS2:k="two" NS3:k="one"/>
+</root>
+]

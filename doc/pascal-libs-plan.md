@@ -235,3 +235,21 @@ Google and Office APIs, GTK, the MySQL, PostgreSQL and Oracle units.
   such projects are meant for every system.
   All of it run on Windows (152), Linux x64 (164), the web (150), TOS (153); the new tests that are not Windows'
   also on FreeBSD x64, NetBSD riscv64 and Linux riscv32.
+- 2026-12-26: `dom`, `xmlread`, `xmlwrite`, with `xmlutils`, `dtdmodel` and `xmlreader` (its types only: the error, the
+  input source, the options). The reader is our own parser, straight into the tree: DTDs, the external one too,
+  entities, namespaces, validation, XML 1.1, UTF-8, UTF-16, ISO-8859-1 and RegisterDecoder. DOMString is `string`
+  (UTF-8), so lengths and offsets count bytes.
+  Compared with FPC 3.2.2 by programs that make random input: about 126,000 damaged documents, 1 in 400 or fewer read
+  differently, and the kinds looked at are FPC's faults or the order and place of two messages (FPC drops a text that
+  is `>` alone, takes letters after `<?xml` for the declaration, says line 0 for a default attribute); 799 random
+  sequences of 400 tree operations, 696 alike, the rest from three FPC faults (two `xmlns` on one element; SetPrefix
+  refused for an element named xmlns; an attribute written with a prefix that a nearer element gave another meaning). FPC's unit hangs when a node is
+  put into itself: ours raises EDOMHierarchyRequest. A 12 MB document: read 0.25 s (FPC 0.22), written 0.2 s (0.08);
+  100,000 elements inside each other are read, where FPC's stack overflows.
+  Tests xmldom, xmlrd, xmlwr. Not there: TXMLReader (reading piece by piece), `xpath`, `xmlconf`, `sax`.
+  Found on the way, in the compiler and run time: two PChars were compared by their text (now by address, as FPC); a
+  record with a dynamic array of managed elements did not compile in some places; on Windows' console a string with
+  CR LF got CR CR LF; `BoolToStr` with the two texts. Tests ptrdyn, concrlf. Still refused, with a clear message: a
+  record that holds a dynamic array of itself.
+  All of it run on Windows (157), Linux x64 (168), FreeBSD x64 (167), the web (154), TOS (157); the new tests and
+  those near them (17) on NetBSD riscv64 and Linux riscv32.

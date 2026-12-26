@@ -457,7 +457,7 @@ static void i_managed_ops(E *e, Type *t)
             else if (ft->k == T_INTF)
                 buf_printf(b, "    np_ifree(&p->%s);\n", fn);
             else if (ft->k == T_DYN)
-                buf_printf(b, "    np_dfree((void **)&p->%s, sizeof(*p->%s), %s);\n", fn, fn, i_managed(ft->base) ? i_fmt(e, "&%s__ops", ctype(e, ft)) : "NULL");
+                buf_printf(b, "    np_dfree((void **)&p->%s, sizeof(*p->%s), %s);\n", fn, fn, i_elops(e, ft->base));
             else if (i_managed(ft))
                 buf_printf(b, "    %s__fini(&p->%s);\n", ctype(e, ft), fn);
         }
@@ -471,7 +471,7 @@ static void i_managed_ops(E *e, Type *t)
         else if (el->k == T_INTF)
             buf_add(b, "        np_ifree(&p->a[i]);\n");
         else if (el->k == T_DYN)
-            buf_printf(b, "        np_dfree((void **)&p->a[i], sizeof(*p->a[i]), %s);\n", i_managed(el->base) ? i_fmt(e, "&%s__ops", ctype(e, el)) : "NULL");
+            buf_printf(b, "        np_dfree((void **)&p->a[i], sizeof(*p->a[i]), %s);\n", i_elops(e, el->base));
         else
             buf_printf(b, "        %s__fini(&p->a[i]);\n", ctype(e, el));
     }

@@ -120,7 +120,8 @@ function FormatFloat(const Fmt: string; Value: Double): string;
 function StrToFloat(const S: string): Double;
 function StrToFloatDef(const S: string; const Default: Double): Double;
 function TryStrToFloat(const S: string; out Value: Double): Boolean;
-function BoolToStr(B: Boolean; UseBoolStrs: Boolean = False): string;
+function BoolToStr(B: Boolean; UseBoolStrs: Boolean = False): string; overload;
+function BoolToStr(B: Boolean; const TrueS, FalseS: string): string; overload;
 function StrToBool(const S: string): Boolean;
 function StrToBoolDef(const S: string; Default: Boolean): Boolean;
 function Trim(const S: string): string;
@@ -403,6 +404,11 @@ function StrToFloatDef(const S: string; const Default: Double): Double;
 begin
   if not TryStrToFloat(S, Result) then
     Result := Default;
+end;
+
+function BoolToStr(B: Boolean; const TrueS, FalseS: string): string;
+begin
+  if B then Result := TrueS else Result := FalseS;
 end;
 
 function BoolToStr(B: Boolean; UseBoolStrs: Boolean = False): string;

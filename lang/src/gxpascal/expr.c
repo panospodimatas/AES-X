@@ -1150,6 +1150,16 @@ static Node *i_binop(P *p, int op, Node *a, Node *b, Pos pos)
         a = p_convert(p, a, tb, "the comparison");
         ta = a->ty;
     }
+    if (cmp && (i_pchar(ta) || i_pwchar(ta)) && i_charr(tb) && b->lvalue && tb->base == ta->base)
+    {
+        b = p_convert(p, b, ta, "the comparison"); /* a PChar and an array of Char: where it begins */
+        tb = b->ty;
+    }
+    else if (cmp && (i_pchar(tb) || i_pwchar(tb)) && i_charr(ta) && a->lvalue && ta->base == tb->base)
+    {
+        a = p_convert(p, a, tb, "the comparison");
+        ta = a->ty;
+    }
     if (op == TK_PLUS || cmp)
     {
         int sa = i_strlike(ta) || i_pchar(ta), sb = i_strlike(tb) || i_pchar(tb);
@@ -1188,6 +1198,7 @@ static Node *i_binop(P *p, int op, Node *a, Node *b, Pos pos)
         ty = cmp ? p->np->t_bool : opty;
     }
     else if ((op == TK_PLUS || cmp) && (i_strlike(ta) || i_pchar(ta)) && (i_strlike(tb) || i_pchar(tb)) &&
+             !(cmp && i_pchar(ta) && i_pchar(tb)) && /* two PChars: their addresses */
              (ta->k == T_STR || ta->k == T_SSTR || tb->k == T_STR || tb->k == T_SSTR || op == TK_PLUS || i_pchar(ta) || i_pchar(tb) || (ta->k != tb->k && !(ta->k == T_STR || tb->k == T_STR))))
     {
         /* strings: + joins them; Char + Char is a string too */

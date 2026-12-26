@@ -1,0 +1,261 @@
+--- 
+9 #document []
+  8 #comment [ c ]
+  1 a [] x=1 yy=2
+    3 #text [text ]
+    1 b []
+    3 #text [ tail ]
+    4 #cdata-section [ <raw> ]
+    7 pi [data]
+    3 #text [~end]
+  7 after []
+--- PC
+9 #document []
+  1 a []
+    3 #text [~ ]
+    1 b []
+      3 #text [ ]
+    3 #text [ xy ]
+--- T
+9 #document []
+  1 a []
+    3 #text [x<&y]
+--- 
+9 #document []
+  10 r []
+  1 r [] d=def g(default) z=g q
+    5 e []
+      3 #text [ent ]
+      1 i []
+        3 #text [it]
+      3 #text [ x]
+    3 #text [ and ]
+    5 f []
+      5 e []
+        3 #text [ent ]
+        1 i []
+          3 #text [it]
+        3 #text [ x]
+      3 #text [ again]
+    5 g []
+      3 #text [g]
+    3 #text [ <AB]
+--- EN
+9 #document []
+  10 r []
+  1 r [] d=def g(default) z=g q
+    3 #text [ent ]
+    1 i []
+      3 #text [it]
+    3 #text [ x and ent ]
+    1 i []
+      3 #text [it]
+    3 #text [ x again g <AB]
+--- N
+9 #document []
+  1 a [] {urn:1} x=2 p:x=1 xmlns=urn:1 xmlns:p=urn:2
+    1 p:b [] {urn:2} p:y=3
+    1 c [] xmlns=
+    1 d [] {urn:1} xmlns:p=urn:3
+      1 p:e [] {urn:3}
+--- XC
+9 #document []
+  7 p [q]
+  3 #text [~]
+  1 a [] d=v xmlns:p=u
+    1 b []
+  3 #text [~]
+  7 z []
+--- N
+  error 2 1:4 Unbound attribute name prefix "p"
+EXMLReadError 1
+--- N
+  error 2 1:2 Unbound element name prefix "p"
+EXMLReadError 1
+--- N
+  error 2 1:36 Duplicate prefixed attribute
+EXMLReadError 1
+--- N
+  error 2 1:13 Illegal undefining of namespace
+EXMLReadError 1
+--- N
+  error 2 1:4 Illegal usage of reserved prefix 'xml'
+EXMLReadError 1
+--- V
+9 #document []
+  10 r []
+  1 r []
+    1 a [] i=i1 k=one(default)
+    1 a [] i=i2 k=two ref=i1
+    1 b [] e=pic t=tok
+      3 #text [hello]
+    1 d []
+      1 a [] i=i3 k=one(default)
+i1: a
+--- V
+  error 1 5:17 Attribute 'k' type mismatch
+  error 1 5:24 Using undeclared attribute 'zz' on element 'a'
+  error 1 5:38 The ID 'i1' is not unique
+  error 1 5:56 Required attribute 'i' of element 'a' is missing
+  error 1 5:61 Element 'd' is not allowed in this context
+  error 1 5:69 Element 'b' is not allowed in this context
+  error 1 5:74 Attribute 't' type mismatch
+  error 1 5:84 Character data is not allowed in element-only content
+  error 1 5:89 Using undeclared element 'e'
+  error 1 5:47 The ID 'i9' does not match any element
+9 #document []
+  10 r []
+  1 r []
+    1 a [] i=i1 k=three zz=1
+    1 a [] i=i1 k=one(default) ref=i9
+    1 a [] k=one(default)
+    1 c []
+      3 #text [x]
+      1 d []
+    1 b [] t=a b
+      3 #text [t]
+    3 #text [text]
+    1 e []
+i1: a
+--- V
+  error 1 1:2 Missing DTD
+  error 1 1:2 Using undeclared element 'a'
+9 #document []
+  1 a []
+--- D
+  error 2 1:3 Document type is prohibited by parser settings
+EXMLReadError 1
+--- E
+  error 2 1:53 Exceeded character count limit
+EXMLReadError 1
+--- 
+9 #document []
+  1 a []
+    3 #text [α]
+--- 
+9 #document []
+  1 a []
+--- 
+9 #document []
+  1 a []
+    3 #text [α]
+--- 
+9 #document []
+  1 a [] b=é
+    3 #text [ü]
+--- 
+9 #document []
+  1 a [] b=
+    3 #text [x~y]
+--- 
+9 #document []
+  1 list []
+    3 #text [hello]
+=== errors
+--- 1
+  error 2 1:1 Illegal at document level
+EXMLReadError 1
+--- 2
+  error 2 1:4 End-tag is missing for 'a'
+EXMLReadError 1
+--- 3
+  error 2 1:9 Unmatching element end tag (expected "</b>")
+EXMLReadError 1
+--- 4
+  error 2 1:6 Only one top-level element allowed
+EXMLReadError 1
+--- 5
+  error 2 1:10 Duplicate attribute
+EXMLReadError 1
+--- 6
+  error 2 1:6 Expected single or double quote
+EXMLReadError 1
+--- 7
+  error 2 1:4 Reference to undefined entity 'nope'
+EXMLReadError 1
+--- 8
+  error 2 1:4 Literal ']]>' is not allowed in text
+EXMLReadError 1
+--- 9
+  error 2 1:7 Character '<' is not allowed in attribute value
+EXMLReadError 1
+--- 10
+  error 2 2:7 Unterminated comment
+EXMLReadError 2
+--- 11
+  error 2 1:13 Unterminated CDATA section
+EXMLReadError 1
+--- 12
+  error 2 1:7 Invalid character reference
+EXMLReadError 1
+--- 13
+  error 2 1:4 Invalid character
+EXMLReadError 1
+--- 14
+  error 2 1:4 Invalid character in input stream
+EXMLReadError 1
+--- 15
+  error 2 1:16 Illegal version number
+EXMLReadError 1
+--- 16
+  error 2 1:31 Encoding 'koi9' is not supported
+EXMLReadError 1
+--- 17
+  error 2 1:4 XML declaration is not allowed here
+EXMLReadError 1
+--- 18
+  error 2 1:6 'xml' is a reserved word; it must be lowercase
+EXMLReadError 1
+--- 19
+  error 2 1:2 Name starts with invalid character
+EXMLReadError 1
+--- 20
+  error 2 1:5 Expected "="
+EXMLReadError 1
+--- 21
+  error 2 1:9 Expected whitespace
+EXMLReadError 1
+--- 22
+  error 2 1:2 Name starts with invalid character
+EXMLReadError 1
+--- 23
+  error 2 1:46 Entity 'x' recursively references itself
+EXMLReadError 1
+--- 24
+  error 2 1:30 Expected ","
+EXMLReadError 1
+--- 25
+  error 2 1:29 End-tag is missing for 'b'
+EXMLReadError 1
+--- 26
+  error 2 1:10 Illegal at document level
+EXMLReadError 1
+--- 27
+  error 2 3:1 Duplicate attribute
+EXMLReadError 3
+--- 28
+  error 2 1:17 Illegal markup declaration
+EXMLReadError 1
+--- 29
+  error 2 1:19 Expected ">"
+EXMLReadError 1
+=== files
+9 #document []
+  10 r []
+  1 r []
+    1 a [] f=fx(default) id=q
+      5 x []
+        3 #text [from the DTD]
+    1 a [] f=fx(default)
+      5 y []
+        3 #text [café ]
+        1 b []
+x  ; y t.ent ; gif t.gif n; 1 <!ENTITY y SYSTEM "t.ent"><!ENTITY gif SYSTEM "t.gif" NDATA n>
+5  pieces
+new new
+last last
+1 TRUE
+r
+2
+TRUE TRUE
+EFOpenError TRUE
