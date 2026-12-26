@@ -47,6 +47,7 @@ for t in ('gcc', 'gnatmake', 'gnatbind', 'gnatls', 'gnatprep', 'gnatchop', 'gnat
 for t in ('clang', 'ld.lld', 'llvm-ar'):
     copy(f'{R}/build/llvm/bin/{t}.exe', f'{SDK}/libexec/bin/{t}.exe')
 tree(f'{R}/build/llvm/lib/clang/21/include', f'{SDK}/libexec/lib/clang/21/include')
+copy(f'{HERE}/lldb/gxada_lldb.py', f'{SDK}/lldb/gxada_lldb.py')                   # LLDB's view of Ada's strings
 
 TARGETS = {f[:-4]: re.search(r'^triple = (.*)$', open(f'{HERE}/targets/{f}', encoding='utf-8').read(), re.M).group(1)
            for f in sorted(os.listdir(f'{HERE}/targets'))}

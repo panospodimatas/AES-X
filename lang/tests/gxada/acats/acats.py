@@ -3,15 +3,18 @@
 #   acats.py TARGET [part/parts] [test ...]     windows-x64, windows-x86: builds and runs; others: builds, then acats-vm.py runs
 # Part 1/3, 2/3, 3/3 cut a run into pieces. A test's outcome is ACATS's own report: PASSED, NOT-APPLICABLE,
 # TENTATIVELY PASSED (needs a person to look), FAILED; or BUILD, TIMEOUT, CRASH here.
+# ACATS_FLAGS in the environment ("-g -O0"): the tests built with those instead of -O2, in folders of their own.
 import collections, json, os, re, shutil, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from grade import grade
 SRC = 'D:/claudelocal/gxada/src/acats'; SDK = 'D:/claudelocal/gxada/sdk'; BIN = SDK + '/libexec/bin/'
 TARGET = sys.argv[1]; REST = sys.argv[2:]
 PART = REST.pop(0).split('/') if REST and re.fullmatch(r'\d+/\d+', REST[0]) else ['1', '1']
-W = f'D:/claudelocal/gxada/build/acats-{TARGET}'; SUP = W + '/support'
+W = f'D:/claudelocal/gxada/build/acats-{TARGET}'; FLAGS = os.environ.get('ACATS_FLAGS', '-O2').split(); OTHER = '' if FLAGS == ['-O2'] else ''.join(FLAGS)
+W += OTHER; SUP = W + '/support'
 # windows-x64 -> w, linux-x64 -> l, windows-x86 -> wx86...
 WORK = 'D:/claudelocal/gxada/w/' + (TARGET[0] + TARGET.partition('-')[2].replace('x64', '') if TARGET != 'gnat16' else 'gnat')      # short: some units have 200-letter names, and paths stop at 260
+WORK += OTHER.replace('-', '')
 REF = TARGET == 'gnat16'; GCC16 = 'D:/claudelocal/gxada/gnat/bin/'
 CFG = [l.split(' = ', 1) for l in open(f'{SDK}/targets/{"windows-x64" if REF else TARGET}.cfg', encoding='utf-8').read().splitlines() if ' = ' in l and l[0] != '#']
 get = lambda k: [v.strip().replace('${home}', SDK) for a, v in CFG if a.strip() == k]
@@ -94,7 +97,7 @@ def support():
             if f.endswith('.c'):
                 rc, t = sh([BIN + 'clang', '-c', f'--target={TRIPLE}', f'--sysroot={SYS}', *get('c'), '-O2', '-w', f'{SRC}/tests/{d}/{f}', '-o', f'{SUP}/{f[:-2]}.o'], SUP); log += t
     for e in ('.ads', '.adb'):
-        rc, t = sh([*([GCC16 + 'gnatmake'] if REF else [BIN + 'llvm-gnatmake', RTS]), '-q', '-c', '-k', '-j12', '-gnatws', *[f for f in sorted(os.listdir(SUP)) if f.endswith(e) and not f.startswith('macros')], '-cargs', *([] if REF else [f'--target={TRIPLE}']), '-O2', '-gnato', '-gnatE', '-gnatws'], SUP); log += t
+        rc, t = sh([*([GCC16 + 'gnatmake'] if REF else [BIN + 'llvm-gnatmake', RTS]), '-q', '-c', '-k', '-j12', '-gnatws', *[f for f in sorted(os.listdir(SUP)) if f.endswith(e) and not f.startswith('macros')], '-cargs', *([] if REF else [f'--target={TRIPLE}']), *FLAGS, '-gnato', '-gnatE', '-gnatws'], SUP); log += t
     open(W + '/support.log', 'w', encoding='utf-8').write(log)
     for f in ('report.o', 'impdef.o', 'tctouch.o', 'report.ali'):
         if not os.path.exists(f'{SUP}/{f}'): sys.exit(f'no {f}: see {W}/support.log')
@@ -122,7 +125,7 @@ def one(c):
     mains = [f for p in (r'[a-z]\.adb', r'[0-9]\.adb', r'.*m\.adb', r'\.adb') for f in have if re.fullmatch(n + p, f)]
     if not mains: return n, 'BUILD', log + '\nno main'
     main = mains[-1]
-    fl = ['-O2', '-gnatws', '-gnat2012'] + (['-gnatE'] if n in ELAB else []) + (['-fstack-check'] if n in STACK else [])
+    fl = [*FLAGS, '-gnatws', '-gnat2012'] + (['-gnatE'] if n in ELAB else []) + (['-fstack-check'] if n in STACK else [])
     rc, t = build(main, d, fl, [f'{SUP}/{o}.o' for o in CEXT.get(n, ())], [SUP]); log += t
     if rc: return n, 'BUILD', log
     exe = f'{d}/{main[:-4]}{EXE}'

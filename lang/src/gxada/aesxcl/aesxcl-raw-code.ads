@@ -7,12 +7,14 @@ pragma Style_Checks (Off);
 package AESXCL.Raw.Code is
 
    package Const is
+      AX_CODE_ADA : constant := 1;
       AX_LANG_TEXT : constant := 0;
       AX_LANG_C : constant := 1;
       AX_LANG_CPP : constant := 2;
       AX_LANG_PASCAL : constant := 3;
       AX_LANG_BASIC : constant := 4;
       AX_LANG_DFM : constant := 5;
+      AX_LANG_ADA : constant := 6;
       AX_CODE_COLORS : constant := 1;
       AX_CODE_WINDOW_BARS : constant := 1;
       AX_FIND_CASE : constant := 1;

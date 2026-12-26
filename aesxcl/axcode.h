@@ -18,7 +18,9 @@ extern "C" {
 #endif
 
 /* the languages it colours */
-enum { AX_LANG_TEXT, AX_LANG_C, AX_LANG_CPP, AX_LANG_PASCAL, AX_LANG_BASIC, AX_LANG_DFM };
+#define AX_CODE_ADA 1
+enum { AX_LANG_TEXT, AX_LANG_C, AX_LANG_CPP, AX_LANG_PASCAL, AX_LANG_BASIC, AX_LANG_DFM,
+       AX_LANG_ADA };                       /* (plain text where Lexilla's Ada lexer is not built in: GemX, Linux) */
 
 void ax_code_set_language(AxControl *c, int lang);
 int ax_code_language(const AxControl *c);

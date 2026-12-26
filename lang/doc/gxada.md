@@ -132,6 +132,30 @@ The units are in `lang/src/gxada/aesxcl`. `AESXCL.Raw` and the component units a
 `tools/make-controls.py` from AESXCL's headers; after a change there, run both, then `tools/build-aesxcl.py` and
 `tools/make-sdk.py`. `test.py` says when they are not up to date.
 
+## Debugging
+
+`-g` programs are for LLDB, the debugger of LLVM (AESBuilder uses it). Its script for Ada shows the text of an
+`Unbounded_String` and of an `access String`, decimal and fixed point values, and 8-bit integers as numbers:
+
+    lldb -o "command script import SDK/lldb/gxada_lldb.py" hello.exe
+
+LLDB does not know Ada, so the compiler describes a program's data as C's, and LLDB reads it so:
+
+- Names are in lower case, a record's component is `it.count`, and what you type to `p` is C (`p it.count + 1`).
+- An array's elements count from 0, whatever its first index is. Range checks are not made in what you type.
+- A variant record shows the components of all its variants; the discriminant tells which have a meaning.
+- A tagged type's parent is `_parent`. An object of a class-wide parameter shows the components of the class's root type.
+- An array that gets its length as the program runs is shown with it, except in a nested procedure when the length is a
+  variable of the procedure around it.
+- In a nested procedure, the variables of the one around it are shown in that one's own frame, up the stack.
+- The `X` of `when X : others` is not shown. `Exception_Message (X)` in the program gives its text.
+- With `-O1` and more, some variables are "optimized out", and strings that get their length as the program runs are not shown.
+- Names with capitals (`AREC2F`, `S18b`) and `NAME__length0` are the compiler's own. AESBuilder leaves them out.
+
+AESBuilder makes, builds and debugs Ada projects with gxAda (its `doc/plan.md`, B15).
+
+GDB is not tried. It knows Ada, but these programs no longer say that they are Ada.
+
 ## Conformity
 
 ACATS is Ada's public conformity test suite. These are its executable tests (ACATS 4.2 as the GCC sources carry it: classes
@@ -141,6 +165,8 @@ as that of GCC's GNAT 16.1 on Windows x64:
 | Tests | Passed | Not applicable | Checked by eye | Failed |
 | --- | --- | --- | --- | --- |
 | 2578 | 2537 | 31 | 10 | 0 |
+
+Built for the debugger (`-g -O0`), the result on Windows x64 is the same (2026-12-26).
 
 Ten tests ask a person to compare their output, or a compiler listing, with a description: gxAda's was read, on Windows x64
 and Linux x64, and is right. `cz1101a` and `cz1103a` fail on purpose, in a way they describe, and count as passed when they
@@ -247,6 +273,7 @@ The patches (`lang/src/gxada/patches`), for `gnat_src` unless said otherwise:
 | `apply-stack-guard.py` | Stack overflow on Windows (after `apply-raise-gcc.py`) |
 | `apply-crate-fixes.py` | Six compiler faults the Alire crates found (above); its paths start at `llvm-interface` |
 | `apply-class-b.py` | Two legal programs that were rejected, found with ACATS's class B tests; paths as above |
+| `apply-debug-lldb.py` | Debug information that LLDB can show (see "Debugging"); paths as above |
 
 For the targets other than Windows x64 and Linux x64, after those (`apply-stage3.sh` runs all but the first two):
 

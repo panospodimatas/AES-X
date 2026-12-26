@@ -73,6 +73,13 @@ static const char PASCAL_KEYWORDS[] =
     "procedure program property protected public published raise record repeat resourcestring set shl shr "
     "string then threadvar to try type unit until uses var while with xor override virtual overload reintroduce "
     "default read write stored nodefault specialize generic";
+static const char ADA_KEYWORDS[] =      /* Ada 2022's reserved words */
+    "abort abs abstract accept access aliased all and array at begin body case constant declare delay delta digits do "
+    "else elsif end entry exception exit for function generic goto if in interface is limited loop mod new not null "
+    "of or others out overriding package parallel pragma private procedure protected raise range record rem renames "
+    "requeue return reverse select separate some subtype synchronized tagged task terminate then type until use when "
+    "while with xor";
+
 static const char BASIC_KEYWORDS[] =
     "and as boolean byref byte byval call case const currency declare dim do double each else elseif end enum "
     "erase error exit explicit false for function get global gosub goto if implements in integer is let lib like "
@@ -231,6 +238,17 @@ static void colours(AxControl *c)
         style(c, SCE_B_DATE, num, 0, 0);
         style(c, SCE_B_OPERATOR, op, 0, 0);
         break;
+    case AX_LANG_ADA:
+        style(c, SCE_ADA_COMMENTLINE, comment, 0, 0);
+        style(c, SCE_ADA_NUMBER, num, 0, 0);
+        style(c, SCE_ADA_WORD, word, 1, 0);
+        style(c, SCE_ADA_STRING, str, 0, 0);
+        style(c, SCE_ADA_CHARACTER, str, 0, 0);
+        style(c, SCE_ADA_STRINGEOL, err, 0, 1);
+        style(c, SCE_ADA_CHARACTEREOL, err, 0, 1);
+        style(c, SCE_ADA_LABEL, pre, 0, 0);
+        style(c, SCE_ADA_DELIMITER, op, 0, 0);
+        break;
     }
 }
 
@@ -270,6 +288,9 @@ static void lexer(AxControl *c)
     case AX_LANG_BASIC:
         name = "vb";
         break;
+    case AX_LANG_ADA:
+        name = "ada";
+        break;
     }
     S(SCI_SETILEXER, 0, name ? (intptr_t)CreateLexer(name) : 0);
     switch (d->lang) {
@@ -294,6 +315,9 @@ static void lexer(AxControl *c)
         break;
     case AX_LANG_BASIC:
         S(SCI_SETKEYWORDS, 0, BASIC_KEYWORDS);
+        break;
+    case AX_LANG_ADA:
+        S(SCI_SETKEYWORDS, 0, ADA_KEYWORDS);
         break;
     }
     if (name) {
@@ -631,6 +655,8 @@ int ax_code_language_of(const char *path)
         return AX_LANG_PASCAL;
     if (ext_is(dot, "bas frm cls"))
         return AX_LANG_BASIC;
+    if (ext_is(dot, "adb ads ada"))
+        return AX_LANG_ADA;
     if (ext_is(dot, "dfm"))
         return AX_LANG_DFM;
     return AX_LANG_TEXT;
