@@ -365,6 +365,30 @@ static int i_pchar(const Type *t)
 
 /*---------------------------------------------------------------------------*/
 
+static int i_pwchar(const Type *t)
+{
+    return t != NULL && t->k == T_PTR && t->base != NULL && t->base->k == T_WCHAR;
+}
+
+/* An array of Char or WideChar, its text up to its #0 */
+static int i_charr(const Type *t)
+{
+    return t != NULL && t->k == T_ARRAY && t->base != NULL && (t->base->k == T_CHAR || t->base->k == T_WCHAR);
+}
+
+/* A constant string of one character that a WideChar holds: its number, or -1 */
+static int64_t i_onewide(const Node *e)
+{
+    int i = 0;
+    uint32_t c;
+    if (e->k != E_CONST || e->v.k != V_STR || e->v.slen < 2)
+        return -1;
+    c = np_u8next(e->v.s, e->v.slen, &i);
+    return i == e->v.slen && c < 0x10000 ? (int64_t)c : -1;
+}
+
+/*---------------------------------------------------------------------------*/
+
 /* May e go where a to is wanted (assignment, value parameter)? */
 static Node **i_match_args(P *p, Node **args, int nargs, Param *params, int nparams, int report, int *score, Pos pos, const char *name);
 
@@ -482,20 +506,20 @@ int p_assignable(P *p, Type *to, Node *e)
         return from->k == T_BOOL;
     case T_CHAR:
     case T_WCHAR:
-        return from->k == T_CHAR || from->k == T_WCHAR;
+        return from->k == T_CHAR || from->k == T_WCHAR || (to->k == T_WCHAR && i_onewide(e) >= 0);
     case T_ENUM:
         return from->k == T_ENUM && type_host(from) == type_host(to);
     case T_REAL:
         return from->k == T_REAL || from->k == T_INT;
     case T_STR:
     case T_SSTR:
-        return i_strlike(from) || i_pchar(from) || (from->k == T_ARRAY && from->base->k == T_CHAR && e->k == E_VAR);
+        return i_strlike(from) || i_pchar(from) || i_pwchar(from) || (i_charr(from) && e->lvalue);
     case T_ARRAY:
         /* an array of the same bounds and element (Free Pascal: a row of a two-dimensional array) */
         if (from->k == T_ARRAY)
             return from->lo == to->lo && from->hi == to->hi && type_same(from->base, to->base);
-        /* a string into a zero-based array of Char (Free Pascal): its characters, then #0s */
-        return to->base != NULL && to->base->k == T_CHAR && to->lo == 0 && (i_strlike(from) || i_pchar(from));
+        /* a string into an array of Char (Free Pascal): its characters, then #0s */
+        return i_charr(to) && (i_strlike(from) || i_pchar(from) || i_pwchar(from));
     case T_CLASS:
         return from->k == T_NIL || (from->k == T_CLASS && class_descends(from, to));
     case T_CLASSREF:
@@ -516,10 +540,10 @@ int p_assignable(P *p, Type *to, Node *e)
         /* Turbo Pascal: a pointer to a descendant object is a pointer to its ancestor */
         if (from->k == T_PTR && to->base->k == T_OBJECT && from->base->k == T_OBJECT && class_descends(from->base, to->base))
             return 1;
-        if (i_pchar(to) && e->k == E_CONST && (e->v.k == V_STR || from->k == T_CHAR))
+        if ((i_pchar(to) || i_pwchar(to)) && e->k == E_CONST && (e->v.k == V_STR || from->k == T_CHAR))
             return 1;
         /* a zero-based array of Char is a PChar (Free Pascal, Delphi) */
-        if (i_pchar(to) && from->k == T_ARRAY && from->base != NULL && from->base->k == T_CHAR && from->lo == 0 && e->lvalue)
+        if ((i_pchar(to) || i_pwchar(to)) && i_charr(from) && from->base->k == to->base->k && from->lo == 0 && e->lvalue)
             return 1;
         /* an open array is a pointer to its first element (Free Pascal) */
         if (from->k == T_OPEN && to->base != NULL && from->base != NULL && type_same(to->base, from->base))
@@ -688,6 +712,13 @@ Node *p_convert(P *p, Node *e, Type *to, const char *what)
             r->ty = to;
             return r;
         }
+        if (to->k == T_WCHAR && e->v.k == V_STR)
+        {
+            Node *c = p_const_node(p, to, e->pos);
+            c->v.k = V_INT;
+            c->v.i = i_onewide(e);
+            return c;
+        }
         if (type_ordinal(to) && e->v.k == V_INT)
         {
             /* Turbo Pascal and the Atari's Pascals: $E0000000 is a LongInt's bits (ObjectGEM's flags) */
@@ -722,7 +753,7 @@ Node *p_convert(P *p, Node *e, Type *to, const char *what)
                 s->v.slen = to->sslen;
             return s;
         }
-        if (i_pchar(to) && (e->v.k == V_STR || from->k == T_CHAR))
+        if ((i_pchar(to) || i_pwchar(to)) && (e->v.k == V_STR || from->k == T_CHAR))
         {
             Node *s = p_const_node(p, to, e->pos);
             s->v.k = V_STR;
@@ -759,8 +790,13 @@ Node *p_convert(P *p, Node *e, Type *to, const char *what)
     {
         if (e->k == E_CONST && (e->v.k == V_STR || from->k == T_CHAR))
             e = p_convert(p, e, p->np->t_pchar, what);
+        else if (i_pwchar(from))
+            e = p_convert(p, e, p->np->t_str, what);
         return i_conv_node(p, e, to);
     }
+    /* ... of WideChar: as a string, which becomes UTF-16 */
+    if (i_charr(to) && from->k != T_ARRAY)
+        return i_conv_node(p, p_convert(p, e, p->np->t_str, what), to);
     switch (to->k)
     {
     case T_OPEN:
@@ -802,7 +838,7 @@ Node *p_convert(P *p, Node *e, Type *to, const char *what)
         return e;
     case T_STR:
     case T_SSTR:
-        if (from->k != to->k || from->k == T_CHAR || from->k == T_WCHAR || i_pchar(from) || from->k == T_ARRAY)
+        if (from->k != to->k || from->k == T_CHAR || from->k == T_WCHAR || i_pchar(from) || i_pwchar(from) || from->k == T_ARRAY)
             return i_conv_node(p, e, to);
         return e;
     case T_SET:
@@ -1103,6 +1139,33 @@ static Node *i_binop(P *p, int op, Node *a, Node *b, Pos pos)
         n->opty = ta;
         return n;
     }
+    /* a PWideChar, or an array of characters beside a string (S + FindData.cFileName): as a string */
+    if (cmp && ta->k == T_WCHAR && i_onewide(b) >= 0)
+    {
+        b = p_convert(p, b, ta, "the comparison");
+        tb = b->ty;
+    }
+    else if (cmp && tb->k == T_WCHAR && i_onewide(a) >= 0)
+    {
+        a = p_convert(p, a, tb, "the comparison");
+        ta = a->ty;
+    }
+    if (op == TK_PLUS || cmp)
+    {
+        int sa = i_strlike(ta) || i_pchar(ta), sb = i_strlike(tb) || i_pchar(tb);
+        int wa = (i_pwchar(ta) && (sb || i_pwchar(tb) || i_charr(tb)) && !(cmp && i_pwchar(tb))) || (i_charr(ta) && a->lvalue && (i_pwchar(tb) || sb));
+        int wb = (i_pwchar(tb) && (sa || i_pwchar(ta) || i_charr(ta)) && !(cmp && i_pwchar(ta))) || (i_charr(tb) && b->lvalue && (i_pwchar(ta) || sa));
+        if (wa)
+        {
+            a = p_convert(p, a, p->np->t_str, "the string operation");
+            ta = a->ty;
+        }
+        if (wb)
+        {
+            b = p_convert(p, b, p->np->t_str, "the string operation");
+            tb = b->ty;
+        }
+    }
     if (op == KW_IN)
     {
         if (tb->k != T_SET)
@@ -1125,7 +1188,7 @@ static Node *i_binop(P *p, int op, Node *a, Node *b, Pos pos)
         ty = cmp ? p->np->t_bool : opty;
     }
     else if ((op == TK_PLUS || cmp) && (i_strlike(ta) || i_pchar(ta)) && (i_strlike(tb) || i_pchar(tb)) &&
-             (ta->k == T_STR || ta->k == T_SSTR || tb->k == T_STR || tb->k == T_SSTR || op == TK_PLUS || i_pchar(ta) || i_pchar(tb)))
+             (ta->k == T_STR || ta->k == T_SSTR || tb->k == T_STR || tb->k == T_SSTR || op == TK_PLUS || i_pchar(ta) || i_pchar(tb) || (ta->k != tb->k && !(ta->k == T_STR || tb->k == T_STR))))
     {
         /* strings: + joins them; Char + Char is a string too */
         if (cmp && (ta->k == T_CHAR || ta->k == T_WCHAR) && (tb->k == T_CHAR || tb->k == T_WCHAR))
@@ -1201,14 +1264,14 @@ static Node *i_binop(P *p, int op, Node *a, Node *b, Pos pos)
             opty = p->np->t_ptr;
         }
         else if ((op == TK_PLUS || op == TK_MINUS) && ta->k == T_PTR && tb->k == T_INT &&
-                 (i_pchar(ta) || p_mode(p) == MODE_FPC || p->u->fpcdialect || (ta->base != NULL && ta->base == p->np->t_uint8)))
+                 (i_pchar(ta) || i_pwchar(ta) || p_mode(p) == MODE_FPC || p->u->fpcdialect || (ta->base != NULL && ta->base == p->np->t_uint8)))
         {
             /* PChar + n; Free Pascal's pointer arithmetic (a typed pointer moves by its elements,
              * Pointer by bytes), and PByte's */
             ty = ta;
             opty = ta;
         }
-        else if (op == TK_PLUS && ta->k == T_INT && tb->k == T_PTR && (i_pchar(tb) || p_mode(p) == MODE_FPC || p->u->fpcdialect || (tb->base != NULL && tb->base == p->np->t_uint8)))
+        else if (op == TK_PLUS && ta->k == T_INT && tb->k == T_PTR && (i_pchar(tb) || i_pwchar(tb) || p_mode(p) == MODE_FPC || p->u->fpcdialect || (tb->base != NULL && tb->base == p->np->t_uint8)))
         {
             ty = tb;
             opty = tb;
@@ -1425,6 +1488,9 @@ static Node **i_match_args(P *p, Node **args, int nargs, Param *params, int npar
                                                                               (pa->ty->k == T_STR && pa->ty->cp == 65535 && a->ty->k == T_STR) ||
                                                                               (type_ordinal(pa->ty) && type_ordinal(a->ty) && type_host(pa->ty) == type_host(a->ty) && pa->ty->size == a->ty->size))
                 s += 3;
+            /* a typed pointer's variable for a var Pointer (Free Pascal: CreateDIBSection's bits) */
+            else if (pa->ty->k == T_PTR && pa->ty->base == NULL && a->ty->k == T_PTR)
+                s += 1;
             else
             {
                 if (report)
@@ -1481,7 +1547,11 @@ static Node **i_match_args(P *p, Node **args, int nargs, Param *params, int npar
             s += list != NULL && list->nargs > 0 ? worst : 1;
         }
         else
+        {
             s += 1;
+            if (i_pwchar(pa->ty) && a->k == E_CONST)
+                far += 8; /* a constant string: a PChar's before a PWideChar's */
+        }
         out[i] = report ? p_convert(p, a, pa->ty, ar_printf(p->np, "the argument for '%s'", pa->name)) : a;
     }
     *score = s * 1024 + (far < 1023 ? 1023 - far : 0);
@@ -2136,8 +2206,47 @@ Node *p_inherited(P *p, Pos pos, int statement)
         }
         return i_member_access(p, p_convert(p, self, i_selftype(p, self, parent), "Self"), s, pos);
     }
-    /* inherited; : the same method of the ancestor, with the same arguments */
-    s = parent != NULL ? class_find(parent, m->sym->key) : NULL;
+    /* inherited; : the same method of the ancestor, with the same arguments; in a message method the one for
+       the same message, whatever its name, DefaultHandler when no ancestor has one */
+    s = parent != NULL ? class_find(parent, m->ismsg ? "defaulthandler" : m->sym->key) : NULL;
+    if (m->ismsg)
+    {
+        Type *t;
+        Sym *f, *o;
+        int found = 0;
+        for (t = parent; t != NULL && !found; t = t->parent)
+        {
+            for (f = t->members != NULL ? t->members->first : NULL; f != NULL && !found; f = f->next)
+            {
+                for (o = f; o != NULL && !found; o = o->overload)
+                {
+                    if (o->k == SK_PROC && o->proc != NULL && o->proc->ofclass == t && o->proc->ismsg == m->ismsg &&
+                        (m->ismsg == 1 ? o->proc->msgid == m->msgid : strcmp(o->proc->msgstr, m->msgstr) == 0))
+                    {
+                        Node *c = node_new(p, E_CALL, pos);
+                        c->a = p_convert(p, self, i_selftype(p, self, parent), "Self");
+                        c->sym = o;
+                        c->args = ar_alloc(p->np, sizeof(Node *));
+                        c->args[0] = i_var_node(p, m->psyms[0], pos);
+                        /* (the parameter's record may be another one: the same message) */
+                        if (o->proc->params[0].ty->k != T_UNTYPED && !type_same(o->proc->params[0].ty, c->args[0]->ty))
+                        {
+                            Node *v = node_new(p, E_CONV, pos);
+                            v->a = c->args[0];
+                            v->ty = o->proc->params[0].ty;
+                            v->op = 1;
+                            v->lvalue = 1;
+                            c->args[0] = v;
+                        }
+                        c->nargs = 1;
+                        c->nodispatch = 1;
+                        c->ty = p->np->t_void;
+                        return c;
+                    }
+                }
+            }
+        }
+    }
     if (s == NULL || s->k != SK_PROC)
         return node_new(p, S_EMPTY, pos);
     {
@@ -2159,7 +2268,7 @@ Node *p_inherited(P *p, Pos pos, int statement)
         c->sym = t;
         c->args = i_match_args(p, args, m->nparams, t->proc->params, t->proc->nparams, 1, &score, pos, t->name);
         c->nargs = c->args != NULL ? t->proc->nparams : 0;
-        c->nodispatch = 1;
+        c->nodispatch = !m->ismsg; /* (DefaultHandler: the object's own) */
         c->ty = t->proc->isctor ? (parent->k == T_OBJECT ? p->np->t_bool : parent) : (t->proc->result != NULL ? t->proc->result : p->np->t_void);
         return c;
     }
@@ -2216,8 +2325,21 @@ static Node *i_typecast(P *p, Type *t, Pos pos)
         ;
     else if (t->k == T_INT && (e->ty->k == T_PTR || e->ty->k == T_NIL || e->ty->k == T_PROC || e->ty->k == T_CLASS || e->ty->k == T_CLASSREF))
         ;
-    else if ((t->k == T_STR || t->k == T_SSTR) && (i_strlike(e->ty) || i_pchar(e->ty)))
+    else if ((t->k == T_STR || t->k == T_SSTR) && (i_strlike(e->ty) || i_pchar(e->ty) || i_pwchar(e->ty) || (i_charr(e->ty) && e->lvalue)))
         return p_convert(p, e, t, "the cast");
+    else if ((i_pchar(t) || i_pwchar(t)) && i_charr(e->ty) && e->ty->lo == 0 && e->ty->base->k == t->base->k && e->lvalue)
+        return p_convert(p, e, t, "the cast");
+    else if (i_pwchar(t) && e->k == E_CONST && (e->v.k == V_STR || e->ty->k == T_CHAR))
+        return p_convert(p, e, t, "the cast");
+    else if (i_pwchar(t) && (e->ty->k == T_STR || e->ty->k == T_SSTR))
+    {
+        /* PWideChar(S): S's text as UTF-16, held to the routine's end (S itself is UTF-8) */
+        n = node_new(p, E_CONV, pos);
+        n->a = p_convert(p, e, p->np->t_str, "the cast");
+        n->ty = t;
+        n->op = 1;
+        return n;
+    }
     else if (i_pchar(t) && (e->ty->k == T_STR || e->ty->k == T_SSTR || (e->k == E_CONST && e->v.k == V_STR)))
         ;
     else if (e->ty->k == T_UNTYPED)
@@ -3302,6 +3424,11 @@ static Node *i_write(P *p, int b, Pos pos)
                         if (p_accept(p, TK_COLON))
                             a->d = p_convert(p, p_expr(p), p->np->t_int32, "the decimals");
                     }
+                    if (!(n->a != NULL && n->a->ty->k == T_FILE) && (i_pwchar(t) || t->k == T_WCHAR || (i_charr(t) && t->base->k == T_WCHAR && a->lvalue)))
+                    {
+                        a = p_convert(p, a, p->np->t_str, "Write");
+                        t = a->ty;
+                    }
                     if (n->a != NULL && n->a->ty->k == T_FILE)
                     {
                         if (n->a->ty->base == NULL || !p_assignable(p, n->a->ty->base, a))
@@ -3666,7 +3793,7 @@ Node *p_builtin(P *p, Sym *sym, Pos pos, int statement)
             return i_int_node(p, t->k == T_CHAR ? 1 : a[0]->v.slen, i_integer(p), pos);
         if (t->k == T_ARRAY)
             return i_int_node(p, type_count(t), i_integer(p), pos);
-        if (t->k != T_STR && t->k != T_SSTR && t->k != T_DYN && t->k != T_OPEN && !i_pchar(t))
+        if (t->k != T_STR && t->k != T_SSTR && t->k != T_DYN && t->k != T_OPEN && !i_pchar(t) && !i_pwchar(t))
             np_error(np, pos, "Length needs a string or an array");
         n->ty = (t->k == T_DYN || t->k == T_OPEN) ? (MODE_OLD(p_mode(p)) ? np->t_int32 : np->t_nint) : (t->k == T_SSTR ? np->t_uint8 : i_integer(p));
         if (t->k == T_STR && !MODE_OLD(p_mode(p)))
@@ -3740,10 +3867,10 @@ Node *p_builtin(P *p, Sym *sym, Pos pos, int statement)
         }
         if (na < 2)
             np_error(np, pos, "Copy of a string takes 2 or 3 arguments");
-        if (!i_strlike(t) && !i_pchar(t))
+        if (!i_strlike(t) && !i_pchar(t) && !i_pwchar(t))
             np_error(np, pos, "Copy needs a string");
         n->ty = t->k == T_STR ? t : t->k == T_SSTR ? np->t_sstr : i_strlit_type(p); /* (a string's own type: its code page) */
-        if (i_pchar(t))
+        if (i_pchar(t) || i_pwchar(t))
             n->ty = np->t_str;
         a[0] = p_convert(p, a[0], n->ty, "Copy");
         a[1] = p_convert(p, a[1], np->t_int32, "the start");

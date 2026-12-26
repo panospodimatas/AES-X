@@ -360,15 +360,15 @@ def main(argv):
             info = tarfile.TarInfo('run.sh')
             info.size, info.mode = len(script), 0o755
             tar.addfile(info, io.BytesIO(script))
-        r, text = test.ssh('rm -rf %s && mkdir -p %s && tar xzf - -C %s' % (REMOTE, REMOTE, REMOTE), buf.getvalue(), 600)
+        r, text = test.ssh('rm -rf %s && mkdir -p %s && gzip -dc | tar xf - -C %s' % (REMOTE, REMOTE, REMOTE), buf.getvalue(), 600)
         if r:
             sys.exit('gxtest: could not send to the VM: ' + text)
         test.ssh('pkill -x Xvfb; (Xvfb :9 -screen 0 1024x768x24 -nolisten tcp >/dev/null 2>&1 &); sleep 1', timeout=30)
         test.ssh('sh %s/run.sh >/dev/null 2>&1' % REMOTE, timeout=7200)
         test.ssh('pkill -x Xvfb', timeout=30)
         res = {}
-        raw = subprocess.run(build.SSH + [test.PATHS + 'cd %s && tar czf - *.stdout *.stderr *.code $(ls -d */screen.txt '
-                                          '2>/dev/null)' % REMOTE], capture_output=True, timeout=600).stdout
+        raw = subprocess.run(build.SSH + [test.PATHS + 'cd %s && tar cf - *.stdout *.stderr *.code $(ls -d */screen.txt '
+                                          '2>/dev/null) | gzip -c' % REMOTE], capture_output=True, timeout=600).stdout
         with tarfile.open(fileobj=io.BytesIO(raw), mode='r:gz') as tar:
             for m in tar.getmembers():
                 if m.isfile():

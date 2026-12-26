@@ -844,6 +844,48 @@ static void i_directive(Lexer *lx, const char *text, size_t len, Pos pos)
     }
     else if (strcmp(name, "codepage") == 0)
         lx->unit->cp437 = np_eq(arg, "cp437");
+    else if (strcmp(name, "error") == 0 || strcmp(name, "fatal") == 0 || strcmp(name, "stop") == 0 || strcmp(name, "warning") == 0 ||
+             strcmp(name, "message") == 0)
+    {
+        /* {$ERROR text}, {$FATAL text}, {$STOP text}, {$WARNING text}, {$MESSAGE ERROR 'text'} ... */
+        const char *a = arg;
+        const char *kind = name;
+        int k, m = 0;
+        if (name[0] == 'm')
+        {
+            static const char *const kinds[] = {"error", "fatal", "stop", "warning", "warn", "hint", "note", "info"};
+            kind = "info";
+            for (k = 0; k < 8; k++)
+            {
+                size_t q = strlen(kinds[k]);
+                size_t j = 0;
+                while (j < q && tolower((unsigned char)a[j]) == kinds[k][j])
+                    j++;
+                if (j == q && (a[q] == ' ' || a[q] == '\''))
+                {
+                    kind = kinds[k];
+                    a += q;
+                    break;
+                }
+            }
+        }
+        while (*a == ' ')
+            a++;
+        m = (int)strlen(a);
+        if (m > 1 && a[0] == '\'' && a[m - 1] == '\'')
+        {
+            a++;
+            m -= 2;
+        }
+        if (kind[0] == 'w')
+            np_warning(lx->np, pos, "%.*s", m, a);
+        else if (kind[0] == 'e' || kind[0] == 'f' || kind[0] == 's')
+        {
+            np_error(lx->np, pos, "%.*s", m, a);
+            if (kind[0] != 'e')
+                lx->np->fatal = 1;
+        }
+    }
     else if (strcmp(name, "reexport") == 0)
         lx->unit->reexport = np_eq(arg, "on");
     else if ((strcmp(name, "l") == 0 || strcmp(name, "link") == 0) && arg[0] != '\0' && arg[0] != '+' && arg[0] != '-')
@@ -858,6 +900,18 @@ static void i_directive(Lexer *lx, const char *text, size_t len, Pos pos)
             ;
         a[k] = '\0';
         vec_push(lx->np, &lx->unit->linkobjs, ar_strdup(lx->np, a));
+    }
+    else if (strcmp(name, "linklib") == 0 && arg[0] != '\0')
+    {
+        /* {$LINKLIB foo} or {$LINKLIB libfoo.a[, static]}: linked with (emit.c, i_linklib) */
+        char *a = arg;
+        size_t k;
+        if (*a == '\'')
+            a++;
+        for (k = 0; a[k] && a[k] != '\'' && a[k] != ' ' && a[k] != ','; k++)
+            ;
+        a[k] = '\0';
+        vec_push(lx->np, &lx->unit->linklibs, ar_strdup(lx->np, a));
     }
     else if (strcmp(name, "longstrings") == 0)
         lx->unit->shortstrings = np_eq(arg, "off");

@@ -435,6 +435,15 @@ uint8_t *np_saddr(GxStr *s, int32_t i)
 
 /*---------------------------------------------------------------------------*/
 
+/* UniqueString: s's text its own, not another string's too */
+void np_suniquestr(GxStr *s)
+{
+    if (*s != NULL)
+        i_unique(s, (*s)->len);
+}
+
+/*---------------------------------------------------------------------------*/
+
 void np_ssetchar(GxStr *s, int32_t i, uint8_t c)
 {
     if (*s == NULL || i < 1 || i > (*s)->len)

@@ -47,7 +47,7 @@ gxPascal builds for Windows (x64, x86, arm64), 12 Linux/BSD kits, GemX, the web 
 | `Process` | TProcess: Executable, Parameters, Options (poWaitOnExit, poUsePipes, poStderrToOutPut), Input/Output/Stderr streams, ExitStatus, Running, Terminate; RunCommand | CreateProcessW with pipes / posix_spawn with pipes, in a new `npproc.c` |
 | `Pipes` | TInputPipeStream, TOutputPipeStream, CreatePipeHandles, NumBytesAvailable | The handles `npproc.c` makes, over THandleStream |
 | `Sockets` | fpSocket, fpBind, fpListen, fpAccept, fpConnect, fpSend, fpRecv, CloseSocket, TInetSockAddr, StrToNetAddr | Thin over Winsock2 / BSD sockets |
-| `Windows` | The Win32 API gxPascal programs most use: types (HWND, DWORD, BOOL ...), MessageBox, GetTickCount, Sleep, ShellExecute, the registry calls, CreateFile ... | `external 'kernel32.dll'` ... declarations, in Pascal; grown as programs need it, not all of Windows |
+| `Windows`, `Messages` | The Win32 API by Free Pascal's names: 3,800 types, 640 records, 3,200 functions, 12,000 constants, the macros | `external` declarations made from mingw-w64's headers by `lang\tools\winunit` (Free Pascal's sources give the names only) |
 
 ## Group 4: everyday libraries
 
@@ -95,10 +95,11 @@ Google and Office APIs, GTK, the MySQL, PostgreSQL and Oracle units.
 - **`Pointer(S)`** of a string is the string's header here, not its characters (FPC: the characters, nil for '').
   FPC code reads strings through it (`Move(Pointer(S)^, ...)`). The fix must keep `Pointer(S) := nil` working,
   so the cast needs to know whether it is read or written. To fix with group 3, where C calls use it most.
-- **`external 'lib' name 'x'`** keeps the Pascal-mangled C name (`unit__X`) and nothing defines it: it links only
-  by luck. `stdcall` is ignored, which matters on 32-bit Windows only. Units call the system through nprt's C
-  instead (DynLibs does). To fix before the `Windows` unit: an external with a library should be the C name
-  `x`, with `__stdcall` where asked; libraries not linked by default loaded on first call (GetProcAddress/dlsym).
+- **`external 'lib' name 'x'`** kept the Pascal-mangled C name (`unit__X`), which nothing defined. Fixed with the
+  Windows unit: it is the C name `x`. A Windows DLL's import library is linked when llvm-mingw has one; a function
+  no import library has is looked up at its first call (GetProcAddress). `{$LINKLIB}`, `index` and `delayed` are
+  read too. `stdcall` still writes nothing: x64 has one calling convention, and gxpascal.cmd builds x64 only.
+  An x86 Windows kit would need it.
 - **Found by fpjson and regexpr** (worked around in the units, compiler not changed yet):
   - `string(A[I].VAnsiString)` doesn't add a reference: the string is freed twice (heap corruption).
   - A cast of a TVarRec variable's field (`AnsiString(E.VAnsiString)`) is refused; only an open-array element works.
@@ -125,8 +126,8 @@ Google and Office APIs, GTK, the MySQL, PostgreSQL and Oracle units.
   Fixed in nprt: the count changes by the old and the new byte alone.
 - **`@S[1]` of a `const` string parameter leaks** a unique copy (np_saddr) when the string is shared; FPC makes no
   copy there. Open (the units use PChar(S)).
-- **System has no `AllocMem`; `StrPas` is SysUtils' alone; SysUtils has no `FileSetDate`, `FileSetAttr`,
-  `StrComp`.** Open.
+- **System has no `AllocMem`; SysUtils has no `FileSetDate`, `FileSetAttr`.** Open. (`StrComp`, `StrPCopy` and
+  SysUtils' other PChar routines came with the Windows unit. Test: pcharsys.)
 - **json3 and regex3 on TOS need more than the runner's old 120 s** of the emulated TT's time (regex3 300-600 s;
   tos\gxtest.py's limit is now 600 s).
 - **Classes' filers wrote numbers in the machine's byte order** (groups 1-2's TWriter/TReader): on the 68000 a
@@ -150,6 +151,19 @@ Google and Office APIs, GTK, the MySQL, PostgreSQL and Oracle units.
   its own.
 - **`UnicodeString` and `WideString` are `AnsiString`** (System), so `strings.md`'s P20b isn't built yet. Units
   declare one AnsiString overload where FPC has both.
+
+- **Found by the Windows unit, all fixed:**
+  - `message` methods were read and forgotten: `Dispatch` always called `DefaultHandler`. Now each class has a table
+    of them (NPClass's `msg`); `DispatchStr`, `DefaultHandlerStr` and a bare `inherited` in one work as FPC's. Test:
+    msgmethods.
+  - `PWideChar(S)` gives the text as UTF-16 (a copy kept to the routine's end); arrays of WideChar and PWideChar go
+    into strings. Tests: winextern, winwide, widechars.
+  - Arrays of Char compared with strings and with each other, `PChar(Arr)`, a string into an array that starts
+    at 1. Test: chararrays.
+  - Variant records inside variant records, more than three deep, lost fields. `constref`, `UniqueString`, a typed
+    pointer for a `var Pointer` parameter. Test: recdeep.
+  - `Pointer(F) := GetProcAddress(...)`. Test: proccast.
+  - `{$ERROR}`, `{$FATAL}`, `{$STOP}`, `{$WARNING}` and `{$MESSAGE}` did nothing. Test: errors\fatal.
 
 ## Status
 
@@ -207,3 +221,17 @@ Google and Office APIs, GTK, the MySQL, PostgreSQL and Oracle units.
   `cthreads` is an empty unit, so that Free Pascal's programs with threads build on Unix as they are.
   All of it run on Windows (139), Linux x64 (157), the web (143), TOS (146); the new tests also on the other three.
   Not there: a server's side of TLS, client certificates, compressed answers, IPv6, fphttpserver.
+- 2026-12-26: `Windows` and `Messages`, for programs on Windows alone (elsewhere the compiler says so and stops).
+  `py lang\tools\winunit\winunit.py LLVM-MINGW FPC-SOURCES` makes the include files and compares every record with
+  C's: 4,697 sizes and field offsets, all equal. 7,267 constants shared with FPC's unit: 18 differ, where FPC
+  has old or 32-bit values and ours are the headers'. Of 2,824 FPC functions called with FPC's own parameter types,
+  35 are refused, nearly all where FPC's declaration is not what C has.
+  Text: a program that uses the unit gets a manifest that makes UTF-8 its ANSI code page (npacp.c; Windows 10 1903
+  on), so the A functions take and give gxPascal's strings whole; a program's own manifest comes before it.
+  Tests winbase, winuser, winctrls, winextern, winwide print what FPC prints but for Greek text, which FPC's console
+  output loses; winutf8 is ours alone. Forms' programs may use the unit beside Forms, Graphics and the rest.
+  Not there: `wsprintf`, dial-up networking (RAS), 16-bit leftovers, `ShellApi`/`CommCtrl` as units of their own (their
+  names are in Windows). dfmimport still leaves Windows and Messages out of an imported project's `uses`, because
+  such projects are meant for every system.
+  All of it run on Windows (152), Linux x64 (164), the web (150), TOS (153); the new tests that are not Windows'
+  also on FreeBSD x64, NetBSD riscv64 and Linux riscv32.

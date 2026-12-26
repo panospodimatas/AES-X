@@ -249,11 +249,32 @@ uint8_t np_schar(GxStr s, int32_t i);
 /* S[I] passed to an untyped var parameter: S made its own, the address of its byte I */
 uint8_t *np_saddr(GxStr *s, int32_t i);
 void np_ssetchar(GxStr *s, int32_t i, uint8_t c);
+void np_suniquestr(GxStr *s);
+/* PtrUInt as gxpascal writes it: uintptr_t is another type of that size on some 32-bit systems (the web's
+   unsigned long) */
+#if UINTPTR_MAX > 0xffffffffu
+typedef uint64_t NPUPtr;
+#else
+typedef uint32_t NPUPtr;
+#endif
+NPUPtr np_hinstance(void);
+NPUPtr np_maininstance(void);
+int32_t np_cmdshow(void);
 int32_t np_scodepage(GxStr s);
 void np_ssetcodepage(GxStr *s, int32_t cp, int32_t convert);
 GxStr np_sincp(GxStr s, int32_t cp);
 int np_scmp(GxStr a, GxStr b);
 GxStr np_char2s(uint8_t c);
+/* UTF-16 (WideChar, PWideChar, array of WideChar) and the strings' UTF-8 (npwide.c): np_s2w's bytes are the
+   string's UTF-16 with its 0 */
+GxStr np_wchar2s(uint16_t c);
+GxStr np_w2s(const uint16_t *p, int64_t n);
+GxStr np_pwchar2s(const uint16_t *p);
+GxStr np_wcarr2s(const uint16_t *a, int64_t n);
+int64_t np_wlen(const uint16_t *p);
+GxStr np_s2w(GxStr s);
+void np_wchars(uint16_t *d, int64_t n, GxStr s);
+static inline uint16_t *np_wptr(GxStr w) { return (uint16_t *)(uintptr_t)w->s; }
 GxStr np_ss2s(const uint8_t *ss);
 GxStr np_pchar2s(const uint8_t *p);
 GxStr np_carr2s(const uint8_t *a, int32_t n);
@@ -269,6 +290,14 @@ void *np_low_alloc(size_t size);
 void *np_low_realloc(void *p, size_t size);
 void np_low_free(void *p);
 int np_is_low(const void *p);
+/* external 'lib' name 'x': C's name before the compiler's own (a 32-bit Windows' and the Atari's _),
+   what the object asks the linker for, a DLL's routine without an import library (npsys.c) */
+#define NP_STR_(x) #x
+#define NP_STR(x) NP_STR_(x)
+#define NP_ULP NP_STR(__USER_LABEL_PREFIX__)
+#define NP_LINKLIB(l) __asm__(".section .drectve,\"yn\"\n.ascii \" -defaultlib:lib" l ".a \"\n.text");
+void *np_extproc(const char *lib, const char *name, int index);
+void np_utf8acp(void); /* the Windows unit: npacp.c */
 static inline uint8_t *np_s2pchar(GxStr s) { return (uint8_t *)(s != NULL ? s->s : ""); }
 GxStr np_scopy(GxStr s, int32_t i, int32_t n);
 int32_t np_spos(GxStr sub, GxStr s, int32_t start);
@@ -484,6 +513,15 @@ typedef struct nppublished_s
     intptr_t offset;
 } NPPublished;
 
+/* A class's message method: its number or its string, its code or (a virtual one) its slot */
+typedef struct npmessage_s
+{
+    int64_t id;
+    const char *str;
+    void *code;
+    int32_t slot;
+} NPMessage;
+
 typedef struct npclass_s NPClass;
 struct npclass_s
 {
@@ -496,7 +534,11 @@ struct npclass_s
     const void *rtti;   /* its run-time type information (TObject.ClassInfo; nprtti.c) */
     const NPPublished *pub; /* its published methods and fields, NULL-named at the end, or NULL */
     void (*init)(void *self); /* its fields' records' Initialize operators, when made; NULL none */
+    const NPMessage *msg; /* its message methods, no code or slot at the end, or NULL */
 };
+
+/* TObject.Dispatch (DispatchStr with str): the message method for *msg called, 0 when there is none */
+int32_t np_dispatch(void *self, void *msg, int32_t str);
 
 /* TObject's MethodAddress, MethodName, FieldAddress: the class's or an ancestor's published
    method by name, a method's name by its code, an object's published field by name */

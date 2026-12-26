@@ -20,7 +20,9 @@
 param(
     [ValidateSet('Release', 'Debug')] [string] $Config = 'Release',
     [string] $LLVM = 'D:\claudelocal\llvm-mingw\llvm-mingw-20261020-ucrt-x86_64',
-    [string] $Only = ''
+    [string] $Only = '',
+    # what -Only never runs (4 on): with -Only parts at the same time, the whole suite
+    [switch] $Rest
 )
 
 $ErrorActionPreference = 'Stop'
@@ -75,7 +77,7 @@ if (-not (Test-Path $gxpascal) -or -not (Test-Path "$Out\lib\libnprt.a")) { Writ
 
 # 1. programs and what they print
 foreach ($src in Get-ChildItem "$Root\tests\pascal\*.pas") {
-    if ($Only -and $src.BaseName -notmatch $Only) { continue }
+    if ($Rest -or ($Only -and $src.BaseName -notmatch $Only)) { continue }
     $expected = [System.IO.Path]::ChangeExtension($src.FullName, '.out')
     if (-not (Test-Path $expected)) { continue }
     $count++
@@ -95,7 +97,7 @@ foreach ($src in Get-ChildItem "$Root\tests\pascal\*.pas") {
     $env:GXRT_LOCALE = 'en-US'
     $stderr = @(Get-Content "$dir\stderr.txt" -ErrorAction SilentlyContinue)
     $got = Get-Lines @($stdout)
-    $want = Get-Lines @(Get-Content $expected)
+    $want = Get-Lines @(Get-Content -Encoding UTF8 $expected)
     if ($code -ne 0) { Fail $src.Name "exit code $code" ($stderr + $got); continue }
     if ($stderr.Count -gt 0) { Fail $src.Name 'stderr' $stderr; continue }
     if (($got -join "`n") -ne ($want -join "`n")) {
@@ -110,7 +112,7 @@ foreach ($src in Get-ChildItem "$Root\tests\pascal\*.pas") {
 
 # 2. errors
 foreach ($src in Get-ChildItem "$Root\tests\pascal\errors\*.pas") {
-    if ($Only -and $src.BaseName -notmatch $Only) { continue }
+    if ($Rest -or ($Only -and $src.BaseName -notmatch $Only)) { continue }
     $count++
     $first = (Get-Content $src.FullName -TotalCount 1)
     $dir = "$work\errors\$($src.BaseName)"
@@ -180,7 +182,7 @@ function Build-Gui([string] $src, [string] $dir, [string[]] $more = @()) {
 $guitests = @(Get-ChildItem "$Root\tests\pascal\gui\*.dpr" -ErrorAction SilentlyContinue)
 if ($guitests.Count -gt 0 -and -not (Test-Path "$gx\libgxpgui.a")) { Write-Host "no $gx\libgxpgui.a (gx\build.ps1)" -ForegroundColor Red; exit 1 }
 foreach ($src in $guitests) {
-    if ($Only -and $src.BaseName -notmatch $Only) { continue }
+    if ($Rest -or ($Only -and $src.BaseName -notmatch $Only)) { continue }
     $expected = [System.IO.Path]::ChangeExtension($src.FullName, '.out')
     $first = Get-Content $src.FullName -TotalCount 1
     $wanterr = $first -match '^//\s*error:\s*(\d+):\s*(.+)$'

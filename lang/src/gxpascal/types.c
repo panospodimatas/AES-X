@@ -37,7 +37,7 @@ void np_error(NPascal *np, Pos pos, const char *fmt, ...)
         if (strncmp(last, head, strlen(head)) == 0)
             return;
     }
-    if (np->nerrors >= 100)
+    if (np->nerrors >= 100 || np->fatal)
         return;
     va_start(ap, fmt);
     i_message(np, pos, "error", fmt, ap);
@@ -119,6 +119,23 @@ int type_cp(const Type *t)
 __declspec(dllimport) int __stdcall MultiByteToWideChar(unsigned int, unsigned long, const char *, int, wchar_t *, int);
 __declspec(dllimport) int __stdcall WideCharToMultiByte(unsigned int, unsigned long, const wchar_t *, int, char *, int, const char *, int *);
 #endif
+
+uint32_t np_u8next(const char *s, int len, int *i)
+{
+    const uint8_t *p = (const uint8_t *)s + *i;
+    uint32_t c = p[0], v;
+    int n = c >= 0xF0 && c < 0xF8 ? 3 : c >= 0xE0 && c < 0xF0 ? 2 : c >= 0xC2 && c < 0xE0 ? 1 : 0, k;
+    v = c & (0x3Fu >> n);
+    for (k = 1; k <= n; k++)
+    {
+        if (*i + k >= len || (p[k] & 0xC0) != 0x80)
+            n = 0;
+        else
+            v = v << 6 | (p[k] & 0x3F);
+    }
+    *i += n + 1;
+    return n == 0 ? c : v;
+}
 
 char *np_cpconv(NPascal *np, const char *s, int len, int from, int to, int *outlen)
 {
@@ -302,9 +319,55 @@ static void i_builtin(NPascal *np, Scope *s, const char *name, Builtin b)
 
 /*---------------------------------------------------------------------------*/
 
+#define INDEX_SIZE 4096
+
+static unsigned i_hash(const char *key)
+{
+    unsigned h = 5381;
+    while (*key)
+        h = h * 33 ^ (unsigned char)*key++;
+    return h % INDEX_SIZE;
+}
+
+/* The names from sym up to the ones the index has, the oldest first: a newer one is found before it */
+static void i_index(Scope *s)
+{
+    Vec v = {0};
+    Sym *sym;
+    int i;
+    for (sym = s->first; sym != s->indexed && sym != NULL; sym = sym->next)
+        vec_push(s->np, &v, sym);
+    for (i = v.n - 1; i >= 0; i--)
+    {
+        unsigned h;
+        sym = v.p[i];
+        h = i_hash(sym->key);
+        sym->inext = s->index[h];
+        s->index[h] = sym;
+    }
+    s->indexed = s->first;
+}
+
 Sym *scope_find(Scope *s, const char *key)
 {
     Sym *sym;
+    int n = 0;
+    if (s->index != NULL)
+    {
+        if (s->indexed != s->first)
+            i_index(s);
+        for (sym = s->index[i_hash(key)]; sym != NULL; sym = sym->inext)
+            if (strcmp(sym->key, key) == 0)
+                return sym;
+        return NULL;
+    }
+    for (sym = s->first; s->np != NULL && sym != NULL && n < 128; sym = sym->next)
+        n++;
+    if (n == 128)
+    {
+        s->index = ar_alloc(s->np, sizeof(Sym *) * INDEX_SIZE);
+        return scope_find(s, key);
+    }
     for (sym = s->first; sym != NULL; sym = sym->next)
     {
         if (strcmp(sym->key, key) == 0)
@@ -333,6 +396,7 @@ void np_system(NPascal *np)
     u->state = U_DONE;
     np->system = u;
     s = ar_alloc(np, sizeof(Scope));
+    s->np = np;
     old = ar_alloc(np, sizeof(Scope));
     dl = ar_alloc(np, sizeof(Scope));
     st = ar_alloc(np, sizeof(Scope));

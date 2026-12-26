@@ -159,6 +159,29 @@ static int i_sameword(const char *a, const char *b, int32_t n)
     return a[n] == '\0';
 }
 
+int32_t np_dispatch(void *self, void *msg, int32_t str)
+{
+    const NPClass *c = ((NPObj *)self)->_class;
+    void *const *vm = c->vm;
+    const uint8_t *s = msg;
+    uint32_t id = 0;
+    if (!str)
+        memcpy(&id, msg, sizeof(id));
+    for (; c != NULL; c = c->parent)
+    {
+        const NPMessage *m;
+        for (m = c->msg; m != NULL && (m->code != NULL || m->slot >= 0); m++)
+        {
+            if (str ? m->str != NULL && strlen(m->str) == s[0] && memcmp(m->str, s + 1, s[0]) == 0 : m->str == NULL && (uint32_t)m->id == id)
+            {
+                ((void (*)(void *, void *))(m->slot >= 0 ? vm[m->slot] : m->code))(self, msg);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 void *np_methodaddress(const NPClass *c, GxStr name)
 {
     const char *n = gx_cstr(name);

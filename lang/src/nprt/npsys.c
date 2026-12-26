@@ -1073,7 +1073,69 @@ int np_dl_close(void *lib)
 #endif
 }
 
+/* external 'foo.dll' name 'x' (or index n) where the linker has no import library for foo: found at the
+   first call; without it the program ends as with a missing file */
+void *np_extproc(const char *lib, const char *name, int index)
+{
+    GxStr l = gx_snew(lib, (int32_t)strlen(lib)), n = gx_snew(name, (int32_t)strlen(name));
+    void *h = np_dl_open(l), *p = h == NULL ? NULL : index != 0 ? np_dl_ordinal(h, (uintptr_t)index) : np_dl_sym(h, n);
+    gx_sfree(&l);
+    gx_sfree(&n);
+    if (p == NULL)
+    {
+        fprintf(stderr, h == NULL ? "%s: %s\n" : "%s has no %s\n", lib, h == NULL ? i_dlerr : name);
+        np_runerror(2);
+    }
+    return p;
+}
+
 GxStr np_dl_error(void)
 {
     return gx_snew(i_dlerr, (int32_t)strlen(i_dlerr));
 }
+
+/*---------------------------------------------------------------------------*/
+
+/* HInstance: the module the program's code is in (a DLL's own); MainInstance: the .exe's; CmdShow: how the one
+   who started the program wants its window.  Elsewhere there is one module: 0 */
+#ifdef _WIN32
+
+extern IMAGE_DOS_HEADER __ImageBase;
+
+NPUPtr np_hinstance(void)
+{
+    return (uintptr_t)&__ImageBase;
+}
+
+NPUPtr np_maininstance(void)
+{
+    return (uintptr_t)GetModuleHandleW(NULL);
+}
+
+int32_t np_cmdshow(void)
+{
+    STARTUPINFOW si;
+    memset(&si, 0, sizeof(si));
+    si.cb = sizeof(si);
+    GetStartupInfoW(&si);
+    return (si.dwFlags & STARTF_USESHOWWINDOW) != 0 ? si.wShowWindow : SW_SHOWNORMAL;
+}
+
+#else
+
+NPUPtr np_hinstance(void)
+{
+    return 0;
+}
+
+NPUPtr np_maininstance(void)
+{
+    return 0;
+}
+
+int32_t np_cmdshow(void)
+{
+    return 1;
+}
+
+#endif

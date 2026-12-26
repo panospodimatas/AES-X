@@ -400,6 +400,7 @@ struct _param_t
     PMode mode;
     Node *def; /* default value */
     Attr *attrs;
+    int byref;  /* constref in an external routine: C gets its address */
 };
 
 /*---------------------------------------------------------------------------*/
@@ -462,9 +463,10 @@ struct _sym_t
     Proc *proc;        /* SK_PROC */
     int builtin;       /* SK_BUILTIN */
     Node *init;        /* typed constant, initialised variable */
-    int typedconst;
+    int64_t typedconst; /* (a record's field: its variant part's arm, 1000 for each level) */
     int upref;         /* used by a nested routine: lives in the frame */
     Sym *next;         /* in its scope */
+    Sym *inext;        /* in its scope's index */
     Sym *overload;     /* the next routine of the same name */
     Pos pos;
     int labelused;
@@ -497,6 +499,10 @@ struct _scope_t
     Type *selfclass;   /* a method's body: the class whose members it sees */
     Sym *selfsym;
     Type *nestof;      /* a class's or record's body: its nested types, seen while it is read */
+    /* a unit's scope with many names (Windows has thousands): scope_find's index of them */
+    NPascal *np;       /* its memory; NULL: no index */
+    Sym **index;
+    Sym *indexed;      /* the first name when the index was last brought up to date */
 };
 
 Sym *scope_find(Scope *s, const char *key);
@@ -525,6 +531,7 @@ struct _proc_t
     int external;
     const char *extlib;
     const char *extname;
+    int extindex;      /* external 'lib' index n: the library's routine by its number */
     int cdecl;
     int trap;          /* ST Pascal's GEMDOS(n) 1, BIOS(n) 2, XBIOS(n) 3 */
     int trapno;
@@ -543,6 +550,9 @@ struct _proc_t
     int isvirtual;
     int isabstract;
     int isoverride;
+    int ismsg;         /* message 5: 1, message 'x': 2 */
+    int64_t msgid;
+    const char *msgstr;
     int vslot;         /* its place in the virtual table, -1 none */
     int isctor;
     int isdtor;
@@ -825,6 +835,7 @@ struct _unit_t
     int fpcdialect;     /* Free Pascal's fpc or objfpc mode: Write gives reals as Free Pascal does */
     int iocheck;        /* {$I+}: an I/O error stops the program */
     int cp437;          /* {$CODEPAGE CP437}: a literal's characters (UTF-8 in the file) as code page 437's bytes */
+    Vec linklibs;       /* char *: {$LINKLIB x}'s libraries */
     Vec linkobjs;       /* char *: {$L file.o}'s files, as written (beside the unit) */
     int reexport;       /* {$REEXPORT ON} (gxPascal's): the units its interface uses are its users' too
                            (Free Pascal's gem unit as Pure Pascal's Gem, which has aes and vdi in it) */
@@ -876,6 +887,7 @@ struct _npascal_t
     int inlibs;
     Vec messages;   /* char * */
     int nerrors;
+    int fatal;         /* {$FATAL ...} met: nothing after it counts */
     Vec outs;       /* Out * */
     char *srcpath;
     char *srctext;
@@ -1013,6 +1025,8 @@ int type_integer(const Type *t);
 int type_cp(const Type *t);
 
 /* A constant's bytes in another code page (Windows's conversions; as they are elsewhere) */
+/* the UTF-8 character at s[*i], *i moved behind it (a byte that is none: itself) */
+uint32_t np_u8next(const char *s, int len, int *i);
 char *np_cpconv(NPascal *np, const char *s, int len, int from, int to, int *outlen);
 
 /* An ordinal type's bits in a bitpacked record or array (Free Pascal's packed size): signed when below 0 */
