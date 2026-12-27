@@ -43,7 +43,7 @@ function Build-Objects([string] $name, [object[]] $sources, [string[]] $extra = 
 # (gxPascal group 4) lang\src\third's C with its own flags, as third.py lists it for the other targets: into libnprt.a
 function Build-Third {
     $z = "$src\third\zlib-ng"
-    $zsrc = @(Get-ChildItem "$z\*.c", "$z\arch\generic\*.c" | Where-Object Name -ne 'cpu_features.c' | ForEach-Object FullName)
+    $zsrc = @(Get-ChildItem "$z\*.c", "$z\arch\generic\*.c" | Where-Object Name -ne 'cpu_features.c' | ForEach-Object FullName) + "$src\third\zoffcheck.c"
     $objs = @(Build-Objects 'zlib' $zsrc @("-I$z", '-DZLIB_COMPAT', '-DDISABLE_RUNTIME_CPU_DETECTION', '-DWITH_ALL_FALLBACKS', '-w'))
     $objs += @(Build-Objects 'sqlite' @("$src\third\sqlite\sqlite3.c") @('-DSQLITE_THREADSAFE=1', '-DSQLITE_OMIT_LOAD_EXTENSION', '-w'))
     if ($objs.Count -ne $zsrc.Count + 1) { $script:errors++ }
