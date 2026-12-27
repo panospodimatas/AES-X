@@ -80,8 +80,8 @@ def die(msg):
     sys.exit(1)
 
 
-def run(cmd, env):
-    r = subprocess.run(cmd, env=env, capture_output=True, text=True)
+def run(cmd, env, cwd=None):
+    r = subprocess.run(cmd, env=env, cwd=cwd, capture_output=True, text=True)
     if r.returncode:
         print('build: failed: ' + os.path.basename(cmd[0]) + ' ' + ' '.join(cmd[1:])[-300:])
         print((r.stdout + r.stderr)[-3000:])
@@ -245,7 +245,8 @@ def page(name, sources, libs, fontdir, env, extra=(), files=(), program=None, wh
     """a page: index.html (web\\shell.html), the program's .js, .wasm and the fonts' .data; FILES (host path, the page's
     path) preloaded too; PROGRAM: the program's file in the page (argv[0], /proc/self/exe).  Its sources compiled apart
     (C with emcc, C++ with em++), linked with em++ when AESXCL's C++ is in.  WHERE: its folder, made if need be and
-    not emptied (aesxcl-cc.py's -o); else OUT\\NAME, made anew"""
+    not emptied (aesxcl-cc.py's -o); else OUT\\NAME, made anew.  No folder of this machine is named in it: the link
+    runs in the page's folder (the file packager's name for the .data is the -o's), __FILE__ (assert's) starts at ."""
     tools = emenv.tools()
     d = where or os.path.join(OUT, name)
     if not where:
@@ -255,6 +256,8 @@ def page(name, sources, libs, fontdir, env, extra=(), files=(), program=None, wh
     shutil.rmtree(od, ignore_errors=True)
     os.makedirs(od)
     objs = []
+    dirs = [os.path.dirname(s) for s in sources] + [i[2:] for i in extra if i.startswith('-I')]
+    extra = list(extra) + ['-fmacro-prefix-map=%s=.' % i for i in sorted(set(dirs))]
     for s in sources:
         cxx = s.endswith(('.cpp', '.cxx'))
         o = os.path.join(od, os.path.splitext(os.path.basename(s))[0] + '.o')
@@ -275,8 +278,8 @@ def page(name, sources, libs, fontdir, env, extra=(), files=(), program=None, wh
             '-sASYNCIFY_STACK_SIZE=65536', '-sEXPORTED_RUNTIME_METHODS=ENV,FS', '-sEXIT_RUNTIME',
             '--shell-file', os.path.join(HERE, 'shell.html'),
             '--preload-file', fontdir.replace('\\', '/') + '@/System/Fonts',
-            '-o', os.path.join(d, 'index.html')] + pre)
-    if not run(cmd, env):
+            '-o', 'index.html'] + pre)
+    if not run(cmd, env, d):
         die('page ' + name)
     print('build: %s' % os.path.join(d, 'index.html'))
 
