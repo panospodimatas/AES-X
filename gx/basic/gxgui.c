@@ -63,6 +63,9 @@ struct _ctl_t
     GxBind b;
     int32_t index;
     int32_t aindex;     /* its index in a control array, -1 none */
+    GxStr tag;          /* (A13 V2) its Tag once the program has set it (tagged) */
+    int tagged;
+    int32_t pointer;    /* its MousePointer, VB6's number */
 };
 
 /* A control array: its elements by index (NULL where none); they are the form's, not its */
@@ -335,6 +338,7 @@ static int i_ctl_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs,
 static void i_ctl_fields(GxObj *o)
 {
     gxbind_fini(&((i_Ctl *)o)->b);
+    gx_sfree(&((i_Ctl *)o)->tag);
 }
 
 static const GxClass i_CONTROL = {"Control", sizeof(i_Ctl), NULL, NULL, i_ctl_fields, i_ctl_invoke, NULL};
@@ -622,6 +626,8 @@ int gx_form_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVa
 {
     GxForm *f = (GxForm *)o;
     i_Ext *x = i_ext(f);
+    if (gx_ieq(name, "_IsForm"))            /* (gxrt's TypeOf f Is Form) */
+        return 1;
     if (gx_ieq(name, "Show") && (kind & GX_METHOD) && nargs <= 2)
     {
         gx_form_show(f, nargs > 0 && args[0].vt != GXV_ERROR ? (int32_t)gx_v2ll(args[0]) : 0);
@@ -805,6 +811,321 @@ static int i_member(i_Ctl *c, const char *name, int32_t kind, int32_t nargs, GxV
     return 1;
 }
 
+/* ---- (A13 V2) the members every control has: VB6's names, done by AESXCL -------------------------------------- */
+
+#if defined(_WIN32)
+extern void *aesw_window_hwnd(int wh, short *wx, short *wy);    /* (spike\aes_win.c: an AES window's HWND) */
+#endif
+
+/* AESXCL's answer to a member as VB6's error */
+static void i_axerr(int r)
+{
+    if (r < 0)
+        gx_err(r == AX_MEMBER_NONE ? 438 : r == AX_MEMBER_BADINDEX ? 381 : r == AX_MEMBER_READONLY ? 383 : r == AX_MEMBER_NOTNOW ? 5 : 380);
+}
+
+/* A place or a size in pixels: what the AES's coordinates hold */
+static int i_pixels(GxVar v, int least)
+{
+    int64_t n = gx_v2ll(v);
+    if (n < least || n > 32767)
+        gx_err(380);
+    return (int)n;
+}
+
+static int i_given(int32_t nargs, const GxVar *args, int32_t i)
+{
+    return i < nargs && args[i].vt != GXV_ERROR;
+}
+
+/* The TabIndex: its turn among its container's controls (AESXCL's TabOrder may have gaps and ties) */
+static int i_before(const AxControl *p, int i, int j)
+{
+    int a = ax_tab_order(ax_control(p, i)), b = ax_tab_order(ax_control(p, j));
+    return a != b ? a < b : i < j;
+}
+
+static int i_shown_kind(const AxControl *a)
+{
+    return ax_kind(a) < AX_TIMER;
+}
+
+static int i_tabindex(const AxControl *a)
+{
+    const AxControl *p = ax_parent(a);
+    int me = 0, n = 0;
+    while (ax_control(p, me) != a)
+        me++;
+    for (int i = 0; i < ax_count(p); ++i)
+        n += i != me && i_shown_kind(ax_control(p, i)) && i_before(p, i, me);
+    return n;
+}
+
+/* Set: the others move over, as VB6's do */
+static void i_settabindex(AxControl *a, int at)
+{
+    AxControl *p = ax_parent(a);
+    int n = ax_count(p), k = 0, turn = 0;
+    AxControl **order = calloc((size_t)n + 1, sizeof(*order));
+    for (int i = 0; i < n; ++i)
+        if (ax_control(p, i) != a && i_shown_kind(ax_control(p, i)))
+            order[i_tabindex(ax_control(p, i))] = ax_control(p, i), k++;
+    if (at > k)
+        at = k;
+    for (int i = 0; i <= k; ++i)
+        if (order[i] != NULL)
+        {
+            if (turn == at)
+                turn++;
+            ax_set_tab_order(order[i], turn++);
+        }
+    ax_set_tab_order(a, at);
+    free(order);
+}
+
+/* The form's control of an AESXCL one, NULL none (the form itself, a page's inner parts) */
+static i_Ctl *i_ctl_of(GxForm *f, const AxControl *a)
+{
+    for (int32_t i = 0; i < f->def->nctl; ++i)
+    {
+        i_Ctl *c = *(i_Ctl **)((char *)f + f->def->ctl[i].field);
+        if (c != NULL && nctl_control(&c->b.nc) == a)
+            return c;
+    }
+    return NULL;
+}
+
+/* Container: the control or the form it is in; Set to another of the same form, its place and size kept */
+static GxObj *i_container(i_Ctl *c)
+{
+    for (AxControl *p = ax_parent(nctl_control(&c->b.nc)); p != NULL && ax_kind(p) != AX_FORM; p = ax_parent(p))
+    {
+        i_Ctl *in = i_ctl_of(c->form, p);
+        if (in != NULL)
+            return (GxObj *)in;
+    }
+    return (GxObj *)c->form;
+}
+
+static void i_setcontainer(i_Ctl *c, GxObj *to)
+{
+    AxControl *a = nctl_control(&c->b.nc), *p = NULL;
+    if (to == (GxObj *)c->form)
+        p = i_form(c->form);
+    else if (to != NULL && to->cls == &i_CONTROL && ((i_Ctl *)to)->form == c->form)
+        p = nctl_control(&((i_Ctl *)to)->b.nc);
+    if (p != NULL)
+        ax_set_parent(a, p);
+    if (p == NULL || ax_parent(a) != p)     /* (another form's, itself, not one that holds controls) */
+        gx_err(380);
+}
+
+/* MousePointer: VB6's numbers, AESXCL's Cursor; vbCustom (99) has no MouseIcon: the default */
+static void i_setpointer(i_Ctl *c, int64_t vb)
+{
+    static const signed char cr[16] = {AX_CRDEFAULT, AX_CRARROW, AX_CRCROSS, AX_CRIBEAM, AX_CRARROW, AX_CRSIZEALL, AX_CRSIZENESW,
+        AX_CRSIZENS, AX_CRSIZENWSE, AX_CRSIZEWE, AX_CRUPARROW, AX_CRHOURGLASS, AX_CRNO, AX_CRAPPSTART, AX_CRHELP, AX_CRSIZEALL};
+    if ((vb < 0 || vb > 15) && vb != 99)
+        gx_err(380);
+    c->pointer = (int32_t)vb;
+    ax_set_cursor(nctl_control(&c->b.nc), vb == 99 ? AX_CRDEFAULT : cr[vb]);
+}
+
+/* ToolTipText, the Font's parts and the colours: AESXCL's by name; 0 none of them */
+static int i_look(AxControl *a, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
+{
+    static const struct { const char *name; int32_t vt; } t[] = {
+        {"ToolTipText", GXV_STRING}, {"FontName", GXV_STRING}, {"FontSize", GXV_SINGLE}, {"FontBold", GXV_BOOLEAN}, {"FontItalic", GXV_BOOLEAN},
+        {"FontUnderline", GXV_BOOLEAN}, {"FontStrikethru", GXV_BOOLEAN}, {"ForeColor", GXV_LONG}, {"BackColor", GXV_LONG}};
+    for (size_t i = 0; i < sizeof(t) / sizeof(t[0]); ++i)
+    {
+        AxValue v = {AXV_NONE, 0, 0, NULL};
+        if (!gx_ieq(name, t[i].name))
+            continue;
+        if ((kind & GX_GET) && nargs == 0)
+        {
+            i_axerr(ax_member_get(a, t[i].name, NULL, 0, &v));
+            if (t[i].vt == GXV_STRING)
+                i_setstr(result, v.s != NULL ? v.s : "");
+            else
+                *result = t[i].vt == GXV_SINGLE ? gx_vfromd(v.type == AXV_REAL ? v.r : (double)v.i, GXV_SINGLE)
+                        : t[i].vt == GXV_BOOLEAN ? gx_vfromb(GX_B(v.i != 0)) : gx_vfromi((int32_t)v.i, GXV_LONG);
+            return 1;
+        }
+        if ((kind & GX_LET) && nargs == 1)
+        {
+            GxStr s = NULL;
+            int r;
+            if (t[i].vt == GXV_STRING)
+                s = gx_v2s(args[0]), v.type = AXV_STR, v.s = gx_cstr(s);
+            else if (t[i].vt == GXV_SINGLE)
+                v.type = AXV_REAL, v.r = gx_v2d(args[0]), v.i = (long long)v.r;
+            else if (t[i].vt == GXV_BOOLEAN)
+                v.type = AXV_BOOL, v.i = gx_v2b(args[0]) != 0;
+            else
+                v.type = AXV_INT, v.i = gx_v2ll(args[0]), v.r = (double)v.i;
+            r = ax_member_set(a, t[i].name, NULL, 0, &v);
+            gx_sfree(&s);
+            i_axerr(r);
+            return 1;
+        }
+        return 0;
+    }
+    return 0;
+}
+
+/* TypeName, TypeOf: VB6's name of its kind, else its class's without the T ("StringGrid") */
+static const char *i_typename(const i_Ctl *c)
+{
+    static const struct { int32_t kind; const char *name; } t[] = {
+        {GXK_LABEL, "Label"}, {GXK_BUTTON, "CommandButton"}, {GXK_CHECK, "CheckBox"}, {GXK_CHECK3, "CheckBox"}, {GXK_RADIO, "OptionButton"},
+        {GXK_EDIT, "TextBox"}, {GXK_TEXTVIEW, "TextBox"}, {GXK_POPUP, "ComboBox"}, {GXK_COMBO, "ComboBox"}, {GXK_LISTBOX, "ListBox"},
+        {GXK_PROGRESS, "ProgressBar"}, {GXK_UPDOWN, "UpDown"}, {GXK_HLINE, "Line"}, {GXK_VLINE, "Line"}, {GXK_IMAGEVIEW, "Image"},
+        {GXK_PICTURE, "PictureBox"}, {GXK_SHAPE, "Shape"}, {GXK_DRIVELIST, "DriveListBox"}, {GXK_DIRLIST, "DirListBox"},
+        {GXK_FILELIST, "FileListBox"}, {GXK_MENUITEM, "Menu"}, {GXK_TIMER, "Timer"}};
+    AxControl *a = nctl_control(&c->b.nc);
+    const char *cls;
+    for (size_t i = 0; i < sizeof(t) / sizeof(t[0]); ++i)
+        if (t[i].kind == c->b.kind)
+            return t[i].name;
+    if (a == NULL)
+        return "Control";
+    if (c->b.kind == GXK_SLIDER)
+        return ax_orientation(a) ? "VScrollBar" : "HScrollBar";
+    if (ax_kind(a) == AX_GROUPBOX)
+        return "Frame";
+    cls = ax_class_name(a);
+    return cls != NULL && *cls != 0 ? cls + (*cls == 'T') : "Control";
+}
+
+/* A member the control's own component has not: every control's (Tag and Parent a menu item's and a timer's too) */
+static int i_common(i_Ctl *c, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
+{
+    static const struct { const char *name; int (*get)(const AxControl *); void (*set)(AxControl *, int); int least; } places[] = {
+        {"Left", ax_left, ax_set_left, -32768}, {"Top", ax_top, ax_set_top, -32768}, {"Width", ax_width, ax_set_width, 0}, {"Height", ax_height, ax_set_height, 0}};
+    AxControl *a = nctl_control(&c->b.nc);
+    if (gx_ieq(name, "Tag") && (kind & GX_LET) && nargs == 1)
+    {
+        GxStr s = gx_v2s(args[0]);
+        gx_smove(&c->tag, &s);
+        c->tagged = 1;
+        return 1;
+    }
+    if (i_is(name, kind, GX_GET, nargs, 0, "Tag", NULL))
+    {
+        AxValue v = {AXV_NONE, 0, 0, NULL};
+        char b[32] = "";
+        if (c->tagged)
+        {
+            *result = gx_vfroms(c->tag);
+            return 1;
+        }
+        ax_member_get(a, "Tag", NULL, 0, &v);   /* the form's file's: a text, or a number */
+        if (v.s == NULL && v.i != 0)
+            snprintf(b, sizeof(b), "%lld", v.i);
+        i_setstr(result, v.s != NULL ? v.s : b);
+        return 1;
+    }
+    if (i_is(name, kind, GX_GET, nargs, 0, "Parent", NULL))
+    {
+        *result = gx_vfromo((GxObj *)c->form);
+        return 1;
+    }
+    if (!i_shown_kind(a))
+        return 0;
+    for (size_t i = 0; i < sizeof(places) / sizeof(places[0]); ++i)
+    {
+        if (!gx_ieq(name, places[i].name))
+            continue;
+        if ((kind & GX_GET) && nargs == 0)
+            *result = gx_vfromi(places[i].get(a), GXV_LONG);
+        else if ((kind & GX_LET) && nargs == 1)
+            places[i].set(a, i_pixels(args[0], places[i].least));
+        else
+            return 0;
+        return 1;
+    }
+    if (gx_ieq(name, "Move") && (kind & GX_METHOD) && nargs >= 1 && nargs <= 4)
+    {
+        int x = i_given(nargs, args, 0) ? i_pixels(args[0], -32768) : ax_left(a);
+        int y = i_given(nargs, args, 1) ? i_pixels(args[1], -32768) : ax_top(a);
+        int w = i_given(nargs, args, 2) ? i_pixels(args[2], 0) : ax_width(a);
+        int h = i_given(nargs, args, 3) ? i_pixels(args[3], 0) : ax_height(a);
+        ax_set_bounds(a, x, y, w, h);
+        return 1;
+    }
+    if (gx_ieq(name, "ZOrder") && (kind & GX_METHOD) && nargs <= 1)
+    {
+        int64_t back = i_given(nargs, args, 0) ? gx_v2ll(args[0]) : 0;
+        if (back != 0 && back != 1)
+            gx_err(380);
+        back ? ax_send_to_back(a) : ax_bring_to_front(a);
+        return 1;
+    }
+    if (i_is(name, kind, GX_METHOD, nargs, 0, "Refresh", NULL))
+    {
+        ax_repaint(a);
+        return 1;
+    }
+    if (gx_ieq(name, "TabIndex") && (((kind & GX_GET) && nargs == 0) || ((kind & GX_LET) && nargs == 1)))
+    {
+        if (nargs == 0)
+            *result = gx_vfromi(i_tabindex(a), GXV_INTEGER);
+        else
+            i_settabindex(a, i_pixels(args[0], 0));
+        return 1;
+    }
+    if (gx_ieq(name, "TabStop") && (((kind & GX_GET) && nargs == 0) || ((kind & GX_LET) && nargs == 1)))
+    {
+        if (nargs == 0)
+            *result = gx_vfromb(GX_B(ax_tab_stop(a)));
+        else
+            ax_set_tab_stop(a, gx_v2b(args[0]) != 0);
+        return 1;
+    }
+    if (gx_ieq(name, "MousePointer") && (((kind & GX_GET) && nargs == 0) || ((kind & GX_LET) && nargs == 1)))
+    {
+        if (nargs == 0)
+            *result = gx_vfromi(c->pointer, GXV_INTEGER);
+        else
+            i_setpointer(c, gx_v2ll(args[0]));
+        return 1;
+    }
+    if (i_is(name, kind, GX_GET, nargs, 0, "Container", NULL))
+    {
+        *result = gx_vfromo(i_container(c));
+        return 1;
+    }
+    if (gx_ieq(name, "Container") && (kind & (GX_SET | GX_LET)) && nargs == 1)
+    {
+        i_setcontainer(c, gx_vobj(args[0]));
+        return 1;
+    }
+    if (i_is(name, kind, GX_GET, nargs, 0, "hWnd", NULL))
+    {
+        /* its form's window (AESXCL draws the controls): Windows's handle, elsewhere the AES's; 0 while not shown */
+        int32_t h = ax_window(i_form(c->form));
+#if defined(_WIN32)
+        h = h > 0 ? (int32_t)(intptr_t)aesw_window_hwnd(h, NULL, NULL) : 0;
+#endif
+        *result = gx_vfromi(h, GXV_LONG);
+        return 1;
+    }
+    if (i_is(name, kind, GX_GET, nargs, 0, "Font", NULL))
+    {
+        GxObj *f = gx_font_of((GxObj *)c);
+        *result = gx_vfromo(f);
+        gx_ofree(&f);
+        return 1;
+    }
+    if (gx_ieq(name, "Font") && (kind & (GX_SET | GX_LET)) && nargs == 1)
+    {
+        gx_font_give(gx_vobj(args[0]), (GxObj *)c);
+        return 1;
+    }
+    return i_look(a, name, kind, nargs, args, result);
+}
+
 static int i_ctl_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
 {
     i_Ctl *c = (i_Ctl *)o;
@@ -818,6 +1139,11 @@ static int i_ctl_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs,
         if (c->aindex < 0)
             gx_err(343);                    /* VB6's "Object not an array" */
         *result = gx_vfromi(c->aindex, GXV_INTEGER);
+        return 1;
+    }
+    if (i_is(name, kind, GX_GET, nargs, 0, "_TypeName", NULL))
+    {
+        i_setstr(result, i_typename(c));
         return 1;
     }
     if (nctl_control(&c->b.nc) == NULL)
@@ -839,7 +1165,7 @@ static int i_ctl_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs,
             return 1;
         }
     }
-    return i_member(c, name, kind, nargs, args, result);
+    return i_member(c, name, kind, nargs, args, result) || i_common(c, name, kind, nargs, args, result);
 }
 
 /* ---- MsgBox, InputBox ---------------------------------------------------------------------------------------- */

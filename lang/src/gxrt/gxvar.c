@@ -1003,8 +1003,10 @@ GxStr gx_typename(GxVar v)
 {
     char b[96];
     const char *n = i_name(v.vt & ~GXV_ARRAY);
+    if (v.vt == GXV_OBJECT && v.u.o != NULL)
+        return gx_otypename((GxObj *)v.u.o);
     if (v.vt == GXV_OBJECT)
-        n = v.u.o != NULL ? ((GxObj *)v.u.o)->cls->name : "Nothing";
+        n = "Nothing";
     int len = snprintf(b, sizeof(b), "%s%s", n, (v.vt & GXV_ARRAY) ? "()" : "");
     return gx_snew(b, len);
 }

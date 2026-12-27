@@ -770,6 +770,14 @@ static void i_add_control(Names *ns, int kind, const NComp *comp)
     uint32_t i, n = 0;
     if (comp == NULL)
         return;
+    /* the run time's for every control (gx/basic/gxgui.c's i_common), those with no window of their own the first two */
+    static const char *every[] = {"Tag", "Parent", NULL};
+    static const char *shown[] = {"Left", "Top", "Width", "Height", "Move", "TabIndex", "TabStop", "ToolTipText", "Font", "FontName", "FontSize",
+                                  "FontBold", "FontItalic", "FontUnderline", "FontStrikethru", "BackColor", "ForeColor", "MousePointer",
+                                  "Container", "hWnd", "ZOrder", "Refresh", NULL};
+    i_add_list(ns, every);
+    if (comp->kind != NC_KIND_TIMER && comp->kind != NC_KIND_NONVISUAL && comp->kind != NC_KIND_MENUITEM)
+        i_add_list(ns, shown);
     common = ncomp_common(comp, &n);
     for (i = 0; i < n; ++i)
     {

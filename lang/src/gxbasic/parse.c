@@ -1389,6 +1389,26 @@ static Stmt *i_graphics(Parser *ps, const Tok *t)
 
 /*---------------------------------------------------------------------------*/
 
+/* At a "(" straight after a name whose ")" has a member straight after it: opt(1).Move x, y -- an index, not the
+ * statement's first argument */
+static int i_index_then_member(const Parser *ps)
+{
+    const Tok *t = &ps->toks[ps->pos];
+    int depth = 0;
+    if (t->kind != TK_LPAREN || t->space)
+        return 0;
+    for (; t->kind != TK_EOF && t->kind != TK_EOL; ++t)
+    {
+        if (t->kind == TK_LPAREN)
+            depth++;
+        else if (t->kind == TK_RPAREN && --depth == 0)
+            return t[1].kind == TK_DOT && !t[1].space;
+    }
+    return 0;
+}
+
+/*---------------------------------------------------------------------------*/
+
 /* A line that starts with a name: an assignment or a call */
 static Stmt *i_assign_or_call(Parser *ps, const Tok *t, int explicit_call)
 {
@@ -1440,10 +1460,22 @@ static Stmt *i_assign_or_call(Parser *ps, const Tok *t, int explicit_call)
         {
             callee->s = "Me";
         }
-        while (i_is(ps, TK_DOT) && !i_peek(ps)->space && (i_peek2(ps)->kind == TK_ID || i_peek2(ps)->kind >= KW_AND))
+        for (;;)
         {
-            Tok *d = i_next(ps), *m = i_next(ps);
-            Expr *mem = i_node(ps, EX_MEMBER, d);
+            Tok *d, *m;
+            Expr *mem;
+            if (i_index_then_member(ps))
+            {
+                Expr *at = i_node(ps, EX_CALL, i_next(ps));
+                at->a = callee;
+                i_args(ps, &at->args, TK_RPAREN);
+                i_expect(ps, TK_RPAREN);
+                callee = at;
+            }
+            if (!i_is(ps, TK_DOT) || i_peek(ps)->space || (i_peek2(ps)->kind != TK_ID && i_peek2(ps)->kind < KW_AND))
+                break;
+            d = i_next(ps), m = i_next(ps);
+            mem = i_node(ps, EX_MEMBER, d);
             mem->a = callee;
             mem->s = m->text != NULL ? m->text : gx_kwname(m->kind);
             mem->suffix = m->suffix;

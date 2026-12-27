@@ -193,6 +193,48 @@ gxbool gx_typeof(GxObj *o, const GxClass *cls)
 
 /*---------------------------------------------------------------------------*/
 
+/* A control says its kind ("_TypeName"), a form that it is one ("_IsForm": gx/basic/gxgui.c) */
+GxStr gx_otypename(GxObj *o)
+{
+    GxVar r;
+    memset(&r, 0, sizeof(r));
+    if (gx_ieq(o->cls->name, "Control") && o->cls->invoke != NULL && o->cls->invoke(o, "_TypeName", GX_GET, 0, NULL, &r))
+    {
+        GxStr s = gx_v2s(r);
+        gx_vfree(&r);
+        return s;
+    }
+    return gx_snew(o->cls->name, (int32_t)strlen(o->cls->name));
+}
+
+/*---------------------------------------------------------------------------*/
+
+gxbool gx_typeofs(GxObj *o, const char *name)
+{
+    GxStr s;
+    int is;
+    if (o == NULL)
+        return GX_B(0);
+    if (gx_ieq(name, "Control"))
+        return GX_B(gx_ieq(o->cls->name, "Control"));
+    if (gx_ieq(name, "Form"))
+    {
+        GxVar r;
+        memset(&r, 0, sizeof(r));
+        is = o->cls->invoke != NULL && o->cls->invoke(o, "_IsForm", GX_GET, 0, NULL, &r);
+        gx_vfree(&r);
+        return GX_B(is);
+    }
+    if (gx_ieq(name, "StdPicture") || gx_ieq(name, "IPictureDisp"))
+        name = "Picture";
+    s = gx_otypename(o);
+    is = gx_ieq(gx_cstr(s), name);
+    gx_sfree(&s);
+    return GX_B(is);
+}
+
+/*---------------------------------------------------------------------------*/
+
 GxVar gx_vfromo(GxObj *o)
 {
     GxVar v;
@@ -259,4 +301,136 @@ GxVar gx_vcall(GxVar v, const char *name, int32_t kind, int32_t nargs, GxVar *ar
     if (v.vt != GXV_OBJECT)
         gx_err(v.vt == GXV_EMPTY ? 91 : 424);
     return gx_ocall((GxObj *)v.u.o, name, kind, nargs, args);
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* StdFont (A13 V2): a control's (its members are the control's FontName, FontSize ...: changed here, changed there),
+ * or one of the program's own (New StdFont) */
+
+typedef struct
+{
+    GxObj base;
+    GxObj *ctl; /* whose it is; NULL: its own values */
+    GxStr name;
+    double size;
+    gxbool on[4]; /* Bold, Italic, Underline, Strikethrough */
+} i_Font;
+
+static const char *i_FONT_PARTS[] = {"Name", "Size", "Bold", "Italic", "Underline", "Strikethrough"};
+static const char *i_CTL_PARTS[] = {"FontName", "FontSize", "FontBold", "FontItalic", "FontUnderline", "FontStrikethru"};
+
+static void i_font_init(GxObj *o)
+{
+    i_Font *f = (i_Font *)o;
+    f->name = gx_snew("MS Sans Serif", 13); /* (VB6's) */
+    f->size = 8.25;
+}
+
+static void i_font_fields(GxObj *o)
+{
+    i_Font *f = (i_Font *)o;
+    gx_sfree(&f->name);
+    gx_ofree(&f->ctl);
+}
+
+static GxVar i_font_get(i_Font *f, int i)
+{
+    if (f->ctl != NULL)
+        return gx_ocall(f->ctl, i_CTL_PARTS[i], GX_GET, 0, NULL);
+    return i == 0 ? gx_vfroms(f->name) : i == 1 ? gx_vfromd(f->size, GXV_SINGLE) : gx_vfromb(f->on[i - 2]);
+}
+
+static void i_font_let(i_Font *f, int i, GxVar v)
+{
+    if (f->ctl != NULL)
+    {
+        GxVar r = gx_ocall(f->ctl, i_CTL_PARTS[i], GX_LET, 1, &v);
+        gx_vfree(&r);
+    }
+    else if (i == 0)
+    {
+        GxStr s = gx_v2s(v);
+        gx_smove(&f->name, &s);
+    }
+    else if (i == 1)
+    {
+        double d = gx_v2d(v);
+        if (d <= 0)
+            gx_err(380);
+        f->size = d;
+    }
+    else
+        f->on[i - 2] = gx_v2b(v);
+}
+
+static int i_font_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
+{
+    i_Font *f = (i_Font *)o;
+    int let = (kind & GX_LET) != 0 && nargs == 1, get = (kind & GX_GET) != 0 && nargs == 0, i;
+    if (!let && !get)
+        return 0;
+    for (i = 0; i < 6; ++i)
+    {
+        if (!gx_ieq(name, i_FONT_PARTS[i]))
+            continue;
+        if (get)
+            *result = i_font_get(f, i);
+        else
+            i_font_let(f, i, args[0]);
+        return 1;
+    }
+    if (gx_ieq(name, "Weight"))
+    {
+        GxVar b;
+        if (get)
+        {
+            b = i_font_get(f, 2);
+            *result = gx_vfromi(gx_v2b(b) ? 700 : 400, GXV_INTEGER);
+        }
+        else
+        {
+            b = gx_vfromb(GX_B(gx_v2ll(args[0]) > 550));
+            i_font_let(f, 2, b);
+        }
+        gx_vfree(&b);
+        return 1;
+    }
+    if (gx_ieq(name, "Charset")) /* (text is UTF-8: every set; what is given is not kept) */
+    {
+        if (get)
+            *result = gx_vfromi(0, GXV_INTEGER);
+        return 1;
+    }
+    return 0;
+}
+
+const GxClass gx_font_class = {"Font", sizeof(i_Font), i_font_init, NULL, i_font_fields, i_font_invoke, NULL};
+
+/*---------------------------------------------------------------------------*/
+
+GxObj *gx_font_of(GxObj *ctl)
+{
+    i_Font *f = (i_Font *)gx_onew(&gx_font_class);
+    f->ctl = gx_oref(ctl);
+    return (GxObj *)f;
+}
+
+/*---------------------------------------------------------------------------*/
+
+void gx_font_give(GxObj *font, GxObj *ctl)
+{
+    int i;
+    if (font == NULL)
+        gx_err(91);
+    if (font->cls != &gx_font_class)
+        gx_err(13);
+    if (((i_Font *)font)->ctl == ctl)
+        return;
+    for (i = 0; i < 6; ++i)
+    {
+        GxVar v = i_font_get((i_Font *)font, i), r = gx_ocall(ctl, i_CTL_PARTS[i], GX_LET, 1, &v);
+        gx_vfree(&v);
+        gx_vfree(&r);
+    }
 }

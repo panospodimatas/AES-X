@@ -165,6 +165,16 @@ program's forms comes to the top); in gx, a form unloaded by Sub Main kept a ref
 Terminate late). Not as VB6 (unchanged, as before A13): gxBasic loads a form as its object is made, VB6 as its
 controls or own properties are first used; Unload keeps the object, and `x.Visible` after it doesn't load it again.
 
+V2 done 2026-12-28: every member in V2's row, on every control that is drawn (Tag and Parent on menu items and timers
+too), by a common part of gxBasic's run time (`i_common` in `gx\basic\gxgui.c`) after the control's own members; the
+designer's tables are as they were. `Font` is an object (`gx_font_class`, `gxobj.c`), and `New StdFont` came with it
+(from V6). AESXCL got `ax_set_cursor` (the VCL's Cursor, by name too) and `ax_bring_to_front`, `ax_send_to_back` for
+controls. The importer keeps Tag and TabIndex. Tests: `gui\memberstest`, `gui\membersinput` (Windows: the order and
+the pointer, by the test script), `fontobject`, gxlsp's. Found on the way and fixed: `TypeOf c Is Timer` (any of
+VB6's own kinds) crashed the compiler, and now works, as `TypeName` does; `opt(1).Move x, y`, a call without
+parentheses after an index, did not compile; a label with `AutoSize = False` in its form's file was 0 wide.
+1b above is closed; 1e (the form's own) is V3's.
+
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what
 changed.

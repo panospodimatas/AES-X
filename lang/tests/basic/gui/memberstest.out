@@ -1,0 +1,54 @@
+ok 10  10  75  25 
+lbl 140  44  60  16 
+ok 20  15  91  30 
+lst 14  72  83  64 
+opt 220  170  60  20 
+pic 101  71  50  40 
+ 50  40 
+chk-5  20  60  20 
+ 12  41  130 TrueTrue
+[7][from the form][]
+[a b][12.5][][timer's]
+StringLongSingleBoolean
+ 0  1  0 True
+True 0  1  2 
+ 0  1 True
+False
+Press it||
+|A label|
+Courier New 12 TrueFalseTrueTrue 700 Font
+False 14 False
+Courier New 14 FalseTrue 9 
+Arial 10 TrueFalse
+True 197121 8000000F 255 
+True
+ 0 
+ 11  0 
+TrueTrueTrue
+boxTrue
+boxTrue 12 
+ 0 
+bar 0  215  320  25 
+ok CommandButtonFalseTrueFalse
+txt TextBoxFalseTrueFalse
+lbl LabelFalseTrueFalse
+pic PictureBoxFalseTrueFalse
+lst ListBoxFalseTrueFalse
+box FrameFalseTrueFalse
+chk CheckBoxTrueTrueFalse
+opt OptionButtonFalseTrueFalse
+opt OptionButtonFalseTrueFalse
+bar PanelFalseTrueFalse
+tick TimerFalseTrueFalse
+TrueTrueTrue
+width 380 
+size 380 
+pointer 380 
+zorder 380 
+container 380 
+button 380 
+font 13 
+left 438 
+movetimer 438 
+parent 438 
+none 438 

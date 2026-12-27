@@ -1394,6 +1394,25 @@ static int vcl_prop(AxControl *c, const char *m, const AxValue *in, AxValue *out
             shadow_int(c, m, NULL, out, 0);
         return AX_MEMBER_OK;
     }
+    if (IS("Cursor") && !AX_NONVISUAL(k)) {     /* a number, or Delphi's name */
+        static const struct { const char *n; int v; } crs[] = {
+            { "crDefault", AX_CRDEFAULT }, { "crArrow", AX_CRARROW }, { "crCross", AX_CRCROSS }, { "crIBeam", AX_CRIBEAM },
+            { "crSizeNESW", AX_CRSIZENESW }, { "crSizeNS", AX_CRSIZENS }, { "crSizeNWSE", AX_CRSIZENWSE },
+            { "crSizeWE", AX_CRSIZEWE }, { "crUpArrow", AX_CRUPARROW }, { "crHourGlass", AX_CRHOURGLASS },
+            { "crHSplit", AX_CRHSPLIT }, { "crVSplit", AX_CRVSPLIT }, { "crNo", AX_CRNO }, { "crNoDrop", AX_CRNO },
+            { "crAppStart", AX_CRAPPSTART }, { "crHelp", AX_CRHELP }, { "crHandPoint", AX_CRHANDPOINT },
+            { "crSize", AX_CRSIZEALL }, { "crSizeAll", AX_CRSIZEALL } };
+        int n = in ? (int)v_int(in) : 0;
+        if (in && in->type == AXV_STR)
+            for (size_t i = 0; i < sizeof(crs) / sizeof(crs[0]); i++)
+                if (ieq(v_str(in), crs[i].n))
+                    n = crs[i].v;
+        if (in)
+            ax_set_cursor(c, n);
+        else
+            out_int(out, ax_cursor(c));
+        return AX_MEMBER_OK;
+    }
     if (IS("Anchors")) {
         static const int bits[] = { AX_AKLEFT, AX_AKTOP, AX_AKRIGHT, AX_AKBOTTOM };
         if (in)
@@ -1503,11 +1522,17 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
         out_int(out, 0);
         return AX_MEMBER_OK;
     }
-    if (IS("Tag")) {
-        if (in)
+    if (IS("Tag")) {                        /* a number; VB6's is a text, kept beside it */
+        const char *s = in ? NULL : kept_or(c, "Tag", NULL);
+        if (in) {
             ax_set_tag(c, (intptr_t)v_int(in));
-        else
-            out_int(out, ax_tag(c));
+            kept_set(c, "Tag", in->type == AXV_STR ? v_str(in) : NULL);
+        } else {
+            if (s && *s && out)
+                out_str(out, s);
+            if (out)
+                out->type = AXV_INT, out->i = (long long)ax_tag(c), out->r = (double)out->i;
+        }
         return AX_MEMBER_OK;
     }
     if (IS("Left") || IS("Top") || IS("Width") || IS("Height") || IS("Length")) {

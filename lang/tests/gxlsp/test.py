@@ -241,6 +241,7 @@ def basic(exe):
     line, ch = place(fedited, '    user.')
     got = labels(lsp.at('completion', frm, line, ch))
     check('basic: a form\'s control (its .xfm)', 'Text' in got, got)
+    check('basic: the members every control has (A13 V2)', all(m in got for m in ('Left', 'Move', 'Font', 'ZOrder', 'Tag')), got)
     check('basic: shutdown, exit 0', lsp.end() == 0)
 
 

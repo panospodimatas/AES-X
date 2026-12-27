@@ -50,35 +50,76 @@ static const MFORM g_split_forms[2] = {
         0x0100, 0x0000 } } };
 #endif
 
-/* the mouse's form over the hot control: over a splitter the sizing pointer (the VCL's crHSplit, crVSplit), the
- * program's own form back when it leaves (M_SAVE, M_RESTORE: a busy bee stays a busy bee) */
-static void hot_pointer(const AxControl *c)
+static AxControl *g_under;                  /* the control under the mouse, hot or not: hot_pointer's */
+
+/* the mouse's form over the control under it: its Cursor or its parents' (the VCL's), a splitter's the sizing pointer
+ * (crHSplit, crVSplit) unless it has one of its own; the program's own form back when it leaves (M_SAVE, M_RESTORE: a
+ * busy bee stays a busy bee) */
+static void hot_pointer(AxControl *c)
 {
-    static int now;                         /* 0 the program's form, 1 across, 2 up and down */
-    int want = c && c->kind == AX_SPLITTER ? (c->align == AX_ALTOP || c->align == AX_ALBOTTOM ? 2 : 1) : 0;
+    static int now;                         /* AX_CR*; 0 the program's form */
+    int want = 0;
+    g_under = c;
+    for (const AxControl *a = c; a && !want; a = a->parent)
+        want = a->cursor ? a->cursor : a->kind != AX_SPLITTER ? 0
+             : a->align == AX_ALTOP || a->align == AX_ALBOTTOM ? AX_CRVSPLIT : AX_CRHSPLIT;
     if (want == now)
         return;
 #ifdef AESXCL_GDI
     aesw_cursor(want);
 #else
-    if (!now)
-        graf_mouse(M_SAVE, NULL);
-    if (want)
-        graf_mouse(USER_DEF, &g_split_forms[want - 1]);
-    else
+    if (now)
         graf_mouse(M_RESTORE, NULL);
+    if (want)
+        graf_mouse(M_SAVE, NULL);
+    switch (want) {                         /* GEM's nearest */
+    case 0: break;
+    case AX_CRHSPLIT: case AX_CRSIZEWE: graf_mouse(USER_DEF, &g_split_forms[0]); break;
+    case AX_CRVSPLIT: case AX_CRSIZENS: graf_mouse(USER_DEF, &g_split_forms[1]); break;
+    case AX_CRCROSS: graf_mouse(THIN_CROSS, NULL); break;
+    case AX_CRIBEAM: graf_mouse(TEXT_CRSR, NULL); break;
+    case AX_CRSIZEALL: case AX_CRSIZENESW: case AX_CRSIZENWSE: graf_mouse(OUTLN_CROSS, NULL); break;
+    case AX_CRHOURGLASS: case AX_CRAPPSTART: graf_mouse(BUSYBEE, NULL); break;
+    case AX_CRHANDPOINT: case AX_CRHELP: graf_mouse(POINT_HAND, NULL); break;
+    default: graf_mouse(ARROW, NULL); break;
+    }
 #endif
-    ax_trace("pointer %s", want == 1 ? "across" : want == 2 ? "up and down" : "the program's");
+    if (!want)
+        ax_trace("pointer the program's");
+    else if (want == AX_CRHSPLIT || want == AX_CRVSPLIT)
+        ax_trace("pointer %s", want == AX_CRHSPLIT ? "across" : "up and down");
+    else
+        ax_trace("pointer %d", want);
     now = want;
+}
+
+void ax_set_cursor(AxControl *c, int cursor)
+{
+    if (!c || c->cursor == cursor)
+        return;
+    c->cursor = cursor;
+    for (AxControl *a = g_under; a; a = a->parent)
+        if (a == c) {                       /* the mouse is over it now */
+            hot_pointer(g_under);
+            break;
+        }
+}
+
+int ax_cursor(const AxControl *c) { return c ? c->cursor : 0; }
+
+static void look_hot(AxControl *c)
+{
+    g_hot = c;
+#ifdef AESXCL_GDI
+    aesw_look_hot(c ? c->form->f->tree : NULL, c ? c->obj : -1);
+#endif
 }
 
 void ax_look_hot(AxControl *c)
 {
-    g_hot = c;
-    hot_pointer(c);
-#ifdef AESXCL_GDI
-    aesw_look_hot(c ? c->form->f->tree : NULL, c ? c->obj : -1);
-#endif
+    look_hot(c);
+    if (!c)
+        hot_pointer(NULL);
 }
 
 /* a control freed, with what it holds (a form too): the hints no longer name it.  (A form's own hot control,
@@ -90,6 +131,11 @@ void ax_hints_forget(AxControl *c)
         if (a == c) {
             ax_trace("hot %s forgotten (freed)", ax_trace_name(g_hot));
             ax_look_hot(NULL);
+            break;
+        }
+    for (AxControl *a = g_under; a; a = a->parent)
+        if (a == c) {
+            hot_pointer(NULL);
             break;
         }
     for (AxControl *a = g_focus; a; a = a->parent)
@@ -1004,19 +1050,20 @@ static void mouse_over(AxControl *form, short mx, short my)
 
 static void hot_at(short mx, short my)
 {
-    AxControl *form = form_at(mx, my), *c = NULL;
+    AxControl *form = form_at(mx, my), *c = NULL, *under = NULL;
     tip_at(form, mx, my);
     mouse_over(form, mx, my);
     if (form && form->f->tree && (!g_nmodal || form == modal_top())) {
-        c = control_at(form, mx, my);
+        c = under = control_at(form, mx, my);
         if (c && (!(c->kind == AX_BUTTON || c->kind == AX_CHECKBOX || c->kind == AX_RADIOBUTTON || c->cls) ||
                   !ax_effectively_enabled(c)))
             c = NULL;
     }
+    hot_pointer(under);
     if (c == g_hot)
         return;
     AxControl *old = g_hot;
-    ax_look_hot(c);
+    look_hot(c);
     if (old)
         ax_invalidate(old);
     if (c)
@@ -1685,7 +1732,7 @@ void ax_hide(AxControl *c)
         return;
     ax_fire(c, EV_HIDE);
     ax_hint_forget(c);
-    if (g_hot && g_hot->form == c)
+    if ((g_hot && g_hot->form == c) || (g_under && g_under->form == c))
         ax_look_hot(NULL);
     if (g_focus && g_focus->form == c)
         ax_look_focus(NULL);
@@ -1783,10 +1830,39 @@ int ax_show_modal(AxControl *form)
     return form->modal_result;
 }
 
-void ax_bring_to_front(AxControl *form)
+/* a control over (last of its parent's) or under the others.  One with an Align stays: the aligned ones take their
+ * places by turn; a page's, a tool bar's, a status bar's own are not in layers */
+static void restack(AxControl *c, int front)
 {
-    if (form && form->f && form->f->whandle)
-        wind_set(form->f->whandle, WF_TOP, 0, 0, 0, 0);
+    AxControl *p = c->parent;
+    if (!p || AX_NONVISUAL(c->kind) || c->align != AX_ALNONE || c->kind == AX_TABSHEET || p->kind == AX_TOOLBAR)
+        return;
+    int i = 0, last = p->nkids - 1;
+    while (i < last && p->kids[i] != c)
+        i++;
+    if (i == (front ? last : 0))
+        return;
+    if (front)
+        memmove(&p->kids[i], &p->kids[i + 1], (size_t)(last - i) * sizeof(*p->kids));
+    else
+        memmove(&p->kids[1], &p->kids[0], (size_t)i * sizeof(*p->kids));
+    p->kids[front ? last : 0] = c;
+    c->form->f->dirty = 1;
+    ax_changed(c);
+}
+
+void ax_bring_to_front(AxControl *c)
+{
+    if (c && c->kind != AX_FORM)
+        restack(c, 1);
+    else if (c && c->f && c->f->whandle)
+        wind_set(c->f->whandle, WF_TOP, 0, 0, 0, 0);
+}
+
+void ax_send_to_back(AxControl *c)
+{
+    if (c && c->kind != AX_FORM)
+        restack(c, 0);
 }
 
 void ax_run(void)

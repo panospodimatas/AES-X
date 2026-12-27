@@ -764,6 +764,11 @@ static void i_control(FOut *f, XfmObj *parent, Ctl *c)
     v = i_prop(c, "ToolTipText");
     if (v != NULL && *v != '\0')
         i_text(o, "Hint", v);
+    v = i_prop(c, "Tag");
+    if (v != NULL && *v != '\0')
+        i_text(o, "Tag", v);
+    if (i_prop(c, "TabIndex") != NULL)
+        xfm_set_int(o, "TabOrder", i_num(c, "TabIndex", 0));
     v = i_prop(c, "Pattern");
     if (strcmp(cls, "TFileListBox") == 0 && v != NULL && *v != '\0' && strcmp(v, "*.*") != 0)
     {

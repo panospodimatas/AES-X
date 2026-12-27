@@ -1448,11 +1448,17 @@ void *aesw_has_menu(void *hwnd)
     return hwnd ? (void *)GetMenu((HWND)hwnd) : NULL;
 }
 
-/* AESXCL's (ax_form.c): over a splitter Windows's own sizing cursor, 1 across (IDC_SIZEWE), 2 up and down
- * (IDC_SIZENS); 0 the AES's mouse form again */
+/* AESXCL's (ax_form.c): the control's own cursor (AX_CR*), Windows's; 0 the AES's mouse form again */
 void aesw_cursor(int which)
 {
-    g_over = which == 1 ? LoadCursor(NULL, IDC_SIZEWE) : which == 2 ? LoadCursor(NULL, IDC_SIZENS) : NULL;
+    static const struct { int cr; LPCTSTR id; } t[] = {     /* AX_CR* (the VCL's numbers) */
+        { -3, IDC_CROSS }, { -4, IDC_IBEAM }, { -6, IDC_SIZENESW }, { -7, IDC_SIZENS }, { -8, IDC_SIZENWSE },
+        { -9, IDC_SIZEWE }, { -10, IDC_UPARROW }, { -11, IDC_WAIT }, { -14, IDC_SIZEWE }, { -15, IDC_SIZENS },
+        { -18, IDC_NO }, { -19, IDC_APPSTARTING }, { -20, IDC_HELP }, { -21, IDC_HAND }, { -22, IDC_SIZEALL } };
+    g_over = which ? LoadCursor(NULL, IDC_ARROW) : NULL;
+    for (size_t i = 0; i < sizeof(t) / sizeof(t[0]); i++)
+        if (t[i].cr == which)
+            g_over = LoadCursor(NULL, t[i].id);
     SetCursor(g_over ? g_over : g_cursor ? g_cursor : LoadCursor(NULL, IDC_ARROW));
 }
 

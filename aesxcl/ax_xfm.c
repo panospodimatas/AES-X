@@ -254,6 +254,15 @@ static int stock_font(const XfmObj *o, const char *name)
 
 static void apply(AxControl *c, const XfmObj *o, AxXfmBinder bind, void *data)
 {
+    /* a label's AutoSize and WordWrap before its Width (Delphi writes them after it): with them as made, the width
+     * would be its text's, none yet */
+    if (c->kind == AX_LABEL) {
+        const char *as = xfm_get(o, "AutoSize"), *ww = xfm_get(o, "WordWrap");
+        if (as && strstr(as, "False"))
+            ax_set_auto_size(c, 0);
+        if (ww && strstr(ww, "True"))
+            ax_set_word_wrap(c, 1);
+    }
     /* lists first: the items before the index into them */
     for (int i = 0; i < o->nprops; i++) {
         const XfmProp *p = &o->props[i];

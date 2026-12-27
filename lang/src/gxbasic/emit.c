@@ -1027,6 +1027,8 @@ static const char *i_rtclass(const char *name)
         return "gx_collection_class";
     if (gx_eq(name, "CommonDialog"))
         return "gx_commondialog_class";
+    if (gx_eq(name, "StdFont") || gx_eq(name, "IFontDisp") || gx_eq(name, "Font"))
+        return "gx_font_class";
     return NULL;
 }
 
@@ -1085,7 +1087,7 @@ static int i_resolve(Ctx *ctx, Ty *ty, int line, int col, const char *name)
             static const char *objs[] = {"Form", "Control", "Menu", "Timer", "CommandButton", "TextBox", "Label", "CheckBox", "OptionButton",
                                          "ComboBox", "ListBox", "Frame", "PictureBox", "Image", "HScrollBar", "VScrollBar", "Shape", "Line", "DriveListBox",
                                          "Picture", "StdPicture", "IPictureDisp", NULL};
-            static const char *com[] = {"IUnknown", "IDispatch", "IPicture", "StdFont", "IFontDisp", "DataObject", NULL};
+            static const char *com[] = {"IUnknown", "IDispatch", "IPicture", "DataObject", NULL};
             int i;
             /* A class */
             Sym *m = i_global(ctx, ty->tname, 0, 0, 1);
@@ -2716,6 +2718,8 @@ X em_ex(Ctx *ctx, Expr *e)
         t.tname = e->s;
         if (!i_resolve(ctx, &t, e->line, e->col, NULL) || t.k != TY_OBJECT)
             return em_bad();
+        if (t.cls == NULL)                  /* VB6's own: a TextBox, a Timer, a Form ... */
+            return em_value(TY_BOOLEAN, ar_printf(ctx->nb, "gx_typeofs(%s, \"%s\")", p, e->s));
         return em_value(TY_BOOLEAN, ar_printf(ctx->nb, "gx_typeof(%s, &%s__class)", p, t.cls->name));
     }
     case EX_UNARY:

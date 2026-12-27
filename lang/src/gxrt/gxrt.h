@@ -371,6 +371,10 @@ typedef struct nbsinkdef_s
 extern const GxClass gx_collection_class;
 /* nbgui's: Windows' Open, Save As, Color and Font dialogs, VB6's CommonDialog */
 extern const GxClass gx_commondialog_class;
+/* VB6's StdFont: Name, Size, Bold, Italic, Underline, Strikethrough, Weight, Charset (gxobj.c) */
+extern const GxClass gx_font_class;
+GxObj *gx_font_of(GxObj *ctl);              /* a control's Font: its FontName, FontSize ..., read and set there */
+void gx_font_give(GxObj *font, GxObj *ctl); /* Set ctl.Font = font: 13 when it is no font */
 
 /*
  * Forms (gx's run time, on AESXCL): a form's object starts with GxForm. gxbasic writes an
@@ -555,6 +559,8 @@ GxObj *gx_ochk(GxObj *o);
 GxObj *gx_oauto(GxObj **o, const GxClass *cls);
 GxObj *gx_ocast(GxObj *o, const GxClass *cls);
 gxbool gx_typeof(GxObj *o, const GxClass *cls);
+gxbool gx_typeofs(GxObj *o, const char *name); /* VB6's own kinds: "TextBox", "Control", "Form", "Picture" ... */
+GxStr gx_otypename(GxObj *o);                  /* its class's name; a control's kind ("TextBox") */
 GxVar gx_vfromo(GxObj *o);
 GxObj *gx_v2o(GxVar v);
 GxObj *gx_vobj(GxVar v);

@@ -1,0 +1,90 @@
+object members: TForm
+  Caption = 'Members'
+  ClientWidth = 320
+  ClientHeight = 240
+  object ok: TButton
+    Left = 10
+    Top = 10
+    Width = 75
+    Height = 25
+    Hint = 'Press it'
+    Tag = 7
+    Caption = 'OK'
+    TabOrder = 0
+  end
+  object txt: TEdit
+    Left = 10
+    Top = 40
+    Width = 120
+    Height = 23
+    Tag = 'from the form'
+    TabOrder = 1
+  end
+  object lbl: TLabel
+    Left = 140
+    Top = 44
+    Width = 60
+    Height = 16
+    AutoSize = False
+    Caption = 'Label'
+  end
+  object pic: TPictureBox
+    Left = 100
+    Top = 70
+    Width = 100
+    Height = 60
+  end
+  object lst: TListBox
+    Left = 10
+    Top = 70
+    Width = 80
+    Height = 60
+    TabOrder = 2
+    Items.Strings = (
+      'Alpha'
+      'Beta')
+  end
+  object box: TGroupBox
+    Left = 10
+    Top = 140
+    Width = 200
+    Height = 60
+    Caption = 'Box'
+    TabOrder = 3
+    object chk: TCheckBox
+      Left = 10
+      Top = 20
+      Width = 60
+      Height = 20
+      Caption = 'Check'
+      TabOrder = 0
+    end
+  end
+  object opt_0: TRadioButton
+    Index = 0
+    Left = 220
+    Top = 140
+    Width = 60
+    Height = 20
+    Caption = 'One'
+  end
+  object opt_1: TRadioButton
+    Index = 1
+    Left = 220
+    Top = 165
+    Width = 60
+    Height = 20
+    Caption = 'Two'
+  end
+  object bar: TPanel
+    Left = 0
+    Top = 215
+    Width = 320
+    Height = 25
+    Align = alBottom
+  end
+  object tick: TTimer
+    Enabled = False
+    Interval = 1000
+  end
+end

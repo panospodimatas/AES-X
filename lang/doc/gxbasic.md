@@ -99,7 +99,33 @@ End Sub
 | Menu item | Caption, Checked, Enabled, Visible | Click |
 | Timer | Interval, Enabled | Timer |
 
-Every control has Name, Enabled, Visible and SetFocus. A form has Caption,
+Every control has Name, Enabled, Visible and SetFocus, and (A13) these, on
+every control that is drawn:
+
+- `Left`, `Top`, `Width`, `Height` and `Move left[, top[, width[, height]]]`,
+  in pixels from its container's corner (not VB6's twips);
+- `Tag` (a String; a menu item and a timer have it too), `ToolTipText`;
+- `TabIndex` (its turn in its container; set, the others move over) and
+  `TabStop`;
+- `Font` with `Name`, `Size`, `Bold`, `Italic`, `Underline`, `Strikethrough`
+  and `Weight`, or `FontName`, `FontSize`, `FontBold`, `FontItalic`,
+  `FontUnderline`, `FontStrikethru`. `Set a.Font = b.Font` copies it; a font of
+  the program's own is `New StdFont`;
+- `ForeColor`, `BackColor` (a control the theme draws, as a button, may keep
+  its ground);
+- `MousePointer` (`vbHourglass`, `vbCrosshair` ... while the mouse is over it;
+  off Windows GEM's nearest form);
+- `Parent` (its form; a menu item and a timer too), `Container` (the control
+  or form it is in; it can be `Set` to another of the same form);
+- `ZOrder [0|1]` to the front or the back of its container (a control with an
+  Align keeps its place), `Refresh`;
+- `hWnd`: its form's window, as AESXCL draws the controls in it (0 while the
+  form isn't shown). Elsewhere than on Windows it is the AES's window number.
+
+`TypeOf c Is TextBox` and `TypeName(c)` give VB6's name of a control's kind
+(`Label`, `CommandButton`, `OptionButton`, `Frame`, `Timer` ...).
+
+A form has Caption,
 Show, Hide, `Controls`, and the events `Form_Load`, `Form_Initialize`,
 `Form_Resize`, `Form_Unload(Cancel)` and `Form_LanguageChange`. `Unload Me`
 closes it. Unlike VB6, a form is loaded (`Form_Load`) as its object is made,
@@ -318,7 +344,8 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (dst As Any,
   String member 4); `LenB` is the size a DLL gets.
 - **`String * n` in a file** is n bytes of its UTF-8, cut at a character or
   filled with spaces.
-- **Forms are layouts:** no Left/Top/Width/Height, no twips (but Screen's).
+- **Places and sizes are in pixels**, not twips (but Screen's `TwipsPerPixelX`
+  and `TwipsPerPixelY`): a VB6 program that moves its controls divides by them.
 - **Drawing is in pixels and always kept:** a picture box's `ScaleMode` is
   vbPixels, `AutoRedraw` is always True (Paint's drawing is what is not kept),
   and a Picture's `Width` and `Height` are pixels, not HiMetric. Forms

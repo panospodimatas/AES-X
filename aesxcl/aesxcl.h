@@ -227,6 +227,10 @@ int ax_focused(const AxControl *c);         /* Focused */
 int ax_can_focus(const AxControl *c);       /* CanFocus */
 AxControl *ax_active_control(const AxControl *form);
 void ax_repaint(AxControl *c);
+/* the mouse's form over the control (the VCL's Cursor and its numbers: AX_CR*); AX_CRDEFAULT its parent's, at last
+ * the program's own.  A splitter's default is the sizing one */
+void ax_set_cursor(AxControl *c, int cursor);
+int ax_cursor(const AxControl *c);
 void ax_begin_update(AxControl *c);         /* its form's painting held (counted)... */
 void ax_end_update(AxControl *c);           /* ...and done once, when the last ends */
 
@@ -320,7 +324,9 @@ int ax_form_position(const AxControl *form);
 void ax_set_key_preview(AxControl *form, int on);
 int ax_show_modal(AxControl *form);         /* the ModalResult it closed with */
 void ax_close(AxControl *form);
-void ax_bring_to_front(AxControl *form);
+void ax_bring_to_front(AxControl *c);       /* a form: its window; a control: over the others of its parent (one with an
+                                             * Align keeps its turn: its place hangs on it) */
+void ax_send_to_back(AxControl *c);         /* a control: under them (a form: nothing) */
 
 /* ---- lists: a list box's, a check list box's, a combo box's Items; a memo's Lines (TStrings) ------------- */
 
@@ -669,6 +675,25 @@ typedef void (*AxMouseWheelEvent)(AxControl *sender, unsigned shift, int lines, 
                                   void *data);
 void ax_on_mouse_wheel(AxControl *c, AxMouseWheelEvent fn, void *data);
 /* colours: 0xRRGGBB, or the system's (its theme's) */
+/* Cursor */
+#define AX_CRDEFAULT    0
+#define AX_CRARROW      (-2)
+#define AX_CRCROSS      (-3)
+#define AX_CRIBEAM      (-4)
+#define AX_CRSIZENESW   (-6)
+#define AX_CRSIZENS     (-7)
+#define AX_CRSIZENWSE   (-8)
+#define AX_CRSIZEWE     (-9)
+#define AX_CRUPARROW    (-10)
+#define AX_CRHOURGLASS  (-11)
+#define AX_CRHSPLIT     (-14)
+#define AX_CRVSPLIT     (-15)
+#define AX_CRNO         (-18)
+#define AX_CRAPPSTART   (-19)
+#define AX_CRHELP       (-20)
+#define AX_CRHANDPOINT  (-21)
+#define AX_CRSIZEALL    (-22)
+
 #define AX_CLSYSTEM     0x80000000u
 #define AX_CLWINDOW     (AX_CLSYSTEM | 0)
 #define AX_CLWINDOWTEXT (AX_CLSYSTEM | 1)

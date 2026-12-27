@@ -114,6 +114,7 @@ struct AxControl {
     int ul;                         /* the shortcut's byte in shown, -1 none */
     unsigned accel;                 /* the shortcut's letter, lower case; 0 none */
     int enabled, visible, tab_order, tab_stop;
+    int cursor;                     /* AX_CR*: the mouse's form over it */
     intptr_t tag;
     /* a button, a check box, a radio button */
     int checked;                    /* AX_CB* */
