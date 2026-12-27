@@ -1,6 +1,6 @@
 # AES-X
 
-🌐 **Website: [panospodimatas.github.io/GemX/aesx](https://panospodimatas.github.io/GemX/aesx/)** · 🗺️ **[Roadmap](https://panospodimatas.github.io/GemX/#roadmap)**
+🌐 **Website: [gemxos.eu/aesx](https://gemxos.eu/aesx/)** · 🗺️ **[Roadmap](https://gemxos.eu/#roadmap)**
 
 GEM's AES, extended, everywhere (named AES Everywhere until 2026-12-05).
 
@@ -8,7 +8,7 @@ A compiler suite on LLVM, an AES-based GUI library (AESXCL, the AES eXtra Compon
 later an IDE (AESBuilder), so that one source program runs natively on Windows, Linux, macOS and the
 BSDs, and on GemX, in each system's own current look.
 
-<p align="center"><a href="https://panospodimatas.github.io/GemX/aesx/"><img src="https://panospodimatas.github.io/GemX/images/gemx-desktop.png" alt="The GemX Desktop with Calendar, Notepad and Activity open: three AESXCL programs" width="90%"></a></p>
+<p align="center"><a href="https://gemxos.eu/aesx/"><img src="https://gemxos.eu/images/gemx-desktop.png" alt="The GemX Desktop with Calendar, Notepad and Activity open: three AESXCL programs" width="90%"></a></p>
 <p align="center"><em>On GemX: Calendar, Notepad and Activity, each an AESXCL program.</em></p>
 
 ## Goal (the user, 2026-12-02)
