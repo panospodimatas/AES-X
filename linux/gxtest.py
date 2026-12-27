@@ -66,7 +66,7 @@ QEMU = {('arm32', 'bas-classes'): 'QEMU 11.1 ARM32: smull by a constant 1 (Count
 
 
 def expected(out):
-    """the .out (or .screen) a case wants here: NAME.TARGET.out (one target's: netbsd-x32's libm), else NAME.SYSTEM.out
+    """the .out (or .screen) a case wants here: NAME.TARGET.out (one target's: none now), else NAME.SYSTEM.out
     (as lang\\tests has linux's, gemx's, web's), else NAME.unix.out (any Unix's), else NAME.out (Windows's)"""
     if out:
         stem, ext = os.path.splitext(out)
@@ -243,7 +243,7 @@ def build_case(t, c, top):
     gl = ['-laesxcl'] + t.ldpath + t.libs if gui else []
     lib = os.path.join(kit, 'lib')
     prog = os.path.join(c.dir, c.prog)
-    args = t.base + t.cxxlib + ['-std=gnu11', '-O1', '-fwrapv', '-fno-strict-aliasing', '-ffp-contract=off'] + (['-w'] if basic or gui else WARN) + inc + \
+    args = t.base + t.gxflags + t.cxxlib + ['-std=gnu11', '-O1', '-fwrapv', '-fno-strict-aliasing', '-ffp-contract=off'] + (['-w'] if basic or gui else WARN) + inc + \
         (['-x', 'c'] + cfiles + ['-x', 'none'] if gui else cfiles) + ['-L' + lib] + libs + gl + ['-lm', '-lpthread', '-Wl,-rpath,$ORIGIN/../lib', '-o', prog]
     if t.netbsd:
         args += ['-Wl,-rpath,/usr/pkg/lib:/usr/X11R7/lib']

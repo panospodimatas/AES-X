@@ -64,8 +64,9 @@ Optional 1) trips the Long's overflow check.  A probe shows it alone (`smull` by
 real ARM hardware is not affected.  `gxtest.py` reports it as "qemu", not passed.
 
 What the systems' own libraries differ in has its own expected output: `locale.freebsd.out` (FreeBSD's el_GR: a
-24-hour time), `locale.netbsd.out` (NetBSD's: a 2-digit year, "μ.μ.", no nominative month names), and
-`graph1.netbsd-x32.screen` (NetBSD i386's libm, x87's `fsin`/`fcos`: one arc pixel rounds the other way).  The arm
+24-hour time) and `locale.netbsd.out` (NetBSD's: a 2-digit year, "μ.μ.", no nominative month names).  (There was a
+`graph1.netbsd-x32.screen` too, one arc pixel the other way: netbsd-x32's programs computed on the x87, which rounds
+otherwise; they have SSE2 since 2026-12-28, as every other x32 target's, and draw the same.)  The arm
 and x32 NetBSD VMs' 32-bit programs use the 32-bit sets' libc, whose locale modules the 64-bit systems lack: they were
 put in the VMs' `/emul/netbsd32/usr/lib/i18n` (beside the arm64 one's 32-bit loader).
 

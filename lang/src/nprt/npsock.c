@@ -271,7 +271,19 @@ int32_t np_sock_getopt(int32_t s, int32_t level, int32_t opt, void *val, void *l
 int32_t np_sock_setopt(int32_t s, int32_t level, int32_t opt, const void *val, int32_t len)
 {
     READY(-1);
-    return (int32_t)FAILED_IS(CALL(setsockopt)(HND(s), level, opt, val, (i_len)len));
+    int r = CALL(setsockopt)(HND(s), level, opt, val, (i_len)len);
+#if defined(__NetBSD__) && defined(__i386__)
+    /* A 32-bit x86 program on a 64-bit NetBSD: a time limit there is the kernel's own struct timeval, 16 bytes, the C
+       library's 12 with 4 more at the end; a 32-bit NetBSD takes the 12 (getsockopt gives the size asked for on both) */
+    if (r < 0 && errno == EINVAL && level == SOL_SOCKET && (opt == SO_RCVTIMEO || opt == SO_SNDTIMEO) &&
+        len == (int32_t)sizeof(struct timeval) && len < 16)
+    {
+        char t[16] = {0};
+        memcpy(t, val, (size_t)len);
+        r = setsockopt(s, level, opt, t, sizeof(t));
+    }
+#endif
+    return (int32_t)FAILED_IS(r);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -371,10 +383,9 @@ int32_t np_sock_settimeout(int32_t s, int32_t ms)
 #else
     struct timeval t = {.tv_sec = ms / 1000, .tv_usec = ms % 1000 * 1000};
 #endif
-    READY(-1);
-    if (FAILED_IS(CALL(setsockopt)(HND(s), SOL_SOCKET, SO_RCVTIMEO, (const void *)&t, sizeof(t))) < 0)
+    if (np_sock_setopt(s, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof(t)) < 0)
         return -1;
-    return FAILED_IS(CALL(setsockopt)(HND(s), SOL_SOCKET, SO_SNDTIMEO, (const void *)&t, sizeof(t))) < 0 ? -1 : 0;
+    return np_sock_setopt(s, SOL_SOCKET, SO_SNDTIMEO, &t, sizeof(t)) < 0 ? -1 : 0;
 }
 
 /* A host's IPv4 address by its name (the system's resolver: hosts file, DNS), as it goes on the wire: 1, or 0 for no

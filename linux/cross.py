@@ -103,6 +103,11 @@ class Target:
             # (A11: an i686, as linux-x32's triple says -- clang's NetBSD i386 is an i486, whose 64-bit atomics are
             # libatomic's calls, which NetBSD has not; a Pascal program's reference counts are 64-bit)
             self.base.append('-march=i686')
+        # gxBasic's and gxPascal's programs and run times (AESBuilder's targets\NAME.ini: gxflags) with SSE2, as
+        # linux-x32's have it (its CPU is clang's pentium4): on an i686's x87 clang keeps a Single or a Double in 80
+        # bits past its assignment, so sums rounded otherwise than everywhere else.  -mstackrealign: a function that
+        # keeps SSE values on its stack aligns it itself, whoever called it (an i386 NetBSD library: 4 bytes)
+        self.gxflags = ['-msse2', '-mfpmath=sse', '-mstackrealign'] if name == 'netbsd-x32' else []
         self.inc = ['-Isrc/compat', '-Isrc/lib/vdi', '-Isrc/lib/aes', '-Isrc/lib/theme', '-Isrc/lib/sys', '-Isrc/tos']
         self.inc += ['-isystem', self.gui + '/include/cairo', '-isystem', self.gui + '/include/freetype2',
                      '-isystem', self.gui + '/include/fribidi']
@@ -209,7 +214,7 @@ class Target:
         lang, gx = os.path.join(build.REPO, 'lang', 'src'), os.path.join(build.REPO, 'gx')
         # (-ffp-contract=off: a*b+c not fused into one rounding where the CPU can -- ARM64 -- so a real's result, and
         # the BGI's pictures, are x64's and Windows's everywhere)
-        inc = ['-I' + lang, '-I' + os.path.join(gx, 'include'), '-Iaesxcl/ncomp', '-ffp-contract=off'] + self.axinc()
+        inc = ['-I' + lang, '-I' + os.path.join(gx, 'include'), '-Iaesxcl/ncomp', '-ffp-contract=off'] + self.gxflags + self.axinc()
 
         def c(d):
             return sorted(glob.glob(os.path.join(d, '*.c')))
