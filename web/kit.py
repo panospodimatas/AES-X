@@ -164,6 +164,10 @@ def main(argv):
         if len(m) != 1:
             die('index.js: no one main export to widen')
         js = js.replace(m[0], '_main=Module["_main"]=wasmExports["__main_argc_argv"]||wasmExports["main"];')
+        # (its data file by name, not by this machine's temporary folder: the packager's names for it)
+        js = js.replace(page.replace('\\', '/') + '/', '')
+        if os.path.basename(tmp) in js or 'datafile_index.data' not in js:
+            die('index.js: the temporary folder in it')
         open(os.path.join(share, 'index.js'), 'w', encoding='utf-8', newline='\n').write(js)
         for f in ('index.html', 'index.data'):
             shutil.copy(os.path.join(page, f), share)
