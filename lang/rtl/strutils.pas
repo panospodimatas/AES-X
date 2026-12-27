@@ -34,6 +34,11 @@ function ReplaceText(const Text, FromText, ToText: string): string;
 function AnsiReplaceStr(const Text, FromText, ToText: string): string;
 function AnsiReplaceText(const Text, FromText, ToText: string): string;
 function PosEx(const SubStr, S: string; Offset: Integer = 1): Integer;
+{ the last place (RPosEx: at or before Offset), 0 when there is none }
+function RPos(C: Char; const S: string): Integer; overload;
+function RPos(const SubStr, S: string): Integer; overload;
+function RPosEx(C: Char; const S: string; Offset: Integer): Integer; overload;
+function RPosEx(const SubStr, S: string; Offset: Integer): Integer; overload;
 function IndexStr(const Text: string; const Values: array of string): Integer;
 function IndexText(const Text: string; const Values: array of string): Integer;
 function AnsiIndexStr(const Text: string; const Values: array of string): Integer;
@@ -168,6 +173,38 @@ end;
 function PosEx(const SubStr, S: string; Offset: Integer = 1): Integer;
 begin
   Result := Pos(SubStr, S, Offset);
+end;
+
+function RPos(C: Char; const S: string): Integer;
+begin
+  Result := RPosEx(C, S, Length(S));
+end;
+
+function RPos(const SubStr, S: string): Integer;
+begin
+  Result := RPosEx(SubStr, S, Length(S));
+end;
+
+function RPosEx(C: Char; const S: string; Offset: Integer): Integer;
+begin
+  Result := Offset;
+  if (Result < 0) or (Result > Length(S)) then
+    Exit(0);
+  while (Result > 0) and (S[Result] <> C) do
+    Dec(Result);
+end;
+
+function RPosEx(const SubStr, S: string; Offset: Integer): Integer;
+begin
+  { the found text begins at or before Offset and ends by it }
+  if Offset > Length(S) then
+    Offset := Length(S);
+  if SubStr = '' then
+    Exit(0);
+  for Result := Offset - Length(SubStr) + 1 downto 1 do
+    if (S[Result] = SubStr[1]) and (Copy(S, Result, Length(SubStr)) = SubStr) then
+      Exit;
+  Result := 0;
 end;
 
 function IndexStr(const Text: string; const Values: array of string): Integer;

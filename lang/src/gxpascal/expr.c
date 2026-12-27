@@ -1817,6 +1817,21 @@ Node *p_args_call(P *p, Sym *proc, Node *procvar, Pos pos)
 
 /*---------------------------------------------------------------------------*/
 
+/* Whether two overloads take the same types here, though not in Free Pascal and Delphi (string and
+ * UnicodeString, one type in gxPascal): a call that fits both is the first's */
+static int i_same_params(const Proc *a, const Proc *b)
+{
+    int i;
+    if (a->nparams != b->nparams)
+        return 0;
+    for (i = 0; i < a->nparams; i++)
+    {
+        if (a->params[i].mode != b->params[i].mode || a->params[i].ty == NULL || b->params[i].ty == NULL || !type_same(a->params[i].ty, b->params[i].ty))
+            return 0;
+    }
+    return 1;
+}
+
 /* A call of proc (its overloads; a generic routine of its name, its types inferred) or of a
  * procedure variable, its arguments read */
 static Node *i_call_with(P *p, Sym *proc, Node *procvar, Node **args, int nargs, int parens, Pos pos)
@@ -1847,7 +1862,7 @@ static Node *i_call_with(P *p, Sym *proc, Node *procvar, Node **args, int nargs,
                 bestscore = score;
                 ties = 0;
             }
-            else if (score == bestscore && score >= 0)
+            else if (score == bestscore && score >= 0 && !i_same_params(best->proc, s->proc))
                 ties++;
         }
         if ((best == NULL || bestscore < 0) && proc->proc->ofclass == NULL && p_generic_kind(p, proc->key) == 2)
@@ -2025,7 +2040,7 @@ static Node *i_method_call_args(P *p, Node *obj, Sym *msym, Node **args, int nar
                     bestscore = score;
                     ties = 0;
                 }
-                else if (score == bestscore && score >= 0)
+                else if (score == bestscore && score >= 0 && !i_same_params(best->proc, s->proc))
                     ties++;
             }
             if (best != NULL && bestscore >= 0)
@@ -2497,6 +2512,8 @@ static Node *i_typecast(P *p, Type *t, Pos pos)
         n->op = 1;
         return n;
     }
+    else if (t->k == T_PTR && t->base == NULL && e->ty->k == T_STR && !e->lvalue)
+        ; /* Pointer(S), S a const parameter or a function's result: where its characters are */
     else if (i_pchar(t) && (e->ty->k == T_STR || e->ty->k == T_SSTR || (e->k == E_CONST && e->v.k == V_STR)))
         ;
     else if (e->ty->k == T_UNTYPED)

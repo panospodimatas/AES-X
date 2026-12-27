@@ -1,0 +1,151 @@
+%PDF-1.3 TRUE
+xref 13
+5 0 obj << /Type /Page /Parent 4 0 R /MediaBox [0 0 595 842] /Resources << /ProcSet [/PDF /Text /ImageC] /Font << /F0 7 0 R >> >> /Contents 6 0 R >>
+6 0 obj << /Length 177 >>
+/F0 20 Tf
+BT
+28.35 56.69 TD
+<0002000300010007000300050006> Tj
+ET
+q 1 0 0 1 28.35 56.69 cm
+1.17 w 0 0 0 RG
+0 -1.5 m 74.20 -1.5 l S
+Q
+BT
+28.35 113.39 TD
+<0003> Tj
+ET
+
+7 0 obj << /Type /Font /Subtype /Type0 /BaseFont /Tiny#20Test /Encoding /Identity-H /Name /F0 /DescendantFonts [8 0 R] /ToUnicode 12 0 R >>
+8 0 obj << /Type /Font /Subtype /CIDFontType2 /BaseFont /Tiny#20Test /CIDSystemInfo 9 0 R /FontDescriptor 10 0 R /W [ 1 [250] 2 [620] 3 [560] 5 [620] 7 [550] 6 [550]] >>
+10 0 obj << /Type /FontDescriptor /FontName /Tiny#20Test /FontFamily (Tiny Test) /Flags 32 /Ascent 800 /Descent -200 /CapHeight 700 /FontBBox [0 -200 600 900] /ItalicAngle 0 /StemV 70 /MissingWidth 250 /FontFile2 11 0 R >>
+11 0 obj << /Length1 864 /Length 864 >>
+  864 bytes
+12 0 obj << /Length 427 >>
+/CIDInit /ProcSet findresource begin
+12 dict begin
+begincmap
+/CIDSystemInfo
+<</Registry (Adobe)
+/Ordering (Identity)
+/Supplement 0
+>> def
+/CMapName /TinyTest def
+/CMapType 2 def
+1 begincodespacerange
+<0000> <FFFF>
+endcodespacerange
+6 beginbfchar
+<0001> <0020>
+<0002> <0041>
+<0003> <0042>
+<0005> <00C1>
+<0007> <03B1>
+<0006> <20AC>
+endbfchar
+endcmap
+CMapName currentdict /CMap defineresource pop
+end
+end
+
+trailer << /Size 13 /Root 1 0 R /Info 2 0 R >> 
+the same again: TRUE
+%PDF-1.3 TRUE
+xref 15
+5 0 obj << /Type /Page /Parent 4 0 R /MediaBox [0 0 595 842] /Resources << /ProcSet [/PDF /Text /ImageC] /Font << /F0 7 0 R >> >> /Contents 6 0 R >>
+7 0 obj << /Type /Font /Subtype /Type0 /BaseFont /GRAEAA+Tiny#20Test /Encoding /Identity-H /Name /F0 /DescendantFonts [8 0 R] /ToUnicode 14 0 R >>
+8 0 obj << /Type /Font /Subtype /CIDFontType2 /BaseFont /GRAEAA+Tiny#20Test /CIDSystemInfo 9 0 R /FontDescriptor 10 0 R /W [ 0 [500] 1 [250] 2 [620] 3 [560] 5 [620] 7 [550] 6 [550]] /CIDToGIDMap 13 0 R >>
+10 0 obj << /Type /FontDescriptor /FontName /GRAEAA+Tiny#20Test /Flags 4 /Ascent 800 /Descent -200 /CapHeight 700 /FontBBox [0 -200 600 900] /ItalicAngle 0 /StemV 70 /MissingWidth 250 /FontFile2 11 0 R /CIDSet 12 0 R >>
+11 0 obj << /Filter /FlateDecode /Length1 616 /Length 372 >>
+  616 bytes
+trailer << /Size 15 /Root 1 0 R /Info 2 0 R >> 
+the same again: TRUE
+2 3 4
+3x2 FALSE; 3x2 FALSE; 16x8 FALSE; 16x8 FALSE; 16x8 FALSE; 
+000080110080220080001180111180221180
+
+%PDF-1.3 TRUE
+xref 12
+5 0 obj << /Type /Page /Parent 4 0 R /MediaBox [0 0 595 842] /Resources << /ProcSet [/PDF /Text /ImageC] /XObject << /I0 7 0 R /I1 8 0 R /I2 9 0 R /I3 10 0 R /I4 11 0 R >> >> /Contents 6 0 R >>
+6 0 obj << /Length 172 >>
+q
+3 0 0 2 10 100 cm
+/I0 Do
+Q
+q
+3 0 0 2 110 100 cm
+/I1 Do
+Q
+q
+32 0 0 16 10 200 cm
+/I2 Do
+Q
+q
+-0 1 -1 -0 10.0000 300.0000 cm
+q
+32 0 0 16 0 0 cm
+/I3 Do
+Q
+Q
+
+7 0 obj << /Type /XObject /Subtype /Image /Width 3 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Name /I0 /Length 18 >>
+  18 bytes
+8 0 obj << /Type /XObject /Subtype /Image /Width 3 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Name /I1 /Length 18 >>
+  18 bytes
+9 0 obj << /Type /XObject /Subtype /Image /Width 16 /Height 8 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Name /I2 /Length 384 >>
+  384 bytes
+10 0 obj << /Type /XObject /Subtype /Image /Width 16 /Height 8 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Name /I3 /Length 384 >>
+  384 bytes
+11 0 obj << /Type /XObject /Subtype /Image /Width 16 /Height 8 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Name /I4 /Length 384 >>
+  384 bytes
+trailer << /Size 12 /Root 1 0 R /Info 2 0 R >> 
+2 3 4
+3x2 FALSE; 3x2 FALSE; 16x8 FALSE; 16x8 FALSE; 16x8 FALSE; 
+000080110080220080001180111180221180
+FFEEDDFFEEDD
+%PDF-1.3 TRUE
+xref 13
+5 0 obj << /Type /Page /Parent 4 0 R /MediaBox [0 0 595 842] /Resources << /ProcSet [/PDF /Text /ImageC] /XObject << /I0 7 0 R /I1 8 0 R /I2 10 0 R /I3 11 0 R /I4 12 0 R >> >> /Contents 6 0 R >>
+6 0 obj << /Length 172 >>
+q
+3 0 0 2 10 100 cm
+/I0 Do
+Q
+q
+3 0 0 2 110 100 cm
+/I1 Do
+Q
+q
+32 0 0 16 10 200 cm
+/I2 Do
+Q
+q
+-0 1 -1 -0 10.0000 300.0000 cm
+q
+32 0 0 16 0 0 cm
+/I3 Do
+Q
+Q
+
+7 0 obj << /Type /XObject /Subtype /Image /Width 3 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Name /I0 /Length 18 >>
+  18 bytes
+8 0 obj << /Type /XObject /Subtype /Image /Width 3 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Name /I1 /SMask 9 0 R /Length 18 >>
+  18 bytes
+9 0 obj << /Type /XObject /Subtype /Image /Width 3 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8 /Name /M1 /Length 6 >>
+#FF#EE#DD#FF#EE#DD
+10 0 obj << /Type /XObject /Subtype /Image /Width 16 /Height 8 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Name /I2 /Length 651 /Filter /DCTDecode >>
+  651 bytes
+11 0 obj << /Type /XObject /Subtype /Image /Width 16 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8 /Name /I3 /Length 348 /Filter /DCTDecode >>
+  348 bytes
+12 0 obj << /Type /XObject /Subtype /Image /Width 16 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8 /Name /I4 /Length 348 /Filter /DCTDecode >>
+  348 bytes
+trailer << /Size 13 /Root 1 0 R /Info 2 0 R >> 
+%PDF-1.3 TRUE
+xref 10
+1 0 obj << /Type /Catalog /PageLayout /SinglePage /OpenAction [8 0 R /XYZ null null 1] /Metadata 3 0 R /ViewerPreferences 4 0 R /OutputIntents [5 0 R] /Pages 7 0 R >>
+5 0 obj << /Type /OutputIntent /S /GTS_PDFA1 /OutputConditionIdentifier (Custom) /Info (sRGB) /DestOutputProfile 6 0 R >>
+6 0 obj << /N 3 /Filter /FlateDecode /Length 2563 >>
+  3024 bytes
+trailer << /Size 10 /Root 1 0 R /Info 2 0 R  
+/Title (Title & more) /Author (\376\377\3\261\0\102\0\301\40\254) /Creator (app) /Producer (test) /Keywords (one two)
+TRUE TRUE TRUE TRUE

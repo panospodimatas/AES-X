@@ -68,8 +68,8 @@ their licences. GemX's tree is only read, never changed.
 
 ## Group 5: later
 
-PDF writing (`fppdf`). SQLDB (`sqldb`, `db`, `sqlite3conn`: SQLite only), FPCUnit (`fpcunit`, `testregistry`, a
-console runner) and images (`fpimage` with PNG, JPEG and BMP) are done, see the status. Each one is planned when it comes up.
+SQLDB (`sqldb`, `db`, `sqlite3conn`: SQLite only), FPCUnit (`fpcunit`, `testregistry`, a console runner), images
+(`fpimage` with PNG, JPEG and BMP) and PDF writing (`fppdf`) are done, see the status.
 
 Never ranked, so not planned: uriparser, character, fgl, system.uitypes, system.netencoding, getopts and
 the rest of `result.txt`. Easy ones (getopts, fgl, uriparser) can join group 4 if a program needs them.
@@ -347,3 +347,29 @@ Google and Office APIs, GTK, the MySQL, PostgreSQL and Oracle units.
   Linux riscv32 (198, but for 5). Those 5 are the test machine's: Pascal's locale and vartest and Basic's locale and
   strings, as its small Linux has no locales, and Basic's classes, where QEMU 11.1.0 finds two equal registers unequal after
   `li a3,1; mul; mulh; srai` in one block (right when a jump stands before them).
+- 2026-12-27: PDF (group 5, its last): `fppdf`, with `fpparsettf`, `fpttf`, `fpttfsubsetter`, `fpfonttextmapping` and
+  `fpttfencodings`. All in Pascal, so on every target. The colour profile for PDF/A is the ICC's sRGB2014, with its
+  notice. Tests: fppdf1, fppdf2, fpttf1 (they make their own small TrueType font) and rtlgap5.
+  Compared with FPC 3.2.2: its example program (8 pages, 5 settings) and one of our own (every drawing call, 7 settings)
+  give the same PDF but for what follows; Windows' own reader draws the example's pages alike. Of FPC's own 70 tests of
+  `fppdf`, run from outside the repository, 65 pass; 2 need a font that is not here (FPC fails them too), 1 wants a name
+  with bare parentheses, which is no valid PDF, 1 the exact size of compressed data, 1 a number written `1234567.00`.
+  500 pages of text take as long as in FPC.
+  Where FPC 3.2.2 goes wrong and gxPascal does not:
+  - text in Infos and in the outline that is not Latin-1 is written as `?`; here as UTF-16.
+  - the width table and the map back to Unicode take a TrueType text's characters byte by byte.
+  - `/Prev` in the outline and the page a document opens at point to the wrong object; with a second section a page has
+    the size and the links of the one before it.
+  - a CreationDate that was never set is written, as 1899; a document saved twice comes out wrong the second time.
+  - a raw grey JPEG is said to be RGB; the subset of a font with a composite glyph cannot be read back.
+  - an underline is left out under rotated text and text in a TrueType font; its place and thickness follow the font here.
+  - a name with a space, a parenthesis or the like, and a space in a link, are escaped.
+  Found on the way, in the compiler and run time, all fixed (test rtlgap5):
+  - variables of a routine with a value (`var N: Integer = 5;`).
+  - a property whose getter is one of several routines of that name.
+  - `FormatFloat` followed Basic's rules: a point with no digits after it, `%` as times a hundred, no `;` parts for
+    numbers below 0 and for 0. It follows Pascal's now.
+  New in the run time: BEtoN, NtoBE, LEtoN, NtoLE, UnicodeCharToString and its kin, GetLocalTimeOffset,
+  LocalTimeToUniversal, UniversalTimeToLocal, RPos, RPosEx, `soFromBeginning` and its kin, ApplicationName, VendorName.
+  All of it run on Windows (191), Linux x64 (202), FreeBSD x64 (201), the web (187), TOS (187), NetBSD riscv64 (201) and
+  Linux riscv32 (202, but for the 5 named above).

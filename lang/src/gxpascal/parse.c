@@ -2905,6 +2905,28 @@ static void i_type_section(P *p)
 
 /*---------------------------------------------------------------------------*/
 
+/* A local variable's value (var N: Integer = 5): given at each call, before the routine's first
+ * statement. An array's, a record's comes from a typed constant of its own (np_v_N). */
+static void i_local_value(P *p, Sym *s, Node *init, Pos pos)
+{
+    Node *n = node_new(p, S_ASSIGN, pos);
+    n->a = p_var_node(p, s, pos);
+    if (init->k == E_CONST && s->ty->k != T_SET)
+        n->b = init;
+    else
+    {
+        Sym *c = p_declare(p, p->scope, SK_VAR, ar_printf(p->np, "np_v_%s", s->name), pos);
+        c->ty = s->ty;
+        c->typedconst = 1;
+        c->init = init;
+        vec_push(p->np, &p->proc->locals, c);
+        n->b = p_var_node(p, c, pos);
+    }
+    vec_push(p->np, &p->proc->localvalues, n);
+}
+
+/*---------------------------------------------------------------------------*/
+
 static void i_var_section(P *p)
 {
     p_next(p);
@@ -2916,6 +2938,7 @@ static void i_var_section(P *p)
         Node *init = NULL;
         Sym *absvar = NULL;
         int64_t absaddr = -1;
+        Pos ipos = TOK.pos;
         Vec made = {0};
         int i;
         do
@@ -2955,8 +2978,7 @@ static void i_var_section(P *p)
         }
         if (p_accept(p, TK_EQ))
         {
-            if (p->proc != NULL)
-                np_error(p->np, TOK.pos, "only global variables may have a value");
+            ipos = TOK.pos;
             init = p_typedconst(p, ty);
         }
         for (i = 0; i < names.n; i++)
@@ -2965,7 +2987,10 @@ static void i_var_section(P *p)
             s->threadvar = p->np->inthreadvar && p->proc == NULL;
             vec_push(p->np, &made, s);
             s->ty = ty;
-            s->init = init;
+            if (init != NULL && p->proc != NULL && absvar == NULL && absaddr < 0)
+                i_local_value(p, s, init, ipos);
+            else
+                s->init = init;
             if (absvar != NULL)
             {
                 s->absolute = 1;
@@ -3924,7 +3949,19 @@ static void i_block(P *p, int isprogram)
         return;
     }
     if (p->proc != NULL)
+    {
+        Vec *lv = &p->proc->localvalues;
         p->proc->body = i_compound(p);
+        if (lv->n > 0)
+        {
+            /* the locals' values, then the routine's statements */
+            Node *b = node_new(p, S_BLOCK, p->proc->body->pos);
+            vec_push(p->np, lv, p->proc->body);
+            b->args = (Node **)lv->p;
+            b->nargs = lv->n;
+            p->proc->body = b;
+        }
+    }
     else if (isprogram)
         p->u->init = i_compound(p);
 }

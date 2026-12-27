@@ -190,6 +190,8 @@ procedure StrDispose(P: PChar);
 
 { Dates and times: days since 30 December 1899 }
 function Now: TDateTime;
+{ the minutes to add to the local time for UTC (New York's winter: 300) }
+function GetLocalTimeOffset: Integer; external name 'np_utcoffset';
 function Date: TDateTime;
 function Time: TDateTime;
 function EncodeDate(Year, Month, Day: Word): TDateTime;
@@ -227,6 +229,15 @@ function GetEnvironmentVariableCount: Integer;
 function GetEnvironmentString(Index: Integer): string;
 
 { Others }
+{ the program's name, its file's without the extension, and its maker's; or what these two say }
+type
+  TGetAppNameEvent = function: string;
+  TGetVendorNameEvent = function: string;
+var
+  OnGetApplicationName: TGetAppNameEvent;
+  OnGetVendorName: TGetVendorNameEvent;
+function ApplicationName: string;
+function VendorName: string;
 procedure Sleep(Milliseconds: Cardinal);
 procedure FreeAndNil(var Obj);
 procedure Abort;
@@ -1039,6 +1050,21 @@ end;
 function GetEnvironmentVariable(const Name: string): string;
 begin
   Result := np_getenv(Name);
+end;
+
+function ApplicationName: string;
+begin
+  if Assigned(OnGetApplicationName) then
+    Result := OnGetApplicationName()
+  else
+    Result := ChangeFileExt(ExtractFileName(ParamStr(0)), '');
+end;
+
+function VendorName: string;
+begin
+  Result := '';
+  if Assigned(OnGetVendorName) then
+    Result := OnGetVendorName();
 end;
 
 procedure Sleep(Milliseconds: Cardinal);

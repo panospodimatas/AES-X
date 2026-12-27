@@ -357,6 +357,26 @@ static Sym **i_subfields(P *p, Sym *s, Type **ty)
 
 /*---------------------------------------------------------------------------*/
 
+/* A property's reader or writer that has overloads (GetP(I): TPage and GetP: Integer): the one
+ * with the property's parameters, its index number and, writing, its value */
+static Sym *i_accessor_of(Sym *m, const Prop *pp, int writer)
+{
+    int n = pp->nparams + (pp->hasindex ? 1 : 0) + (writer ? 1 : 0), i;
+    Sym *s;
+    if (m == NULL || m->k != SK_PROC || m->overload == NULL)
+        return m;
+    for (s = m; s != NULL; s = s->overload)
+    {
+        if (s->k != SK_PROC || s->proc->nparams != n || (s->proc->result == NULL) != writer)
+            continue;
+        for (i = 0; i < pp->nparams && type_same(s->proc->params[i].ty, pp->params[i].ty); i++)
+            ;
+        if (i == pp->nparams)
+            return s;
+    }
+    return m;
+}
+
 static void i_property(P *p, Type *cls, int vis, int classprop)
 {
     Pos pos = TOK.pos;
@@ -454,7 +474,7 @@ static void i_property(P *p, Type *cls, int vis, int classprop)
         {
             Type *rt = NULL;
             p_next(p);
-            pp->read = i_accessor(p, cls, &apos);
+            pp->read = i_accessor_of(i_accessor(p, cls, &apos), pp, 0);
             pp->rsub = i_subfields(p, pp->read, &rt);
             if (pp->read != NULL && pp->read->k == SK_FIELD && !type_same(rt, s->ty) && rt->k != s->ty->k)
                 np_error(p->np, apos, "the field '%s' is not %s", pp->read->name, type_name(p->np, s->ty));
@@ -463,7 +483,7 @@ static void i_property(P *p, Type *cls, int vis, int classprop)
         {
             Type *wt = NULL;
             p_next(p);
-            pp->write = i_accessor(p, cls, &apos);
+            pp->write = i_accessor_of(i_accessor(p, cls, &apos), pp, 1);
             pp->wsub = i_subfields(p, pp->write, &wt);
         }
         else if (np_eq(TOK.text, "index"))

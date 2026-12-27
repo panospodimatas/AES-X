@@ -899,6 +899,7 @@ static inline NPVarRec np_vr_i64(int64_t v) { NPVarRec r = np_vr_(16); r.VInt64 
  * message. Without SysUtils an error ends the program.
  */
 void np_set_exchook(void *hook);
+int32_t np_utcoffset(void); /* GetLocalTimeOffset: UTC minus the local time, in minutes */
 NP_NORETURN void np_throw(int32_t code, GxStr msg);
 NP_NORETURN void np_throwc(int32_t code, const char *msg);
 

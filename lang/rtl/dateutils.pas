@@ -52,8 +52,33 @@ function Yesterday: TDateTime;
 function Tomorrow: TDateTime;
 function DateTimeToUnix(const AValue: TDateTime): Int64;
 function UnixToDateTime(const AValue: Int64): TDateTime;
+{ the local time as UTC and back; TZOffset: the local time minus UTC, in minutes }
+function LocalTimeToUniversal(LT: TDateTime): TDateTime; overload;
+function LocalTimeToUniversal(LT: TDateTime; TZOffset: Integer): TDateTime; overload;
+function UniversalTimeToLocal(UT: TDateTime): TDateTime; overload;
+function UniversalTimeToLocal(UT: TDateTime; TZOffset: Integer): TDateTime; overload;
 
 implementation
+
+function LocalTimeToUniversal(LT: TDateTime): TDateTime;
+begin
+  Result := LocalTimeToUniversal(LT, -GetLocalTimeOffset);
+end;
+
+function LocalTimeToUniversal(LT: TDateTime; TZOffset: Integer): TDateTime;
+begin
+  Result := IncMinute(LT, -TZOffset);
+end;
+
+function UniversalTimeToLocal(UT: TDateTime): TDateTime;
+begin
+  Result := UniversalTimeToLocal(UT, -GetLocalTimeOffset);
+end;
+
+function UniversalTimeToLocal(UT: TDateTime; TZOffset: Integer): TDateTime;
+begin
+  Result := IncMinute(UT, TZOffset);
+end;
 
 const
   UnixDateDelta = 25569;

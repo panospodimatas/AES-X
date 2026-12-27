@@ -12,6 +12,12 @@ interface
 uses
   SysUtils, Types;
 
+const
+  { the old Seek's, a Word }
+  soFromBeginning = 0;
+  soFromCurrent = 1;
+  soFromEnd = 2;
+
 type
   { (Free Pascal's Classes has these, too) }
   TPoint = Types.TPoint;
@@ -257,7 +263,9 @@ type
   public
     function Read(var Buffer; Count: Longint): Longint; virtual; abstract;
     function Write(const Buffer; Count: Longint): Longint; virtual; abstract;
-    function Seek(const Offset: Int64; Origin: TSeekOrigin): Int64; virtual; abstract;
+    function Seek(const Offset: Int64; Origin: TSeekOrigin): Int64; virtual; abstract; overload;
+    { soFromBeginning, soFromCurrent, soFromEnd }
+    function Seek(Offset: Longint; Origin: Word): Longint; overload;
     { All of Count, in as many Reads or Writes as it takes (a pipe or a socket gives what it has), or an error }
     procedure ReadBuffer(var Buffer; Count: Longint);
     procedure WriteBuffer(const Buffer; Count: Longint);
@@ -1501,6 +1509,11 @@ begin
 end;
 
 { TStream }
+
+function TStream.Seek(Offset: Longint; Origin: Word): Longint;
+begin
+  Result := Seek(Int64(Offset), TSeekOrigin(Origin));
+end;
 
 function TStream.GetPosition: Int64;
 begin

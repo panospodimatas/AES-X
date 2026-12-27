@@ -32,6 +32,28 @@ void np_set_exchook(void *hook)
 
 /*---------------------------------------------------------------------------*/
 
+int32_t np_utcoffset(void)
+{
+#if defined(_WIN32)
+    TIME_ZONE_INFORMATION z;
+    DWORD r = GetTimeZoneInformation(&z);
+    if (r == TIME_ZONE_ID_INVALID)
+        return 0;
+    return (int32_t)(z.Bias + (r == TIME_ZONE_ID_DAYLIGHT ? z.DaylightBias : r == TIME_ZONE_ID_STANDARD ? z.StandardBias : 0));
+#else
+    /* now, taken apart as UTC and as the local time: at most a day between them */
+    time_t now = time(NULL);
+    struct tm u, l;
+    int32_t days;
+    gmtime_r(&now, &u);
+    localtime_r(&now, &l);
+    days = u.tm_year != l.tm_year ? (u.tm_year > l.tm_year ? 1 : -1) : u.tm_yday - l.tm_yday;
+    return days * 1440 + (u.tm_hour - l.tm_hour) * 60 + u.tm_min - l.tm_min;
+#endif
+}
+
+/*---------------------------------------------------------------------------*/
+
 /* Delphi's messages for the run-time errors */
 static const char *i_errtext(int32_t code)
 {
@@ -368,22 +390,200 @@ GxStr np_floattostrf(double v, int32_t fmt, int32_t precision, int32_t digits)
 
 /*---------------------------------------------------------------------------*/
 
+/* FormatFloat: the format's part number k (from 0), which a ; outside quotes ends; 0: it has none, or it is empty */
+static int i_ffpart(const char *f, int32_t n, int k, int32_t *from, int32_t *to)
+{
+    int32_t i;
+    char q = 0;
+    *from = 0;
+    for (i = 0; i <= n; i++)
+        if (i == n || (q == 0 && f[i] == ';'))
+        {
+            *to = i;
+            if (k-- == 0)
+                return *to > *from;
+            *from = i + 1;
+        }
+        else if (q != 0 && f[i] == q)
+            q = 0;
+        else if (q == 0 && (f[i] == '"' || f[i] == '\''))
+            q = f[i];
+    return 0;
+}
+
+/* rounds d's n digits, a half up, to its first k; the number of digits before the point, one more if it grew */
+static int i_ffround(char *d, int *n, int k, int point)
+{
+    if (k < *n)
+    {
+        int up = k >= 0 && d[k] >= '5';
+        *n = k < 0 ? 0 : k;
+        for (k = *n - 1; up && k >= 0; k--)
+            if (d[k] == '9')
+                d[k] = '0';
+            else
+            {
+                d[k]++;
+                up = 0;
+            }
+        if (up)
+        {
+            memmove(d + 1, d, (size_t)*n);
+            d[0] = '1';
+            (*n)++;
+            point++;
+        }
+    }
+    while (*n > 0 && d[*n - 1] == '0')
+        (*n)--;
+    return point;
+}
+
 GxStr np_formatfloat(GxStr fmt, double v)
 {
-    GxStr r = gx_format_n(v, fmt);
-    char ld = i_locdec(), lt = i_locthou(), d = i_dec(), t = i_thou();
-    if (r != NULL && (ld != d || (lt != t && t != '\0')))
+    const char *f = gx_cstr(fmt);
+    int32_t len = np_slen(fmt), from, to, i;
+    int ints = 0, zints = 0, decs = 0, zdecs = 0, point = 0, group = 0, ex = 0, exmin = 0, afterpoint = 0;
+    int n = 0, before, shown, place = 0, neg = v < 0;
+    char d[24], q = 0, *b, *o;
+    GxStr r;
+
+    if (v != v || v - v != 0)
+        return np_floattostrf(v, 0, 15, 0);
+    if (i_ffpart(f, len, v < 0 ? 1 : v == 0 ? 2 : 0, &from, &to))
+        neg = 0;
+    else if (!i_ffpart(f, len, 0, &from, &to))
+        return np_floattostrf(v, 0, 15, 0);
+
+    /* the places before the point, after it, and how many of them always have a digit */
+    for (i = from; i < to; i++)
     {
-        /* the locale's separators as FormatSettings has them */
-        int32_t i, n = np_slen(r);
-        char *b = malloc((size_t)n + 1);
-        memcpy(b, gx_cstr(r), (size_t)n);
-        for (i = 0; i < n; i++)
-            b[i] = b[i] == ld ? d : b[i] == lt && t != '\0' ? t : b[i];
-        gx_sfree(&r);
-        r = gx_snew(b, n);
-        free(b);
+        char c = f[i];
+        if (q != 0)
+            q = c == q ? 0 : q;
+        else if (c == '"' || c == '\'')
+            q = c;
+        else if (c == ',')
+            group = 1;
+        else if (c == '.')
+            afterpoint = 1;
+        else if (c == '0' || c == '#')
+        {
+            if (afterpoint)
+            {
+                decs++;
+                if (c == '0')
+                    zdecs = decs;
+            }
+            else
+            {
+                ints++;
+                if (c == '0' || zints > 0)
+                    zints++;
+            }
+        }
+        else if ((c == 'E' || c == 'e') && i + 1 < to && (f[i + 1] == '+' || f[i + 1] == '-'))
+        {
+            ex = 1;
+            for (i++; i + 1 < to && f[i + 1] == '0'; i++)
+                exmin++;
+        }
     }
+
+    /* its digits, at most 15 of them, and where the point is among them */
+    if (!ex && (v >= 1e18 || v <= -1e18))
+        return np_floattostrf(v, 0, 15, 0);
+    if (v != 0)
+    {
+        char m[40], *p;
+        int k;
+        snprintf(m, sizeof(m), "%.16E", v < 0 ? -v : v);
+        for (p = m; *p != 'E'; p++)
+            if (*p >= '0' && *p <= '9')
+                d[n++] = *p;
+        point = atoi(p + 1) + 1;
+        k = ex ? ints + decs : point + decs;
+        point = i_ffround(d, &n, k < 15 ? k : 15, point);
+    }
+    if (ex)
+    {
+        ex = n > 0 ? point - ints : 0;
+        point = n > 0 ? ints : 0;
+        if (ints > 0 && zints == 0)
+            zints = 1;
+        afterpoint = 2; /* E is to be written */
+    }
+    if (n == 0)
+        point = 0;
+    before = point > zints ? point : zints;
+    shown = n - point > zdecs ? n - point : zdecs;
+
+    b = o = malloc((size_t)(to - from) + (size_t)(before > 0 ? before : 0) * 2 + 32);
+    if (neg)
+        *o++ = '-';
+    q = 0;
+    decs = 0;
+    for (i = from; i < to; i++)
+    {
+        char c = f[i];
+        int stop = -1; /* the digits down to this one, counted from the point, are to come */
+        if (q != 0)
+        {
+            if (c == q)
+                q = 0;
+            else
+                *o++ = c;
+            continue;
+        }
+        if (c == '"' || c == '\'')
+        {
+            q = c;
+            continue;
+        }
+        if (c == ',')
+            continue;
+        if (c == '.')
+        {
+            if (decs != 0)
+                continue;
+            decs = 1;
+            stop = ints == 0 ? 0 : -1;
+        }
+        else if ((c == '0' || c == '#') && decs == 0)
+            stop = ints - ++place;
+        else if (c == '0' || c == '#')
+        {
+            int k = point + decs - 1;
+            if (decs++ <= shown)
+                *o++ = k >= 0 && k < n ? d[k] : '0';
+            continue;
+        }
+        else if (afterpoint == 2 && (c == 'E' || c == 'e') && i + 1 < to && (f[i + 1] == '+' || f[i + 1] == '-'))
+        {
+            *o++ = c;
+            if (ex < 0 || f[i + 1] == '+')
+                *o++ = ex < 0 ? '-' : '+';
+            o += snprintf(o, 12, "%0*d", exmin, ex < 0 ? -ex : ex);
+            i += 1 + exmin;
+            continue;
+        }
+        else
+        {
+            *o++ = c;
+            continue;
+        }
+        while (stop >= 0 && before > stop)
+        {
+            int k = point - before--;
+            *o++ = k >= 0 && k < n ? d[k] : '0';
+            if (group && before > 0 && before % 3 == 0 && i_thou() != '\0')
+                *o++ = i_thou();
+        }
+        if (c == '.' && shown > 0)
+            *o++ = i_dec();
+    }
+    r = gx_snew(b, (int32_t)(o - b));
+    free(b);
     return r;
 }
 

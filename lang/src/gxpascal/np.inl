@@ -525,6 +525,7 @@ struct _proc_t
     int level;         /* 0: global */
     Node *body;
     Vec locals;        /* Sym * (vars, typed consts) */
+    Vec localvalues;   /* Node *: the assignments of the locals declared with a value */
     Vec nested;        /* Proc * */
     Vec labels;        /* Sym * */
     int forward;
