@@ -1034,6 +1034,23 @@ static const char *i_rtclass(const char *name)
 
 /*---------------------------------------------------------------------------*/
 
+/* (A13 V4) WithEvents x As CommandButton: a control of that kind, for its events (i_takes); NULL when the type is none */
+static FCtl *i_eventctl(NBasic *nb, const Decl *d)
+{
+    const char *type = d->ty.tname;
+    const NComp *comp = type != NULL ? ncomp_vb6(type) : NULL;
+    FCtl *c;
+    if (comp == NULL && !(type != NULL && gx_eq(type, "Menu")))
+        return NULL;
+    c = ar_alloc(nb, sizeof(FCtl));
+    memset(c, 0, sizeof(*c));
+    c->name = type;
+    c->line = d->line;
+    c->kind = comp != NULL ? (int)comp->kind : NC_KIND_MENUITEM;
+    c->comp = comp != NULL && comp->kind != NC_KIND_TIMER ? comp : NULL;
+    return c;
+}
+
 /* A declared type: the ones of later phases refused, As Name found */
 static int i_resolve(Ctx *ctx, Ty *ty, int line, int col, const char *name)
 {
@@ -2053,6 +2070,68 @@ static X i_name(Ctx *ctx, Expr *e)
 
 static int i_vbobj(Ctx *ctx, const Expr *e);
 
+/* (A13 V4) Load cmd(3), Load Form2.cmd(3): the array itself is asked, the element is not there yet. 0: e is no
+ * element of an object (a form, an array of forms) */
+int em_loadctl(Ctx *ctx, Expr *e, X *x)
+{
+    X base;
+    Expr *f;
+    int err = 0;
+    while (e->kind == EX_PAREN)
+        e = e->a;
+    f = e->a;
+    if (e->kind != EX_CALL || e->args.n != 1)
+        return 0;
+    if (f->kind == EX_NAME)
+    {
+        Sym *s = i_lookup(ctx, f->s, 0, 0);
+        if (s == NULL || s->kind != SY_VAR || s->ty.arr || s->ty.k != TY_OBJECT || s->ty.cls != NULL)
+            return 0;
+        base = em_ex(ctx, f);
+    }
+    else if (f->kind == EX_MEMBER && i_qualified(ctx, f, &err) == NULL && !err && !i_vbobj(ctx, f->a))
+    {
+        X ob = em_object(ctx, f->a);
+        if (ob.ok && ob.ty.k == TY_OBJECT && ob.ty.cls != NULL)
+        {
+            Sym *m = scope_find(ob.ty.cls->scope, f->s);
+            if (m == NULL || m->kind != SY_VAR || m->ty.arr || m->ty.k != TY_OBJECT || m->ty.cls != NULL)
+                return 0;
+        }
+        else if (!ob.ok || ob.ty.arr || (ob.ty.k != TY_OBJECT && ob.ty.k != TY_VARIANT))
+            return 0;
+        base = em_objcall(ctx, ob, f->s, NULL, 3, 1, f->line, f->col);
+    }
+    else
+        return 0;
+    *x = base.ok ? em_objcall(ctx, base, "_Load", &e->args, 1, 0, e->line, e->col) : base;
+    return 1;
+}
+
+/* (A13 V4) Controls.Add, Controls.Remove of a form whose class is known: the form's own _ControlsAdd and
+ * _ControlsRemove, with no Controls object that an error would leave behind; f: what is called; NULL it is not */
+static const char *i_controls(Ctx *ctx, Expr *f, X *form)
+{
+    const char *name = NULL;
+    Expr *c;
+    if (f->kind != EX_MEMBER)
+        return NULL;
+    if (gx_eq(f->s, "Add"))
+        name = "_ControlsAdd";
+    else if (gx_eq(f->s, "Remove"))
+        name = "_ControlsRemove";
+    c = f->a;
+    if (name == NULL || (c->kind != EX_NAME && c->kind != EX_MEMBER) || !gx_eq(c->s, "Controls"))
+        return NULL;
+    em_formself(ctx, c, 0);
+    if (c->kind != EX_MEMBER || (c->a->kind != EX_NAME && c->a->kind != EX_WITHREF))
+        return NULL;
+    *form = em_ex(ctx, c->a);
+    if (!form->ok || form->ty.k != TY_OBJECT || form->ty.arr || form->ty.cls == NULL || !form->ty.cls->is_form || scope_find(form->ty.cls->scope, "Controls") != NULL)
+        return NULL;
+    return name;
+}
+
 static X i_callexpr(Ctx *ctx, Expr *e, int want)
 {
     Expr *f = e->a;
@@ -2080,9 +2159,14 @@ static X i_callexpr(Ctx *ctx, Expr *e, int want)
     else if (f->kind == EX_MEMBER)
     {
         int err;
+        X form;
+        const char *own;
         s = i_qualified(ctx, f, &err);
         if (err)
             return em_bad();
+        own = s == NULL ? i_controls(ctx, f, &form) : NULL;
+        if (own != NULL)
+            return em_objcall(ctx, form, own, &e->args, want ? 3 : 1, want, e->line, e->col);
         if (s == NULL && !(f->a->kind == EX_NAME && gx_eq(f->a->s, "Err") && i_lookup(ctx, "Err", 0, 0) == NULL))
         {
             X ob = em_object(ctx, f->a);
@@ -4365,7 +4449,7 @@ static void i_block(Ctx *ctx, Vec *body)
 /* Procedures, modules, the program                                          */
 /*===========================================================================*/
 
-static void i_handlers(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits, Vec *litkeys);
+static void i_handlers(NBasic *nb, Module *mod, Buf *header, Buf *out, Buf *lits, int *nlits, Vec *litkeys);
 
 /*---------------------------------------------------------------------------*/
 
@@ -4997,11 +5081,12 @@ static void i_types(NBasic *nb, Module *mod)
                     em_err(&cc, d->line, d->col, "As New takes a class");
                 if (d->withevents)
                 {
-                    if (d->ty.k != TY_OBJECT || d->ty.cls == NULL || d->ty.arr)
-                        em_err(&cc, d->line, d->col, "WithEvents takes a class");
+                    if (d->ty.k == TY_OBJECT && d->ty.cls == NULL && !d->ty.arr)
+                        s->wctl = i_eventctl(nb, d);    /* (A13 V4) a control's: As CommandButton */
+                    if (d->ty.k != TY_OBJECT || d->ty.arr || (d->ty.cls == NULL && s->wctl == NULL))
+                        em_err(&cc, d->line, d->col, "WithEvents takes a class or a control's type");
                     else
                         s->withevents = 1;
-                    s->sinks = "NULL";
                 }
             }
         }
@@ -5311,7 +5396,7 @@ static void i_module(NBasic *nb, Module *mod, Buf *header)
         }
     }
 
-    i_handlers(nb, mod, &hand, &lits, &nlits, &keys);
+    i_handlers(nb, mod, header, &hand, &lits, &nlits, &keys);
     for (i = 0; i < mod->procs.n; ++i)
     {
         Proc *p = mod->procs.p[i];
@@ -5348,6 +5433,13 @@ static void i_module(NBasic *nb, Module *mod, Buf *header)
 
 /*---------------------------------------------------------------------------*/
 
+/* (A13 V4) A control's events (i_CTL_EVENTS, below), for WithEvents x As CommandButton: how many there are; event k's
+ * name and arguments, 0 when c has it not */
+static int i_ctlevents(void);
+static int i_ctlevent(const FCtl *c, int k, const char **name, int *nargs, const char **args);
+static int i_handler_fits(const Proc *p, int want, int object);
+static int i_is_vb_event(const char *name);
+
 static int i_event_index(Module *mod, Proc *ev)
 {
     int i;
@@ -5365,9 +5457,9 @@ static int i_event_index(Module *mod, Proc *ev)
  * The handlers of a module's WithEvents variables: for each, a wrapper per Event that turns
  * the Variants into the handler's parameters (and back, ByRef), and its GxSinkDef table
  */
-static void i_handlers(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits, Vec *litkeys)
+static void i_handlers(NBasic *nb, Module *mod, Buf *header, Buf *out, Buf *lits, int *nlits, Vec *litkeys)
 {
-    int i, j, k;
+    int i, j, k, nev;
     for (i = 0; i < mod->decls.n; ++i)
     {
         Stmt *st = mod->decls.p[i];
@@ -5383,11 +5475,22 @@ static void i_handlers(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits,
             if (v == NULL || v->decl != d || !v->withevents)
                 continue;
             src = v->ty.cls;
-            for (k = 0; k < src->events.n; ++k)
+            nev = v->wctl != NULL ? i_ctlevents() : src->events.n;
+            for (k = 0; k < nev; ++k)
             {
-                Proc *ev = src->events.p[k];
-                const char *hname = ar_printf(nb, "%s_%s", d->name, ev->name);
-                Sym *hs = scope_find(mod->scope, hname);
+                const char *evname, *evargs = NULL;
+                int evn = 0;
+                const char *hname;
+                Sym *hs;
+                if (v->wctl == NULL)
+                {
+                    evname = ((Proc *)src->events.p[k])->name;
+                    evn = ((Proc *)src->events.p[k])->params.n;
+                }
+                else if (!i_ctlevent(v->wctl, k, &evname, &evn, &evargs))
+                    continue;
+                hname = ar_printf(nb, "%s_%s", d->name, evname);
+                hs = scope_find(mod->scope, hname);
                 Ctx ctx;
                 Buf call = {NULL, 0, 0};
                 Proc *h;
@@ -5395,11 +5498,18 @@ static void i_handlers(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits,
                 if (hs == NULL || hs->kind != SY_PROC)
                     continue;
                 h = hs->proc;
-                if (h->params.n != ev->params.n || h->is_func)
+                if (v->wctl != NULL && !i_handler_fits(h, evn, evn == 1 && strncmp(evargs, "Key", 3) != 0))
                 {
                     Ctx cc;
                     i_constctx(&cc, nb, mod);
-                    em_err(&cc, h->line, h->col, "the handler %s must be a Sub with the %d parameters of the Event", hname, ev->params.n);
+                    em_err(&cc, h->line, h->col, "%s takes %s", hname, evn == 0 ? "no parameters" : ar_printf(nb, "(%s)", evargs));
+                    continue;
+                }
+                if (h->params.n != evn || h->is_func)
+                {
+                    Ctx cc;
+                    i_constctx(&cc, nb, mod);
+                    em_err(&cc, h->line, h->col, "the handler %s must be a Sub with the %d parameters of the Event", hname, evn);
                     continue;
                 }
                 memset(&ctx, 0, sizeof(ctx));
@@ -5481,16 +5591,35 @@ static void i_handlers(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits,
                 buf_free(&ctx.body);
             }
             if (count > 0)
-            {
-                buf_printf(out, "\nstatic const GxSinkDef %s__s_%s[] = {%s};\n", mod->name, d->name, table.p);
-                v->sinks = ar_printf(nb, "%s__s_%s", mod->name, d->name);
-            }
+                buf_printf(out, "\nstatic const GxSinkDef %s__s_%s[] = {%s};\n", mod->name, v->name, table.p);
+            /* Set x = obj, here or in another module (a class's Public WithEvents): the handlers' owner is the object the
+             * variable is in */
+            buf_printf(header, "void %s__wire_%s(GxObj **var, GxObj *obj);\n", mod->name, v->name);
+            buf_printf(out, "\nvoid %s__wire_%s(GxObj **var, GxObj *obj)\n{\n    gx_wire(var, obj, ", mod->name, v->name);
+            if (v->storage == SV_FIELD)
+                buf_printf(out, "(char *)var - offsetof(struct %s_s, %s), ", mod->name, v->cname);
             else
-            {
-                v->sinks = "NULL";
-            }
-            v->nsinks = count;
+                buf_add(out, "NULL, ");
+            if (count > 0)
+                buf_printf(out, "%s__s_%s, %d);\n}\n", mod->name, v->name, count);
+            else
+                buf_add(out, "NULL, 0);\n}\n");
             buf_free(&table);
+            /* (A13 V4) VB6's events this control has not got here: never called */
+            for (k = 0; v->wctl != NULL && k < mod->procs.n; ++k)
+            {
+                Proc *p = mod->procs.p[k];
+                size_t n = strlen(d->name);
+                const char *event, *evname, *evargs;
+                int e, evn;
+                if (p->name == NULL || p->prop != 0 || p->lib != NULL || strlen(p->name) < n + 2 || p->name[n] != '_' || !gx_eq(ar_strndup(nb, p->name, n), d->name))
+                    continue;
+                event = p->name + n + 1;
+                for (e = 0; e < nev && !(i_ctlevent(v->wctl, e, &evname, &evn, &evargs) && gx_eq(evname, event)); ++e)
+                    ;
+                if (e == nev && i_is_vb_event(event))
+                    gx_warning(nb, mod, p->line, p->col, "%s is not called: '%s' (%s) has no %s event in gxBasic", p->name, d->name, v->wctl->name, event);
+            }
         }
     }
 }
@@ -5607,6 +5736,7 @@ static void i_invoke(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits, V
             fx = em_value(m->ty.k, ar_printf(nb, "Me->%s", m->cname));
             fx.ty = m->ty;
             fx.lv = 1;
+            fx.sym = m;                     /* (Set of a WithEvents one: its handlers) */
             i_out(&ctx, "if (%s)", i_names(nb, mod, m->name));
             i_out(&ctx, "{");
             ctx.indent++;
@@ -5922,12 +6052,12 @@ static int i_handler_fits(const Proc *p, int want, int object)
     return 1;
 }
 
-/* The call of handler P: a control array's Index (index >= 0) first, then the event's arguments from args[]; what
- * it may change put back.  pre, call, post: the C before, the arguments, after.  A row or a column as an object is
- * the control's (its number control, in the form f) */
-static void i_handler_call(NBasic *nb, const Proc *p, const i_Event *ev, int control, int index, Buf *pre, Buf *call, Buf *post)
+/* The call of handler P: a control array's Index first, then the event's arguments from args[]; what it may change
+ * put back.  pre, call, post: the C before, the arguments, after.  A row or a column as an object is the control's
+ * (ctl) */
+static void i_handler_call(NBasic *nb, const Proc *p, const i_Event *ev, int array, Buf *pre, Buf *call, Buf *post)
 {
-    int n, first = index >= 0 ? 1 : 0;
+    int n, first = array ? 1 : 0;
     for (n = 0; n < p->params.n; ++n)
     {
         const Param *pm = p->params.p[n];
@@ -5935,12 +6065,12 @@ static void i_handler_call(NBasic *nb, const Proc *p, const i_Event *ev, int con
         int a = n - first;
         if (pm->ty.k == TY_OBJECT)
         {
-            buf_printf(pre, "    GxObj *_a%d = gx_form_eventobj(f, %d, %d, args[%d]);\n", n, control, (int)(ev - i_CTL_EVENTS), a);
+            buf_printf(pre, "    GxObj *_a%d = gx_ctl_eventobj(ctl, %d, args[%d]);\n", n, (int)(ev - i_CTL_EVENTS), a);
             buf_printf(call, pm->byval ? ", _a%d" : ", &_a%d", n);
             buf_printf(post, "    gx_ofree(&_a%d);\n", n);
             continue;
         }
-        const char *value = a < 0 ? ar_printf(nb, "%d", index) : ar_printf(nb, "args[%d]", a);
+        const char *value = a < 0 ? "index" : ar_printf(nb, "args[%d]", a);
         if (pm->byval)
         {
             buf_printf(call, ", (%s)%s", ct, value);
@@ -5951,6 +6081,19 @@ static void i_handler_call(NBasic *nb, const Proc *p, const i_Event *ev, int con
         if (a >= 0 && ((ev->changes >> a) & 1))
             buf_printf(post, "    args[%d] = (int16_t)_a%d;\n", a, n);
     }
+}
+
+static int i_ctlevents(void)
+{
+    return (int)(sizeof(i_CTL_EVENTS) / sizeof(i_CTL_EVENTS[0]));
+}
+
+static int i_ctlevent(const FCtl *c, int k, const char **name, int *nargs, const char **args)
+{
+    *name = i_CTL_EVENTS[k].name;
+    *nargs = i_CTL_EVENTS[k].nargs;
+    *args = i_CTL_EVENTS[k].args;
+    return i_takes(c, k);
 }
 
 static int i_is_vb_event(const char *name)
@@ -6003,7 +6146,7 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
             const i_Event *ev = &i_CTL_EVENTS[k];
             Sym *h = scope_find(mod->scope, ar_printf(nb, "%s_%s", c->name, ev->name));
             Proc *p;
-            int want;
+            int want, one;
             Buf call = {NULL, 0, 0}, pre = {NULL, 0, 0}, post = {NULL, 0, 0};
             if (h == NULL || h->kind != SY_PROC)
                 continue;
@@ -6027,10 +6170,17 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
                            want == 0 ? "no parameters" : ar_printf(nb, "(%s%s%s)", c->index > 0 ? "Index As Integer" : "", c->index > 0 && ev->nargs > 0 ? ", " : "", ev->args));
                 continue;
             }
-            i_handler_call(nb, p, ev, i, c->index > 0 ? c->index - 1 : -1, &pre, &call, &post);
-            buf_printf(out, "static void %s__e%d_%s(GxForm *f, int16_t *args)\n{\n%s%s    %s((%s)f%s);\n%s}\n", mod->name, i, ev->name, ev->nargs == 0 ? "    (void)args;\n" : "",
-                       pre.p != NULL ? pre.p : "", p->cname, mod->cptr, call.p != NULL ? call.p : "", post.p != NULL ? post.p : "");
-            buf_printf(&evt, "%s    {%d, %d, %s__e%d_%s}", nevt > 0 ? ",\n" : "", i, k, mod->name, i, ev->name);
+            /* A control array's elements have one, whose index is said as it is called (those Load makes too) */
+            for (one = 0; one < i; ++one)
+                if (c->index > 0 && gx_eq(((FCtl *)mod->fctls.p[one])->name, c->name) && i_takes(mod->fctls.p[one], k))
+                    break;
+            if (one == i)
+            {
+                i_handler_call(nb, p, ev, c->index > 0, &pre, &call, &post);
+                buf_printf(out, "static void %s__e%d_%s(GxForm *f, GxObj *ctl, int32_t index, int16_t *args)\n{\n    (void)ctl;\n    (void)index;\n    (void)args;\n%s    %s((%s)f%s);\n%s}\n",
+                           mod->name, i, ev->name, pre.p != NULL ? pre.p : "", p->cname, mod->cptr, call.p != NULL ? call.p : "", post.p != NULL ? post.p : "");
+            }
+            buf_printf(&evt, "%s    {%d, %d, %s__e%d_%s}", nevt > 0 ? ",\n" : "", i, k, mod->name, one, ev->name);
             nevt++;
             buf_free(&call);
             buf_free(&pre);
@@ -6051,7 +6201,7 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
             em_err(&cc, h->line, h->col, "Form_%s takes %s", ev->name, ev->nargs == 0 ? "no parameters" : ar_printf(nb, "(%s)", ev->args));
             continue;
         }
-        i_handler_call(nb, h->proc, ev, -1, -1, &pre, &call, &post);
+        i_handler_call(nb, h->proc, ev, 0, &pre, &call, &post);
         buf_printf(&fev, "    case %d: /* Form_%s */\n    {\n%s    %s((%s)f%s);\n%s        break;\n    }\n", k, ev->name, pre.p != NULL ? pre.p : "",
                    h->proc->cname, mod->cptr, call.p != NULL ? call.p : "", post.p != NULL ? post.p : "");
         fevents |= 1u << k;
@@ -6264,7 +6414,7 @@ static void i_class_module(NBasic *nb, Module *mod, Buf *header, Buf *structs)
         buf_printf(structs, "struct %s_s\n{\n    GxObj base;\n%s};\nextern const GxClass %s__class;\n\n", mod->name, fields.p != NULL ? fields.p : "", mod->name);
     }
     i_check_ifaces(nb, mod);
-    i_handlers(nb, mod, &hand, &lits, &nlits, &keys);
+    i_handlers(nb, mod, header, &hand, &lits, &nlits, &keys);
 
     for (i = 0; i < mod->procs.n; ++i)
     {

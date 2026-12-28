@@ -191,16 +191,19 @@ static AxControl *i_owner(void)
 
 void gxbind_init(GxBind *b, const GxCtlDef *d, void *base, AxControl *form, GxFire fire, void *data)
 {
+    (void)base;
+    gxbind_made(b, d, i_find(form, d->name, d->index), fire, data);
+}
+
+void gxbind_made(GxBind *b, const GxCtlDef *d, AxControl *c, GxFire fire, void *data)
+{
     const NComp *comp = d->comp != NULL ? ncomp_find(d->comp) : NULL;
-    AxControl *c = NULL;
     memset(b, 0, sizeof(*b));
     if (comp == NULL)
         comp = ncomp_of_kind((uint32_t)d->kind);
     b->kind = d->kind;
     b->fire = fire;
     b->data = data;
-    (void)base;
-    c = i_find(form, d->name, d->index);
     nctl_init(&b->nc, comp, c);
     if (c != NULL && (d->kind == GXK_PICTURE || d->kind == GXK_SHAPE || d->kind == GXK_IMAGEVIEW || d->kind == GXK_DRIVELIST || d->kind == GXK_DIRLIST || d->kind == GXK_FILELIST))
         b->gfx = gxdraw_create(d->kind, c, d, i_fire_draw, b);

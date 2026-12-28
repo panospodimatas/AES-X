@@ -114,8 +114,7 @@ void em_setx(Ctx *ctx, X lhs, X rhs, int line, int col)
     if (lhs.sym != NULL && lhs.sym->withevents)
     {
         /* its handlers go with the object */
-        em_out(ctx, "gx_wire((GxObj **)&%s, (GxObj *)(%s), %s, %s, %d);", lhs.c, rhs.c, lhs.sym->storage == SV_FIELD ? "Me" : "NULL",
-               lhs.sym->sinks != NULL ? lhs.sym->sinks : "NULL", lhs.sym->nsinks);
+        em_out(ctx, "%s__wire_%s((GxObj **)&%s, (GxObj *)(%s));", lhs.sym->mod->name, lhs.sym->name, lhs.c, rhs.c);
         return;
     }
     if (rhs.tmp != NULL)

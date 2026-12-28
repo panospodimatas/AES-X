@@ -162,6 +162,11 @@ const NComp *ncomp_at(const uint32_t i);
 /* By its .nform word (as written), then by its Delphi name (ignoring case); NULL: none */
 const NComp *ncomp_find(const char *name);
 
+/* (A13 V4) By VB6's name of a control or its ProgID (CommandButton, VB.CommandButton, MSComctlLib.ListViewCtrl.2), then,
+ * where no library is said, by Delphi's or gxBasic's own (TStringGrid, StringGrid); NULL: none a form holds as a control
+ * (a menu item is none) */
+const NComp *ncomp_vb6(const char *name);
+
 /* The component a kind of control is when nothing else is said (button: TButton) */
 const NComp *ncomp_of_kind(const uint32_t kind);
 

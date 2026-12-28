@@ -190,6 +190,16 @@ used it first (error 91); on the Atari a procedure with On Error over 32 KB did 
 what a program leaves unreleased, as the other platforms' runs did. Not as VB6: the mouse events' X and Y are
 pixels whatever the ScaleMode; `Tabs.Add` is not there (a page is a container of the designer's).
 
+V4 done 2026-12-28. `Load ctl(i)` and `Unload ctl(i)`, menu items' too, `Controls.Add` and `Controls.Remove`, and (needed
+for their events, not in the table above) `WithEvents x As CommandButton` and VB6's other kinds of control, in forms and
+classes. AESXCL makes the copy (`ax_copy_component`: the .xfm writer and loader on one control) and places menu items
+(`ax_set_menu_index`, the VCL's MenuIndex). An unloaded control is freed between two rounds of the program's loop, so one
+may unload itself in its own Click. The compiler writes one handler per array and event, its Index an argument
+(`GxEvtDef`). VB6's names of controls and their ProgIDs are the descriptors' (`ncomp_vb6`), for the compiler and the run
+time. Fixed on the way: a class's `Public WithEvents` variable could not be set from outside it, and a handler that set
+its variable to Nothing left `RaiseEvent` reading freed memory. Tests: `gui\loadstest`, `gui\loadsinput` (Windows, by the
+test script), four in `errors`.
+
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what
 changed.

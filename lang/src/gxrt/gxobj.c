@@ -68,6 +68,8 @@ void gx_ofree(GxObj **o)
 
 /*---------------------------------------------------------------------------*/
 
+void (*gx_wired_fn)(GxObj *o, int32_t event);
+
 /* Set of a WithEvents variable: its handlers leave the object it had and come to the new one */
 void gx_wire(GxObj **var, GxObj *obj, void *owner, const GxSinkDef *defs, int32_t ndefs)
 {
@@ -102,21 +104,39 @@ void gx_wire(GxObj **var, GxObj *obj, void *owner, const GxSinkDef *defs, int32_
             s->key = (void *)var;
             s->next = obj->sinks;
             obj->sinks = s;
+            if (gx_wired_fn != NULL)
+                gx_wired_fn(obj, defs[i].event);
         }
     }
 }
 
 /*---------------------------------------------------------------------------*/
 
-/* RaiseEvent: every handler, in the order they came */
+/* RaiseEvent: every handler, in the order they came. A handler may take a variable from the object (Set x = Nothing),
+ * or let the object go: each is looked for again before it is called */
 void gx_raiseevent(GxObj *o, int32_t event, int32_t nargs, GxVar *args)
 {
-    GxSink *s;
+    GxSink *s, **all;
+    int32_t n = 0, i;
     for (s = o->sinks; s != NULL; s = s->next)
-    {
+        n += s->event == event;
+    if (n == 0)
+        return;
+    all = i_alloc(sizeof(GxSink *) * (size_t)n);
+    n = 0;
+    for (s = o->sinks; s != NULL; s = s->next)
         if (s->event == event)
+            all[n++] = s;
+    gx_oref(o);
+    for (i = 0; i < n; ++i)
+    {
+        for (s = o->sinks; s != NULL && s != all[i]; s = s->next)
+            ;
+        if (s != NULL)
             s->fn(s->owner, nargs, args);
     }
+    free(all);
+    gx_ofree(&o);
 }
 
 /*---------------------------------------------------------------------------*/

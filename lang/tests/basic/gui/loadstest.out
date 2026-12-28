@@ -1,0 +1,62 @@
+False 10  80 a hint 2 
+False 10  80 a hint 3 
+False 10  80 a hint 4 
+ 3  5  0  4 
+click 3 Button3
+click 1 Second
+First,Second,Button2,Button3,Button4,
+load 3  360  Object already loaded
+load 0  360  Object already loaded
+load-1  341  Invalid control array index
+unload 1  362  Can't unload controls created at design time
+unload 9  340  Control array element doesn't exist
+label 0  362  Can't unload controls created at design time
+object 0  361  Can't load or unload this object
+ 4  4  2 
+unload 3  340  Control array element doesn't exist
+ 364 Object was unloaded
+ 2 
+First 10 
+click 3 First
+ 3 
+fraFalseTrueThree
+option 4 
+FalseTrue
+ 3  2 green
+list 1  white
+change 5 five
+text five 5 
+ 3  0  40 
+ 5000 False
+FalseTrue 4 
+ 3  3 
+FalsecmdExtra CommandButton 5  6  70  20 
+extra click Extra
+box change abc
+fra abc
+ 0 Timer
+Extra
+add 0  711  Invalid class string. Looking for object with ProgID: VB.Nothing
+name 0  727  There is already a control with the name 'LONE'. Control names must be unique
+bad 0  380  Invalid property value
+in 0  380  Invalid property value
+remove 0  730  Control not found
+design 0  362  Can't unload controls created at design time
+click 1 Second
+b hears Second
+a hears Second
+click 1 Second
+a hears Second
+a hears Extra
+extra click Extra
+click 1 Second
+a hears Second
+ 364 Object was unloaded
+ 730 
+ 9 
+PictureBox 10 
+fra2 12 
+ 10 
+unload 23 
+terminate
+end

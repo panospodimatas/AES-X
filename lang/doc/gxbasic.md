@@ -171,7 +171,7 @@ before them.
   `Name`, `hWnd`, `MousePointer`, `ActiveControl` (Nothing when none has it);
 - `Font` and the Font members: what is drawn on the form, not its controls';
 - `Controls(i)` from 0, `Controls("name")` (a control array's name: the array),
-  `Controls.Count`, `For Each`;
+  `Controls.Count`, `For Each`, `Controls.Add` and `Controls.Remove` (below);
 - `PopupMenu menu[, flags[, x[, y]]]`: a menu of its menu bar, one hidden with
   `Visible = False` too, where the mouse is or at x, y; the chosen item's Click
   comes before the next line. The flags do nothing;
@@ -248,6 +248,47 @@ in the same `.po` files) are translated again, then each form's
 **Control arrays:** controls of one name with an `index` share a handler that
 gets the index, as in VB6. `opt(2).Caption`, `opt.Count`, `opt.UBound` and
 `For Each b In opt` work on the array. Menu items can be arrays too.
+
+**Controls made while the program runs (A13):**
+
+```vb
+Private WithEvents cmdExtra As CommandButton
+
+Private Sub Form_Load()
+    Load mnuRecent(1)                       ' a new element of a control array
+    mnuRecent(1).Caption = "letter.txt"
+    mnuRecent(1).Visible = True
+    Set cmdExtra = Controls.Add("VB.CommandButton", "cmdExtra")
+    cmdExtra.Move 10, 10, 80, 25
+    cmdExtra.Visible = True
+End Sub
+
+Private Sub cmdExtra_Click()
+    Unload mnuRecent(1)
+End Sub
+```
+
+- `Load ctl(i)` adds an element to a control array: a copy of the one with the
+  lowest index, with the properties it has at that moment, in the same
+  container, but not `Visible`. A list gets the rows of the form's file, not
+  those added since; an option button is not chosen; what a frame holds is not
+  copied. The array's handlers are its too, with its `Index`. A menu item comes
+  after the element before it.
+- `Unload ctl(i)` takes away one that `Load` made, also in its own event. One of
+  the form's file can't be (error 362); hide it.
+- `Controls.Add(ProgID, name[, container])` makes any control:
+  `"VB.CommandButton"`, `"VB.Timer"` and VB6's others, `"MSComctlLib.ListViewCtrl"`,
+  `"MSComctlLib.TreeCtrl"` ..., or a component's own name without a library
+  (`"StringGrid"`). It is not `Visible` at first, and a timer's `Interval` is 0. A
+  menu item can't be made so: `Load` one. `Controls.Remove` takes its name, its
+  place or the control.
+- `WithEvents x As CommandButton` (or another kind of control) at the top of a
+  form or a class: `Set x =` a control, and `x_Click` and the others are called for
+  it, after the form's own handlers; for a control of the form's file too. A class
+  with `Public WithEvents txt As TextBox` can so serve many text boxes.
+- Errors: 340 no such element, 341 the index is negative, 343 not an array, 360
+  loaded already, 361 not a form or a control, 362 made in the designer, 364 it was
+  unloaded, 711 no such class, 727 the name is taken, 730 no such name.
 
 **Menus and timers** are in the palette's last group, "Menus and timers": a
 click adds a menu to the menu bar, an item to the selected menu, or a timer.

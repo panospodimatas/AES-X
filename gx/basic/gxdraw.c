@@ -742,6 +742,28 @@ GxDraw *gxdraw_form(AxControl *form)
     return gxdraw_create(GXK_PICTURE, form, &none, NULL, NULL);
 }
 
+void gxdraw_like(GxDraw *g, const GxDraw *of)
+{
+    if (g == NULL || of == NULL || g->kind != of->kind)
+        return;
+    g->shape = of->shape, g->bordercolor = of->bordercolor, g->borderwidth = of->borderwidth, g->borderstyle = of->borderstyle;
+    g->fillcolor = of->fillcolor, g->fillstyle = of->fillstyle, g->back = of->back, g->backstyle = of->backstyle;
+    g->mode = of->mode, g->sl = of->sl, g->st = of->st, g->sw = of->sw, g->sh = of->sh;
+    g->auto_size = of->auto_size;
+    if (g->kind == GXK_DIRLIST || g->kind == GXK_FILELIST)
+    {
+        free(g->path);
+        free(g->pattern);
+        g->path = strdup(of->path);
+        g->pattern = strdup(of->pattern);
+        g->hidden = of->hidden, g->system = of->system;
+        if (g->kind == GXK_DIRLIST)
+            i_dirfill(g);
+        else
+            i_filefill(g);
+    }
+}
+
 void gxdraw_destroy(GxDraw **gfx)
 {
     GxDraw *g = *gfx;

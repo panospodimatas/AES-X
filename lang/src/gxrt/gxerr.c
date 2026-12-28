@@ -80,8 +80,18 @@ static const char *i_message(int32_t number)
         return "This key is already associated with an element of this collection";
     case 340:
         return "Control array element doesn't exist";
+    case 341:
+        return "Invalid control array index";
     case 343:
         return "Object not an array";
+    case 360:
+        return "Object already loaded";
+    case 361:
+        return "Can't load or unload this object";
+    case 362:
+        return "Can't unload controls created at design time";
+    case 364:
+        return "Object was unloaded";
     case 380:
         return "Invalid property value";
     case 381:

@@ -756,6 +756,68 @@ const NComp *ncomp_find(const char *name)
 
 /*---------------------------------------------------------------------------*/
 
+const NComp *ncomp_vb6(const char *name)
+{
+    static const struct { const char *name, *cls; } t[] = {
+        {"Label", "TLabel"}, {"CommandButton", "TButton"}, {"TextBox", "TEdit"}, {"CheckBox", "TCheckBox"},
+        {"OptionButton", "TRadioButton"}, {"ComboBox", "TComboBox"}, {"ListBox", "TListBox"}, {"DirListBox", "TDirectoryListBox"},
+        {"FileListBox", "TFileListBox"}, {"DriveListBox", "TDriveComboBox"}, {"HScrollBar", "TTrackBar"}, {"VScrollBar", "TTrackBar"},
+        {"Frame", "TGroupBox"}, {"PictureBox", "TPictureBox"}, {"Image", "TImage"}, {"Shape", "TShape"}, {"Line", "THLine"},
+        {"Timer", "TTimer"}, {"ListViewCtrl", "TListView"}, {"ListView", "TListView"}, {"TreeCtrl", "TTreeView"},
+        {"TreeView", "TTreeView"}, {"ProgCtrl", "TProgressBar"}, {"ProgressBar", "TProgressBar"}, {"Slider", "TTrackBar"},
+        {"TabStrip", "TPageControl"}, {"SBarCtrl", "TStatusBar"}, {"StatusBar", "TStatusBar"}, {"RichtextCtrl", "TRichEdit"},
+        {"RichTextBox", "TRichEdit"}, {"MaskEdBox", "TMaskEdit"}, {"MonthView", "TMonthCalendar"}, {"DTPicker", "TDateTimePicker"},
+        {"UpDown", "TUpDown"}};
+    static const char *libs[] = {"VB", "MSComctlLib", "ComctlLib", "MSComCtl2", "ComCtl2", "RICHTEXT", "RichTextLib", "MSMask"};
+    const NComp *comp;
+    const char *dot;
+    char b[64];
+    uint32_t i;
+    size_t n;
+    if (name == NULL)
+        return NULL;
+    dot = strchr(name, '.');
+    if (dot != NULL)
+    {
+        for (i = 0; i < i_N(libs); ++i)
+        {
+            n = strlen(libs[i]);
+            if (n == (size_t)(dot - name))
+            {
+                memcpy(b, name, n);
+                b[n] = '\0';
+                if (i_ieq(b, libs[i]))
+                    break;
+            }
+        }
+        if (i == i_N(libs))
+            return NULL;
+        ++dot;
+    }
+    /* without its version (.2) */
+    n = strcspn(dot != NULL ? dot : name, ".");
+    if (n >= sizeof(b))
+        return NULL;
+    memcpy(b, dot != NULL ? dot : name, n);
+    b[n] = '\0';
+    for (i = 0; i < i_N(t); ++i)
+    {
+        if (i_ieq(t[i].name, b))
+            return ncomp_find(t[i].cls);
+    }
+    if (dot != NULL)
+        return NULL;
+    comp = ncomp_find(b);
+    for (i = 0; comp == NULL && i < i_N(i_COMPS); ++i)
+    {
+        if (i_ieq(i_COMPS[i].basic, b))
+            comp = &i_COMPS[i];
+    }
+    return comp != NULL && (comp->kind == NC_KIND_MENUITEM || comp == ncomp_of_kind(NC_KIND_LAYOUT)) ? NULL : comp;
+}
+
+/*---------------------------------------------------------------------------*/
+
 const NComp *ncomp_of_kind(const uint32_t kind)
 {
     uint32_t i;

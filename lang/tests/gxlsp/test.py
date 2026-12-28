@@ -253,6 +253,15 @@ def basic(exe):
     line, ch = place(fedited, '    Scale')
     got = labels(lsp.at('completion', frm, line, ch))
     check('basic: a form\'s members without Me (A13 V3)', 'ScaleWidth' in got and 'ScaleMode' in got, got)
+    fedited = ftext.replace('    Unload Me', '    Unload Me\n    Dim box As TextBox\n    Controls.\n    box.')
+    lsp.change(frm, fedited)
+    lsp.diagnostics()
+    line, ch = place(fedited, '    Controls.')
+    got = labels(lsp.at('completion', frm, line, ch))
+    check('basic: Controls\' members (A13 V4)', all(m in got for m in ('Add', 'Remove', 'Count')), got)
+    line, ch = place(fedited, '    box.')
+    got = labels(lsp.at('completion', frm, line, ch))
+    check('basic: a control variable\'s members (A13 V4)', all(m in got for m in ('Text', 'SelStart', 'Move')), got)
     check('basic: shutdown, exit 0', lsp.end() == 0)
 
 

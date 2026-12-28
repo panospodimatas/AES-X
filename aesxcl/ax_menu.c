@@ -488,6 +488,35 @@ void ax_menu_changed(AxControl *c)
         ax_menu_bar_show(g_bar_form);
 }
 
+/* ---- MenuIndex (A13 V4) ---- */
+
+int ax_menu_index(const AxControl *c)
+{
+    if (c && c->kind == AX_MENUITEM && c->parent)
+        for (int i = 0; i < c->parent->nkids; i++)
+            if (c->parent->kids[i] == c)
+                return i;
+    return -1;
+}
+
+void ax_set_menu_index(AxControl *c, int index)
+{
+    int at = ax_menu_index(c);
+    if (at < 0)
+        return;
+    AxControl *p = c->parent;
+    if (index < 0)
+        index = 0;
+    if (index >= p->nkids)
+        index = p->nkids - 1;
+    for (; at < index; at++)
+        p->kids[at] = p->kids[at + 1];
+    for (; at > index; at--)
+        p->kids[at] = p->kids[at - 1];
+    p->kids[at] = c;
+    ax_menu_changed(p);
+}
+
 void ax_menu_free(AxControl *c)
 {
     if (c->kind != AX_MAINMENU && c->kind != AX_POPUPMENU)

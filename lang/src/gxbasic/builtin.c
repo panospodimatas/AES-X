@@ -1370,17 +1370,30 @@ static X i_call(Args *a, int id)
     case BI_LOAD:
     case BI_UNLOAD:
     {
-        X x = i_arg(a, 0);
+        X x;
+        int k, forms = 0;
+        Ty any;
+        if (id == BI_LOAD && em_loadctl(ctx, a->args->p[0], &x))
+            return x;                       /* (A13 V4: Load cmd(3)) */
+        x = i_arg(a, 0);
         if (!a->ok)
             return em_bad();
-        if (x.ty.k != TY_OBJECT || x.ty.arr || x.ty.cls == NULL || !x.ty.cls->is_form)
+        for (k = 0; k < ctx->nb->modules.n; ++k)
+            forms |= ((Module *)ctx->nb->modules.p[k])->is_form;
+        /* a form, or an object that may be one, or a control (known as the program runs) */
+        if (!forms || x.ty.arr || (x.ty.k != TY_OBJECT && x.ty.k != TY_VARIANT) || (x.ty.k == TY_OBJECT && x.ty.cls != NULL && !x.ty.cls->is_form))
         {
-            em_err(ctx, a->line, a->col, "%s takes a form", id == BI_LOAD ? "Load" : "Unload");
+            em_err(ctx, a->line, a->col, "%s takes a form or a control array's element", id == BI_LOAD ? "Load" : "Unload");
             return em_bad();
         }
-        if (id == BI_LOAD)
+        if (id == BI_LOAD && x.ty.cls != NULL)
             return i_val(a, TY_NONE, "(void)(%s)", x.c);
-        return i_val(a, TY_NONE, "gx_form_unload((GxObj *)(%s))", x.c);
+        memset(&any, 0, sizeof(any));
+        any.k = TY_OBJECT;
+        x = em_objconv(ctx, x, any, a->line, a->col);
+        if (!x.ok)
+            return x;
+        return i_val(a, TY_NONE, id == BI_LOAD ? "gx_form_load((GxObj *)(%s))" : "gx_form_unload((GxObj *)(%s))", x.c);
     }
     case BI_CVAR:
     {

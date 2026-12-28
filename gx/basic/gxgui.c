@@ -30,6 +30,7 @@
 #endif
 
 void gx_osmain_until(long long ms);         /* gxmain.c: the loop ends by then too */
+void gx_osmain_round(void (*fn)(void));     /* gxmain.c: called each round of the loop, before its events */
 
 typedef struct _bind_t i_Bind;
 typedef struct _ext_t i_Ext;
@@ -41,7 +42,7 @@ struct _bind_t
     GxForm *form;
     int32_t control;
     int32_t event;
-    void (*fn)(GxForm *f, int16_t *key);
+    void (*fn)(GxForm *f, GxObj *ctl, int32_t index, int16_t *args);
 };
 
 /* What a form has beyond GxForm */
@@ -57,6 +58,9 @@ struct _ext_t
     GxStr tag;
     GxObj *icon;        /* its Icon, kept: AESXCL's windows have none */
     int32_t pointer;
+    const char *xfm;    /* (A13 V4) its .xfm's text */
+    i_Ctl **more;       /* the controls made while it runs: Load's, Controls.Add's */
+    int32_t nmore;
 };
 
 /* A control as an object */
@@ -65,7 +69,11 @@ struct _ctl_t
     GxObj base;
     GxForm *form;       /* the control lives as long as its form: no reference */
     GxBind b;
-    int32_t index;
+    const GxCtlDef *def; /* its line in the form's table; Load's has its model's, Controls.Add's its own (own) */
+    GxCtlDef *own;
+    int made;           /* (A13 V4) made while the program runs: it may be unloaded */
+    int gone;           /* unloaded */
+    int32_t index;      /* the line whose handlers are its; -1 none (Controls.Add's: WithEvents has them) */
     int32_t aindex;     /* its index in a control array, -1 none */
     GxStr tag;          /* (A13 V2) its Tag once the program has set it (tagged) */
     int tagged;
@@ -78,6 +86,7 @@ typedef struct _arr_t i_Arr;
 struct _arr_t
 {
     GxObj base;
+    GxForm *form;       /* (no reference: the array is its) */
     i_Ctl **items;
     int32_t n;
 };
@@ -342,9 +351,15 @@ static int i_ctl_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs,
 
 static void i_ctl_fields(GxObj *o)
 {
-    gxitems_free(&((i_Ctl *)o)->items);
-    gxbind_fini(&((i_Ctl *)o)->b);
-    gx_sfree(&((i_Ctl *)o)->tag);
+    i_Ctl *c = (i_Ctl *)o;
+    gxitems_free(&c->items);
+    gxbind_fini(&c->b);
+    gx_sfree(&c->tag);
+    if (c->own != NULL)
+    {
+        free((char *)c->own->name);
+        free(c->own);
+    }
 }
 
 static const GxClass i_CONTROL = {"Control", sizeof(i_Ctl), NULL, NULL, i_ctl_fields, i_ctl_invoke, NULL};
@@ -358,6 +373,8 @@ static void i_arr_fields(GxObj *o)
     a->items = NULL;
     a->n = 0;
 }
+
+static void i_arr_load(i_Arr *a, GxVar at);
 
 static const GxClass i_ARRAY = {"Object", sizeof(i_Arr), NULL, NULL, i_arr_fields, i_arr_invoke, NULL};
 
@@ -398,6 +415,11 @@ static int i_arr_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs,
         *result = gx_vfromi(v, GXV_LONG);
         return 1;
     }
+    if (gx_ieq(name, "_Load") && nargs == 1)    /* (A13 V4) Load cmd(i) */
+    {
+        i_arr_load(a, args[0]);
+        return 1;
+    }
     if ((kind & GX_GET) && nargs == 0 && gx_ieq(name, "_NewEnum"))
     {
         GxVar *items = calloc((size_t)(count + 1), sizeof(GxVar));
@@ -430,14 +452,40 @@ GxObj *gx_forms(void)
 }
 
 /* A form from its .xfm's text: AESXCL makes it, every property as written (gxBasic's GxFormDef.layout) */
+static const char *i_XFM = NULL;             /* the text gx_form_xfm made a form of last */
+
 void *gx_form_xfm(const char *text)
 {
     AxControl *form = ax_form_read_xfm(NULL, text, NULL, NULL);
+    i_XFM = text;
     if (form == NULL)
         gx_errtext(5, ax_xfm_error()[0] != '\0' ? ax_xfm_error() : "the form could not be made");
     if (getenv("GX_DEBUG") && ax_xfm_skipped()[0] != '\0')
         fprintf(stderr, "gx: the form's .xfm: not set: %s\n", ax_xfm_skipped());
     return form;
+}
+
+/* Its controls: the form's table's, then those made while it runs (A13 V4) */
+static int32_t i_nctl(GxForm *f)
+{
+    i_Ext *x = i_ext(f);
+    return f->def->nctl + (x != NULL ? x->nmore : 0);
+}
+
+static i_Ctl *i_ctl_at(GxForm *f, int32_t i)
+{
+    return i < f->def->nctl ? *(i_Ctl **)((char *)f + f->def->ctl[i].field) : i_ext(f)->more[i - f->def->nctl];
+}
+
+/* A control's object. index: the line of the table whose handlers are its; aindex: its in its array */
+static i_Ctl *i_ctl_new(GxForm *f, const GxCtlDef *d, int32_t index, int32_t aindex)
+{
+    i_Ctl *c = (i_Ctl *)gx_onew(&i_CONTROL);
+    c->form = f;
+    c->def = d;
+    c->index = index;
+    c->aindex = aindex;
+    return c;
 }
 
 void gx_form_init(GxForm *f, const GxFormDef *def)
@@ -448,7 +496,9 @@ void gx_form_init(GxForm *f, const GxFormDef *def)
     x->loading = 1;
     f->def = def;
     f->binds = x;
+    i_XFM = NULL;
     form = def->layout(f);                  /* the form its .xfm makes (gx_form_xfm) */
+    x->xfm = i_XFM;
     f->layout = form;
     f->window = form;
     if (form == NULL)
@@ -463,17 +513,17 @@ void gx_form_init(GxForm *f, const GxFormDef *def)
     for (i = 0; i < def->nctl; ++i)
     {
         const GxCtlDef *d = &def->ctl[i];
-        i_Ctl *c = (i_Ctl *)gx_onew(&i_CONTROL);
-        c->form = f;
-        c->index = i;
-        c->aindex = d->index;
+        i_Ctl *c = i_ctl_new(f, d, i, d->index);
         gxbind_init(&c->b, d, f, form, i_ctl_fire, c);
         *(GxObj **)((char *)f + d->field) = (GxObj *)c;
         if (d->index >= 0)
         {
             i_Arr **a = (i_Arr **)((char *)f + d->array);
             if (*a == NULL)
+            {
                 *a = (i_Arr *)gx_onew(&i_ARRAY);
+                (*a)->form = f;
+            }
             i_arr_put(*a, d->index, c);
         }
     }
@@ -530,10 +580,178 @@ void gx_form_init(GxForm *f, const GxFormDef *def)
         gxbind_listen(&(*(i_Ctl **)((char *)f + def->ctl[i].field))->b);
 }
 
+/* ---- controls made and unloaded while the program runs (A13 V4) ---- */
+
+/* The unloaded ones, each with the reference its form had: AESXCL's control goes, and the object with it, when no
+ * event is under way (a control may unload itself in its own Click) -- between two rounds of the program's loop */
+static i_Ctl **i_TRASH = NULL;
+static int32_t i_NTRASH = 0;
+
+static void i_trash_out(i_Ctl *c, int with_form)
+{
+    AxControl *a = nctl_control(&c->b.nc);
+    gxitems_free(&c->items);
+    gxbind_fini(&c->b);
+    if (a != NULL && !with_form)
+        ax_free(a);
+    gx_ofree((GxObj **)&c);
+}
+
+static void i_round(void)
+{
+    while (i_NTRASH > 0)
+        i_trash_out(i_TRASH[--i_NTRASH], 0);
+}
+
+static void i_more(GxForm *f, i_Ctl *c)
+{
+    i_Ext *x = i_ext(f);
+    x->more = realloc(x->more, sizeof(i_Ctl *) * (size_t)(x->nmore + 1));
+    x->more[x->nmore++] = c;
+    c->made = 1;
+}
+
+static GxObj *i_container(i_Ctl *c);
+static void i_setpointer(AxControl *a, int32_t *pointer, int64_t vb);
+
+/* Load cmd(at): a new element like the array's first (its lowest index), as it is now, but not Visible, a list's rows
+ * those of the form's file; its handlers are the array's */
+static void i_arr_load(i_Arr *arr, GxVar at)
+{
+    GxForm *f = arr->form;
+    int64_t index = gx_v2ll(at);
+    i_Ctl *of = NULL, *c;
+    AxControl *a, *was;
+    char name[160];
+    i_Ext *x = f != NULL ? i_ext(f) : NULL;
+    if (index < 0 || index > 32767)
+        gx_err(341);
+    if (index < arr->n && arr->items[index] != NULL)
+        gx_err(360);
+    for (int32_t i = 0; i < arr->n && of == NULL; ++i)
+        of = arr->items[i];
+    was = of != NULL ? nctl_control(&of->b.nc) : NULL;
+    if (was == NULL || x == NULL)
+        gx_err(91);                         /* (its form is gone) */
+    snprintf(name, sizeof(name), "%s(%d)", of->def->name, (int)index);
+    a = ax_copy_component(was, name);
+    if (a == NULL)
+        gx_err(361);
+    c = i_ctl_new(f, of->def, of->index, (int32_t)index);
+    gxbind_made(&c->b, of->def, a, i_ctl_fire, c);
+    gxdraw_like(c->b.gfx, of->b.gfx);
+    c->tag = gx_sref(of->tag);
+    c->tagged = of->tagged;
+    if (of->pointer != 0)
+        i_setpointer(a, &c->pointer, of->pointer);
+    if (c->b.kind == GXK_LISTBOX || c->b.kind == GXK_POPUP || c->b.kind == GXK_COMBO)
+    {
+        char *rows;
+        snprintf(name, sizeof(name), "%s_%d", of->def->name, (int)of->def->index);
+        rows = ax_xfm_lines(x->xfm, name, "Items");
+        if (rows != NULL)
+        {
+            AxValue v = {AXV_STR, 0, 0, rows};
+            ax_member_set(a, "Items", NULL, 0, &v);
+            free(rows);
+        }
+    }
+    if (c->b.kind == GXK_MENUITEM)
+    {
+        /* after the element before it, or before the one after */
+        int32_t i = (int32_t)index;
+        while (--i >= 0 && (i >= arr->n || arr->items[i] == NULL))
+            ;
+        ax_set_menu_index(a, i >= 0 ? ax_menu_index(nctl_control(&arr->items[i]->b.nc)) + 1 : ax_menu_index(was));
+    }
+    i_arr_put(arr, (int32_t)index, c);
+    i_more(f, c);
+    for (int32_t i = 0; i < x->nbinds; ++i)
+        if (x->binds[i].control == c->index)
+            gxbind_want(&c->b, x->binds[i].event);
+    gxbind_listen(&c->b);
+}
+
+/* Unload cmd(i), Controls.Remove: it is gone at once for the program; what it holds that is the form's own goes to
+ * its container, hidden */
+static void i_ctl_unload(i_Ctl *c)
+{
+    GxForm *f = c->form;
+    AxControl *a = nctl_control(&c->b.nc);
+    i_Ext *x;
+    int32_t i;
+    if (c->gone)
+        gx_err(364);
+    if (a == NULL)
+        gx_err(91);
+    if (!c->made)
+        gx_err(362);
+    x = i_ext(f);
+    for (i = 0; i < i_nctl(f); ++i)
+    {
+        i_Ctl *k = i_ctl_at(f, i);
+        if (k == c || nctl_control(&k->b.nc) == NULL || i_container(k) != (GxObj *)c)
+            continue;
+        if (k->made)
+        {
+            i_ctl_unload(k);
+            i = -1;                         /* (the list is shorter) */
+            continue;
+        }
+        ax_set_visible(nctl_control(&k->b.nc), 0);
+        ax_set_parent(nctl_control(&k->b.nc), ax_parent(a));
+    }
+    if (c->aindex >= 0)
+    {
+        i_Arr *arr = *(i_Arr **)((char *)f + c->def->array);
+        arr->items[c->aindex] = NULL;
+        while (arr->n > 0 && arr->items[arr->n - 1] == NULL)
+            arr->n--;
+    }
+    for (i = 0; i < x->nmore && x->more[i] != c; ++i)
+        ;
+    memmove(&x->more[i], &x->more[i + 1], sizeof(i_Ctl *) * (size_t)(x->nmore - i - 1));
+    x->nmore--;
+    c->gone = 1;
+    c->b.wants = 0;
+    gxbind_stop(&c->b);
+    if (c->b.kind != GXK_TIMER && c->b.kind != GXK_NONVISUAL)
+        ax_set_visible(a, 0);
+    ax_set_name(a, "");
+    i_TRASH = realloc(i_TRASH, sizeof(i_Ctl *) * (size_t)(i_NTRASH + 1));
+    i_TRASH[i_NTRASH++] = c;
+    gx_osmain_round(i_round);               /* (here, not as the program starts: a gxPascal program has its own there) */
+}
+
+/* A WithEvents variable has the control: its event is wanted */
+static void i_wired(GxObj *o, int32_t event)
+{
+    i_Ctl *c = (i_Ctl *)o;
+    if (o->cls != &i_CONTROL || c->gone || nctl_control(&c->b.nc) == NULL)
+        return;
+    gxbind_want(&c->b, event);
+    gxbind_listen(&c->b);
+}
+
 void gx_form_fini(GxForm *f)
 {
     i_Ext *x = i_ext(f);
     AxControl *form = i_form(f);
+    for (int32_t i = 0; i < i_NTRASH; ++i)
+        if (i_TRASH[i]->form == f)
+        {
+            i_trash_out(i_TRASH[i], 1);     /* (AESXCL's goes with the form) */
+            i_TRASH[i--] = i_TRASH[--i_NTRASH];
+        }
+    for (int32_t i = 0; x != NULL && i < x->nmore; ++i)
+        i_trash_out(x->more[i], 1);
+    for (int32_t i = 0; f->def != NULL && i < f->def->nctl; ++i)
+    {
+        /* (an array the program still has: empty) */
+        i_Arr *a = f->def->ctl[i].index >= 0 ? *(i_Arr **)((char *)f + f->def->ctl[i].array) : NULL;
+        if (a != NULL)
+            a->n = 0, a->form = NULL;
+    }
     for (int32_t i = 0; f->def != NULL && i < f->def->nctl; ++i)
     {
         i_Ctl *c = *(i_Ctl **)((char *)f + f->def->ctl[i].field);
@@ -560,6 +778,7 @@ void gx_form_fini(GxForm *f)
         gx_ofree(&x->icon);
         gx_sfree(&x->caption);
         free(x->binds);
+        free(x->more);
         free(x);
     }
     f->binds = NULL;
@@ -611,10 +830,27 @@ void gx_form_show(GxForm *f, int32_t modal)
         ax_show(i_form(f));
 }
 
+/* Load x, a form or a control in a variable: a form is there by then */
+void gx_form_load(GxObj *o)
+{
+    gx_ochk(o);
+    if (o->cls == &i_CONTROL || o->cls == &i_ARRAY)
+        gx_err(o->cls == &i_CONTROL && ((i_Ctl *)o)->aindex < 0 ? 343 : 360);
+    if (!gx_typeofs(o, "Form"))
+        gx_err(361);
+}
+
 /* Unload x */
 void gx_form_unload(GxObj *o)
 {
     GxForm *f = (GxForm *)gx_ochk(o);
+    if (o->cls == &i_CONTROL)
+    {
+        i_ctl_unload((i_Ctl *)o);
+        return;
+    }
+    if (!gx_typeofs(o, "Form"))
+        gx_err(361);
     if (f->def == NULL)
         gx_err(13);
     if (i_unload(f, 1))                 /* (vbFormCode) */
@@ -644,10 +880,137 @@ static void i_ctls_fields(GxObj *o)
     gx_ofree((GxObj **)&((i_Ctls *)o)->form);
 }
 
+/* VB6's names: a letter, then letters, digits and _ (40 at most) */
+static int i_name_ok(const char *s)
+{
+    size_t n = strlen(s);
+    if (n == 0 || n > 40 || !((s[0] >= 'a' && s[0] <= 'z') || (s[0] >= 'A' && s[0] <= 'Z')))
+        return 0;
+    for (size_t i = 0; i < n; ++i)
+        if (!((s[i] >= 'a' && s[i] <= 'z') || (s[i] >= 'A' && s[i] <= 'Z') || (s[i] >= '0' && s[i] <= '9') || s[i] == '_'))
+            return 0;
+    return 1;
+}
+
+/* The place of the control a string names, -1 none */
+static int32_t i_ctl_named(GxForm *f, const char *name)
+{
+    for (int32_t i = 0; i < i_nctl(f); ++i)
+        if (gx_ieq(name, i_ctl_at(f, i)->def->name))
+            return i;
+    return -1;
+}
+
+/* Controls.Add(ProgID, Name[, Container]): not Visible until the program says so */
+static GxVar i_ctls_add(GxForm *f, int32_t nargs, GxVar *args)
+{
+    AxControl *form = i_form(f), *in = form, *a;
+    const NComp *comp;
+    char id[80], name[64], text[160];
+    GxCtlDef *d;
+    i_Ctl *c;
+    GxStr s = gx_v2s(args[0]);
+    snprintf(id, sizeof(id), "%s", gx_cstr(s) != NULL ? gx_cstr(s) : "");
+    gx_sfree(&s);
+    s = gx_v2s(args[1]);
+    snprintf(name, sizeof(name), "%s", gx_cstr(s) != NULL ? gx_cstr(s) : "");
+    gx_sfree(&s);
+    if (form == NULL)
+        gx_err(91);
+    comp = ncomp_vb6(id);
+    if (comp == NULL)
+    {
+        snprintf(text, sizeof(text), "Invalid class string. Looking for object with ProgID: %s", id);
+        gx_errtext(711, text);
+    }
+    if (!i_name_ok(name))
+        gx_err(380);
+    if (i_ctl_named(f, name) >= 0)
+    {
+        snprintf(text, sizeof(text), "There is already a control with the name '%s'. Control names must be unique", name);
+        gx_errtext(727, text);
+    }
+    if (nargs > 2 && args[2].vt != GXV_ERROR)
+    {
+        GxObj *o = args[2].vt == GXV_OBJECT ? (GxObj *)args[2].u.o : NULL;
+        if (o != (GxObj *)f && !(o != NULL && o->cls == &i_CONTROL && ((i_Ctl *)o)->form == f && !((i_Ctl *)o)->gone))
+            gx_err(380);
+        if (o != (GxObj *)f)
+            in = nctl_control(&((i_Ctl *)o)->b.nc);
+    }
+    ax_begin_update(form);
+    a = ax_create_component(comp->name, in, name);
+    if (a != NULL)
+    {
+        ax_set_visible(a, 0);
+        if (ax_kind(a) < AX_TIMER)
+            ax_set_left(a, 0), ax_set_top(a, 0);
+        if (ax_kind(a) == AX_TIMER)
+            ax_set_interval(a, 0);
+        if (gx_ieq(id + (strchr(id, '.') != NULL ? strchr(id, '.') - id + 1 : 0), "VScrollBar"))
+        {
+            int w = ax_width(a);
+            ax_set_orientation(a, 1);
+            ax_set_width(a, ax_height(a)), ax_set_height(a, w);
+        }
+    }
+    ax_end_update(form);
+    if (a == NULL)
+        gx_err(380);                        /* (one that holds no controls) */
+    d = calloc(1, sizeof(GxCtlDef));
+    d->name = strdup(name);
+    d->kind = (int32_t)comp->kind;
+    d->comp = comp->nform;
+    d->enabled = 1;
+    d->index = -1;
+    c = i_ctl_new(f, d, -1, -1);
+    c->own = d;
+    gxbind_made(&c->b, d, a, i_ctl_fire, c);
+    i_more(f, c);
+    return gx_vfromo((GxObj *)c);
+}
+
+/* Controls.Remove "name", a control, or its place */
+static void i_ctls_remove(GxForm *f, GxVar which)
+{
+    int64_t i;
+    if (which.vt == GXV_OBJECT)
+    {
+        i_Ctl *c = (i_Ctl *)which.u.o;
+        if (c == NULL || c->base.cls != &i_CONTROL || c->form != f)
+            gx_err(730);
+        i_ctl_unload(c);
+        return;
+    }
+    if (which.vt == GXV_STRING)
+    {
+        GxStr s = gx_v2s(which);
+        i = i_ctl_named(f, gx_cstr(s) != NULL ? gx_cstr(s) : "");
+        gx_sfree(&s);
+        if (i < 0)
+            gx_err(730);
+    }
+    else
+        i = gx_v2ll(which);
+    if (i < 0 || i >= i_nctl(f))
+        gx_err(340);
+    i_ctl_unload(i_ctl_at(f, (int32_t)i));
+}
+
 static int i_ctls_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
 {
     GxForm *f = ((i_Ctls *)o)->form;
-    int32_t n = f->def->nctl;
+    int32_t n = i_nctl(f);
+    if (gx_ieq(name, "Add") && (kind & (GX_GET | GX_METHOD)) && (nargs == 2 || nargs == 3))
+    {
+        *result = i_ctls_add(f, nargs, args);
+        return 1;
+    }
+    if (gx_ieq(name, "Remove") && (kind & GX_METHOD) && nargs == 1)
+    {
+        i_ctls_remove(f, args[0]);
+        return 1;
+    }
     if (gx_ieq(name, "Count") && (kind & GX_GET) && nargs == 0)
     {
         *result = gx_vfromi(n, GXV_LONG);
@@ -659,12 +1022,11 @@ static int i_ctls_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs
         if (args[0].vt == GXV_STRING)
         {
             GxStr s = gx_v2s(args[0]);
-            while (i < n && !gx_ieq(gx_cstr(s), f->def->ctl[i].name))
-                i++;
+            i = i_ctl_named(f, gx_cstr(s) != NULL ? gx_cstr(s) : "");
             gx_sfree(&s);
-            if (i == n)
+            if (i < 0)
                 gx_err(730);
-            array = f->def->ctl[i].index >= 0;
+            array = i_ctl_at(f, i)->aindex >= 0;
         }
         else
         {
@@ -673,14 +1035,14 @@ static int i_ctls_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs
                 gx_err(340);
             i = (int32_t)at;
         }
-        *result = gx_vfromo(*(GxObj **)((char *)f + (array ? f->def->ctl[i].array : f->def->ctl[i].field)));
+        *result = gx_vfromo(array ? *(GxObj **)((char *)f + i_ctl_at(f, i)->def->array) : (GxObj *)i_ctl_at(f, i));
         return 1;
     }
     if (gx_ieq(name, "_NewEnum") && (kind & GX_GET) && nargs == 0)
     {
         GxVar *items = calloc((size_t)n + 1, sizeof(GxVar));
         for (int32_t i = 0; i < n; ++i)
-            items[i] = gx_vfromo(*(GxObj **)((char *)f + f->def->ctl[i].field));
+            items[i] = gx_vfromo((GxObj *)i_ctl_at(f, i));
         result->vt = GXV_ARRAY | GXV_VARIANT;
         result->u.a = gx_varray(n, items);
         for (int32_t i = 0; i < n; ++i)
@@ -729,6 +1091,14 @@ int gx_form_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVa
         gx_ofree((GxObj **)&c);
         return 1;
     }
+    if ((gx_ieq(name, "_ControlsAdd") || gx_ieq(name, "_ControlsRemove")) && x != NULL)
+    {
+        /* (A13 V4) Controls.Add and Controls.Remove, the same way: the compiler's names for them */
+        i_Ctls all;
+        memset(&all, 0, sizeof(all));
+        all.form = f;
+        return i_ctls_invoke((GxObj *)&all, name + 9, GX_GET | GX_METHOD, nargs, args, result);
+    }
     if (gx_ieq(name, "Caption") && (kind & GX_GET) && nargs == 0)
     {
         *result = gx_vfroms(x->caption);
@@ -771,15 +1141,62 @@ static void i_setstr(GxVar *result, const char *s)
     gx_sfree(&t);
 }
 
-/* The handlers of a control's event (KeyPress: with its key) */
+/* The event for the WithEvents variables that have the control (A13 V4): its arguments as VB6's, what a handler may
+ * change (KeyAscii, KeyCode) put back */
+static void i_raise(i_Ctl *c, int32_t event, int16_t *key)
+{
+    GxVar a[4];
+    int32_t n = 0;
+    memset(a, 0, sizeof(a));
+    if (key != NULL)
+        switch (event)
+        {
+        case GXE_KEYPRESS: n = 1; break;
+        case GXE_KEYDOWN: case GXE_KEYUP: n = 2; break;
+        case GXE_MOUSEDOWN: case GXE_MOUSEMOVE: case GXE_MOUSEUP: n = 4; break;
+        case GXE_ITEMCLICK: case GXE_COLUMNCLICK: n = 1; break;
+        default: break;
+        }
+    for (int32_t i = 0; i < n; ++i)
+        a[i] = n == 4 && i >= 2 ? gx_vfromd(key[i], GXV_SINGLE) : gx_vfromi(key[i], GXV_INTEGER);
+    if (event == GXE_ITEMCLICK || event == GXE_COLUMNCLICK)
+    {
+        GxObj *row = key != NULL ? gxitems_event(&c->items, &c->b, event, key[0]) : NULL;
+        a[0] = gx_vfromo(row);
+        gx_ofree(&row);
+    }
+    gx_raiseevent((GxObj *)c, event, n, a);
+    if (n > 0 && (event == GXE_KEYPRESS || event == GXE_KEYDOWN || event == GXE_KEYUP))
+        key[0] = (int16_t)gx_v2ll(a[0]);
+    for (int32_t i = 0; i < n; ++i)
+        gx_vfree(&a[i]);
+}
+
+/* The handlers of a control's event (KeyPress: with its key), the form's then the variables', the form kept alive
+ * (Unload Me may drop the last other reference); an unloaded control is kept until the loop's next round */
 static void i_fire_key(i_Ctl *c, int32_t event, int16_t *key)
 {
-    i_Ext *x = i_ext(c->form);
+    GxForm *f = c->form;
+    i_Ext *x;
+    int ref = 0;
+    if (c->gone || nctl_control(&c->b.nc) == NULL)
+        return;
+    x = i_ext(f);
     if (x == NULL)
         return;
     for (int32_t i = 0; i < x->nbinds; ++i)
+        ref |= x->binds[i].control == c->index && x->binds[i].event == event;
+    if (!ref && c->base.sinks == NULL)
+        return;
+    gx_oref((GxObj *)f);
+    i_DEPTH++;
+    for (int32_t i = 0; i < x->nbinds; ++i)
         if (x->binds[i].control == c->index && x->binds[i].event == event)
-            i_run(c->form, x->binds[i].fn, key);
+            x->binds[i].fn(f, (GxObj *)c, c->aindex, key);
+    if (c->base.sinks != NULL && !c->gone)
+        i_raise(c, event, key);
+    i_DEPTH--;
+    i_later((GxObj *)f);
 }
 
 static void i_fire(i_Ctl *c, int32_t event)
@@ -959,9 +1376,9 @@ static void i_settabindex(AxControl *a, int at)
 /* The form's control of an AESXCL one, NULL none (the form itself, a page's inner parts) */
 static i_Ctl *i_ctl_of(GxForm *f, const AxControl *a)
 {
-    for (int32_t i = 0; i < f->def->nctl; ++i)
+    for (int32_t i = 0; i < i_nctl(f); ++i)
     {
-        i_Ctl *c = *(i_Ctl **)((char *)f + f->def->ctl[i].field);
+        i_Ctl *c = i_ctl_at(f, i);
         if (c != NULL && nctl_control(&c->b.nc) == a)
             return c;
     }
@@ -1383,7 +1800,7 @@ static int i_ctl_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs,
     i_Ctl *c = (i_Ctl *)o;
     if (i_is(name, kind, GX_GET, nargs, 0, "Name", NULL))
     {
-        i_setstr(result, c->form->def->ctl[c->index].name);
+        i_setstr(result, c->def->name);
         return 1;
     }
     if (i_is(name, kind, GX_GET, nargs, 0, "Index", NULL))
@@ -1398,6 +1815,10 @@ static int i_ctl_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs,
         i_setstr(result, i_typename(c));
         return 1;
     }
+    if (c->gone)
+        gx_err(364);
+    if (gx_ieq(name, "_Load") && nargs == 1)
+        gx_err(343);                        /* (Load cmd(1), cmd no array) */
     if (nctl_control(&c->b.nc) == NULL)
         gx_err(91);                         /* (its form is gone) */
     if (c->b.kind != GXK_MENUITEM && c->b.kind != GXK_TIMER && c->b.kind != GXK_LAYOUT && c->b.kind != GXK_NONVISUAL && i_is(name, kind, GX_METHOD, nargs, 0, "SetFocus", NULL))
@@ -1429,10 +1850,10 @@ static int i_ctl_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs,
     return i_member(c, name, kind, nargs, args, result) || i_common(c, name, kind, nargs, args, result);
 }
 
-GxObj *gx_form_eventobj(GxForm *f, int32_t control, int32_t event, int32_t at)
+GxObj *gx_ctl_eventobj(GxObj *ctl, int32_t event, int32_t at)
 {
-    i_Ctl *c = *(i_Ctl **)((char *)f + f->def->ctl[control].field);
-    return c != NULL ? gxitems_event(&c->items, &c->b, event, at) : NULL;
+    i_Ctl *c = (i_Ctl *)ctl;
+    return gxitems_event(&c->items, &c->b, event, at);
 }
 
 AxControl *gxgui_control(GxObj *o)
@@ -1538,6 +1959,7 @@ void gx_gui_init(void)
     i_CONSOLE_MSGBOX = gx_msgbox_fn;
     gx_msgbox_fn = i_msgbox;
     gx_inputbox_fn = i_inputbox;
+    gx_wired_fn = i_wired;
     gx_loadpicture_fn = gxdraw_loadpicture;
     gx_clip_setdata_fn = gxdraw_clip_set;   /* (A6c: pictures on the clipboard) */
     gx_clip_getdata_fn = gxdraw_clip_get;
@@ -1586,4 +2008,7 @@ void gx_gui_end(void)
     free(i_FORMS);
     i_LATER = NULL;
     i_FORMS = NULL;
+    i_round();
+    free(i_TRASH);
+    i_TRASH = NULL;
 }

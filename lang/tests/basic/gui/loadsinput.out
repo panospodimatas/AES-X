@@ -1,0 +1,17 @@
+down 2  1  10  10 
+click 2 No 2
+ 3  11 
+down 1  1  10  10 
+click 1 No 1
+ 2  10 
+box focus
+key 65  0 
+box A
+key 88  0 
+key 66  0 
+box AB
+label up 1  10  5 
+label click
+recent 2 file 2
+quit
+recent 1 file 1

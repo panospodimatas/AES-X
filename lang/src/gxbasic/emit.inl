@@ -136,6 +136,7 @@ void em_setx(Ctx *ctx, X lhs, X rhs, int line, int col);
 void em_set(Ctx *ctx, Stmt *st);
 
 X em_objcall(Ctx *ctx, X base, const char *name, Vec *args, int kind, int want, int line, int col);
+int em_loadctl(Ctx *ctx, Expr *e, X *x);
 
 int em_objassign(Ctx *ctx, Expr *lhs, Expr *rhs, int isset, int line, int col);
 

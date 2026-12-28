@@ -874,6 +874,9 @@ const char *ax_short_cut(const AxControl *item);
 void ax_set_radio_item(AxControl *item, int on);            /* Checked shown as a dot; one checked in its group */
 void ax_popup(AxControl *popup, int x, int y);              /* Popup(X, Y): the screen's (AES) coordinates */
 void ax_popup_form(AxControl *popup, AxControl *form, const int *x, const int *y);  /* in an open form's client area; NULL: the pointer's */
+/* (A13 V4) MenuIndex: an item's place among its menu's items, from 0 (-1: not an item) */
+int ax_menu_index(const AxControl *item);
+void ax_set_menu_index(AxControl *item, int index);
 /* a menu item's Caption, Checked, Enabled, Visible, OnClick: the common calls (ax_set_caption...); "-" is a line */
 
 /* ---- the AES's own model ----------------------------------------------------------------------------------
@@ -954,6 +957,12 @@ const char *ax_xfm_error(void);             /* why a form was not read */
  * VCL class where its own does not say it (NULL: AESXCL's); save: 1 written */
 char *ax_form_write_xfm(AxControl *form, const char *(*class_of)(AxControl *c));
 int ax_form_save_xfm(AxControl *form, const char *path, const char *(*class_of)(AxControl *c));
+/* (A13 V4) another control like c, in the same container, called name: its class, place, size and properties as they
+ * are now, but not a list's or a table's rows, a radio button's Checked or its children; it is not Visible.  NULL: a
+ * form, no room */
+AxControl *ax_copy_component(AxControl *c, const char *name);
+/* the lines of a list property ("Items") that an object of a .xfm's text has, malloc'd; NULL none */
+char *ax_xfm_lines(const char *text, const char *object, const char *prop);
 const char *ax_xfm_skipped(void);           /* what was not set ("Image1.Picture.Data; ..."), "" nothing */
 int ax_on_event(AxControl *c, const char *event, void (*fn)(void), void *data);   /* by its name ("OnClick"): 1 done */
 void ax_set_name(AxControl *c, const char *name);   /* Name */

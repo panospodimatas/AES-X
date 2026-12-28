@@ -572,8 +572,7 @@ struct _sym_t
     Proc *pset;
     int autonew;       /* Dim x As New C */
     int withevents;    /* Dim WithEvents x As C */
-    const char *sinks; /* its handlers: the GxSinkDef table */
-    int nsinks;
+    FCtl *wctl;        /* (A13 V4) WithEvents x As CommandButton: what kind of control, for its events; NULL a class */
     Val cv;
     int state; /* constants: 0 not worked out, 1 working, 2 done */
     Sym *alias; /* in the program's public names: the module's own */

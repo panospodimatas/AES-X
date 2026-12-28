@@ -24,6 +24,7 @@ typedef enum _ref_t
     R_ERR,
     R_DEBUG,
     R_COLL,
+    R_CONTROLS, /* a form's Controls (A13 V4) */
     R_DLG
 } ref_t;
 
@@ -261,6 +262,12 @@ static Ref i_of_type(NBasic *nb, const Ty *ty)
             r.kind = R_COLL;
         else if (gx_eq(ty->tname, "CommonDialog"))
             r.kind = R_DLG;
+        else if ((r.comp = ncomp_vb6(ty->tname)) != NULL)
+        {
+            /* (A13 V4) a kind of control: As TextBox */
+            r.kind = R_CONTROL;
+            r.ctl = r.comp->kind;
+        }
     }
     return r;
 }
@@ -454,6 +461,12 @@ static Ref i_member(Place *pl, const Ref *r, const char *name, Loc *loc)
             ref.kind = R_ENUM;
             ref.en = e;
             i_loc(loc, r->mod, e->line, e->col);
+            return ref;
+        }
+        if (r->kind == R_OBJECT && r->mod->is_form && gx_eq(name, "Controls"))
+        {
+            Ref ref = none;
+            ref.kind = R_CONTROLS;
             return ref;
         }
         return none;
@@ -864,6 +877,7 @@ static void i_add_members(Names *ns, Place *pl, const Ref *r)
         i_add_list(ns, i_DEBUG_MEMBERS);
         break;
     case R_COLL:
+    case R_CONTROLS:
         i_add_list(ns, i_COLL_MEMBERS);
         break;
     case R_DLG:
@@ -1180,6 +1194,8 @@ static const char *const i_ERR_SIGNATURES[] = {
     "Raise(Number As Long, [Source], [Description], [HelpFile], [HelpContext])", "Clear()", NULL};
 static const char *const i_COLL_SIGNATURES[] = {
     "Add(Item, [Key], [Before], [After])", "Item(Index) As Variant", "Remove(Index)", "Count() As Long", NULL};
+static const char *const i_CONTROLS_SIGNATURES[] = {
+    "Add(ProgID As String, Name As String, [Container]) As Object", "Item(Index) As Object", "Remove(Index)", "Count() As Long", NULL};
 static const char *const i_DEBUG_SIGNATURES[] = {"Print [OutputList]", NULL};
 
 /* The first n characters of a and b the same, case aside */
@@ -1338,6 +1354,8 @@ const char *nbasic_signature(NBasic *nb, const char *pathname, uint32_t line, co
             sig = i_signature_of(i_ERR_SIGNATURES, name);
         else if (r.kind == R_COLL)
             sig = i_signature_of(i_COLL_SIGNATURES, name);
+        else if (r.kind == R_CONTROLS)
+            sig = i_signature_of(i_CONTROLS_SIGNATURES, name);
         else if (r.kind == R_DEBUG)
             sig = i_signature_of(i_DEBUG_SIGNATURES, name);
     }

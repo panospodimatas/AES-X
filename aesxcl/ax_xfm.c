@@ -252,6 +252,8 @@ static int stock_font(const XfmObj *o, const char *name)
     return 1;
 }
 
+static int g_as_is;                         /* (A13 V4) a copy's words: in the language already, the program's from now on */
+
 static void apply(AxControl *c, const XfmObj *o, AxXfmBinder bind, void *data)
 {
     /* a label's AutoSize and WordWrap before its Width (Delphi writes them after it): with them as made, the width
@@ -278,7 +280,7 @@ static void apply(AxControl *c, const XfmObj *o, AxXfmBinder bind, void *data)
             *dot = 0;
         char *lines = xfm_strings(o, p->name);
         AxValue val = { AXV_STR, 0, 0, lines ? lines : "" };
-        if (lines && ax_lang_translatable(base))     /* (A6d: Items in the language) */
+        if (lines && !g_as_is && ax_lang_translatable(base))     /* (A6d: Items in the language) */
             val.s = (char *)ax_lang_form_text(c, base, lines);
         int r = ax_member_set(c, base, NULL, 0, &val);
         if (r == AX_MEMBER_NONE && !strcmp(base, "Lines"))
@@ -332,7 +334,7 @@ static void apply(AxControl *c, const XfmObj *o, AxXfmBinder bind, void *data)
             skip_note(o, p->name);
             continue;
         }
-        if (owned && ax_lang_translatable(p->name))  /* (A6d: a quoted word in the language) */
+        if (owned && !g_as_is && ax_lang_translatable(p->name))  /* (A6d: a quoted word in the language) */
             val.s = (char *)ax_lang_form_text(c, p->name, owned);
         int r = ax_member_set(c, p->name, NULL, 0, &val);
         if (r == AX_MEMBER_NONE && (!strncmp(p->name, "Font.", 5) || !strncmp(p->name, "Parent", 6)))
@@ -381,6 +383,28 @@ static void resolve_refs(AxControl *form)
             ax_set_active_page(r->c, t);
     }
     g_nrefs = 0;
+}
+
+void ax_xfm_apply(AxControl *c, const XfmObj *o)
+{
+    g_skipped[0] = 0;
+    g_as_is = 1;
+    apply(c, o, NULL, NULL);
+    g_as_is = 0;
+    resolve_refs(ax_form_of(c));
+}
+
+char *ax_xfm_lines(const char *text, const char *object, const char *prop)
+{
+    char key[80], err[128];
+    XfmObj *root = xfm_read(text ? text : "", err, sizeof(err)), *o = root ? xfm_find(root, object) : NULL;
+    char *lines = NULL;
+    snprintf(key, sizeof(key), "%s.Strings", prop);
+    if (o && xfm_get(o, key))
+        lines = xfm_strings(o, key);
+    if (root)
+        xfm_free(root);
+    return lines;
 }
 
 /* the form in text into form (NULL: a new one); the form, NULL when the text is not one (ax_xfm_error says why) */

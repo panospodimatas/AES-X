@@ -494,7 +494,9 @@ typedef struct gxevtdef_s
 {
     int32_t control;
     int32_t event;
-    void (*fn)(GxForm *f, int16_t *args); /* args: the event's (gxevent_t says), NULL for an event with none */
+    /* ctl: the control, index: its in a control array (A13 V4: one handler for them all, those Load made too);
+     * args: the event's (gxevent_t says), NULL for an event with none */
+    void (*fn)(GxForm *f, GxObj *ctl, int32_t index, int16_t *args);
 } GxEvtDef;
 
 typedef struct gxformdef_s
@@ -530,9 +532,10 @@ void gx_form_init(GxForm *f, const GxFormDef *def);
 void *gx_form_xfm(const char *text);
 void gx_form_fini(GxForm *f);
 void gx_form_show(GxForm *f, int32_t modal);
-void gx_form_unload(GxObj *o);
+void gx_form_unload(GxObj *o);  /* Unload x: a form, or (A13 V4) a control Load or Controls.Add made */
+void gx_form_load(GxObj *o);    /* Load x (A13 V4): a form's is made by naming it; an element Load cmd(i) finds is there already */
 /* (A13 V3) an event's row or column (GXE_ITEMCLICK, GXE_COLUMNCLICK; at: from 1) as its object; the caller's to free */
-GxObj *gx_form_eventobj(GxForm *f, int32_t control, int32_t event, int32_t at);
+GxObj *gx_ctl_eventobj(GxObj *ctl, int32_t event, int32_t at);
 int gx_form_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result);
 GxObj *gx_forms(void);
 void gx_gui_init(void);
@@ -571,6 +574,7 @@ GxVar gx_ocall(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *a
 GxVar gx_vcall(GxVar v, const char *name, int32_t kind, int32_t nargs, GxVar *args);
 void gx_wire(GxObj **var, GxObj *obj, void *owner, const GxSinkDef *defs, int32_t ndefs);
 void gx_raiseevent(GxObj *o, int32_t event, int32_t nargs, GxVar *args);
+extern void (*gx_wired_fn)(GxObj *o, int32_t event); /* (A13 V4) a WithEvents variable has o now, with a handler of event: a control's */
 GxArray *gx_oitems(GxObj *o);
 GxArray *gx_vitems(GxVar v);
 int gx_ieq(const char *a, const char *b);

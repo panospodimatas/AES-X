@@ -33,6 +33,9 @@ struct _gxbind_t
  * its controls' GxObj fields); form its AESXCL form */
 void gxbind_init(GxBind *b, const GxCtlDef *d, void *base, AxControl *form, GxFire fire, void *data);
 
+/* (A13 V4) The same of a control already made (Load's, Controls.Add's): c, NULL none */
+void gxbind_made(GxBind *b, const GxCtlDef *d, AxControl *c, GxFire fire, void *data);
+
 /* A component a program makes (not in a form): a timer, a dialog, an image list ... (its descriptor's word) */
 int gxbind_alone(GxBind *b, const char *word, GxFire fire, void *data);
 
@@ -64,6 +67,7 @@ void gxbind_fini(GxBind *b);
 /* fire(ctl, event): the control's handlers of an event (gxevent_t); NULL when the kind has nothing more */
 GxDraw *gxdraw_create(const int32_t kind, AxControl *c, const GxCtlDef *def, void (*fire)(void *ctl, int32_t event), void *ctl);
 GxDraw *gxdraw_form(AxControl *form);       /* (A13 V3) a form's: what a picture box has, on the form's ground */
+void gxdraw_like(GxDraw *g, const GxDraw *of);  /* (A13 V4) what of has set beyond its AESXCL control's (Load's copy) */
 void gxdraw_destroy(GxDraw **gfx);
 double gxdraw_pixels(const GxDraw *g, double v, int across);  /* a place in a form's coordinates */
 

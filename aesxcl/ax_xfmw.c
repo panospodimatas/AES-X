@@ -18,6 +18,8 @@
 
 static AxControl *g_scratch;                /* a form never shown: a new control of each class, to compare with */
 
+static int g_copying;                       /* (A13 V4) ax_copy_component's: one control, no rows, no children */
+
 static AxControl *fresh(const char *cls)
 {
     if (!g_scratch)
@@ -190,6 +192,10 @@ static void write_control(XfmObj *root, XfmObj *parent, AxControl *c, int dx, in
             if (!strcmp(m->name, "Width") || !strcmp(m->name, "Height") || !strcmp(m->name, "Enabled") ||
                 !strcmp(m->name, "Visible") || !strcmp(m->name, "Name") || (c->kind == AX_PAGECONTROL && !strcmp(m->name, "Pages")))
                 continue;
+            if (g_copying && ((m->type == NCT_LIST && !strcmp(m->name, "Items") && c->variant != VAR_RADIOGROUP) ||
+                              (c->kind == AX_RADIOBUTTON && !strcmp(m->name, "Checked")) ||
+                              (m->type == NCT_FILE && !strcmp(m->name, "Picture"))))
+                continue;                   /* (a list's own; two in a group; copied as it is) */
             if (m->type == NCT_FILE && (!strcmp(m->name, "Picture") || !strcmp(m->name, "Glyph"))) {
                 int w, h;
                 const uint32_t *px = ax_picture_pixels(c, &w, &h);
@@ -224,7 +230,35 @@ static void write_control(XfmObj *root, XfmObj *parent, AxControl *c, int dx, in
         xfm_set(o, "Caption", "'-'");
     if (c->kind == AX_MENUITEM && c->shortcut && *c->shortcut)  /* (as text: 'Ctrl+O') */
         xfm_set_string(o, "ShortCut", c->shortcut);
-    write_kids(root, o, c, 0, 0, class_of);
+    if (!g_copying)
+        write_kids(root, o, c, 0, 0, class_of);
+}
+
+AxControl *ax_copy_component(AxControl *c, const char *name)
+{
+    if (!c || c->kind == AX_FORM || !c->parent)
+        return NULL;
+    XfmObj *root = xfm_new("TForm", "copy");
+    g_copying = 1;
+    write_control(root, root, c, 0, 0, NULL);
+    g_copying = 0;
+    ax_begin_update(c->form);
+    AxControl *n = root->nkids ? ax_create_component(root->kids[0]->cls, c->parent, name) : NULL;
+    if (n) {
+        int w, h;
+        const uint32_t *px = ax_picture_pixels(c, &w, &h);
+        ax_set_visible(n, 0);
+        ax_xfm_apply(n, root->kids[0]);
+        if (px && w > 0 && h > 0)
+            ax_set_picture_rgba(n, px, w, h);
+        for (int i = 0; c->kind == AX_PAGECONTROL && i < c->nkids; i++)     /* (its tabs: pages with nothing on them) */
+            if (c->kids[i]->kind == AX_TABSHEET)
+                ax_set_caption(ax_create(AX_TABSHEET, n, NULL), ax_caption(c->kids[i]));
+        ax_set_visible(n, 0);
+    }
+    ax_end_update(c->form);
+    xfm_free(root);
+    return n;
 }
 
 char *ax_form_write_xfm(AxControl *form, const char *(*class_of)(AxControl *c))

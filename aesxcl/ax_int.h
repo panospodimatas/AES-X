@@ -244,6 +244,8 @@ void ax_set_ev(AxControl *c, int ev, void (*fn)(void), void *data);
 char *ax_strdup(const char *s);
 /* A6d (ax_lang.c): a form's word from its .xfm, its id remembered; the translation (else en) */
 int ax_lang_translatable(const char *prop);
+struct XfmObj;
+void ax_xfm_apply(AxControl *c, const struct XfmObj *o);    /* (A13 V4) an .xfm object's properties, no handlers (ax_xfm.c) */
 const char *ax_lang_form_text(AxControl *c, const char *prop, const char *en);
 void ax_lang_forget(AxControl *form);
 
