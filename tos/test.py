@@ -3,7 +3,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-#   py -I tos\test.py [-only NAME,...] [-nobuild]
+#   py -I tos\test.py [-only NAME,...] [-nobuild] [-alone MACHINE]
 #
 # tos\build.py first (-nobuild skips it).  The cases are gate ax0's -- GemX's tests\qemu\ax0cases.py (AXL_GEMX's),
 # read, not changed, as linux\test.py reads them -- but the C++ demo's (no C++ on the Atari yet: tos\build.py), and
@@ -13,6 +13,8 @@
 # Hatari's, fast-forwarded); AXL_TOS_JOBS (4) Atari machines at once, the cases shared among them.  Then every
 # expected line must be among its output's lines (~TEXT: a line holding TEXT), none of the absent ones, no step
 # unknown ("AESTOS: step ...: not here").  Output and pictures in AXL_CROSS's tos-m68k\test.
+# -alone MACHINE (tos\hatari\alone.py's: st480, falcon...): EmuTOS alone, a boot for each case, tos-m68k\test-MACHINE;
+# AXL_ALONE_SECS (60) at most each.  A 68000 needs AXL_SLOW=14, and st480: the forms are higher than 400 lines.
 import concurrent.futures
 import importlib.util
 import os
@@ -148,7 +150,30 @@ def check(case, text, code):
     return ok
 
 
+def alone(cases, stage, machine):
+    """-alone MACHINE: the cases on EmuTOS without MiNT (tos\\hatari\\alone.py: st, stmed, falcon, tt), a boot each"""
+    al = load('alone', os.path.join(HERE, 'hatari', 'alone.py'))
+
+    def one(c):
+        script = re.sub(r'\bwait:(\d+)', lambda m: 'wait:%d' % (int(m.group(1)) * SLOW), c['script'])
+        code, text, _, note = al.run(os.path.join(TESTDIR, c['name']), machine, ['AXTRACE=1', 'AESW_INJECT=' + script],
+                                     c['exe'], ' '.join(c['arg']), [os.path.join(stage, f) for f in os.listdir(stage)
+                                                                    if not f.endswith('.PRG') or f == c['exe']],
+                                     int(os.environ.get('AXL_ALONE_SECS', '60')))
+        return c, text + ('\n' + note if note else ''), code
+    passed = 0
+    with concurrent.futures.ThreadPoolExecutor(JOBS) as ex:
+        for c, text, code in ex.map(one, cases):
+            passed += check(c, text, code)
+    print('test: %s, EmuTOS alone: %d of %d passed (%s)' % (machine, passed, len(cases), TESTDIR), flush=True)
+    return 0 if passed == len(cases) else 1
+
+
 def main(argv):
+    global TESTDIR
+    machine = argv[argv.index('-alone') + 1] if '-alone' in argv else None
+    if machine:
+        TESTDIR += '-' + machine
     only = argv[argv.index('-only') + 1].split(',') if '-only' in argv else None
     if '-nobuild' not in argv:
         r = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'build.py'), 'all'])
@@ -162,6 +187,8 @@ def main(argv):
     stage = os.path.join(TESTDIR, 'd')
     shutil.copytree(OUTDIR, stage, ignore=shutil.ignore_patterns('AUTORUN.PRG'))
     files(stage)
+    if machine:
+        return alone(cases, stage, machine)
     run = load('tosrun', os.path.join(HERE, 'hatari', 'run.py'))
     jobs = max(1, min(JOBS, len(cases)))
     groups = [cases[i::jobs] for i in range(jobs)]

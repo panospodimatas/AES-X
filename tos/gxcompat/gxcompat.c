@@ -11,9 +11,12 @@
 #include <time.h>
 #include <ucontext.h>
 #include <unistd.h>
+#include <sys/stat.h>
 #include <sys/time.h>
+#include <support.h>
 #include <mint/basepage.h>
 #include <mint/mintbind.h>
+#include <gem.h>
 #include "pthread.h"
 #include "spawn.h"
 #include "dlfcn.h"
@@ -57,9 +60,21 @@ static long long now_us(void)
     return (long long)tv.tv_sec * 1000000 + tv.tv_usec;
 }
 
-/* the whole process asleep for US (MiNT's Fselect: milliseconds, at most 65535 at a time) */
+extern int __mint;                          /* (MiNTLib's: FreeMiNT's version, 0 on a TOS without it) */
+extern int gx_tos_names;                    /* (names_tos.c, in every program with the run time) */
+int *gx_tos_uses_names = &gx_tos_names;
+
+/* the whole process asleep for US (MiNT's Fselect: milliseconds, at most 65535 at a time; without MiNT nothing else
+ * runs: the 200 Hz clock looked at) */
 static void sleep_us(long long us)
 {
+    if (!__mint) {
+        clock_t from = clock();             /* (MiNTLib's: _hz_200's ticks, CLOCKS_PER_SEC a second) */
+        clock_t n = (clock_t)(us * CLOCKS_PER_SEC / 1000000);
+        while ((clock_t)(clock() - from) < n)
+            ;
+        return;
+    }
     while (us >= 1000) {
         long ms = us / 1000 > 60000 ? 60000 : (long)(us / 1000);
         Fselect((unsigned short)ms, NULL, NULL, NULL);
@@ -369,10 +384,76 @@ int __wrap_usleep(useconds_t us)
 
 /* ---- programs ------------------------------------------------------------------------------------------------- */
 
+/* Without MiNT (one program at a time): PROG with the arguments' line ARGS by GEMDOS's Pexec, which comes back once it
+ * ended; PROG as given, or with a program's extension.  0, or an errno */
+static int run_alone(const char *prog, const char *args, char *const envp[])
+{
+    static const char *const ext[] = { "", ".prg", ".tos", ".ttp", ".app", ".gtp" };
+    char name[512], dos[512], tail[128];
+    struct stat st;
+    size_t n = 0, i;
+    for (i = 0; i < sizeof(ext) / sizeof(*ext); i++) {
+        snprintf(name, sizeof(name), "%s%s", prog, ext[i]);
+        if (stat(name, &st) == 0 && S_ISREG(st.st_mode))
+            break;
+    }
+    if (i == sizeof(ext) / sizeof(*ext))
+        return ENOENT;
+    if (strlen(args) > 124)                 /* (GEMDOS's command line) */
+        return E2BIG;
+    tail[0] = (char)strlen(args);
+    strcpy(tail + 1, args);
+    for (i = 0; envp && envp[i]; i++)
+        n += strlen(envp[i]) + 1;
+    char *env = malloc(n + 2), *q = env;
+    if (!env)
+        return ENOMEM;
+    for (i = 0; envp && envp[i]; i++)
+        q = stpcpy(q, envp[i]) + 1;
+    q[0] = q[1] = 0;
+    fflush(NULL);
+    unx2dos(name, dos);
+    long r = Pexec(0, dos, tail, env);
+    free(env);
+    return r < 0 && r >= -100 ? (int)-r : 0;    /* (its own exit code: a word, not below zero) */
+}
+
+/* a shell's line: the program's name (in quotes or not), then its arguments as they are */
+static int run_line(const char *s, char *const envp[])
+{
+    char prog[400];
+    size_t n = 0;
+    while (*s == ' ')
+        s++;
+    char quote = *s == '"' ? *s++ : 0;
+    while (*s && *s != (quote ? quote : ' ') && n < sizeof(prog) - 1)
+        prog[n++] = *s++;
+    prog[n] = 0;
+    if (quote && *s)
+        s++;
+    while (*s == ' ')
+        s++;
+    return run_alone(prog, s, envp);
+}
+
 int posix_spawn(pid_t *pid, const char *path, const posix_spawn_file_actions_t *fa, const posix_spawnattr_t *at,
                 char *const argv[], char *const envp[])
 {
     (void)fa, (void)at;
+    if (!__mint) {
+        int e;
+        if (!strcmp(path, "/bin/sh") && argv[0] && argv[1] && !strcmp(argv[1], "-c") && argv[2]) {
+            e = run_line(argv[2], envp);
+        } else {
+            char args[256] = "";
+            for (int i = 1; argv[0] && argv[i]; i++)
+                snprintf(args + strlen(args), sizeof(args) - strlen(args), "%s%s", i > 1 ? " " : "", argv[i]);
+            e = run_alone(path, args, envp);
+        }
+        if (!e && pid)
+            *pid = 1;                       /* (ended already) */
+        return e;
+    }
     pid_t p = vfork();
     if (p < 0)
         return errno;
@@ -410,9 +491,36 @@ char *dlerror(void) { return g_dlerr[0] ? g_dlerr : NULL; }
 
 /* ---- the program's file (GemX's libvdi has it; the BGI's window's title) -------------------------------------- */
 
+static char g_start[300];                   /* the folder the program began in: D:\DIR\ (the desktop's: its own) */
+
+__attribute__((constructor)) static void start_folder(void)
+{
+    if (__mint)
+        return;
+    g_start[0] = (char)('A' + Dgetdrv()), g_start[1] = ':';
+    if (Dgetpath(g_start + 2, 0) < 0)
+        g_start[2] = 0;
+    if (g_start[strlen(g_start) - 1] != '\\')
+        strcat(g_start, "\\");
+}
+
+/* without MiNT: argv[0] where who started it said it (ARGV), else the AES's name of it (shel_read: its file, or its
+ * path), in the folder it began in */
+static const char *own_path_alone(char *path, size_t size)
+{
+    char cmd[256] = "", tail[256] = "";
+    const char *p = program_invocation_name;
+    if (!p || !strpbrk(p, ".:\\/"))         /* ("unknown application", MiNTLib's) */
+        p = shel_read(cmd, tail) ? cmd : "";
+    snprintf(path, size, "%s%s", strpbrk(p, ":\\/") ? "" : g_start, p);
+    return path;
+}
+
 const char *gemsys_own_path(void)
 {
     static char path[512];                  /* (FreeMiNT's /kern/self/fname: D:\DIR\X.PRG; else argv[0]) */
+    if (!__mint)
+        return own_path_alone(path, sizeof(path));
     int fd = open("/kern/self/fname", O_RDONLY);
     ssize_t n = fd >= 0 ? read(fd, path, sizeof(path) - 1) : -1;
     if (fd >= 0)

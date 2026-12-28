@@ -151,7 +151,12 @@ static int i_scrap(char *path, size_t size)
     char dir[256];
     size_t n;
     dir[0] = '\0';
+#if defined(__MINT__)
+    extern short tos_scrp_read(char *path); /* (tos\ax_tos.c: one made where none was set) */
+    if (tos_scrp_read(dir) == 0 || dir[0] == '\0')
+#else
     if (scrp_read(dir) == 0 || dir[0] == '\0')
+#endif
     {
         const char *home = getenv("HOME");
         char *p;
@@ -214,23 +219,15 @@ static void i_scrap_clear(char *path)
 static void i_exe(char *path, size_t size, char **name)
 {
 #if defined(__MINT__)
-    /* (TOS: FreeMiNT's /kern/self/fname, D:\DIR\X.PRG -- as /d/DIR/X.PRG, MiNTLib's way; else argv[0], a GEM
-       program's empty: MiNTLib's "unknown application" then) */
-    char raw[512];
-    ssize_t n = -1;
-    int fd = open("/kern/self/fname", O_RDONLY);
-    if (fd >= 0)
-    {
-        n = read(fd, raw, sizeof(raw) - 1);
-        close(fd);
-    }
-    while (n > 0 && (raw[n - 1] == '\n' || raw[n - 1] == '\0'))
-        --n;
-    raw[n > 0 ? n : 0] = '\0';
-    if (n > 2 && raw[1] == ':')
+    /* (TOS: tos\gxcompat's -- FreeMiNT's /kern/self/fname, or without MiNT the AES's name of it: D:\DIR\X.PRG,
+       as /d/DIR/X.PRG, MiNTLib's way) */
+    extern const char *gemsys_own_path(void);
+    const char *raw = gemsys_own_path();
+    ssize_t n;
+    if (raw[0] != '\0' && raw[1] == ':')
         n = (ssize_t)snprintf(path, size, "/%c%s", raw[0] >= 'A' && raw[0] <= 'Z' ? raw[0] + 32 : raw[0], raw + 2);
     else
-        n = (ssize_t)snprintf(path, size, "%s", n > 0 ? raw : program_invocation_name ? program_invocation_name : "");
+        n = (ssize_t)snprintf(path, size, "%s", raw);
     if (n >= (ssize_t)size)
         n = (ssize_t)size - 1;
     for (char *q = path; *q != '\0'; ++q)

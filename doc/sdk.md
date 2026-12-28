@@ -213,13 +213,13 @@ standard output, on every system (`AESXCL: form ...`, `AESXCL: control ...`, `AE
 
 ## On Atari TOS (A12)
 
-The Atari's 68020 to 68060 machines (a TT, a Falcon) with FreeMiNT and XaAES: the kit is `targets\tos-m68k`
-(`include\aesxcl`, `lib\libaesxcl.a`, built by `tos\build.py`), the compiler FreeMiNT's GCC 13 for
+One kit, and one program, for every Atari from a plain 68000 ST to a 68030 TT, with FreeMiNT and XaAES or with EmuTOS
+alone: `targets\tos-m68k` (`include\aesxcl`, `lib\libaesxcl.a`, built by `tos\build.py`), the compiler FreeMiNT's GCC 13 for
 `m68k-atari-mintelf`, built for Windows by `tos\toolchain\mint.sh` (`D:\claudelocal\m68k-mint`), with MiNTLib,
 fdlibm and gemlib:
 
 ```
-m68k-atari-mintelf-gcc -m68020-60 -O2 -I%KIT%\include\aesxcl hello.c -o HELLO.PRG -L%KIT%\lib -laesxcl -lgem -lm
+m68k-atari-mintelf-gcc -m68000 -O2 -I%KIT%\include\aesxcl hello.c -o HELLO.PRG -L%KIT%\lib -laesxcl -lgem -lm
 ```
 
 The program draws with the Atari's own AES and VDI (gemlib's calls), and what GemX's AES library adds is in the
@@ -237,13 +237,54 @@ picture itself, its text in the ST's 8x16 system font (EmuTOS's), and the contro
 program with one links C++'s library and Scintilla's too (`lib\aesxcl.txt` has the line):
 
 ```
-m68k-atari-mintelf-gcc -m68020-60 -O2 -I%KIT%\include\aesxcl code.c -o CODE.PRG -L%KIT%\lib -laesxcl -lscintilla -lstdc++ -lgem -lm
+m68k-atari-mintelf-gcc -m68000 -O2 -I%KIT%\include\aesxcl code.c -o CODE.PRG -L%KIT%\lib -laesxcl -lscintilla -lstdc++ -lgem -lm
 ```
 
 `tos\test.py` runs gate ax0's cases (33 of them, TCodeEdit's four with them, all passing) on four TTs at once in
 Hatari (`tos\hatari\run.py`: EmuTOS, FreeMiNT, XaAES -- its machines without XaAES's first focus, `focus = shell`,
 which keeps every program's menu bar off the screen until a menu is opened), a script played in the program
 (`tos\inject_tos.c`, `AESW_INJECT`).
+
+### Every Atari: 68000 to 68030, with MiNT and without
+
+**The CPU.** Everything is 68000 code (`-m68000`; a program of `-m68020-60` stops at its start on a Falcon without an
+FPU). What a 68020 or an FPU does better is found as the program starts, by TOS's cookies (`tos\fast_start.c`,
+`tos\fast_tos.S`): 32-bit multiplying and dividing by the 68020's instructions, `double` and `float` by the FPU, else
+GCC's own software. The FPU rounds to a `double`'s 53 bits, so a result is the same with it and without. (Not the
+same: infinities, NaNs and overflow, which GCC's software gets wrong on a machine without an FPU.) Milliseconds in
+Hatari, the same source:
+
+| | ST, 68000 | Falcon, no FPU | TT, 68882 | TT, `-m68020-60` |
+|---|---|---|---|---|
+| 20000 multiplications and divisions | 4800 | 605 | 300 | 140 |
+| 2000 steps of `double` arithmetic | 4435 | 3835 | 90 | 10 |
+
+`AXL_TOS_CPU=-m68020-60` before `tos\build.py` makes a kit for machines with an FPU alone.
+
+**MiNT.** Looked at as the program runs (MiNTLib's `__mint`), so that the program is the same. Without it (EmuTOS alone):
+
+- Names are the same as under MiNT: `/d/DIR/X` is `D:\DIR\X` (`tos\names_tos.c`). `/tmp`, `TMPDIR` and `TEMP` are
+  `C:\TEMP` or `C:\TMP` if there is one, else the folder the program started in.
+- `Sleep`, timers and the green threads go by the 200 Hz counter (`tos\clock_tos.c`). An ST has no battery clock: until
+  it is set, the date is EmuTOS's own.
+- `Shell`, `TProcess` run a program and wait for its end (Pexec); the scrap's folder is made if it is not there.
+- Not there, whatever the program does: long names and small letters in them (8.3), a shell for a command line, two
+  programs at once, sockets (MiNT's, and not in the kit yet), a file made shorter (`Truncate`: GEMDOS has no call).
+
+AESXCL draws its own objects itself, not by the AES's `objc_draw` calling back: EmuTOS's AES has a small stack for
+that and room for 8 levels of objects.
+
+**Memory.** `malloc` is the kit's (`tos\heap_tos.c`; MiNTLib's took 24 s for 4000 blocks on a Falcon, this one 2). A plain
+GEM program runs in 1 MB, a form in 2 MB, one with TCodeEdit in 4 MB. A program that began with less than 3 MB free has
+edit fields of 4 KB and memos of 32 KB (else 32 and 256). The stack is 256 KB: a program may set its own,
+`long _stksize = 65536;`. When AESXCL's memory runs out it says so and ends.
+
+**The screen.** All of the ST's are tried (640x400, 640x200, 320x200), but a form does not shrink: one made for 640x400
+needs its own layout on the smaller two.
+
+`tos\test.py -alone MACHINE` and `tos\gxtest.py -alone MACHINE` run the tests with EmuTOS alone (`tos\hatari\alone.py`:
+`st`, `st480`, `stmed`, `stlow`, `falcon`, `tt`), a boot for each case. The real TOS ROMs, real machines, and FreeMiNT on a
+68000 are not tried.
 
 ### gxBasic and gxPascal on TOS
 
@@ -267,15 +308,16 @@ The 68881's `fint` rounds halves to even, and fdlibm's `round` and `lround` and 
 `tos\toolchain\mint.sh` builds fdlibm with its C ones, and `gx.txt`'s cflags have `-D__NO_MATH_INLINES`. Hatari's TT
 runs its FPU as Softfloat (`run.py`: the host FPU's emulation rounds `floor(-2.5)` to -2). What is TOS's own, the
 tests' `NAME.tos.out`: m68k aligns a `LongInt` to 2 (a record of a `LongInt` and two `Byte`s is 6), GCC packs a bit
-field from the high bit, the system font is monospaced, and the 68881's extended precision moves a curve's pixel.
+field from the high bit, and the system font is monospaced.
 
 `tos\gxtest.py` builds `lang\tests`' cases (linux\gxtest.py's: gxBasic's, gxPascal's, their forms, Turbo Vision and
-the BGI) and runs them on four Hatari TTs: all 120 pass.
+the BGI) and runs them on four Hatari TTs: all 201 pass. With EmuTOS alone 196 pass on a Falcon and 192 on a 4 MB ST;
+the rest, which TOS or 4 MB has not, `tos\gxtest.py` lists with its reason (`LIMITS`).
 
 ### The compilers on the Atari itself
 
 `targets\tos-m68k\native` (`tos\build.py native`) has `gxbasic.ttp` and `gxpascal.ttp`, the two compilers built for
-the Atari (FreeMiNT, a 68020 to 68060), and gxPascal's units in `pascal\`: `rtl`, and `fpc\objects`, `fpc\fv`,
+the Atari (FreeMiNT; 68000 code), and gxPascal's units in `pascal\`: `rtl`, and `fpc\objects`, `fpc\fv`,
 `fpc\rtl-console`, as the Windows SDK's `pascal\`. Their arguments are the Windows tools' (AESBuilder's):
 
     gxbasic.ttp -o GEN -T tos-m68k FILE.frm FILE.bas ...

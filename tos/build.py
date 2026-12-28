@@ -1,4 +1,5 @@
-# build.py - AES-X A12: AESXCL for Atari TOS (the 68020-60's: TT and Falcon; FreeMiNT, XaAES and the Atari's own VDI)
+# build.py - AES-X A12: AESXCL for Atari TOS (68000 code for every Atari; FreeMiNT and XaAES, or EmuTOS alone; the
+# Atari's own VDI)
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
@@ -46,7 +47,7 @@ OBJ = os.path.join(CTOP, 'obj', NAME)
 SDK = os.path.join(CTOP, 'targets', NAME)
 OUT = os.path.join(CTOP, NAME, 'out')
 TRIPLE = 'm68k-atari-mintelf'
-CPU = ['-m68020-60']
+CPU = os.environ.get('AXL_TOS_CPU', '-m68000').split()       # (-m68020-60: a kit for those with an FPU alone)
 CFLAGS = CPU + ['-O2', '-fomit-frame-pointer', '-DAESXCL_TOS', '-Wall', '-Wno-unused-function',
                 '-Wno-unused-variable', '-Wno-unused-but-set-variable', '-Wno-missing-braces']
 VENDOR = [('gem/lib/aes', ('edit.c', 'editdraw.c', 'editint.h', 'aesx_edit.h', 'aes_obfont.h', 'objacc.h', 'look.h',
@@ -163,12 +164,48 @@ def files(pattern, *skip):
             if not any(f.replace('\\', '/').endswith(k) for k in skip)]
 
 
+# fast_tos.S's and fast_start.c's object with GCC's own software for a 68000 in it (libgcc.a's members), its names
+# aesx_soft_...: one object, whole or not at all, so that libgcc's are never taken beside it
+FAST = ('mulsi3', 'divsi3', 'udivsi3', 'modsi3', 'umodsi3', 'adddf3', 'subdf3', 'muldf3', 'divdf3', 'addsf3', 'subsf3',
+        'mulsf3', 'divsf3', 'eqdf2', 'nedf2', 'ltdf2', 'ledf2', 'gtdf2', 'gedf2', 'cmpdf2', 'eqsf2', 'nesf2', 'ltsf2',
+        'lesf2', 'gtsf2', 'gesf2', 'cmpsf2', 'floatsidf', 'floatsisf', 'extendsfdf2', 'truncdfsf2')
+FAST_MEMBERS = ('_mulsi3', '_divsi3', '_udivsi3', '_modsi3', '_umodsi3', '_double', '_float', '_floatex', 'fpgnulib',
+                '_eqdf2', '_nedf2', '_ltdf2', '_ledf2', '_gtdf2', '_gedf2', '_eqsf2', '_nesf2', '_ltsf2', '_lesf2',
+                '_gtsf2', '_gesf2')
+FAST_KEEP = ('__negdf2', '__negsf2', '__fixdfsi', '__fixsfsi', '__floatunsidf', '__floatunsisf', '__unorddf2',
+             '__unordsf2', 'aesx_fast', 'aesx_has_fpu', 'aesx_has_020', 'aesx_fsqrt')     # (seen from outside too)
+
+
+def fast():
+    """obj\\tos-m68k\\fast\\fast.o"""
+    d = os.path.join(OBJ, 'fast')
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d)
+
+    def do(*cmd):
+        r = subprocess.run(list(cmd), capture_output=True, text=True, cwd=d)
+        if r.returncode:
+            die('fast.o: ' + r.stderr[-2000:])
+        return r.stdout.strip()
+    do(tool('gcc'), '-m68020', '-m68881', '-c', os.path.join(STAGE, 'tos', 'fast_tos.S'), '-o', 'fast_tos.o')
+    do(tool('gcc'), *CFLAGS, '-c', os.path.join(STAGE, 'tos', 'fast_start.c'), '-o', 'fast_start.o')
+    do(tool('ar'), 'x', do(tool('gcc'), *CPU, '-print-libgcc-file-name'), *[m + '.o' for m in FAST_MEMBERS])
+    do(tool('ld'), '-r', '-o', 'soft0.o', *[m + '.o' for m in FAST_MEMBERS])
+    do(tool('objcopy'), *['--redefine-sym=__%s=aesx_soft_%s' % (n, n) for n in FAST], 'soft0.o', 'soft.o')
+    do(tool('ld'), '-r', '-o', 'fast0.o', 'fast_tos.o', 'fast_start.o', 'soft.o')
+    do(tool('objcopy'), *['--keep-global-symbol=' + n for n in ['__' + n for n in FAST] + list(FAST_KEEP)], 'fast0.o',
+       'fast.o')
+    return os.path.join(d, 'fast.o')
+
+
 def library():
     """targets\\tos-m68k: include\\aesxcl, lib\\libaesxcl.a"""
     srcs = files('aesxcl/*.c', '_win.c', *['/' + k for k in SKIP]) + files('aesxcl/ncomp/*.c') + \
-        files('aesxcl/form/*.c') + files('tos/*.c', '/font8x16.c') + \
+        files('aesxcl/form/*.c') + files('tos/*.c', '/font8x16.c', '/fast_start.c') + \
         [os.path.join(STAGE, 'gem', n) for n in ('edit.c', 'editdraw.c', 'look.c', 'theme.c')]
     objs = compile('lib', srcs)
+    if CPU == ['-m68000']:                  # (a program for a 68020 and its FPU alone has theirs inline)
+        objs.append(fast())
     # TCodeEdit (a program with axcode.h takes it), and Scintilla with Lexilla's three lexers in their own library
     objs += compile('code', [os.path.join(STAGE, 'aesxcl', n) for n in ('ax_code.c', 'ax_code_ot.c', 'ax_code_sci.cxx',
                                                                         'ax_code_plat.cxx')] +
@@ -219,6 +256,7 @@ def programs(a):
             die('link %s: %s' % (out, r.stderr[-3000:]))
     prog('hello', [os.path.join(STAGE, 'spike', 'hello.c')], 'HELLO.PRG')
     prog('autorun', [os.path.join(STAGE, 'tos', 'hatari', 'autorun.c')], 'AUTORUN.PRG', ['-lgem'])  # (run.py's)
+    prog('alone', [os.path.join(STAGE, 'tos', 'hatari', 'alone.c')], 'ALONE.PRG', ['-lgem'])        # (alone.py's)
     for n in DEMOS:
         prog('demo_' + n, [os.path.join(STAGE, 'aesxcl', 'demo', n + '.c')], ('AX' + n)[:8].upper() + '.PRG')
     shutil.copytree(os.path.join(STAGE, 'aesxcl', 'demo', 'lang'), os.path.join(OUT, 'lang'))

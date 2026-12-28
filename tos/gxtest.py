@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-#   py -I tos\gxtest.py [-only REGEX] [-nobuild] [-norun] [-jobs N]
+#   py -I tos\gxtest.py [-only REGEX] [-nobuild] [-norun] [-jobs N] [-alone MACHINE]
 #
 # The kit first (py -I tos\build.py: libaesxcl.a and gx's libraries in AXL_CROSS\targets\tos-m68k), the compilers
 # Windows's (spike\out\lang\bin: lang\build.ps1) with -T tos-m68k.  The cases are linux\gxtest.py's -- lang\tests' as
@@ -12,6 +12,7 @@
 # calls into GEM -- its scrap, the desktop's size -- being a GEM program's), in a folder of its own (the case's name:
 # D: is VFAT) on D:, and the cases are shared among AXL_TOS_JOBS (4) TTs at once (tos\hatari\run.py, autorun's
 # "split on": stdout and stderr apart), each case AXL_GX_SECS (600) at most.  Built into AXL_CROSS\tos-m68k\gx.
+# -alone MACHINE (tos\hatari\alone.py's): EmuTOS alone, a boot for each case; "TOS" for what TOS itself has not (LIMITS).
 import concurrent.futures, glob, os, re, shutil, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -153,6 +154,42 @@ def run_all(built):
     return res
 
 
+# what TOS without MiNT has not, whatever the run times do: these cases' differences are expected there
+LIMITS = {
+    'pas-sufiles': "GEMDOS cannot make a file shorter (Truncate)",
+    'pas-gui-canvastest': "8.3 names: X.png.none is X.png",
+    'bas-files': "8.3 names: Dir's",
+    'bas-gui-filestest': "names in capitals: b.TXT is b.txt",
+    'bas-vb6lib': "no shell for Shell's command line"}
+LIMITS_ST = {
+    'pas-json3': "5 MB for its 700 KB text",
+    'pas-regex3': "4 MB: a block of 655 KB, with 1.3 MB in use",
+    'pas-zstream1': "4 MB: a block of 1.2 MB, twice",
+    'pas-zipper1': "no battery clock: today is EmuTOS's own date"}
+
+
+def run_alone(built, machine):
+    """the cases on MACHINE with EmuTOS alone (hatari\\alone.py), a boot each; as run_all's"""
+    al = load('alone', os.path.join(HERE, 'hatari', 'alone.py'))
+    res = {}
+
+    def one(c):
+        env = ['GXRT_LEAKS=1', 'GXRT_LOCALE=%s' % c.locale] + (['GXRT_GUI_HIDDEN=%s' % c.hidden] if c.hidden else [])
+        if c.kind in ('tv', 'graph'):
+            env += ['NPCON_TEST=/d/OUT/SCREEN.TXT', 'NPCON_KEYS=%s' % c.keys]
+        fs = [os.path.join(c.dir, c.prog + '.PRG')]
+        if c.data:
+            fs += [f for f in glob.glob(os.path.join(c.data, '*')) if os.path.isfile(f) and not f.endswith(('.pp', '.inc'))]
+        d = os.path.join(TOP, '_' + machine, c.name)
+        code, out, err, note = al.run(d, machine, env, c.prog + '.PRG', '', fs, SECS, True)
+        res[c.name + '.stdout'], res[c.name + '.stderr'] = out, err
+        res[c.name + '.code'] = note if code is None else str(code)
+        res[c.name + '.screen'] = al.read(os.path.join(d, 'hd', 'd', 'OUT', 'SCREEN.TXT'))
+    with concurrent.futures.ThreadPoolExecutor(JOBS * 2) as ex:
+        list(ex.map(one, built))
+    return res
+
+
 def expected(out):
     """the .out (or .screen) a case wants on TOS: NAME.tos.out, else GemX's (NAME.gemx.out: the run times' Atari ways,
     GX_ATARI's, are TOS's too -- its locale, the _IDT cookie's), else NAME.unix.out, else NAME.out"""
@@ -187,16 +224,23 @@ def main(argv):
     failed = [(c.name, 'build: ' + (c.problem.strip().splitlines()[0][:300] if c.problem.strip() else ''))
               for c in cs if c.problem]
     if '-norun' not in argv and built:
-        res = run_all(built)
+        res = run_alone(built, argv[argv.index('-alone') + 1]) if '-alone' in argv else run_all(built)
+        limits = {} if '-alone' not in argv else \
+            dict(LIMITS, **LIMITS_ST) if argv[argv.index('-alone') + 1].startswith('st') else LIMITS
+        known = []
         for c in built:
             why = 'not run (Hatari ended first)' if res.get(c.name + '.code') == 'not run' else lg.compare(c, res)
-            if why:
+            if why and c.name in limits:
+                known.append(c.name)
+                print('TOS  %s: %s' % (c.name, limits[c.name]), flush=True)
+            elif why:
                 failed.append((c.name, why))
             else:
                 print('ok   %s' % c.name, flush=True)
     for n, why in failed:
         print('FAIL %s: %s' % (n, why), flush=True)
-    print('gxtest: %s: %d of %d passed' % (NAME, len(cs) - len(failed), len(cs)) if '-norun' not in argv else
+    print('gxtest: %s: %d of %d passed%s' % (NAME, len(cs) - len(failed) - len(known), len(cs),
+                                             ', %d TOS has not' % len(known) if known else '') if '-norun' not in argv else
           'gxtest: %s: %d built, %d failed to build' % (NAME, len(built), len(cs) - len(built)), flush=True)
     return 1 if failed else 0
 

@@ -20,6 +20,7 @@
 #include <strings.h>
 #include <time.h>
 #include <osbind.h>
+#include <support.h>
 #include "aes_int.h"
 
 unsigned char tos_atari_char(unsigned u);  /* (vdi_tos.c: a character's code in the Atari's set, 0 if none) */
@@ -545,8 +546,15 @@ short tos_form_alert(short def, const char *text)
 
 short tos_fsel_exinput(char *path, char *file, short *button, const char *title)
 {
-    if (!playing())
-        return mt_fsel_exinput(path, file, button, title, aes_global);
+    if (!playing()) {
+        extern int __mint;
+        char dos[512];
+        if (__mint || _unx2dos(path, dos, sizeof(dos)))
+            return mt_fsel_exinput(path, file, button, title, aes_global);
+        short r = mt_fsel_exinput(dos, file, button, title, aes_global);
+        _dos2unx(dos, path, 256);           /* (without MiNT: a drive's name in, and out as C has it) */
+        return r;
+    }
     int on = g_file_on ? 0 : -1;
     while (on < 0 && script_left()) {
         tick();

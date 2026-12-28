@@ -94,6 +94,17 @@ short tos_wind_set_str(short w, short kind, const char *s);
 #undef wind_set_str
 #define wind_set_str(a, b, c)                   tos_wind_set_str(a, b, c)
 
+/* the AES's file names without MiNT (ax_tos.c): its resource files', the scrap folder (made if none was set) */
+short tos_rsrc_load(const char *name);
+short tos_rsrc_gaddr(short type, short index, void *addr);
+short tos_scrp_read(char *path);
+#undef rsrc_load
+#define rsrc_load(a)                            tos_rsrc_load(a)
+#undef rsrc_gaddr
+#define rsrc_gaddr(a, b, c)                     tos_rsrc_gaddr(a, b, c)
+#undef scrp_read
+#define scrp_read(a)                            tos_scrp_read(a)
+
 /* GemX's messages (never sent here) and menu_bar's words */
 #ifndef AP_THEME
 #define AP_THEME        0x4154

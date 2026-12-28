@@ -55,9 +55,13 @@ int ax_look_image(const uint32_t *argb, int w, int h, short x, short y, int disa
     int stride = w;
     short cx, cy, cw, ch;
     ax_clip_get(&cx, &cy, &cw, &ch);
-    if (cw > 0 && ch > 0) {                 /* (none set yet: all of it) */
-        int x0 = x > cx ? x : cx, y0 = y > cy ? y : cy;
-        int x1 = x + w < cx + cw ? x + w : cx + cw, y1 = y + h < cy + ch ? y + h : cy + ch;
+    {                                       /* (never past the screen: that is past an ST's memory, a bus error) */
+        int sw = aes_screen_width(), sh = aes_screen_height();
+        int x0 = x > 0 ? x : 0, y0 = y > 0 ? y : 0, x1 = x + w < sw ? x + w : sw, y1 = y + h < sh ? y + h : sh;
+        if (cw > 0 && ch > 0) {             /* (none set yet: all of it) */
+            x0 = x0 > cx ? x0 : cx, y0 = y0 > cy ? y0 : cy;
+            x1 = x1 < cx + cw ? x1 : cx + cw, y1 = y1 < cy + ch ? y1 : cy + ch;
+        }
         if (x1 <= x0 || y1 <= y0)
             return 1;
         all += (size_t)(y0 - y) * (size_t)stride + (size_t)(x0 - x);

@@ -13,7 +13,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include <osbind.h>
+#include <mint/mintbind.h>
+#include <support.h>
 #include "aes_int.h"
 #include "aes_obfont.h"
 
@@ -257,6 +260,52 @@ static void restore(void)
 
 static int cut(short *r, const short *by);
 
+/* A G_USERDEF is drawn here, by the program, not by the AES's objc_draw: an AES calls it on a small stack of its own
+ * (EmuTOS's: AESXCL's drawing went past its end, into the AES's data), and with the AES called again from there (a
+ * combo box's objc_draw, a surface's) a single TOS's AES uses that stack from its top again.  */
+static void draw_userdef(OBJECT *t, short i, short x, short y, const short *clip)
+{
+    USERBLK *ub = t[i].ob_spec.userblk;
+    PARMBLK pb;
+    if (!ub || !ub->ub_code)
+        return;
+    memset(&pb, 0, sizeof(pb));
+    pb.pb_tree = t, pb.pb_obj = i;
+    pb.pb_prevstate = pb.pb_currstate = (short)t[i].ob_state;
+    pb.pb_x = x, pb.pb_y = y, pb.pb_w = t[i].ob_width, pb.pb_h = t[i].ob_height;
+    pb.pb_xc = clip[0], pb.pb_yc = clip[1], pb.pb_wc = clip[2], pb.pb_hc = clip[3];
+    pb.pb_parm = ub->ub_parm;
+    short vh = aes_screen_handle();
+    short c[4] = { clip[0], clip[1], (short)(clip[0] + clip[2] - 1), (short)(clip[1] + clip[3] - 1) };
+    vs_clip(vh, 1, c);                      /* (as GemX's objc_draw has it when it calls one: an edit field's frame) */
+    short left = ub->ub_code(&pb);          /* (the states it leaves to the AES: only OS_SELECTED is used) */
+    if (left & OS_SELECTED) {
+        short r[4] = { x, y, (short)(x + t[i].ob_width - 1), (short)(y + t[i].ob_height - 1) };
+        vs_clip(vh, 1, c);
+        vswr_mode(vh, MD_XOR);
+        vsf_color(vh, BLACK);
+        vsf_interior(vh, FIS_SOLID);
+        vsf_perimeter(vh, 0);
+        v_bar(vh, r);
+        vswr_mode(vh, MD_REPLACE);
+    }
+    vs_clip(vh, 0, c);
+}
+
+/* what I's subtree, DEPTH levels, has that the AES does not draw itself: a G_USERDEF (above), or objects more than
+ * 6 levels down (EmuTOS's objc_draw has room for 8 levels, and does not look) */
+#define AES_LEVELS  6
+static int not_the_aes(OBJECT *t, short i, int depth, int level)
+{
+    if ((t[i].ob_type & 0xFF) == G_USERDEF || level > AES_LEVELS)
+        return 1;
+    if (depth > 0)
+        for (short c = t[i].ob_head; c >= 0 && c != i; c = t[c].ob_next)
+            if (!(t[c].ob_flags & OF_HIDETREE) && not_the_aes(t, c, depth - 1, level + 1))
+                return 1;
+    return 0;
+}
+
 /* children within their parent's box, as GemX's AES and AES-X's on Windows draw them (the Atari's AESes draw a child
  * wherever it is: a designer's form, wider than its page, over the panes beside): I's subtree, DEPTH levels, has each
  * object within its parent's box */
@@ -283,8 +332,19 @@ static short draw_clipped(OBJECT *t, short i, int depth, short x, short y, const
     short keep[4];
     memcpy(keep, g_clip, sizeof(keep));
     memcpy(g_clip, clip, sizeof(g_clip));
-    int whole = fits(t, i, depth);
+    int whole = fits(t, i, depth) && !not_the_aes(t, i, depth, 0);
     short head = t[i].ob_head, tail = t[i].ob_tail, r;
+    if ((t[i].ob_type & 0xFF) == G_USERDEF) {
+        short in[4] = { x, y, t[i].ob_width, t[i].ob_height };
+        r = 1;
+        if (cut(in, clip)) {
+            graf_mouse(M_OFF, NULL);
+            draw_userdef(t, i, x, y, in);
+            graf_mouse(M_ON, NULL);
+        }
+        memcpy(g_clip, keep, sizeof(g_clip));
+        goto kids;
+    }
     if (!whole || depth <= 0)               /* I alone: its children let go of for the while (XaAES's depth 0 draws
                                              * them too: a level more than asked, each depth) */
         t[i].ob_head = t[i].ob_tail = NIL;
@@ -292,6 +352,9 @@ static short draw_clipped(OBJECT *t, short i, int depth, short x, short y, const
     t[i].ob_head = head, t[i].ob_tail = tail;
     memcpy(g_clip, keep, sizeof(g_clip));
     if (whole)
+        return r;
+kids:;
+    if (depth <= 0)
         return r;
     short in[4] = { x, y, t[i].ob_width, t[i].ob_height };
     if (!cut(in, clip))
@@ -320,7 +383,15 @@ short tos_objc_change(OBJECT *t, short obj, short resvd, short x, short y, short
         return mt_objc_change(t, obj, resvd, x, y, w, h, state, 0, aes_global);
     if (g_depth++ == 0)
         prepare(t);
-    short r = mt_objc_change(t, obj, resvd, x, y, w, h, state, redraw, aes_global);
+    short r;
+    if (not_the_aes(t, obj, 8, 0)) {         /* (the state, then the object drawn here: above) */
+        short ox, oy, clip[4] = { x, y, w, h };
+        t[obj].ob_state = (unsigned short)state;
+        mt_objc_offset(t, obj, &ox, &oy, aes_global);
+        r = draw_clipped(t, obj, 8, ox, oy, clip);
+    } else {
+        r = mt_objc_change(t, obj, resvd, x, y, w, h, state, redraw, aes_global);
+    }
     if (--g_depth == 0)
         restore();
     return r;
@@ -375,6 +446,15 @@ static short g_kept_at[4];
 void aes_screen_keep(short x, short y, short w, short h)
 {
     short vh = aes_screen_handle();
+    /* (what is on the screen of it: a copy past the screen's end is past the memory's, on an ST a bus error) */
+    if (x < 0)
+        w += x, x = 0;
+    if (y < 0)
+        h += y, y = 0;
+    if (x + w > aes_screen_width())
+        w = (short)(aes_screen_width() - x);
+    if (y + h > aes_screen_height())
+        h = (short)(aes_screen_height() - y);
     if (vh <= 0 || w <= 0 || h <= 0)
         return;
     free(g_kept.fd_addr);
@@ -409,6 +489,51 @@ void aes_screen_back(void)
     graf_mouse(M_ON, NULL);
     free(g_kept.fd_addr);
     memset(&g_kept, 0, sizeof(g_kept));
+}
+
+/* ---- the AES's files ---------------------------------------------------------------------------------------- */
+
+extern int __mint;                          /* (MiNTLib's: 0 without FreeMiNT) */
+
+short tos_rsrc_load(const char *name)
+{
+    char dos[512];
+    if (__mint || _unx2dos(name, dos, sizeof(dos)))
+        return mt_rsrc_load(name, aes_global);
+    return mt_rsrc_load(dos, aes_global);
+}
+
+/* (a tree past the file's last: EmuTOS gives an address of nothing for it, XaAES 0) */
+short tos_rsrc_gaddr(short type, short index, void *addr)
+{
+    const RSHDR *h = *(const RSHDR **)&aes_global[7];
+    if (type == R_TREE && !__mint && h && (index < 0 || index >= h->rsh_ntree)) {
+        *(void **)addr = NULL;
+        return 0;
+    }
+    return mt_rsrc_gaddr(type, index, addr, aes_global);
+}
+
+/* the scrap folder.  Without MiNT it may be a name alone (EmuTOS's, X:\CLIPBRD of the drive it started from: made here),
+ * or none (C:\CLIPBRD then, else A:'s, told to the AES as Atari's guide has it) */
+short tos_scrp_read(char *path)
+{
+    path[0] = 0;
+    short r = mt_scrp_read(path, aes_global);
+    if (__mint)
+        return r;
+    int set = r && path[0];
+    if (!set)
+        strcpy(path, Dsetdrv(Dgetdrv()) & 4 ? "C:\\CLIPBRD" : "A:\\CLIPBRD");
+    size_t n = strlen(path);
+    if (n > 3 && path[n - 1] == '\\')
+        path[--n] = 0;
+    Dcreate(path);
+    if (n > 3)
+        strcat(path, "\\");
+    if (!set)
+        mt_scrp_write(path, aes_global);
+    return 1;
 }
 
 /* ---- GemX's editor's calls (as GemX's aes.c makes them, by its AES's numbers 210..217) --------------------- */
@@ -589,9 +714,49 @@ int aesw_png(const char *path)
     return 0;
 }
 
-/* the program's stack (MiNTLib's crt0 reads it): AESXCL's forms keep big buffers on it -- MiNTLib's own 8 KB is
+/* AESXCL's own malloc, calloc and realloc (ax_int.h): an Atari's memory does run out, and a control without its few
+ * bytes is a crash.  Said, and the program ended; a large one's NULL is its caller's to see (a picture, a text) */
+static void *needed(void *p, size_t n)
+{
+    static int said;
+    if (p || !n || n >= 16384 || said)
+        return p;
+    said = 1;
+    fputs("AESXCL: not enough memory\n", stderr);
+    if (aes_global[0]) {                    /* (the AES is there, appl_init done) */
+        mt_form_alert(1, "[3][Not enough memory|for this program.][ End ]", aes_global);
+        if (!__mint)                        /* (TOS's own AES leaves an ended program's windows there) */
+            mt_wind_new(aes_global);
+        mt_appl_exit(aes_global);
+    }
+    _exit(1);
+}
+
+/* AX_EDIT_ROOM, AX_MEMO_ROOM: an eighth of them where the program began with less than 3 MB free (a 4 MB ST) */
+static long most_free(void)
+{
+    long st = Malloc(-1), tt = __mint ? Mxalloc(-1, 1) : 0;     /* (TT RAM: MiNT's, and a TT's) */
+    return tt > st ? tt : st;
+}
+
+long ax_tos_room(long n)
+{
+    static int little = -1;
+    if (little < 0)
+        little = most_free() < 3L * 1024 * 1024;
+    return little ? n / 8 : n;
+}
+
+void *ax_tos_malloc(size_t n) { return needed(malloc(n), n); }
+void *ax_tos_calloc(size_t n, size_t each) { return needed(calloc(n, each), n * each); }
+void *ax_tos_realloc(void *p, size_t n) { return needed(realloc(p, n), n); }
+
+/* the program's stack (MiNTLib's crt0 reads it; a program may have its own: long _stksize = ...): AESXCL's forms keep big buffers on it -- MiNTLib's own 8 KB is
  * not enough, and going past it is a bus error (MiNT's memory protection) */
-long _stksize = 256L * 1024;
+__attribute__((weak)) long _stksize = 256L * 1024;
+
+extern int gx_tos_names;                    /* (names_tos.c, in every program with AESXCL) */
+int *ax_tos_uses_names = &gx_tos_names;
 
 /* AXTRACE=1: where the program's text is (a crash's PC, Hatari's log, made an address in the program's map) */
 #include <mint/basepage.h>

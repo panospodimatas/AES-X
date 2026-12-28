@@ -34,6 +34,20 @@ struct ax_handler {
 
 #define AX_EDIT_ROOM    32768       /* an edit field's buffer: bytes */
 #define AX_MEMO_ROOM    262144      /* a memo's */
+#ifdef AESXCL_TOS                   /* (an Atari has little memory: tos\ax_tos.c) */
+#include <stdlib.h>
+long ax_tos_room(long n);
+void *ax_tos_malloc(size_t n);
+void *ax_tos_calloc(size_t n, size_t each);
+void *ax_tos_realloc(void *p, size_t n);
+#undef AX_EDIT_ROOM
+#undef AX_MEMO_ROOM
+#define AX_EDIT_ROOM    ((size_t)ax_tos_room(32768))
+#define AX_MEMO_ROOM    ((size_t)ax_tos_room(262144))
+#define malloc(n)       ax_tos_malloc(n)
+#define calloc(n, each) ax_tos_calloc(n, each)
+#define realloc(p, n)   ax_tos_realloc(p, n)
+#endif
 
 struct ax_form;
 

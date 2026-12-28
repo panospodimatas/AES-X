@@ -7,6 +7,9 @@
 #include <windows.h>
 #else
 #include <dirent.h>
+#ifdef AESXCL_TOS
+#include <osbind.h>
+#endif
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -160,6 +163,16 @@ char *ax_fs_drives(void)
             char d[3] = { (char)('A' + i), ':', 0 };
             add(&l, d);
         }
+#elif defined(AESXCL_TOS)                    /* (without MiNT no "/" that holds the drives: each one's folder) */
+    extern int __mint;
+    long bits = Dsetdrv(Dgetdrv());
+    for (int i = 0; i < 26 && !__mint; i++)
+        if (bits & (1L << i)) {
+            char d[3] = { '/', (char)('a' + i), 0 };
+            add(&l, d);
+        }
+    if (__mint)
+        add(&l, "/");
 #else
     add(&l, "/");
 #endif
