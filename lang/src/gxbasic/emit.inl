@@ -117,6 +117,10 @@ X em_index(Ctx *ctx, X arr, Vec *args, int line, int col);
 X em_call(Ctx *ctx, Sym *s, Proc *p, const char *me, Vec *args, int line, int col, int want);
 
 int em_self(Ctx *ctx, const char *name);
+int em_formvar(Ctx *ctx, const char *name, X *x);
+int em_formself(Ctx *ctx, Expr *e, int args);
+X em_object(Ctx *ctx, Expr *e);
+X em_autonew(Ctx *ctx, X x, Sym *s);
 
 Sym *em_lookup(Ctx *ctx, const char *name);
 

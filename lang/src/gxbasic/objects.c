@@ -232,6 +232,7 @@ X em_objcall(Ctx *ctx, X base, const char *name, Vec *args, int kind, int want, 
         f.ty = m->ty;
         f.lv = 1;
         f.sym = m;
+        f = em_autonew(ctx, f, m);          /* (Public x As New C, used from outside its class) */
         if (args != NULL && args->n > 0)
         {
             if (f.ty.k == TY_VARIANT && !f.ty.arr)
@@ -276,7 +277,7 @@ static int i_target(Ctx *ctx, Expr *lhs, X *base, const char **name, Vec **args)
         return 0;
     if (em_qualified(ctx, m, &err) != NULL || err)
         return 0;
-    *base = em_ex(ctx, m->a);
+    *base = em_object(ctx, m->a);
     if (!base->ok || !((base->ty.k == TY_OBJECT || base->ty.k == TY_VARIANT) && !base->ty.arr))
         return 0;
     *name = m->s;
@@ -308,8 +309,13 @@ int em_objassign(Ctx *ctx, Expr *lhs, Expr *rhs, int isset, int line, int col)
         return 1;
     if (m->kind == SY_VAR)
     {
-        X f = em_objcall(ctx, base, name, args, 2, 1, line, col);
-        X r = em_ex(ctx, rhs);
+        /* (As New: the variable itself, not the object it makes; x.List(1) = its List's Item) */
+        int autonew = m->autonew;
+        X f, r;
+        m->autonew = autonew && !(isset && (args == NULL || args->n == 0));
+        f = em_objcall(ctx, base, name, args, 2, 1, line, col);
+        m->autonew = autonew;
+        r = em_ex(ctx, rhs);
         if (isset)
             em_setx(ctx, f, r, line, col);
         else
@@ -344,6 +350,7 @@ void em_set(Ctx *ctx, Stmt *st)
     X lhs, rhs;
     if (st->b == NULL)
         return;
+    em_formself(ctx, st->a, 0);
     if (em_objassign(ctx, st->a, st->b, 1, st->line, st->col))
         return;
     if (st->a->kind == EX_NAME)
@@ -368,7 +375,7 @@ void em_set(Ctx *ctx, Stmt *st)
                 em_out(ctx, "%s;", c.c);
             return;
         }
-        else
+        else if (s != NULL || !em_formvar(ctx, st->a->s, &lhs))
         {
             lhs = em_ex(ctx, st->a);
         }

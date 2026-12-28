@@ -290,7 +290,24 @@ GxVar gx_ocall(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *a
     memset(&r, 0, sizeof(r));
     gx_ochk(o);
     if (o->cls->invoke == NULL || !o->cls->invoke(o, name, kind, nargs, args, &r))
-        gx_err(438);
+    {
+        /* x.Tabs.Count: a tab strip's tabs are its _Tabs (A13 V3), any other object's Tabs its own */
+        if (o->cls->invoke == NULL || strcmp(name, "_Tabs") != 0 || !o->cls->invoke(o, "Tabs", kind, nargs, args, &r))
+        {
+            /* o.List(2) of a member that takes nothing: its value's Item(2), as when its class is known */
+            GxVar v;
+            memset(&v, 0, sizeof(v));
+            if (o->cls->invoke == NULL || nargs == 0 || !(kind & GX_GET) || !o->cls->invoke(o, name, GX_GET, 0, NULL, &v))
+                gx_err(438);
+            if (v.vt != GXV_OBJECT || v.u.o == NULL)
+            {
+                gx_vfree(&v);
+                gx_err(450);
+            }
+            r = gx_ocall((GxObj *)v.u.o, "Item", GX_GET | GX_METHOD, nargs, args);
+            gx_vfree(&v);
+        }
+    }
     return r;
 }
 

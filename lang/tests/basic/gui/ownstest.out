@@ -1,0 +1,91 @@
+ 0  0 []
+ 6  3 [the]
+txt changed: Hello Wore
+ 8  0 []
+ 10  0 []
+txt changed: Hello Wore!
+ 0  11 [Hello Wore!]
+txt changed: αβγδ
+ 1  2 [βγ]
+ 0 FalseFalse[] 0 
+ 20 True[•] 1 
+ 8 True[*]
+[]True
+ 1  1 [n]
+ 2 
+-1 
+ 0 
+ 3 one=-1 two=2 three=3 
+-1  0  0 False 0 []
+ 3 one=-1 zwei=2 four=0 
+lst click 1 
+ 1 FalseTrue 1 zwei
+lst click-1 
+lst click 2 
+lst click-1 
+-1  0 
+ 0 -1 
+ 1 True
+ 3 Apple=2 fig=3 pear=1 
+many click 1 
+many click 2 
+ 1  2 TrueFalseTrue
+many click 1 
+ 1  1 FalseTrue
+Maras-1  0 
+ 4 Athens=0 Rome=0 Berlin=0 Paris=75 
+ 1  2 
+ 3  0  0 True
+ColumnHeader 1 nameName 100  0  0 
+ 1 Name 100  0 [name]
+ 2 Kind 96  0 [kind]
+ 3 Size 60  1 []
+Sort of 70 
+ListItem 1 deltak1 4.5 fileDouble
+ 2 10 1 
+ 3 1:charlie/link/(k3) 2:delta/file/40(k1) 3:Alpha/folder/11() 
+ 3 1:Alpha/folder/11() 2:charlie/link/(k3) 3:delta/file/40(k1) 
+ 1  4.5 
+ 3 1:delta/file/40(k1) 2:charlie/link/(k3) 3:Alpha/folder/11() 
+ 3 1:charlie/link/(k3) 2:Alpha/folder/11() 3:delta/file/40(k1) 
+ 4 1:Alpha/folder/11() 2:Bravo//(k4) 3:charlie/link/(k3) 4:delta/file/40(k1) 
+BravoTrueFalse
+Alpha
+True
+TrueTrueFalseTrueTrueFalse
+selected 1 
+selected 3 
+FF 80000008
+ 3  2 Truedeltadelta
+ 1 False
+ 35605 
+ 3 1:Alpha/folder/11() 2:charlie/link/(k3) 3:delta/file/40(k1) 
+ 2 Size
+ 0 
+ 2  2 First 1 Second
+tabs click 1 
+ 1 ZweitetaggedFalse
+Tab 1 Erste
+Tab 2 Zweite
+selstart 380 Invalid property value
+maxlength 380 Invalid property value
+alignment 380 Invalid property value
+multiline 383 Property is read-only
+list 381 Invalid property array index
+itemdata 381 Invalid property array index
+additem 5 Invalid procedure call or argument
+removeitem 5 Invalid procedure call or argument
+selected 381 Invalid property array index
+sorted 383 Property is read-only
+topindex 380 Invalid property value
+text 383 Property is read-only
+row 35600 Index out of bounds
+rowkey 35601 Element not found
+twice 35602 Key is not unique in collection
+subitem 380 Invalid property value
+column 35600 Index out of bounds
+view 380 Invalid property value
+select 380 Invalid property value
+tab 35600 Index out of bounds
+Alpha
+ 0 

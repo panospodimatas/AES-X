@@ -751,7 +751,7 @@ static void ud_mouse(AxControl *c, short mx, short my, short clicks, short ks, i
             break;
         }
         c->cls->mouse(c, AXM_HOLD, mx - x, my - y, 1, ks);
-        if (c->cls == &ax_paintbox_class)   /* (the program's timers go on while a button is held on it: the VCL's) */
+        if (ax_fires_own_mouse(c))   /* (the program's timers go on while a button is held on it: the VCL's) */
             run_timers(1);
         else if (ax_tick_hook)              /* (a component's own: TCodeEdit's scroll while selecting past an edge) */
             ax_tick_hook(1);
@@ -759,10 +759,10 @@ static void ud_mouse(AxControl *c, short mx, short my, short clicks, short ks, i
     ax_mouse_button = AX_MBLEFT;
 }
 
-/* the right button on a paint box with OnMouseDown and no PopupMenu (its own or a parent's): its mouse */
+/* the right button on a paint box with OnMouseDown or OnMouseUp and no PopupMenu (its own or a parent's): its mouse */
 static int right_to_paintbox(AxControl *c)
 {
-    if (c->cls != &ax_paintbox_class || !c->ev[EV_MOUSEDOWN].fn)
+    if (!ax_fires_own_mouse(c) || (!c->ev[EV_MOUSEDOWN].fn && !c->ev[EV_MOUSEUP].fn))
         return 0;
     for (AxControl *p = c; p; p = p->parent)
         if (p->popup)
@@ -1396,6 +1396,11 @@ static int message(short *m)
     }
         /* fall through: sized to that */
     case WM_SIZED:
+        if (f->sized) {
+            f->sized = 0;
+            if (m[0] == WM_SIZED && m[6] == f->sized_w && m[7] == f->sized_h && form->width == m[6] && form->height == m[7])
+                break;
+        }
         wind_set(f->whandle, WF_CURRXYWH, m[4], m[5], m[6], m[7]);
         form->left = m[4], form->top = m[5], form->width = m[6], form->height = m[7];
         ax_realign(form);
@@ -1664,6 +1669,69 @@ static void place(AxControl *form)
         form->top = dy;
 }
 
+/* ---- WindowState (A13 V3) ------------------------------------------------------------------------------------ */
+
+/* the window's own, where its system minimizes and maximizes windows (Windows's, X11's; spike/aes_win.c, linux/aes_x11.c):
+ * its state now (AX_WS*, -1 not known), and to another (0: not done, the AES's way then) */
+#if defined(_WIN32) || defined(AESXCL_X11)
+int aesw_window_state(int h);
+int aesw_set_window_state(int h, int state);
+#else
+static int aesw_window_state(int h) { (void)h; return -1; }
+static int aesw_set_window_state(int h, int state) { (void)h, (void)state; return 0; }
+#endif
+
+static int is_full(AxControl *form)
+{
+    short h = form->f->whandle, c[4], f[4];
+    wind_get(h, WF_CURRXYWH, &c[0], &c[1], &c[2], &c[3]);
+    wind_get(h, WF_FULLXYWH, &f[0], &f[1], &f[2], &f[3]);
+    return !memcmp(c, f, sizeof(c));
+}
+
+int ax_window_state(const AxControl *form)
+{
+    if (!form || !form->f)
+        return AX_WSNORMAL;
+    if (!form->f->whandle)
+        return form->f->state;
+    int s = aesw_window_state(form->f->whandle);
+    if (s == AX_WSMINIMIZED || s == AX_WSMAXIMIZED)
+        return s;
+    return is_full((AxControl *)form) ? AX_WSMAXIMIZED : AX_WSNORMAL;
+}
+
+void ax_set_window_state(AxControl *form, int state)
+{
+    if (!form || !form->f || state < AX_WSNORMAL || state > AX_WSMAXIMIZED)
+        return;
+    short h = form->f->whandle;
+    if (!h) {
+        form->f->state = state;             /* (as it opens: ax_show) */
+        return;
+    }
+    if (ax_window_state(form) == state)
+        return;
+    if (aesw_set_window_state(h, state)) {
+        short x, y, w, hh;                  /* where the system has it at once (Windows): so has the form, its
+                                             * OnResize told now and not again by the message that comes of it */
+        wind_get(h, WF_CURRXYWH, &x, &y, &w, &hh);
+        if (state != AX_WSMINIMIZED && (w != form->width || hh != form->height)) {
+            short m[8] = { WM_SIZED, 0, 0, h, x, y, w, hh };
+            message(m);
+            if (form->f)
+                form->f->sized = 1, form->f->sized_w = w, form->f->sized_h = hh;
+        }
+        return;
+    }
+    if (state == AX_WSMINIMIZED)
+        return;                             /* (an AES without icons: it stays as it is) */
+    if (is_full(form) != (state == AX_WSMAXIMIZED)) {
+        short m[8] = { WM_FULLED, 0, 0, h, 0, 0, 0, 0 };
+        message(m);
+    }
+}
+
 void ax_show(AxControl *c)
 {
     if (c->kind != AX_FORM) {
@@ -1714,6 +1782,11 @@ void ax_show(AxControl *c)
     ax_form_paint(c, NULL);
     if (f->menu)                            /* its main menu the menu bar (the system's own) */
         ax_menu_bar_show(c);
+    if (f->state != AX_WSNORMAL) {          /* (A13 V3: the WindowState it was given before) */
+        int state = f->state;
+        f->state = AX_WSNORMAL;
+        ax_set_window_state(c, state);
+    }
     ax_trace_form(c);
     ax_fire(c, EV_SHOW);
     activation();                           /* (A13: VB6's Load, Activate, then Paint) */
@@ -1863,6 +1936,10 @@ void ax_send_to_back(AxControl *c)
 {
     if (c && c->kind != AX_FORM)
         restack(c, 0);
+#ifdef WF_BOTTOM
+    else if (c && c->f && c->f->whandle)
+        wind_set(c->f->whandle, WF_BOTTOM, 0, 0, 0, 0);
+#endif
 }
 
 void ax_run(void)

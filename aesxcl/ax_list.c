@@ -404,6 +404,23 @@ static int editable(const struct listdata *d)
     return d->style != AX_CSDROPDOWNLIST;
 }
 
+OBJECT *ax_combo_tree(AxControl *c)
+{
+    struct listdata *d = c->ud;
+    return editable(d) && d->pt_ready ? d->pt : NULL;
+}
+
+char *ax_combo_buf(AxControl *c)
+{
+    struct listdata *d = c->ud;
+    return editable(d) ? d->buf : NULL;
+}
+
+long *ax_combo_changes(AxControl *c)
+{
+    return &((struct listdata *)c->ud)->changes;
+}
+
 /* the editable part's tree, at the combo box's place on the screen */
 static void combo_edit_place(AxControl *c, struct listdata *d)
 {
@@ -421,6 +438,8 @@ static void combo_edit_place(AxControl *c, struct listdata *d)
         edit_x_set_text(d->pt, 0, NULL);
         d->changes = edit_x_changes(d->pt, 0);
         d->pt_ready = 1;
+        if (c->want_sel || c->want_len)
+            ax_sel_apply(c, d->pt, 0);
     } else
         ax_edit_font(d->pt, 0, c);          /* (A6b: its Font, Color, TextHint, Alignment as they are now) */
     edit_x_hint(d->pt, 0, c->hint_text);
@@ -777,6 +796,7 @@ void ax_combo_set_text(AxControl *c, const char *s)
             d->changes = edit_x_changes(d->pt, 0);
         } else {
             snprintf(d->buf, AX_EDIT_ROOM, "%s", s);
+            c->want_sel = c->want_len = 0;
         }
         d->index = i;
     } else {
@@ -1030,7 +1050,7 @@ void ax_set_item_index(AxControl *c, int i)
         selected_only(d, i);
     d->anchor = i;
     if (i >= 0)
-        show_row(c, d, i);
+        ax_show_item(c, i);
     ax_invalidate(c);
 }
 
@@ -1089,9 +1109,45 @@ void ax_set_multi_select(AxControl *c, int on)
     }
 }
 
-static int by_text(const void *a, const void *b)
+int ax_multi_select(const AxControl *c)
 {
-    return cmp_text(*(char *const *)a, *(char *const *)b);
+    struct listdata *d = ld(c);
+    return d && d->multi;
+}
+
+/* the rows in another order: row k is the one that was order[k]; all a row has goes with it, the selection too */
+void ax_items_order(AxControl *c, const int *order)
+{
+    struct listdata *d = ld(c);
+    int n = d ? d->it.n : 0, index = -1, anchor = -1;
+    if (n < 2)
+        return;
+    struct ax_strings to = d->it;
+    to.s = malloc((size_t)to.cap * sizeof(*to.s)), to.fl = malloc((size_t)to.cap);
+    to.obj = malloc((size_t)to.cap * sizeof(*to.obj));
+    to.data = d->it.data ? malloc((size_t)to.cap * sizeof(*to.data)) : NULL;
+    for (int k = 0; k < n; k++) {
+        int i = order[k];
+        to.s[k] = d->it.s[i], to.fl[k] = d->it.fl[i], to.obj[k] = d->it.obj[i];
+        if (to.data)
+            to.data[k] = d->it.data[i];
+        if (i == d->index)
+            index = k;
+        if (i == d->anchor)
+            anchor = k;
+    }
+    free(d->it.s), free(d->it.fl), free(d->it.obj), free(d->it.data);
+    d->it = to;
+    d->index = index, d->anchor = anchor;
+    ax_list_changed(c);
+}
+
+static const struct listdata *g_sorting;
+
+static int by_text(const void *a, const void *b)        /* (equal ones as they were) */
+{
+    int i = *(const int *)a, j = *(const int *)b, r = cmp_text(g_sorting->it.s[i], g_sorting->it.s[j]);
+    return r ? r : i - j;
 }
 
 void ax_set_sorted(AxControl *c, int on)
@@ -1101,11 +1157,59 @@ void ax_set_sorted(AxControl *c, int on)
         return;
     d->sorted = on != 0;
     if (on && d->it.n > 1) {
-        qsort(d->it.s, (size_t)d->it.n, sizeof(*d->it.s), by_text);
-        memset(d->it.fl, 0, (size_t)d->it.n);
+        int *order = malloc((size_t)d->it.n * sizeof(*order));
+        for (int i = 0; i < d->it.n; i++)
+            order[i] = i;
+        g_sorting = d;
+        qsort(order, (size_t)d->it.n, sizeof(*order), by_text);
+        ax_items_order(c, order);
+        free(order);
+        for (int i = 0; i < d->it.n; i++)
+            d->it.fl[i] &= (unsigned char)~AXI_SELECTED;
         d->index = -1, d->anchor = -1;
     }
     ax_list_changed(c);
+}
+
+int ax_sorted(const AxControl *c)
+{
+    struct listdata *d = ld(c);
+    return d && d->sorted;
+}
+
+void ax_set_item_data(AxControl *c, int i, intptr_t data)
+{
+    struct listdata *d = ld(c);
+    if (!d || i < 0 || i >= d->it.n)
+        return;
+    if (!d->it.data)
+        d->it.data = calloc((size_t)d->it.cap, sizeof(*d->it.data));
+    d->it.data[i] = data;
+}
+
+intptr_t ax_item_data(const AxControl *c, int i)
+{
+    struct listdata *d = ld(c);
+    return d && d->it.data && i >= 0 && i < d->it.n ? d->it.data[i] : 0;
+}
+
+uint32_t ax_item_color(const AxControl *c, int i)
+{
+    struct listdata *d = ld(c);
+    int k = d && i >= 0 && i < d->it.n ? d->it.fl[i] >> AXI_INK_SHIFT : 0;
+    return k && k <= d->nink ? d->ink[k - 1] : AX_CLNONE;
+}
+
+void ax_show_item(AxControl *c, int i)
+{
+    struct listdata *d = ld(c);
+    if (!d || i < 0 || i >= d->it.n)
+        return;
+    if (c->kind == AX_LISTVIEW)
+        ax_lv_show_row(c, i);
+    else
+        show_row(c, d, i);
+    ax_invalidate(c);
 }
 
 void ax_set_top_index(AxControl *c, int i)
@@ -1161,6 +1265,8 @@ int ax_item_at_pos(const AxControl *c, int x, int y)
     struct listdata *d = ld(c);
     if (!d || x < 0 || x >= c->width)
         return -1;
+    if (c->kind == AX_LISTVIEW)
+        return ax_lv_item_at(c, x, y);
     int i = d->top + (y - 2) / item_h(d);
     return y >= 2 && i < d->it.n ? i : -1;
 }

@@ -778,6 +778,10 @@ static void i_control(FOut *f, XfmObj *parent, Ctl *c)
     }
     if ((strcmp(cls, "TFileListBox") == 0 || strcmp(cls, "TListBox") == 0) && i_num(c, "MultiSelect", 0) != 0)
         i_word(o, "multisel", "True");
+    if ((strcmp(cls, "TListBox") == 0 || strcmp(cls, "TComboBox") == 0 || strcmp(cls, "TDropDownList") == 0) && i_true(c, "Sorted"))
+        xfm_set(o, "Sorted", "True");
+    if (strcmp(cls, "TPictureBox") == 0 && i_true(c, "AutoSize"))
+        xfm_set(o, "AutoSize", "True");
     if (strcmp(cls, "TImage") == 0 && i_true(c, "Stretch"))
         xfm_set(o, "Stretch", "True");
     if (strcmp(cls, "TPictureBox") == 0)
@@ -807,7 +811,9 @@ static void i_control(FOut *f, XfmObj *parent, Ctl *c)
             i_word(o, "multiline", "True");
         v = i_prop(c, "PasswordChar");
         if (v != NULL && *v != '\0')
-            i_word(o, "password", "True");
+            i_text(o, "PasswordChar", v);
+        if (i_num(c, "MaxLength", 0) > 0)
+            xfm_set_int(o, "MaxLength", i_num(c, "MaxLength", 0));
         if (i_true(c, "Locked"))
             i_word(o, "readonly", "True");
     }
@@ -937,7 +943,7 @@ static void i_menu(FOut *f, XfmObj *parent, Ctl *c)
             i_menu(f, o, c->kids[i]);
     }
     if (i_prop(c, "Visible") != NULL && !i_true(c, "Visible"))
-        i_note(f->im, "%s: %s: a hidden menu is shown (set its Visible in Form_Load)", f->file, name);
+        xfm_set(o, "Visible", "False");   /* (what a PopupMenu pops up is often hidden) */
     free(key);
     free(name);
 }
@@ -1026,6 +1032,20 @@ static void i_form(VBImport *im, const char *file, const char *text, char **vbna
         i_text(form, "Caption", i_prop(root, "Caption"));
     xfm_set_int(form, "ClientWidth", i_px(i_num(root, "ClientWidth", root->width)));
     xfm_set_int(form, "ClientHeight", i_px(i_num(root, "ClientHeight", root->height)));
+    {
+        /* its frame, where and how it opens (VB6's numbers) */
+        static const char *borders[] = {"bsNone", "bsSingle", NULL, "bsDialog", "bsToolWindow", "bsSizeToolWin"};
+        int border = i_num(root, "BorderStyle", 2), start = i_num(root, "StartUpPosition", 3), state = i_num(root, "WindowState", 0);
+        if (border >= 0 && border <= 5 && borders[border] != NULL)
+            xfm_set(form, "BorderStyle", borders[border]);
+        if (start == 1 || start == 2)
+            xfm_set(form, "Position", start == 1 ? "poOwnerFormCenter" : "poScreenCenter");
+        if (state == 1 || state == 2)
+            xfm_set(form, "WindowState", state == 1 ? "wsMinimized" : "wsMaximized");
+        if (i_true(root, "KeyPreview"))
+            xfm_set(form, "KeyPreview", "True");
+        i_color(form, root, "BackColor", "Color");
+    }
     i_controls(&f, form, root->kids, root->nkids);
     i_timers(&f, form, root);
     for (i = 0; i < root->nkids; ++i)

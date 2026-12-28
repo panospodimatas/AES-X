@@ -173,7 +173,22 @@ controls. The importer keeps Tag and TabIndex. Tests: `gui\memberstest`, `gui\me
 the pointer, by the test script), `fontobject`, gxlsp's. Found on the way and fixed: `TypeOf c Is Timer` (any of
 VB6's own kinds) crashed the compiler, and now works, as `TypeName` does; `opt(1).Move x, y`, a call without
 parentheses after an index, did not compile; a label with `AutoSize = False` in its form's file was 0 wide.
-1b above is closed; 1e (the form's own) is V3's.
+1b above is closed.
+
+V3 done 2026-12-28: 1c, 1d, 1e, 1g and 1h, but hDC and PrintForm (with V6's Printer). `gx\basic\gxitems.c` (new) has the
+text box's selection, the lists' items and the objects of a list view's rows and columns and of a tab strip's tabs;
+`gxdraw.c` a picture box's and a form's drawing in one, with their scale; `gxgui.c` the form's own members and its
+`Controls` (`Controls(i)` and `Controls("name")`, from V4). The compiler gives a form's code its members without `Me`,
+the graphics methods and `Print` without an object or after a With's dot, `Scale (..)-(..)`, VB6's names for the list
+view's objects as types and the constants. AESXCL got a form's drawing under its controls, DrawStyle, DrawMode, Point,
+PaintPicture and a picture of it all, `ax_set_window_state`, `ax_popup_form`, item data, `ax_sorted`, a list view's
+styles and columns while the program runs, a selection kept until the form is open, and `WF_BOTTOM`. The importer keeps
+more (the guide lists it). Tests: `gui\ownstest`, `gui\boardtest`, `gui\clicksinput` (Windows, by the test script),
+gxlsp's. Found on the way and fixed: `Set Form1 = Nothing` did not compile; a picture box never had the right mouse
+button; setting `Sorted` lost which item was which; a class's `Public x As New C` was not made when another module
+used it first (error 91); on the Atari a procedure with On Error over 32 KB did not build. `gx\basic.ps1` now asks for
+what a program leaves unreleased, as the other platforms' runs did. Not as VB6: the mouse events' X and Y are
+pixels whatever the ScaleMode; `Tabs.Add` is not there (a page is a container of the designer's).
 
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what

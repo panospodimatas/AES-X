@@ -67,7 +67,18 @@ struct _names_t
     Vec v;
 };
 
-static const char *i_FORM_MEMBERS[] = {"Show", "Hide", "Caption", "Visible", NULL};
+/* A picture box's and a form's (gx/basic/gxdraw.c), beside its component's */
+static const char *i_DRAW_MEMBERS[] = {"AutoRedraw", "Circle", "Cls", "CurrentX", "CurrentY", "DrawMode", "DrawStyle", "DrawWidth", "FillColor", "FillStyle",
+                                       "Image", "Line", "PSet", "PaintPicture", "Picture", "Point", "Print", "Scale", "ScaleHeight", "ScaleLeft",
+                                       "ScaleMode", "ScaleTop", "ScaleWidth", "ScaleX", "ScaleY", "TextHeight", "TextWidth", NULL};
+/* gx/basic/gxitems.c's, by what they are of */
+static const char *i_TEXT_MEMBERS[] = {"SelStart", "SelLength", "SelText", "MaxLength", "PasswordChar", "Alignment", "MultiLine", "Locked", NULL};
+static const char *i_LIST_MEMBERS[] = {"AddItem", "Clear", "ItemData", "List", "ListCount", "ListIndex", "NewIndex", "RemoveItem", "Sorted", "Style", "Text",
+                                       "TopIndex", NULL};
+static const char *i_LISTBOX_MEMBERS[] = {"MultiSelect", "SelCount", "Selected", NULL};
+static const char *i_LISTVIEW_MEMBERS[] = {"Checkboxes", "ColumnHeaders", "FindItem", "FullRowSelect", "GetFirstVisible", "GridLines", "HitTest", "ListItems",
+                                           "MultiSelect", "SelectedItem", "SortKey", "SortOrder", "Sorted", "View", NULL};
+static const char *i_TABS_MEMBERS[] = {"SelectedItem", "TabCaption", "Tabs", NULL};
 static const char *i_ERR_MEMBERS[] = {"Number", "Description", "Source", "LastDllError", "Raise", "Clear", NULL};
 static const char *i_DEBUG_MEMBERS[] = {"Print", NULL};
 static const char *i_COLL_MEMBERS[] = {"Add", "Count", "Item", "Remove", NULL};
@@ -115,7 +126,7 @@ static void i_add(void *data, const char *name)
 
 /*---------------------------------------------------------------------------*/
 
-static void i_add_list(Names *ns, const char **list)
+static void i_add_list(Names *ns, const char *const *list)
 {
     for (; *list != NULL; ++list)
         i_add(ns, *list);
@@ -778,6 +789,21 @@ static void i_add_control(Names *ns, int kind, const NComp *comp)
     i_add_list(ns, every);
     if (comp->kind != NC_KIND_TIMER && comp->kind != NC_KIND_NONVISUAL && comp->kind != NC_KIND_MENUITEM)
         i_add_list(ns, shown);
+    if (comp->kind == NC_KIND_PICTURE)
+    {
+        i_add_list(ns, i_DRAW_MEMBERS);
+        i_add(ns, "AutoSize");
+    }
+    if (comp->kind == NC_KIND_EDIT || comp->kind == NC_KIND_TEXTVIEW)
+        i_add_list(ns, i_TEXT_MEMBERS);
+    if (comp->kind == NC_KIND_LISTBOX || comp->kind == NC_KIND_POPUP || comp->kind == NC_KIND_COMBO)
+        i_add_list(ns, i_LIST_MEMBERS);
+    if (comp->kind == NC_KIND_LISTBOX)
+        i_add_list(ns, i_LISTBOX_MEMBERS);
+    if (comp->kind == NC_KIND_TABLEVIEW)
+        i_add_list(ns, i_LISTVIEW_MEMBERS);
+    if (strcmp(comp->nform, "pagecontrol") == 0)
+        i_add_list(ns, i_TABS_MEMBERS);
     common = ncomp_common(comp, &n);
     for (i = 0; i < n; ++i)
     {
@@ -807,7 +833,8 @@ static void i_add_members(Names *ns, Place *pl, const Ref *r)
     case R_OBJECT:
         if (r->mod->is_form)
         {
-            i_add_list(ns, i_FORM_MEMBERS);
+            i_add_list(ns, em_formown());
+            i_add_list(ns, i_DRAW_MEMBERS);
             for (i = 0; i < r->mod->fctls.n; ++i)
                 i_add(ns, ((FCtl *)r->mod->fctls.p[i])->name);
         }
@@ -881,6 +908,8 @@ static void i_add_all(Names *ns, Place *pl)
         i_add(ns, ((Udt *)pl->mod->types.p[i])->name);
     if (pl->mod->is_class)
         i_add(ns, "Me");
+    if (pl->mod->is_form && pl->proc != NULL)
+        i_add_list(ns, em_formown());       /* (the form's own, without Me) */
     for (i = 0; pl->mod->is_form && i < pl->mod->fctls.n; ++i)
         i_add(ns, ((FCtl *)pl->mod->fctls.p[i])->name);
 

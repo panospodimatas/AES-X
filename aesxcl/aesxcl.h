@@ -322,6 +322,12 @@ int ax_border_style(const AxControl *form);
 void ax_set_form_position(AxControl *form, int pos);    /* Position: AX_PO*, as it is shown */
 int ax_form_position(const AxControl *form);
 void ax_set_key_preview(AxControl *form, int on);
+int ax_key_preview(const AxControl *form);
+/* its WindowState (A13 V3); before it is shown, the one it opens with.  Minimized where the system's windows can be
+ * (Windows, X11): elsewhere the form stays as it is */
+enum { AX_WSNORMAL, AX_WSMINIMIZED, AX_WSMAXIMIZED };
+void ax_set_window_state(AxControl *form, int state);
+int ax_window_state(const AxControl *form);
 int ax_show_modal(AxControl *form);         /* the ModalResult it closed with */
 void ax_close(AxControl *form);
 void ax_bring_to_front(AxControl *c);       /* a form: its window; a control: over the others of its parent (one with an
@@ -356,6 +362,16 @@ void ax_set_item_checked(AxControl *c, int i, int on);    /* a check list box's 
 void ax_set_item_color(AxControl *c, int i, uint32_t color);
 int ax_item_checked(const AxControl *c, int i);
 int ax_item_at_pos(const AxControl *c, int x, int y);      /* ItemAtPos: -1 none */
+/* (A13 V3) a list box's, a combo box's, a list view's: a number of the program's own with each item (0 at first), which
+ * goes with it as the list is changed or sorted; the rows in another order (row k: the one that was order[k]); an
+ * item scrolled into sight; the properties as they are */
+void ax_set_item_data(AxControl *c, int i, intptr_t data);
+intptr_t ax_item_data(const AxControl *c, int i);
+void ax_items_order(AxControl *c, const int *order);
+void ax_show_item(AxControl *c, int i);
+int ax_multi_select(const AxControl *c);
+int ax_sorted(const AxControl *c);
+uint32_t ax_item_color(const AxControl *c, int i);          /* AX_CLNONE: the theme's ink */
 
 /* ---- a combo box -------------------------------------------------------------------------------------- */
 
@@ -441,6 +457,9 @@ void ax_set_bevel_style(AxControl *c, int style);   /* AX_BVLOWERED, AX_BVRAISED
 /* ---- a header control's Sections; a list view's Columns ------------------------------------------------ */
 
 int ax_sections_add(AxControl *c, const char *text, int width);    /* its index */
+int ax_sections_insert(AxControl *c, int i, const char *text, int width);  /* before section i */
+void ax_sections_delete(AxControl *c, int i);
+void ax_sections_clear(AxControl *c);
 int ax_sections_count(const AxControl *c);
 const char *ax_section_text(const AxControl *c, int i);
 void ax_set_section_width(AxControl *c, int i, int width);
@@ -448,6 +467,7 @@ void ax_set_section_text(AxControl *c, int i, const char *text);  /* a section's
 void ax_set_section_alignment(AxControl *c, int i, int align);    /* a column's Alignment (AX_TA*): its cells too */
 void ax_set_section_sort(AxControl *c, int i, int dir);   /* its header's arrow: 1 up (ascending), -1 down, 0 none */
 int ax_section_width(const AxControl *c, int i);
+int ax_section_alignment(const AxControl *c, int i);
 int ax_clicked_section(const AxControl *c);         /* OnColumnClick's, OnSectionResize's: which; -1 none */
 
 /* ---- a list view: Items are its rows (ax_items_*: their captions; ax_item_index, ax_selected, checked) ---- */
@@ -457,9 +477,14 @@ void ax_set_view_style(AxControl *c, int style);
 int ax_columns_add(AxControl *c, const char *caption, int width);  /* (= ax_sections_add) */
 void ax_set_sub_item(AxControl *c, int item, int sub, const char *s);   /* SubItems[sub]: column sub + 1 */
 const char *ax_sub_item(const AxControl *c, int item, int sub);
+int ax_sub_items_count(const AxControl *c, int item);
 void ax_set_check_boxes(AxControl *c, int on);
 void ax_set_row_select(AxControl *c, int on);       /* (True: the whole row is the selection) */
 void ax_set_grid_lines(AxControl *c, int on);
+int ax_view_style(const AxControl *c);
+int ax_check_boxes(const AxControl *c);
+int ax_row_select(const AxControl *c);
+int ax_grid_lines(const AxControl *c);
 
 /* ---- a tree view: its nodes by number (TTreeNode); -1 none, or the top as a parent ------------------------- */
 
@@ -795,6 +820,14 @@ void ax_cv_control(AxCanvas *cv, uint32_t back);    /* a control's picture: clea
 /* a shape (0 rectangle, 1 ellipse, 2 rounded rectangle), its inside by the Brush (fill), its outline by the Pen (frame) */
 void ax_cv_shape(AxCanvas *cv, int kind, int x1, int y1, int x2, int y2, int rx, int ry, int fill, int frame);
 
+/* a picture box's and a form's drawing, VB6's way (ax_member_call: PSet, Line, Circle, Print, Cls, TextWidth ...): kept
+ * and drawn again with the control, a form's under its controls (A13 V3).  A picture painted on it (its pixels
+ * copied) into a rectangle, by a copy mode; a pixel's colour, 0xRRGGBB (AX_CLNONE outside); all of it, 0xAARRGGBB,
+ * good until it is drawn on again */
+void ax_surface_paint(AxControl *c, const uint32_t *argb, int w, int h, int x, int y, int width, int height, uint32_t rop3);
+uint32_t ax_surface_point(AxControl *c, int x, int y);
+const uint32_t *ax_surface_image(AxControl *c, int *width, int *height);
+
 /* ---- a tool bar and its tool buttons, a speed button, a bitmap button, an image (A3e) --------------------------
  * A tool bar (Align alTop) lays its children out in a row; a tool button shows its tool bar's Images[ImageIndex]
  * (and its Caption with ShowCaptions); a check-style button stays down, a Grouped one lets go of the others of its
@@ -840,6 +873,7 @@ void ax_set_short_cut(AxControl *item, const char *keys);   /* "Ctrl+O", "Shift+
 const char *ax_short_cut(const AxControl *item);
 void ax_set_radio_item(AxControl *item, int on);            /* Checked shown as a dot; one checked in its group */
 void ax_popup(AxControl *popup, int x, int y);              /* Popup(X, Y): the screen's (AES) coordinates */
+void ax_popup_form(AxControl *popup, AxControl *form, const int *x, const int *y);  /* in an open form's client area; NULL: the pointer's */
 /* a menu item's Caption, Checked, Enabled, Visible, OnClick: the common calls (ax_set_caption...); "-" is a line */
 
 /* ---- the AES's own model ----------------------------------------------------------------------------------

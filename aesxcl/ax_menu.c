@@ -567,15 +567,28 @@ void ax_set_popup_menu(AxControl *c, AxControl *popup)
         c->popup = popup && popup->kind == AX_POPUPMENU ? popup : NULL;
 }
 
+/* a bar's menu shown as a pop-up: its own tree gone, the bar's made again (the items are its objects) */
+static void popup_done(AxControl *menu)
+{
+    tree_free(menu->menu);
+    free(menu->menu);
+    menu->menu = NULL;
+    ax_menu_changed(menu);
+}
+
 void ax_popup(AxControl *menu, int x, int y)
 {
-    if (!menu || menu->kind != AX_POPUPMENU)
+    int own = menu && menu->kind == AX_MENUITEM && menu->nkids;     /* (A13 V3) a menu of the bar's: its items */
+    if (!menu || (menu->kind != AX_POPUPMENU && !own))
         return;
     ax_fire(menu, EV_POPUP);
     build_popup(menu);
     struct menutree *m = menu->menu;
-    if (!m || m->n < 2 || m->t[1].ob_head == NIL)
+    if (!m || m->n < 2 || m->t[1].ob_head == NIL) {
+        if (own)
+            popup_done(menu);
         return;
+    }
     MENU in = { m->t, 1, m->t[1].ob_head, 0, 0 }, out;
     memset(&out, 0, sizeof(out));
     if (ax_tracing()) {
@@ -598,8 +611,23 @@ void ax_popup(AxControl *menu, int x, int y)
                      ny + m->t[o].ob_y, m->t[o].ob_width, m->t[o].ob_height);
         }
     }
+    AxControl *hit = NULL;
     if (menu_popup(&in, (short)x, (short)y, &out) && out.mn_tree == m->t)
-        item_click(ax_menu_item_of(menu, out.mn_item));
+        hit = ax_menu_item_of(menu, out.mn_item);
+    if (own)
+        popup_done(menu);
+    item_click(hit);
+}
+
+/* (A13 V3) at a place of an open form's client area; x or y NULL: where the pointer is */
+void ax_popup_form(AxControl *menu, AxControl *form, const int *x, const int *y)
+{
+    short mx, my, mb, ks, wx, wy, ww, wh, h = form ? ax_window(form) : 0;
+    if (!h)
+        return;
+    graf_mkstate(&mx, &my, &mb, &ks);
+    wind_get(h, WF_WORKXYWH, &wx, &wy, &ww, &wh);
+    ax_popup(menu, x ? wx + *x : mx, y ? wy + *y : my);
 }
 
 /* ---- shortcuts --------------------------------------------------------------------------------------------- */

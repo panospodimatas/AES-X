@@ -85,12 +85,14 @@ End Sub
 | Label | Caption | |
 | Button | Caption, Value | Click |
 | Check box, option button | Caption, Value | Click |
-| Edit box | Text, Locked | Change, KeyPress, KeyDown, KeyUp, GotFocus, LostFocus |
-| Popup, combo, list box | AddItem, RemoveItem, Clear, ListCount, ListIndex, Text | Click, DblClick (list) |
+| Edit box | Text, Locked, SelStart, SelLength, SelText, MaxLength, PasswordChar, Alignment, MultiLine | Change, KeyPress, KeyDown, KeyUp, GotFocus, LostFocus |
+| Popup, combo, list box | AddItem, RemoveItem, Clear, List, ListCount, ListIndex, ItemData, NewIndex, TopIndex, Sorted, Style, Text; the list box Selected, SelCount, MultiSelect; the combo box SelStart, SelLength, SelText | Click, DblClick (list) |
+| Table view (ListView) | ListItems, ColumnHeaders, View, SelectedItem, Sorted, SortKey, SortOrder, FindItem ... (below) | Click, ItemClick, ColumnClick |
+| Page control (TabStrip) | Tabs, SelectedItem, TabCaption (below) | Click |
 | Slider, progress, up-down | Value, Min, Max | Change; Scroll (slider) |
 | Text view | Text | Change |
 | Web view | Navigate | |
-| Picture box | PSet, Line, Circle, Print, Cls, Refresh, Picture, ForeColor, BackColor, FillColor, FillStyle, DrawWidth, CurrentX, CurrentY, ScaleWidth, ScaleHeight, FontSize, FontBold | Click, DblClick, Paint |
+| Picture box | PSet, Line, Circle, Print, Cls, PaintPicture, Point, Scale and the rest of "Drawing" below; Picture, Image, AutoSize | Click, DblClick, Paint |
 | Image | Picture, Stretch | Click |
 | Shape | Shape, BorderColor, BorderWidth, BorderStyle, FillColor, FillStyle, BackColor, BackStyle | |
 | Drive list | Drive, List, ListCount, ListIndex, Refresh | Change |
@@ -125,8 +127,75 @@ every control that is drawn:
 `TypeOf c Is TextBox` and `TypeName(c)` give VB6's name of a control's kind
 (`Label`, `CommandButton`, `OptionButton`, `Frame`, `Timer` ...).
 
-A form has Caption,
-Show, Hide, `Controls`, and the events `Form_Load`, `Form_Initialize`,
+**The lists (A13).** `AddItem text[, index]`; `List(i)` can be set; `ItemData(i)`
+is a Long that goes with its item when the list is sorted or an item removed;
+`NewIndex` is where the last AddItem put it. `Sorted`, `Style`, `MultiSelect` and
+a text box's `MultiLine` are the designer's: setting one while the program runs is
+error 383, as in VB6.
+
+**The table view (VB6's ListView)** has VB6's objects:
+
+```vb
+Dim it As ListItem
+lv.ColumnHeaders.Add , "size", "Size", 60, lvwColumnRight
+Set it = lv.ListItems.Add(, "k1", "pear")
+it.SubItems(1) = "3"
+Set lv.SelectedItem = lv.ListItems("k1")
+```
+
+- `ListItems` and `ColumnHeaders`: Add, Item (by number from 1 or by key), Count,
+  Remove, Clear, `For Each`. A `ListItem` has Text, SubItems(i), ListSubItems,
+  Key, Tag, Index, Selected, Checked, ForeColor, EnsureVisible (no Bold); a
+  `ColumnHeader` Text, Width, Alignment, Key, Tag, Index, SubItemIndex.
+- `View` (`lvwReport` ...), `Sorted`, `SortKey`, `SortOrder`, `MultiSelect`,
+  `Checkboxes`, `FullRowSelect`, `GridLines`, `HitTest`, `GetFirstVisible`,
+  `FindItem`. `Icons` and `SmallIcons` are kept and not drawn.
+- `lv_ItemClick(ByVal Item As ListItem)` and
+  `lv_ColumnClick(ByVal ColumnHeader As ColumnHeader)`; with `As Long` they get
+  its number.
+- `SelectedItem` is Nothing until a row is chosen.
+
+**The page control (VB6's TabStrip)**: `Tabs(i)` or `Tabs("key")` with Caption,
+Key, Tag, Index and Selected, `Tabs.Count`, `For Each`, and `SelectedItem`. The
+pages are the designer's: no Tabs.Add.
+
+**A form's own members (A13).** In the form's code they need no `Me`, as in VB6
+(`Caption = "x"`, `Move 0, 0`, `Print "Hello"`); a name the program declares goes
+before them.
+
+- `Left`, `Top`, `Width`, `Height` and `Move`: the whole window's, in pixels
+  (set before it shows, it opens there; on Linux and the BSDs without the window
+  manager's frame); `ScaleWidth`, `ScaleHeight` its inside;
+- `WindowState` (`vbNormal`, `vbMinimized`, `vbMaximized`; minimized only where
+  the system's windows can be: Windows, X11), `KeyPreview`, `Enabled`, `Tag`,
+  `Name`, `hWnd`, `MousePointer`, `ActiveControl` (Nothing when none has it);
+- `Font` and the Font members: what is drawn on the form, not its controls';
+- `Controls(i)` from 0, `Controls("name")` (a control array's name: the array),
+  `Controls.Count`, `For Each`;
+- `PopupMenu menu[, flags[, x[, y]]]`: a menu of its menu bar, one hidden with
+  `Visible = False` too, where the mouse is or at x, y; the chosen item's Click
+  comes before the next line. The flags do nothing;
+- `SetFocus`, `ZOrder`, `Refresh`; `Icon` is kept and not shown. `PrintForm` is
+  not there.
+
+**Drawing (A13), on a form and on a picture box:**
+
+- `PSet`, `Line`, `Circle`, `Print`, `Cls`, with `ForeColor`, `BackColor`,
+  `FillColor`, `FillStyle`, `DrawWidth`, `DrawStyle`, `DrawMode` (`vbInvert`,
+  `vbXorPen` ...), `CurrentX`, `CurrentY` and the Font. In a With they start with
+  the point: `.Line (0, 0)-(9, 9), vbRed, BF`.
+- `Point(x, y)`: the colour there, -1 outside. `TextWidth`, `TextHeight`.
+- `PaintPicture picture, x, y[, width, height[, x2, y2[, width2, height2[,
+  opcode]]]]`: a picture or a part of it, stretched, or turned over by a negative
+  size; opcode `vbSrcCopy`, `vbSrcInvert` ...
+- `Image`: a Picture of what is there now. `Picture`: what is under the drawing.
+- `ScaleMode` starts as `vbPixels`; the others (twips, points, characters,
+  inches ...) count 96 pixels an inch everywhere. `Scale (x1, y1)-(x2, y2)`, or
+  `ScaleLeft`, `ScaleTop`, `ScaleWidth`, `ScaleHeight`, make coordinates of the
+  program's own; `Scale` alone goes back to pixels. `ScaleX` and `ScaleY` turn
+  a size from one unit into another. The mouse events' X and Y stay pixels.
+
+A form also has Caption, Show and Hide, and the events `Form_Load`, `Form_Initialize`,
 `Form_Resize`, `Form_Unload(Cancel)` and `Form_LanguageChange`. `Unload Me`
 closes it. Unlike VB6, a form is loaded (`Form_Load`) as its object is made,
 not when its controls or its own properties are first used, and `Unload`
@@ -148,10 +217,10 @@ comes as the last reference to the unloaded form goes, as VB6's.
   no button is held. VB6's order: MouseDown, MouseUp, then Click.
 - A slider's `Scroll` as its thumb is dragged (VB6's scroll bar's), then
   Change when it is let go. The table view's (VB6's ListView's)
-  `ItemClick(Item)` with the row (from 1), then Click; the page control's
+  `ItemClick(Item)`, then Click, and `ColumnClick(ColumnHeader)`; the page control's
   (VB6's TabStrip's) `Click` as another page is chosen.
 - The form's own: `Form_Click`, `Form_DblClick`, `Form_KeyDown`, `Form_KeyUp`,
-  `Form_KeyPress(KeyAscii)` (with `KeyPreview = True` in the `.xfm`, before
+  `Form_KeyPress(KeyAscii)` (with `KeyPreview = True`, before
   the control that has the focus; without it, when no control has it), the
   mouse events where it has no control, `Form_Activate` and
   `Form_Deactivate` as it comes to the top or leaves it, `Form_Paint`,
@@ -279,15 +348,15 @@ The 20 controls of VB6's toolbox, and what gxBasic's designer has for each:
 
 | VB6 control | gxBasic | What there is |
 | --- | --- | --- |
-| PictureBox | Picture box | Drawing (PSet, Line, Circle, Print, Cls), Picture, colours, Paint, Click, DblClick, MouseDown/Move/Up, KeyDown/Up. Holding other controls: a layout (the importer makes one). No Point, PaintPicture, other ScaleModes |
+| PictureBox | Picture box | All of "Drawing" above, Picture, Image, AutoSize, Paint, Click, DblClick, MouseDown/Move/Up, KeyDown/Up. Holding other controls: a layout (the importer makes one). No hDC |
 | Label | Label | Caption, Click |
-| TextBox | Edit box (one line or multiline) | Text, Locked, Change, KeyPress, GotFocus, LostFocus |
+| TextBox | Edit box (one line or multiline) | Text, Locked, SelStart, SelLength, SelText, MaxLength, PasswordChar, Alignment, Change, KeyPress, GotFocus, LostFocus |
 | Frame | Layout with a group title | Holds controls; no members |
 | CommandButton | Button | Caption, Value, Click |
 | CheckBox | Check box, three-state check box | Caption, Value, Click |
 | OptionButton | Radio button | Caption, Value, Click |
-| ComboBox | Combo box; popup for Style 2 | AddItem, RemoveItem, Clear, List, ListCount, ListIndex, Text, Click, Change |
-| ListBox | List box (check boxes, multiple selection) | The same, and DblClick |
+| ComboBox | Combo box; popup for Style 2 | AddItem, RemoveItem, Clear, List, ListCount, ListIndex, ItemData, NewIndex, Sorted, Text, SelStart, SelLength, SelText, Click, Change |
+| ListBox | List box (check boxes, multiple selection) | The same, Selected, SelCount, TopIndex, MultiSelect, and DblClick |
 | HScrollBar, VScrollBar | Slider (horizontal, vertical) | Value, Min, Max, Change, Scroll; a slider, not a scroll bar |
 | Timer | Timer | Interval, Enabled, Timer |
 | DriveListBox | Drive list | Drive, List, ListCount, ListIndex, Refresh, Change |
@@ -302,9 +371,9 @@ The 20 controls of VB6's toolbox, and what gxBasic's designer has for each:
 What gxBasic has beyond VB6's toolbox: the up-down, progress bar and slider
 (VB6 had them as OCX controls), the text view, the web view (VB6's WebBrowser
 control: `Navigate`), the menu bar in the designer, and `CommonDialog` as an
-object. The table view and the custom view are in the designer for C programs;
-gxBasic gives them Name, Enabled and Visible, the keys and the mouse, and the
-table view's Click and ItemClick (A13), so far.
+object; the table view and the page control, VB6's ListView and TabStrip (also
+OCX controls), with the members above. The custom view is in the designer for C
+programs; gxBasic gives it Name, Enabled and Visible, the keys and the mouse.
 
 ## Calling DLLs
 
@@ -346,10 +415,11 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (dst As Any,
   filled with spaces.
 - **Places and sizes are in pixels**, not twips (but Screen's `TwipsPerPixelX`
   and `TwipsPerPixelY`): a VB6 program that moves its controls divides by them.
-- **Drawing is in pixels and always kept:** a picture box's `ScaleMode` is
-  vbPixels, `AutoRedraw` is always True (Paint's drawing is what is not kept),
-  and a Picture's `Width` and `Height` are pixels, not HiMetric. Forms
-  themselves are not drawn on.
+- **Drawing is in pixels and always kept:** a form's and a picture box's
+  `ScaleMode` starts as vbPixels, not vbTwips, what is drawn stays whatever
+  `AutoRedraw` says (Paint's drawing is what is not kept), and a Picture's
+  `Width` and `Height` are pixels, not HiMetric. Setting `BackColor` does not
+  wipe what was drawn: `Cls` does.
 - **ShowPrinter** is not there; programs print with NAppGUI.
 
 ## On Linux
@@ -474,6 +544,9 @@ the debugger. What it does there, where it differs from Windows:
   Images, Shapes, DriveListBoxes, DirListBoxes and FileListBoxes with their
   colours, Shape, Stretch and Pattern (a PictureBox that holds controls becomes
   a layout);
+- a form's BorderStyle, StartUpPosition, WindowState, KeyPreview and BackColor,
+  a list's Sorted, a text box's MaxLength and PasswordChar, and hidden menus
+  (for PopupMenu) stay as they were;
 - what cannot (OCX controls, `.frx` lists and pictures, references) is left
   out with a note: give a picture again in the designer (the Picture row's
   "..." button).

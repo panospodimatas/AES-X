@@ -1,0 +1,30 @@
+object board: TForm
+  Left = 40
+  Top = 50
+  Caption = 'Board'
+  ClientWidth = 300
+  ClientHeight = 200
+  Position = poScreenCenter
+  object Picture1: TPictureBox
+    Left = 10
+    Top = 10
+    Width = 100
+    Height = 50
+  end
+  object Text1: TEdit
+    Left = 10
+    Top = 80
+    Width = 100
+    Height = 23
+    Text = 'some text'
+    TabOrder = 0
+  end
+  object Menu1: TMainMenu
+    object mnuEdit: TMenuItem
+      Caption = '&Edit'
+      object mnuCopy: TMenuItem
+        Caption = '&Copy'
+      end
+    end
+  end
+end

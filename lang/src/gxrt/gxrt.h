@@ -441,7 +441,8 @@ typedef enum _gxevent_t
     GXE_KEYDOWN, /* (A13) gxBasic's alone from here: not the components' NC_EV_ numbers */
     GXE_KEYUP,
     GXE_SCROLL,    /* a slider's (VB6's scroll bar's) thumb dragged */
-    GXE_ITEMCLICK  /* a table view's (VB6's ListView's) row clicked */
+    GXE_ITEMCLICK, /* a table view's (VB6's ListView's) row clicked */
+    GXE_COLUMNCLICK /* (A13 V3) its column's header clicked */
 } gxevent_t;
 
 /* (A13) A form's own events (GxFormDef's events, 1 << each; its handler's event) */
@@ -530,6 +531,8 @@ void *gx_form_xfm(const char *text);
 void gx_form_fini(GxForm *f);
 void gx_form_show(GxForm *f, int32_t modal);
 void gx_form_unload(GxObj *o);
+/* (A13 V3) an event's row or column (GXE_ITEMCLICK, GXE_COLUMNCLICK; at: from 1) as its object; the caller's to free */
+GxObj *gx_form_eventobj(GxForm *f, int32_t control, int32_t event, int32_t at);
 int gx_form_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result);
 GxObj *gx_forms(void);
 void gx_gui_init(void);

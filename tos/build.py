@@ -231,8 +231,9 @@ def programs(a):
 # gxtls.h: _Thread_local a section of its own, the green threads' -- tos\gxcompat\pthread.h)
 GX_CFLAGS = ['-std=gnu11', '-fwrapv', '-D_GNU_SOURCE', '-D__NO_MATH_INLINES', '-include', 'gxtls.h']
 # a program's C has these too: memory is reused under other types, and a Single or Double holds no more digits than its
-# type has (the 68881 keeps 80 bits)
-GX_PROG = ['-fno-strict-aliasing', '-fexcess-precision=standard']
+# type has (the 68881 keeps 80 bits); no jump tables: a procedure with On Error is one switch, and the table's 16-bit
+# steps end at 32 KB ("`switch'-statement too large")
+GX_PROG = ['-fno-strict-aliasing', '-fexcess-precision=standard', '-fno-jump-tables']
 # (its link: nanosleep and usleep the green threads', each a turn for the others meanwhile)
 GX_LDFLAGS = ['-Wl,--wrap=nanosleep,--wrap=usleep']
 GX_INC = ['include', 'include/aesxcl', 'include/gxcompat']

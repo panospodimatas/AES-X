@@ -78,14 +78,22 @@ static const char *i_message(int32_t number)
         return "Invalid use of Null";
     case 457:
         return "This key is already associated with an element of this collection";
+    case 340:
+        return "Control array element doesn't exist";
+    case 343:
+        return "Object not an array";
     case 380:
         return "Invalid property value";
     case 381:
         return "Invalid property array index";
     case 424:
         return "Object required";
+    case 383:
+        return "Property is read-only";
     case 438:
         return "Object doesn't support this property or method";
+    case 730:
+        return "Control not found";
     case 449:
         return "Argument not optional";
     case 450:

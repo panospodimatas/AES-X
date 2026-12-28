@@ -6,7 +6,9 @@
  * A picture box is AESXCL's TPictureBox, which keeps what is drawn on it (VB6's AutoRedraw = True), with VB6's
  * colours, FillStyle, DrawWidth, CurrentX and CurrentY; NappBasic's graphics methods come laid out (each point as
  * Step, X, Y; what is left out missing; Line's B 1 and BF 2): their points are made here from CurrentX, CurrentY,
- * and drawn by AESXCL's Line, Circle, PSet and Print.  Coordinates are pixels (ScaleMode 3).
+ * and drawn by AESXCL's Line, Circle, PSet and Print.  (A13 V3) A form has the same, on its ground (gxdraw_form).
+ * Coordinates are pixels (ScaleMode 3) until the program has another ScaleMode or a Scale of its own: a unit is as
+ * wide as at 96 pixels an inch (15 twips a pixel), a Scale's part of what the box is wide now.
  *
  * A shape keeps VB6's Shape, BorderColor, BorderWidth, BorderStyle, FillColor, FillStyle, BackColor and BackStyle
  * (their checks), AESXCL's TShape draws them.  An image's and a picture box's Picture is a Picture object (pixels).
@@ -53,6 +55,10 @@ struct _gxdraw_t
     char *pattern;
     int32_t cur;        /* a folder list's row of Path */
     int hidden, system;
+    /* a picture box's, a form's (A13 V3): ScaleMode (0: the corner and the size below), AutoSize */
+    int32_t mode;
+    double sl, st, sw, sh;
+    int auto_size;
 };
 
 /* LoadPicture's, and what Picture gives */
@@ -670,6 +676,8 @@ GxDraw *gxdraw_create(const int32_t kind, AxControl *c, const GxCtlDef *def, voi
     g->c = c;
     g->fire = fire;
     g->ctl = ctl;
+    g->mode = 3;
+    g->auto_size = kind == GXK_PICTURE && i_get(c, "AutoSize", 0) != 0;
     /* its picture: the form's (the .xfm's Picture.Data), or the table's (a form of gxPascal's) */
     if (def->picture != NULL && def->npicture != NULL)
     {
@@ -728,6 +736,12 @@ GxDraw *gxdraw_create(const int32_t kind, AxControl *c, const GxCtlDef *def, voi
     return g;
 }
 
+GxDraw *gxdraw_form(AxControl *form)
+{
+    static const GxCtlDef none;
+    return gxdraw_create(GXK_PICTURE, form, &none, NULL, NULL);
+}
+
 void gxdraw_destroy(GxDraw **gfx)
 {
     GxDraw *g = *gfx;
@@ -758,17 +772,44 @@ static double i_num(AxControl *c, const char *name)
     return o.type == AXV_REAL ? o.r : (double)o.i;
 }
 
-/* A point of a graphics method (Step, x, y): from CurrentX, CurrentY with Step; x, y missing: there */
+/* A scale mode's unit in pixels: twips, points, pixels, characters, inches, millimetres, centimetres, HiMetric; a
+ * container's places and sizes are in pixels; 0: the program's own Scale */
+static double i_unit(const GxDraw *g, int64_t mode, int across)
+{
+    static const double units[] = {0, 1 / 15.0, 96 / 72.0, 1, 0, 96, 96 / 25.4, 96 / 2.54, 96 / 2540.0, 1, 1};
+    if (mode == 0)
+        return across ? i_num(g->c, "ScaleWidth") / g->sw : i_num(g->c, "ScaleHeight") / g->sh;
+    return mode == 4 ? (across ? 8 : 16) : units[mode];
+}
+
+static double i_px(const GxDraw *g, double v, int across)      /* a place in its coordinates, in pixels */
+{
+    return (v - (across ? g->sl : g->st)) * i_unit(g, g->mode, across);
+}
+
+double gxdraw_pixels(const GxDraw *g, double v, int across)
+{
+    return i_px(g, v, across);
+}
+
+static double i_units(const GxDraw *g, double px, int across)
+{
+    double u = i_unit(g, g->mode, across);
+    return (u != 0 ? px / u : 0) + (across ? g->sl : g->st);
+}
+
+/* A point of a graphics method (Step, x, y), in pixels: from CurrentX, CurrentY with Step; x, y missing: there */
 static void i_point(GxDraw *g, GxVar *args, double *x, double *y)
 {
     int step = gx_v2ll(args[0]) != 0;
-    *x = i_given(args[1]) ? gx_v2d(args[1]) : 0;
-    *y = i_given(args[2]) ? gx_v2d(args[2]) : 0;
     if (step || !i_given(args[1]))
     {
-        *x += i_num(g->c, "CurrentX");
-        *y += i_num(g->c, "CurrentY");
+        *x = i_num(g->c, "CurrentX") + (i_given(args[1]) ? gx_v2d(args[1]) * i_unit(g, g->mode, 1) : 0);
+        *y = i_num(g->c, "CurrentY") + (i_given(args[2]) ? gx_v2d(args[2]) * i_unit(g, g->mode, 0) : 0);
+        return;
     }
+    *x = i_px(g, gx_v2d(args[1]), 1);
+    *y = i_px(g, gx_v2d(args[2]), 0);
 }
 
 static AxValue i_real(double r)
@@ -796,6 +837,170 @@ static void i_check(int r)
         gx_err(380);
     if (r < 0)
         gx_err(438);
+}
+
+/* ScaleMode, Scale (x1, y1)-(x2, y2), ScaleLeft ... ScaleHeight, ScaleX and ScaleY, CurrentX and CurrentY,
+ * TextWidth and TextHeight: in its own coordinates */
+static int i_scale_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
+{
+    static const char *const parts[] = {"ScaleLeft", "ScaleTop", "ScaleWidth", "ScaleHeight", "CurrentX", "CurrentY", NULL};
+    if (i_is(name, kind, GX_GET, nargs, 0, "ScaleMode"))
+    {
+        *result = gx_vfromi(g->mode, GXV_INTEGER);
+        return 1;
+    }
+    if (i_is(name, kind, GX_LET, nargs, 1, "ScaleMode") || i_is(name, kind, GX_METHOD, nargs, 0, "Scale"))
+    {
+        /* (0 is what a Scale makes it: the coordinates as they are now, the program's own) */
+        int64_t mode = nargs == 1 ? gx_v2ll(args[0]) : 3;
+        if (mode < 0 || mode > 7)
+            gx_err(380);
+        if (mode == 0 && g->mode != 0)
+        {
+            double w = i_num(g->c, "ScaleWidth") / i_unit(g, g->mode, 1), h = i_num(g->c, "ScaleHeight") / i_unit(g, g->mode, 0);
+            g->sw = w > 0 ? w : 1, g->sh = h > 0 ? h : 1;
+        }
+        else if (mode != 0)
+            g->sl = g->st = 0;
+        g->mode = (int32_t)mode;
+        return 1;
+    }
+    if (i_is(name, kind, GX_METHOD, nargs, 4, "Scale"))
+    {
+        double x1 = gx_v2d(args[0]), y1 = gx_v2d(args[1]), x2 = gx_v2d(args[2]), y2 = gx_v2d(args[3]);
+        if (x1 == x2 || y1 == y2)
+            gx_err(380);
+        g->mode = 0, g->sl = x1, g->st = y1, g->sw = x2 - x1, g->sh = y2 - y1;
+        return 1;
+    }
+    for (int i = 0; parts[i] != NULL; ++i)
+    {
+        int across = i % 2 == 0;
+        if (!gx_ieq(name, parts[i]))
+            continue;
+        if ((kind & GX_GET) && nargs == 0)
+        {
+            double v = i < 2 ? (across ? g->sl : g->st) : i >= 4 ? i_units(g, i_num(g->c, parts[i]), across)
+                     : g->mode == 0 ? (across ? g->sw : g->sh) : i_num(g->c, parts[i]) / i_unit(g, g->mode, across);
+            *result = gx_vfromd(v, GXV_SINGLE);
+            return 1;
+        }
+        if ((kind & GX_LET) && nargs == 1)
+        {
+            double v = gx_v2d(args[0]);
+            if (i >= 4)
+            {
+                AxValue a = i_real(i_px(g, v, across));
+                i_check(ax_member_set(g->c, parts[i], NULL, 0, &a));
+                return 1;
+            }
+            if (i >= 2 && v == 0)
+                gx_err(380);
+            if (g->mode != 0)
+            {
+                GxVar zero = gx_vfromi(0, GXV_LONG);
+                i_scale_invoke(g, "ScaleMode", GX_LET, 1, &zero, result);
+            }
+            *(i == 0 ? &g->sl : i == 1 ? &g->st : i == 2 ? &g->sw : &g->sh) = v;
+            return 1;
+        }
+        return 0;
+    }
+    if ((gx_ieq(name, "ScaleX") || gx_ieq(name, "ScaleY")) && (kind & (GX_GET | GX_METHOD)) && nargs >= 1 && nargs <= 3)
+    {
+        /* a size from one unit (HiMetric when not given: a Picture's) into another (its own) */
+        int across = gx_ieq(name, "ScaleX");
+        int64_t from = nargs > 1 && i_given(args[1]) ? gx_v2ll(args[1]) : 8, to = nargs > 2 && i_given(args[2]) ? gx_v2ll(args[2]) : g->mode;
+        if (from < 0 || from > 10 || to < 0 || to > 10 || ((from == 0 || to == 0) && g->mode != 0))
+            gx_err(5);
+        *result = gx_vfromd(gx_v2d(args[0]) * i_unit(g, from, across) / i_unit(g, to, across), GXV_SINGLE);
+        return 1;
+    }
+    if (i_is(name, kind, GX_GET | GX_METHOD, nargs, 1, "TextWidth") || i_is(name, kind, GX_GET | GX_METHOD, nargs, 1, "TextHeight"))
+    {
+        int across = gx_ieq(name, "TextWidth"), r;
+        GxStr s = gx_v2s(args[0]);
+        AxValue a = {AXV_STR, 0, 0, gx_cstr(s)}, v = {AXV_NONE, 0, 0, NULL};
+        r = ax_member_call(g->c, across ? "TextWidth" : "TextHeight", &a, 1, &v);
+        gx_sfree(&s);
+        i_check(r);
+        *result = gx_vfromd((double)v.i / fabs(i_unit(g, g->mode, across)), GXV_SINGLE);
+        return 1;
+    }
+    return 0;
+}
+
+/* What it draws with: AESXCL's, VB6's types */
+static int i_pen_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
+{
+    static const struct { const char *name; int32_t vt; } t[] = {{"DrawStyle", GXV_INTEGER}, {"DrawMode", GXV_INTEGER}, {"DrawWidth", GXV_INTEGER},
+        {"FillStyle", GXV_INTEGER}, {"FillColor", GXV_LONG}, {"AutoRedraw", GXV_BOOLEAN}};
+    for (size_t i = 0; i < sizeof(t) / sizeof(t[0]); ++i)
+    {
+        AxValue v = {AXV_NONE, 0, 0, NULL};
+        if (!gx_ieq(name, t[i].name))
+            continue;
+        if ((kind & GX_GET) && nargs == 0)
+        {
+            i_check(ax_member_get(g->c, t[i].name, NULL, 0, &v));
+            *result = t[i].vt == GXV_BOOLEAN ? gx_vfromb(GX_B(v.i != 0)) : gx_vfromi((int32_t)v.i, t[i].vt);
+            return 1;
+        }
+        if ((kind & GX_LET) && nargs == 1)
+        {
+            v.type = t[i].vt == GXV_BOOLEAN ? AXV_BOOL : AXV_INT;
+            v.i = t[i].vt == GXV_BOOLEAN ? gx_v2b(args[0]) != 0 : gx_v2ll(args[0]), v.r = (double)v.i;
+            i_check(ax_member_set(g->c, t[i].name, NULL, 0, &v));
+            return 1;
+        }
+        return 0;
+    }
+    return 0;
+}
+
+/* PaintPicture picture, x1, y1[, width1, height1[, x2, y2[, width2, height2[, opcode]]]]: the part of the picture at
+ * x2, y2 into the rectangle at x1, y1; one of the sizes less than 0 turns it over.  Outside the picture: nothing */
+static void i_paintpicture(GxDraw *g, int32_t nargs, GxVar *args)
+{
+    const i_Pic *p = i_picof(args[0]);
+    double v[8];                            /* x1, y1, width1, height1, x2, y2, width2, height2 in pixels */
+    int64_t rop = nargs > 9 && i_given(args[9]) ? gx_v2ll(args[9]) : 0xCC0020;
+    int n[8];
+    uint32_t *part;
+    if (p == NULL || p->px == NULL)
+        gx_err(481);
+    v[4] = v[5] = 0, v[6] = p->w, v[7] = p->h;
+    for (int i = 0; i < 8; ++i)
+        if (i < 2)
+            v[i] = i_px(g, gx_v2d(args[1 + i]), i == 0);
+        else if (1 + i < nargs && i_given(args[1 + i]))
+            v[i] = gx_v2d(args[1 + i]) * fabs(i_unit(g, g->mode, i % 2 == 0));
+        else if (i < 4)
+            v[i] = i == 2 ? p->w : p->h;
+    for (int i = 0; i < 8; ++i)
+    {
+        if (!(fabs(v[i]) < 32768))
+            gx_err(5);
+        n[i] = (int)lround(v[i]);
+    }
+    if (n[2] == 0 || n[3] == 0 || n[6] == 0 || n[7] == 0)
+        return;
+    {
+        int fx = (n[2] < 0) != (n[6] < 0), fy = (n[3] < 0) != (n[7] < 0), w = abs(n[6]), h = abs(n[7]);
+        int sx = n[6] < 0 ? n[4] - w : n[4], sy = n[7] < 0 ? n[5] - h : n[5];
+        part = calloc((size_t)w * (size_t)h, sizeof(*part));
+        if (part == NULL)
+            gx_err(7);
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x)
+            {
+                int px = sx + (fx ? w - 1 - x : x), py = sy + (fy ? h - 1 - y : y);
+                if (px >= 0 && py >= 0 && px < p->w && py < p->h)
+                    part[(size_t)y * (size_t)w + (size_t)x] = p->px[(size_t)py * (size_t)p->w + (size_t)px];
+            }
+        ax_surface_paint(g->c, part, w, h, n[2] < 0 ? n[0] + n[2] : n[0], n[3] < 0 ? n[1] + n[3] : n[1], abs(n[2]), abs(n[3]), (uint32_t)rop);
+        free(part);
+    }
 }
 
 static int i_picture_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
@@ -829,27 +1034,39 @@ static int i_picture_invoke(GxDraw *g, const char *name, int32_t kind, int32_t n
     {
         /* (Step, x, y), radius, color, start, end, aspect */
         i_point(g, args, &x, &y);
-        a[0] = i_real(x), a[1] = i_real(y), a[2] = i_real(gx_v2d(args[3])), a[3] = i_opt(args[4], 0);
+        a[0] = i_real(x), a[1] = i_real(y), a[2] = i_real(gx_v2d(args[3]) * fabs(i_unit(g, g->mode, 1))), a[3] = i_opt(args[4], 0);
         a[4] = i_opt(args[5], 1), a[5] = i_opt(args[6], 1), a[6] = i_opt(args[7], 1);
         if (a[6].type != AXV_NONE && a[6].r <= 0)
             gx_err(5);
         i_check(ax_member_call(g->c, "Circle", a, 7, NULL));
         return 1;
     }
-    if (i_is(name, kind, GX_GET, nargs, 0, "ScaleMode") || i_is(name, kind, GX_LET, nargs, 1, "ScaleMode"))
+    if (i_scale_invoke(g, name, kind, nargs, args, result) || i_pen_invoke(g, name, kind, nargs, args, result))
+        return 1;
+    if (gx_ieq(name, "PaintPicture") && (kind & GX_METHOD) && nargs >= 3 && nargs <= 10)
     {
-        /* pixels only (not in the descriptors: AESXCL's member) */
-        AxValue o = {0};
-        if (kind & GX_LET)
-        {
-            o.type = AXV_INT, o.i = gx_v2ll(args[0]);
-            i_check(ax_member_set(g->c, "ScaleMode", NULL, 0, &o));
-        }
-        else
-        {
-            i_check(ax_member_get(g->c, "ScaleMode", NULL, 0, &o));
-            *result = gx_vfromi((int32_t)o.i, GXV_INTEGER);
-        }
+        i_paintpicture(g, nargs, args);
+        return 1;
+    }
+    if (i_is(name, kind, GX_METHOD, nargs, 0, "Cls"))
+    {
+        i_check(ax_member_call(g->c, "Cls", NULL, 0, NULL));
+        return 1;
+    }
+    if (i_is(name, kind, GX_GET | GX_METHOD, nargs, 2, "Point"))
+    {
+        uint32_t px = ax_surface_point(g->c, (int)lround(i_px(g, gx_v2d(args[0]), 1)), (int)lround(i_px(g, gx_v2d(args[1]), 0)));
+        *result = gx_vfromi(px == AX_CLNONE ? -1 : (int32_t)((px & 0xFF) << 16 | (px & 0xFF00) | (px >> 16 & 0xFF)), GXV_LONG);
+        return 1;
+    }
+    if (i_is(name, kind, GX_GET, nargs, 0, "Image"))
+    {
+        /* its Picture and what was drawn on it */
+        int w, h;
+        const uint32_t *px = ax_surface_image(g->c, &w, &h);
+        GxObj *p = i_newpic(px, w, h);
+        *result = gx_vfromo(p);
+        gx_ofree(&p);
         return 1;
     }
     if (i_is(name, kind, GX_METHOD, nargs, 2, "Print"))
@@ -1200,6 +1417,21 @@ int gxdraw_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs, GxVa
         g->pw = g->pic != NULL ? p->w : 0;
         g->ph = g->pic != NULL ? p->h : 0;
         ax_set_picture_rgba(g->c, g->pic, g->pw, g->ph);
+        if (g->auto_size && g->pic != NULL)
+            ax_set_bounds(g->c, ax_left(g->c), ax_top(g->c), g->pw, g->ph);
+        return 1;
+    }
+    if (g->kind == GXK_PICTURE && g->fire != NULL && (i_is(name, kind, GX_GET, nargs, 0, "AutoSize") || i_is(name, kind, GX_LET, nargs, 1, "AutoSize")))
+    {
+        /* as big as its Picture, now and when it has another */
+        if (nargs == 0)
+        {
+            *result = gx_vfromb(GX_B(g->auto_size));
+            return 1;
+        }
+        g->auto_size = gx_v2b(args[0]) != 0;
+        if (g->auto_size && g->pic != NULL)
+            ax_set_bounds(g->c, ax_left(g->c), ax_top(g->c), g->pw, g->ph);
         return 1;
     }
     switch (g->kind)

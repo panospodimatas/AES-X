@@ -84,6 +84,7 @@ struct ax_strings {
     char **s;
     unsigned char *fl;              /* AXI_ */
     void **obj;                     /* each item's object (TStrings.Objects): a list view's sub-items */
+    intptr_t *data;                 /* the program's own number of each (ax_set_item_data); NULL: none has one */
     int n, cap;
     void (*free_obj)(void *);       /* how an object goes with its item; NULL: it stays */
 };
@@ -131,6 +132,7 @@ struct AxControl {
     char *ebuf;
     long changes;                   /* edit_x_changes as last seen */
     char *seltext;
+    int want_sel, want_len;         /* (A13 V3) its selection, in characters, until it has an editor */
     /* A3: a self-drawn component */
     const struct ax_class *cls;
     void *ud;                       /* its own state */
@@ -178,6 +180,7 @@ struct ax_form {
     int nobj;
     int dirty;                      /* the tree to build again */
     int border_style, position, key_preview;
+    int sized, sized_w, sized_h;            /* a WindowState's size, told already: the message of it to come */
     int modal, closing;
     AxControl *active, *hot;
     int placed;                     /* its place chosen once */
@@ -188,6 +191,8 @@ struct ax_form {
     struct ax_lang_prop *lang;      /* A6d: its .xfm's words, translated again when the language changes */
     int nlang;
     AxControl *wbar[2];             /* the window's own sliders (ax_form_scrollbar), [AX_SBHORIZONTAL] [AX_SBVERTICAL] */
+    struct pbxdata *surface;        /* (A13 V3) what is drawn on it, VB6's way (ax_desc.c); NULL nothing */
+    int state;                      /* WindowState while it is not open: AX_WS* */
     short wsl[2][2];                /* what the AES was last told of each: its place and size (0-1000); -1 not yet */
 };
 
@@ -360,6 +365,12 @@ struct listdata {
 #define AXI_INK_SHIFT   2
 /* the pen a row is written in: its own colour (a pen tuned to it), else PEN */
 short ax_list_ink(struct listdata *d, int i, short pen);
+OBJECT *ax_combo_tree(AxControl *c);         /* a combo box's editable part: its editor (NULL not made yet), */
+char *ax_combo_buf(AxControl *c);           /* its text (NULL: a drop-down list), */
+long *ax_combo_changes(AxControl *c);       /* its changes as last seen */
+void ax_sel_apply(AxControl *c, OBJECT *t, short o);   /* the selection given before the editor was (ax_core.c) */
+void ax_lv_show_row(AxControl *c, int i);
+int ax_lv_item_at(const AxControl *c, int x, int y);
 int ax_list_choose(AxControl *c, struct listdata *d, int i, int ks, int toggle);   /* the user's: 1 changed */
 
 /* ax_dates.c, ax_dialogs.c, ax_actions.c (A3d) */
@@ -397,12 +408,13 @@ int ax_images_file(const AxControl *list, int i, const char **path);   /* the fi
 void ax_desc_moved(AxControl *c);
 void ax_pbx_picture(AxControl *c, const uint32_t *px, int w, int h);  /* a picture box's Picture (ax_desc.c) */
 const uint32_t *ax_pbx_pixels(const AxControl *c, int *w, int *h);
+void ax_surface_draw(AxControl *form, short x, short y, short w, short h);  /* a form's ground, what was drawn on it */
+void ax_surface_free(AxControl *form);
 const struct _ncomp_t *ax_desc_comp(const AxControl *c);            /* its descriptor (ax_desc.c), NULL none */
 void ax_layout_init(AxControl *c, int ncols, int nrows);   /* ax_layout.c: a panel or group box made a grid layout */
 void ax_layout_free(AxControl *c);
 void ax_layout_arrange(AxControl *layout);           /* a composite moved or resized: its parts with it */
 void ax_grid_info(const AxControl *c, int *fcols, int *frows, int *defw, int *defh);
-void ax_sections_clear(AxControl *c);
 const char *ax_simple_text(const AxControl *c);
 AxControl *ax_splitter_target(AxControl *c);   /* the control a splitter resizes; NULL none */
 

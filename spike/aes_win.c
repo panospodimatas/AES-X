@@ -276,6 +276,12 @@ static void order_remove(int h)
     norder = k;
 }
 
+static void order_bottom(int h)
+{
+    order_remove(h);
+    order[norder++] = (short)h;
+}
+
 static void order_top(int h)
 {
     order_remove(h);
@@ -578,6 +584,21 @@ static void menu_chosen(int item)
 
 /* ---- the window procedure ---- */
 static int hwnd_handle(HWND h) { return (int)GetWindowLongPtrW(h, GWLP_USERDATA); }
+
+int aesw_window_state(int h)                /* AESXCL's WindowState: 0 normal, 1 minimized, 2 maximized; -1 no window */
+{
+    if (!win_ok(h) || !W[h].open)
+        return -1;
+    return IsIconic(W[h].hwnd) ? 1 : IsZoomed(W[h].hwnd) ? 2 : 0;
+}
+
+int aesw_set_window_state(int h, int state)
+{
+    if (!win_ok(h) || !W[h].open)
+        return 0;
+    ShowWindow(W[h].hwnd, state == 1 ? SW_MINIMIZE : state == 2 ? SW_MAXIMIZE : SW_RESTORE);
+    return 1;                               /* (WM_SIZE: a WM_SIZED comes of it, as of the user's) */
+}
 
 /* ---- native components: a window of the system's own inside an AES window (AESXCL's TCodeEdit: Scintilla) ----
  * The component makes its window a child of the AES window's (aesw_window_hwnd: and where that window's work area
@@ -1152,6 +1173,14 @@ static void do_wind_set(struct gem_slot *s)
             order_top(h);
             SetForegroundWindow(w->hwnd);
             BringWindowToTop(w->hwnd);
+        }
+        break;
+    case AWF_BOTTOM:                        /* under the others; the next one on top then */
+        if (w->open) {
+            order_bottom(h);
+            SetWindowPos(w->hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            if (order[0] != h)
+                SetForegroundWindow(W[order[0]].hwnd);
         }
         break;
     default:

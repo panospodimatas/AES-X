@@ -53,11 +53,13 @@ function Test-Gui([string] $what, [string] $exe, [string] $expected, [string] $h
     if ($inject) { $env:AESW_INJECT = $inject; $hidden = $null }
     $env:GXRT_GUI_HIDDEN = $hidden
     $env:GXRT_LOCALE = 'en-US'
+    $env:GXRT_LEAKS = '1'                # (what a program leaves unreleased: on stderr, as the other platforms' runs)
     if ($trace) { $env:AXTRACE = '1' }
     $p = Start-Process -FilePath $exe -NoNewWindow -PassThru -RedirectStandardOutput "$exe.out.txt" -RedirectStandardError "$exe.err.txt"
     $null = $p.Handle                       # (else PowerShell never gives its ExitCode)
     $done = $p.WaitForExit(60000)
     $env:GXRT_GUI_HIDDEN = $null
+    $env:GXRT_LEAKS = $null
     $env:AESW_INJECT = $null
     $env:AXTRACE = $null
     if (-not $done) { $p.Kill(); return "basic: $what FAIL (did not end in 60 s)" }

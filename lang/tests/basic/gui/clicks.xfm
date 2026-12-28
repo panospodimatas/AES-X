@@ -1,0 +1,31 @@
+object clicks: TForm
+  Caption = 'Clicks'
+  ClientWidth = 240
+  ClientHeight = 200
+  object lv: TListView
+    Left = 10
+    Top = 10
+    Width = 200
+    Height = 90
+    ViewStyle = vsReport
+    TabOrder = 0
+  end
+  object pic: TPictureBox
+    Left = 10
+    Top = 110
+    Width = 80
+    Height = 40
+  end
+  object Menu1: TMainMenu
+    object mnuEdit: TMenuItem
+      Caption = '&Edit'
+      Visible = False
+      object mnuCopy: TMenuItem
+        Caption = '&Copy'
+      end
+      object mnuPaste: TMenuItem
+        Caption = '&Paste'
+      end
+    end
+  end
+end

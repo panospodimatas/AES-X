@@ -629,6 +629,9 @@ void gx_output(NBasic *nb, const char *name, Buf *text);
 
 const char *gx_kwname(int kind);
 
+/* emit.c: the members of a form that its code has without Me (A13 V3) */
+const char *const *em_formown(void);
+
 Sym *scope_find(Scope *s, const char *name);
 
 Sym *scope_next(Sym *from, const char *name);

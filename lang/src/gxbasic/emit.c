@@ -1083,10 +1083,14 @@ static int i_resolve(Ctx *ctx, Ty *ty, int line, int col, const char *name)
                                           "VbFileAttribute", "VbCallType", "VbDateTimeFormat", "VbIMEStatus", "KeyCodeConstants", "ShiftConstants",
                                           "MouseButtonConstants", "ColorConstants", "SystemColorConstants", "MousePointerConstants",
                                           "ScaleModeConstants", "FormWindowStateConstants", "AlignmentConstants", "QueryUnloadConstants",
-                                          "LoadResConstants", "ClipBoardConstants", NULL};
+                                          "LoadResConstants", "ClipBoardConstants", "DrawModeConstants", "DrawStyleConstants", "FillStyleConstants",
+                                          "RasterOpConstants", "MenuControlConstants", "ZOrderConstants", "FormBorderStyleConstants", "ShapeConstants",
+                                          "MultiSelectConstants", "ComboBoxConstants", "ListBoxConstants", "ListViewConstants", "ListSortOrderConstants",
+                                          "ListColumnAlignmentConstants", "ListFindItemWhereConstants", "ListFindItemHowConstants", NULL};
             static const char *objs[] = {"Form", "Control", "Menu", "Timer", "CommandButton", "TextBox", "Label", "CheckBox", "OptionButton",
                                          "ComboBox", "ListBox", "Frame", "PictureBox", "Image", "HScrollBar", "VScrollBar", "Shape", "Line", "DriveListBox",
-                                         "Picture", "StdPicture", "IPictureDisp", NULL};
+                                         "Picture", "StdPicture", "IPictureDisp", "DirListBox", "FileListBox", "ListView", "ListItem", "ListItems", "ListSubItem",
+                                         "ListSubItems", "ColumnHeader", "ColumnHeaders", "TabStrip", "Tab", "Tabs", "ProgressBar", "Slider", NULL};
             static const char *com[] = {"IUnknown", "IDispatch", "IPicture", "DataObject", NULL};
             int i;
             /* A class */
@@ -1184,6 +1188,19 @@ static const char *i_classof(NBasic *nb, Ty t)
 
 /*---------------------------------------------------------------------------*/
 
+/* A variable x of the declaration s, as it is used: Dim x As New C is made then */
+X em_autonew(Ctx *ctx, X x, Sym *s)
+{
+    if (s->autonew && i_newable(s->ty))
+    {
+        x.c = ar_printf(ctx->nb, "((%s)gx_oauto((GxObj **)&%s, %s))", i_ct(s->ty), x.c, i_classof(ctx->nb, s->ty));
+        x.lv = 0;
+    }
+    return x;
+}
+
+/*---------------------------------------------------------------------------*/
+
 static X i_var(Ctx *ctx, Sym *s)
 {
     X x = em_value(s->ty.k, NULL);
@@ -1196,13 +1213,7 @@ static X i_var(Ctx *ctx, Sym *s)
         x.c = ar_printf(ctx->nb, "Me->%s", s->cname);
     else
         x.c = s->cname;
-    if (s->autonew && i_newable(s->ty))
-    {
-        /* Dim x As New C: made when first used */
-        x.c = ar_printf(ctx->nb, "((%s)gx_oauto((GxObj **)&%s, %s))", i_ct(s->ty), x.c, i_classof(ctx->nb, s->ty));
-        x.lv = 0;
-    }
-    return x;
+    return em_autonew(ctx, x, s);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1941,11 +1952,85 @@ static X i_sym(Ctx *ctx, Sym *s, Expr *e)
 
 /*---------------------------------------------------------------------------*/
 
+/* (A13 V3) Set Form1 = Nothing: the variable of the form's default instance, not the one it makes; 0 no form's name */
+int em_formvar(Ctx *ctx, const char *name, X *x)
+{
+    Sym *s = i_lookup(ctx, name, 0, 0) != NULL ? NULL : i_global(ctx, name, 0, 0, 1);
+    if (s == NULL || s->mod == NULL || !s->mod->is_form)
+        return 0;
+    *x = em_value(TY_OBJECT, ar_printf(ctx->nb, "%s__default", s->mod->name));
+    x->ty.cls = s->mod;
+    x->lv = 1;
+    return 1;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/*
+ * (A13 V3) In a form's code a name nothing declares that is one of the form's own members is Me's: Caption = "x",
+ * Move 0, 0, x = ScaleWidth. It becomes Me.name; 1 when it was one. args: written with arguments -- Left(s, 2) is
+ * the function then, as in VB6
+ */
+static const char *const i_FORM_OWN[] = {
+    "ActiveControl", "AutoRedraw", "BackColor", "Caption", "Circle", "Cls", "Controls", "CurrentX", "CurrentY", "DrawMode", "DrawStyle",
+    "DrawWidth", "Enabled", "FillColor", "FillStyle", "Font", "FontBold", "FontItalic", "FontName", "FontSize", "FontStrikethru",
+    "FontUnderline", "ForeColor", "Height", "Hide", "hWnd", "Icon", "Image", "KeyPreview", "Left", "Line", "MousePointer", "Move",
+    "Name", "PaintPicture", "Picture", "Point", "PopupMenu", "PSet", "Refresh", "Scale", "ScaleHeight", "ScaleLeft", "ScaleMode",
+    "ScaleTop", "ScaleWidth", "ScaleX", "ScaleY", "SetFocus", "Show", "Tag", "TextHeight", "TextWidth", "Top", "Visible", "Width",
+    "WindowState", "ZOrder", NULL};
+
+const char *const *em_formown(void)
+{
+    return i_FORM_OWN;
+}
+
+int em_formself(Ctx *ctx, Expr *e, int args)
+{
+    int i;
+    Expr *me;
+    if (e->kind != EX_NAME || e->suffix != 0 || ctx->mod == NULL || !ctx->mod->is_form || i_is_self(ctx, e->s) || (args && gx_eq(e->s, "Left")))
+        return 0;
+    for (i = 0; i_FORM_OWN[i] != NULL && !gx_eq(i_FORM_OWN[i], e->s); ++i)
+        ;
+    if (i_FORM_OWN[i] == NULL || i_lookup(ctx, e->s, 0, 0) != NULL || i_global(ctx, e->s, 0, 0, 1) != NULL || i_lookup(ctx, "Me", 0, 0) == NULL)
+        return 0;
+    me = ar_alloc(ctx->nb, sizeof(Expr));
+    me->kind = EX_NAME;
+    me->s = "Me";
+    me->line = e->line;
+    me->col = e->col;
+    e->kind = EX_MEMBER;
+    e->a = me;
+    return 1;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* What something is asked of (a.b.c's a.b): a tab strip's Tabs, which alone is how many it has, is then its tabs */
+X em_object(Ctx *ctx, Expr *e)
+{
+    int err;
+    if (e->kind == EX_MEMBER && gx_eq(e->s, "Tabs") && i_qualified(ctx, e, &err) == NULL && !err)
+    {
+        X ob = em_ex(ctx, e->a);
+        if (!ob.ok || ob.ty.arr || (ob.ty.k != TY_VARIANT && (ob.ty.k != TY_OBJECT || ob.ty.cls != NULL)))
+            return em_ex(ctx, e);
+        return em_objcall(ctx, ob, "_Tabs", NULL, 3, 1, e->line, e->col);
+    }
+    return em_ex(ctx, e);
+}
+
+/*---------------------------------------------------------------------------*/
+
+static X i_member(Ctx *ctx, Expr *e);
+
 static X i_name(Ctx *ctx, Expr *e)
 {
     Sym *s;
     int found = 0;
     X x;
+    if (em_formself(ctx, e, 0))
+        return i_member(ctx, e);
     s = i_lookup(ctx, e->s, e->line, e->col);
     if (s != NULL)
         return i_sym(ctx, s, e);
@@ -1972,6 +2057,7 @@ static X i_callexpr(Ctx *ctx, Expr *e, int want)
 {
     Expr *f = e->a;
     Sym *s = NULL;
+    em_formself(ctx, f, 1);
     if (f->kind == EX_MEMBER && i_vbobj(ctx, f->a))
         return em_vbobj(ctx, f->a->s, f->s, &e->args, NULL, f->line, f->col);
     if (f->kind == EX_NAME)
@@ -1999,7 +2085,7 @@ static X i_callexpr(Ctx *ctx, Expr *e, int want)
             return em_bad();
         if (s == NULL && !(f->a->kind == EX_NAME && gx_eq(f->a->s, "Err") && i_lookup(ctx, "Err", 0, 0) == NULL))
         {
-            X ob = em_ex(ctx, f->a);
+            X ob = em_object(ctx, f->a);
             if (ob.ok && (ob.ty.k == TY_OBJECT || ob.ty.k == TY_VARIANT) && !ob.ty.arr)
                 return em_objcall(ctx, ob, f->s, &e->args, want ? 3 : 1, want, e->line, e->col);
         }
@@ -2059,7 +2145,7 @@ static X i_member(Ctx *ctx, Expr *e)
         return em_errobj(ctx, e->s, NULL, e->line, e->col);
     if (i_vbobj(ctx, e->a))
         return em_vbobj(ctx, e->a->s, e->s, NULL, NULL, e->line, e->col);
-    base = em_ex(ctx, e->a);
+    base = em_object(ctx, e->a);
     if (!base.ok)
         return base;
     if ((base.ty.k == TY_OBJECT || base.ty.k == TY_VARIANT) && !base.ty.arr)
@@ -3668,7 +3754,7 @@ static void i_for(Ctx *ctx, Stmt *st)
 /* For Each x In a: over a copy of the array, in storage order */
 static void i_foreach(Ctx *ctx, Stmt *st)
 {
-    X v = em_ex(ctx, st->a), coll = em_ex(ctx, st->b), el;
+    X v = em_ex(ctx, st->a), coll = em_object(ctx, st->b), el;
     int n = ++ctx->nlabel, fromvar;
     Loop *lp;
     if (!v.ok || !coll.ok)
@@ -3790,7 +3876,7 @@ static void i_raise(Ctx *ctx, Stmt *st)
 /* With x: x once, its members as .name */
 static void i_with(Ctx *ctx, Stmt *st)
 {
-    X w = em_ex(ctx, st->a), *ref;
+    X w = em_object(ctx, st->a), *ref;
     int n = ++ctx->nlabel, kind;
     if (!w.ok)
         return;
@@ -3907,6 +3993,7 @@ static void i_call_stmt(Ctx *ctx, Stmt *st)
     Expr *f = e->kind == EX_CALL ? e->a : e;
     X x;
     int err = 0;
+    em_formself(ctx, f, e->kind == EX_CALL);
     /* Err.Raise, Err.Clear */
     if (f->kind == EX_MEMBER && f->a->kind == EX_NAME && gx_eq(f->a->s, "Err") && i_lookup(ctx, "Err", 0, 0) == NULL)
     {
@@ -3947,7 +4034,7 @@ static void i_call_stmt(Ctx *ctx, Stmt *st)
             return;
         if (q == NULL)
         {
-            X ob = em_ex(ctx, e->a);
+            X ob = em_object(ctx, e->a);
             if (ob.ok && (ob.ty.k == TY_OBJECT || ob.ty.k == TY_VARIANT) && !ob.ty.arr)
             {
                 x = em_objcall(ctx, ob, e->s, NULL, 1, 0, e->line, e->col);
@@ -4032,6 +4119,7 @@ static void i_statement(Ctx *ctx, Stmt *st)
     case ST_ASSIGN:
     {
         X lhs, rhs;
+        em_formself(ctx, st->a->kind == EX_CALL ? st->a->a : st->a, st->a->kind == EX_CALL);
         if (st->a->kind == EX_MEMBER && i_vbobj(ctx, st->a->a))
         {
             /* App.Title = ..., Screen.MousePointer = ... */
@@ -5525,7 +5613,7 @@ static void i_invoke(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits, V
             i_out(&ctx, "if ((kind & GX_GET) && nargs == 0)");
             i_out(&ctx, "{");
             ctx.indent++;
-            v = em_conv(&ctx, fx, TY_VARIANT, d->line, d->col);
+            v = em_conv(&ctx, em_autonew(&ctx, fx, m), TY_VARIANT, d->line, d->col);
             if (v.tmp != NULL)
             {
                 i_out(&ctx, "%s;", v.c);
@@ -5752,8 +5840,11 @@ static const i_Event i_CTL_EVENTS[] = {
     {"MouseMove", 4, 0, "Button As Integer, Shift As Integer, X As Single, Y As Single"},
     {"MouseUp", 4, 0, "Button As Integer, Shift As Integer, X As Single, Y As Single"},
     {"KeyDown", 2, 1, "KeyCode As Integer, Shift As Integer"}, {"KeyUp", 2, 1, "KeyCode As Integer, Shift As Integer"},
-    {"Scroll", 0, 0, ""}, {"ItemClick", 1, 0, "Item As Long"}};
+    {"Scroll", 0, 0, ""}, {"ItemClick", 1, 0, "Item As ListItem"},
+    {"ColumnClick", 1, 0, "ColumnHeader As ColumnHeader"}};
 
+#define i_ITEMCLICK 20
+#define i_COLUMNCLICK 21
 #define i_FIRST_A13 14 /* (MouseDown on: A13's, a control without them a warning, not an error as before) */
 
 static const i_Event i_FORM_EVENTS[] = {
@@ -5804,15 +5895,17 @@ static int i_takes(const FCtl *c, int event)
                k == NC_KIND_FILELIST;
     case 19:
         return k == NC_KIND_SLIDER;
-    case 20:
+    case i_ITEMCLICK:
+    case i_COLUMNCLICK:
         return k == NC_KIND_TABLEVIEW;
     default:
         return 0;
     }
 }
 
-/* Its parameters as the event has them: Integer, Long, Single or Double each, no array, optional or ParamArray */
-static int i_handler_fits(const Proc *p, int want)
+/* Its parameters as the event has them: Integer, Long, Single or Double each, no array, optional or ParamArray;
+ * object: the last may be the row or the column itself (VB6's Item As ListItem), or its number */
+static int i_handler_fits(const Proc *p, int want, int object)
 {
     int n;
     if (p->is_func || p->params.n != want)
@@ -5821,6 +5914,8 @@ static int i_handler_fits(const Proc *p, int want)
     {
         const Param *pm = p->params.p[n];
         int k = pm->ty.k;
+        if (object && n == want - 1 && k == TY_OBJECT && pm->ty.cls == NULL && !pm->ty.arr && !pm->optional && !pm->paramarray)
+            continue;
         if (pm->ty.arr || pm->optional || pm->paramarray || (k != TY_INTEGER && k != TY_LONG && k != TY_SINGLE && k != TY_DOUBLE))
             return 0;
     }
@@ -5828,8 +5923,9 @@ static int i_handler_fits(const Proc *p, int want)
 }
 
 /* The call of handler P: a control array's Index (index >= 0) first, then the event's arguments from args[]; what
- * it may change put back.  pre, call, post: the C before, the arguments, after */
-static void i_handler_call(NBasic *nb, const Proc *p, const i_Event *ev, int index, Buf *pre, Buf *call, Buf *post)
+ * it may change put back.  pre, call, post: the C before, the arguments, after.  A row or a column as an object is
+ * the control's (its number control, in the form f) */
+static void i_handler_call(NBasic *nb, const Proc *p, const i_Event *ev, int control, int index, Buf *pre, Buf *call, Buf *post)
 {
     int n, first = index >= 0 ? 1 : 0;
     for (n = 0; n < p->params.n; ++n)
@@ -5837,6 +5933,13 @@ static void i_handler_call(NBasic *nb, const Proc *p, const i_Event *ev, int ind
         const Param *pm = p->params.p[n];
         const char *ct = em_ctype(pm->ty.k);
         int a = n - first;
+        if (pm->ty.k == TY_OBJECT)
+        {
+            buf_printf(pre, "    GxObj *_a%d = gx_form_eventobj(f, %d, %d, args[%d]);\n", n, control, (int)(ev - i_CTL_EVENTS), a);
+            buf_printf(call, pm->byval ? ", _a%d" : ", &_a%d", n);
+            buf_printf(post, "    gx_ofree(&_a%d);\n", n);
+            continue;
+        }
         const char *value = a < 0 ? ar_printf(nb, "%d", index) : ar_printf(nb, "args[%d]", a);
         if (pm->byval)
         {
@@ -5917,14 +6020,14 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
             if (first)
                 vec_push(nb, &seen, p);
             want = (c->index > 0) + ev->nargs;
-            if (!i_handler_fits(p, want))
+            if (!i_handler_fits(p, want, k == i_ITEMCLICK || k == i_COLUMNCLICK))
             {
                 if (first)
                     em_err(&cc, h->line, h->col, "%s_%s takes %s", c->name, ev->name,
                            want == 0 ? "no parameters" : ar_printf(nb, "(%s%s%s)", c->index > 0 ? "Index As Integer" : "", c->index > 0 && ev->nargs > 0 ? ", " : "", ev->args));
                 continue;
             }
-            i_handler_call(nb, p, ev, c->index > 0 ? c->index - 1 : -1, &pre, &call, &post);
+            i_handler_call(nb, p, ev, i, c->index > 0 ? c->index - 1 : -1, &pre, &call, &post);
             buf_printf(out, "static void %s__e%d_%s(GxForm *f, int16_t *args)\n{\n%s%s    %s((%s)f%s);\n%s}\n", mod->name, i, ev->name, ev->nargs == 0 ? "    (void)args;\n" : "",
                        pre.p != NULL ? pre.p : "", p->cname, mod->cptr, call.p != NULL ? call.p : "", post.p != NULL ? post.p : "");
             buf_printf(&evt, "%s    {%d, %d, %s__e%d_%s}", nevt > 0 ? ",\n" : "", i, k, mod->name, i, ev->name);
@@ -5943,12 +6046,12 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
         if (h == NULL || h->kind != SY_PROC)
             continue;
         vec_push(nb, &seen, h->proc);
-        if (!i_handler_fits(h->proc, ev->nargs))
+        if (!i_handler_fits(h->proc, ev->nargs, 0))
         {
             em_err(&cc, h->line, h->col, "Form_%s takes %s", ev->name, ev->nargs == 0 ? "no parameters" : ar_printf(nb, "(%s)", ev->args));
             continue;
         }
-        i_handler_call(nb, h->proc, ev, -1, &pre, &call, &post);
+        i_handler_call(nb, h->proc, ev, -1, -1, &pre, &call, &post);
         buf_printf(&fev, "    case %d: /* Form_%s */\n    {\n%s    %s((%s)f%s);\n%s        break;\n    }\n", k, ev->name, pre.p != NULL ? pre.p : "",
                    h->proc->cname, mod->cptr, call.p != NULL ? call.p : "", post.p != NULL ? post.p : "");
         fevents |= 1u << k;

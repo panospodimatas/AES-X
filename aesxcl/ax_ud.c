@@ -82,6 +82,8 @@ short ax_ud_draw(PARMBLK *pb)
         ax_clip_push(pb->pb_x, pb->pb_y, pb->pb_w, pb->pb_h);
         c->cls->draw(c, pb->pb_x, pb->pb_y, pb->pb_w, pb->pb_h);
         ax_clip_pop();
+    } else if (c && c->kind == AX_FORM) {
+        ax_surface_draw(c, pb->pb_x, pb->pb_y, pb->pb_w, pb->pb_h);
     } else if (c && c->kind == AX_LABEL && c->word_wrap) {
         ax_clip_push(pb->pb_x, pb->pb_y, pb->pb_w, pb->pb_h);
         ax_label_wrap_draw(c, pb->pb_x, pb->pb_y);
@@ -419,6 +421,8 @@ void ax_strings_clear(struct ax_strings *l)
         if (l->obj && l->obj[i] && l->free_obj)
             l->free_obj(l->obj[i]);
     }
+    free(l->data);
+    l->data = NULL;
     l->n = 0;
 }
 
@@ -429,12 +433,18 @@ int ax_strings_insert(struct ax_strings *l, int i, const char *s)
         l->s = realloc(l->s, (size_t)l->cap * sizeof(*l->s));
         l->fl = realloc(l->fl, (size_t)l->cap);
         l->obj = realloc(l->obj, (size_t)l->cap * sizeof(*l->obj));
+        if (l->data)
+            l->data = realloc(l->data, (size_t)l->cap * sizeof(*l->data));
     }
     if (i < 0 || i > l->n)
         i = l->n;
     memmove(&l->s[i + 1], &l->s[i], (size_t)(l->n - i) * sizeof(*l->s));
     memmove(&l->fl[i + 1], &l->fl[i], (size_t)(l->n - i));
     memmove(&l->obj[i + 1], &l->obj[i], (size_t)(l->n - i) * sizeof(*l->obj));
+    if (l->data) {
+        memmove(&l->data[i + 1], &l->data[i], (size_t)(l->n - i) * sizeof(*l->data));
+        l->data[i] = 0;
+    }
     l->s[i] = ax_strdup(s);
     l->fl[i] = 0;
     l->obj[i] = NULL;
@@ -452,6 +462,8 @@ void ax_strings_delete(struct ax_strings *l, int i)
     memmove(&l->s[i], &l->s[i + 1], (size_t)(l->n - i - 1) * sizeof(*l->s));
     memmove(&l->fl[i], &l->fl[i + 1], (size_t)(l->n - i - 1));
     memmove(&l->obj[i], &l->obj[i + 1], (size_t)(l->n - i - 1) * sizeof(*l->obj));
+    if (l->data)
+        memmove(&l->data[i], &l->data[i + 1], (size_t)(l->n - i - 1) * sizeof(*l->data));
     l->n--;
 }
 

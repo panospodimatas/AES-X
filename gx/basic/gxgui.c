@@ -53,6 +53,10 @@ struct _ext_t
     int hiding;         /* the program hides it: its window's close is ours */
     int loading;        /* made, not shown yet: its Form_Load may have run */
     int unloaded;       /* Unload Me in its Form_Load: the Show that loaded it shows nothing (VB6's) */
+    GxDraw *draw;       /* (A13 V3) what is drawn on it, its Picture and its scale (gxdraw.c), made as needed */
+    GxStr tag;
+    GxObj *icon;        /* its Icon, kept: AESXCL's windows have none */
+    int32_t pointer;
 };
 
 /* A control as an object */
@@ -66,6 +70,7 @@ struct _ctl_t
     GxStr tag;          /* (A13 V2) its Tag once the program has set it (tagged) */
     int tagged;
     int32_t pointer;    /* its MousePointer, VB6's number */
+    GxItems *items;     /* (A13 V3) its rows' and columns' objects (gxitems.c) */
 };
 
 /* A control array: its elements by index (NULL where none); they are the form's, not its */
@@ -337,6 +342,7 @@ static int i_ctl_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs,
 
 static void i_ctl_fields(GxObj *o)
 {
+    gxitems_free(&((i_Ctl *)o)->items);
     gxbind_fini(&((i_Ctl *)o)->b);
     gx_sfree(&((i_Ctl *)o)->tag);
 }
@@ -534,6 +540,7 @@ void gx_form_fini(GxForm *f)
         if (c != NULL)
         {
             gxbind_stop(&c->b);
+            gxitems_free(&c->items);
             nctl_fini(&c->b.nc);            /* (a control's object may outlive its form) */
         }
     }
@@ -548,6 +555,9 @@ void gx_form_fini(GxForm *f)
     f->layout = NULL;
     if (x != NULL)
     {
+        gxdraw_destroy(&x->draw);
+        gx_sfree(&x->tag);
+        gx_ofree(&x->icon);
         gx_sfree(&x->caption);
         free(x->binds);
         free(x);
@@ -621,7 +631,71 @@ void gx_form_unload(GxObj *o)
     }
 }
 
-/* A form's own members: Show [modal], Hide, Controls, Caption, Visible */
+/* Its Controls (A13 V3): Count, Item(i) from 0 or by name (a control array's name: the array), For Each */
+typedef struct _ctls_t i_Ctls;
+struct _ctls_t
+{
+    GxObj base;
+    GxForm *form;
+};
+
+static void i_ctls_fields(GxObj *o)
+{
+    gx_ofree((GxObj **)&((i_Ctls *)o)->form);
+}
+
+static int i_ctls_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
+{
+    GxForm *f = ((i_Ctls *)o)->form;
+    int32_t n = f->def->nctl;
+    if (gx_ieq(name, "Count") && (kind & GX_GET) && nargs == 0)
+    {
+        *result = gx_vfromi(n, GXV_LONG);
+        return 1;
+    }
+    if (gx_ieq(name, "Item") && (kind & (GX_GET | GX_METHOD)) && nargs == 1)
+    {
+        int32_t i = 0, array = 0;
+        if (args[0].vt == GXV_STRING)
+        {
+            GxStr s = gx_v2s(args[0]);
+            while (i < n && !gx_ieq(gx_cstr(s), f->def->ctl[i].name))
+                i++;
+            gx_sfree(&s);
+            if (i == n)
+                gx_err(730);
+            array = f->def->ctl[i].index >= 0;
+        }
+        else
+        {
+            int64_t at = gx_v2ll(args[0]);
+            if (at < 0 || at >= n)
+                gx_err(340);
+            i = (int32_t)at;
+        }
+        *result = gx_vfromo(*(GxObj **)((char *)f + (array ? f->def->ctl[i].array : f->def->ctl[i].field)));
+        return 1;
+    }
+    if (gx_ieq(name, "_NewEnum") && (kind & GX_GET) && nargs == 0)
+    {
+        GxVar *items = calloc((size_t)n + 1, sizeof(GxVar));
+        for (int32_t i = 0; i < n; ++i)
+            items[i] = gx_vfromo(*(GxObj **)((char *)f + f->def->ctl[i].field));
+        result->vt = GXV_ARRAY | GXV_VARIANT;
+        result->u.a = gx_varray(n, items);
+        for (int32_t i = 0; i < n; ++i)
+            gx_vfree(&items[i]);
+        free(items);
+        return 1;
+    }
+    return 0;
+}
+
+static const GxClass i_CONTROLS = {"Controls", sizeof(i_Ctls), NULL, NULL, i_ctls_fields, i_ctls_invoke, NULL};
+
+static int i_form_more(GxForm *f, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result);
+
+/* A form's own members: Show [modal], Hide, Controls, Caption, Visible; (A13 V3) i_form_more's */
 int gx_form_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
 {
     GxForm *f = (GxForm *)o;
@@ -638,22 +712,21 @@ int gx_form_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVa
         i_hide(f);
         return 1;
     }
-    if (gx_ieq(name, "Controls") && (kind & GX_GET) && nargs == 0)
+    if (gx_ieq(name, "Controls") && (kind & (GX_GET | GX_METHOD)) && nargs <= 1)
     {
-        GxObj *c = gx_onew(&gx_collection_class);
-        for (int32_t i = 0; i < f->def->nctl; ++i)
+        i_Ctls *c;
+        if (nargs == 1)
         {
-            GxObj *ctl = *(GxObj **)((char *)f + f->def->ctl[i].field);
-            GxVar v, r = gx_vfromi(0, GXV_EMPTY);
-            if (ctl == NULL)
-                continue;
-            v = gx_vfromo(ctl);
-            gx_collection_class.invoke(c, "Add", GX_METHOD, 1, &v, &r);
-            gx_vfree(&v);
-            gx_vfree(&r);
+            /* Controls(i), Controls("name"): without the object, which an error (no such control) would leave behind */
+            i_Ctls all;
+            memset(&all, 0, sizeof(all));
+            all.form = f;
+            return i_ctls_invoke((GxObj *)&all, "Item", GX_GET, 1, args, result);
         }
-        *result = gx_vfromo(c);
-        gx_ofree(&c);
+        c = (i_Ctls *)gx_onew(&i_CONTROLS);
+        c->form = (GxForm *)gx_oref((GxObj *)f);
+        *result = gx_vfromo((GxObj *)c);
+        gx_ofree((GxObj **)&c);
         return 1;
     }
     if (gx_ieq(name, "Caption") && (kind & GX_GET) && nargs == 0)
@@ -681,7 +754,7 @@ int gx_form_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVa
             i_hide(f);
         return 1;
     }
-    return 0;
+    return x != NULL && i_form(f) != NULL && i_form_more(f, name, kind, nargs, args, result);
 }
 
 /* ---- controls ------------------------------------------------------------------------------------------------ */
@@ -921,14 +994,14 @@ static void i_setcontainer(i_Ctl *c, GxObj *to)
 }
 
 /* MousePointer: VB6's numbers, AESXCL's Cursor; vbCustom (99) has no MouseIcon: the default */
-static void i_setpointer(i_Ctl *c, int64_t vb)
+static void i_setpointer(AxControl *a, int32_t *pointer, int64_t vb)
 {
     static const signed char cr[16] = {AX_CRDEFAULT, AX_CRARROW, AX_CRCROSS, AX_CRIBEAM, AX_CRARROW, AX_CRSIZEALL, AX_CRSIZENESW,
         AX_CRSIZENS, AX_CRSIZENWSE, AX_CRSIZEWE, AX_CRUPARROW, AX_CRHOURGLASS, AX_CRNO, AX_CRAPPSTART, AX_CRHELP, AX_CRSIZEALL};
     if ((vb < 0 || vb > 15) && vb != 99)
         gx_err(380);
-    c->pointer = (int32_t)vb;
-    ax_set_cursor(nctl_control(&c->b.nc), vb == 99 ? AX_CRDEFAULT : cr[vb]);
+    *pointer = (int32_t)vb;
+    ax_set_cursor(a, vb == 99 ? AX_CRDEFAULT : cr[vb]);
 }
 
 /* ToolTipText, the Font's parts and the colours: AESXCL's by name; 0 none of them */
@@ -996,6 +1069,16 @@ static const char *i_typename(const i_Ctl *c)
         return "Frame";
     cls = ax_class_name(a);
     return cls != NULL && *cls != 0 ? cls + (*cls == 'T') : "Control";
+}
+
+/* hWnd: its form's window (AESXCL draws the controls): Windows's handle, elsewhere the AES's; 0 while not shown */
+static int32_t i_hwnd(GxForm *f)
+{
+    int32_t h = ax_window(i_form(f));
+#if defined(_WIN32)
+    h = h > 0 ? (int32_t)(intptr_t)aesw_window_hwnd(h, NULL, NULL) : 0;
+#endif
+    return h;
 }
 
 /* A member the control's own component has not: every control's (Tag and Parent a menu item's and a timer's too) */
@@ -1088,7 +1171,7 @@ static int i_common(i_Ctl *c, const char *name, int32_t kind, int32_t nargs, GxV
         if (nargs == 0)
             *result = gx_vfromi(c->pointer, GXV_INTEGER);
         else
-            i_setpointer(c, gx_v2ll(args[0]));
+            i_setpointer(a, &c->pointer, gx_v2ll(args[0]));
         return 1;
     }
     if (i_is(name, kind, GX_GET, nargs, 0, "Container", NULL))
@@ -1103,12 +1186,7 @@ static int i_common(i_Ctl *c, const char *name, int32_t kind, int32_t nargs, GxV
     }
     if (i_is(name, kind, GX_GET, nargs, 0, "hWnd", NULL))
     {
-        /* its form's window (AESXCL draws the controls): Windows's handle, elsewhere the AES's; 0 while not shown */
-        int32_t h = ax_window(i_form(c->form));
-#if defined(_WIN32)
-        h = h > 0 ? (int32_t)(intptr_t)aesw_window_hwnd(h, NULL, NULL) : 0;
-#endif
-        *result = gx_vfromi(h, GXV_LONG);
+        *result = gx_vfromi(i_hwnd(c->form), GXV_LONG);
         return 1;
     }
     if (i_is(name, kind, GX_GET, nargs, 0, "Font", NULL))
@@ -1124,6 +1202,180 @@ static int i_common(i_Ctl *c, const char *name, int32_t kind, int32_t nargs, GxV
         return 1;
     }
     return i_look(a, name, kind, nargs, args, result);
+}
+
+/* (A13 V3) The form's: its place and size (the whole window's, in pixels), WindowState, KeyPreview, ActiveControl,
+ * PopupMenu, SetFocus, ZOrder, its looks; what is drawn on it and its Picture (gxdraw.c) */
+static int i_form_more(GxForm *f, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
+{
+    static const char *const places[] = {"Left", "Top", "Width", "Height"};
+    i_Ext *x = i_ext(f);
+    AxControl *a = i_form(f);
+    int get = (kind & GX_GET) && nargs == 0, let = (kind & GX_LET) && nargs == 1, at[4], change = 0;
+    at[0] = ax_left(a), at[1] = ax_top(a), at[2] = ax_width(a), at[3] = ax_height(a);
+    for (int i = 0; i < 4; ++i)
+        if (gx_ieq(name, places[i]))
+        {
+            if (get)
+            {
+                *result = gx_vfromi(at[i], GXV_LONG);
+                return 1;
+            }
+            if (!let)
+                return 0;
+            at[i] = i_pixels(args[0], i < 2 ? -32768 : 0);
+            change = i < 2 ? 2 : 1;
+        }
+    if (gx_ieq(name, "Move") && (kind & GX_METHOD) && nargs >= 1 && nargs <= 4)
+        for (int i = 0; i < 4; ++i)
+            if (i_given(nargs, args, i))
+            {
+                at[i] = i_pixels(args[i], i < 2 ? -32768 : 0);
+                change |= i < 2 ? 2 : 1;
+            }
+    if (change != 0)
+    {
+        if (change & 2)
+            ax_set_form_position(a, AX_PODESIGNED);     /* (not in the screen's middle any more, when it shows) */
+        ax_set_bounds(a, at[0], at[1], at[2], at[3]);
+        return 1;
+    }
+    if (gx_ieq(name, "Name") && get)
+    {
+        i_setstr(result, ((GxObj *)f)->cls->name);
+        return 1;
+    }
+    if (gx_ieq(name, "Tag") && (get || let))
+    {
+        if (get)
+            *result = gx_vfroms(x->tag);
+        else
+        {
+            GxStr s = gx_v2s(args[0]);
+            gx_smove(&x->tag, &s);
+        }
+        return 1;
+    }
+    if (gx_ieq(name, "Enabled") && (get || let))
+    {
+        if (get)
+            *result = gx_vfromb(GX_B(ax_enabled(a)));
+        else
+            ax_set_enabled(a, gx_v2b(args[0]) != 0);
+        return 1;
+    }
+    if (gx_ieq(name, "KeyPreview") && (get || let))
+    {
+        if (get)
+            *result = gx_vfromb(GX_B(ax_key_preview(a)));
+        else
+            ax_set_key_preview(a, gx_v2b(args[0]) != 0);
+        return 1;
+    }
+    if (gx_ieq(name, "WindowState") && (get || let))
+    {
+        /* vbNormal, vbMinimized, vbMaximized: AESXCL's numbers */
+        int64_t s = let ? gx_v2ll(args[0]) : 0;
+        if (s < 0 || s > 2)
+            gx_err(380);
+        if (get)
+            *result = gx_vfromi(ax_window_state(a), GXV_INTEGER);
+        else
+            ax_set_window_state(a, (int)s);
+        return 1;
+    }
+    if (gx_ieq(name, "MousePointer") && (get || let))
+    {
+        if (get)
+            *result = gx_vfromi(x->pointer, GXV_INTEGER);
+        else
+            i_setpointer(a, &x->pointer, gx_v2ll(args[0]));
+        return 1;
+    }
+    if (gx_ieq(name, "ActiveControl") && get)
+    {
+        AxControl *c = ax_active_control(a);
+        *result = gx_vfromo(c != NULL ? (GxObj *)i_ctl_of(f, c) : NULL);
+        return 1;
+    }
+    if (gx_ieq(name, "hWnd") && get)
+    {
+        *result = gx_vfromi(i_hwnd(f), GXV_LONG);
+        return 1;
+    }
+    if (gx_ieq(name, "Icon"))
+    {
+        if (get)
+        {
+            *result = gx_vfromo(x->icon);
+            return 1;
+        }
+        if ((kind & (GX_SET | GX_LET)) && nargs == 1)
+        {
+            GxObj *o = gx_oref(gx_vobj(args[0]));
+            gx_ofree(&x->icon);
+            x->icon = o;
+            return 1;
+        }
+        return 0;
+    }
+    if (gx_ieq(name, "Font"))
+    {
+        if (get)
+        {
+            GxObj *o = gx_font_of((GxObj *)f);
+            *result = gx_vfromo(o);
+            gx_ofree(&o);
+            return 1;
+        }
+        if ((kind & (GX_SET | GX_LET)) && nargs == 1)
+        {
+            gx_font_give(gx_vobj(args[0]), (GxObj *)f);
+            return 1;
+        }
+        return 0;
+    }
+    if (i_is(name, kind, GX_METHOD, nargs, 0, "Refresh", NULL))
+    {
+        ax_repaint(a);
+        return 1;
+    }
+    if (i_is(name, kind, GX_METHOD, nargs, 0, "SetFocus", NULL))
+    {
+        if (!f->shown)
+            gx_err(5);
+        if (!i_HIDDEN)
+            ax_bring_to_front(a);
+        return 1;
+    }
+    if (gx_ieq(name, "ZOrder") && (kind & GX_METHOD) && nargs <= 1)
+    {
+        int64_t back = i_given(nargs, args, 0) ? gx_v2ll(args[0]) : 0;
+        if (back != 0 && back != 1)
+            gx_err(380);
+        if (!i_HIDDEN)
+            back ? ax_send_to_back(a) : ax_bring_to_front(a);
+        return 1;
+    }
+    if (x->draw == NULL)
+        x->draw = gxdraw_form(a);
+    if (gx_ieq(name, "PopupMenu") && (kind & GX_METHOD) && nargs >= 1 && nargs <= 5)
+    {
+        /* menu[, flags[, x[, y[, boldcommand]]]]: the menu's items, where the pointer is or at x, y; what is chosen
+         * has its Click before this comes back.  The flags and the bold one have no say here */
+        GxObj *m = gx_ochk(gx_vobj(args[0]));
+        int px = 0, py = 0;
+        if (m->cls != &i_CONTROL || ((i_Ctl *)m)->b.kind != GXK_MENUITEM)
+            gx_err(13);
+        if (i_given(nargs, args, 2))
+            px = (int)gxdraw_pixels(x->draw, gx_v2d(args[2]), 1);
+        if (i_given(nargs, args, 3))
+            py = (int)gxdraw_pixels(x->draw, gx_v2d(args[3]), 0);
+        if (!i_HIDDEN)
+            ax_popup_form(nctl_control(&((i_Ctl *)m)->b.nc), a, i_given(nargs, args, 2) ? &px : NULL, i_given(nargs, args, 3) ? &py : NULL);
+        return 1;
+    }
+    return gxdraw_invoke(x->draw, name, kind, nargs, args, result, &change) || (!gx_ieq(name, "ToolTipText") && i_look(a, name, kind, nargs, args, result));
 }
 
 static int i_ctl_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
@@ -1165,7 +1417,31 @@ static int i_ctl_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs,
             return 1;
         }
     }
+    {
+        int32_t event;
+        if (gxitems_invoke(&c->items, &c->b, name, kind, nargs, args, result, &event))
+        {
+            if (event >= 0)
+                i_fire(c, event);
+            return 1;
+        }
+    }
     return i_member(c, name, kind, nargs, args, result) || i_common(c, name, kind, nargs, args, result);
+}
+
+GxObj *gx_form_eventobj(GxForm *f, int32_t control, int32_t event, int32_t at)
+{
+    i_Ctl *c = *(i_Ctl **)((char *)f + f->def->ctl[control].field);
+    return c != NULL ? gxitems_event(&c->items, &c->b, event, at) : NULL;
+}
+
+AxControl *gxgui_control(GxObj *o)
+{
+    if (o == NULL)
+        return NULL;
+    if (o->cls == &i_CONTROL)
+        return nctl_control(&((i_Ctl *)o)->b.nc);
+    return gx_typeofs(o, "Form") ? i_form((GxForm *)o) : NULL;
 }
 
 /* ---- MsgBox, InputBox ---------------------------------------------------------------------------------------- */

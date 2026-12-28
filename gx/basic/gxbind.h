@@ -63,7 +63,9 @@ void gxbind_fini(GxBind *b);
 
 /* fire(ctl, event): the control's handlers of an event (gxevent_t); NULL when the kind has nothing more */
 GxDraw *gxdraw_create(const int32_t kind, AxControl *c, const GxCtlDef *def, void (*fire)(void *ctl, int32_t event), void *ctl);
+GxDraw *gxdraw_form(AxControl *form);       /* (A13 V3) a form's: what a picture box has, on the form's ground */
 void gxdraw_destroy(GxDraw **gfx);
+double gxdraw_pixels(const GxDraw *g, double v, int across);  /* a place in a form's coordinates */
 
 /* A member of the control's kind: 0 when it has none of that name; *change: the program changed the drive */
 int gxdraw_invoke(GxDraw *gfx, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result, int *change);
@@ -72,6 +74,19 @@ GxObj *gxdraw_loadpicture(GxStr path);
 void gxdraw_clip_set(GxObj *pic);           /* Clipboard.SetData, GetData, GetFormat(vbCFBitmap) (A6c) */
 GxObj *gxdraw_clip_get(void);
 int gxdraw_clip_has(void);
+
+/* ---- gxitems.c (A13 V3): a text box's selection, a list's List(i), ItemData, a list view's ListItems and
+ * ColumnHeaders, a tab strip's tabs ---- */
+
+typedef struct _gxitems_t GxItems;          /* a control's, made as it is needed */
+
+/* A member of the control's kind: 0 when it has none of that name; *event: what it made happen (gxevent_t), -1 nothing */
+int gxitems_invoke(GxItems **items, const GxBind *b, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result, int32_t *event);
+void gxitems_free(GxItems **items);         /* before its control goes */
+/* An event's argument as an object: a list view's row clicked, its column (at: from 1); NULL none; the caller's to free */
+GxObj *gxitems_event(GxItems **items, const GxBind *b, int32_t event, int32_t at);
+
+AxControl *gxgui_control(GxObj *o);         /* gxgui.c: a form's control's, a form's AESXCL one; NULL neither */
 
 /* What the user did, its own first (a folder list's double click opens the folder): 1 when it was its */
 int gxdraw_event(GxDraw *gfx, int32_t event);

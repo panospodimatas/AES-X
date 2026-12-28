@@ -1,0 +1,59 @@
+Board Board Board Board
+Board two 9 
+a tag TrueFalseFalse
+TrueFalse
+ 100  120  330  260 
+ 20 True
+ 8  9  350  260 func
+ 0 
+ 2 
+ 0  0 
+ 11 TrueTrue
+FFFF 30201
+Monaspace Neon 14 TrueFalseFalse
+ 9 False
+Picture1 Text1 mnuEdit mnuCopy 
+True 3  0  0  300  200 
+FF FFFFFF-1 -1 
+ 50  40 
+ 115  35 FF0000 FFFFFF
+FF00 FF00
+FFFF00 0  150  100 
+ 3  2  13 
+FFFF00 FF 6 
+ 0 -1  1  2 -2 
+ 0  0 FF00FF
+FF00FF 150  100  0  300 
+ 0  30  200  30 
+ 3  96  1  96  72 
+ 4500  3000 
+ 0  0 FFFFFF
+ 0 TrueTrueTrue
+TrueTrue
+FF FF0000True
+ 100  50  1 
+FF FF0000 FFFFFF
+FF FF0000
+FF0000 FF
+ 100 FF FF0000 300 
+ 0 FFFFFF
+ 100 True
+FF00 FFFFFF 10 True
+ 5 local 8 Truea tag
+some text Picture1 4 Controls
+windowstate 380 Invalid property value
+width 380 Invalid property value
+scalemode 380 Invalid property value
+scalewidth 380 Invalid property value
+scale 380 Invalid property value
+drawmode 380 Invalid property value
+drawstyle 380 Invalid property value
+popupmenu 13 Type mismatch
+paintpicture 481 Invalid picture
+nothere 438 Object doesn't support this property or method
+mousepointer 380 Invalid property value
+controls 340 Control array element doesn't exist
+controlname 730 Control not found
+FF
+the default one 40 
+Board

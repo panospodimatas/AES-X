@@ -45,6 +45,15 @@ Sub Main()
     t2.Run 4
     Debug.Print l.Total
     Set tk = Nothing
+    ' A member named Tabs, by its class and late bound (a tab strip's Tabs is a number and a collection)
+    Dim o As Object
+    Set o = c
+    c.Tabs.Add 7
+    o.Tabs.Add 8
+    Debug.Print c.Tabs.Count; o.Tabs.Count; o.Tabs(2); c.Tabs(1)
+    Set c.Tabs = Nothing
+    Set o = New Circle
+    Debug.Print c.Tabs.Count; o.Tabs.Count
 End Sub
 
 Private Sub tk_Tick(ByVal n As Long, Cancel As Boolean)

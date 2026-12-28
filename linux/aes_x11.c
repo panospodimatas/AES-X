@@ -402,6 +402,12 @@ static void order_remove(int h)
     norder = k;
 }
 
+static void order_bottom(int h)
+{
+    order_remove(h);
+    order[norder++] = (short)h;
+}
+
 static void order_top(int h)
 {
     order_remove(h);
@@ -1923,6 +1929,60 @@ static void activate(int h)
     XFlush(D);
 }
 
+/* AESXCL's WindowState (A13 V3), the window manager's to do: 0 normal, 1 minimized, 2 maximized (_NET_WM_STATE) */
+int aesw_window_state(int h)
+{
+    Atom type;
+    int fmt, hidden = 0, vert = 0, horz = 0;
+    unsigned long n = 0, left;
+    unsigned char *data = NULL;
+    if (!D || !win_ok(h) || !W[h].open)
+        return -1;
+    if (XGetWindowProperty(D, W[h].xw, atom("_NET_WM_STATE"), 0, 32, False, AnyPropertyType, &type, &fmt, &n, &left, &data) ==
+            Success && data && fmt == 32) {
+        Atom *a = (Atom *)data, hid = atom("_NET_WM_STATE_HIDDEN"), v = atom("_NET_WM_STATE_MAXIMIZED_VERT"),
+             z = atom("_NET_WM_STATE_MAXIMIZED_HORZ");
+        for (unsigned long i = 0; i < n; i++)
+            hidden |= a[i] == hid, vert |= a[i] == v, horz |= a[i] == z;
+    }
+    if (data)
+        XFree(data);
+    return hidden ? 1 : vert && horz ? 2 : 0;
+}
+
+static void wm_state(Window w, int on, Atom a, Atom b)
+{
+    XEvent e;
+    memset(&e, 0, sizeof(e));
+    e.xclient.type = ClientMessage;
+    e.xclient.window = w;
+    e.xclient.message_type = atom("_NET_WM_STATE");
+    e.xclient.format = 32;
+    e.xclient.data.l[0] = on;
+    e.xclient.data.l[1] = (long)a, e.xclient.data.l[2] = (long)b;
+    e.xclient.data.l[3] = 1;
+    XSendEvent(D, g_root, False, SubstructureNotifyMask | SubstructureRedirectMask, &e);
+}
+
+int aesw_set_window_state(int h, int state)
+{
+    if (!D || !g_wm || !win_ok(h) || !W[h].open)
+        return 0;                           /* (no window manager: AESXCL does what the AES can) */
+    int was = aesw_window_state(h);
+    Window w = W[h].xw;
+    if (state == 1)
+        XIconifyWindow(D, w, DefaultScreen(D));
+    else {
+        if (was == 1) {
+            XMapWindow(D, w);
+            activate(h);
+        }
+        wm_state(w, state == 2, atom("_NET_WM_STATE_MAXIMIZED_VERT"), atom("_NET_WM_STATE_MAXIMIZED_HORZ"));
+    }
+    XFlush(D);
+    return 1;
+}
+
 /* ---- the events ---- */
 static int scripted(void)
 {
@@ -2406,6 +2466,17 @@ static void do_wind_set(struct gem_slot *s)
             activate(h);
             if (was && was != h && W[was].bar)
                 bar_paint(was);
+        }
+        break;
+    case AWF_BOTTOM:                        /* under the others; the next one on top then */
+        if (w->open) {
+            order_bottom(h);
+            if (D && w->xw)
+                XLowerWindow(D, w->xw);
+            if (order[0] != h)
+                activate(order[0]);
+            if (w->bar)
+                bar_paint(h);
         }
         break;
     default:

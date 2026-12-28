@@ -60,6 +60,8 @@ static void place(AxControl *c, struct memodata *d)
         edit_x_select(d->pt, 0, 0, 0);
         c->changes = edit_x_changes(d->pt, 0);
         d->ready = 1;
+        if (c->want_sel || c->want_len)
+            ax_sel_apply(c, d->pt, 0);
     } else
         ax_edit_font(d->pt, 0, c);          /* (A6b: its Font, Color as they are now) */
     edit_x_hint(d->pt, 0, c->hint_text);    /* (A6b: TextHint) */
@@ -207,6 +209,7 @@ void ax_memo_set_text(AxControl *c, const char *s)
     struct memodata *d = md(c);
     if (!d)
         return;
+    c->want_sel = c->want_len = 0;
     if (d->ready) {
         edit_x_set_text(d->pt, 0, s ? s : "");
         c->changes = edit_x_changes(d->pt, 0);

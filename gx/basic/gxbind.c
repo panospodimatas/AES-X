@@ -147,6 +147,14 @@ static void i_OnRowClick(AxControl *s, void *bind)
         i_fire(b, GXE_CLICK, NULL);
 }
 
+/* (A13 V3) its column's header clicked: which, from 1 */
+static void i_OnColumnClick(AxControl *s, void *bind)
+{
+    int16_t col = (int16_t)(ax_clicked_section(s) + 1);
+    if (col > 0)
+        i_fire(bind, GXE_COLUMNCLICK, &col);
+}
+
 /* a page control's (VB6's TabStrip's) tab chosen: its Click */
 static void i_OnTabClick(AxControl *s, void *bind)
 {
@@ -255,6 +263,8 @@ void gxbind_listen(GxBind *b)
         ax_on_scroll(c, i_OnScroll, b);
     if (ax_kind(c) == AX_LISTVIEW && (i_wants(b, GXE_ITEMCLICK) || i_wants(b, GXE_CLICK)))
         ax_on_click(c, i_OnRowClick, b);
+    if (ax_kind(c) == AX_LISTVIEW && i_wants(b, GXE_COLUMNCLICK))
+        ax_on_column_click(c, i_OnColumnClick, b);
     if (ax_kind(c) == AX_PAGECONTROL && i_wants(b, GXE_CLICK))
         ax_on_change(c, i_OnTabClick, b);
 }

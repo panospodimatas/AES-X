@@ -242,6 +242,17 @@ def basic(exe):
     got = labels(lsp.at('completion', frm, line, ch))
     check('basic: a form\'s control (its .xfm)', 'Text' in got, got)
     check('basic: the members every control has (A13 V2)', all(m in got for m in ('Left', 'Move', 'Font', 'ZOrder', 'Tag')), got)
+    check('basic: a text box\'s members (A13 V3)', all(m in got for m in ('SelStart', 'SelText', 'MaxLength')), got)
+    fedited = ftext.replace('    Unload Me', '    Unload Me\n    Me.\n    Scale')
+    lsp.change(frm, fedited)
+    lsp.diagnostics()
+    line, ch = place(fedited, '    Unload Me')
+    line, ch = line + 1, 7
+    got = labels(lsp.at('completion', frm, line, ch))
+    check('basic: a form\'s members (A13 V3)', all(m in got for m in ('Move', 'WindowState', 'PopupMenu', 'PaintPicture', 'user')), got)
+    line, ch = place(fedited, '    Scale')
+    got = labels(lsp.at('completion', frm, line, ch))
+    check('basic: a form\'s members without Me (A13 V3)', 'ScaleWidth' in got and 'ScaleMode' in got, got)
     check('basic: shutdown, exit 0', lsp.end() == 0)
 
 

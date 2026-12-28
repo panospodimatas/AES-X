@@ -495,13 +495,18 @@ const struct ax_class ax_shape_class = { shape_init, shape_fini, shape_draw, vie
 
 /* ---- TPictureBox: a paint box that keeps what is drawn on it ------------------------------------------------- */
 
-enum { OP_PSET, OP_LINE, OP_CIRCLE, OP_TEXT, OP_BOX, OP_ELLIPSE, OP_ARC };
+enum { OP_PSET, OP_LINE, OP_CIRCLE, OP_TEXT, OP_BOX, OP_ELLIPSE, OP_ARC, OP_IMAGE };
 struct op {
     int type, x1, y1, x2, y2, r, width, fill;   /* a box: its corners; an ellipse, an arc: centre x1, y1, radii x2, y2 */
     uint32_t color, fill_color;
     char *text;
     double a, b;                            /* an arc's angles (radians, counterclockwise from 3 o'clock) */
     int pie;                                /* lines from its ends to the centre */
+    int style, mode;                        /* (A13 V3) DrawStyle 0-6, DrawMode 1-16 as they were */
+    uint32_t *px;                           /* a picture painted: r x fill pixels into x2 x y2 at x1, y1, by rop */
+    uint32_t rop;
+    char font[64];                          /* a text's own font: its family, points (0: the system's), AX_FS* */
+    int points, fstyle;
 };
 
 struct pbxdata {
@@ -513,12 +518,29 @@ struct pbxdata {
     int pw, ph;
     struct op *ops;
     int nops, capops;
+    /* (A13 V3) what is drawn as pixels, by the canvases' rules (GDI's): for Point and Image, and on the screen once
+     * something was drawn that the VDI has not (a pen mode, a dashed line, a picture, a text in a font of its own) */
+    int draw_style, draw_mode;              /* VB6's: 0-6, 1-16 */
+    int plain;                              /* pictures, modes, styles, fonts among the ops */
+    AxCanvas *cv;
+    int drawn, dropped;                     /* the ops it has already; 1: the ops before are in it alone */
+    uint32_t cv_back;
+    int own_font, points, fstyle;           /* a form's: its FontName ... (its controls keep theirs) */
+    char font[64];
 };
+
+/* a picture box's, or a form's (made as something is drawn on it): VB6's drawing on either */
+static struct pbxdata *surface(const AxControl *c, int make);
+
+static void pbx_defaults(struct pbxdata *d)
+{
+    d->back = AX_CLSYSTEM | 15, d->fore = 0, d->fill = 0, d->fill_style = 1, d->draw_width = 1, d->draw_mode = 13;
+}
 
 static void pbx_init(AxControl *c)
 {
     struct pbxdata *d = calloc(1, sizeof(*d));
-    d->back = AX_CLSYSTEM | 15, d->fore = 0, d->fill = 0, d->fill_style = 1, d->draw_width = 1;
+    pbx_defaults(d);
     c->ud = d;
     c->width = 105, c->height = 105;
 }
@@ -526,8 +548,10 @@ static void pbx_init(AxControl *c)
 static void pbx_cls(struct pbxdata *d)
 {
     for (int i = 0; i < d->nops; i++)
-        free(d->ops[i].text);
-    d->nops = 0;
+        free(d->ops[i].text), free(d->ops[i].px);
+    d->nops = 0, d->plain = 0, d->dropped = 0;
+    ax_cv_free(d->cv);
+    d->cv = NULL, d->drawn = 0;
     d->cx = d->cy = 0;
 }
 
@@ -543,7 +567,7 @@ static void pbx_fini(AxControl *c)
 
 static struct op *pbx_op(AxControl *c, int type)
 {
-    struct pbxdata *d = c->ud;
+    struct pbxdata *d = surface(c, 1);
     if (d->nops == d->capops) {
         d->capops = d->capops ? d->capops * 2 : 32;
         d->ops = realloc(d->ops, (size_t)d->capops * sizeof(*d->ops));
@@ -551,16 +575,18 @@ static struct op *pbx_op(AxControl *c, int type)
     struct op *o = &d->ops[d->nops++];
     memset(o, 0, sizeof(*o));
     o->type = type, o->width = d->draw_width, o->color = d->fore, o->fill = d->fill_style == 0, o->fill_color = d->fill;
-    ax_invalidate(c);
-    return o;
+    o->style = d->draw_style, o->mode = d->draw_mode;
+    if (d->draw_mode != 13 || d->draw_style != 0 || type == OP_IMAGE)
+        d->plain = 1;
+    return o;                               /* (the caller has it drawn, once it is whole: ax_invalidate paints now) */
 }
 
 /* its Picture (pixels copied; NULL none) */
 void ax_pbx_picture(AxControl *c, const uint32_t *px, int w, int h)
 {
-    if (!c || c->variant != VAR_PICTUREBOX || !c->ud)
+    struct pbxdata *d = surface(c, 1);
+    if (!d)
         return;
-    struct pbxdata *d = c->ud;
     free(d->pic);
     d->pic = NULL, d->pw = d->ph = 0;
     if (px && w > 0 && h > 0) {
@@ -568,24 +594,282 @@ void ax_pbx_picture(AxControl *c, const uint32_t *px, int w, int h)
         memcpy(d->pic, px, (size_t)w * (size_t)h * sizeof(*px));
         d->pw = w, d->ph = h;
     }
+    ax_cv_free(d->cv);                      /* (VB6's: a new Picture wipes what was drawn) */
+    d->cv = NULL, d->dropped = 0;
     ax_invalidate(c);
 }
 
 const uint32_t *ax_pbx_pixels(const AxControl *c, int *w, int *h)
 {
-    const struct pbxdata *d = c && c->variant == VAR_PICTUREBOX ? c->ud : NULL;
+    const struct pbxdata *d = surface(c, 0);
     *w = d && d->pic ? d->pw : 0, *h = d && d->pic ? d->ph : 0;
     return d ? d->pic : NULL;
+}
+
+/* ---- (A13 V3) what is drawn, as pixels ---- */
+
+static struct pbxdata *surface(const AxControl *c, int make)
+{
+    if (!c)
+        return NULL;
+    if (c->variant == VAR_PICTUREBOX)
+        return c->ud;
+    if (c->kind != AX_FORM)
+        return NULL;
+    struct ax_form *f = c->f;
+    if (!f->surface && make) {
+        f->surface = calloc(1, sizeof(struct pbxdata));
+        pbx_defaults(f->surface);
+        ax_changed((AxControl *)c);         /* (its root drawn by ax_surface_draw from now on) */
+    }
+    return f->surface;
+}
+
+void ax_surface_free(AxControl *form)
+{
+    struct pbxdata *d = form->f->surface;
+    if (!d)
+        return;
+    form->f->surface = NULL;
+    pbx_cls(d);
+    free(d->ops), free(d->pic), free(d);
+}
+
+/* VB6's DrawMode (GDI's R2_ codes) as the canvas's pen mode */
+static int pen_mode_of(int vb)
+{
+    static const unsigned char pm[17] = { AX_PMCOPY, AX_PMBLACK, AX_PMNOTMERGE, AX_PMMASKNOTPEN, AX_PMNOTCOPY, AX_PMMASKPENNOT,
+        AX_PMNOT, AX_PMXOR, AX_PMNOTMASK, AX_PMMASK, AX_PMNOTXOR, AX_PMNOP, AX_PMMERGENOTPEN, AX_PMCOPY, AX_PMMERGEPENNOT,
+        AX_PMMERGE, AX_PMWHITE };
+    return vb >= 1 && vb <= 16 ? pm[vb] : AX_PMCOPY;
+}
+
+/* the font it is written in: a picture box's own, a form's surface's own (VB6's: not its controls'), else the system's */
+static int surface_own_font(const AxControl *c, const struct pbxdata *d)
+{
+    return c->kind == AX_FORM ? d->own_font : c->own_font;
+}
+
+static void surface_font(const AxControl *c, const struct pbxdata *d, char *name, int *points, int *style)
+{
+    name[0] = 0, *points = 0, *style = 0;
+    if (!surface_own_font(c, d))
+        return;
+    snprintf(name, 64, "%s", c->kind == AX_FORM ? d->font : c->font_name);
+    *points = c->kind == AX_FORM ? d->points : c->font_size, *style = c->kind == AX_FORM ? d->fstyle : c->font_style;
+}
+
+/* a text's size in it: its longest line, all its lines */
+static void surface_text(const AxControl *c, const struct pbxdata *d, const char *s, int *w, int *h)
+{
+    char name[64];
+    int points, style, vdi = !surface_own_font(c, d) && ax_vh() > 0, lines = 0;
+    AxCanvas *cv = vdi ? NULL : ax_cv_new(1, 1);
+    surface_font(c, d, name, &points, &style);
+    if (cv)
+        ax_cv_font(cv, name, points, style, 0);
+    *w = 0;
+    for (;; ) {
+        const char *e = strpbrk(s, "\r\n");
+        size_t n = e ? (size_t)(e - s) : strlen(s);
+        char *line = malloc(n + 1);
+        memcpy(line, s, n), line[n] = 0;
+        int lw = !n ? 0 : vdi ? ax_text_width(line) : ax_cv_text_width(cv, line);
+        *w = lw > *w ? lw : *w;
+        free(line);
+        lines++;
+        if (!e)
+            break;
+        s = e + (e[0] == '\r' && e[1] == '\n' ? 2 : 1);
+    }
+    *h = lines * (vdi ? ax_line_height() : ax_cv_text_height(cv, "Ag"));
+    ax_cv_free(cv);
+}
+
+static void op_canvas(AxCanvas *cv, const struct op *o)
+{
+    /* DrawStyle: 0 solid, 1 dash, 2 dot, 3 dash-dot, 4 dash-dot-dot, 5 invisible, 6 inside solid; wider than a pixel
+     * they are solid (VB6's rule) */
+    int style = o->style == 5 ? AX_PSCLEAR : o->style >= 1 && o->style <= 4 && o->width <= 1 ? o->style : AX_PSSOLID;
+    int frame = style != AX_PSCLEAR;
+    ax_cv_pen(cv, o->color, o->width, style);
+    ax_cv_pen_mode(cv, pen_mode_of(o->mode));
+    ax_cv_brush(cv, o->fill_color, AX_BSSOLID);
+    switch (o->type) {
+    case OP_PSET: {
+        int s = o->width < 1 ? 1 : o->width;
+        ax_cv_brush(cv, o->color, AX_BSSOLID);
+        ax_cv_shape(cv, 0, o->x1 - s / 2, o->y1 - s / 2, o->x1 - s / 2 + s, o->y1 - s / 2 + s, 0, 0, 1, 0);
+        break;
+    }
+    case OP_LINE:                           /* (its last pixel too, as the VDI's) */
+        if (!frame)
+            break;
+        ax_cv_line(cv, o->x1, o->y1, o->x2, o->y2);
+        ax_cv_brush(cv, o->color, AX_BSSOLID);
+        if (o->width <= 1 && style == AX_PSSOLID)
+            ax_cv_shape(cv, 0, o->x2, o->y2, o->x2 + 1, o->y2 + 1, 0, 0, 1, 0);
+        break;
+    case OP_BOX:
+        ax_cv_shape(cv, 0, o->x1 < o->x2 ? o->x1 : o->x2, o->y1 < o->y2 ? o->y1 : o->y2, (o->x1 < o->x2 ? o->x2 : o->x1) + 1,
+                    (o->y1 < o->y2 ? o->y2 : o->y1) + 1, 0, 0, o->fill, frame);
+        break;
+    case OP_CIRCLE:
+    case OP_ELLIPSE: {
+        int rx = o->type == OP_CIRCLE ? o->r : o->x2, ry = o->type == OP_CIRCLE ? o->r : o->y2;
+        ax_cv_shape(cv, 1, o->x1 - rx, o->y1 - ry, o->x1 + rx + 1, o->y1 + ry + 1, 0, 0, o->fill, frame);
+        break;
+    }
+    case OP_ARC: {
+        double sweep = o->b - o->a;
+        int pts[2 * 52], n = 0;
+        if (sweep <= 0)
+            sweep += 2 * 3.14159265358979;
+        if (o->pie)
+            pts[2 * n] = o->x1, pts[2 * n + 1] = o->y1, n++;
+        for (int k = 0; k <= 48; k++, n++) {
+            double t = o->a + sweep * k / 48;
+            pts[2 * n] = (int)lround(o->x1 + o->x2 * cos(t)), pts[2 * n + 1] = (int)lround(o->y1 - o->y2 * sin(t));
+        }
+        if (o->pie) {
+            if (!o->fill)
+                ax_cv_brush(cv, o->fill_color, AX_BSCLEAR);
+            ax_cv_polygon(cv, pts, n);
+        } else if (frame)
+            ax_cv_polyline(cv, pts, n);
+        break;
+    }
+    case OP_TEXT:
+        ax_cv_pen_mode(cv, AX_PMCOPY);
+        ax_cv_brush(cv, 0, AX_BSCLEAR);
+        ax_cv_font(cv, o->font, o->points, o->fstyle, o->color);
+        ax_cv_text_out(cv, o->x1, o->y1, o->text);
+        break;
+    case OP_IMAGE:
+        if (o->rop == AX_CMSRCCOPY)
+            ax_cv_image(cv, o->x1, o->y1, o->x1 + o->x2, o->y1 + o->y2, o->px, o->r, o->fill);
+        else {
+            AxCanvas *src = ax_cv_new(o->r, o->fill);
+            int w, h;
+            uint32_t *to = ax_cv_pixels(src, &w, &h);
+            if (to)
+                memcpy(to, o->px, (size_t)w * (size_t)h * sizeof(*to));
+            ax_cv_brush(cv, o->fill_color, AX_BSSOLID);
+            ax_cv_copy_mode(cv, o->rop);
+            ax_cv_stretch_draw(cv, o->x1, o->y1, o->x1 + o->x2, o->y1 + o->y2, src);
+            ax_cv_free(src);
+        }
+        break;
+    }
+}
+
+/* its picture as it is now: only what was drawn since the last time is added */
+static AxCanvas *surface_pixels(const AxControl *c)
+{
+    struct pbxdata *d = surface(c, 1);
+    int w = c->width, h = c->height, x, y;
+    uint32_t back = c->kind == AX_FORM ? (c->own_back ? c->back_color : AX_CLBTNFACE) : d->back;
+    if (c->kind == AX_FORM)
+        ax_client_area(c, &x, &y, &w, &h);
+    AxCanvas *was = NULL;
+    if (d->cv && d->cv_back != ax_rgb(back))    /* (VB6's: a new BackColor wipes what was drawn) */
+        ax_cv_free(d->cv), d->cv = NULL;
+    if (d->cv && (ax_cv_width(d->cv) != w || ax_cv_height(d->cv) != h))
+        was = d->cv, d->cv = NULL;
+    if (!d->cv) {
+        d->cv = ax_cv_new(w, h);
+        d->cv_back = ax_rgb(back);
+        ax_cv_brush(d->cv, back, AX_BSSOLID);
+        ax_cv_fill_rect(d->cv, 0, 0, w, h);
+        if (d->pic)
+            ax_cv_image(d->cv, 0, 0, d->pw, d->ph, d->pic, d->pw, d->ph);
+        if (was && d->dropped)
+            ax_cv_draw(d->cv, 0, 0, was);
+        else
+            d->drawn = 0;
+        ax_cv_free(was);
+    }
+    for (; d->drawn < d->nops; d->drawn++)
+        op_canvas(d->cv, &d->ops[d->drawn]);
+    if (d->plain) {                         /* the pixels are all there is from now on */
+        for (int i = 0; i < d->nops; i++)
+            free(d->ops[i].text), free(d->ops[i].px);
+        d->nops = d->drawn = 0, d->dropped = 1;
+    }
+    return d->cv;
+}
+
+uint32_t ax_surface_point(AxControl *c, int x, int y)
+{
+    return surface(c, 0) || (c && c->kind == AX_FORM) ? ax_cv_pixel(surface_pixels(c), x, y) : AX_CLNONE;
+}
+
+const uint32_t *ax_surface_image(AxControl *c, int *w, int *h)
+{
+    *w = *h = 0;
+    return surface(c, 0) || (c && c->kind == AX_FORM) ? ax_cv_pixels(surface_pixels(c), w, h) : NULL;
+}
+
+void ax_surface_paint(AxControl *c, const uint32_t *px, int w, int h, int x, int y, int dw, int dh, uint32_t rop)
+{
+    struct pbxdata *d = surface(c, 1);
+    if (!d || !px || w <= 0 || h <= 0 || dw <= 0 || dh <= 0)
+        return;
+    uint32_t *own = malloc((size_t)w * (size_t)h * sizeof(*own));
+    if (!own)
+        return;
+    memcpy(own, px, (size_t)w * (size_t)h * sizeof(*own));
+    struct op *o = pbx_op(c, OP_IMAGE);
+    o->px = own, o->r = w, o->fill = h, o->x1 = x, o->y1 = y, o->x2 = dw, o->y2 = dh, o->rop = rop;
+    ax_invalidate(c);
+}
+
+static void ops_draw(struct pbxdata *d, short x, short y);
+
+/* a form's ground and what was drawn on it, under its controls (ax_ud_draw: its root while it has a surface) */
+void ax_surface_draw(AxControl *c, short x, short y, short w, short h)
+{
+    struct pbxdata *d = surface(c, 1);
+    int pw, ph;
+    ax_clip_push(x, y, w, h);
+    if (d->plain) {
+        const uint32_t *px = ax_surface_image(c, &pw, &ph);
+        if (px)
+            ax_look_image(px, pw, ph, x, y, 0);
+    } else {
+        ax_fill(x, y, w, h, c->own_back && c->back_color != AX_CLNONE ? pen_of(c->back_color) : WHITE);
+        if (d->pic)
+            ax_look_image(d->pic, d->pw, d->ph, x, y, 0);
+        ops_draw(d, x, y);
+    }
+    ax_clip_pop();
 }
 
 static void pbx_draw(AxControl *c, short x, short y, short w, short h)
 {
     struct pbxdata *d = c->ud;
-    short vh = ax_vh();
     ax_clip_push(x, y, w, h);
+    if (d->plain) {
+        int pw, ph;
+        const uint32_t *px = ax_surface_image(c, &pw, &ph);
+        if (px)
+            ax_look_image(px, pw, ph, x, y, 0);
+        ax_clip_pop();
+        ax_paintbox_class.draw(c, x, y, w, h);
+        return;
+    }
     ax_fill(x, y, w, h, pen_of(d->back));
     if (d->pic)
         ax_look_image(d->pic, d->pw, d->ph, x, y, 0);
+    ops_draw(d, x, y);
+    ax_clip_pop();
+    ax_paintbox_class.draw(c, x, y, w, h);  /* its OnPaint (VB6's Paint), on its Canvas */
+}
+
+/* what was drawn, by the VDI */
+static void ops_draw(struct pbxdata *d, short x, short y)
+{
+    short vh = ax_vh();
     for (int i = 0; i < d->nops; i++) {
         struct op *o = &d->ops[i];
         short pen = pen_of(o->color);
@@ -657,8 +941,6 @@ static void pbx_draw(AxControl *c, short x, short y, short w, short h)
         }
         }
     }
-    ax_clip_pop();
-    ax_paintbox_class.draw(c, x, y, w, h);  /* its OnPaint (VB6's Paint), on its Canvas */
 }
 
 static const struct ax_class ax_picturebox_class = { pbx_init, pbx_fini, pbx_draw, view_mouse, NULL, NULL, NULL, 0 };
@@ -1329,6 +1611,7 @@ static int vcl_prop(AxControl *c, const char *m, const AxValue *in, AxValue *out
         { "ModalResult", ax_set_modal_result, ax_modal_result, "none|ok|cancel|abort|retry|ignore|yes|no|close", 0 },
         { "AutoSize", ax_set_auto_size, ax_auto_size, NULL, 0 },
         { "BorderStyle", ax_set_border_style, ax_border_style, "none|single|sizeable|dialog|toolwindow|sizetoolwin", 1 },
+        { "WindowState", ax_set_window_state, ax_window_state, "normal|minimized|maximized", 1 },
         { "Position", ax_set_form_position, ax_form_position,
           "designed|default|defaultposonly|defaultsizeonly|screencenter|desktopcenter|mainformcenter|ownerformcenter", 1 },
         { "KeyPreview", ax_set_key_preview, NULL, NULL, 1 },
@@ -1484,6 +1767,18 @@ static int vcl_prop(AxControl *c, const char *m, const AxValue *in, AxValue *out
 }
 
 /* a property: got (in NULL) or set */
+/* the words of VB6's drawing a form has too (the others are asked for without making it a surface) */
+static int surface_word(const char *m)
+{
+    static const char *const words[] = { "ForeColor", "FillColor", "FillStyle", "DrawWidth", "DrawStyle", "DrawMode", "AutoRedraw",
+        "CurrentX", "CurrentY", "ScaleWidth", "ScaleHeight", "ScaleMode", "FontName", "FontSize", "FontBold", "FontItalic",
+        "FontUnderline", "FontStrikethru", "Cls", "PSet", "Line", "Circle", "Print", "TextWidth", "TextHeight", "Point" };
+    for (size_t i = 0; i < sizeof(words) / sizeof(words[0]); i++)
+        if (!strcmp(m, words[i]))
+            return 1;
+    return 0;
+}
+
 static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue *args, int nargs, const AxValue *in,
                 AxValue *out)
 {
@@ -2031,6 +2326,8 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
                 if (ok) {
                     free(d->pic);
                     d->pic = px, d->pw = px ? w : 0, d->ph = px ? h : 0;
+                    ax_cv_free(d->cv);
+                    d->cv = NULL, d->dropped = 0;
                     ax_invalidate(c);
                 }
             } else
@@ -2085,10 +2382,45 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
         return AX_MEMBER_OK;
     }
 
-    /* a picture box */
-    if (v == VAR_PICTUREBOX) {
-        struct pbxdata *d = c->ud;
-        if (IS("Font.Color") || IS("ForeColor") || IS("Color") || IS("BackColor") || IS("FillColor")) {
+    /* a picture box, a form (what is drawn on it: its colours are its own) */
+    if (v == VAR_PICTUREBOX || (k == AX_FORM && surface_word(m))) {
+        struct pbxdata *d = surface(c, 1);
+        if (k == AX_FORM && !strncmp(m, "Font", 4)) {   /* what is written on it: its controls' fonts are theirs */
+            int bit = IS("FontBold") ? AX_FSBOLD : IS("FontItalic") ? AX_FSITALIC : IS("FontUnderline") ? AX_FSUNDERLINE
+                    : IS("FontStrikethru") ? AX_FSSTRIKEOUT : 0;
+            if (!d->own_font) {
+                snprintf(d->font, sizeof(d->font), "%s", ax_font_name(c));
+                d->points = ax_font_size(c), d->fstyle = ax_font_style(c);
+            }
+            if (in && IS("FontSize") && v_real(in) <= 0)
+                return AX_MEMBER_BADVALUE;
+            if (in) {
+                d->own_font = 1;
+                if (IS("FontName"))
+                    snprintf(d->font, sizeof(d->font), "%s", v_str(in));
+                else if (IS("FontSize"))
+                    d->points = (int)(v_real(in) + .5);
+                else
+                    d->fstyle = v_bool(in) ? d->fstyle | bit : d->fstyle & ~bit;
+            } else if (IS("FontName"))
+                out_str(out, d->font);
+            else if (IS("FontSize"))
+                out_real(out, d->points);
+            else
+                out_bool(out, (d->fstyle & bit) != 0);
+            return AX_MEMBER_OK;
+        }
+        if (IS("DrawStyle") || IS("DrawMode")) {
+            int *p = IS("DrawStyle") ? &d->draw_style : &d->draw_mode;
+            if (in && (v_int(in) < (IS("DrawMode") ? 1 : 0) || v_int(in) > (IS("DrawMode") ? 16 : 6)))
+                return AX_MEMBER_BADVALUE;
+            if (in)
+                *p = (int)v_int(in);
+            else
+                out_int(out, *p);
+            return AX_MEMBER_OK;
+        }
+        if (IS("Font.Color") || IS("ForeColor") || ((IS("Color") || IS("BackColor")) && k != AX_FORM) || IS("FillColor")) {
             uint32_t *p = IS("Font.Color") || IS("ForeColor") ? &d->fore : IS("FillColor") ? &d->fill : &d->back;
             if (in) {
                 *p = v_color(in);
@@ -2121,7 +2453,8 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
         if (IS("ScaleWidth") || IS("ScaleHeight")) {
             if (in)
                 return AX_MEMBER_READONLY;
-            out_real(out, IS("ScaleWidth") ? c->width : c->height);
+            out_real(out, k == AX_FORM ? (IS("ScaleWidth") ? ax_client_width(c) : ax_client_height(c))
+                                       : IS("ScaleWidth") ? c->width : c->height);
             return AX_MEMBER_OK;
         }
         if (IS("ScaleMode")) {              /* pixels (VB6's vbPixels, 3) only */
@@ -2886,9 +3219,9 @@ static int call(AxControl *c, const char *m, const AxValue *a, int na, AxValue *
         ax_set_caption(c, arg_str(a, na, 0));
         return AX_MEMBER_KEPT;
     }
-    /* a picture box's drawing */
-    if (v == VAR_PICTUREBOX) {
-        struct pbxdata *d = c->ud;
+    /* a picture box's drawing, a form's */
+    if (v == VAR_PICTUREBOX || (k == AX_FORM && surface_word(m))) {
+        struct pbxdata *d = surface(c, 1);
         uint32_t col = d->fore;
         if (IS("Cls")) {
             pbx_cls(d);
@@ -2931,20 +3264,54 @@ static int call(AxControl *c, const char *m, const AxValue *a, int na, AxValue *
                 d->cx = na > 0 ? v_real(&a[0]) : 0, d->cy = na > 1 ? v_real(&a[1]) : 0;
             } else
                 d->cx = na > 0 ? v_real(&a[0]) : 0, d->cy = na > 1 ? v_real(&a[1]) : 0;
+            ax_invalidate(c);
+            return AX_MEMBER_OK;
+        }
+        if (IS("TextWidth") || IS("TextHeight")) {
+            int w, h;
+            surface_text(c, d, arg_str(a, na, 0), &w, &h);
+            out_int(out, IS("TextWidth") ? w : h);
+            return AX_MEMBER_OK;
+        }
+        if (IS("Point")) {                  /* Point(X, Y): the colour there, -1 outside */
+            uint32_t px = ax_surface_point(c, na > 0 ? (int)lround(v_real(&a[0])) : 0, na > 1 ? (int)lround(v_real(&a[1])) : 0);
+            if (px == AX_CLNONE)
+                out_int(out, -1);
+            else
+                out_color(out, px);
             return AX_MEMBER_OK;
         }
         /* Print(Text[, NewLine]): at CurrentX, CurrentY; then the next line's start, or after the text (VB6's ';') */
         if (IS("Print")) {
             const char *t = arg_str(a, na, 0);
             int nl = na > 1 && a[1].type != AXV_NONE ? v_bool(&a[1]) : 1;
-            if (*t) {
-                struct op *o = pbx_op(c, OP_TEXT);
-                o->x1 = (int)lround(d->cx), o->y1 = (int)lround(d->cy), o->text = ax_strdup(t);
+            int lh = 0, tw = 0, drawn = 0;
+            for (;; ) {                     /* (each of its lines: at the left, the next line below) */
+                const char *e = strpbrk(t, "\r\n");
+                size_t n = e ? (size_t)(e - t) : strlen(t);
+                char *line = malloc(n + 1);
+                memcpy(line, t, n), line[n] = 0;
+                surface_text(c, d, line, &tw, &lh);
+                if (n) {
+                    struct op *o = pbx_op(c, OP_TEXT);
+                    o->x1 = (int)lround(d->cx), o->y1 = (int)lround(d->cy), o->text = line;
+                    surface_font(c, d, o->font, &o->points, &o->fstyle);
+                    if (surface_own_font(c, d))
+                        d->plain = 1;
+                    drawn = 1;
+                } else
+                    free(line);
+                if (!e)
+                    break;
+                t = e + (e[0] == '\r' && e[1] == '\n' ? 2 : 1);
+                d->cx = 0, d->cy += lh;
             }
             if (nl)
-                d->cx = 0, d->cy += ax_line_height();
+                d->cx = 0, d->cy += lh;
             else
-                d->cx += ax_text_width(t);
+                d->cx += tw;
+            if (drawn)
+                ax_invalidate(c);
             return AX_MEMBER_OK;
         }
     }

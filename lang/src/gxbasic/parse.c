@@ -1257,14 +1257,64 @@ static void i_gopt(Parser *ps, Vec *args, int *more)
  *   obj.PSet [Step] (x, y) [, color]
  *   obj.Line [[Step] (x1, y1)] - [Step] (x2, y2) [, color] [, B | BF]
  *   obj.Circle [Step] (x, y), radius [, color [, start [, end [, aspect]]]]
+ *   obj.Scale (x1, y1)-(x2, y2)
  *   obj.Print items
- * The first three become a call of obj's method with the arguments laid out
+ * In a With the object is the With's, and in a form's code it may be left out: the form.
+ * The first four become a call of obj's method with the arguments laid out
  * (each point as Step 0/1, x, y; what is left out missing; B 1, BF 2). NULL
  * when the line is none of them.
  */
+static int i_graphic(Parser *ps, int at)    /* the method of that name at a token: 1 PSet ... 5 Scale, 0 none of them */
+{
+    const Tok *m = &ps->toks[at];
+    int n, w, depth = 0;
+    if (m->kind == KW_PRINT)
+        return 4;
+    if (m->kind != TK_ID || m->suffix != 0)
+        return 0;
+    n = ps->toks[at + 1].kind;
+    w = gx_eq(m->text, "PSet") ? 1 : gx_eq(m->text, "Line") ? 2 : gx_eq(m->text, "Circle") ? 3 : gx_eq(m->text, "Scale") ? 5 : 0;
+    if (w == 0 || !(n == TK_LPAREN || (n == KW_STEP && w != 5) || (w == 2 && n == TK_MINUS)))
+        return 0;
+    if (w == 5)
+    {
+        /* (x1, y1)-(x2, y2), not a call of a program's own Scale */
+        for (at++; ps->toks[at].kind != TK_EOL && ps->toks[at].kind != TK_EOF; ++at)
+        {
+            depth += ps->toks[at].kind == TK_LPAREN ? 1 : ps->toks[at].kind == TK_RPAREN ? -1 : 0;
+            if (depth == 0)
+                break;
+        }
+        if (ps->toks[at].kind != TK_RPAREN || ps->toks[at + 1].kind != TK_MINUS)
+            return 0;
+    }
+    return w;
+}
+
+/* A form's own, without an object: the point after it says it is not a call of a program's own Line or Circle */
+static int i_bare(Parser *ps)
+{
+    int w = ps->mod->is_form ? i_graphic(ps, ps->pos) : 0, at = ps->pos + 1, depth = 0, comma = 0;
+    if (w == 0 || w == 4 || ps->toks[at].kind != TK_LPAREN)
+        return w;
+    for (; ps->toks[at].kind != TK_EOL && ps->toks[at].kind != TK_EOF; ++at)
+    {
+        depth += ps->toks[at].kind == TK_LPAREN ? 1 : ps->toks[at].kind == TK_RPAREN ? -1 : 0;
+        comma |= depth == 1 && ps->toks[at].kind == TK_COMMA;
+        if (depth == 0)
+            break;
+    }
+    if (!comma || ps->toks[at].kind == TK_EOL || ps->toks[at].kind == TK_EOF || ps->toks[at + 1].kind == TK_EQ)
+        return 0;
+    return w != 2 || ps->toks[at + 1].kind == TK_MINUS ? w : 0;
+}
+
 static Stmt *i_graphics(Parser *ps, const Tok *t)
 {
-    int p = ps->pos, depth = 0, dot = -1, which = 0;
+    int p = ps->pos, depth = 0, dot = -1, which = i_bare(ps);
+    if (which != 0)
+        dot = p - 1;                        /* (no dot: what is before the name is the statement's start) */
+    else
     for (;; ++p)
     {
         Tok *k = &ps->toks[p];
@@ -1274,15 +1324,10 @@ static Stmt *i_graphics(Parser *ps, const Tok *t)
             depth++;
         else if (k->kind == TK_RPAREN)
             depth--;
-        else if (depth == 0 && k->kind == TK_DOT && !k->space)
+        else if (depth == 0 && k->kind == TK_DOT && (!k->space || p == ps->pos))
         {
-            Tok *m = &ps->toks[p + 1];
-            int n = m->kind == TK_EOF ? TK_EOF : ps->toks[p + 2].kind, w = 0;
-            if (m->kind == KW_PRINT)
-                w = 4;
-            else if (m->kind == TK_ID && m->suffix == 0)
-                w = gx_eq(m->text, "PSet") ? 1 : (gx_eq(m->text, "Line") ? 2 : (gx_eq(m->text, "Circle") ? 3 : 0));
-            if (w != 0 && (w == 4 || n == TK_LPAREN || n == KW_STEP || (w == 2 && n == TK_MINUS)))
+            int w = i_graphic(ps, p + 1);
+            if (w != 0)
             {
                 dot = p;
                 which = w;
@@ -1297,19 +1342,30 @@ static Stmt *i_graphics(Parser *ps, const Tok *t)
         if (depth < 0)
             break;
     }
-    if (dot < 0)
+    if (which == 0)
         return NULL;
 
     {
-        Tok saved = ps->toks[dot];
+        Tok saved = dot >= ps->pos ? ps->toks[dot] : *t;
         Tok *m = &ps->toks[dot + 1];
         Expr *obj, *mem, *call;
         Stmt *s;
         int more = 1;
         /* The object: what is before ".Method" (the dot hidden as an end of line) */
-        ps->toks[dot].kind = TK_EOL;
-        obj = i_primary(ps);
-        ps->toks[dot] = saved;
+        if (dot <= ps->pos)
+        {
+            /* the With's object, or the form */
+            obj = i_node(ps, dot == ps->pos ? EX_WITHREF : EX_NAME, t);
+            if (dot < ps->pos)
+                obj->s = "Me";
+            ps->pos = dot;
+        }
+        else
+        {
+            ps->toks[dot].kind = TK_EOL;
+            obj = i_primary(ps);
+            ps->toks[dot] = saved;
+        }
         if (ps->pos != dot)
         {
             i_err(ps, i_peek(ps), "expected '.' and a graphics method", NULL);
@@ -1328,6 +1384,24 @@ static Stmt *i_graphics(Parser *ps, const Tok *t)
         mem->s = m->text;
         call = i_node(ps, EX_CALL, m);
         call->a = mem;
+        if (which == 5)
+        {
+            /* its two corners: four numbers */
+            int k;
+            for (k = 0; k < 2; ++k)
+            {
+                if (k == 1)
+                    i_expect(ps, TK_MINUS);
+                i_expect(ps, TK_LPAREN);
+                vec_push(ps->nb, &call->args, i_expr(ps));
+                i_expect(ps, TK_COMMA);
+                vec_push(ps->nb, &call->args, i_expr(ps));
+                i_expect(ps, TK_RPAREN);
+            }
+            s = i_stmt(ps, ST_CALL, t);
+            s->a = call;
+            return s;
+        }
         if (which == 2 && i_is(ps, TK_MINUS))
         {
             /* Line -(x2, y2): from CurrentX, CurrentY */
@@ -1869,7 +1943,8 @@ static void i_statement(Parser *ps, Vec *body)
         break;
     }
     case KW_ME:
-        s = i_assign_or_call(ps, t, 0);
+        if ((s = i_graphics(ps, t)) == NULL)
+            s = i_assign_or_call(ps, t, 0);
         break;
     case KW_WITH:
         i_next(ps);
@@ -1885,7 +1960,8 @@ static void i_statement(Parser *ps, Vec *body)
         i_next(ps);
         break;
     case TK_DOT:
-        s = i_assign_or_call(ps, t, 0);
+        if ((s = i_graphics(ps, t)) == NULL)
+            s = i_assign_or_call(ps, t, 0);
         break;
     case KW_PRINT:
         if (i_peek2(ps)->kind == TK_HASH)
@@ -1897,6 +1973,11 @@ static void i_statement(Parser *ps, Vec *body)
                 i_expect(ps, TK_COMMA);
             s = i_print(ps, t);
             s->c = ch;
+            break;
+        }
+        if (ps->mod->is_form)
+        {
+            s = i_graphics(ps, t);          /* the form's */
             break;
         }
         i_err(ps, t, "Print needs an object: Debug.Print, or Print # for a file", NULL);

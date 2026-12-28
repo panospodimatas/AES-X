@@ -282,6 +282,7 @@ void ax_free(AxControl *c)
         ax_lang_forget(c);
         free(c->f->tree);
         free(c->f->objctl);
+        ax_surface_free(c);
         free(c->f);
         free_one(c);
         return;
@@ -696,6 +697,12 @@ void ax_obj_sync(AxControl *c)
         o->ob_type = G_BOX;
         o->ob_spec.index = 0x00001100L;     /* no frame, hollow: the theme's paper */
         flags &= (unsigned short)~OF_HIDETREE;
+        if (f->surface) {                   /* (A13 V3: something is drawn on it, ax_desc.c) */
+            o->ob_type = G_USERDEF;
+            c->ub.ub_code = ax_ud_draw;
+            c->ub.ub_parm = (intptr_t)c;
+            o->ob_spec.userblk = &c->ub;
+        }
         break;
     case AX_LABEL:
         if (c->word_wrap) {                 /* (A6b: its lines wrapped, drawn by ax_canvas.c) */
@@ -825,6 +832,8 @@ void ax_edit_setup(AxControl *c)
         edit_x_set_text(t, c->obj, NULL);
         c->changes = edit_x_changes(t, c->obj);
         c->xe_ready = 1;
+        if (c->want_sel || c->want_len)
+            ax_sel_apply(c, t, c->obj);
     } else
         ax_edit_font(t, c->obj, c);         /* (A6b: its Font, Color as they are now) */
     edit_x_hint(t, c->obj, c->hint_text);   /* A6b: TextHint, Alignment */
@@ -992,6 +1001,7 @@ void ax_set_text(AxControl *c, const char *s)
         c->changes = edit_x_changes(t, c->obj);
     } else {
         snprintf(c->ebuf, AX_EDIT_ROOM, "%s", s);
+        c->want_sel = c->want_len = 0;
     }
     ax_invalidate(c);
     ax_fire(c, EV_CHANGE);                  /* the VCL's: OnChange when the program sets Text too */
@@ -1116,16 +1126,22 @@ void ax_set_allow_grayed(AxControl *c, int on) { c->allow_grayed = on != 0; }
 
 /* ---- an edit field -------------------------------------------------------------------------------------------- */
 
-/* the editor object of an edit field (its object in the form's tree) or a memo (its own tree's object 0) */
+/* the editor object of an edit field (its object in the form's tree), a memo or a combo box (its own tree's object 0) */
 static OBJECT *edit_tree(AxControl *c, short *obj)
 {
-    if (c->kind == AX_MEMO) {
-        *obj = 0;
+    *obj = 0;
+    if (c->kind == AX_MEMO)
         return ax_memo_tree(c);
-    }
+    if (c->kind == AX_COMBOBOX)
+        return ax_combo_tree(c);
     *obj = c->obj;
     OBJECT *t = c->kind == AX_EDIT ? c->form->f->tree : NULL;
     return t && c->xe_ready ? t : NULL;
+}
+
+static char *edit_buf(AxControl *c)
+{
+    return c->kind == AX_COMBOBOX ? ax_combo_buf(c) : c->ebuf;
 }
 
 void ax_set_read_only(AxControl *c, int on) { c->read_only = on != 0; ax_changed(c); }
@@ -1153,68 +1169,88 @@ static int to_chars(const char *s, long bytes)
     return n;
 }
 
-void ax_set_sel_start(AxControl *c, int n)
+/* the selection in characters, from c's editor; before there is one (the form is not open yet) as it will be */
+static void get_sel(const AxControl *cc, int *start, int *len)
+{
+    AxControl *c = (AxControl *)cc;
+    short o; OBJECT *t = edit_tree(c, &o);
+    char *buf = edit_buf(c);
+    *start = *len = 0;
+    if (!buf)
+        return;
+    if (!t) {
+        int n = to_chars(buf, (long)strlen(buf));
+        *start = c->want_sel < n ? c->want_sel : n;
+        *len = c->want_len < n - *start ? c->want_len : n - *start;
+        return;
+    }
+    long bs, es, cur;
+    edit_x_get_select(t, o, &bs, &es, &cur);
+    *start = to_chars(buf, bs), *len = to_chars(buf, es) - *start;
+}
+
+static void set_sel(AxControl *c, int start, int len)
 {
     short o; OBJECT *t = edit_tree(c, &o);
-    if (!t)
+    char *buf = edit_buf(c);
+    if (!buf)
         return;
-    long b = to_byte(c->ebuf, n);
-    edit_x_select(t, o, b, b);
+    c->want_sel = start < 0 ? 0 : start, c->want_len = len < 0 ? 0 : len;
+    if (t)
+        ax_sel_apply(c, t, o);
     ax_invalidate(c);
 }
 
+void ax_sel_apply(AxControl *c, OBJECT *t, short o)
+{
+    char *buf = edit_buf(c);
+    if (buf)
+        edit_x_select(t, o, to_byte(buf, c->want_sel), to_byte(buf, (long)c->want_sel + c->want_len));
+    c->want_sel = c->want_len = 0;
+}
+
+void ax_set_sel_start(AxControl *c, int n) { set_sel(c, n, 0); }
+
 int ax_sel_start(const AxControl *c)
 {
-    short o; OBJECT *t = edit_tree((AxControl *)c, &o);
-    if (!t)
-        return 0;
-    long bs, es, cur;
-    edit_x_get_select(t, o, &bs, &es, &cur);
-    return to_chars(c->ebuf, bs);
+    int s, n;
+    get_sel(c, &s, &n);
+    return s;
 }
 
 void ax_set_sel_length(AxControl *c, int n)
 {
-    short o; OBJECT *t = edit_tree(c, &o);
-    if (!t)
-        return;
-    long bs, es, cur;
-    edit_x_get_select(t, o, &bs, &es, &cur);
-    long start = bs, end = to_byte(c->ebuf, to_chars(c->ebuf, bs) + n);
-    edit_x_select(t, o, start, end);
-    ax_invalidate(c);
+    int s, was;
+    get_sel(c, &s, &was);
+    set_sel(c, s, n);
 }
 
 int ax_sel_length(const AxControl *c)
 {
-    short o; OBJECT *t = edit_tree((AxControl *)c, &o);
-    if (!t)
-        return 0;
-    long bs, es, cur;
-    edit_x_get_select(t, o, &bs, &es, &cur);
-    return to_chars(c->ebuf, es) - to_chars(c->ebuf, bs);
+    int s, n;
+    get_sel(c, &s, &n);
+    return n;
 }
 
 void ax_select_all(AxControl *c)
 {
-    short o; OBJECT *t = edit_tree(c, &o);
-    if (!t)
-        return;
-    edit_x_select(t, o, 0, (long)strlen(c->ebuf));
-    ax_invalidate(c);
+    char *buf = edit_buf(c);
+    if (buf)
+        set_sel(c, 0, to_chars(buf, (long)strlen(buf)));
 }
 
 const char *ax_sel_text(AxControl *c)
 {
-    short o; OBJECT *t = edit_tree(c, &o);
+    int s, n;
+    char *buf = edit_buf(c);
     free(c->seltext);
     c->seltext = NULL;
-    if (!t)
+    if (!buf)
         return "";
-    long bs, es, cur;
-    edit_x_get_select(t, o, &bs, &es, &cur);
+    get_sel(c, &s, &n);
+    long bs = to_byte(buf, s), es = to_byte(buf, (long)s + n);
     c->seltext = malloc((size_t)(es - bs + 1));
-    memcpy(c->seltext, c->ebuf + bs, (size_t)(es - bs));
+    memcpy(c->seltext, buf + bs, (size_t)(es - bs));
     c->seltext[es - bs] = 0;
     return c->seltext;
 }
@@ -1224,9 +1260,9 @@ static void after_edit(AxControl *c)
     short o; OBJECT *t = edit_tree(c, &o);
     if (!t)
         return;
-    long n = edit_x_changes(t, o);
-    if (n != c->changes) {
-        c->changes = n;
+    long n = edit_x_changes(t, o), *last = c->kind == AX_COMBOBOX ? ax_combo_changes(c) : &c->changes;
+    if (n != *last) {
+        *last = n;
         ax_fire(c, EV_CHANGE);
     }
 }
@@ -1234,10 +1270,25 @@ static void after_edit(AxControl *c)
 void ax_set_sel_text(AxControl *c, const char *s)
 {
     short o; OBJECT *t = edit_tree(c, &o);
-    if (!t)
+    char *buf = edit_buf(c);
+    s = s ? s : "";
+    if (!buf)
         return;
-    edit_x_insert(t, o, c->form->f->whandle, s ? s : "");
-    after_edit(c);
+    if (t) {
+        edit_x_insert(t, o, c->form->f->whandle, s);
+        after_edit(c);
+        return;
+    }
+    int at, n;                              /* no editor yet: in the text itself, the cursor after it */
+    get_sel(c, &at, &n);
+    long bs = to_byte(buf, at), es = to_byte(buf, (long)at + n);
+    size_t total = strlen(buf), k = strlen(s);
+    char *whole = malloc(total + k + 1);
+    memcpy(whole, buf, (size_t)bs), memcpy(whole + bs, s, k);
+    memcpy(whole + bs + k, buf + es, total - (size_t)es + 1);
+    ax_set_text(c, whole);
+    free(whole);
+    c->want_sel = at + to_chars(s, (long)k), c->want_len = 0;
 }
 
 void ax_clear(AxControl *c) { ax_set_text(c, ""); }
@@ -1291,6 +1342,7 @@ int ax_border_style(const AxControl *form) { return form->f ? form->f->border_st
 void ax_set_form_position(AxControl *form, int p) { if (form->f) form->f->position = p; }
 int ax_form_position(const AxControl *form) { return form->f ? form->f->position : 0; }
 void ax_set_key_preview(AxControl *form, int on) { if (form->f) form->f->key_preview = on != 0; }
+int ax_key_preview(const AxControl *form) { return form->f ? form->f->key_preview : 0; }
 
 void ax_client_rect(const AxControl *c, int *x, int *y, int *w, int *h)
 {

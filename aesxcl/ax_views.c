@@ -25,9 +25,9 @@ static void sections_free(struct sections *s)
     free(s->text.s), free(s->text.fl), free(s->text.obj), free(s->width), free(s->align), free(s->sort);
 }
 
-static int sections_add(struct sections *s, const char *t, int w)
+static int sections_add(struct sections *s, int i, const char *t, int w)
 {
-    int i = ax_strings_insert(&s->text, s->text.n, t ? t : "");
+    i = ax_strings_insert(&s->text, i, t ? t : "");
     s->width = realloc(s->width, (size_t)s->text.n * sizeof(int));
     s->align = realloc(s->align, (size_t)s->text.n);
     s->sort = realloc(s->sort, (size_t)s->text.n);
@@ -480,10 +480,35 @@ int ax_sections_add(AxControl *c, const char *text, int width)
     struct sections *s = sections_of(c);
     if (!s)
         return -1;
-    int i = sections_add(s, text, width);
+    int i = sections_add(s, s->text.n, text, width);
     ax_invalidate(c);
     return i;
 }
+
+int ax_sections_insert(AxControl *c, int i, const char *text, int width)
+{
+    struct sections *s = sections_of(c);
+    if (!s)
+        return -1;
+    i = sections_add(s, i, text, width);
+    s->clicked = -1;
+    ax_invalidate(c);
+    return i;
+}
+
+void ax_sections_delete(AxControl *c, int i)
+{
+    struct sections *s = sections_of(c);
+    if (!s || i < 0 || i >= s->text.n)
+        return;
+    ax_strings_delete(&s->text, i);
+    memmove(&s->width[i], &s->width[i + 1], (size_t)(s->text.n - i) * sizeof(int));
+    memmove(&s->align[i], &s->align[i + 1], (size_t)(s->text.n - i));
+    memmove(&s->sort[i], &s->sort[i + 1], (size_t)(s->text.n - i));
+    s->clicked = -1;
+    ax_invalidate(c);
+}
+
 
 int ax_columns_add(AxControl *c, const char *caption, int width) { return ax_sections_add(c, caption, width); }
 
@@ -543,6 +568,12 @@ void ax_set_section_sort(AxControl *c, int i, int dir)
     }
 }
 
+int ax_section_alignment(const AxControl *c, int i)
+{
+    struct sections *s = sections_of(c);
+    return s && i >= 0 && i < s->text.n ? s->align[i] : AX_TALEFTJUSTIFY;
+}
+
 int ax_section_width(const AxControl *c, int i)
 {
     struct sections *s = sections_of(c);
@@ -588,8 +619,28 @@ const char *ax_sub_item(const AxControl *c, int item, int sub)
     return d ? sub_of(d, item, sub) : "";
 }
 
+int ax_sub_items_count(const AxControl *c, int item)
+{
+    struct lvdata *d = lv(c);
+    return d && item >= 0 && item < d->l.it.n && d->l.it.obj[item] ? ((struct lvrow *)d->l.it.obj[item])->subs.n : 0;
+}
+
+int ax_lv_item_at(const AxControl *c, int x, int y)
+{
+    struct lvdata *d = c->ud;
+    int rx, ry, rw, rh, rows = lv_layout((AxControl *)c, d, &rx, &ry, &rw, &rh);
+    int i = y >= ry && x >= rx && x < rx + rw && y < ry + rh ? d->l.top + (y - ry) / lv_item_h(d) : -1;
+    (void)rows;
+    return i >= 0 && i < d->l.it.n ? i : -1;
+}
+
 void ax_set_check_boxes(AxControl *c, int on) { struct lvdata *d = lv(c); if (d) { d->checks = on != 0; ax_invalidate(c); } }
 void ax_set_row_select(AxControl *c, int on) { struct lvdata *d = lv(c); if (d) { d->row_sel = on != 0; ax_invalidate(c); } }
+int ax_view_style(const AxControl *c) { struct lvdata *d = lv(c); return d ? d->style : 0; }
+int ax_check_boxes(const AxControl *c) { struct lvdata *d = lv(c); return d && d->checks; }
+int ax_row_select(const AxControl *c) { struct lvdata *d = lv(c); return d && d->row_sel; }
+int ax_grid_lines(const AxControl *c) { struct lvdata *d = lv(c); return d && d->grid; }
+void ax_lv_show_row(AxControl *c, int i) { lv_show_row(c, c->ud, i); }
 void ax_set_grid_lines(AxControl *c, int on) { struct lvdata *d = lv(c); if (d) { d->grid = on != 0; ax_invalidate(c); } }
 
 /* ---- TTreeView ----------------------------------------------------------------------------------------------- */
