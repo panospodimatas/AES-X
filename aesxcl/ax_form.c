@@ -1143,6 +1143,19 @@ static AxControl *radio_step(AxControl *a, int back)
     return NULL;
 }
 
+/* (A13) the keys a program sends its own forms (ax_send_key): one is handled a round, after what the user typed */
+static struct { uint16_t key; short ks; uint32_t ch; } g_sent[256];
+static int g_sent_at, g_nsent;
+static uint32_t g_sent_ch;                  /* the character of the one handled now, 0 the code's own */
+
+void ax_send_key(uint16_t key, int ks, uint32_t ch)
+{
+    if (g_nsent == 256)
+        return;
+    int i = (g_sent_at + g_nsent++) % 256;
+    g_sent[i].key = key, g_sent[i].ks = (short)ks, g_sent[i].ch = ch;
+}
+
 static void key_do(short key, short ks)
 {
     tip_hide(1);
@@ -1165,7 +1178,7 @@ static void key_do(short key, short ks)
     if (a && !key_down(a, &k, ks))
         return;
     int scan = k >> 8, ascii = k & 0xFF;
-    uint32_t ch = (uint32_t)ot_key_char((short)k);
+    uint32_t ch = g_sent_ch ? g_sent_ch : (uint32_t)ot_key_char((short)k);
     /* a menu item's, an action's shortcut; GEM's Ctrl+Left and Ctrl+Right (73h, 74h, no character) as the arrows
      * with Ctrl, as a shortcut has them ("Ctrl+Right") */
     uint16_t sk = (uint16_t)(!ascii && scan == 0x73 ? 0x4B00 : !ascii && scan == 0x74 ? 0x4D00 : k);
@@ -1212,6 +1225,23 @@ static void key_do(short key, short ks)
         return;                             /* an up-down's associate: Up and Down move its number */
     if (scan == 0x0F) {                     /* Tab */
         tab(form, (ks & AX_SSSHIFT) != 0);
+        return;
+    }
+    if (a && a->kind == AX_EDIT && g_sent_ch >= 0x80) {     /* (the AES's edit asks the AES what a key's character is) */
+        char s[5];
+        int n = 0;
+        if (ch >= 0x10000)
+            s[n++] = (char)(0xF0 | ch >> 18), s[n++] = (char)(0x80 | (ch >> 12 & 0x3F));
+        else if (ch >= 0x800)
+            s[n++] = (char)(0xE0 | ch >> 12);
+        if (ch >= 0x800)
+            s[n++] = (char)(0x80 | (ch >> 6 & 0x3F));
+        else
+            s[n++] = (char)(0xC0 | ch >> 6);
+        s[n++] = (char)(0x80 | (ch & 0x3F));
+        s[n] = 0;
+        if (!a->read_only)
+            ax_set_sel_text(a, s);
         return;
     }
     if (a && a->kind == AX_EDIT && f->tree) {
@@ -1284,6 +1314,18 @@ static void keyboard(short key, short ks)
     }
     if (a && a != form && alive(a) && a->ev[EV_KEYUP].fn)
         ((AxKeyEvent)a->ev[EV_KEYUP].fn)(a, &k, (unsigned)ks, a->ev[EV_KEYUP].data);
+}
+
+static void sent_key(void)
+{
+    if (!g_nsent)
+        return;
+    int i = g_sent_at;
+    g_sent_at = (g_sent_at + 1) % 256, g_nsent--;
+    uint32_t was = g_sent_ch;
+    g_sent_ch = g_sent[i].ch;
+    keyboard((short)g_sent[i].key, g_sent[i].ks);
+    g_sent_ch = was;
 }
 
 /* ---- the windows' messages ---------------------------------------------------------------------------------- */
@@ -1488,6 +1530,8 @@ int ax_interval(const AxControl *c)
 long ax_evnt_timeout(void)
 {
     long long t = run_timers(0);
+    if (g_nsent)
+        return 0;
     return t < 0 ? 250 : t > 250 ? 250 : (long)t;
 }
 
@@ -1545,6 +1589,7 @@ int ax_evnt(void *evnt)
             e->mwhich &= (short)~MU_BUTTON;
         }
     }
+    sent_key();
     hot_at(e->mx, e->my);
     activation();
     run_timers(1);
@@ -1602,8 +1647,15 @@ AxControl *ax_main_form(void)
     return ax_nforms ? ax_forms[0] : NULL;
 }
 
-/* one round of events: 0 the program ends */
-int ax_process_messages(void)
+AxControl *ax_active_form(void)
+{
+    short top = 0, d1, d2, d3;
+    wind_get(0, WF_TOP, &top, &d1, &d2, &d3);
+    return form_of_handle(top);
+}
+
+/* one round of events, waiting ms the most: what came (MU_*); *on 0: the program ends */
+static short round_of(long ms, int *on)
 {
     EVNT e;
     memset(&e, 0, sizeof(e));
@@ -1612,9 +1664,28 @@ int ax_process_messages(void)
     /* the buttons with bit 8 of the clicks (TOS 4's, MagiC's): (buttons & 3) NOT 0, the left or the right pressed;
      * two clicks the most */
     e.mwhich = evnt_multi(MU_MESAG | MU_KEYBD | MU_BUTTON | MU_M1 | MU_TIMER, 0x102, 3, 0, 1, m1x, m1y, m1w, m1h,
-                          0, 0, 0, 0, 0, e.msg, (unsigned long)ax_evnt_timeout(), &e.mx, &e.my, &e.mbutton, &e.kstate,
+                          0, 0, 0, 0, 0, e.msg, (unsigned long)ms, &e.mx, &e.my, &e.mbutton, &e.kstate,
                           &e.key, &e.mclicks);
-    return ax_evnt(&e);
+    short came = e.mwhich;
+    *on = ax_evnt(&e);
+    return came;
+}
+
+int ax_process_messages(void)
+{
+    int on;
+    round_of(ax_evnt_timeout(), &on);
+    return on;
+}
+
+/* (A13) all that waits now, a timer's turn with it: a mouse kept moving does not hold the program (100 rounds) */
+int ax_process_waiting(void)
+{
+    int on = 1;
+    for (int i = 0; i < 100 && on; i++)
+        if (!(round_of(0, &on) & ~MU_TIMER) && !g_nsent)
+            break;
+    return on;
 }
 
 static void place(AxControl *form)

@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <ctype.h>
 #include "ax_int.h"
 #include "aes_int.h"
@@ -65,6 +66,46 @@ short ax_font_id(const char *family)
     snprintf(cache[i].name, sizeof(cache[i].name), "%s", family);
     cache[i].id = id;
     return id;
+}
+
+/* (A13) the families the VDI has, each once, by name: Screen.Fonts */
+static char **g_families;
+static int g_nfamilies = -1;
+
+static int by_name(const void *a, const void *b)
+{
+    return strcasecmp(*(char *const *)a, *(char *const *)b);
+}
+
+int ax_font_count(void)
+{
+    if (g_nfamilies >= 0)
+        return g_nfamilies;
+    short pts, vh = aes_screen_handle();
+    ax_ui_font(&pts);                       /* (it loads the fonts) */
+    int n = 1 + vst_load_fonts(vh, 0), k = 0;
+    g_families = calloc((size_t)n + 1, sizeof(*g_families));
+    for (short i = 1; i <= n; i++) {
+        char name[64] = "", fam[50] = "", sty[50] = "";
+        short wt, wd, it, mono;
+        if (vqt_xname(vh, i, fam, sty, &wt, &wd, &it, &mono) <= 0 || !fam[0])
+            vqt_name(vh, i, name);
+        const char *s = fam[0] ? fam : name;
+        int there = !*s;
+        for (int j = 0; j < k && !there; j++)
+            there = ieq(g_families[j], s);
+        if (there)
+            continue;
+        size_t len = strlen(s) + 1;
+        memcpy(g_families[k++] = malloc(len), s, len);
+    }
+    qsort(g_families, (size_t)k, sizeof(*g_families), by_name);
+    return g_nfamilies = k;
+}
+
+const char *ax_font_family(int i)
+{
+    return i >= 0 && i < ax_font_count() ? g_families[i] : NULL;
 }
 
 /* ---- a control's font ---------------------------------------------------------------------------------------- */

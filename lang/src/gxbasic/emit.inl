@@ -96,6 +96,8 @@ X em_builtin(Ctx *ctx, const char *name, char suffix, Vec *args, int line, int c
 
 /* Err.Number, Err.Raise...: args NULL in an expression */
 X em_errobj(Ctx *ctx, const char *member, Vec *args, int line, int col);
+/* Err.member = rhs (A13 V5) */
+X em_errset(Ctx *ctx, const char *member, Expr *rhs, int line, int col);
 /* App, Clipboard, Screen: obj.member(args); rhs: obj.member = rhs */
 X em_vbobj(Ctx *ctx, const char *obj, const char *member, Vec *args, Expr *rhs, int line, int col);
 

@@ -377,13 +377,37 @@ int64_t gx_datediff(GxStr interval, double d1, double d2, int32_t first, int32_t
 
 /*---------------------------------------------------------------------------*/
 
+/* The day a year's first week begins: vbFirstJan1 1 the week with 1 January, vbFirstFourDays 2 the first with four
+ * days in the year (ISO's, from Monday), vbFirstFullWeek 3 the first whole one */
+static long i_week1(long y, int32_t first, int32_t firstweek)
+{
+    long jan1 = i_days(y, 1, 1), before = i_weekday(jan1, first) - 1;
+    if ((firstweek == 2 && before > 3) || (firstweek == 3 && before > 0))
+        return jan1 - before + 7;
+    return jan1 - before;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static int32_t i_weekofyear(long day, long y, int32_t first, int32_t firstweek)
+{
+    if (firstweek == 2 && day >= i_week1(y + 1, first, firstweek))
+        ++y;
+    else if (day < i_week1(y, first, firstweek))
+        --y;
+    return (int32_t)((day - i_week1(y, first, firstweek)) / 7 + 1);
+}
+
+/*---------------------------------------------------------------------------*/
+
 int32_t gx_datepart(GxStr interval, double d, int32_t first, int32_t firstweek)
 {
     long y, day, secs;
     int m, dd;
     i_split(d, &day, &secs);
     i_civil(day, &y, &m, &dd);
-    (void)firstweek;
+    if (firstweek < 0 || firstweek > 3)
+        gx_err(5);
     switch (i_interval(interval))
     {
     case 0:
@@ -399,7 +423,7 @@ int32_t gx_datepart(GxStr interval, double d, int32_t first, int32_t firstweek)
     case 5:
         return i_weekday(day, first);
     case 6:
-        return (int32_t)(i_week(day, first) - i_week(i_days(y, 1, 1), first) + 1);
+        return i_weekofyear(day, y, first, firstweek);
     case 7:
         return (int32_t)(secs / 3600);
     case 8:

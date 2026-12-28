@@ -730,6 +730,9 @@ GxStr i_locdate(double d, int what)
 
 /*---------------------------------------------------------------------------*/
 
+/* Format's firstdayofweek and firstweekofyear, which only w and ww ask for */
+static int32_t i_FIRST = 1, i_FIRSTWEEK = 1;
+
 static void i_date(Out *o, double v, const char *s, int32_t len)
 {
     long y = gx_year(v);
@@ -810,10 +813,10 @@ static void i_date(Out *o, double v, const char *s, int32_t len)
             break;
         case 'w':
             if (n == 1)
-                i_num(o, gx_weekday(v, 1), 1);
+                i_num(o, gx_weekday(v, i_FIRST), 1);
             else
             {
-                i_num(o, gx_datepart(&(gxstr_t)GX_LIT("ww", 2, 2), v, 1, 1), 1);
+                i_num(o, gx_datepart(&(gxstr_t)GX_LIT("ww", 2, 2), v, i_FIRST, i_FIRSTWEEK), 1);
                 n = 2;
             }
             break;
@@ -1099,4 +1102,21 @@ GxStr gx_format_b(gxbool b, GxStr fmt)
     if (i_named(fmt, "Yes/No") || i_named(fmt, "True/False") || i_named(fmt, "On/Off"))
         return gx_format_n(b != 0 ? -1 : 0, fmt);
     return gx_format_n((double)b, fmt);
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Format(v, fmt, firstdayofweek, firstweekofyear) */
+GxStr gx_format_w(GxVar v, GxStr fmt, int32_t first, int32_t firstweek)
+{
+    GxStr s;
+    if (first < 0 || first > 7 || firstweek < 0 || firstweek > 3)
+        gx_err(5);
+    if ((v.vt & GXV_ARRAY) || v.vt == GXV_OBJECT)
+        gx_err(13);
+    i_FIRST = first;
+    i_FIRSTWEEK = firstweek;
+    s = gx_format_v(v, fmt);
+    i_FIRST = i_FIRSTWEEK = 1;
+    return s;
 }

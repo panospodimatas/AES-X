@@ -483,11 +483,23 @@ void ax_show_message(const char *text)
 
 int ax_input_query(const char *caption, const char *prompt, char *value, int room)
 {
+    return ax_input_query_at(caption, prompt, value, room, AX_NOPOS, AX_NOPOS);
+}
+
+int ax_input_query_at(const char *caption, const char *prompt, char *value, int room, int x, int y)
+{
     AxControl *f = ax_create(AX_FORM, NULL, "InputQuery");
     ax_set_caption(f, caption ? caption : "");
     ax_set_border_style(f, AX_BSDIALOG);
     ax_set_form_position(f, AX_POMAINFORMCENTER);
     ax_set_client_size(f, 320, 110);
+    if (x != AX_NOPOS || y != AX_NOPOS) {   /* one alone: the other in the middle of the screen */
+        short dx, dy, dw, dh;
+        wind_get(0, WF_WORKXYWH, &dx, &dy, &dw, &dh);
+        ax_set_form_position(f, AX_PODESIGNED);
+        ax_set_left(f, x != AX_NOPOS ? x : dx + (dw - 320) / 2);
+        ax_set_top(f, y != AX_NOPOS ? y : dy + (dh - 110) / 2);
+    }
     put(AX_LABEL, f, "Prompt", prompt ? prompt : "", 10, 12, -1, -1);
     AxControl *e = put(AX_EDIT, f, "Value", NULL, 10, 34, 300, 23);
     ax_set_text(e, value ? value : "");

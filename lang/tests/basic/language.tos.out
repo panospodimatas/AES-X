@@ -1,0 +1,44 @@
+ 0 none
+ 1 one
+ 2 two
+ 3 three
+ 4 none
+ 1.6 two
+|first|second||
+ 5 
+ 5 
+[abc     ]
+[     abc]
+[too long]
+[   xy]
+[   Ω]
+ 65538 hi
+ 5  4 hi
+He|lo|el|lo
+ 10  65  1  5  7  5  0 
+True          True          False         True
+ 2 apple Banana date
+three|TWO-1 
+[   : -1][ 10: 19][ 30: 39][ 60: 69][ 80: 89][100:   ]
+ 260: 279|1:3|4:5True
+TrueFalseFalseErrorTrueError 2007TrueFalse
+ 13 Type mismatch
+ 13 
+ 5 
+ 3 27.000<round>
+ 438 
+ 5 
+ 91 
+ 20  11 Division by zero|| 0 
+ 30  1000 Mine|Me|me.hlp 7 
+after 3 
+ 0  0 []
+ 13 sethere
+ 5 
+first 5  0 
+second 6 
+1 2|7 1|7 53|1|1.50
+ 13 
+ 5 
+ 1  53  53  52 
+ 6 

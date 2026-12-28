@@ -173,9 +173,13 @@ void ax_on_update(AxControl *c, AxNotifyEvent fn, void *data);          /* an ac
 int ax_init(int argc, char **argv);         /* 0: done (the AES there) */
 void ax_run(void);                          /* Application->Run: the main form shown, until it closes */
 int ax_process_messages(void);              /* what has come, handled; 0: the program ends */
+int ax_process_waiting(void);               /* (A13) all that waits, without waiting for more (VB6's DoEvents) */
+void ax_send_key(uint16_t key, int ks, uint32_t ch);    /* (A13) a key for the top form, as if typed there: GEM's code,
+                                             * AX_SS*, its character (0: the code's); handled in the next round */
 void ax_terminate(void);                    /* ax_run returns */
 void ax_done(void);                         /* the forms freed, the AES left */
 AxControl *ax_main_form(void);
+AxControl *ax_active_form(void);            /* (A13) the form whose window is on top (Screen.ActiveForm); NULL none */
 
 /* ---- every control --------------------------------------------------------------------------------------- */
 
@@ -597,6 +601,8 @@ void ax_set_font(AxControl *d, const char *name, int size, int style);  /* a fon
 const char *ax_font_name(const AxControl *d);
 int ax_font_size(const AxControl *d);
 int ax_font_style(const AxControl *d);
+int ax_font_count(void);                    /* (A13) the screen's fonts (Screen.Fonts), by name */
+const char *ax_font_family(int i);          /* 0 to ax_font_count() - 1; NULL none */
 void ax_set_font_color(AxControl *c, uint32_t color);     /* Font.Color (A6b); AX_CLNONE the theme's */
 uint32_t ax_font_color(const AxControl *c);
 void ax_set_parent_font(AxControl *c, int on);            /* ParentFont: its parent's font (on), or its own */
@@ -654,6 +660,9 @@ enum { AX_MTWARNING, AX_MTERROR, AX_MTINFORMATION, AX_MTCONFIRMATION, AX_MTCUSTO
 void ax_show_message(const char *text);
 int ax_message_dlg(const char *text, int type, int buttons);    /* the AX_MR* of the button */
 int ax_input_query(const char *caption, const char *prompt, char *value, int room);   /* 1 OK; value in and out */
+#define AX_NOPOS (-32768)
+int ax_input_query_at(const char *caption, const char *prompt, char *value, int room, int x, int y);    /* (A13) its
+                                             * window's corner on the screen; AX_NOPOS: in the middle */
 
 /* ---- an image list: pictures of one size, by index (TImageList) ------------------------------------------- */
 

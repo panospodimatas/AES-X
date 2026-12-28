@@ -79,6 +79,7 @@ struct _ctl_t
     int tagged;
     int32_t pointer;    /* its MousePointer, VB6's number */
     GxItems *items;     /* (A13 V3) its rows' and columns' objects (gxitems.c) */
+    int ticking;        /* (A13 V5) a timer's handler runs: a DoEvents in it does not start it again */
 };
 
 /* A control array: its elements by index (NULL where none); they are the form's, not its */
@@ -97,6 +98,7 @@ static int32_t i_SHOWN = 0;
 static int32_t i_MODALS = 0;
 static int i_RUNNING = 0;
 static int i_FINISHED = 0;
+static int i_WAITING = 0;               /* (A13 V5) DoEvents runs: what a handler let go stays till it is done */
 static GxObj **i_LATER = NULL;          /* references to release when no window event is running */
 static int32_t i_NLATER = 0;
 static GxForm **i_FORMS = NULL;         /* the forms shown */
@@ -338,10 +340,13 @@ static void i_ctl_fire(void *data, int32_t event, int16_t *key)
     i_Ctl *c = (i_Ctl *)data;
     if (event == GXE_TIMER)
     {
-        if (i_FINISHED)
+        if (i_FINISHED || c->ticking)
             return;
+        c->ticking = 1;
         i_fire_key(c, GXE_TIMER, NULL);
-        i_flush();
+        c->ticking = 0;
+        if (!i_WAITING)
+            i_flush();
         return;
     }
     i_fire_key(c, event, key);
@@ -1916,7 +1921,8 @@ static GxStr i_inputbox(GxStr prompt, GxStr title, GxStr def)
     if (i_HIDDEN)
         return gx_sref(def);
     snprintf(value, sizeof(value), "%s", gx_cstr(def));
-    if (!ax_input_query(title != NULL ? gx_cstr(title) : i_appname(app, sizeof(app)), gx_cstr(prompt), value, (int)sizeof(value)))
+    if (!ax_input_query_at(title != NULL ? gx_cstr(title) : i_appname(app, sizeof(app)), gx_cstr(prompt), value, (int)sizeof(value),
+                           gx_ask_x != GX_NOPOS ? gx_ask_x : AX_NOPOS, gx_ask_y != GX_NOPOS ? gx_ask_y : AX_NOPOS))
         return NULL;
     return gx_snew(value, (int32_t)strlen(value));
 }
@@ -1949,6 +1955,116 @@ static void i_pointer(int32_t vb)                   /* GEM's mouse forms, the ne
 }
 #endif
 
+/* ---- (A13 V5) DoEvents, SendKeys, AppActivate, Screen's -------------------------------------------------------- */
+
+/* All that waits is handled; the number of forms shown */
+static int16_t i_doevents(void)
+{
+    if (!i_FINISHED)
+    {
+        i_WAITING++;
+        ax_process_waiting();
+        i_WAITING--;
+    }
+    return (int16_t)i_SHOWN;
+}
+
+/* A key of SendKeys as GEM's code (a PC keyboard's), for the program's own forms */
+static void i_sendkey(int32_t vk, uint32_t ch, int32_t shift)
+{
+    static const struct { int32_t vk; uint16_t key; } KEYS[] = {
+        {8, 0x0E08}, {9, 0x0F09}, {13, 0x1C0D}, {27, 0x011B}, {33, 0x4900}, {34, 0x5100}, {35, 0x4F00}, {36, 0x4700}, {37, 0x4B00},
+        {38, 0x4800}, {39, 0x4D00}, {40, 0x5000}, {45, 0x5200}, {46, 0x537F}, {47, 0x6200}, {122, 0x5700}, {123, 0x5800}};
+    /* the scan codes of A to Z and 0 to 9 */
+    static const uint8_t LETTERS[] = {0x1E, 0x30, 0x2E, 0x20, 0x12, 0x21, 0x22, 0x23, 0x17, 0x24, 0x25, 0x26, 0x32,
+                                      0x31, 0x18, 0x19, 0x10, 0x13, 0x1F, 0x14, 0x16, 0x2F, 0x11, 0x2D, 0x15, 0x2C};
+    static const uint8_t DIGITS[] = {0x0B, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A};
+    uint16_t key = 0;
+    int ks = ((shift & 1) ? 2 : 0) | ((shift & 2) ? AX_SSCTRL : 0) | ((shift & 4) ? AX_SSALT : 0);
+    if (vk >= 112 && vk <= 121)
+        key = (uint16_t)((0x3B + vk - 112) << 8);
+    for (size_t i = 0; i < sizeof(KEYS) / sizeof(KEYS[0]) && vk != 0 && key == 0; ++i)
+        if (KEYS[i].vk == vk)
+            key = KEYS[i].key;
+    if (vk != 0)
+    {
+        if (key != 0)                       /* (Break, the locks, Print Screen, F13 on: no key of a form's) */
+            ax_send_key(key, ks, 0);
+        return;
+    }
+    if (ch < 0x80)
+    {
+        int up = ch >= 'A' && ch <= 'Z', low = ch >= 'a' && ch <= 'z';
+        uint8_t scan = up ? LETTERS[ch - 'A'] : low ? LETTERS[ch - 'a'] : ch >= '0' && ch <= '9' ? DIGITS[ch - '0'] : ch == ' ' ? 0x39 : 0;
+        uint32_t c = ch;
+        if (up && !(shift & 6))
+            ks |= 2;
+        if ((shift & 1) && low)
+            c = ch - 32;
+        if ((shift & 2) && (up || low))
+            c = ch & 0x1F;
+        ax_send_key((uint16_t)(scan << 8 | c), ks, 0);
+        return;
+    }
+    ax_send_key(0x7F, ks, ch);
+}
+
+/* AppActivate off Windows: the form with that caption, or one whose caption begins with it, to the front */
+static int i_appactivate(const char *title)
+{
+    GxForm *hit = NULL;
+    size_t n = strlen(title);
+    for (int32_t i = 0; i < i_NFORMS; ++i)
+    {
+        const char *s = ax_caption(i_form(i_FORMS[i]));
+        char head[256];
+        if (gx_ieq(s, title))
+        {
+            hit = i_FORMS[i];
+            break;
+        }
+        snprintf(head, sizeof(head), "%.*s", (int)n, s);
+        if (hit == NULL && gx_ieq(head, title))
+            hit = i_FORMS[i];
+    }
+    if (hit == NULL)
+        return 0;
+    if (!i_HIDDEN)
+        ax_bring_to_front(i_form(hit));
+    return 1;
+}
+
+/* Screen.ActiveForm: the one on top; hidden, or with another program's window there, the one shown last */
+static GxForm *i_topform(void)
+{
+    if (!i_HIDDEN)
+    {
+        AxControl *a = ax_active_form();
+        for (int32_t i = 0; a != NULL && i < i_NFORMS; ++i)
+            if (i_form(i_FORMS[i]) == a)
+                return i_FORMS[i];
+    }
+    if (i_ACTIVE != NULL)
+        return i_ACTIVE;
+    return i_NFORMS > 0 ? i_FORMS[i_NFORMS - 1] : NULL;
+}
+
+static GxObj *i_activeform(void)
+{
+    return gx_oref((GxObj *)i_topform());
+}
+
+static GxObj *i_activecontrol(void)
+{
+    GxForm *f = i_topform();
+    AxControl *c = f != NULL ? ax_active_control(i_form(f)) : NULL;
+    return c != NULL ? gx_oref((GxObj *)i_ctl_of(f, c)) : NULL;
+}
+
+static int32_t i_fontcount(void) { return ax_font_count(); }
+
+static const char *i_fontname(int32_t i) { return ax_font_family(i); }
+
 /* ---- the program --------------------------------------------------------------------------------------------- */
 
 void gx_gui_init(void)
@@ -1961,6 +2077,14 @@ void gx_gui_init(void)
     gx_inputbox_fn = i_inputbox;
     gx_wired_fn = i_wired;
     gx_loadpicture_fn = gxdraw_loadpicture;
+    gx_savepicture_fn = gxdraw_savepicture; /* (A13 V5) */
+    gx_doevents_fn = i_doevents;
+    gx_sendkey_fn = i_sendkey;
+    gx_appactivate_fn = i_appactivate;
+    gx_activeform_fn = i_activeform;
+    gx_activecontrol_fn = i_activecontrol;
+    gx_fontcount_fn = i_fontcount;
+    gx_fontname_fn = i_fontname;
     gx_clip_setdata_fn = gxdraw_clip_set;   /* (A6c: pictures on the clipboard) */
     gx_clip_getdata_fn = gxdraw_clip_get;
     gx_clip_haspic_fn = gxdraw_clip_has;

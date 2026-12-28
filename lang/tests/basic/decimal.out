@@ -1,0 +1,21 @@
+ .3           True          False
+ .3333333333333333333333333333 
+ .6666666666666666666666666667 
+ 79228162514264337593543950335 
+-79228162514264337593543950335 
+ 12193263112482853211126352690 
+Decimal       True          True          Decimal       Decimal
+-1234.5        1000          255          -1             1.1           .333333333333333 
+Date
+ 2  4  2.5  2.5 True 2  1.2346 2.5
+ 4  2  1024  2.25 -3 
+True          True          True          True
+ 1            True          1,234.50
+ 1  .1 [1]
+overflow 6 Overflow
+by zero 11 Division by zero
+text 13 Type mismatch
+too big 6 Overflow
+CLng 6 Overflow
+CCur 6 Overflow
+Null 94 Invalid use of Null

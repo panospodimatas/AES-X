@@ -77,3 +77,18 @@ void i_civil(long days, long *y, int *m, int *d);
 int i_parse_date(const char *s, int32_t len, double *out, int *has_date, int *has_time);
 
 GxStr i_datetext(double d, int iso);
+
+/* Decimals (gxdec.c): the digits with a '.'; as a Double; times 10 ^ places, half to even; two numbers, one of them
+ * one: compared, and GXOP_ADD, SUB, MUL, DIV */
+GxStr i_decstr(GxVar v);
+
+double i_dec2d(GxVar v);
+
+int64_t i_dec2ll(GxVar v, int places);
+
+int i_deccmp(GxVar x, GxVar y);
+
+GxVar i_decop(int32_t op, GxVar x, GxVar y);
+
+/* App's log (gxlang.c): the program ends */
+void i_applog_end(void);

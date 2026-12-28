@@ -63,6 +63,7 @@ extern char **environ;
 #endif
 
 static GxStr i_TITLE = NULL;
+static GxStr i_HELP = NULL;
 static int32_t i_POINTER = 0;
 #if defined(__EMSCRIPTEN__)
 static GxStr i_CLIP = NULL; /* the page's clipboard */
@@ -888,10 +889,66 @@ void gx_beep(void)
 
 /*---------------------------------------------------------------------------*/
 
+/* App.HelpFile: the program's to keep (there is no help viewer) */
+GxStr gx_app_helpfile(void)
+{
+    return gx_sref(i_HELP);
+}
+
+/*---------------------------------------------------------------------------*/
+
+void gx_app_sethelpfile(GxStr s)
+{
+    gx_sset(&i_HELP, s);
+}
+
+/*---------------------------------------------------------------------------*/
+
+GxObj *(*gx_activeform_fn)(void);
+GxObj *(*gx_activecontrol_fn)(void);
+int32_t (*gx_fontcount_fn)(void);
+const char *(*gx_fontname_fn)(int32_t i);
+
+/* Screen.ActiveForm, ActiveControl: Nothing when there is none */
+GxObj *gx_screen_activeform(void)
+{
+    return gx_activeform_fn != NULL ? gx_activeform_fn() : NULL;
+}
+
+/*---------------------------------------------------------------------------*/
+
+GxObj *gx_screen_activecontrol(void)
+{
+    return gx_activecontrol_fn != NULL ? gx_activecontrol_fn() : NULL;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Screen.FontCount, Fonts(0 To FontCount - 1): the names of the fonts a form can have */
+int16_t gx_screen_fontcount(void)
+{
+    return (int16_t)(gx_fontcount_fn != NULL ? gx_fontcount_fn() : 0);
+}
+
+/*---------------------------------------------------------------------------*/
+
+GxStr gx_screen_fonts(int32_t i)
+{
+    const char *s;
+    if (i < 0 || i >= gx_screen_fontcount())
+        gx_err(5);
+    s = gx_fontname_fn(i);
+    return gx_snew(s, (int32_t)strlen(s));
+}
+
+/*---------------------------------------------------------------------------*/
+
 /* At the end: what the objects hold */
 void gx_app_end(void)
 {
     gx_sfree(&i_TITLE);
+    gx_sfree(&i_HELP);
+    i_applog_end();
 #if defined(__EMSCRIPTEN__)
     gx_sfree(&i_CLIP);
 #endif

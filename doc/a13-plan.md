@@ -200,6 +200,16 @@ time. Fixed on the way: a class's `Public WithEvents` variable could not be set 
 its variable to Nothing left `RaiseEvent` reading freed memory. Tests: `gui\loadstest`, `gui\loadsinput` (Windows, by the
 test script), four in `errors`.
 
+V5 done 2026-12-28: all of part 2, and part 5's corrections in the guide. CreateObject and GetObject are "never" in the
+message too. New in the run time: `gxdec.c` (Decimal, 96 bits and a scale in the Variant's own room, checked against
+Python's exact arithmetic), `gxfin.c` (the financial functions) and `gxlang.c` (settings, resources, the log, SendKeys,
+byte strings and the rest). `App.StartLogging`, LogMode and LogPath came with LogEvent, `LoadResString`'s two companions
+read files (`res\ID.EXT`), as gxBasic has no `.res`. AESXCL got `ax_process_waiting` (the program's loop once, for
+DoEvents), `ax_send_key`, `ax_active_form`, `ax_input_query_at`, `ax_font_count` and `ax_font_family`. DoEvents works
+with forms now (it did nothing), and the editor completes App's, Screen's and Clipboard's members. Fixed on the
+way: `DatePart` and `Format` ignored the year's first week. Tests: `decimal`, `finance`, `language`, `settings`,
+`files2`, `gui\screentest`, `gui\keysinput` (Windows, by the test script), nine in `errors`, gxlsp's.
+
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what
 changed.

@@ -3,9 +3,9 @@
 gxBasic is the BASIC side of AESBuilder: the language of Visual Basic 6,
 compiled to C and then to a native Windows program by the llvm-mingw that comes
 with AESBuilder. Forms are AESXCL forms (`.xfm` files, Delphi's text form
-format), drawn in AESBuilder's designer. Windows x64 builds today; the web and
-GemX sections below are NappBuilder's targets, which come back with AES
-Everywhere's shells.
+format), drawn in AESBuilder's designer. The same program builds for Linux,
+FreeBSD, NetBSD, the web, GemX and Atari TOS too: the sections near the end say
+what differs there.
 There is no COM, now or later: no OCX controls, no `CreateObject`, no type
 libraries.
 
@@ -41,31 +41,75 @@ A project can also have class modules (`.cls`).
 gxBasic compiles VB6 code as it is. Among what it has:
 
 - **Types:** Byte, Integer, Long, LongLong, LongPtr, Single, Double, Currency,
-  Date, String, `String * n`, Boolean, Variant, Object, user types (`Type`),
+  Date, String, `String * n`, Boolean, Variant (a Decimal in it by `CDec`, an
+  error value by `CVErr`), Object, user types (`Type`),
   Enums, arrays (fixed, dynamic, `ReDim Preserve`, any lower bound).
 - **Statements:** `If`, `Select Case`, `For`, `For Each`, `Do`, `While`,
-  `With`, `GoTo`, `GoSub`, `On Error GoTo` / `Resume Next`, `Exit`, `End`,
-  `Stop`, `Debug.Assert`, the Mid statement.
+  `With`, `GoTo`, `GoSub`, `On n GoTo` and `On n GoSub`, `On Error GoTo` (0
+  and -1 too) / `Resume Next`, `Exit`, `End`, `Stop`, `Debug.Assert`, the Mid
+  statement, `LSet` and `RSet`, `Date =` and `Time =`.
 - **Procedures:** `Sub`, `Function`, `Property Get/Let/Set`, `Optional` with
   defaults, `ParamArray`, `ByVal` and `ByRef`, named arguments (`unit:="cm"`).
 - **Classes:** `.cls` modules, `New`, `Set`, `Nothing`, `Is`, `TypeOf`,
   `Class_Initialize` / `Class_Terminate`, events (`Event`, `RaiseEvent`,
   `WithEvents`), `Implements`, the `Collection`.
 - **Files:** `Open` for Input, Output, Append, Binary and Random; `Print #`,
-  `Write #`, `Input #`, `Line Input #`, `Get` and `Put` (records of Types too),
-  `Seek`, `EOF`, `LOF`, `Dir`, `Kill`, `Name`, `FileCopy`, `MkDir`...
+  `Write #`, `Input #`, `Line Input #`, `Width #`, `Get` and `Put` (records of
+  Types too), `Lock` and `Unlock`, `Seek`, `EOF`, `LOF`, `Dir`, `Kill`, `Name`,
+  `FileCopy`, `MkDir`, `ChDrive`, `GetAttr` and `SetAttr`...
 - **The library:** strings (`Left`, `Mid`, `InStr`, `Replace`, `Split`, `Join`,
-  `StrConv`, `Like`...), numbers, dates (`DateAdd`, `DateDiff`, `Format`...),
-  `Format`, `FormatNumber`, `FormatCurrency`, `FormatPercent`,
-  `FormatDateTime`, `Choose`, `Switch`, `IIf`, `Shell`, `Beep`, `Environ`,
-  `Command`, `MsgBox`, `InputBox`, and VB6's constants (`vbCrLf`, `vbKeyF1`,
-  `vbHourglass`, `vbButtonFace`...).
+  `StrConv`, `Like`, `Filter`, `LeftB`, `MidB`, `InStrB`...), numbers, dates
+  (`DateAdd`, `DateDiff`...), `Format` (with the week's first day and the
+  year's first week), `FormatNumber`, `FormatCurrency`, `FormatPercent`,
+  `FormatDateTime`, `Partition`, `Choose`, `Switch`, `IIf`, `CallByName`,
+  `Shell`, `AppActivate`, `SendKeys`, `Beep`, `Environ`, `Command`, `MsgBox`,
+  `InputBox`, and VB6's constants (`vbCrLf`, `vbKeyF1`, `vbHourglass`,
+  `vbButtonFace`...).
+- **Money:** `Pmt`, `IPmt`, `PPmt`, `PV`, `FV`, `NPer`, `Rate`, `NPV`, `IRR`,
+  `MIRR`, `SLN`, `SYD` and `DDB`.
 - **Conditional compilation:** `#If`, `#ElseIf`, `#Else`, `#End If`, `#Const`.
   `Win32`, `VBA6`, `VBA7` and `gxBasic` are True; `Win64` is True when the
   project builds for x64 or arm64. For a Linux target `Linux` is True and
   `Win32` False; for the web `Web` is True and `Win32` False.
 - **VB6 habits:** `DefInt A-Z` and the other `Def` statements, `[names]` in
   brackets, comments that go on after ` _`, `Attribute` lines.
+
+**Errors.** `Err` has Number, Description, Source, HelpFile and HelpContext, to
+read and to set, LastDllError, Raise and Clear. `Erl` is the last line number the
+procedure passed (`10 x = 1`), 0 with none. `CVErr(n)` makes a Variant that is an
+error, for a function to give back; `IsError` knows it.
+
+**Settings** are what a program keeps from one run to the next:
+
+```vb
+SaveSetting "MyApp", "Window", "Left", 120
+x = GetSetting("MyApp", "Window", "Left", 0)    ' 0 when it is not there
+v = GetAllSettings("MyApp", "Window")           ' v(i, 0) the name, v(i, 1) the value
+DeleteSetting "MyApp", "Window", "Left"         ' without "Left" the section, without both all
+```
+
+| On | they are in |
+| --- | --- |
+| Windows | the registry, where VB6 has them: `HKEY_CURRENT_USER\Software\VB and VBA Program Settings\MyApp` |
+| Linux, FreeBSD, NetBSD, GemX | `~/.config/gxbasic/MyApp.ini` (`XDG_CONFIG_HOME` when it is set) |
+| Atari TOS | `MYAPP.INI` beside the program |
+| the web | the browser's own storage for the page's site |
+
+**Resources.** `LoadResString` is a word of the language pack (see Languages).
+`LoadResPicture(id, vbResBitmap)` and `LoadResData(id, "CUSTOM")` read files of the
+folder `res` beside the program, VB6's `.res` as files: `res\101.bmp`,
+`res\101.CUSTOM`. `LoadResData` gives an array of Bytes. One that is not there is
+error 326. `SavePicture pic, "name.bmp"` writes a picture: a BMP, or a PNG when the
+name ends in `.png`.
+
+**SendKeys and AppActivate.** On Windows `SendKeys` types into the window that has
+the keys, any program's, and `AppActivate` brings a window to the front by its
+title or by what `Shell` gave. Elsewhere both know the program's own forms only.
+`SendKeys keys, True` waits until the program's forms have had the keys.
+
+**DoEvents** gives the forms their events, timers' too, and returns the number of
+forms shown. A timer whose handler calls it does not start again until that handler
+ends.
 
 ## Forms
 
@@ -295,9 +339,14 @@ click adds a menu to the menu bar, an item to the selected menu, or a timer.
 
 **VB6's objects:**
 
-- `App`: Path, EXEName, Title, hInstance, ThreadID, PrevInstance; Language
-  and LoadLanguagePack (A6d, above).
-- `Screen`: Width, Height (twips), TwipsPerPixelX/Y, MousePointer.
+- `App`: Path, EXEName, Title, hInstance, ThreadID, PrevInstance, HelpFile;
+  Language and LoadLanguagePack (A6d, above). `App.LogEvent "text", type` writes
+  to the program's log: `App.StartLogging "my.log", vbLogToFile` chooses a file
+  (`vbLogOverwrite` begins it again, `vbLogOff` stops); with none it is Windows'
+  event log, and the system's log on Linux, the BSDs and GemX. LogMode and
+  LogPath say which.
+- `Screen`: Width, Height (twips), TwipsPerPixelX/Y, MousePointer, ActiveForm
+  and ActiveControl (Nothing when there is none), FontCount and Fonts(i).
 - `Clipboard`: GetText, SetText, Clear, GetFormat (text).
 - `Forms`: the forms shown, a Collection.
 - `CommonDialog`: Windows' Open, Save As, Color and Font dialogs. It is an
@@ -385,14 +434,15 @@ Hidden and system files are left out unless `Hidden` or `System` is True. A
 
 ## VB6's toolbox in gxBasic
 
-The 20 controls of VB6's toolbox, and what gxBasic's designer has for each:
+The 20 controls of VB6's toolbox, and what gxBasic has for each (its own members;
+Left, Move, Font, Tag, ToolTipText and the others above are every control's):
 
 | VB6 control | gxBasic | What there is |
 | --- | --- | --- |
-| PictureBox | Picture box | All of "Drawing" above, Picture, Image, AutoSize, Paint, Click, DblClick, MouseDown/Move/Up, KeyDown/Up. Holding other controls: a layout (the importer makes one). No hDC |
+| PictureBox | Picture box | All of "Drawing" above, Picture, Image, AutoSize, Paint, Click, DblClick, MouseDown/Move/Up, KeyDown/Up. Holding other controls: a panel (the importer makes one). No hDC |
 | Label | Label | Caption, Click |
 | TextBox | Edit box (one line or multiline) | Text, Locked, SelStart, SelLength, SelText, MaxLength, PasswordChar, Alignment, Change, KeyPress, GotFocus, LostFocus |
-| Frame | Layout with a group title | Holds controls; no members |
+| Frame | Group box | Caption; holds controls |
 | CommandButton | Button | Caption, Value, Click |
 | CheckBox | Check box, three-state check box | Caption, Value, Click |
 | OptionButton | Radio button | Caption, Value, Click |
@@ -413,8 +463,7 @@ What gxBasic has beyond VB6's toolbox: the up-down, progress bar and slider
 (VB6 had them as OCX controls), the text view, the web view (VB6's WebBrowser
 control: `Navigate`), the menu bar in the designer, and `CommonDialog` as an
 object; the table view and the page control, VB6's ListView and TabStrip (also
-OCX controls), with the members above. The custom view is in the designer for C
-programs; gxBasic gives it Name, Enabled and Visible, the keys and the mouse.
+OCX controls), with the members above.
 
 ## Calling DLLs
 
@@ -445,9 +494,20 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (dst As Any,
 - **Strings are UTF-8**, and files are UTF-8. `StrPtr` is not there (there is
   no UTF-16 to point at). `StrConv(bytes, vbUnicode)` turns ANSI bytes into a
   String and `StrConv(s, vbFromUnicode)` a String into them; the other
-  conversions change case. `LenB` of a String is still twice its length.
-- **No COM:** no OCX controls, `CreateObject`, `GetObject`, `CallByName` or
-  type libraries. The importer leaves them out and says so.
+  conversions change case. `LenB` of a String is still twice its length, and
+  `LeftB`, `MidB`, `AscB`, `InStrB` and the others count bytes as VB6's strings
+  have them, two to a character. Bytes that make half a character are kept as
+  `ChrB` gives them.
+- **No COM:** no OCX controls, `CreateObject`, `GetObject` or type libraries.
+  The importer leaves them out and says so. `CallByName` calls the program's own
+  classes, forms and controls.
+- **Decimal** (`CDec`) adds, subtracts, multiplies, divides and compares with
+  VB6's 28 digits; `Format`, `Round`, `Int` and the other functions of numbers
+  take it as a Double.
+- **`InputBox`'s place** (xpos, ypos) is in pixels. The help file and context of
+  `MsgBox` and `InputBox` are taken and not used: there is no Help button.
+- **`Date =` and `Time =`** set the system's clock, which needs the right to:
+  error 70 without it (Windows asks for an administrator).
 - **The locale:** gxBasic follows the system's locale, as VB6 did (CStr,
   Format, CDbl, CDate...); `Str`, `Val` and the file statements do not.
 - **`Len` of a Type** is the size of its record in a file (no padding, a
@@ -461,13 +521,15 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (dst As Any,
   `AutoRedraw` says (Paint's drawing is what is not kept), and a Picture's
   `Width` and `Height` are pixels, not HiMetric. Setting `BackColor` does not
   wipe what was drawn: `Cls` does.
-- **ShowPrinter** is not there; programs print with NAppGUI.
+- **Printing** is not there yet: no `Printer`, no `ShowPrinter`.
 
 ## On Linux
 
 A project whose target is Linux (x64, x86, ARM64, ARM or RISC-V 64-bit) builds
-the same program for Linux with GTK 3 (Debian 12, Ubuntu 24.04, Raspberry Pi OS 12
-or newer; for RISC-V Debian 13 or newer). Run (F9) and Debug take it to the Linux machine you choose in
+the same program for Linux, its windows on X11 (Wayland desktops run it through
+XWayland): Debian 12, Ubuntu 24.04, Raspberry Pi OS 12 or newer; for RISC-V
+Debian 13 or newer. FreeBSD and NetBSD are the same, with `#If FreeBSD`,
+`#If NetBSD` and `#If Unix`. Run (F9) and Debug take it to the Linux machine you choose in
 Project > Linux machine (ssh with a key): it is copied there, its windows
 show on that machine's screen, what it prints comes to Messages, and
 breakpoints, stepping and locals work as on Windows. What it does there,
@@ -483,13 +545,15 @@ where Windows and Linux differ:
   are no system files. `Dir("*.*")` lists every file. A drive list lists `/`
   and the file systems mounted under `/media`, `/run/media` and `/mnt`; a
   folder list starts at `/`.
-- **Dialogs:** `MsgBox` and the CommonDialog's `ShowOpen`, `ShowSave`,
-  `ShowColor` and `ShowFont` are GTK's (the font chooser has no underline or
-  strikeout). Before a form shows, `MsgBox` writes to the console.
+- **Dialogs:** `MsgBox` and `InputBox` are AESXCL's own windows. The
+  CommonDialog's `ShowOpen` and `ShowSave` are the desktop's file chooser when it
+  has one for all programs (xdg-desktop-portal: GNOME, KDE...), else the AES's
+  file selector; `ShowColor` and `ShowFont` are the AES's. In a program without
+  forms `MsgBox` writes to the console.
 - **App, Clipboard, Screen:** `App.Path` and `App.EXEName` come from the
   program's file (no extension), `App.PrevInstance` from a lock in
-  XDG_RUNTIME_DIR. The Clipboard and the Screen are GTK's, also in a program
-  with no forms when there is a display.
+  XDG_RUNTIME_DIR. The Clipboard and the Screen are the desktop's (X11's); a
+  program with no forms has neither.
 - **`Shell(command)`** runs the command with `/bin/sh`; the window style is
   the window manager's to choose.
 - **`Declare`** loads a shared library: `Lib "libc.so.6"`, or a name without
@@ -539,8 +603,8 @@ the program does there, where it differs:
 ## On GemX
 
 A project whose target is GemX (PC, x86-64) builds the program for GemX on a
-PC: `build\gemx-x64-<config>\<name>`, a GEM program whose forms are NAppGUI's,
-drawn by GEM's AES (GemX's own libnappgui). Run (F9) takes it to the GemX
+PC: `build\gemx-x64-<config>\<name>`, a GEM program whose forms are AESXCL's,
+drawn by GEM's AES. Run (F9) takes it to the GemX
 machine you choose in Project > GemX machine: GemX's SSH server, with your key
 in the person's `~/.ssh/authorized_keys`. The program is copied there with
 scp, to a folder below the person's home, and its windows show on GEM's
@@ -557,15 +621,14 @@ the debugger. What it does there, where it differs from Windows:
 - **Dialogs:** `MsgBox` and `InputBox` are windows with VB6's buttons; in a
   program without forms `MsgBox` writes to the console. The CommonDialog's
   `ShowOpen` and `ShowSave` are GEM's file selector (one file, the filter's
-  first pattern); GEM has no colour or font dialog, so `ShowColor` and
-  `ShowFont` are cancelled.
+  first pattern), `ShowColor` its colour selector and `ShowFont` its font
+  selector.
 - **App, Clipboard, Screen:** `App.Path` and `App.EXEName` come from the
   program's file. The Clipboard is GEM's scrap, `SCRAP.TXT` in the AES's
   scrap folder (`~/.local/share/gemx/clipboard`). The Screen is the AES's
   desktop. `MousePointer` takes GEM's nearest mouse form.
 - **`Shell(command)`** runs the command with `/bin/sh`. `Beep` is the Atari's
   bell.
-- **Timers** tick in NAppGUI's loop, every 10 ms at most.
 - **`Declare`** loads libraries as on Linux, but GemX's C library is musl's
   (`libc.so`, not glibc's `libc.so.6`); it has not been tried on GemX yet.
 - **The locale** is LANG's, as the Desktop's Settings set it: the region's

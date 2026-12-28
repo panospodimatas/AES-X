@@ -78,6 +78,7 @@ GxObj *gxdraw_loadpicture(GxStr path);
 void gxdraw_clip_set(GxObj *pic);           /* Clipboard.SetData, GetData, GetFormat(vbCFBitmap) (A6c) */
 GxObj *gxdraw_clip_get(void);
 int gxdraw_clip_has(void);
+void gxdraw_savepicture(GxObj *o, GxStr path);     /* (A13 V5) SavePicture */
 
 /* ---- gxitems.c (A13 V3): a text box's selection, a list's List(i), ItemData, a list view's ListItems and
  * ColumnHeaders, a tab strip's tabs ---- */

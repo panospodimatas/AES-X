@@ -6,6 +6,7 @@
  * + of two strings joins them, Integer arithmetic that overflows gives a Long and Long
  * one a Double, and a number is less than a string when both are Variants.
  * Comparisons give a Boolean here (Null compares False), not a Null Variant.
+ * A Decimal (CDec) with any number but a Date makes a Decimal: gxdec.c.
  */
 
 #include "gxrt.h"
@@ -356,6 +357,8 @@ double gx_v2d(GxVar v)
     default:
         if (i_isint(v.vt))
             return (double)v.u.i;
+        if (GXV_ISDEC(v.vt))
+            return i_dec2d(v);
         gx_err(13);
     }
 }
@@ -381,6 +384,8 @@ int64_t gx_v2ll(GxVar v)
     default:
         if (i_isint(v.vt))
             return v.u.i;
+        if (GXV_ISDEC(v.vt))
+            return i_dec2ll(v, 0);
         gx_err(13);
     }
 }
@@ -393,6 +398,8 @@ int64_t gx_v2cur(GxVar v)
         return v.u.i;
     if (i_isint(v.vt) && v.vt != GXV_EMPTY)
         return gx_ll2cur(v.u.i);
+    if (GXV_ISDEC(v.vt))
+        return i_dec2ll(v, 4);
     return gx_d2cur(gx_v2d(v));
 }
 
@@ -428,10 +435,16 @@ GxStr gx_v2s(GxVar v)
     case GXV_BOOLEAN:
         return gx_bstr((gxbool)v.u.i);
     case GXV_ERROR:
-        return gx_snew("Error", 5);
+    {
+        /* CVErr(2007): "Error 2007" */
+        char b[24];
+        return gx_snew(b, snprintf(b, sizeof(b), "Error %d", (int)gx_errcode(v)));
+    }
     default:
         if (i_isint(v.vt))
             return gx_istr(v.u.i);
+        if (GXV_ISDEC(v.vt))
+            return i_locnum(i_decstr(v));
         gx_err(13);
     }
 }
@@ -455,6 +468,8 @@ gxbool gx_v2b(GxVar v)
     default:
         if (i_isint(v.vt) || v.vt == GXV_CURRENCY)
             return GX_B(v.u.i != 0);
+        if (GXV_ISDEC(v.vt))
+            return GX_B(v.u.i != 0 || v.pad != 0);
         gx_err(13);
     }
 }
@@ -523,6 +538,8 @@ static int i_rank(int32_t vt)
     case GXV_DATE:
         return 8;
     default:
+        if (GXV_ISDEC(vt))
+            return 5;
         gx_err(13);
     }
 }
@@ -643,6 +660,8 @@ GxVar gx_vop(int32_t op, GxVar a, GxVar b)
     ra = i_rank(a.vt);
     rb = i_rank(b.vt);
     rk = ra > rb ? ra : rb;
+    if ((GXV_ISDEC(a.vt) || GXV_ISDEC(b.vt)) && rk != 8 && (op == GXOP_ADD || op == GXOP_SUB || op == GXOP_MUL || op == GXOP_DIV))
+        return i_decop(op, a, b);
 
     switch (op)
     {
@@ -708,7 +727,7 @@ GxVar gx_vop(int32_t op, GxVar a, GxVar b)
 
 static int i_numeric(int32_t vt)
 {
-    return i_isint(vt) || vt == GXV_SINGLE || vt == GXV_DOUBLE || vt == GXV_CURRENCY || vt == GXV_DATE;
+    return i_isint(vt) || vt == GXV_SINGLE || vt == GXV_DOUBLE || vt == GXV_CURRENCY || vt == GXV_DATE || GXV_ISDEC(vt);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -719,6 +738,9 @@ gxbool gx_vcmp(int32_t op, GxVar a, GxVar b, int32_t text)
     if (a.vt == GXV_NULL || b.vt == GXV_NULL)
         return 0;
     if ((a.vt & GXV_ARRAY) || (b.vt & GXV_ARRAY))
+        gx_err(13);
+    /* an error value only with another, and only = and <> (If r = CVErr(2007)) */
+    if ((a.vt == GXV_ERROR) != (b.vt == GXV_ERROR) || (a.vt == GXV_ERROR && op != GXOP_EQ && op != GXOP_NE))
         gx_err(13);
     if ((a.vt == GXV_STRING || a.vt == GXV_EMPTY) && (b.vt == GXV_STRING || b.vt == GXV_EMPTY) && (a.vt == GXV_STRING || b.vt == GXV_STRING))
     {
@@ -732,6 +754,14 @@ gxbool gx_vcmp(int32_t op, GxVar a, GxVar b, int32_t text)
     else if (i_isint(a.vt) && i_isint(b.vt))
     {
         c = a.u.i < b.u.i ? -1 : (a.u.i > b.u.i ? 1 : 0);
+    }
+    else if (a.vt == GXV_ERROR)
+    {
+        c = gx_errcode(a) != gx_errcode(b);
+    }
+    else if ((GXV_ISDEC(a.vt) || GXV_ISDEC(b.vt)) && i_numeric(a.vt) && i_numeric(b.vt) && fabs(gx_v2d(a)) < 7.9e28 && fabs(gx_v2d(b)) < 7.9e28)
+    {
+        c = i_deccmp(a, b);
     }
     else if (a.vt == GXV_CURRENCY && b.vt == GXV_CURRENCY)
     {
@@ -1002,7 +1032,7 @@ static const char *i_name(int32_t vt)
 GxStr gx_typename(GxVar v)
 {
     char b[96];
-    const char *n = i_name(v.vt & ~GXV_ARRAY);
+    const char *n = GXV_ISDEC(v.vt) ? "Decimal" : i_name(v.vt & ~GXV_ARRAY);
     if (v.vt == GXV_OBJECT && v.u.o != NULL)
         return gx_otypename((GxObj *)v.u.o);
     if (v.vt == GXV_OBJECT)

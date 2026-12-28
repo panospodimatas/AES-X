@@ -1565,14 +1565,6 @@ static Stmt *i_assign_or_call(Parser *ps, const Tok *t, int explicit_call)
 
 /*---------------------------------------------------------------------------*/
 
-static void i_later(Parser *ps, const Tok *t, const char *what)
-{
-    i_err(ps, t, "%s comes in a later phase of gxBasic", what);
-    i_skip_line(ps);
-}
-
-/*---------------------------------------------------------------------------*/
-
 /* A file number: [#]n */
 static Expr *i_filenum(Parser *ps)
 {
@@ -1594,6 +1586,11 @@ static Stmt *i_onerror(Parser *ps, const Tok *t)
         {
             s->flag = OE_ZERO;
         }
+        else if (l->kind == TK_MINUS && i_is(ps, TK_INT) && i_peek(ps)->i == 1)
+        {
+            i_next(ps);
+            s->flag = OE_MINUS1;
+        }
         else if (l->kind == TK_ID || l->kind == TK_INT)
         {
             s->flag = OE_GOTO;
@@ -1614,6 +1611,35 @@ static Stmt *i_onerror(Parser *ps, const Tok *t)
     {
         i_err(ps, i_peek(ps), "expected GoTo or Resume Next after On Error", NULL);
     }
+    return s;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* (A13 V5) After On: x GoTo label, label ... | x GoSub label, label ... */
+static Stmt *i_ongoto(Parser *ps, const Tok *t)
+{
+    Stmt *s = i_stmt(ps, ST_ONGOTO, t);
+    s->a = i_expr(ps);
+    if (i_accept(ps, KW_GOSUB))
+        s->flag = 1;
+    else if (!i_accept(ps, KW_GOTO))
+    {
+        i_err(ps, i_peek(ps), "expected GoTo or GoSub after On and its expression", NULL);
+        return s;
+    }
+    do
+    {
+        Tok *l = i_next(ps);
+        Stmt *g = i_stmt(ps, ST_GOTO, l);
+        if (l->kind != TK_ID && l->kind != TK_INT)
+        {
+            i_err(ps, l, "expected a label", NULL);
+            return s;
+        }
+        g->label = i_label_text(ps, l);
+        vec_push(ps->nb, &s->items, g);
+    } while (i_accept(ps, TK_COMMA));
     return s;
 }
 
@@ -1713,7 +1739,8 @@ static Stmt *i_getput(Parser *ps, const Tok *t, int kind)
 
 /*---------------------------------------------------------------------------*/
 
-/* Statements whose word is a name too: Open, Close, Write #, Input #, Line Input #, Get #, Put #, Seek #, Name */
+/* Statements whose word is a name too: Open, Close, Write #, Input #, Line Input #, Get #, Put #, Seek #, Name,
+ * (A13 V5) Width #, Lock, Unlock, LSet, RSet */
 static Stmt *i_file_statement(Parser *ps, const Tok *t)
 {
     int k2 = i_peek2(ps)->kind;
@@ -1760,8 +1787,43 @@ static Stmt *i_file_statement(Parser *ps, const Tok *t)
         s->b = i_expr(ps);
         return s;
     }
+    if ((gx_eq(t->text, "LSet") || gx_eq(t->text, "RSet")) && (k2 == TK_ID || k2 == KW_ME))
+    {
+        i_next(ps);
+        s = i_stmt(ps, ST_LSET, t);
+        s->flag = gx_eq(t->text, "RSet");
+        s->a = i_primary(ps);
+        if (i_expect(ps, TK_EQ))
+            s->b = i_expr(ps);
+        return s;
+    }
+    if ((gx_eq(t->text, "Lock") || gx_eq(t->text, "Unlock")) && (k2 == TK_HASH || k2 == TK_INT || k2 == TK_ID))
+    {
+        /* Lock #n | #n, record | #n, first To last | #n, To last */
+        i_next(ps);
+        s = i_stmt(ps, ST_LOCK, t);
+        s->flag = gx_eq(t->text, "Unlock");
+        s->a = i_filenum(ps);
+        if (i_accept(ps, TK_COMMA))
+        {
+            if (!i_is(ps, KW_TO))
+                s->b = i_expr(ps);
+            if (i_accept(ps, KW_TO))
+                s->c = i_expr(ps);
+        }
+        return s;
+    }
     if (k2 != TK_HASH)
         return NULL;
+    if (gx_eq(t->text, "Width"))
+    {
+        i_next(ps);
+        s = i_stmt(ps, ST_WIDTH, t);
+        s->a = i_filenum(ps);
+        i_expect(ps, TK_COMMA);
+        s->b = i_expr(ps);
+        return s;
+    }
     if (gx_eq(t->text, "Write") || gx_eq(t->text, "Input"))
     {
         i_next(ps);
@@ -1925,8 +1987,9 @@ static void i_statement(Parser *ps, Vec *body)
             s = i_onerror(ps, t);
             break;
         }
-        i_later(ps, t, "On ... GoTo");
-        return;
+        i_next(ps);
+        s = i_ongoto(ps, t);
+        break;
     case KW_RESUME:
         i_next(ps);
         s = i_resume(ps, t);
@@ -2031,6 +2094,7 @@ static void i_statement(Parser *ps, Vec *body)
         }
         break;
     case KW_STRING:
+    case KW_DATE:                           /* (A13 V5) Date = d */
         s = i_assign_or_call(ps, t, 0);
         break;
     case KW_ELSE:

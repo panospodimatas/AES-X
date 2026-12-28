@@ -1,0 +1,15 @@
+[]25
+ 121 [True][]
+Window 1  1  Left=120 Top=50
+Nothing: none
+ 1 
+ 1  5 
+ 2  5 
+ 3  5 
+ 4  5 
+Window 0  1  Left=120
+Window: none
+gone
+ 5  5 
+ 6  5 
+ 7  5 

@@ -4,6 +4,9 @@
  *
  * Files hold UTF-8 and end lines with CR LF, as VB6's do (but in ANSI).
  *
+ * Lock and Unlock (A13 V5) are the system's locks of a file's bytes: other programs'
+ * (off Windows only those that ask for one too); the web and TOS have none.
+ *
  * On GemX file names are case-insensitive: Dir$ matches them in any case.
  */
 
@@ -18,10 +21,16 @@
 
 #if defined(_WIN32)
 #include <windows.h>
+#include <io.h>
+#include <direct.h>
 #else
 #include <dirent.h>
+#include <fcntl.h>
 #include <fnmatch.h>
 #include <unistd.h>
+#if defined(__MINT__)
+#include <osbind.h>
+#endif
 #endif
 
 #define i_MAXFILES 512
@@ -33,6 +42,7 @@ struct _file_t
     int32_t mode;
     int32_t col;
     int32_t reclen;
+    int32_t width; /* Width #: characters a line, 0 any */
 };
 
 static i_File i_FILES[i_MAXFILES];
@@ -281,9 +291,44 @@ void gx_seek(int32_t n, int32_t pos)
 /* Print                                                                     */
 /*===========================================================================*/
 
+static void i_out(int32_t ch, const char *s, int32_t len, int32_t nch);
+
+/* Width #n, w (A13 V5): text without a line's end that does not fit its line goes on the next, more than a line of
+ * it in lines */
+static void i_out_wrapped(i_File *fl, int32_t ch, const char *s, int32_t len, int32_t nch)
+{
+    int32_t w = fl->width;
+    fl->width = 0;
+    if (fl->col > 0 && fl->col + nch > w)
+        i_out(ch, "\r\n", 2, 0);
+    while (nch > w)
+    {
+        int32_t b = 0, k;
+        for (k = 0; k < w; ++k)
+        {
+            uint32_t cp;
+            b += i_decode(s + b, &cp);
+        }
+        i_out(ch, s, b, w);
+        i_out(ch, "\r\n", 2, 0);
+        s += b;
+        len -= b;
+        nch -= w;
+    }
+    i_out(ch, s, len, nch);
+    fl->width = w;
+}
+
+/*---------------------------------------------------------------------------*/
+
 static void i_out(int32_t ch, const char *s, int32_t len, int32_t nch)
 {
     int32_t *col, i;
+    if (ch > 0 && i_file(ch)->width > 0 && memchr(s, '\n', (size_t)len) == NULL)
+    {
+        i_out_wrapped(i_file(ch), ch, s, len, nch);
+        return;
+    }
     if (ch == 0)
     {
         fwrite(s, 1, (size_t)len, stdout);
@@ -439,12 +484,19 @@ void gx_pr_v(int32_t ch, GxVar v)
         gx_pr_b(ch, (gxbool)v.u.i);
         break;
     case GXV_ERROR:
-        i_out(ch, "Error", 5, 5);
+    {
+        GxStr s = gx_v2s(v);
+        gx_pr_s(ch, s);
+        gx_sfree(&s);
         break;
+    }
     default:
         if (v.vt & GXV_ARRAY)
             gx_err(13);
-        gx_pr_i(ch, v.u.i);
+        if (GXV_ISDEC(v.vt))
+            i_prnum(ch, gx_v2s(v));
+        else
+            gx_pr_i(ch, v.u.i);
         break;
     }
 }
@@ -565,9 +617,23 @@ void gx_wr_v(int32_t ch, GxVar v)
     case GXV_BOOLEAN:
         gx_wr_b(ch, (gxbool)v.u.i);
         break;
+    case GXV_ERROR:
+    {
+        char b[32];
+        int n = snprintf(b, sizeof(b), "#ERROR %ld#", (long)gx_errcode(v));
+        i_out(ch, b, n, n);
+        break;
+    }
     default:
         if (v.vt & GXV_ARRAY)
             gx_err(13);
+        if (GXV_ISDEC(v.vt))
+        {
+            GxStr s = i_decstr(v);
+            i_out(ch, gx_cstr(s), s->len, s->len);
+            gx_sfree(&s);
+            break;
+        }
         gx_wr_i(ch, v.u.i);
         break;
     }
@@ -737,6 +803,8 @@ GxVar gx_in_v(int32_t ch)
         v = gx_vnull();
     else if (strcmp(s->s, "#TRUE#") == 0 || strcmp(s->s, "#FALSE#") == 0)
         v = gx_vfromb(GX_B(s->s[1] == 'T'));
+    else if (strncmp(s->s, "#ERROR ", 7) == 0)
+        v = gx_cverr((int32_t)strtol(s->s + 7, NULL, 10));
     else if (s->len > 2 && s->s[0] == '#' && s->s[s->len - 1] == '#')
     {
         GxStr in = gx_mid(s, 2, gx_len(s) - 2);
@@ -814,6 +882,19 @@ GxStr gx_inputn(int32_t n, int32_t ch)
 /* Get and Put                                                               */
 /*===========================================================================*/
 
+/* Channel -2 (A13 V5): a record in memory, LSet's of two Types -- what: 0 a new one, 1 from its start again */
+static char *i_REC = NULL;
+static int32_t i_RECLEN = 0, i_RECAT = 0, i_RECCAP = 0;
+
+void gx_rec(int32_t what)
+{
+    i_RECAT = 0;
+    if (what == 0)
+        i_RECLEN = 0;
+}
+
+/*---------------------------------------------------------------------------*/
+
 static FILE *i_binary(int32_t ch, int32_t pos)
 {
     i_File *fl = i_file(ch);
@@ -830,7 +911,23 @@ static FILE *i_binary(int32_t ch, int32_t pos)
 
 void gx_put(int32_t ch, int32_t pos, const void *p, int32_t size)
 {
-    FILE *f = i_binary(ch, pos);
+    FILE *f;
+    if (ch == -2)
+    {
+        if (i_RECAT + size > i_RECCAP)
+        {
+            i_RECCAP = (i_RECAT + size) * 2;
+            i_REC = realloc(i_REC, (size_t)i_RECCAP);
+            if (i_REC == NULL)
+                gx_err(7);
+        }
+        memcpy(i_REC + i_RECAT, p, (size_t)size);
+        i_RECAT += size;
+        if (i_RECAT > i_RECLEN)
+            i_RECLEN = i_RECAT;
+        return;
+    }
+    f = i_binary(ch, pos);
     if (fwrite(p, 1, (size_t)size, f) != (size_t)size)
         gx_err(61);
     fflush(f);
@@ -840,8 +937,18 @@ void gx_put(int32_t ch, int32_t pos, const void *p, int32_t size)
 
 void gx_get(int32_t ch, int32_t pos, void *p, int32_t size)
 {
-    FILE *f = i_binary(ch, pos);
-    size_t got = fread(p, 1, (size_t)size, f);
+    size_t got;
+    if (ch == -2)
+    {
+        got = (size_t)(i_RECLEN - i_RECAT < size ? i_RECLEN - i_RECAT : size);
+        memcpy(p, i_REC + i_RECAT, got);
+        i_RECAT += (int32_t)got;
+    }
+    else
+    {
+        FILE *f = i_binary(ch, pos);
+        got = fread(p, 1, (size_t)size, f);
+    }
     /* Past the end: zeros, as VB6 leaves them */
     if (got < (size_t)size)
         memset((char *)p + got, 0, (size_t)size - got);
@@ -955,6 +1062,66 @@ void gx_geta(int32_t ch, int32_t pos, GxArray *a)
 {
     int64_t n = i_elements(a);
     gx_get(ch, pos, a->data, (int32_t)(n * a->elsize));
+}
+
+/*===========================================================================*/
+/* Lock, Unlock and Width # (A13 V5)                                         */
+/*===========================================================================*/
+
+/* some 0: the whole file; else records (Random) or bytes from to to, from 1. on 0: Unlock */
+void gx_lock(int32_t n, int32_t some, int32_t from, int32_t to, int32_t on)
+{
+    i_File *fl = i_file(n);
+    int64_t at = 0, len = 0;
+    if (some && (fl->mode == 4 || fl->mode == 32))
+    {
+        int32_t unit = fl->mode == 4 ? fl->reclen : 1;
+        if (from < 1 || to < from)
+            gx_err(63);
+        at = (int64_t)(from - 1) * unit;
+        len = (int64_t)(to - from + 1) * unit;
+    }
+    fflush(fl->f);
+#if defined(_WIN32)
+    {
+        HANDLE h = (HANDLE)_get_osfhandle(_fileno(fl->f));
+        OVERLAPPED o;
+        DWORD lo = len == 0 ? 0xFFFFFFFFu : (DWORD)len, hi = len == 0 ? 0x7FFFFFFFu : (DWORD)(len >> 32);
+        BOOL ok;
+        memset(&o, 0, sizeof(o));
+        o.Offset = (DWORD)at;
+        o.OffsetHigh = (DWORD)(at >> 32);
+        ok = on ? LockFileEx(h, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, lo, hi, &o) : UnlockFileEx(h, 0, lo, hi, &o);
+        if (!ok)
+            gx_err(70);
+    }
+#elif defined(__EMSCRIPTEN__) || defined(__MINT__)
+    (void)at;
+    (void)len;
+    (void)on;
+#else
+    {
+        /* a file opened for Input cannot have an exclusive lock: a shared one */
+        struct flock k;
+        memset(&k, 0, sizeof(k));
+        k.l_type = (short)(!on ? F_UNLCK : (fl->mode == 1 ? F_RDLCK : F_WRLCK));
+        k.l_whence = SEEK_SET;
+        k.l_start = (off_t)at;
+        k.l_len = (off_t)len;
+        if (fcntl(fileno(fl->f), F_SETLK, &k) != 0)
+            gx_err(70);
+    }
+#endif
+}
+
+/*---------------------------------------------------------------------------*/
+
+void gx_width(int32_t n, int32_t width)
+{
+    i_File *fl = i_file(n);
+    if (width < 0 || width > 255)
+        gx_err(5);
+    fl->width = width;
 }
 
 /*===========================================================================*/
@@ -1190,13 +1357,128 @@ GxStr gx_dir0(void)
     return i_dir_next(0, &fd);
 }
 
+/*---------------------------------------------------------------------------*/
+
+/* GetAttr (A13 V5): vbReadOnly 1, vbHidden 2, vbSystem 4, vbDirectory 16, vbArchive 32 -- Windows's own bits */
+int16_t gx_getattr(GxStr path)
+{
+    wchar_t *w = i_wide(path);
+    DWORD a = GetFileAttributesW(w);
+    free(w);
+    if (a == INVALID_FILE_ATTRIBUTES)
+        gx_err(i_winerr() == 76 ? 76 : 53);
+    return (int16_t)(a & 0x37);
+}
+
+/*---------------------------------------------------------------------------*/
+
+void gx_setattr(GxStr path, int32_t attr)
+{
+    wchar_t *w;
+    DWORD was;
+    BOOL ok;
+    if (attr & ~0x27)
+        gx_err(5);
+    w = i_wide(path);
+    was = GetFileAttributesW(w);
+    ok = was != INVALID_FILE_ATTRIBUTES && SetFileAttributesW(w, attr != 0 ? (DWORD)attr : FILE_ATTRIBUTE_NORMAL);
+    free(w);
+    if (!ok)
+        gx_err(i_winerr());
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* ChDrive: the first letter's drive; "" none */
+void gx_chdrive(GxStr drive)
+{
+    int c;
+    if (drive == NULL)
+        return;
+    c = drive->s[0] | 0x20;
+    if (c < 'a' || c > 'z')
+        gx_err(5);
+    if (_chdrive(c - 'a' + 1) != 0)
+        gx_err(68);
+}
+
 #else
 
+/* A file, not a folder (remove would take an empty one) */
+static int i_isfile(const char *path)
+{
+    struct stat st;
+    return lstat(path, &st) == 0 && !S_ISDIR(st.st_mode);
+}
+
+/* Kill path, or a pattern (* and ? in its name): its files, not its folders nor (as Dir) the hidden ones; none is
+ * error 53. The names are read first: a folder is not read while its files go. */
 void gx_kill(GxStr path)
 {
-    char b[4096];
-    if (remove(i_sys(path, b, sizeof(b))) != 0)
-        gx_err(53);
+    char b[4096], pat[1024], full[5200];
+    const char *p = i_sys(path, b, sizeof(b)), *slash = strrchr(p, '/'), *name = slash != NULL ? slash + 1 : p, *q;
+    char **names = NULL;
+    struct dirent *e;
+    size_t n = 0, cap = 0, i, k = 0;
+    DIR *d;
+    int bad = 0;
+    if (strpbrk(name, "*?") == NULL)
+    {
+        if (!i_isfile(p))
+            gx_err(53);
+        if (unlink(p) != 0)
+            gx_err(70);
+        return;
+    }
+    if (strcmp(name, "*.*") == 0)
+        name = "*";
+    for (q = name; *q != '\0' && k + 3 < sizeof(pat); ++q)
+    {
+        if (*q == '[')                      /* (a letter here, as on Windows) */
+            pat[k++] = '\\';
+        pat[k++] = *q;
+    }
+    pat[k] = '\0';
+    if (*q != '\0')
+        gx_err(52);                         /* (never a shorter pattern than the one given) */
+    if (slash != NULL)
+        b[slash - b + 1] = '\0';            /* the folder, with its / */
+    else
+        b[0] = '\0';
+    d = opendir(b[0] != '\0' ? b : ".");
+    while (d != NULL && (e = readdir(d)) != NULL)
+    {
+#if defined(GX_ATARI)
+        if (e->d_name[0] == '.' || fnmatch(pat, e->d_name, FNM_CASEFOLD) != 0)
+#else
+        if (e->d_name[0] == '.' || fnmatch(pat, e->d_name, 0) != 0)
+#endif
+            continue;
+        snprintf(full, sizeof(full), "%s%s", b, e->d_name);
+        if (!i_isfile(full))
+            continue;
+        if (n == cap)
+        {
+            char **more = realloc(names, (cap = cap * 2 + 16) * sizeof(*names));
+            if (more == NULL)
+                break;
+            names = more;
+        }
+        if ((names[n] = strdup(full)) == NULL)
+            break;
+        ++n;
+    }
+    if (d != NULL)
+        closedir(d);
+    for (i = 0; i < n; ++i)
+    {
+        if (!bad && unlink(names[i]) != 0)
+            bad = 1;
+        free(names[i]);
+    }
+    free(names);
+    if (n == 0 || bad)
+        gx_err(n == 0 ? 53 : 70);
 }
 
 int32_t gx_filelen(GxStr path)
@@ -1353,6 +1635,62 @@ GxStr gx_dir0(void)
     if (i_DIR == NULL)
         gx_err(5);
     return i_dir_next();
+}
+
+/* GetAttr (A13 V5): a folder, one nobody may write read-only, one whose name starts with '.' hidden */
+int16_t gx_getattr(GxStr path)
+{
+    char b[4096];
+    const char *p = i_sys(path, b, sizeof(b)), *name = p, *q;
+    struct stat st;
+    int a = 0;
+    if (stat(p, &st) != 0)
+        gx_err(53);
+    for (q = p; *q != '\0'; ++q)
+    {
+        if (*q == '/' && q[1] != '\0' && q[1] != '/')
+            name = q + 1;
+    }
+    if ((st.st_mode & (S_IWUSR | S_IWGRP | S_IWOTH)) == 0)
+        a |= 1;
+    if (name[0] == '.' && name[1] != '\0' && name[1] != '/' && strcmp(name, "..") != 0)
+        a |= 2;
+    if (S_ISDIR(st.st_mode))
+        a |= 16;
+    return (int16_t)a;
+}
+
+/* SetAttr: vbReadOnly is the file's write bits; Unix has no others (they are taken and change nothing) */
+void gx_setattr(GxStr path, int32_t attr)
+{
+    char b[4096];
+    const char *p = i_sys(path, b, sizeof(b));
+    struct stat st;
+    mode_t m;
+    if (attr & ~0x27)
+        gx_err(5);
+    if (stat(p, &st) != 0)
+        gx_err(53);
+    m = st.st_mode & 07777;
+    m = (attr & 1) ? m & ~(mode_t)(S_IWUSR | S_IWGRP | S_IWOTH) : m | S_IWUSR;
+    if (m != (st.st_mode & 07777) && chmod(p, m) != 0)
+        gx_err(70);
+}
+
+/* ChDrive: TOS's drives; elsewhere there are none, and ChDrive App.Path changes nothing */
+void gx_chdrive(GxStr drive)
+{
+#if defined(__MINT__)
+    const char *p = gx_cstr(drive);
+    int c;
+    if (p[0] == '/' && p[1] != '\0' && (p[2] == '/' || p[2] == '\0'))
+        ++p;                                /* (/d/DIR, MiNTLib's D:\\DIR) */
+    c = p[0] | 0x20;
+    if (c >= 'a' && c <= 'z')
+        Dsetdrv(c - 'a');
+#else
+    (void)drive;
+#endif
 }
 
 #endif

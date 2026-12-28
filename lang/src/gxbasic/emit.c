@@ -4176,6 +4176,124 @@ static void i_call_stmt(Ctx *ctx, Stmt *st)
 
 /*---------------------------------------------------------------------------*/
 
+/* (A13 V5) Date = d, Time = t (the system's clock), Err = n, Err.Number = n ...: 1 when it was one */
+static int i_sysassign(Ctx *ctx, Stmt *st)
+{
+    Expr *l = st->a;
+    if (l->kind == EX_MEMBER && l->a->kind == EX_NAME && gx_eq(l->a->s, "Err") && i_lookup(ctx, "Err", 0, 0) == NULL)
+    {
+        X c = em_errset(ctx, l->s, st->b, l->line, l->col);
+        if (c.ok)
+            i_out(ctx, "%s;", c.c);
+        return 1;
+    }
+    if (l->kind != EX_NAME || i_is_self(ctx, l->s) || i_lookup(ctx, l->s, 0, 0) != NULL)
+        return 0;
+    if (gx_eq(l->s, "Err") && l->suffix == 0)
+    {
+        X c = em_errset(ctx, "Number", st->b, l->line, l->col);
+        if (c.ok)
+            i_out(ctx, "%s;", c.c);
+        return 1;
+    }
+    if ((gx_eq(l->s, "Date") || gx_eq(l->s, "Time")) && (l->suffix == 0 || l->suffix == '$'))
+    {
+        X d = em_conv(ctx, em_ex(ctx, st->b), TY_DATE, st->b->line, st->b->col);
+        if (d.ok)
+            i_out(ctx, "gx_set%s(%s);", gx_eq(l->s, "Date") ? "date" : "time", d.c);
+        return 1;
+    }
+    return 0;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* (A13 V5) On n GoTo a, b, c and On n GoSub a, b, c: the n-th; 0 and past the last go on */
+static void i_ongoto(Ctx *ctx, Stmt *st)
+{
+    X x = em_conv(ctx, em_ex(ctx, st->a), TY_DOUBLE, st->a->line, st->a->col);
+    int i, k = st->flag && st->items.n > 0 ? ++ctx->gosubs : 0;
+    if (!x.ok)
+        return;
+    i_out(ctx, "switch (gx_onindex(%s))", x.c);
+    i_out(ctx, "{");
+    for (i = 0; i < st->items.n; ++i)
+    {
+        Stmt *g = st->items.p[i];
+        vec_push(ctx->nb, &ctx->labels_used, g);
+        i_out(ctx, "case %d:", i + 1);
+        if (k > 0)
+        {
+            i_out(ctx, "    if (_gsp == 64)");
+            i_out(ctx, "        gx_err(28);");
+            i_out(ctx, "    _gs[_gsp++] = %d;", k);
+        }
+        i_out(ctx, "    goto %s;", i_label(ctx, g->label));
+    }
+    i_out(ctx, "}");
+    if (k > 0)
+        buf_printf(&ctx->body, "_gs%d:;\n", k);
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* A Type whose record is always as long: numbers, Strings * n, fixed arrays of numbers, Types of those */
+static int i_plain(const Udt *u)
+{
+    int i;
+    for (i = 0; i < u->members.n; ++i)
+    {
+        const Decl *d = u->members.p[i];
+        if (d->ty.k == TY_VARIANT || d->ty.k == TY_OBJECT || (d->ty.arr && (d->ndims < 1 || d->ty.k == TY_STRING || d->ty.k == TY_UDT)) ||
+            (d->ty.k == TY_STRING && d->ty.fixlen == 0) || (d->ty.k == TY_UDT && (d->ty.udt == NULL || !i_plain(d->ty.udt))))
+            return 0;
+    }
+    return 1;
+}
+
+/* (A13 V5) LSet s = t, RSet s = t: t at the left or the right of as many characters as s has; LSet a = b of two
+ * Types: b's record, as a file has it, over a's */
+static void i_lset(Ctx *ctx, Stmt *st)
+{
+    X v = i_lvalue(ctx, st->a), x;
+    if (!v.ok || st->b == NULL)
+        return;
+    if (v.ty.k == TY_UDT && !v.ty.arr && st->flag == 0)
+    {
+        x = em_ex(ctx, st->b);
+        if (!x.ok)
+            return;
+        if (x.ty.k != TY_UDT || x.ty.arr || !x.lv)
+            em_err(ctx, st->b->line, st->b->col, "LSet copies one Type's variable to another's");
+        else if (!i_plain(v.ty.udt) || !i_plain(x.ty.udt))
+            em_err(ctx, st->line, st->col, "LSet copies Types of numbers, Strings * n and fixed arrays of numbers (not of Strings, Variants or objects)");
+        else
+        {
+            i_out(ctx, "gx_rec(0);");
+            i_out(ctx, "%s__fput(-2, 0, &%s);", v.ty.udt->cname, v.c);
+            i_out(ctx, "gx_rec(1);");
+            i_out(ctx, "%s__fput(-2, 0, &%s);", x.ty.udt->cname, x.c);
+            i_out(ctx, "gx_rec(1);");
+            i_out(ctx, "%s__fget(-2, 0, &%s);", v.ty.udt->cname, v.c);
+        }
+        return;
+    }
+    if (!v.lv || v.ty.arr || (v.ty.k != TY_STRING && v.ty.k != TY_VARIANT))
+    {
+        em_err(ctx, st->a->line, st->a->col, "%s takes a String variable%s", st->flag ? "RSet" : "LSet", st->flag ? "" : ", or a Type's");
+        return;
+    }
+    x = em_conv(ctx, em_ex(ctx, st->b), TY_STRING, st->b->line, st->b->col);
+    if (x.ok)
+    {
+        X now = em_conv(ctx, v, TY_STRING, st->a->line, st->a->col);
+        if (now.ok)
+            i_assign_to(ctx, v, em_owned(ctx, ar_printf(ctx->nb, "gx_lset(%s, %s, %d)", now.c, x.c, st->flag)), st->line, st->col);
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
 static void i_statement(Ctx *ctx, Stmt *st)
 {
     int i, num = 0;
@@ -4249,11 +4367,19 @@ static void i_statement(Ctx *ctx, Stmt *st)
                 break;
             }
         }
+        if (i_sysassign(ctx, st))
+            break;
         lhs = i_lvalue(ctx, st->a);
         rhs = em_ex(ctx, st->b);
         i_assign_to(ctx, lhs, rhs, st->line, st->col);
         break;
     }
+    case ST_ONGOTO:
+        i_ongoto(ctx, st);
+        break;
+    case ST_LSET:
+        i_lset(ctx, st);
+        break;
     case ST_CALL:
         i_call_stmt(ctx, st);
         break;
@@ -4331,6 +4457,8 @@ static void i_statement(Ctx *ctx, Stmt *st)
         }
         vec_push(ctx->nb, &ctx->labels_defined, st);
         buf_printf(&ctx->body, "%s:;\n", i_label(ctx, st->label));
+        if (ctx->onerr && st->label[0] >= '0' && st->label[0] <= '9')
+            i_out(ctx, "_fr.line = %s;", st->label);        /* (A13 V5) Erl's */
         break;
     }
     case ST_PRINT:
@@ -4378,6 +4506,12 @@ static void i_statement(Ctx *ctx, Stmt *st)
         break;
     case ST_ONERROR:
         i_out(ctx, "gx_errclear();");
+        if (st->flag == OE_MINUS1)
+        {
+            /* (A13 V5) the error is over, as after Resume: the handler, still on, takes the next one */
+            i_out(ctx, "_fr.inhandler = 0;");
+            break;
+        }
         if (st->flag == OE_GOTO)
         {
             int k;

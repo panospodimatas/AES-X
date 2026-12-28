@@ -130,6 +130,20 @@ GxObj *gx_loadpicture(GxStr path)
 
 /*---------------------------------------------------------------------------*/
 
+void (*gx_savepicture_fn)(GxObj *pic, GxStr path) = NULL;
+
+/* SavePicture picture, file */
+void gx_savepicture(GxObj *pic, GxStr path)
+{
+    if (pic == NULL || gx_savepicture_fn == NULL)
+        gx_err(481);
+    if (path == NULL)
+        gx_err(75);
+    gx_savepicture_fn(pic, path);
+}
+
+/*---------------------------------------------------------------------------*/
+
 /* RGB: VB6 takes what is over 255 as 255 */
 int32_t gx_rgb(int32_t r, int32_t g, int32_t b)
 {
@@ -163,6 +177,21 @@ int16_t gx_msgbox(GxStr prompt, int32_t buttons, GxStr title)
 GxStr gx_inputbox(GxStr prompt, GxStr title, GxStr def)
 {
     return gx_inputbox_fn(prompt, title, def);
+}
+
+/*---------------------------------------------------------------------------*/
+
+int32_t gx_ask_x = GX_NOPOS, gx_ask_y = GX_NOPOS;
+
+/* InputBox(prompt, title, default, xpos, ypos): the place of its window, GX_NOPOS in the middle */
+GxStr gx_inputboxat(GxStr prompt, GxStr title, GxStr def, int32_t x, int32_t y)
+{
+    GxStr s;
+    gx_ask_x = x;
+    gx_ask_y = y;
+    s = gx_inputbox_fn(prompt, title, def);
+    gx_ask_x = gx_ask_y = GX_NOPOS;
+    return s;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -388,9 +417,12 @@ void gx_randomize0(void)
 
 /*---------------------------------------------------------------------------*/
 
+int16_t (*gx_doevents_fn)(void);
+
+/* DoEvents: what waits is handled (a program with forms); the number of forms shown */
 int16_t gx_doevents(void)
 {
-    return 0;
+    return gx_doevents_fn != NULL ? gx_doevents_fn() : 0;
 }
 
 /*---------------------------------------------------------------------------*/

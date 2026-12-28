@@ -168,6 +168,84 @@ GxObj *gxdraw_loadpicture(GxStr path)
     return (GxObj *)p;
 }
 
+/* A little-endian number of n bytes */
+static void i_le(FILE *f, uint32_t v, int n)
+{
+    for (; n > 0; --n, v >>= 8)
+        fputc((int)(v & 0xFF), f);
+}
+
+/* (A13 V5) SavePicture: a BMP of 24 bits a pixel, as VB6's (what is transparent white), or a PNG by the name */
+void gxdraw_savepicture(GxObj *o, GxStr path)
+{
+    const char *s = gx_cstr(path), *dot = strrchr(s, '.');
+    const i_Pic *p;
+    int ok, x, y, pad;
+    FILE *f;
+    if (o->cls != &i_PICTURE)
+        gx_err(13);
+    p = (const i_Pic *)o;
+    if (p->px == NULL)
+        gx_err(481);
+    if (dot != NULL && gx_ieq(dot, ".png"))
+    {
+        AxCanvas *cv = ax_cv_new(p->w, p->h);
+        int w = 0, h = 0;
+        uint32_t *to = ax_cv_pixels(cv, &w, &h);
+        ok = to != NULL && w == p->w && h == p->h;
+        if (ok)
+        {
+            memcpy(to, p->px, (size_t)w * (size_t)h * sizeof(*to));
+            ok = ax_cv_save(cv, s);
+        }
+        ax_cv_free(cv);
+        if (!ok)
+            gx_err(75);
+        return;
+    }
+#if defined(_WIN32)
+    {
+        wchar_t w[1024];
+        MultiByteToWideChar(CP_UTF8, 0, s, -1, w, 1024);
+        f = _wfopen(w, L"wb");
+    }
+#else
+    f = fopen(s, "wb");
+#endif
+    if (f == NULL)
+        gx_err(75);
+    pad = (4 - p->w * 3 % 4) % 4;
+    fputs("BM", f);
+    i_le(f, (uint32_t)(54 + (p->w * 3 + pad) * p->h), 4);
+    i_le(f, 0, 4);
+    i_le(f, 54, 4);
+    i_le(f, 40, 4);
+    i_le(f, (uint32_t)p->w, 4);
+    i_le(f, (uint32_t)p->h, 4);
+    i_le(f, 1, 2);
+    i_le(f, 24, 2);
+    i_le(f, 0, 4);
+    i_le(f, (uint32_t)((p->w * 3 + pad) * p->h), 4);
+    i_le(f, 0, 4);
+    i_le(f, 0, 4);
+    i_le(f, 0, 4);
+    i_le(f, 0, 4);
+    for (y = p->h - 1; y >= 0; --y)
+    {
+        for (x = 0; x < p->w; ++x)
+        {
+            uint32_t c = p->px[(size_t)y * (size_t)p->w + (size_t)x], a = c >> 24;
+            int k;
+            for (k = 0; k < 24; k += 8)
+                fputc((int)((((c >> k) & 0xFF) * a + 255 * (255 - a)) / 255), f);
+        }
+        i_le(f, 0, pad);
+    }
+    ok = !ferror(f);
+    if (fclose(f) != 0 || !ok)
+        gx_err(75);
+}
+
 /* Clipboard.SetData, GetData, GetFormat(vbCFBitmap) (A6c): a Picture's pixels on AESXCL's clipboard */
 void gxdraw_clip_set(GxObj *o)
 {

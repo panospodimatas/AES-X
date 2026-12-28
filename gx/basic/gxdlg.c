@@ -149,7 +149,7 @@ static int i_dlg_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs,
         if (gx_ieq(name, "ShowHelp"))
             return 1;
         if (gx_ieq(name, "ShowPrinter"))
-            gx_errtext(5, "CommonDialog.ShowPrinter: gxBasic programs print with NAppGUI");
+            gx_errtext(5, "CommonDialog.ShowPrinter: gxBasic has no printing yet");
     }
     if (gx_ieq(name, "FileTitle") && (kind & GX_GET) && nargs == 0)
     {

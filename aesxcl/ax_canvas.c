@@ -994,12 +994,21 @@ static int save_bmp(const AxCanvas *c, FILE *f)
     return 1;
 }
 
+#ifdef _WIN32                               /* (windows.h's POINT, RGB ... are not wanted here) */
+__declspec(dllimport) int __stdcall MultiByteToWideChar(unsigned cp, unsigned long flags, const char *s, int n, wchar_t *w, int room);
+#endif
+
 int ax_cv_save(const AxCanvas *cv, const char *path)
 {
     const char *dot = path ? strrchr(path, '.') : NULL;
     if (!cv || !cv->px || !path)
         return 0;
+#ifdef _WIN32
+    wchar_t wide[1024];                     /* (the path is UTF-8) */
+    FILE *f = MultiByteToWideChar(65001, 0, path, -1, wide, 1024) ? _wfopen(wide, L"wb") : NULL;
+#else
     FILE *f = fopen(path, "wb");
+#endif
     if (!f)
         return 0;
     int ok = dot && (dot[1] == 'b' || dot[1] == 'B') ? save_bmp(cv, f) : save_png(cv, f);

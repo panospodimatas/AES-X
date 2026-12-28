@@ -13,6 +13,9 @@ static GxFrame *i_FRAMES = NULL;
 static int32_t i_NUMBER = 0;
 static GxStr i_DESCRIPTION = NULL;
 static GxStr i_SOURCE = NULL;
+static GxStr i_HELPFILE = NULL;
+static int32_t i_HELPCONTEXT = 0;
+static int32_t i_LINE = 0;
 
 /*---------------------------------------------------------------------------*/
 
@@ -40,10 +43,22 @@ static const char *i_message(int32_t number)
         return "Type mismatch";
     case 14:
         return "Out of string space";
+    case 16:
+        return "Expression too complex";
+    case 17:
+        return "Can't perform requested operation";
+    case 18:
+        return "User interrupt occurred";
     case 20:
         return "Resume without error";
     case 28:
         return "Out of stack space";
+    case 35:
+        return "Sub or Function not defined";
+    case 48:
+        return "Error in loading DLL";
+    case 49:
+        return "Bad DLL calling convention";
     case 51:
         return "Internal error";
     case 52:
@@ -58,6 +73,8 @@ static const char *i_message(int32_t number)
         return "Device I/O error";
     case 58:
         return "File already exists";
+    case 59:
+        return "Bad record length";
     case 61:
         return "Disk full";
     case 62:
@@ -74,8 +91,24 @@ static const char *i_message(int32_t number)
         return "Path not found";
     case 91:
         return "Object variable or With block variable not set";
+    case 92:
+        return "For loop not initialized";
+    case 93:
+        return "Invalid pattern string";
     case 94:
         return "Invalid use of Null";
+    case 298:
+        return "System DLL could not be loaded";
+    case 320:
+        return "Can't use character device names in specified file names";
+    case 321:
+        return "Invalid file format";
+    case 322:
+        return "Can't create necessary temporary file";
+    case 325:
+        return "Invalid format in resource file";
+    case 326:
+        return "Resource not found";
     case 457:
         return "This key is already associated with an element of this collection";
     case 340:
@@ -98,12 +131,38 @@ static const char *i_message(int32_t number)
         return "Invalid property array index";
     case 424:
         return "Object required";
+    case 382:
+        return "Property can't be set at run time";
     case 383:
         return "Property is read-only";
+    case 387:
+        return "Property can't be set on this control";
+    case 393:
+        return "Property can't be read at run time";
+    case 394:
+        return "Property is write-only";
+    case 400:
+        return "Form already displayed; can't show modally";
+    case 401:
+        return "Can't show non-modal form when modal form is displayed";
+    case 422:
+        return "Property not found";
+    case 423:
+        return "Property or method not found";
+    case 429:
+        return "ActiveX component can't create object";
+    case 430:
+        return "Class doesn't support Automation";
     case 438:
         return "Object doesn't support this property or method";
     case 730:
         return "Control not found";
+    case 445:
+        return "Object doesn't support this action";
+    case 446:
+        return "Object doesn't support named arguments";
+    case 448:
+        return "Named argument not found";
     case 449:
         return "Argument not optional";
     case 450:
@@ -112,8 +171,36 @@ static const char *i_message(int32_t number)
         return "Device unavailable";
     case 71:
         return "Disk not ready";
+    case 74:
+        return "Can't rename with different drive";
+    case 451:
+        return "Property let procedure not defined and property get procedure did not return an object";
+    case 453:
+        return "Specified DLL function not found";
+    case 458:
+        return "Variable uses an Automation type not supported in Visual Basic";
+    case 460:
+        return "Invalid Clipboard format";
+    case 461:
+        return "Specified format doesn't match format of data";
+    case 480:
+        return "Can't create AutoRedraw image";
     case 481:
         return "Invalid picture";
+    case 482:
+        return "Printer error";
+    case 485:
+        return "Invalid picture type";
+    case 520:
+        return "Can't empty Clipboard";
+    case 521:
+        return "Can't open Clipboard";
+    case 735:
+        return "Can't save file to TEMP directory";
+    case 744:
+        return "Search text not found";
+    case 746:
+        return "Replacements too long";
     default:
         return "Application-defined or object-defined error";
     }
@@ -128,6 +215,7 @@ void gx_try(GxFrame *f)
     f->handler = 0;
     f->inhandler = 0;
     f->err_st = 0;
+    f->line = 0;
     i_FRAMES = f;
 }
 
@@ -159,6 +247,7 @@ GX_NORETURN static void i_throw(int32_t number)
     }
     if (f != NULL)
     {
+        i_LINE = f->line;
         i_FRAMES = f;
         longjmp(f->jb, 1);
     }
@@ -181,9 +270,34 @@ void gx_raise(int32_t number, GxStr source, GxStr description)
         description = NULL;
     }
     i_NUMBER = number;
+    gx_sfree(&i_HELPFILE);
+    i_HELPCONTEXT = 0;
     gx_sset(&i_SOURCE, source);
     if (description != NULL)
         gx_sset(&i_DESCRIPTION, description);
+    else
+    {
+        GxStr d = i_lit(i_message(number));
+        gx_smove(&i_DESCRIPTION, &d);
+    }
+    i_throw(number);
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Err.Raise with a help file and its topic; what is left out stays as Err has it, as in VB6 */
+void gx_raisex(int32_t number, GxStr source, GxStr description, GxStr helpfile, int32_t helpcontext)
+{
+    if (number == 0)
+        gx_err(5);
+    i_NUMBER = number;
+    gx_sset(&i_SOURCE, source);
+    gx_sset(&i_HELPFILE, helpfile);
+    i_HELPCONTEXT = helpcontext;
+    if (description != NULL)
+    {
+        gx_sset(&i_DESCRIPTION, description);
+    }
     else
     {
         GxStr d = i_lit(i_message(number));
@@ -199,6 +313,8 @@ void gx_errtext(int32_t number, const char *text)
 {
     GxStr d = i_lit(text);
     i_NUMBER = number;
+    gx_sfree(&i_HELPFILE);
+    i_HELPCONTEXT = 0;
     gx_sset(&i_SOURCE, NULL);
     gx_smove(&i_DESCRIPTION, &d);
     i_throw(number);
@@ -216,8 +332,69 @@ void gx_err(int32_t number)
 void gx_errclear(void)
 {
     i_NUMBER = 0;
+    i_LINE = 0;
+    i_HELPCONTEXT = 0;
     gx_sfree(&i_DESCRIPTION);
     gx_sfree(&i_SOURCE);
+    gx_sfree(&i_HELPFILE);
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Err.Number = n and the others, which raise nothing */
+void gx_errsetnum(int32_t number)
+{
+    i_NUMBER = number;
+}
+
+/*---------------------------------------------------------------------------*/
+
+void gx_errsetdesc(GxStr s)
+{
+    gx_sset(&i_DESCRIPTION, s);
+}
+
+/*---------------------------------------------------------------------------*/
+
+void gx_errsetsrc(GxStr s)
+{
+    gx_sset(&i_SOURCE, s);
+}
+
+/*---------------------------------------------------------------------------*/
+
+void gx_errsethelp(GxStr s)
+{
+    gx_sset(&i_HELPFILE, s);
+}
+
+/*---------------------------------------------------------------------------*/
+
+void gx_errsetcontext(int32_t n)
+{
+    i_HELPCONTEXT = n;
+}
+
+/*---------------------------------------------------------------------------*/
+
+GxStr gx_errhelp(void)
+{
+    return gx_sref(i_HELPFILE);
+}
+
+/*---------------------------------------------------------------------------*/
+
+int32_t gx_errcontext(void)
+{
+    return i_HELPCONTEXT;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Erl: the last numbered line passed before the error; 0 none */
+int32_t gx_erl(void)
+{
+    return i_LINE;
 }
 
 /*---------------------------------------------------------------------------*/

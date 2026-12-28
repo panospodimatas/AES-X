@@ -22,6 +22,9 @@ typedef enum _ref_t
     R_ENUM,    /* an Enum's name */
     R_CONTROL, /* a form's control (ctl: its gxkind_t) */
     R_ERR,
+    R_APP,
+    R_SCREEN,
+    R_CLIPBOARD,
     R_DEBUG,
     R_COLL,
     R_CONTROLS, /* a form's Controls (A13 V4) */
@@ -80,7 +83,12 @@ static const char *i_LISTBOX_MEMBERS[] = {"MultiSelect", "SelCount", "Selected",
 static const char *i_LISTVIEW_MEMBERS[] = {"Checkboxes", "ColumnHeaders", "FindItem", "FullRowSelect", "GetFirstVisible", "GridLines", "HitTest", "ListItems",
                                            "MultiSelect", "SelectedItem", "SortKey", "SortOrder", "Sorted", "View", NULL};
 static const char *i_TABS_MEMBERS[] = {"SelectedItem", "TabCaption", "Tabs", NULL};
-static const char *i_ERR_MEMBERS[] = {"Number", "Description", "Source", "LastDllError", "Raise", "Clear", NULL};
+static const char *i_ERR_MEMBERS[] = {"Number", "Description", "Source", "HelpFile", "HelpContext", "LastDllError", "Raise", "Clear", NULL};
+static const char *i_APP_MEMBERS[] = {"EXEName", "HelpFile", "Language", "LoadLanguagePack", "LogEvent", "LogMode", "LogPath", "Major", "Minor", "Path",
+                                      "PrevInstance", "Revision", "StartLogging", "TaskVisible", "ThreadID", "Title", "hInstance", NULL};
+static const char *i_SCREEN_MEMBERS[] = {"ActiveControl", "ActiveForm", "FontCount", "Fonts", "Height", "MousePointer", "TwipsPerPixelX", "TwipsPerPixelY",
+                                         "Width", NULL};
+static const char *i_CLIP_MEMBERS[] = {"Clear", "GetData", "GetFormat", "GetText", "SetData", "SetText", NULL};
 static const char *i_DEBUG_MEMBERS[] = {"Print", NULL};
 static const char *i_COLL_MEMBERS[] = {"Add", "Count", "Item", "Remove", NULL};
 static const char *i_DLG_MEMBERS[] = {"CancelError", "Color", "DefaultExt", "DialogTitle", "FileName", "FileTitle", "Filter", "FilterIndex", "Flags",
@@ -90,7 +98,8 @@ static const char *i_DLG_MEMBERS[] = {"CancelError", "Color", "DefaultExt", "Dia
 /* Words of statements that are not keywords of the lexer */
 static const char *i_WORDS[] = {"Debug", "Err", "Open", "Close", "Input", "Line", "Write", "Get", "Put", "Name", "Randomize", "Lib", "Alias", "PtrSafe", "LongPtr",
                                 "Event", "RaiseEvent", "Implements", "WithEvents", "Collection", "CommonDialog", "Attribute", "Explicit",
-                                "Base", "Compare", "Text", "Binary", "Output", "Append", "Random", "Access", "Read", NULL};
+                                "Base", "Compare", "Text", "Binary", "Output", "Append", "Random", "Access", "Read",
+                                "LSet", "RSet", "Lock", "Unlock", "Width", NULL};
 
 /*---------------------------------------------------------------------------*/
 
@@ -620,6 +629,12 @@ static Ref i_name(Place *pl, const char *name, Loc *loc)
 
     if (gx_eq(name, "Err"))
         r.kind = R_ERR;
+    else if (gx_eq(name, "App"))
+        r.kind = R_APP;
+    else if (gx_eq(name, "Screen"))
+        r.kind = R_SCREEN;
+    else if (gx_eq(name, "Clipboard"))
+        r.kind = R_CLIPBOARD;
     else if (gx_eq(name, "Debug"))
         r.kind = R_DEBUG;
     return r;
@@ -872,6 +887,15 @@ static void i_add_members(Names *ns, Place *pl, const Ref *r)
         break;
     case R_ERR:
         i_add_list(ns, i_ERR_MEMBERS);
+        break;
+    case R_APP:
+        i_add_list(ns, i_APP_MEMBERS);
+        break;
+    case R_SCREEN:
+        i_add_list(ns, i_SCREEN_MEMBERS);
+        break;
+    case R_CLIPBOARD:
+        i_add_list(ns, i_CLIP_MEMBERS);
         break;
     case R_DEBUG:
         i_add_list(ns, i_DEBUG_MEMBERS);
@@ -1136,7 +1160,8 @@ static const char *const i_SIGNATURES[] = {
     "WeekdayName(Weekday As Long, [Abbreviate As Boolean = False], [FirstDayOfWeek As VbDayOfWeek]) As String",
     "IsDate(Expression) As Boolean",
     "CDate(Expression) As Date",
-    "Format(Expression, [Format As String]) As String",
+    "Format(Expression, [Format As String], [FirstDayOfWeek As VbDayOfWeek = vbSunday], "
+    "[FirstWeekOfYear As VbFirstWeekOfYear = vbFirstJan1]) As String",
     "IsNumeric(Expression) As Boolean",
     "Error([ErrorNumber As Long]) As String",
     "FreeFile([RangeNumber As Integer]) As Integer",
@@ -1165,8 +1190,8 @@ static const char *const i_SIGNATURES[] = {
     "CVar(Expression) As Variant",
     "CCur(Expression) As Currency",
     "Array([ArgList]) As Variant",
-    "MsgBox(Prompt, [Buttons As VbMsgBoxStyle = vbOKOnly], [Title]) As VbMsgBoxResult",
-    "InputBox(Prompt, [Title], [Default]) As String",
+    "MsgBox(Prompt, [Buttons As VbMsgBoxStyle = vbOKOnly], [Title], [HelpFile], [Context]) As VbMsgBoxResult",
+    "InputBox(Prompt, [Title], [Default], [XPos], [YPos], [HelpFile], [Context]) As String",
     "RGB(Red As Integer, Green As Integer, Blue As Integer) As Long",
     "QBColor(Color As Integer) As Long",
     "LoadPicture([FileName]) As IPictureDisp",
@@ -1188,6 +1213,44 @@ static const char *const i_SIGNATURES[] = {
     "ObjPtr(Object) As LongPtr",
     "StrPtr(String As String) As LongPtr",
     "LenB(Expression) As Long",
+    "CDec(Expression) As Variant",
+    "CVErr(ErrorNumber As Long) As Variant",
+    "IsError(Expression) As Boolean",
+    "Filter(SourceArray, Match As String, [Include As Boolean = True], [Compare As VbCompareMethod]) As String()",
+    "Partition(Number, Start, Stop, Interval) As Variant",
+    "CallByName(Object As Object, ProcName As String, CallType As VbCallType, [Args, ...]) As Variant",
+    "LeftB(String As String, Length As Long) As String",
+    "RightB(String As String, Length As Long) As String",
+    "MidB(String As String, Start As Long, [Length As Long]) As String",
+    "AscB(String As String) As Integer",
+    "ChrB(CharCode As Byte) As String",
+    "InStrB([Start As Long], String1 As String, String2 As String, [Compare As VbCompareMethod]) As Long",
+    "GetAttr(PathName As String) As VbFileAttribute",
+    "SetAttr(PathName As String, Attributes As VbFileAttribute)",
+    "ChDrive(Drive As String)",
+    "Erl() As Long",
+    "SendKeys(String As String, [Wait As Boolean = False])",
+    "AppActivate(Title, [Wait As Boolean = False])",
+    "SavePicture(Picture As IPictureDisp, FileName As String)",
+    "LoadResPicture(Id, ResType As Integer) As IPictureDisp",
+    "LoadResData(Id, Type) As Variant",
+    "GetSetting(AppName As String, Section As String, Key As String, [Default As String]) As String",
+    "SaveSetting(AppName As String, Section As String, Key As String, Setting As String)",
+    "DeleteSetting(AppName As String, [Section As String], [Key As String])",
+    "GetAllSettings(AppName As String, Section As String) As Variant",
+    "Pmt(Rate As Double, NPer As Double, PV As Double, [FV As Double = 0], [Due As Integer = 0]) As Double",
+    "FV(Rate As Double, NPer As Double, Pmt As Double, [PV As Double = 0], [Due As Integer = 0]) As Double",
+    "PV(Rate As Double, NPer As Double, Pmt As Double, [FV As Double = 0], [Due As Integer = 0]) As Double",
+    "NPer(Rate As Double, Pmt As Double, PV As Double, [FV As Double = 0], [Due As Integer = 0]) As Double",
+    "IPmt(Rate As Double, Per As Double, NPer As Double, PV As Double, [FV As Double = 0], [Due As Integer = 0]) As Double",
+    "PPmt(Rate As Double, Per As Double, NPer As Double, PV As Double, [FV As Double = 0], [Due As Integer = 0]) As Double",
+    "Rate(NPer As Double, Pmt As Double, PV As Double, [FV As Double = 0], [Due As Integer = 0], [Guess As Double = 0.1]) As Double",
+    "NPV(Rate As Double, ValueArray() As Double) As Double",
+    "IRR(ValueArray() As Double, [Guess As Double = 0.1]) As Double",
+    "MIRR(ValueArray() As Double, FinanceRate As Double, ReinvestRate As Double) As Double",
+    "SLN(Cost As Double, Salvage As Double, Life As Double) As Double",
+    "SYD(Cost As Double, Salvage As Double, Life As Double, Period As Double) As Double",
+    "DDB(Cost As Double, Salvage As Double, Life As Double, Period As Double, [Factor As Double = 2]) As Double",
     NULL};
 
 static const char *const i_ERR_SIGNATURES[] = {

@@ -328,7 +328,11 @@ typedef enum _st_t
     ST_FOREACH,
     ST_SET,
     ST_WITH,
-    ST_RAISE /* RaiseEvent label(items) */
+    ST_RAISE, /* RaiseEvent label(items) */
+    ST_ONGOTO, /* (A13 V5) On a GoTo items (an ST_GOTO each); flag: GoSub */
+    ST_LSET,   /* LSet a = b; flag: RSet */
+    ST_LOCK,   /* Lock #a, b To c; flag: Unlock */
+    ST_WIDTH   /* Width #a, b */
 } st_t;
 
 /* On Error and Resume: flag */
@@ -337,7 +341,8 @@ typedef enum _oe_t
     OE_GOTO,   /* On Error GoTo label; Resume label */
     OE_ZERO,   /* On Error GoTo 0 */
     OE_NEXT,   /* On Error Resume Next; Resume Next */
-    OE_RESUME  /* Resume */
+    OE_RESUME, /* Resume */
+    OE_MINUS1  /* On Error GoTo -1 */
 } oe_t;
 
 /* Where a Dim is: storage of a declaration */

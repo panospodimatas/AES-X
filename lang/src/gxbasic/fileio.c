@@ -1,6 +1,7 @@
 /*
  * AES-X
- * gxBasic: the file statements (Open, Close, Write #, Input #, Line Input #, Get, Put, Seek, Name)
+ * gxBasic: the file statements (Open, Close, Write #, Input #, Line Input #, Get, Put, Seek, Name, Lock, Unlock,
+ * Width #)
  */
 
 #include "emit.inl"
@@ -166,7 +167,8 @@ int gx_file_statement(Ctx *ctx, Stmt *st)
         break;
     }
 
-    if (st->kind != ST_WRITE && st->kind != ST_INPUT && st->kind != ST_LINEINPUT && st->kind != ST_GET && st->kind != ST_PUT && st->kind != ST_SEEK)
+    if (st->kind != ST_WRITE && st->kind != ST_INPUT && st->kind != ST_LINEINPUT && st->kind != ST_GET && st->kind != ST_PUT && st->kind != ST_SEEK &&
+        st->kind != ST_LOCK && st->kind != ST_WIDTH)
         return 0;
     ch = i_long(ctx, st->a, &ok);
     if (!ok)
@@ -196,6 +198,22 @@ int gx_file_statement(Ctx *ctx, Stmt *st)
     case ST_PUT:
         i_getput(ctx, st, ch, st->kind == ST_PUT);
         break;
+    case ST_LOCK:
+    {
+        /* the whole file (0, 0), a record or byte, or those from one to another; To alone: from the first */
+        const char *from = st->b != NULL ? i_long(ctx, st->b, &ok) : (st->c != NULL ? "1" : "0");
+        const char *to = st->c != NULL ? i_long(ctx, st->c, &ok) : (st->b != NULL ? from : "0");
+        if (ok)
+            em_out(ctx, "gx_lock(%s, %d, %s, %s, %d);", ch, st->b != NULL || st->c != NULL, from, to, st->flag == 0);
+        break;
+    }
+    case ST_WIDTH:
+    {
+        const char *w = i_long(ctx, st->b, &ok);
+        if (ok)
+            em_out(ctx, "gx_width(%s, %s);", ch, w);
+        break;
+    }
     default:
     {
         const char *pos = i_long(ctx, st->b, &ok);

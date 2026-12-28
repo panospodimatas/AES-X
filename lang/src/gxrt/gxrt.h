@@ -117,6 +117,7 @@ typedef enum _gxvt_t
     GXV_ERROR = 10,
     GXV_BOOLEAN = 11,
     GXV_VARIANT = 12,
+    GXV_DECIMAL = 14, /* (A13 V5) CDec's: see GXV_ISDEC */
     GXV_BYTE = 17,
     GXV_LONGLONG = 20,
     GXV_ARRAY = 8192
@@ -126,6 +127,9 @@ typedef enum _gxvt_t
  * A Variant: {0} is Empty. It owns its string or array; functions that return one give
  * the caller its own (gx_vfree). Currency is held scaled by 10000, as everywhere.
  */
+/* (A13 V5) a Decimal's 96 bits are u.i and, above them, pad; its scale (0 to 28) and sign are in vt's upper half */
+#define GXV_ISDEC(vt) (((vt) & 0xFFFF) == GXV_DECIMAL)
+
 typedef struct gxvar_s
 {
     int32_t vt;
@@ -179,6 +183,7 @@ typedef struct nbframe_s
     int32_t handler;   /* which GoTo label */
     int32_t inhandler; /* in the handler: errors go to the caller */
     int32_t err_st;    /* the statement that failed */
+    int32_t line;      /* (A13 V5) the last line number passed, Erl's */
 } GxFrame;
 
 /* VB6's App, Clipboard and Screen (gxapp.c), Shell and Beep */
@@ -233,6 +238,7 @@ void gx_try(GxFrame *f);
 void gx_untry(GxFrame *f);
 GX_NORETURN void gx_raise(int32_t number, GxStr source, GxStr description);
 GX_NORETURN void gx_errtext(int32_t number, const char *text);
+GX_NORETURN void gx_raisex(int32_t number, GxStr source, GxStr description, GxStr helpfile, int32_t helpcontext);
 
 /* Declare (gxdll.c): the DLL's function, Err.LastDllError, ByVal Strings in ANSI */
 void *gx_dllproc(void **cache, const char *lib, const char *name);
@@ -257,6 +263,14 @@ void gx_errclear(void);
 int32_t gx_errnum(void);
 GxStr gx_errdesc(void);
 GxStr gx_errsrc(void);
+GxStr gx_errhelp(void);
+int32_t gx_errcontext(void);
+void gx_errsetnum(int32_t number);
+void gx_errsetdesc(GxStr s);
+void gx_errsetsrc(GxStr s);
+void gx_errsethelp(GxStr s);
+void gx_errsetcontext(int32_t n);
+int32_t gx_erl(void);
 GxStr gx_error_s(int32_t number);
 void gx_stop(void);
 GxStr gx_command(void);
@@ -266,7 +280,65 @@ float gx_rnd(float n);
 float gx_rnd0(void);
 void gx_randomize(double seed);
 void gx_randomize0(void);
+extern int16_t (*gx_doevents_fn)(void);
 int16_t gx_doevents(void);
+
+/* (A13 V5, gxlang.c) settings: GetSetting, SaveSetting, DeleteSetting (given: 1 the section, 2 the key;
+ * without them all of the section, all of the program), GetAllSettings */
+GxStr gx_getsetting(GxStr app, GxStr section, GxStr key, GxStr def);
+void gx_savesetting(GxStr app, GxStr section, GxStr key, GxStr value);
+void gx_deletesetting(GxStr app, GxStr section, GxStr key, int32_t given);
+GxVar gx_getallsettings(GxStr app, GxStr section);
+/* Byte strings: LeftB ..., two bytes a character */
+GxStr gx_leftb(GxStr s, int32_t n);
+GxStr gx_rightb(GxStr s, int32_t n);
+GxStr gx_midb(GxStr s, int32_t start, int32_t n);
+int16_t gx_ascb(GxStr s);
+GxStr gx_chrb(int32_t n);
+int32_t gx_instrb(int32_t start, GxStr s, GxStr find, int32_t text);
+GxStr gx_lset(GxStr now, GxStr s, int32_t right);
+GxArray *gx_filter(GxArray *a, GxStr match, int32_t include, int32_t text);
+GxVar gx_partition(GxVar n, GxVar start, GxVar stop, GxVar interval);
+/* CVErr, IsError, CallByName, On n GoTo */
+GxVar gx_cverr(int32_t number);
+int32_t gx_errcode(GxVar v);
+gxbool gx_iserror(GxVar v);
+GxVar gx_callbyname(GxVar o, GxStr name, int32_t kind, int32_t nargs, GxVar *args);
+int32_t gx_onindex(double n);
+/* Date = d, Time = t: the system's clock */
+void gx_setdate(double d);
+void gx_settime(double t);
+/* SendKeys and AppActivate; the hooks are a program's own forms': vk is vbKey..., or 0 and the character ch; shift:
+ * vbShiftMask 1, vbCtrlMask 2, vbAltMask 4 */
+extern void (*gx_sendkey_fn)(int32_t vk, uint32_t ch, int32_t shift);
+extern int (*gx_appactivate_fn)(const char *title);
+void gx_sendkeys(GxStr keys, int32_t wait);
+void gx_appactivate(GxVar which);
+/* LoadResPicture, LoadResData: the files of the folder res beside the program */
+struct gxobj_s *gx_loadrespicture(GxVar id, int32_t format);
+GxVar gx_loadresdata(GxVar id, GxVar format);
+/* App's log: StartLogging, LogEvent, LogPath, LogMode; HelpFile */
+void gx_app_startlogging(GxStr path, int32_t mode);
+void gx_app_logevent(GxStr text, int32_t type);
+GxStr gx_app_logpath(void);
+int32_t gx_app_logmode(void);
+GxStr gx_app_helpfile(void);
+void gx_app_sethelpfile(GxStr s);
+
+/* (A13 V5, gxfin.c) the financial functions */
+double gx_pmt(double rate, double nper, double pv, double fv, double due);
+double gx_fv(double rate, double nper, double pmt, double pv, double due);
+double gx_pv(double rate, double nper, double pmt, double fv, double due);
+double gx_nper(double rate, double pmt, double pv, double fv, double due);
+double gx_ipmt(double rate, double per, double nper, double pv, double fv, double due);
+double gx_ppmt(double rate, double per, double nper, double pv, double fv, double due);
+double gx_rate(double nper, double pmt, double pv, double fv, double due, double guess);
+double gx_npv(double rate, GxArray *a);
+double gx_irr(GxArray *a, double guess);
+double gx_mirr(GxArray *a, double finance, double reinvest);
+double gx_sln(double cost, double salvage, double life);
+double gx_syd(double cost, double salvage, double life, double period);
+double gx_ddb(double cost, double salvage, double life, double period, double factor);
 
 /* Strings */
 GxStr gx_sref(GxStr s);
@@ -554,6 +626,20 @@ int32_t gx_qbcolor(int32_t n);
 /* obj.Print: Print's text, which channel -1 gathered, to the object's Print method */
 void gx_pr_to(GxObj *o, int32_t nl);
 GxStr gx_inputbox(GxStr prompt, GxStr title, GxStr def);
+#define GX_NOPOS (-2147483647 - 1)
+extern int32_t gx_ask_x, gx_ask_y;
+GxStr gx_inputboxat(GxStr prompt, GxStr title, GxStr def, int32_t x, int32_t y);
+/* (A13 V5) what the windows know of Screen, and SavePicture */
+extern GxObj *(*gx_activeform_fn)(void);
+extern GxObj *(*gx_activecontrol_fn)(void);
+extern int32_t (*gx_fontcount_fn)(void);
+extern const char *(*gx_fontname_fn)(int32_t i);
+extern void (*gx_savepicture_fn)(GxObj *pic, GxStr path);
+GxObj *gx_screen_activeform(void);
+GxObj *gx_screen_activecontrol(void);
+int16_t gx_screen_fontcount(void);
+GxStr gx_screen_fonts(int32_t i);
+void gx_savepicture(GxObj *pic, GxStr path);
 void gx_finish(void);
 
 GxObj *gx_onew(const GxClass *cls);
@@ -630,6 +716,7 @@ int64_t gx_v2cur(GxVar v);
 double gx_v2date(GxVar v);
 GxStr gx_v2s(GxVar v);
 gxbool gx_v2b(GxVar v);
+GxVar gx_vdec(GxVar v);
 gxbool gx_vtrue(GxVar v);
 GxArray *gx_v2a(GxVar v, int32_t type);
 GxArray *gx_varr(GxVar v);
@@ -662,6 +749,7 @@ GxStr gx_format_n(double v, GxStr fmt);
 GxStr gx_format_date(double v, GxStr fmt);
 GxStr gx_format_s(GxStr s, GxStr fmt);
 GxStr gx_format_b(gxbool b, GxStr fmt);
+GxStr gx_format_w(GxVar v, GxStr fmt, int32_t first, int32_t firstweek);
 
 /* Conversions; integer ones round half to even, as VB6 does, and raise Overflow */
 double gx_s2d(GxStr s);
@@ -804,6 +892,13 @@ void gx_filecopy(GxStr from, GxStr to);
 void gx_name(GxStr from, GxStr to);
 void gx_mkdir(GxStr path);
 void gx_rmdir(GxStr path);
+/* (A13 V5) */
+int16_t gx_getattr(GxStr path);
+void gx_setattr(GxStr path, int32_t attr);
+void gx_chdrive(GxStr drive);
+void gx_lock(int32_t n, int32_t some, int32_t from, int32_t to, int32_t on);
+void gx_width(int32_t n, int32_t width);
+void gx_rec(int32_t what);
 void gx_chdir(GxStr path);
 GxStr gx_curdir(void);
 GxStr gx_dir(GxStr pattern, int32_t attr);
