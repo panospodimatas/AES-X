@@ -143,7 +143,8 @@ void ax_on_key_down(AxControl *c, AxKeyEvent fn, void *data);
 /* (A13) OnKeyUp: GEM has no key's release, so the key's OnKeyUp follows once the key is done with (its OnKeyDown,
  * OnKeyPress, what the control did with it), the same key and shift; a form's as its OnKeyDown has them */
 void ax_on_key_up(AxControl *c, AxKeyEvent fn, void *data);
-void ax_on_resize(AxControl *c, AxNotifyEvent fn, void *data);
+void ax_on_resize(AxControl *c, AxNotifyEvent fn, void *data);          /* a form's; a panel's or another control's: once as
+                                             * its form opens, then each time its width or height is another */
 void ax_on_show(AxControl *c, AxNotifyEvent fn, void *data);            /* a form */
 void ax_on_hide(AxControl *c, AxNotifyEvent fn, void *data);
 void ax_on_activate(AxControl *c, AxNotifyEvent fn, void *data);        /* (A13) a form: its window on top, the */

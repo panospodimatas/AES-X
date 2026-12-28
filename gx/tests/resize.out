@@ -1,0 +1,30 @@
+open
+  Left1 90 x 200
+  Rest 210 x 200
+  Inner 200 x 20
+show
+Left1 100
+  Left1 100 x 200
+  Rest 200 x 200
+  Inner 190 x 20
+Left1 100 again, a caption
+moved only
+the form's client 340 x 220
+  Left1 100 x 220
+  Rest 240 x 220
+  Inner 230 x 20
+hidden: the rest wider
+  Rest 340 x 220
+  Inner 330 x 20
+made while open, anchored; an edit
+  Edit1 77 x 23
+  Rest 240 x 220
+  Inner 230 x 20
+  Late 100 x 20
+one that frees itself
+  drop
+none
+  Rest 280 x 220
+  Inner 270 x 20
+  Late 140 x 20
+closed

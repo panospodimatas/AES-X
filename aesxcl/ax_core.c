@@ -427,10 +427,18 @@ int ax_effectively_visible(const AxControl *c)
 
 /* ---- events -------------------------------------------------------------------------------------------- */
 
+static int g_sizes;                         /* some control, not a form, has an OnResize */
+
 void ax_set_ev(AxControl *c, int ev, void (*fn)(void), void *data)
 {
-    if (c)
-        c->ev[ev].fn = fn, c->ev[ev].data = data;
+    if (!c)
+        return;
+    c->ev[ev].fn = fn, c->ev[ev].data = data;
+    if (ev == EV_RESIZE && fn && c->kind != AX_FORM) {
+        int open = c->form && c->form->f->whandle;  /* (it is told of what comes; a form not open yet tells it once) */
+        g_sizes = 1;
+        c->told_w = open ? c->width : -1, c->told_h = open ? c->height : -1;
+    }
 }
 
 void ax_on_click(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_CLICK, (void (*)(void))fn, d); }
@@ -474,6 +482,37 @@ void ax_fire(AxControl *c, int ev)
     }
     if (c && c->ev[ev].fn)
         ((AxNotifyEvent)c->ev[ev].fn)(c, c->ev[ev].data);
+}
+
+/* a control whose size its OnResize has not been told, p's own children first to last, each before its children */
+static AxControl *untold(AxControl *p)
+{
+    for (int i = 0; i < p->nkids; i++) {
+        AxControl *c = p->kids[i];
+        if (c->ev[EV_RESIZE].fn && !AX_NONVISUAL(c->kind) && (c->told_w != c->width || c->told_h != c->height))
+            return c;
+        if ((c = untold(c)) != NULL)
+            return c;
+    }
+    return NULL;
+}
+
+/* The VCL's: with the form open, each control sized by its form, its parent or the program has its OnResize, after
+ * all are in their places. A handler may size, make and free controls: the search begins again after each. */
+int ax_tell_sizes(AxControl *form)
+{
+    AxControl *c;
+    for (;;) {
+        int i = 0;
+        while (i < ax_nforms && ax_forms[i] != form)
+            i++;
+        if (i == ax_nforms || !form->f->whandle)
+            return 0;
+        if (!g_sizes || !(c = untold(form)))
+            return 1;
+        c->told_w = c->width, c->told_h = c->height;
+        ax_fire(c, EV_RESIZE);
+    }
 }
 
 /* ---- places: Align and Anchors ----------------------------------------------------------------------------- */
@@ -888,8 +927,10 @@ void ax_changed(AxControl *c)
         ax_tree_build(form);
     else
         ax_tree_sync(form);
-    if (form->f->whandle)
+    if (form->f->whandle) {
         ax_form_paint(form, NULL);
+        ax_tell_sizes(form);
+    }
 }
 
 /* ---- the common properties ---------------------------------------------------------------------------------- */

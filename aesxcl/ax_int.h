@@ -108,6 +108,7 @@ struct AxControl {
     AxControl **kids;
     int nkids, capkids;
     int left, top, width, height;
+    int told_w, told_h;             /* the size its OnResize was last told; -1 none yet (a form's: not used) */
     int align, anchors;
     int base_w, base_h;             /* the parent's client size its anchors were last measured against; -1 none */
     char *caption;                  /* as set, '&' and all */
@@ -199,6 +200,7 @@ struct ax_form {
 /* the application's */
 extern AxControl *ax_forms[64];
 extern int ax_nforms;
+int ax_tell_sizes(AxControl *form);         /* OnResize of the controls sized since; 0: a handler closed the form */
 
 #define AX_NONVISUAL(k)  ((k) >= AX_TIMER)
 #define AX_DRAWN(k)      ((k) >= AX_LISTBOX && (k) < AX_TIMER)

@@ -1452,6 +1452,8 @@ static int message(short *m)
             ax_tree_sync(form);
         ax_form_place_root(form);
         ax_form_paint(form, NULL);
+        if (!ax_tell_sizes(form))           /* (the VCL's order: its controls, then itself) */
+            break;
         ax_fire(form, EV_RESIZE);
         ax_trace_form(form);
         break;
@@ -1859,6 +1861,8 @@ void ax_show(AxControl *c)
         ax_set_window_state(c, state);
     }
     ax_trace_form(c);
+    if (!ax_tell_sizes(c))
+        return;
     ax_fire(c, EV_SHOW);
     activation();                           /* (A13: VB6's Load, Activate, then Paint) */
     ax_fire(c, EV_PAINT);

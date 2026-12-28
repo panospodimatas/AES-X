@@ -1,0 +1,15 @@
+  Left1 80 x 200
+  Rest 217 x 200
+  Inner 207 x 20
+show
+  Left1 90 x 200
+  Rest 207 x 200
+  Inner 197 x 20
+  Left1 100 x 200
+  Rest 197 x 200
+  Inner 187 x 20
+splitter moved
+  Left1 100 x 220
+  Rest 237 x 220
+  Inner 227 x 20
+  Form1 340 x 220
