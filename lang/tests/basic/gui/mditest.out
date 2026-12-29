@@ -1,0 +1,41 @@
+before  0 
+desk load
+  Sheet 1: note 1
+  Sheet 1 active
+desk loaded, visible True
+  Sheet 1 not active
+  First active
+Desk MDI False; Sheet 1 True; First True; 
+active First / First / found by its name
+  First not active
+  Second active
+loaded, visible True
+  Second query 1 
+  Second unload
+loaded, visible False False
+  Third active
+  Third not active
+  First active
+active First
+  First: typed
+list True False
+error 403  MDI forms cannot be shown modally
+error 404  MDI child forms cannot be shown modally
+error 382  Property can't be set at run time
+error 380  Invalid property value
+error 438  Object doesn't support this property or method
+desk query 1 
+  Sheet 1 query 4 
+  First query 4 
+  Third query 4 
+stays True True
+Desk MDI False; Sheet 1 True; First True; Third True; 
+desk query 1 
+  Sheet 1 query 4 
+  First query 4 
+  Third query 4 
+  Sheet 1 unload
+  First unload
+  Third unload
+desk unload, sheets  0 
+gone  0  False

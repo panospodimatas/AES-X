@@ -123,6 +123,11 @@ void gx_form_scan(NBasic *nb, Module *mod, const char *path, const char *text, u
             mod->formtitle = ar_printf(nb, "%s", cap);
         free(cap);
     }
+    {
+        /* (A13 V7) */
+        const char *style = xfm_get(root, "FormStyle");
+        mod->mdi = style == NULL ? 0 : gx_eq(style, "fsMDIForm") ? 2 : gx_eq(style, "fsMDIChild") ? 1 : 0;
+    }
     mod->formtext = copy;
     i_kids(nb, mod, root);
     xfm_free(root);

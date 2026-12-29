@@ -427,7 +427,8 @@ static const struct
             {"vbTwips", 1, TY_LONG}, {"vbPoints", 2, TY_LONG}, {"vbPixels", 3, TY_LONG}, {"vbCharacters", 4, TY_LONG}, {"vbInches", 5, TY_LONG},
             {"vbMillimeters", 6, TY_LONG}, {"vbCentimeters", 7, TY_LONG}, {"vbHimetric", 8, TY_LONG}, {"vbContainerPosition", 9, TY_LONG},
             {"vbContainerSize", 10, TY_LONG}, {"vbFormControlMenu", 0, TY_LONG}, {"vbFormCode", 1, TY_LONG}, {"vbAppWindows", 2, TY_LONG},
-            {"vbAppTaskManager", 3, TY_LONG}, {"vbFormMDIForm", 4, TY_LONG}, {"vbFormOwner", 5, TY_LONG}, {"vbNormal", 0, TY_LONG},
+            {"vbAppTaskManager", 3, TY_LONG}, {"vbFormMDIForm", 4, TY_LONG}, {"vbCascade", 0, TY_LONG}, {"vbTileHorizontal", 1, TY_LONG},
+            {"vbTileVertical", 2, TY_LONG}, {"vbArrangeIcons", 3, TY_LONG}, {"vbFormOwner", 5, TY_LONG}, {"vbNormal", 0, TY_LONG},
             {"vbMinimized", 1, TY_LONG}, {"vbMaximized", 2, TY_LONG}, {"vbHide", 0, TY_LONG}, {"vbNormalFocus", 1, TY_LONG},
             {"vbMinimizedFocus", 2, TY_LONG}, {"vbMaximizedFocus", 3, TY_LONG}, {"vbNormalNoFocus", 4, TY_LONG}, {"vbMinimizedNoFocus", 6, TY_LONG},
             {"vbBlack", 0, TY_LONG}, {"vbRed", 255, TY_LONG}, {"vbGreen", 65280, TY_LONG}, {"vbYellow", 65535, TY_LONG},
@@ -1811,7 +1812,7 @@ static X i_call(Args *a, int id)
             em_err(ctx, a->line, a->col, "%s takes a form or a control array's element", id == BI_LOAD ? "Load" : "Unload");
             return em_bad();
         }
-        if (id == BI_LOAD && x.ty.cls != NULL)
+        if (id == BI_LOAD && x.ty.cls != NULL && x.ty.cls->mdi != 1)
             return i_val(a, TY_NONE, "(void)(%s)", x.c);
         memset(&any, 0, sizeof(any));
         any.k = TY_OBJECT;

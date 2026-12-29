@@ -630,6 +630,10 @@ void TForm::SetMenu(TMainMenu *m)
     ax_set_menu(FAx, m ? ((TComponent *)m)->Ax() : nullptr);
 }
 
+TForm *TForm::GetMDIChild(int i) { return dynamic_cast<TForm *>(Of(ax_mdi_child(FAx, i))); }
+TForm *TForm::GetActiveMDIChild() { return dynamic_cast<TForm *>(Of(ax_mdi_active(FAx))); }
+TMenuItem *TForm::GetWindowMenu() { return dynamic_cast<TMenuItem *>(Of(ax_window_menu(FAx))); }
+void TForm::SetWindowMenu(TMenuItem *m) { ax_set_window_menu(FAx, m ? ((TComponent *)m)->Ax() : nullptr); }
 TWinControl *TForm::GetActiveControl() { return dynamic_cast<TWinControl *>(Of(ax_active_control(FAx))); }
 void TForm::SetActiveControl(TWinControl *c) { if (c) c->SetFocus(); }
 void TForm::Release() { Close(); }

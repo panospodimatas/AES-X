@@ -1207,6 +1207,8 @@ static void i_add_members(Names *ns, Place *pl, const Ref *r)
         if (r->mod->is_form)
         {
             i_add_list(ns, em_formown());
+            if (r->mod->mdi == 2)
+                i_add_list(ns, em_mdiown());
             i_add_list(ns, i_DRAW_MEMBERS);
             for (i = 0; i < r->mod->fctls.n; ++i)
                 i_add(ns, ((FCtl *)r->mod->fctls.p[i])->name);
@@ -1302,6 +1304,8 @@ static void i_add_all(Names *ns, Place *pl)
         i_add(ns, "Me");
     if (pl->mod->is_form && pl->proc != NULL)
         i_add_list(ns, em_formown());       /* (the form's own, without Me) */
+    if (pl->mod->mdi == 2 && pl->proc != NULL)
+        i_add_list(ns, em_mdiown());
     for (i = 0; pl->mod->is_form && i < pl->mod->fctls.n; ++i)
         i_add(ns, ((FCtl *)pl->mod->fctls.p[i])->name);
 

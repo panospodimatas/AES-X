@@ -712,6 +712,7 @@ void gx_form_init(GxForm *f, const GxFormDef *def);
 void *gx_form_xfm(const char *text);
 void gx_form_fini(GxForm *f);
 void gx_form_show(GxForm *f, int32_t modal);
+void gx_gui_mdi(GxForm *(*form)(void));  /* (A13 V7) the program's MDI form, made as it is asked for */
 void gx_form_unload(GxObj *o);  /* Unload x: a form, or (A13 V4) a control Load or Controls.Add made */
 void gx_form_load(GxObj *o);    /* Load x (A13 V4): a form's is made by naming it; an element Load cmd(i) finds is there already */
 /* (A13 V3) an event's row or column (GXE_ITEMCLICK, GXE_COLUMNCLICK; at: from 1) as its object; the caller's to free */
@@ -757,6 +758,7 @@ void gx_oset(GxObj **dst, GxObj *src);
 void gx_omove(GxObj **dst, GxObj **src);
 GxObj *gx_ochk(GxObj *o);
 GxObj *gx_oauto(GxObj **o, const GxClass *cls);
+GxObj *gx_fauto(GxObj **o, const GxClass *cls); /* (A13 V7) a form's default instance: its Form_Load may name it */
 GxObj *gx_oautow(GxObj **o, const GxClass *cls, void (*wire)(GxObj **, GxObj *)); /* (A13 V6) WithEvents x As New C */
 GxObj *gx_ocast(GxObj *o, const GxClass *cls);
 gxbool gx_typeof(GxObj *o, const GxClass *cls);

@@ -33,6 +33,11 @@ uses
 
 type
   TCloseAction = (caNone, caHide, caFree, caMinimize);
+  { an MDI form's children are its MDIChildren: shown as they are made, in its window; the form of the .xfm says so
+    (FormStyle), or the program before the form shows }
+  TFormStyle = (fsNormal, fsMDIChild, fsMDIForm, fsStayOnTop);
+  TWindowState = (wsNormal, wsMinimized, wsMaximized);
+  TTileMode = (tbHorizontal, tbVertical);
   TCloseEvent = procedure(Sender: TObject; var Action: TCloseAction) of object;
   TCloseQueryEvent = procedure(Sender: TObject; var CanClose: Boolean) of object;
   TExceptionEvent = procedure(Sender: TObject; E: Exception) of object;
@@ -65,6 +70,16 @@ type
     FColor: TColor;
     FKeyPreview: Boolean;
     FOnLanguageChange: TNotifyEvent;
+    FTileMode: TTileMode;
+    function GetFormStyle: TFormStyle;
+    procedure SetFormStyle(Value: TFormStyle);
+    function GetWindowState: TWindowState;
+    procedure SetWindowState(Value: TWindowState);
+    function GetMDIChildCount: Integer;
+    function GetMDIChild(I: Integer): TForm;
+    function GetActiveMDIChild: TForm;
+    function GetWindowMenu: TNCComponent;
+    procedure SetWindowMenu(Value: TNCComponent);
     function GetClientWidth: Integer;
     function GetClientHeight: Integer;
     procedure SetClientWidth(Value: Integer);
@@ -95,6 +110,13 @@ type
     function CloseQuery: Boolean; virtual;
     { freed once the event that asks it is over }
     procedure Release;
+    { an MDI form's: its children one over the other, side by side (TileMode), the minimized ones in a row, the next one
+      and the one before it to the top }
+    procedure Cascade;
+    procedure Tile;
+    procedure ArrangeIcons;
+    procedure Next;
+    procedure Previous;
     { what the .xfm's binder calls }
     { ALayout: the AESXCL form, ADefs: the table of its components (the compiler's glue); ANF, AMenuBar: nil }
     procedure NPSetLayout(ALayout, AMenuBar, ANF, ADefs: Pointer; const ATitle: string);
@@ -112,6 +134,14 @@ type
     property Width: Integer read GetClientWidth write SetClientWidth;
     property Height: Integer read GetClientHeight write SetClientHeight;
     { Delphi's: the form's key events come first; a form that draws on itself has them all }
+    property FormStyle: TFormStyle read GetFormStyle write SetFormStyle;
+    property WindowState: TWindowState read GetWindowState write SetWindowState;
+    property MDIChildCount: Integer read GetMDIChildCount;
+    property MDIChildren[I: Integer]: TForm read GetMDIChild;
+    property ActiveMDIChild: TForm read GetActiveMDIChild;
+    property TileMode: TTileMode read FTileMode write FTileMode;
+    { a menu item (TMenuItem): the list of the children goes under what it has }
+    property WindowMenu: TNCComponent read GetWindowMenu write SetWindowMenu;
     property KeyPreview: Boolean read FKeyPreview write FKeyPreview;
     property OnPaint: TNotifyEvent read FOnPaint write FOnPaint;
     property OnClick: TNotifyEvent read FOnClick write FOnClick;
@@ -172,6 +202,16 @@ implementation
 uses
   Types;
 
+const
+  { npg_mdi's }
+  MDI_STYLE = 0;
+  MDI_SETSTYLE = 1;
+  MDI_COUNT = 2;
+  MDI_ARRANGE = 3;
+  MDI_NEXT = 4;
+  MDI_STATE = 5;
+  MDI_SETSTATE = 6;
+
 type
   TNPGDispatch = function(Obj: Pointer; Event: Integer; Key: Pointer): Integer;
   TNPGDestroy = procedure;
@@ -191,6 +231,10 @@ function npg_window_modal(Window: Pointer): Integer; external;
 procedure npg_window_stop_modal(Window: Pointer; Code: Integer); external;
 procedure npg_window_destroy(Window: Pointer); external;
 procedure npg_window_enable(Window: Pointer; Value: Integer); external;
+function npg_mdi(Window: Pointer; Op, Arg: Integer): Integer; external;
+function npg_mdi_form(Window: Pointer; Index: Integer): Pointer; external;
+function npg_mdi_menu(Window: Pointer): Pointer; external;
+procedure npg_mdi_set_menu(Window, Bind: Pointer); external;
 procedure npg_window_going(Window: Pointer); external;
 function npg_layout_empty: Pointer; external;
 function npg_bind(Defs: Pointer; Index: Integer; NF, Layout, Window, Obj: Pointer): Pointer; external;
@@ -258,6 +302,8 @@ begin
   if FWindow = nil then
     NPSetLayout(npg_layout_empty, nil, nil, nil, ClassName);
   DoCreate;
+  if FormStyle = fsMDIChild then
+    Show;
 end;
 
 destructor TForm.Destroy;
@@ -555,11 +601,92 @@ end;
 function TForm.CloseQuery: Boolean;
 var
   CanClose: Boolean;
+  I: Integer;
 begin
+  { an MDI form's children first }
+  Result := False;
+  for I := 0 to MDIChildCount - 1 do
+    if not MDIChildren[I].CloseQuery then
+      Exit;
   CanClose := True;
   if Assigned(FOnCloseQuery) then
     FOnCloseQuery(Self, CanClose);
   Result := CanClose;
+end;
+
+function TForm.GetFormStyle: TFormStyle;
+begin
+  Result := TFormStyle(npg_mdi(FWindow, MDI_STYLE, 0));
+end;
+
+procedure TForm.SetFormStyle(Value: TFormStyle);
+begin
+  npg_mdi(FWindow, MDI_SETSTYLE, Ord(Value));
+end;
+
+function TForm.GetWindowState: TWindowState;
+begin
+  Result := TWindowState(npg_mdi(FWindow, MDI_STATE, 0));
+end;
+
+procedure TForm.SetWindowState(Value: TWindowState);
+begin
+  npg_mdi(FWindow, MDI_SETSTATE, Ord(Value));
+end;
+
+function TForm.GetMDIChildCount: Integer;
+begin
+  Result := npg_mdi(FWindow, MDI_COUNT, 0);
+end;
+
+function TForm.GetMDIChild(I: Integer): TForm;
+begin
+  Result := nil;
+  if I >= 0 then
+    Result := TForm(npg_mdi_form(FWindow, I));
+end;
+
+function TForm.GetActiveMDIChild: TForm;
+begin
+  Result := TForm(npg_mdi_form(FWindow, -1));
+end;
+
+function TForm.GetWindowMenu: TNCComponent;
+begin
+  Result := TNCComponent(npg_mdi_menu(FWindow));
+end;
+
+procedure TForm.SetWindowMenu(Value: TNCComponent);
+begin
+  if Value = nil then
+    npg_mdi_set_menu(FWindow, nil)
+  else
+    npg_mdi_set_menu(FWindow, Value.NCBind);
+end;
+
+procedure TForm.Cascade;
+begin
+  npg_mdi(FWindow, MDI_ARRANGE, 0);
+end;
+
+procedure TForm.Tile;
+begin
+  npg_mdi(FWindow, MDI_ARRANGE, 1 + Ord(FTileMode));
+end;
+
+procedure TForm.ArrangeIcons;
+begin
+  npg_mdi(FWindow, MDI_ARRANGE, 3);
+end;
+
+procedure TForm.Next;
+begin
+  npg_mdi(FWindow, MDI_NEXT, 0);
+end;
+
+procedure TForm.Previous;
+begin
+  npg_mdi(FWindow, MDI_NEXT, 1);
 end;
 
 procedure TForm.Close;
@@ -569,9 +696,16 @@ begin
   if not CloseQuery then
     Exit;
   Action := caHide;
+  if FormStyle = fsMDIChild then
+    Action := caMinimize;
   DoClose(Action);
   if Action = caNone then
     Exit;
+  if (Action = caMinimize) and not FModal then
+  begin
+    WindowState := wsMinimized;
+    Exit;
+  end;
   if FModal then
   begin
     if FModalResult = mrNone then

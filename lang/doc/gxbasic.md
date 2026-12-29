@@ -222,6 +222,8 @@ before them.
 - `Font` and the Font members: what is drawn on the form, not its controls';
 - `Controls(i)` from 0, `Controls("name")` (a control array's name: the array),
   `Controls.Count`, `For Each`, `Controls.Add` and `Controls.Remove` (below);
+- a form's controls by name where only the running program knows the form:
+  `Screen.ActiveForm.txtName.Text`, `Forms(i).cmd(2).Caption`;
 - `PopupMenu menu[, flags[, x[, y]]]`: a menu of its menu bar, one hidden with
   `Visible = False` too, where the mouse is or at x, y; the chosen item's Click
   comes before the next line. The flags do nothing;
@@ -343,6 +345,33 @@ End Sub
   loaded already, 361 not a form or a control, 362 made in the designer, 364 it was
   unloaded, 711 no such class, 727 the name is taken, 730 no such name.
 
+**MDI: a window with windows in it (A13 V7).** A form whose `FormStyle` is
+`fsMDIForm` is VB6's MDIForm, the program's one; the forms with `fsMDIChild` are
+its children (`MDIChild` is True) and open inside it. `Dim f As New frmDoc:
+f.Show` makes one more. The MDI form shows by itself with its first child.
+
+- The MDI form's events are `MDIForm_Load`, `MDIForm_Resize`,
+  `MDIForm_QueryUnload` ... (`Form_Load` ... do too). Its controls are strips:
+  `Align` them (a panel at the top with buttons, one at the bottom); what they
+  leave is the children's.
+- `ActiveForm`: the child on top, Nothing when there is none.
+  `ActiveForm.txtNote.Text` reaches its controls.
+- `Arrange vbCascade`, `vbTileHorizontal`, `vbTileVertical`, `vbArrangeIcons`.
+- `Load` shows a child, unless `AutoShowChildren` is False.
+- The form's `WindowMenu` (VB6's `WindowList`) is the menu that ends with the
+  list of the children, the active one checked. A child with a menu bar of its
+  own shows it in place of the MDI form's.
+- A child is moved by its title and sized by its edges, minimized to a title at
+  the bottom, maximized to all of the room; scroll bars come when one is past
+  the edge. Ctrl+F6 or Ctrl+Tab goes to the next one, Ctrl+F4 closes it. A child
+  whose `Position` is `poDefault` gets its place and size from the MDI form.
+- When the MDI form closes, its `QueryUnload` comes first, then each child's
+  (UnloadMode `vbFormMDIForm`), then each child's `Unload`, then its own; one
+  that cancels keeps all of them.
+- Errors: 366 no MDI form in the program, 403 an MDI form shown modally, 404 a
+  child shown modally. Not there: a Picture behind the children, and a maximized
+  child keeps its own title (VB6 puts it into the MDI form's).
+
 **Menus and timers** are in the palette's last group, "Menus and timers": a
 click adds a menu to the menu bar, an item to the selected menu, or a timer.
 
@@ -357,7 +386,7 @@ click adds a menu to the menu bar, an item to the selected menu, or a timer.
 - `Screen`: Width, Height (twips), TwipsPerPixelX/Y, MousePointer, ActiveForm
   and ActiveControl (Nothing when there is none), FontCount and Fonts(i).
 - `Clipboard`: GetText, SetText, Clear, GetFormat (text).
-- `Forms`: the forms shown, a Collection.
+- `Forms`: the forms shown: `Count`, `Forms(0)` to `Forms(Count - 1)`, `For Each`.
 - `CommonDialog`: Windows' Open, Save As, Color and Font dialogs. It is an
   object, not a control:
 
@@ -987,6 +1016,8 @@ the debugger. What it does there, where it differs from Windows:
   Images, Shapes, DriveListBoxes, DirListBoxes and FileListBoxes with their
   colours, Shape, Stretch and Pattern (a PictureBox that holds controls becomes
   a layout);
+- an MDI form and its children stay that, with the PictureBoxes along its edges
+  and the menu with the list of the children;
 - a form's BorderStyle, StartUpPosition, WindowState, KeyPreview and BackColor,
   a list's Sorted, a text box's MaxLength and PasswordChar, and hidden menus
   (for PopupMenu) stay as they were;

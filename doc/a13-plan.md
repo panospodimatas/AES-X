@@ -274,7 +274,16 @@ one (`gx_data_init`, called by what the compiler writes). Found on the way and f
 `AddNew` was Null, `DTPicker1.Value = Date` was refused, the importer left `Visible = 0` out, a grid whose FixedCols
 went to 0 began at its second column, and Windows's native parts were drawn past a grid's edge. Tests: `gui\boundtest`,
 `gui\boundinput` (Windows), the importer's `vb6\stock`, gxlsp's. Not there: DBGrid, DBList and DBCombo (OCX controls).
-Left of V7: MDI (C), UserControl (D), ScaleMode beyond PictureBox's.
+
+V7's part C done 2026-12-29: MDI. It is AESXCL's (`aesxcl\ax_mdi.c`, FormStyle and WindowMenu of a form): the AES knows
+nothing of it, a child is a window drawn and moved inside the MDI form's, and the rest of AESXCL asks for a child's
+window as for any other (`axw_*`). gxBasic has VB6's MDIForm on it, gxPascal and C++ have Delphi's (FormStyle,
+MDIChildren, ActiveMDIChild, Tile, Cascade, ArrangeIcons, Next, Previous, WindowMenu; WindowState too). Found on the way
+and fixed: `Forms(i)` counted from 1, `Form1` in Form1's own Form_Load made a second one, the controls of a form known
+only as the program runs were not found (`ActiveForm.Text1`), and an event's error that went on to its caller kept the
+form for ever (`gx\basic.ps1` did not look at what is left; now it does). Tests: `gui\mditest`, `gui\mdiinput` (Windows),
+the importer's `vb6\notes`, gxPascal's `gui\mditest`, gxlsp's.
+Left of V7: UserControl (D), ScaleMode beyond PictureBox's.
 
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what

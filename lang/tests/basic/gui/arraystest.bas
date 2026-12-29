@@ -13,7 +13,7 @@ Sub Main()
     For Each c In Arrays.opt
         n = n + c.Index
     Next
-    Debug.Print n; Forms.Count; Forms(1).Caption
+    Debug.Print n; Forms.Count; Forms(0).Caption
     n = 0
     For Each c In Arrays.Controls
         n = n + 1

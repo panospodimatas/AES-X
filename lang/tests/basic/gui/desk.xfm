@@ -1,0 +1,42 @@
+object desk: TForm
+  Caption = 'Desk'
+  ClientWidth = 560
+  ClientHeight = 380
+  FormStyle = fsMDIForm
+  Menu = MainMenu
+  WindowMenu = mnuWindow
+  object tools: TPanel
+    Left = 0
+    Top = 0
+    Width = 560
+    Height = 30
+    Align = alTop
+    object cmdNew: TButton
+      Left = 4
+      Top = 3
+      Width = 70
+      Height = 24
+      Caption = 'New'
+    end
+  end
+  object MainMenu: TMainMenu
+    object mnuFile: TMenuItem
+      Caption = '&File'
+      object mnuNew: TMenuItem
+        Caption = '&New'
+      end
+      object mnuExit: TMenuItem
+        Caption = 'E&xit'
+      end
+    end
+    object mnuWindow: TMenuItem
+      Caption = '&Window'
+      object mnuCascade: TMenuItem
+        Caption = '&Cascade'
+      end
+      object mnuTile: TMenuItem
+        Caption = '&Tile'
+      end
+    end
+  end
+end

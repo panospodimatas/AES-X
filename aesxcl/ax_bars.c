@@ -88,7 +88,7 @@ static int tb_at(AxControl *c, int v)       /* a value's place along the channel
 static void tb_draw(AxControl *c, short x, short y, short w, short h)
 {
     struct ax_range *r = c->ud;
-    int c0, clen, dis = !ax_effectively_enabled(c), foc = c->form->f->active == c;
+    int c0, clen, dis = !ax_effectively_enabled(c), foc = ax_has_keys(c);
     short tw, th;
     tb_geometry(c, &c0, &clen, &tw, &th);
     int at = tb_at(c, r->pos);

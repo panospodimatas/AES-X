@@ -224,7 +224,7 @@ static int g_nrefs, g_caprefs;
 static int is_ref(const char *n)
 {
     static const char *names[] = { "Associate", "FocusControl", "PopupMenu", "Images", "Action", "Menu", "ActivePage",
-                                   NULL };
+                                   "WindowMenu", NULL };
     for (int i = 0; names[i]; i++)
         if (!strcmp(n, names[i]))
             return 1;
@@ -379,6 +379,8 @@ static void resolve_refs(AxControl *form)
             ax_set_action(r->c, t);
         else if (!strcmp(r->prop, "Menu"))
             ax_set_menu(r->c, t);
+        else if (!strcmp(r->prop, "WindowMenu"))
+            ax_set_window_menu(r->c, t);
         else if (!strcmp(r->prop, "ActivePage"))
             ax_set_active_page(r->c, t);
     }

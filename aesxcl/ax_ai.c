@@ -508,7 +508,7 @@ static void describe(struct buf *b, const AxControl *c)
         putf(b, "%lld", c->width), put(b, ",", 1), putf(b, "%lld", c->height);
         put(b, "]", 1);
     }
-    if (c->form->f->active == c)
+    if (ax_has_keys(c))
         kbool(b, "focused", 1);
     if (c->form->f->tree && c->obj >= 0 && !AX_NONVISUAL(c->kind) && c->obj < c->form->f->nobj) {
         key(b, "aes");                      /* the AES object it is */

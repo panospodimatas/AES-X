@@ -360,7 +360,7 @@ static void code_fini(AxControl *c)
 /* the AES draws the field's frame; the native window covers its inside (or the system's side draws it there) */
 static void code_draw(AxControl *c, short x, short y, short w, short h)
 {
-    int st = (c->form->f->active == c ? AXS_FOCUSED : 0) | (ax_effectively_enabled(c) ? 0 : AXS_DISABLED);
+    int st = (ax_has_keys(c) ? AXS_FOCUSED : 0) | (ax_effectively_enabled(c) ? 0 : AXS_DISABLED);
     ax_part(AXP_FIELD, st, x, y, w, h);
     struct codedata *d = c->ud;
     if (d && d->nh && w > 2 && h > 2)
@@ -386,12 +386,22 @@ static void code_sync(AxControl *c, int shown, short x, short y)
     struct codedata *d = c->ud;
     if (!d || !d->nh)
         return;
-    axc_place(d->nh, shown < 0 ? 0 : c->form->f->whandle, shown > 0, (short)(x + 1), (short)(y + 1),
+    axc_place(d->nh, shown < 0 ? 0 : axw_real(c->form->f->whandle), shown > 0, (short)(x + 1), (short)(y + 1),
               (short)(c->width - 2), (short)(c->height - 2));
+#ifdef _WIN32
+    if (shown > 0) {                        /* (A13 V7: in an MDI child, the part no other child is over) */
+        short part[32][4];
+        GRECT r[32];
+        int n = ax_mdi_shows(c, x + 1, y + 1, c->width - 2, c->height - 2, r, 32);
+        for (int i = 0; i < n; i++)
+            part[i][0] = r[i].g_x, part[i][1] = r[i].g_y, part[i][2] = r[i].g_w, part[i][3] = r[i].g_h;
+        axc_clip(d->nh, (const short (*)[4])part, n);
+    }
+#endif
     /* the form's focus given before the window showed (a page just opened): the keys go to it now, when its form
      * is the top window */
     short top = 0, d1, d2, d3;
-    if (shown > 0 && c->form->f->active == c && !d->focused) {
+    if (shown > 0 && ax_has_keys(c) && !d->focused) {
         wind_get(0, WF_TOP, &top, &d1, &d2, &d3);
         if (top == c->form->f->whandle)
             axc_focus(d->nh, 1);

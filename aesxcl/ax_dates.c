@@ -203,7 +203,7 @@ static void free_ud(AxControl *c)
 
 static void mc_draw(AxControl *c, short x, short y, short w, short h)
 {
-    cal_draw(c->ud, x, y, w, h, c->form->f->active == c, !ax_effectively_enabled(c));
+    cal_draw(c->ud, x, y, w, h, ax_has_keys(c), !ax_effectively_enabled(c));
 }
 
 static void date_changed(AxControl *c)
@@ -274,7 +274,7 @@ static void dp_parts(const struct datedata *t, char part[3][8], char *sep)
 static void dp_draw(AxControl *c, short x, short y, short w, short h)
 {
     struct datedata *t = c->ud;
-    int dis = !ax_effectively_enabled(c), foc = c->form->f->active == c;
+    int dis = !ax_effectively_enabled(c), foc = ax_has_keys(c);
     short bw = ax_sb_size();
     ax_part(AXP_COMBO_FRAME, (dis ? AXS_DISABLED : 0) | (foc ? AXS_FOCUSED : 0) | (ax_is_hot(c) ? AXS_HOT : 0), x, y, w, h);
     if (t->kind == AX_DTKTIME) {

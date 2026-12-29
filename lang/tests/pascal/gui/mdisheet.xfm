@@ -1,0 +1,14 @@
+object Sheet: TSheet
+  Caption = 'Sheet'
+  ClientWidth = 200
+  ClientHeight = 100
+  FormStyle = fsMDIChild
+  Position = poDefault
+  object Note: TEdit
+    Left = 10
+    Top = 10
+    Width = 120
+    Height = 24
+    TabOrder = 0
+  end
+end

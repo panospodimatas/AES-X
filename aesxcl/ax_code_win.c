@@ -6,6 +6,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <stdlib.h>
+#include <string.h>
 #include "ax_code_int.h"
 #include <Scintilla.h>
 
@@ -18,6 +19,8 @@ struct axc_native {
     HWND box, sci;
     short wh;                       /* the AES window it is in; 0 parked */
     int x, y, w, h, shown;
+    int nclip;                      /* axc_clip's, as they were last; -1 none */
+    short clip[32][4];
 };
 
 static HWND g_home;                 /* the parked boxes' parent: never shown */
@@ -144,7 +147,7 @@ void *axc_create(AxControl *c, int width, int height)
     if (!ready())
         return NULL;
     struct axc_native *n = calloc(1, sizeof(*n));
-    n->c = c;
+    n->c = c, n->nclip = -1;
     HINSTANCE hi = GetModuleHandleW(NULL);
     n->box = CreateWindowExW(0, BOX, L"", WS_CHILD | WS_CLIPCHILDREN, 0, 0, width, height, g_home, NULL, hi,
                              NULL);
@@ -196,6 +199,24 @@ void axc_place(void *nh, short whandle, int shown, short x, short y, short w, sh
         n->x = cx, n->y = cy, n->w = w, n->h = h;
         n->shown = 1;
     }
+}
+
+void axc_clip(void *nh, const short (*r)[4], int n)
+{
+    struct axc_native *w = nh;
+    if (n == w->nclip && (n <= 0 || !memcmp(r, w->clip, (size_t)n * sizeof(*r))))
+        return;
+    w->nclip = n;
+    HRGN all = NULL;
+    if (n >= 0)
+        all = CreateRectRgn(0, 0, 0, 0);
+    for (int i = 0; i < n; i++) {
+        HRGN one = CreateRectRgn(r[i][0], r[i][1], r[i][0] + r[i][2], r[i][1] + r[i][3]);
+        memcpy(w->clip[i], r[i], sizeof(*r));
+        CombineRgn(all, all, one, RGN_OR);
+        DeleteObject(one);
+    }
+    SetWindowRgn(w->box, all, TRUE);        /* (the region is the window's now) */
 }
 
 void axc_focus(void *nh, int on)

@@ -365,6 +365,23 @@ def basic(exe):
         check('basic: a Data control and what is bound to it, %s (A13 V7)' % at.strip(), got == want, got)
     check('basic: shutdown of the second, exit 0', lsp.end() == 0)
 
+    desk, sheet = [os.path.join(os.path.dirname(shelf), n) for n in ('desk.frm', 'sheet.frm')]
+    with open(desk, encoding='utf-8') as f:
+        dtext = f.read()
+    dedited = dtext.replace('Private Sub MDIForm_Load()', 'Private Sub More()\n    Me.Arr\n    ActiveF\n    sheet.MDIC\n    sheet.Arr\n    x = vbTile\nEnd Sub\n\nPrivate Sub MDIForm_Load()')
+    lsp = Lsp(exe, ['--basic', os.path.join(os.path.dirname(shelf), 'mditest.bas'), desk, sheet])
+    lsp.open(desk, dtext)
+    diags = lsp.diagnostics()
+    check('basic: an MDI form has no errors (A13 V7)', diags.get(uri(desk)) == [], diags)
+    lsp.change(desk, dedited)
+    lsp.diagnostics()
+    for at, want in (('    Me.Arr', ['Arrange']), ('    ActiveF', ['ActiveForm']), ('    sheet.MDIC', ['MDIChild']), ('    sheet.Arr', []),
+                     ('    x = vbTile', ['vbTileHorizontal', 'vbTileVertical'])):
+        line, ch = place(dedited, at)
+        got = labels(lsp.at('completion', desk, line, ch))
+        check('basic: an MDI form, %s (A13 V7)' % at.strip(), got == want, got)
+    check('basic: shutdown of the third, exit 0', lsp.end() == 0)
+
 
 def main():
     exe = sys.argv[1] if len(sys.argv) > 1 else (os.path.join(REPO, 'spike', 'out', 'lang', 'bin', 'gxlsp.exe')

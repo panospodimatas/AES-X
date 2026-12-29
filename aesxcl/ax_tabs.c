@@ -106,7 +106,7 @@ static void tabs_draw(AxControl *c, short x, short y, short w, short h)
             short oy = (short)(y + (sel ? 0 : 2)), oh = (short)(th - (sel ? 0 : 2) + (sel ? 1 : 0));
             ax_part(AXP_TAB, (sel ? AXS_SELECTED : 0) | (dis ? AXS_DISABLED : 0), ox, oy, ow, oh);
             ax_draw_text_in((short)(x + tx), oy, tw, (short)(oh - (sel ? 1 : 0)), label(c, i), ink, AX_TACENTER);
-            if (sel && c->form->f->active == c)
+            if (sel && ax_has_keys(c))
                 ax_focus_rect((short)(x + tx + 3), (short)(oy + 3), (short)(tw - 6), (short)(oh - 7));
         }
 }

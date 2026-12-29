@@ -160,7 +160,7 @@ const struct ax_class ax_toolbar_class = { tool_init, tool_fini, bar_draw, NULL,
 static void button_face(AxControl *c, short x, short y, short w, short h)
 {
     struct tooldata *d = c->ud;
-    int dis = !ax_effectively_enabled(c), hot = ax_is_hot(c), foc = c->form->f->active == c;
+    int dis = !ax_effectively_enabled(c), hot = ax_is_hot(c), foc = ax_has_keys(c);
     short ink = ax_pen(dis ? TC_MENU_DISABLED : TC_INK);
     AxControl *imgs = c->kind == AX_TOOLBUTTON && c->parent ? c->parent->images : NULL;
     int pressed = d->pressed || d->down;

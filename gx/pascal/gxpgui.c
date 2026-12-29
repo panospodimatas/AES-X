@@ -217,15 +217,75 @@ void npg_window_title(void *window, GxStr title)
         ax_set_caption(window, gx_cstr(title) != NULL ? gx_cstr(title) : "");
 }
 
+/* ---- an MDI form's children (A13 V7): those shown, in the order they were, windows or none ---------------------- */
+
+static AxControl **i_KIDS;
+static int i_NKIDS;
+
+static void i_kid(AxControl *form, int shown)
+{
+    int i;
+    for (i = 0; i < i_NKIDS && i_KIDS[i] != form; i++)
+        ;
+    if (i < i_NKIDS)
+        memmove(&i_KIDS[i], &i_KIDS[i + 1], sizeof(AxControl *) * (size_t)(--i_NKIDS - i));
+    if (!shown || ax_form_style(form) != AX_FSMDICHILD)
+        return;
+    i_KIDS = realloc(i_KIDS, sizeof(AxControl *) * (size_t)(i_NKIDS + 1));
+    i_KIDS[i_NKIDS++] = form;
+}
+
+/* the unit's MDI_ numbers */
+int32_t npg_mdi(void *window, int32_t op, int32_t arg)
+{
+    int frame = window != NULL && ax_form_style(window) == AX_FSMDIFORM;
+    if (window == NULL)
+        return 0;
+    switch (op)
+    {
+    case 0: return ax_form_style(window);
+    case 1: ax_set_form_style(window, arg); break;
+    case 2: return frame ? i_NKIDS : 0;
+    case 3:
+        if (frame && !i_HIDDEN)
+            ax_mdi_arrange(window, arg);
+        break;
+    case 4:
+        if (frame && !i_HIDDEN)
+            ax_mdi_next(window, arg != 0);
+        break;
+    case 5: return ax_window_state(window);
+    case 6: ax_set_window_state(window, arg); break;
+    default: break;
+    }
+    return 0;
+}
+
+/* child index's object, -1 the active one's (hidden: the last one shown) */
+void *npg_mdi_form(void *window, int32_t index)
+{
+    if (window == NULL || ax_form_style(window) != AX_FSMDIFORM || index >= i_NKIDS)
+        return NULL;
+    if (index < 0)
+        return i_HIDDEN ? (i_NKIDS > 0 ? i_obj(i_KIDS[i_NKIDS - 1]) : NULL) : i_obj(ax_mdi_active(window));
+    return i_obj(i_KIDS[index]);
+}
+
+void *npg_mdi_menu(void *window) { return window != NULL ? i_obj(ax_window_menu(window)) : NULL; }
+
 void npg_window_show(void *window)
 {
     i_SHOWN++;
+    if (window != NULL)
+        i_kid(window, 1);
     if (!i_HIDDEN && window != NULL)
         ax_show(window);
 }
 
 void npg_window_hide(void *window)
 {
+    if (window != NULL)
+        i_kid(window, 0);
     if (i_SHOWN > 0)
         i_SHOWN--;
     if (!i_HIDDEN && window != NULL)
@@ -254,6 +314,7 @@ void npg_window_destroy(void *window)
     if (window != NULL)
     {
         ax_on_close_query(window, NULL, NULL);
+        i_kid(window, 0);
         i_own(window, NULL);
         if (i_MOVED == window)
             i_MOVED = NULL;
@@ -478,6 +539,12 @@ static void i_trash_out(void)
 
 /* its object is freed.  A control leaves its form at once, and goes when no event is under way (one of its own may
  * be); a form's that goes itself, with its form */
+void npg_mdi_set_menu(void *window, void *bind)
+{
+    if (window != NULL)
+        ax_set_window_menu(window, bind != NULL ? nctl_control(&((i_PBind *)bind)->b.nc) : NULL);
+}
+
 void npg_unbind(void *bind)
 {
     i_PBind *p = bind;

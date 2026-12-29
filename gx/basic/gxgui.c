@@ -61,6 +61,7 @@ struct _ext_t
     const char *xfm;    /* (A13 V4) its .xfm's text */
     i_Ctl **more;       /* the controls made while it runs: Load's, Controls.Add's */
     int32_t nmore;
+    int noauto;         /* (A13 V7) an MDI form's AutoShowChildren is False */
 };
 
 /* A control as an object */
@@ -106,6 +107,9 @@ static int32_t i_NLATER = 0;
 static GxForm **i_FORMS = NULL;         /* the forms shown */
 static int32_t i_NFORMS = 0;
 static GxForm *i_ACTIVE = NULL;         /* (A13) hidden: the form shown last, its Activate had (no window says) */
+static GxForm *(*i_MDI)(void) = NULL;   /* (A13 V7) makes the program's MDI form */
+static GxForm *i_FRAME = NULL;          /* it, once it is made (its MDIForm_Load may run still) */
+static GxForm *i_KID = NULL;            /* its child shown or activated last (hidden: no window says) */
 
 static i_Ext *i_ext(GxForm *f)
 {
@@ -202,9 +206,35 @@ static void i_shown(GxForm *f, int shown)
     for (int32_t i = 0; i < i_NFORMS; ++i)
         if (i_FORMS[i] == f)
         {
-            i_FORMS[i] = i_FORMS[--i_NFORMS];
+            i_NFORMS--;
+            memmove(&i_FORMS[i], &i_FORMS[i + 1], sizeof(GxForm *) * (size_t)(i_NFORMS - i));
             return;
         }
+}
+
+/* (A13 V7) an MDI form's child, an MDI form */
+static int i_style(GxForm *f)
+{
+    return i_form(f) != NULL ? ax_form_style(i_form(f)) : AX_FSNORMAL;
+}
+
+/* MDIForm.ActiveForm: its active child, NULL none */
+static GxForm *i_kid(void)
+{
+    if (!i_HIDDEN && i_FRAME != NULL && i_form(i_FRAME) != NULL)
+    {
+        AxControl *a = ax_mdi_active(i_form(i_FRAME));
+        for (int32_t i = 0; a != NULL && i < i_NFORMS; ++i)
+            if (i_form(i_FORMS[i]) == a)
+                return i_FORMS[i];
+        return NULL;
+    }
+    if (i_KID != NULL)
+        return i_KID;
+    for (int32_t i = i_NFORMS; i-- > 0;)
+        if (i_style(i_FORMS[i]) == AX_FSMDICHILD)
+            return i_FORMS[i];
+    return NULL;
 }
 
 /* It goes from the screen, as the program or the user had it */
@@ -212,6 +242,8 @@ static void i_gone(GxForm *f)
 {
     if (i_ACTIVE == f)
         i_ACTIVE = NULL;
+    if (i_KID == f)
+        i_KID = NULL;
     f->shown = 0;
     i_SHOWN--;
     i_shown(f, 0);
@@ -236,17 +268,54 @@ static void i_hide(GxForm *f)
     i_gone(f);
 }
 
-/* Form_QueryUnload (mode: VB6's UnloadMode, A13), then Form_Unload, Cancel as they say, then its Data controls' Validate; 1 when the form may go */
+/* Form_QueryUnload (mode: VB6's UnloadMode, A13); 1 when the form may go */
+static int i_queryunload(GxForm *f, int16_t mode)
+{
+    int16_t a[2] = {0, mode};
+    if (i_has(f, GXF_QUERYUNLOAD))
+        i_form_event(f, GXF_QUERYUNLOAD, a);
+    return a[0] == 0;
+}
+
+static int i_unload_now(GxForm *f, int16_t mode);
+
+/* (A13 V7) An MDI form's children before it, as VB6 has them: each one's QueryUnload, then each one's Unload.  0 when
+ * one stays */
+static int i_unload_kids(void)
+{
+    int32_t n = i_NFORMS, i;
+    int go = 1;
+    GxForm **kids = malloc(sizeof(GxForm *) * (size_t)(n + 1));
+    for (i = 0, n = 0; i < i_NFORMS; ++i)
+        if (i_style(i_FORMS[i]) == AX_FSMDICHILD)
+            kids[n++] = (GxForm *)gx_oref((GxObj *)i_FORMS[i]);
+    for (i = 0; go && i < n; ++i)
+        go = !kids[i]->shown || i_queryunload(kids[i], 4);      /* (vbFormMDIForm) */
+    for (i = 0; go && i < n; ++i)
+        if (kids[i]->shown)
+        {
+            go = i_unload_now(kids[i], 4);
+            if (go)
+                i_hide(kids[i]);
+        }
+    for (i = 0; i < n; ++i)
+        i_later((GxObj *)kids[i]);
+    free(kids);
+    return go;
+}
+
+/* Form_QueryUnload, (A13 V7) an MDI form's children, then the rest */
 static int i_unload(GxForm *f, int16_t mode)
 {
+    if (!i_queryunload(f, mode) || (i_style(f) == AX_FSMDIFORM && !i_unload_kids()))
+        return 0;
+    return i_unload_now(f, mode);
+}
+
+/* Form_Unload, Cancel as it says, then its Data controls' Validate; 1 when the form may go */
+static int i_unload_now(GxForm *f, int16_t mode)
+{
     int16_t cancel = 0;
-    if (i_has(f, GXF_QUERYUNLOAD))
-    {
-        int16_t a[2] = {0, mode};
-        i_form_event(f, GXF_QUERYUNLOAD, a);
-        if (a[0] != 0)
-            return 0;
-    }
     if (f->def->unload != NULL)
         i_KEPT(f, f->def->unload(f, &cancel));
     return cancel == 0 && (gx_data_fns == NULL || gx_data_fns->unloading(f, mode == 0));
@@ -483,10 +552,46 @@ static int i_arr_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs,
     return 0;
 }
 
-/* VB6's Forms: the forms shown, a Collection of them */
+/* VB6's Forms: the forms shown, a Collection of them, but counted from 0 (A13 V7) */
+typedef struct _forms_t i_Forms;
+struct _forms_t
+{
+    GxObj base;
+    GxObj *all;
+};
+
+static void i_forms_fields(GxObj *o)
+{
+    gx_ofree(&((i_Forms *)o)->all);
+}
+
+static int i_forms_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
+{
+    GxObj *all = ((i_Forms *)o)->all;
+    if (gx_ieq(name, "Item") && (kind & (GX_GET | GX_METHOD)) && nargs == 1)
+    {
+        int64_t i = gx_v2ll(args[0]);
+        GxVar at = gx_vfromi(i + 1, GXV_LONG);
+        if (i < 0 || i > 0x7FFFFFF)
+            gx_err(9);
+        return all->cls->invoke(all, name, kind, 1, &at, result);
+    }
+    if (gx_ieq(name, "_NewEnum") && (kind & GX_GET) && nargs == 0)
+    {
+        result->vt = GXV_ARRAY | GXV_VARIANT;
+        result->u.a = gx_oitems(all);
+        return 1;
+    }
+    return gx_ieq(name, "Count") && all->cls->invoke(all, name, kind, nargs, args, result);
+}
+
+static const GxClass i_FORMSCLASS = {"Forms", sizeof(i_Forms), NULL, NULL, i_forms_fields, i_forms_invoke, NULL};
+
 GxObj *gx_forms(void)
 {
+    i_Forms *forms = (i_Forms *)gx_onew(&i_FORMSCLASS);
     GxObj *c = gx_onew(&gx_collection_class);
+    forms->all = c;
     for (int32_t i = 0; i < i_NFORMS; ++i)
     {
         GxVar v = gx_vfromo((GxObj *)i_FORMS[i]), r = gx_vfromi(0, GXV_EMPTY);
@@ -494,7 +599,7 @@ GxObj *gx_forms(void)
         gx_vfree(&v);
         gx_vfree(&r);
     }
-    return c;
+    return (GxObj *)forms;
 }
 
 /* A form from its .xfm's text: AESXCL makes it, every property as written (gxBasic's GxFormDef.layout) */
@@ -547,6 +652,8 @@ void gx_form_init(GxForm *f, const GxFormDef *def)
     x->xfm = i_XFM;
     f->layout = form;
     f->window = form;
+    if (form != NULL && i_style(f) == AX_FSMDIFORM)
+        i_FRAME = f;
     if (form == NULL)
         gx_errtext(5, "the form could not be made");
     if (def->title != NULL)
@@ -793,6 +900,10 @@ void gx_form_fini(GxForm *f)
 {
     i_Ext *x = i_ext(f);
     AxControl *form = i_form(f);
+    if (i_FRAME == f)
+        i_FRAME = NULL;
+    if (i_KID == f)
+        i_KID = NULL;
     for (int32_t i = 0; i < i_NTRASH; ++i)
         if (i_TRASH[i]->form == f)
         {
@@ -842,10 +953,35 @@ void gx_form_fini(GxForm *f)
     f->binds = NULL;
 }
 
+/* (A13 V7) The program's MDI form, NULL when it has none */
+void gx_gui_mdi(GxForm *(*form)(void))
+{
+    i_MDI = form;
+}
+
+/* Hidden, no window to be on top: this one is active now, as its window would be */
+static void i_activate(GxForm *f)
+{
+    GxForm *was = i_ACTIVE;
+    if (i_style(f) == AX_FSMDICHILD)
+        i_KID = f;
+    if (was == f)
+        return;
+    i_ACTIVE = f;
+    if (was != NULL && was->shown)
+        i_form_event(was, GXF_DEACTIVATE, NULL);
+    i_form_event(f, GXF_ACTIVATE, NULL);
+}
+
 /* Show; modal: vbModal (the code waits until the form goes) */
 void gx_form_show(GxForm *f, int32_t modal)
 {
     i_Ext *x = i_ext(f);
+    int style = i_style(f);
+    if (modal && style == AX_FSMDIFORM)
+        gx_err(403);
+    if (modal && style == AX_FSMDICHILD)
+        gx_err(404);
     if (f->shown)
         return;
     if (x != NULL && x->loading)
@@ -858,6 +994,17 @@ void gx_form_show(GxForm *f, int32_t modal)
             return;
         }
     }
+    if (style == AX_FSMDICHILD)
+    {
+        /* (A13 V7) in its MDI form's window, which shows first */
+        GxForm *frame = i_FRAME != NULL ? i_FRAME : i_MDI != NULL ? i_MDI() : NULL;
+        if (frame == NULL)
+            gx_err(366);
+        if (!frame->shown)
+            gx_form_show(frame, 0);
+        if (f->shown)
+            return;                         /* (its MDIForm_Load showed it) */
+    }
     if (gx_data_fns != NULL)
         gx_data_fns->showing(f);
     f->shown = 1;
@@ -868,12 +1015,7 @@ void gx_form_show(GxForm *f, int32_t modal)
         i_run(f, f->def->resize, NULL);
     if (i_HIDDEN)
     {
-        /* (A13) no window to be on top: the form shown last is the active one, as its window would be */
-        GxForm *was = i_ACTIVE;
-        i_ACTIVE = f;
-        if (was != NULL && was != f && was->shown)
-            i_form_event(was, GXF_DEACTIVATE, NULL);
-        i_form_event(f, GXF_ACTIVATE, NULL);
+        i_activate(f);
         return;
     }
     if (modal)
@@ -890,7 +1032,8 @@ void gx_form_show(GxForm *f, int32_t modal)
         ax_show(i_form(f));
 }
 
-/* Load x, a form or a control in a variable: a form is there by then */
+/* Load x, a form or a control in a variable: a form is there by then; (A13 V7) an MDI form's child shows too, but
+ * for its AutoShowChildren = False */
 void gx_form_load(GxObj *o)
 {
     gx_ochk(o);
@@ -898,6 +1041,14 @@ void gx_form_load(GxObj *o)
         gx_err(o->cls == &i_CONTROL && ((i_Ctl *)o)->aindex < 0 ? 343 : 360);
     if (!gx_typeofs(o, "Form"))
         gx_err(361);
+    if (i_style((GxForm *)o) == AX_FSMDICHILD && !((GxForm *)o)->shown)
+    {
+        GxForm *frame = i_FRAME != NULL ? i_FRAME : i_MDI != NULL ? i_MDI() : NULL;
+        if (frame == NULL)
+            gx_err(366);
+        if (!i_ext(frame)->noauto)
+            gx_form_show((GxForm *)o, 0);
+    }
 }
 
 /* Unload x */
@@ -1127,6 +1278,8 @@ int gx_form_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVa
     i_Ext *x = i_ext(f);
     if (gx_ieq(name, "_IsForm"))            /* (gxrt's TypeOf f Is Form) */
         return 1;
+    if (gx_ieq(name, "_IsMDIForm"))
+        return i_style(f) == AX_FSMDIFORM;
     if (gx_ieq(name, "Show") && (kind & GX_METHOD) && nargs <= 2)
     {
         gx_form_show(f, nargs > 0 && args[0].vt != GXV_ERROR ? (int32_t)gx_v2ll(args[0]) : 0);
@@ -1187,7 +1340,24 @@ int gx_form_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVa
             i_hide(f);
         return 1;
     }
-    return x != NULL && i_form(f) != NULL && i_form_more(f, name, kind, nargs, args, result);
+    if (x == NULL || i_form(f) == NULL)
+        return 0;
+    if (i_form_more(f, name, kind, nargs, args, result))
+        return 1;
+    /* (A13 V7) one of its controls, asked of a form no class is known of: ActiveForm.Text1, ActiveForm.cmd(2) */
+    if ((kind & GX_GET) && nargs <= 1)
+    {
+        int32_t i = i_ctl_named(f, name);
+        GxObj *c;
+        if (i < 0 || (nargs == 1 && i_ctl_at(f, i)->aindex < 0))
+            return 0;
+        c = i_ctl_at(f, i)->aindex >= 0 ? *(GxObj **)((char *)f + i_ctl_at(f, i)->def->array) : (GxObj *)i_ctl_at(f, i);
+        if (nargs == 1)
+            return i_arr_invoke(c, "Item", GX_GET, 1, args, result);
+        *result = gx_vfromo(c);
+        return 1;
+    }
+    return 0;
 }
 
 /* ---- controls ------------------------------------------------------------------------------------------------ */
@@ -1809,6 +1979,40 @@ static int i_form_more(GxForm *f, const char *name, int32_t kind, int32_t nargs,
             i_setpointer(a, &x->pointer, gx_v2ll(args[0]));
         return 1;
     }
+    if (gx_ieq(name, "MDIChild") && (get || let))
+    {
+        if (let)
+            gx_err(382);
+        *result = gx_vfromb(GX_B(i_style(f) == AX_FSMDICHILD));
+        return 1;
+    }
+    /* (A13 V7) an MDI form's: ActiveForm, Arrange, AutoShowChildren */
+    if (i_style(f) == AX_FSMDIFORM)
+    {
+        if (gx_ieq(name, "ActiveForm") && get)
+        {
+            *result = gx_vfromo((GxObj *)i_kid());
+            return 1;
+        }
+        if (gx_ieq(name, "Arrange") && (kind & GX_METHOD) && nargs == 1)
+        {
+            /* vbCascade, vbTileHorizontal, vbTileVertical, vbArrangeIcons: AESXCL's numbers */
+            int64_t how = gx_v2ll(args[0]);
+            if (how < 0 || how > 3)
+                gx_err(380);
+            if (!i_HIDDEN)
+                ax_mdi_arrange(a, (int)how);
+            return 1;
+        }
+        if (gx_ieq(name, "AutoShowChildren") && (get || let))
+        {
+            if (get)
+                *result = gx_vfromb(GX_B(!x->noauto));
+            else
+                x->noauto = !gx_v2b(args[0]);
+            return 1;
+        }
+    }
     if (gx_ieq(name, "ActiveControl") && get)
     {
         AxControl *c = ax_active_control(a);
@@ -1868,6 +2072,8 @@ static int i_form_more(GxForm *f, const char *name, int32_t kind, int32_t nargs,
             gx_err(5);
         if (!i_HIDDEN)
             ax_bring_to_front(a);
+        else if (i_style(f) == AX_FSMDICHILD)
+            i_activate(f);
         return 1;
     }
     if (gx_ieq(name, "ZOrder") && (kind & GX_METHOD) && nargs <= 1)
@@ -1877,6 +2083,8 @@ static int i_form_more(GxForm *f, const char *name, int32_t kind, int32_t nargs,
             gx_err(380);
         if (!i_HIDDEN)
             back ? ax_send_to_back(a) : ax_bring_to_front(a);
+        else if (!back && f->shown && i_style(f) == AX_FSMDICHILD)
+            i_activate(f);
         return 1;
     }
     if (x->draw == NULL)
@@ -1926,6 +2134,11 @@ static int i_ctl_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs,
         gx_err(343);                        /* (Load cmd(1), cmd no array) */
     if (nctl_control(&c->b.nc) == NULL)
         gx_err(91);                         /* (its form is gone) */
+    if (c->b.kind == GXK_MENUITEM && gx_ieq(name, "WindowList") && nargs == 0 && (kind & GX_GET))
+    {
+        *result = gx_vfromb(GX_B(ax_window_menu(i_form(c->form)) == nctl_control(&c->b.nc)));
+        return 1;
+    }
     if (gx_data_fns != NULL && gx_data_fns->invoke(o, name, kind, nargs, args, result))
         return 1;
     if (c->b.kind != GXK_MENUITEM && c->b.kind != GXK_TIMER && c->b.kind != GXK_LAYOUT && c->b.kind != GXK_NONVISUAL && c->b.kind != GXK_SHAPE && c->b.kind != GXK_HLINE && c->b.kind != GXK_VLINE && !i_isdata(c) && i_is(name, kind, GX_METHOD, nargs, 0, "SetFocus", NULL))

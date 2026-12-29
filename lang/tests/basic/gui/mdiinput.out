@@ -1,0 +1,64 @@
+desk load
+  Sheet 1: note 1
+AESXCL: mdi sheet open at 0,0 470x260
+  Sheet 1 active
+desk loaded, visible True
+  Sheet 2: note 2
+AESXCL: mdi sheet open at 30,30 470x260
+  Sheet 1 not active
+  Sheet 2 active
+  Sheet 3: note 3
+AESXCL: mdi sheet open at 60,60 470x260
+  Sheet 2 not active
+  Sheet 3 active
+AESXCL: mdi sheet active
+AESXCL: mdi sheet at 70,115 470x260
+  Sheet 3 not active
+  Sheet 2 active
+  Sheet 2: a
+  Sheet 2: ab
+  Sheet 2: abc
+AESXCL: mdi sheet at 0,0 560x116
+AESXCL: mdi sheet at 0,116 560x117
+AESXCL: mdi sheet at 0,233 560x117
+tile
+AESXCL: mdi sheet at 0,0 470x260
+AESXCL: mdi sheet at 30,30 470x260
+AESXCL: mdi sheet at 60,60 470x260
+cascade
+AESXCL: mdi sheet active
+  Sheet 2 not active
+  Sheet 1 active
+AESXCL: mdi sheet at 0,0 384x193
+AESXCL: mdi sheet minimized
+AESXCL: mdi sheet at 0,318 166x30
+AESXCL: mdi sheet normal
+AESXCL: mdi sheet at 0,0 384x193
+AESXCL: mdi sheet maximized
+AESXCL: mdi sheet at 0,0 560x350
+AESXCL: mdi sheet active
+AESXCL: mdi sheet normal
+AESXCL: mdi sheet at 0,0 384x193
+AESXCL: mdi sheet maximized
+AESXCL: mdi sheet at 0,0 560x350
+  Sheet 1 not active
+  Sheet 2 active
+AESXCL: mdi sheet active
+AESXCL: mdi sheet normal
+AESXCL: mdi sheet at 60,60 470x260
+AESXCL: mdi sheet maximized
+AESXCL: mdi sheet at 0,0 560x350
+  Sheet 2 not active
+  Sheet 1 active
+AESXCL: mdi sheet normal
+AESXCL: mdi sheet at 0,0 384x193
+  Sheet 1 query 0 
+  Sheet 1 unload
+AESXCL: mdi sheet active
+  Sheet 3 active
+desk query 0 
+  Sheet 2 query 4 
+  Sheet 3 query 4 
+  Sheet 2 unload
+  Sheet 3 unload
+desk unload, sheets  0 

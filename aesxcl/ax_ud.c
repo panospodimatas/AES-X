@@ -252,7 +252,7 @@ static void sb_draw(AxControl *c, short x, short y, short w, short h)
     (void)w, (void)h;
     sb_place(c);
     ax_sb_draw(c->ud, x, y);
-    if (c->form->f->active == c) {          /* focused: a thin frame, as Windows's thumb blinks */
+    if (ax_has_keys(c)) {          /* focused: a thin frame, as Windows's thumb blinks */
         struct ax_sb *s = c->ud;
         (void)s;
         ax_focus_rect(x, y, (short)c->width, (short)c->height);

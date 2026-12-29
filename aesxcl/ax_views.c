@@ -285,7 +285,7 @@ static void lv_draw(AxControl *c, short x, short y, short w, short h)
 {
     struct lvdata *d = c->ud;
     int rx, ry, rw, rh, rows = lv_layout(c, d, &rx, &ry, &rw, &rh), ih = lv_item_h(d);
-    int dis = !ax_effectively_enabled(c), foc = c->form->f->active == c;
+    int dis = !ax_effectively_enabled(c), foc = ax_has_keys(c);
     ax_part(AXP_FIELD, (foc ? AXS_FOCUSED : 0) | (dis ? AXS_DISABLED : 0), x, y, w, h);
     int scroll = d->hsb_on ? d->hsb.pos : 0;
     if (report(d))
@@ -759,7 +759,7 @@ static void tv_draw(AxControl *c, short x, short y, short w, short h)
 {
     struct tvdata *d = c->ud;
     int rows = tv_layout(c, d), ih = tv_ih();
-    int dis = !ax_effectively_enabled(c), foc = c->form->f->active == c;
+    int dis = !ax_effectively_enabled(c), foc = ax_has_keys(c);
     ax_part(AXP_FIELD, (foc ? AXS_FOCUSED : 0) | (dis ? AXS_DISABLED : 0), x, y, w, h);
     short rw = (short)(w - 4 - (d->sb_on ? ax_sb_size() : 0));
     ax_clip_push((short)(x + 2), (short)(y + 2), rw, (short)(h - 4));

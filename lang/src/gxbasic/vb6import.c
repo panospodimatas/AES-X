@@ -638,6 +638,7 @@ struct _fout_t
     SList names;   /* given so far */
     SList dialogs; /* the CommonDialogs' and Winsocks' declarations: objects of the form's code */
     int noted_frx;
+    char *winlist; /* (A13 V7) the menu with WindowList */
 };
 
 /*---------------------------------------------------------------------------*/
@@ -916,14 +917,15 @@ static void i_control(FOut *f, XfmObj *parent, Ctl *c)
             xfm_set(o, "ReadOnly", "True");
         if (i_true(c, "Exclusive"))
             xfm_set(o, "Exclusive", "True");
-        if (i_num(c, "Align", 0) >= 1 && i_num(c, "Align", 0) <= 4)
-        {
-            static const char *const al[] = {"alTop", "alBottom", "alLeft", "alRight"};
-            xfm_set(o, "Align", al[i_num(c, "Align", 0) - 1]);
-        }
         v = i_prop(c, "DatabaseName");
         if (v != NULL && strlen(v) > 4 && gx_eq(v + strlen(v) - 4, ".mdb"))
             i_note(f->im, "%s: %s: gxBasic's databases are SQLite's: %s has to be made into one", f->file, c->name, v);
+    }
+    /* A Data control, (A13 V7) a PictureBox: a form's strip */
+    if ((strcmp(cls, "TDataControl") == 0 || gx_eq(c->type, "VB.PictureBox")) && i_num(c, "Align", 0) >= 1 && i_num(c, "Align", 0) <= 4)
+    {
+        static const char *const al[] = {"alTop", "alBottom", "alLeft", "alRight"};
+        xfm_set(o, "Align", al[i_num(c, "Align", 0) - 1]);
     }
     /* (and what shows one of its fields) */
     v = i_prop(c, "DataSource");
@@ -1059,6 +1061,8 @@ static void i_menu(FOut *f, XfmObj *parent, Ctl *c)
         i_text(o, "ShortCut", key);
     if (i_true(c, "Checked"))
         xfm_set(o, "Checked", "True");
+    if (i_true(c, "WindowList") && f->winlist == NULL)
+        f->winlist = i_strdup(name);
     if (i_prop(c, "Enabled") != NULL && !i_true(c, "Enabled"))
         xfm_set(o, "Enabled", "False");
     for (i = 0; i < c->nkids; ++i)
@@ -1148,8 +1152,6 @@ static void i_form(VBImport *im, const char *file, const char *text, char **vbna
     f.im = im;
     f.file = i_filename(file);
     i_geometry(root);
-    if (gx_eq(root->type, "VB.MDIForm"))
-        i_note(im, "%s: an MDI form becomes a form of its own", f.file);
 
     form = xfm_new("TForm", i_reserved(root->name) ? "vbform" : root->name);
     if (i_prop(root, "Caption") != NULL)
@@ -1168,7 +1170,20 @@ static void i_form(VBImport *im, const char *file, const char *text, char **vbna
             xfm_set(form, "WindowState", state == 1 ? "wsMinimized" : "wsMaximized");
         if (i_true(root, "KeyPreview"))
             xfm_set(form, "KeyPreview", "True");
-        i_color(form, root, "BackColor", "Color");
+        if (!gx_eq(root->type, "VB.MDIForm") || i_prop(root, "BackColor") == NULL || strstr(i_prop(root, "BackColor"), "8000000C") == NULL)
+            i_color(form, root, "BackColor", "Color");      /* (an MDI form's own colour is the workspace's) */
+        /* (A13 V7) an MDI form; its children: Windows gives one that can be sized its place and size */
+        if (gx_eq(root->type, "VB.MDIForm"))
+        {
+            xfm_set(form, "FormStyle", "fsMDIForm");
+            if (i_prop(root, "Picture") != NULL)
+                i_note(im, "%s: an MDI form's Picture is not shown", f.file);
+        }
+        else if (i_true(root, "MDIChild"))
+        {
+            xfm_set(form, "FormStyle", "fsMDIChild");
+            xfm_set(form, "Position", border == 2 || border == 5 ? "poDefault" : "poDefaultPosOnly");
+        }
     }
     i_controls(&f, form, root->kids, root->nkids);
     i_timers(&f, form, root);
@@ -1184,6 +1199,9 @@ static void i_form(VBImport *im, const char *file, const char *text, char **vbna
             if (gx_eq(root->kids[i]->type, "VB.Menu"))
                 i_menu(&f, bar, root->kids[i]);
         }
+        if (f.winlist != NULL && (gx_eq(root->type, "VB.MDIForm") || i_true(root, "MDIChild")))
+            xfm_set(form, "WindowMenu", f.winlist);
+        free(f.winlist);
     }
     {
         char name[300];

@@ -144,6 +144,12 @@ static const char *i_message(int32_t number)
         return "Property is write-only";
     case 400:
         return "Form already displayed; can't show modally";
+    case 366:
+        return "No MDI form available to load";
+    case 403:
+        return "MDI forms cannot be shown modally";
+    case 404:
+        return "MDI child forms cannot be shown modally";
     case 401:
         return "Can't show non-modal form when modal form is displayed";
     case 422:

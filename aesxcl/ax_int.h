@@ -211,6 +211,12 @@ struct ax_form {
     AxControl *wbar[2];             /* the window's own sliders (ax_form_scrollbar), [AX_SBHORIZONTAL] [AX_SBVERTICAL] */
     struct pbxdata *surface;        /* (A13 V3) what is drawn on it, VB6's way (ax_desc.c); NULL nothing */
     int state;                      /* WindowState while it is not open: AX_WS* */
+    int style;                      /* (A13 V7) FormStyle: AX_FS* */
+    struct ax_mdi *mdi;             /* an MDI frame's children (ax_mdi.c), once it was shown */
+    AxControl *winmenu;             /* and its WindowMenu: the item with the list of them (a child's own menu's too) */
+    int keys_off;                   /* its focused control shows no focus: another child, or the frame, has the keys */
+    long keys_sel[3];               /* and what was selected in it */
+    AxControl **winitem;            /* the items made there, the line before them first (ax_mdi.c) */
     short wsl[2][2];                /* what the AES was last told of each: its place and size (0-1000); -1 not yet */
 };
 
@@ -221,6 +227,68 @@ int ax_tell_sizes(AxControl *form);         /* OnResize of the controls sized si
 
 #define AX_NONVISUAL(k)  ((k) >= AX_TIMER)
 #define AX_DRAWN(k)      ((k) >= AX_LISTBOX && (k) < AX_TIMER)
+
+/* ax_mdi.c (A13 V7): a child's window is not the AES's, its handle is answered for here */
+short axw_real(short h);                    /* the AES's window it is in (any other handle: itself) */
+short axw_get(short h, short what, short *a, short *b, short *c, short *d);
+short axw_set(short h, short what, short a, short b, short c, short d);
+short axw_set_str(short h, short what, const char *s);
+short axw_find(short x, short y);
+short axw_open(short h, short x, short y, short w, short ht);
+short axw_close(short h);
+short axw_delete(short h);
+short axw_edit_evnt(OBJECT *t, short obj, short h, EVNT *ev, long *err);
+void axw_edit_point(OBJECT *t, short obj, short h, short mx, short my, short extend, short words);
+void axw_edit_insert(OBJECT *t, short obj, short h, const char *text);
+short axw_edit_cut(OBJECT *t, short obj, short h);
+short axw_edit_paste(OBJECT *t, short obj, short h);
+#ifndef AX_MDI_C
+#undef wind_get
+#undef wind_set
+#undef wind_set_str
+#undef wind_find
+#undef wind_open
+#undef wind_close
+#undef wind_delete
+#define wind_get        axw_get
+#define wind_set        axw_set
+#define wind_set_str    axw_set_str
+#define wind_find       axw_find
+#define wind_open       axw_open
+#define wind_close      axw_close
+#define wind_delete     axw_delete
+#define edit_evnt       axw_edit_evnt
+#define edit_x_point    axw_edit_point
+#define edit_x_insert   axw_edit_insert
+#define edit_x_cut      axw_edit_cut
+#define edit_x_paste    axw_edit_paste
+#endif
+int ax_has_keys(const AxControl *c);            /* its form's focused control; the active one's among an MDI form's */
+int ax_mdi_frame_size(const AxControl *form, int *w, int *h);   /* a child's: what its frame takes; 0 not a child */
+int ax_mdi_shows(const AxControl *c, int x, int y, int w, int h, GRECT *r, int max);
+void ax_mdi_painted(AxControl *form, const GRECT *clip);
+int ax_mdi_part(const AxControl *c);        /* a scroll bar of a frame's client */
+AxControl *ax_mdi_menu_form(AxControl *form);
+void ax_mdi_activate(AxControl *form);
+void ax_mdi_focus(AxControl *form);
+void ax_mdi_prepare(AxControl *form);
+void ax_mdi_opened(AxControl *form);
+short ax_mdi_create(AxControl *c);
+void ax_mdi_place(AxControl *c, short h);
+void ax_mdi_shown(AxControl *c);
+void ax_mdi_hidden(AxControl *form);
+void ax_mdi_free(AxControl *form);
+void ax_mdi_idle(void);
+int ax_mdi_state(const AxControl *form);    /* AX_WS*; -1 not an open child */
+int ax_mdi_set_state(AxControl *form, int state);
+void ax_mdi_on_screen(const AxControl *form, short *x, short *y);
+int ax_mdi_cursor(short mx, short my);
+int ax_mdi_press(short mx, short my, short mb, short clicks);
+int ax_mdi_key(AxControl *form, uint16_t key, int ks);
+
+/* ax_form.c, for ax_mdi.c */
+int ax_form_message(short *m);
+void ax_native_sync(AxControl *form, int open);
 
 /* ax_core.c */
 void ax_tree_build(AxControl *form);
@@ -420,7 +488,7 @@ void ax_images_fini(AxControl *c);
 /* ax_desc.c: the descriptors' classes */
 enum { VAR_NONE, VAR_RADIOGROUP, VAR_LABELEDEDIT, VAR_VALUELIST, VAR_DROPDOWNLIST, VAR_HLINE, VAR_VLINE, VAR_STATICTEXT,
        VAR_PICTUREBOX, VAR_MASKEDIT, VAR_RICHEDIT, VAR_WEBBROWSER, VAR_LAYOUT, VAR_SCROLLBOX, VAR_DRIVELIST, VAR_DIRLIST,
-       VAR_FILELIST, VAR_FOLDERDIALOG, VAR_LINE, VAR_DATABAR };
+       VAR_FILELIST, VAR_FOLDERDIALOG, VAR_LINE, VAR_DATABAR, VAR_MDI };
 struct ax_kept {
     char *name, *value;
     struct ax_kept *next;

@@ -97,7 +97,7 @@ static void place(AxControl *c, struct memodata *d)
 static void memo_draw(AxControl *c, short x, short y, short w, short h)
 {
     struct memodata *d = c->ud;
-    int st = (c->form->f->active == c ? AXS_FOCUSED : 0) | (ax_effectively_enabled(c) ? 0 : AXS_DISABLED);
+    int st = (ax_has_keys(c) ? AXS_FOCUSED : 0) | (ax_effectively_enabled(c) ? 0 : AXS_DISABLED);
     ax_part(AXP_FIELD, st, x, y, w, h);
     place(c, d);
     short cx, cy, cw, ch;

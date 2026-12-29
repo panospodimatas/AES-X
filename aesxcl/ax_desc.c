@@ -1721,6 +1721,7 @@ static int vcl_prop(AxControl *c, const char *m, const AxValue *in, AxValue *out
         { "AutoSize", ax_set_auto_size, ax_auto_size, NULL, 0 },
         { "BorderStyle", ax_set_border_style, ax_border_style, "none|single|sizeable|dialog|toolwindow|sizetoolwin", 1 },
         { "WindowState", ax_set_window_state, ax_window_state, "normal|minimized|maximized", 1 },
+        { "FormStyle", ax_set_form_style, ax_form_style, "normal|mdichild|mdiform|stayontop", 1 },
         { "Position", ax_set_form_position, ax_form_position,
           "designed|default|defaultposonly|defaultsizeonly|screencenter|desktopcenter|mainformcenter|ownerformcenter", 1 },
         { "KeyPreview", ax_set_key_preview, NULL, NULL, 1 },

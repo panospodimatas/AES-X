@@ -273,6 +273,7 @@ void ax_free(AxControl *c)
     ax_hints_forget(c);                     /* (the look's hot and focused controls, if c or within c) */
     if (c->kind == AX_FORM) {
         ax_form_free(c);
+        ax_mdi_free(c);
         for (int i = 0; i < ax_nforms; i++)
             if (ax_forms[i] == c) {
                 memmove(&ax_forms[i], &ax_forms[i + 1], (size_t)(ax_nforms - i - 1) * sizeof(*ax_forms));
@@ -283,6 +284,7 @@ void ax_free(AxControl *c)
         free(c->f->tree);
         free(c->f->objctl);
         ax_surface_free(c);
+        free(c->f->winitem);
         free(c->f);
         free_one(c);
         return;
@@ -296,6 +298,11 @@ void ax_free(AxControl *c)
             }
     }
     ax_hint_forget(c);                      /* (A6b: its tool tip) */
+    for (AxControl *a = form->f->winmenu; a; a = a->parent)
+        if (a == c) {                       /* (A13 V7: an MDI form's WindowMenu) */
+            form->f->winmenu = NULL, free(form->f->winitem), form->f->winitem = NULL;
+            break;
+        }
     for (int k = 0; k < 2; k++)             /* (the window's own slider: the window keeps its kind until it closes) */
         if (form->f->wbar[k] == c)
             form->f->wbar[k] = NULL;
@@ -540,6 +547,9 @@ void ax_client_area(const AxControl *c, int *x, int *y, int *w, int *h)
         short wx, wy, ww, wh;
         wind_calc(WC_WORK, ax_form_wkind(c), 0, 0, (short)c->width, (short)c->height, &wx, &wy, &ww, &wh);
         *x = 0, *y = 0, *w = ww, *h = wh;
+        int fw, fh;
+        if (ax_mdi_frame_size(c, &fw, &fh))     /* (A13 V7: an MDI child's frame is AESXCL's) */
+            *w = c->width - fw, *h = c->height - fh;
     }
     if (*w < 0)
         *w = 0;
@@ -786,7 +796,7 @@ void ax_obj_sync(AxControl *c)
         o->ob_type = G_BUTTON;
         o->ob_spec.free_string = c->shown;
         flags |= OF_SELECTABLE | OF_EXIT;
-        AxControl *a = f->active;
+        AxControl *a = f->keys_off ? NULL : f->active;
         /* the default button's ring, unless another button has the focus (Windows's rule) */
         if ((c->is_default && !(a && (a->kind == AX_BUTTON || a->kind == AX_BITBTN) && a != c)) || (a == c))
             flags |= OF_DEFAULT;

@@ -1,0 +1,16 @@
+desk made, style 2, list in Window1
+one: Sheet 1, active Sheet 1
+three: Sheet 1 Sheet 2 Sheet 3, active Sheet 3
+tiled
+  Sheet 2 asked: TRUE
+closed: state 1
+it is smaller only: Sheet 1 Sheet 2 Sheet 3, active Sheet 3
+  Sheet 3 with "note 3" goes
+two: Sheet 1 Sheet 2, active Sheet 2
+  Sheet 1 asked: FALSE
+stays: Sheet 1 Sheet 2, active Sheet 2
+  Sheet 1 asked: TRUE
+  Sheet 2 asked: TRUE
+desk asked
+  Sheet 2 with "note 2" goes
+  Sheet 1 with "note 1" goes

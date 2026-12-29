@@ -516,6 +516,7 @@ struct _module_t
     const char *nfpath;    /* the .xfm's */
     const char *formname;  /* the .xfm's root object's name */
     const char *formtitle;
+    int mdi;               /* (A13 V7) 1 an MDI form's child, 2 an MDI form */
     const char *formtext;  /* the .xfm's text: the program carries it */
     Vec fctls;  /* FCtl */
     int fmenus; /* the .xfm has a menu bar */
@@ -639,6 +640,7 @@ const char *gx_kwname(int kind);
 
 /* emit.c: the members of a form that its code has without Me (A13 V3) */
 const char *const *em_formown(void);
+const char *const *em_mdiown(void);     /* (A13 V7) an MDI form's */
 
 Sym *scope_find(Scope *s, const char *name);
 

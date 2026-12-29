@@ -269,7 +269,7 @@ static void grid_draw(AxControl *c, short x, short y, short w, short h)
     struct griddata *d = c->ud;
     int aw, ah;
     layout(c, d, &aw, &ah);
-    int dis = !ax_effectively_enabled(c), foc = c->form->f->active == c;
+    int dis = !ax_effectively_enabled(c), foc = ax_has_keys(c);
     ax_part(AXP_FIELD, (foc ? AXS_FOCUSED : 0) | (dis ? AXS_DISABLED : 0), x, y, w, h);
     short line = ax_pen(TC_SCROLL_LINE), ink = ax_pen(dis ? TC_MENU_DISABLED : TC_INK);
     ax_clip_push((short)(x + 2), (short)(y + 2), (short)aw, (short)ah);

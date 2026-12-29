@@ -272,6 +272,10 @@ char *ax_form_write_xfm(AxControl *form, const char *(*class_of)(AxControl *c))
     xfm_set_int(root, "ClientHeight", ax_client_height(form));
     if (form->f && form->f->menu)
         xfm_set(root, "Menu", form->f->menu->name);
+    if (form->f->winmenu)
+        xfm_set(root, "WindowMenu", form->f->winmenu->name);
+    if (form->f->style != AX_FSNORMAL)
+        xfm_set(root, "FormStyle", form->f->style == AX_FSMDICHILD ? "fsMDIChild" : form->f->style == AX_FSMDIFORM ? "fsMDIForm" : "fsStayOnTop");
     write_kids(root, root, form, 0, 0, class_of);
     char *text = xfm_write(root);
     xfm_free(root);

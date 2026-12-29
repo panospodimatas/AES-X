@@ -1226,13 +1226,13 @@ static int i_resolve(Ctx *ctx, Ty *ty, int line, int col, const char *name)
                                           "MouseButtonConstants", "ColorConstants", "SystemColorConstants", "MousePointerConstants",
                                           "ScaleModeConstants", "FormWindowStateConstants", "AlignmentConstants", "QueryUnloadConstants",
                                           "LoadResConstants", "ClipBoardConstants", "DrawModeConstants", "DrawStyleConstants", "FillStyleConstants",
-                                          "RasterOpConstants", "MenuControlConstants", "ZOrderConstants", "FormBorderStyleConstants", "ShapeConstants",
+                                          "RasterOpConstants", "MenuControlConstants", "ZOrderConstants", "FormBorderStyleConstants", "ShapeConstants", "FormArrangeConstants",
                                           "MultiSelectConstants", "ComboBoxConstants", "ListBoxConstants", "ListViewConstants", "ListSortOrderConstants",
                                           "ListColumnAlignmentConstants", "ListFindItemWhereConstants", "ListFindItemHowConstants", "CompareMethod", "IOMode",
                                           "Tristate", "FileAttribute", "SpecialFolderConst", "DriveTypeConst", "StandardStreamTypes", "DataTypeEnum", "RecordsetTypeEnum", "RecordsetOptionEnum",
                                           "EditModeEnum", "FieldAttributeEnum", "LockTypeEnum", "DataValidateConstants", "DataErrorConstants",
                                           "DataBOFconstants", "DataEOFConstants", "EditModeConstants", "RecordsetTypeConstants", NULL};
-            static const char *objs[] = {"Form", "Control", "Menu", "Timer", "CommandButton", "TextBox", "Label", "CheckBox", "OptionButton",
+            static const char *objs[] = {"Form", "MDIForm", "Control", "Menu", "Timer", "CommandButton", "TextBox", "Label", "CheckBox", "OptionButton",
                                          "ComboBox", "ListBox", "Frame", "PictureBox", "Image", "HScrollBar", "VScrollBar", "Shape", "Line", "DriveListBox",
                                          "Picture", "StdPicture", "IPictureDisp", "DirListBox", "FileListBox", "ListView", "ListItem", "ListItems", "ListSubItem",
                                          "ListSubItems", "ColumnHeader", "ColumnHeaders", "TabStrip", "Tab", "Tabs", "ProgressBar", "Slider", "Data", NULL};
@@ -2227,10 +2227,18 @@ int em_formvar(Ctx *ctx, const char *name, X *x)
 static const char *const i_FORM_OWN[] = {
     "ActiveControl", "AutoRedraw", "BackColor", "Caption", "Circle", "Cls", "Controls", "CurrentX", "CurrentY", "DrawMode", "DrawStyle",
     "DrawWidth", "Enabled", "FillColor", "FillStyle", "Font", "FontBold", "FontItalic", "FontName", "FontSize", "FontStrikethru",
-    "FontUnderline", "ForeColor", "Height", "Hide", "hWnd", "Icon", "Image", "KeyPreview", "Left", "Line", "MousePointer", "Move",
+    "FontUnderline", "ForeColor", "Height", "Hide", "hWnd", "Icon", "Image", "KeyPreview", "Left", "Line", "MDIChild", "MousePointer", "Move",
     "Name", "PaintPicture", "Picture", "Point", "PopupMenu", "PrintForm", "PSet", "Refresh", "Scale", "ScaleHeight", "ScaleLeft", "ScaleMode",
     "ScaleTop", "ScaleWidth", "ScaleX", "ScaleY", "SetFocus", "Show", "Tag", "TextHeight", "TextWidth", "Top", "Visible", "Width",
     "WindowState", "ZOrder", NULL};
+
+/* (A13 V7) and an MDI form's */
+static const char *const i_MDI_OWN[] = {"ActiveForm", "Arrange", "AutoShowChildren", NULL};
+
+const char *const *em_mdiown(void)
+{
+    return i_MDI_OWN;
+}
 
 const char *const *em_formown(void)
 {
@@ -2239,13 +2247,16 @@ const char *const *em_formown(void)
 
 int em_formself(Ctx *ctx, Expr *e, int args)
 {
-    int i;
+    int i, own;
     Expr *me;
     if (e->kind != EX_NAME || e->suffix != 0 || ctx->mod == NULL || !ctx->mod->is_form || i_is_self(ctx, e->s) || (args && gx_eq(e->s, "Left")))
         return 0;
     for (i = 0; i_FORM_OWN[i] != NULL && !gx_eq(i_FORM_OWN[i], e->s); ++i)
         ;
-    if (i_FORM_OWN[i] == NULL || i_lookup(ctx, e->s, 0, 0) != NULL || i_global(ctx, e->s, 0, 0, 1) != NULL || i_lookup(ctx, "Me", 0, 0) == NULL)
+    own = i_FORM_OWN[i] != NULL;
+    for (i = 0; !own && ctx->mod->mdi == 2 && i_MDI_OWN[i] != NULL; ++i)
+        own = gx_eq(i_MDI_OWN[i], e->s);
+    if (!own || i_lookup(ctx, e->s, 0, 0) != NULL || i_global(ctx, e->s, 0, 0, 1) != NULL || i_lookup(ctx, "Me", 0, 0) == NULL)
         return 0;
     me = ar_alloc(ctx->nb, sizeof(Expr));
     me->kind = EX_NAME;
@@ -2316,7 +2327,7 @@ static X i_name(Ctx *ctx, Expr *e)
     if (s != NULL && s->mod != NULL && s->mod->is_form)
     {
         /* A form's name is its default instance, made when first used, as in VB6 */
-        x = em_value(TY_OBJECT, ar_printf(ctx->nb, "((%s)gx_oauto((GxObj **)&%s__default, &%s__class))", s->mod->cptr, s->mod->name, s->mod->name));
+        x = em_value(TY_OBJECT, ar_printf(ctx->nb, "((%s)gx_fauto((GxObj **)&%s__default, &%s__class))", s->mod->cptr, s->mod->name, s->mod->name));
         x.ty.cls = s->mod;
         return x;
     }
@@ -6598,6 +6609,15 @@ static int i_is_vb_event(const char *name)
 
 /*---------------------------------------------------------------------------*/
 
+/* A form's own event's Sub: Form_Load; (A13 V7) an MDI form's is VB6's MDIForm_Load */
+static Sym *i_formproc(NBasic *nb, Module *mod, const char *event)
+{
+    Sym *s = mod->mdi == 2 ? scope_find(mod->scope, ar_printf(nb, "MDIForm_%s", event)) : NULL;
+    return s != NULL ? s : scope_find(mod->scope, ar_printf(nb, "Form_%s", event));
+}
+
+/*---------------------------------------------------------------------------*/
+
 /* A form's GxFormDef: its .xfm (the form AESXCL makes), its controls by their names, handlers by their names */
 static void i_formdef(NBasic *nb, Module *mod, Buf *out)
 {
@@ -6682,7 +6702,7 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
     for (k = 0; k < (int)(sizeof(i_FORM_EVENTS) / sizeof(i_FORM_EVENTS[0])); ++k)
     {
         const i_Event *ev = &i_FORM_EVENTS[k];
-        Sym *h = scope_find(mod->scope, ar_printf(nb, "Form_%s", ev->name));
+        Sym *h = i_formproc(nb, mod, ev->name);
         Buf call = {NULL, 0, 0}, pre = {NULL, 0, 0}, post = {NULL, 0, 0};
         if (h == NULL || h->kind != SY_PROC)
             continue;
@@ -6703,7 +6723,7 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
     if (fevents != 0)
         buf_printf(out, "static void %s__event(GxForm *f, int32_t event, int16_t *args)\n{\n    (void)args;\n    switch (event)\n    {\n%s    default:\n        break;\n    }\n}\n", mod->name, fev.p);
     buf_free(&fev);
-    rs = scope_find(mod->scope, "Form_Resize");
+    rs = i_formproc(nb, mod, "Resize");
     if (rs != NULL && rs->kind == SY_PROC)
     {
         if (rs->proc->is_func || rs->proc->params.n > 0)
@@ -6716,7 +6736,7 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
             buf_printf(out, "static void %s__resize(GxForm *f, int16_t *key)\n{\n    (void)key;\n    %s((%s)f);\n}\n", mod->name, rs->proc->cname, mod->cptr);
         }
     }
-    lc = scope_find(mod->scope, "Form_LanguageChange");    /* (A6d: the program's language changed) */
+    lc = i_formproc(nb, mod, "LanguageChange");    /* (A6d: the program's language changed) */
     if (lc != NULL && lc->kind == SY_PROC)
     {
         if (lc->proc->is_func || lc->proc->params.n > 0)
@@ -6731,7 +6751,7 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
     }
     else
         lc = NULL;
-    un = scope_find(mod->scope, "Form_Unload");
+    un = i_formproc(nb, mod, "Unload");
     if (un != NULL && un->kind == SY_PROC)
     {
         Proc *p = un->proc;
@@ -6766,13 +6786,13 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
             ;
         if (n < seen.n)
             continue;
-        if (gx_eq(who, "Form"))
+        if (gx_eq(who, "Form") || (mod->mdi == 2 && gx_eq(who, "MDIForm")))
         {
             static const char *const own[] = {"Load", "Initialize", "Resize", "Unload", "LanguageChange", "Terminate", NULL};
             for (n = 0; own[n] != NULL && !gx_eq(own[n], event); ++n)
                 ;
             if (own[n] == NULL)
-                gx_warning(nb, mod, p->line, p->col, "Form_%s is not called: a form has no %s event in gxBasic", event, event);
+                gx_warning(nb, mod, p->line, p->col, "%s is not called: a form has no %s event in gxBasic", p->name, event);
             continue;
         }
         c = i_first_ctl(mod, who);
@@ -6931,7 +6951,7 @@ static void i_class_module(NBasic *nb, Module *mod, Buf *header, Buf *structs)
         buf_add(&out, types.p);
     if (mod->is_form)
     {
-        Sym *fi = scope_find(mod->scope, "Form_Initialize"), *ld = scope_find(mod->scope, "Form_Load"), *ft = scope_find(mod->scope, "Form_Terminate");
+        Sym *fi = i_formproc(nb, mod, "Initialize"), *ld = i_formproc(nb, mod, "Load"), *ft = i_formproc(nb, mod, "Terminate");
         /* (A13: a Form_Load, Form_Initialize or Form_Terminate with parameters was skipped without a word) */
         if (fi != NULL && fi->kind == SY_PROC && (fi->proc->is_func || fi->proc->params.n > 0))
             em_err(&cc, fi->line, fi->col, "Form_Initialize is a Sub without parameters");
@@ -6955,7 +6975,7 @@ static void i_class_module(NBasic *nb, Module *mod, Buf *header, Buf *structs)
         buf_printf(&out, "    %s(p);\n", ini->proc->cname);
     if (mod->is_form)
     {
-        Sym *ld = scope_find(mod->scope, "Form_Load");
+        Sym *ld = i_formproc(nb, mod, "Load");
         if (ld != NULL && ld->kind == SY_PROC && !ld->proc->is_func && ld->proc->params.n == 0)
             buf_printf(&out, "    %s(p);\n", ld->proc->cname);
     }
@@ -7000,7 +7020,7 @@ void gx_emit(NBasic *nb)
 {
     Buf header = {NULL, 0, 0}, main = {NULL, 0, 0}, structs = {NULL, 0, 0};
     Sym *entry = NULL;
-    Module *first = NULL;
+    Module *first = NULL, *mdi = NULL;
     Ctx cc;
     int i;
 
@@ -7092,7 +7112,27 @@ void gx_emit(NBasic *nb)
         /* With forms: NAppGUI's application; Sub Main, or the first form, starts it */
         buf_add(&main, "/* Made by gxBasic: changes here are lost */\n\n#include \"gxprog.h\"\n#include <osapp/osmain.h>\n\n");
         buf_add(&main, "typedef struct _gxapp_t GxApp;\n\nstruct _gxapp_t\n{\n    int unused;\n};\n\nstatic GxApp i_APP;\n\n");
+        for (i = 0; i < nb->modules.n; ++i)
+            if (((Module *)nb->modules.p[i])->mdi == 2)
+            {
+                const char *name = ((Module *)nb->modules.p[i])->name;
+                buf_printf(&main, "static GxForm *i_mdi(void)\n{\n    return (GxForm *)gx_fauto((GxObj **)&%s__default, &%s__class);\n}\n\n", name, name);
+                break;
+            }
         buf_add(&main, "static GxApp *i_create(void)\n{\n    gx_init(0, NULL);\n    gx_gui_init();\n");
+        for (i = 0; i < nb->modules.n; ++i)
+        {
+            Module *mod = nb->modules.p[i];
+            if (mod->mdi == 2 && mdi != NULL)
+            {
+                i_constctx(&cc, nb, mod);
+                em_err(&cc, 1, 1, "%s and %s are both MDI forms: a program has one", mdi->name, mod->name);
+            }
+            else if (mod->mdi == 2)
+                mdi = mod;
+        }
+        if (mdi != NULL)
+            buf_printf(&main, "    gx_gui_mdi(i_mdi);\n");
         for (i = 0; i < nb->modules.n; ++i)
             if (i_has_data(nb->modules.p[i]))
             {
@@ -7107,7 +7147,7 @@ void gx_emit(NBasic *nb)
         if (entry != NULL)
             buf_printf(&main, "    %s();\n", entry->cname);
         else
-            buf_printf(&main, "    gx_form_show((GxForm *)gx_oauto((GxObj **)&%s__default, &%s__class), 0);\n", first->name, first->name);
+            buf_printf(&main, "    gx_form_show((GxForm *)gx_fauto((GxObj **)&%s__default, &%s__class), 0);\n", first->name, first->name);
         buf_add(&main, "    gx_gui_running();\n    return &i_APP;\n}\n\nstatic void i_destroy(GxApp **app)\n{\n    gx_gui_end();\n");
         for (i = 0; i < nb->modules.n; ++i)
         {

@@ -25,6 +25,8 @@ enum { AXC_N_CHANGED = 1, AXC_N_STATUS = 2, AXC_N_FOCUSIN = 4, AXC_N_FOCUSOUT = 
 
 void *axc_create(AxControl *c, int w, int h);  /* hidden, not yet in an AES window; NULL: none on this system */
 void axc_destroy(void *nh);
+/* (A13 V7) Windows: only r[0..n-1] of it shows, in its own coordinates -- an MDI child under another; n -1: all */
+void axc_clip(void *nh, const short (*r)[4], int n);
 void axc_place(void *nh, short whandle, int shown, short x, short y, short w, short h);   /* x, y: the AES's screen */
 void axc_focus(void *nh, int on);
 intptr_t axc_send(void *nh, unsigned msg, uintptr_t wp, intptr_t lp);

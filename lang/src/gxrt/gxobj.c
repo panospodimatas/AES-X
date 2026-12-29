@@ -196,6 +196,23 @@ GxObj *gx_oauto(GxObj **o, const GxClass *cls)
 
 /*---------------------------------------------------------------------------*/
 
+/* (A13 V7) A form's default instance, there while its Form_Initialize and Form_Load run: they may call it by its name */
+GxObj *gx_fauto(GxObj **o, const GxClass *cls)
+{
+    if (*o == NULL)
+    {
+        *o = i_alloc(cls->size);
+        (*o)->ref = 1;
+        (*o)->cls = cls;
+        i_live++;
+        if (cls->init != NULL)
+            cls->init(*o);
+    }
+    return *o;
+}
+
+/*---------------------------------------------------------------------------*/
+
 /* (A13 V6) The same of a WithEvents variable: its handlers go with the object */
 GxObj *gx_oautow(GxObj **o, const GxClass *cls, void (*wire)(GxObj **, GxObj *))
 {
@@ -251,11 +268,11 @@ gxbool gx_typeofs(GxObj *o, const char *name)
         return GX_B(0);
     if (gx_ieq(name, "Control"))
         return GX_B(gx_ieq(o->cls->name, "Control"));
-    if (gx_ieq(name, "Form"))
+    if (gx_ieq(name, "Form") || gx_ieq(name, "MDIForm"))
     {
         GxVar r;
         memset(&r, 0, sizeof(r));
-        is = o->cls->invoke != NULL && o->cls->invoke(o, "_IsForm", GX_GET, 0, NULL, &r);
+        is = o->cls->invoke != NULL && o->cls->invoke(o, gx_ieq(name, "Form") ? "_IsForm" : "_IsMDIForm", GX_GET, 0, NULL, &r);
         gx_vfree(&r);
         return GX_B(is);
     }

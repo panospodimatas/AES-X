@@ -335,6 +335,22 @@ enum { AX_WSNORMAL, AX_WSMINIMIZED, AX_WSMAXIMIZED };
 void ax_set_window_state(AxControl *form, int state);
 int ax_window_state(const AxControl *form);
 int ax_show_modal(AxControl *form);         /* the ModalResult it closed with */
+/* FormStyle (A13 V7): an MDI form has the children in it -- windows of its own within its client, each with a title,
+ * moved, sized, minimized and maximized there.  A child's Left and Top are the client's.  Set before it is shown; a
+ * child shown while the MDI form is not opens with it.  The active child's main menu is the bar's in the place of the
+ * MDI form's; WindowMenu, an item of its menu, lists the children under the item's own */
+enum { AX_FSNORMAL, AX_FSMDICHILD, AX_FSMDIFORM, AX_FSSTAYONTOP };
+void ax_set_form_style(AxControl *form, int style);
+int ax_form_style(const AxControl *form);
+void ax_set_window_menu(AxControl *form, AxControl *item);
+AxControl *ax_window_menu(const AxControl *form);
+int ax_mdi_count(const AxControl *form);            /* the children open, in the order they were opened */
+AxControl *ax_mdi_child(const AxControl *form, int i);
+AxControl *ax_mdi_active(const AxControl *form);    /* NULL none */
+AxControl *ax_mdi_frame(const AxControl *form);     /* an open child's MDI form */
+void ax_mdi_next(AxControl *form, int back);
+enum { AX_MDCASCADE, AX_MDTILEHORZ, AX_MDTILEVERT, AX_MDICONS };
+void ax_mdi_arrange(AxControl *form, int how);
 void ax_close(AxControl *form);
 void ax_bring_to_front(AxControl *c);       /* a form: its window; a control: over the others of its parent (one with an
                                              * Align keeps its turn: its place hangs on it) */

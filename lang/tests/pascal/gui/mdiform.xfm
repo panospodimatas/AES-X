@@ -1,0 +1,24 @@
+object Desk: TDesk
+  Caption = 'Desk'
+  ClientWidth = 480
+  ClientHeight = 320
+  FormStyle = fsMDIForm
+  Menu = MainMenu
+  WindowMenu = Window1
+  object MainMenu: TMainMenu
+    object File1: TMenuItem
+      Caption = '&File'
+      object New1: TMenuItem
+        Caption = '&New'
+        OnClick = New1Click
+      end
+    end
+    object Window1: TMenuItem
+      Caption = '&Window'
+      object Tile1: TMenuItem
+        Caption = '&Tile'
+        OnClick = Tile1Click
+      end
+    end
+  end
+end

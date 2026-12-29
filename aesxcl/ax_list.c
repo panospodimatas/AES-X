@@ -34,7 +34,7 @@ static int item_h(const struct listdata *d)
 
 static int focused(const AxControl *c)
 {
-    return c->form->f->active == c;
+    return ax_has_keys(c);
 }
 
 /* ---- the list box ---------------------------------------------------------------------------------------- */

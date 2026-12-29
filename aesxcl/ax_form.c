@@ -51,6 +51,7 @@ static const MFORM g_split_forms[2] = {
 #endif
 
 static AxControl *g_under;                  /* the control under the mouse, hot or not: hot_pointer's */
+static int g_edge;                          /* (A13 V7) the mouse is on an MDI child's border: AX_CR* */
 
 /* the mouse's form over the control under it: its Cursor or its parents' (the VCL's), a splitter's the sizing pointer
  * (crHSplit, crVSplit) unless it has one of its own; the program's own form back when it leaves (M_SAVE, M_RESTORE: a
@@ -58,7 +59,7 @@ static AxControl *g_under;                  /* the control under the mouse, hot 
 static void hot_pointer(AxControl *c)
 {
     static int now;                         /* AX_CR*; 0 the program's form */
-    int want = 0;
+    int want = c ? 0 : g_edge;
     g_under = c;
     for (const AxControl *a = c; a && !want; a = a->parent)
         want = a->cursor ? a->cursor : a->kind != AX_SPLITTER ? 0
@@ -202,7 +203,7 @@ AxControl *ax_form_scrollbar(AxControl *form, int kind)
     (void)form, (void)kind;
     return NULL;
 #endif
-    if (!form || form->kind != AX_FORM || (kind != AX_SBHORIZONTAL && kind != AX_SBVERTICAL))
+    if (!form || form->kind != AX_FORM || form->f->style == AX_FSMDICHILD || (kind != AX_SBHORIZONTAL && kind != AX_SBVERTICAL))
         return NULL;
     struct ax_form *f = form->f;
     if (f->wbar[kind])
@@ -359,6 +360,11 @@ static void native_sync(AxControl *p, int open)
     }
 }
 
+void ax_native_sync(AxControl *form, int open)
+{
+    native_sync(form, open);
+}
+
 long ax_nfull, ax_npart;                    /* (AXSTATS: whole forms painted, parts) */
 
 void ax_form_paint(AxControl *form, const GRECT *clip)
@@ -390,7 +396,7 @@ void ax_form_paint(AxControl *form, const GRECT *clip)
         ax_hints_again(form);
     }
     ax_form_place_root(form);
-    native_sync(form, 1);
+    native_sync(form, ax_mdi_state(form) != AX_WSMINIMIZED);
     GRECT work, area, r, part;
     wind_get(f->whandle, WF_WORKXYWH, &work.g_x, &work.g_y, &work.g_w, &work.g_h);
     if (!clip)
@@ -405,6 +411,8 @@ void ax_form_paint(AxControl *form, const GRECT *clip)
         wind_get(f->whandle, WF_NEXTXYWH, &r.g_x, &r.g_y, &r.g_w, &r.g_h);
     }
     wind_update(END_UPDATE);
+    if (f->mdi)
+        ax_mdi_painted(form, clip);
 }
 
 /* BeginUpdate, EndUpdate (as the VCL's WM_SETREDRAW): a form's changes painted once, at the end */
@@ -424,6 +432,10 @@ void ax_end_update(AxControl *c)
         GRECT r = f->pend;
         f->pending = 0;
         ax_form_paint(c->form, whole ? NULL : &r);
+        if (whole && f->mdi) {              /* (what was held may have been a part with children in it) */
+            wind_get(f->whandle, WF_WORKXYWH, &r.g_x, &r.g_y, &r.g_w, &r.g_h);
+            ax_mdi_painted(c->form, &r);
+        }
     }
 }
 
@@ -470,7 +482,7 @@ void ax_invalidate_rect(AxControl *c, short x, short y, short w, short h)
 static int takes_focus(const AxControl *c)
 {
     return c->kind == AX_BUTTON || c->kind == AX_EDIT || c->kind == AX_CHECKBOX || c->kind == AX_RADIOBUTTON ||
-           (c->cls && c->cls->focusable && (c->kind != AX_PAINTBOX || c->tab_stop));
+           (c->cls && c->cls->focusable && (c->kind != AX_PAINTBOX || c->tab_stop) && !ax_mdi_part(c));
 }
 
 int ax_can_focus(const AxControl *c)
@@ -495,13 +507,15 @@ void ax_focus_to(AxControl *form, AxControl *c, int by_key)
 {
     struct ax_form *f = form->f;
     AxControl *old = f->active;
+    if (c && (f->mdi || f->style == AX_FSMDICHILD))
+        ax_mdi_focus(form);                 /* (A13 V7: an MDI form's own or a child's have the keys) */
     if (old == c)
         return;
     f->active = c;
     OBJECT *t = f->tree;
-    if (old && old->kind == AX_EDIT && t && old->xe_ready)
+    if (old && old->kind == AX_EDIT && t && old->xe_ready && !f->keys_off)
         edit_close(t, old->obj);
-    if (c && c->kind == AX_EDIT && t && c->xe_ready) {
+    if (c && c->kind == AX_EDIT && t && c->xe_ready && !f->keys_off) {
         edit_open(t, c->obj);
         if (by_key)                         /* TEdit.AutoSelect: the text selected when Tab brings the focus */
             edit_x_select(t, c->obj, 0, (long)strlen(c->ebuf));
@@ -535,9 +549,14 @@ void ax_set_focus(AxControl *c)
         ax_focus_to(c->form, c, 1);
 }
 
+int ax_has_keys(const AxControl *c)
+{
+    return c->form->f->active == c && !c->form->f->keys_off;
+}
+
 int ax_focused(const AxControl *c)
 {
-    return c && c->form->f->active == c;
+    return c && ax_has_keys(c);
 }
 
 AxControl *ax_active_control(const AxControl *form)
@@ -870,6 +889,8 @@ static void mouse_up_now(short mx, short my, short ks)
 static void click(short mx, short my, short mb, short clicks, short ks)
 {
     AxControl *form = form_at(mx, my), *c = NULL;
+    if (!g_nmodal && form && (form->f->style == AX_FSMDICHILD) && ax_mdi_press(mx, my, mb, clicks))
+        return;                             /* (A13 V7: a child's title, border or button) */
     if (form && !(g_nmodal && form != modal_top()))
         c = control_at(form, mx, my);
     if (!c || ax_fires_own_mouse(c) || !ax_effectively_enabled(c) ||
@@ -1070,6 +1091,7 @@ static void hot_at(short mx, short my)
                   !ax_effectively_enabled(c)))
             c = NULL;
     }
+    g_edge = under || g_nmodal ? 0 : ax_mdi_cursor(mx, my);
     hot_pointer(under);
     if (c == g_hot)
         return;
@@ -1184,6 +1206,13 @@ static void key_do(short key, short ks)
     struct ax_form *f = form->f;
     AxControl *a = f->active;
     uint16_t k = ax_key_norm((uint16_t)key, ks);    /* (GemX's End, Alt and a letter: a PC's) */
+    if ((ks & AX_SSCTRL) && ax_mdi_key(form, k, ks))
+        return;
+    if (ax_mdi_state(form) == AX_WSMINIMIZED) {     /* (a title alone: the menu's keys, Return opens it) */
+        if (!ax_menu_key(ax_mdi_menu_form(form), k, ks) && (k & 0xFF) == 0x0D)
+            ax_mdi_set_state(form, AX_WSNORMAL);
+        return;
+    }
     if ((f->key_preview || !a) && !key_down(form, &k, ks))    /* (A13: a form with no control focused: its own) */
         return;
     if (a && !key_down(a, &k, ks))
@@ -1193,7 +1222,7 @@ static void key_do(short key, short ks)
     /* a menu item's, an action's shortcut; GEM's Ctrl+Left and Ctrl+Right (73h, 74h, no character) as the arrows
      * with Ctrl, as a shortcut has them ("Ctrl+Right") */
     uint16_t sk = (uint16_t)(!ascii && scan == 0x73 ? 0x4B00 : !ascii && scan == 0x74 ? 0x4D00 : k);
-    if (ax_menu_key(form, sk, ks) || ax_actions_key(form, sk, ks))
+    if (ax_menu_key(ax_mdi_menu_form(form), sk, ks) || ax_actions_key(form, sk, ks))
         return;
     if (ks & AX_SSALT) {                    /* Alt and a caption's letter */
         unsigned letter = ascii && ascii < 0x80 ? (unsigned)tolower(ascii) : 0;
@@ -1409,6 +1438,8 @@ static int message(short *m)
     if (!form)
         return 0;
     if (m[0] == WM_WHEEL) {
+        if (form->f->mdi && form_at(m[4], m[5]))
+            form = form_at(m[4], m[5]);     /* (a child's there) */
         wheel(form, m[4], m[5], m[7], m[6]);
         return 1;
     }
@@ -1419,6 +1450,8 @@ static int message(short *m)
         GRECT r = { m[4], m[5], m[6], m[7] };
         ax_form_paint(form, &r);
         ax_fire(form, EV_PAINT);           /* (A13: a form's OnPaint, after it is drawn) */
+        for (int i = 0; i < ax_mdi_count(form); i++)
+            ax_fire(ax_mdi_child(form, i), EV_PAINT);
         break;
     }
     case WM_TOPPED:
@@ -1470,6 +1503,11 @@ static int message(short *m)
         break;
     }
     return 1;
+}
+
+int ax_form_message(short *m)
+{
+    return message(m);
 }
 
 /* ---- timers ---------------------------------------------------------------------------------------------- */
@@ -1565,22 +1603,34 @@ void ax_evnt_m1(short *x, short *y, short *w, short *h)
 /* (A13) the form whose window is on top, its OnActivate; the one that was, its OnDeactivate -- VB6's: only as
  * another of the program's forms comes to the top (not as it closes, not for another program's window) */
 static AxControl *g_top_form;
+static AxControl *g_top_frame;              /* (A13 V7) the MDI form that form is a child of, or is itself */
 
 static void activation(void)
 {
     short top, d1, d2, d3;
     wind_get(0, WF_TOP, &top, &d1, &d2, &d3);
-    AxControl *form = form_of_handle(top), *was = g_top_form;
+    AxControl *form = form_of_handle(top), *was = g_top_form, *frame = NULL, *left = g_top_frame;
     if (form && !form->visible)
         form = NULL;
+    if (form && ax_mdi_active(form))        /* (a control of an MDI form's own has the keys: its child is still active) */
+        form = ax_mdi_active(form);
+    if (form)
+        frame = form->f->mdi ? form : ax_mdi_frame(form);
     if (was && !(alive(was) && was->visible))
         g_top_form = was = NULL;            /* (closed, hidden: no OnDeactivate; shown again, OnActivate again) */
+    if (left && !(alive(left) && left->visible))
+        g_top_frame = left = NULL;
     if (!form || form == was)
         return;
-    g_top_form = form;
-    if (was)
+    g_top_form = form, g_top_frame = frame;
+    if (was && was != frame)
         ax_fire(was, EV_DEACTIVATE);
-    ax_fire(form, EV_ACTIVATE);
+    if (left && left != frame && left != was && alive(left))
+        ax_fire(left, EV_DEACTIVATE);
+    if (frame && frame != left && frame != form)
+        ax_fire(frame, EV_ACTIVATE);
+    if (form != left && alive(form))        /* (the last child gone: the MDI form was active all the time) */
+        ax_fire(form, EV_ACTIVATE);
 }
 
 int ax_evnt(void *evnt)
@@ -1608,6 +1658,7 @@ int ax_evnt(void *evnt)
     run_timers(1);
     tip_tick();
     ax_actions_idle();                      /* the actions' OnUpdate */
+    ax_mdi_idle();
     while (g_nfree)
         ax_free(g_free[--g_nfree]);
     return !g_terminate;
@@ -1664,7 +1715,8 @@ AxControl *ax_active_form(void)
 {
     short top = 0, d1, d2, d3;
     wind_get(0, WF_TOP, &top, &d1, &d2, &d3);
-    return form_of_handle(top);
+    AxControl *form = form_of_handle(top), *kid = ax_mdi_active(form);
+    return kid ? kid : form;                /* (VB6's: an MDI form's is its active child) */
 }
 
 /* one round of events, waiting ms the most: what came (MU_*); *on 0: the program ends */
@@ -1779,7 +1831,10 @@ int ax_window_state(const AxControl *form)
         return AX_WSNORMAL;
     if (!form->f->whandle)
         return form->f->state;
-    int s = aesw_window_state(form->f->whandle);
+    int s = ax_mdi_state(form);
+    if (s >= 0)
+        return s;
+    s = aesw_window_state(form->f->whandle);
     if (s == AX_WSMINIMIZED || s == AX_WSMAXIMIZED)
         return s;
     return is_full((AxControl *)form) ? AX_WSMAXIMIZED : AX_WSNORMAL;
@@ -1794,7 +1849,7 @@ void ax_set_window_state(AxControl *form, int state)
         form->f->state = state;             /* (as it opens: ax_show) */
         return;
     }
-    if (ax_window_state(form) == state)
+    if (ax_window_state(form) == state || ax_mdi_set_state(form, state))
         return;
     if (aesw_set_window_state(h, state)) {
         short x, y, w, hh;                  /* where the system has it at once (Windows): so has the form, its
@@ -1829,7 +1884,19 @@ void ax_show(AxControl *c)
         return;
     }
     c->visible = 1;
-    if (f->menu && ax_menu_bar_form() != c) {   /* its menu bar first, so the window is sized with it (the bar the
+    short h = 0;
+    if (f->style == AX_FSMDICHILD) {        /* (A13 V7) in its MDI form */
+        h = ax_mdi_create(c);
+        if (h < 0)
+            return;                         /* (it opens with it) */
+        if (!h)
+            ax_set_form_style(c, AX_FSNORMAL);  /* (none: a window of its own) */
+        else
+            ax_mdi_place(c, h);
+    }
+    ax_mdi_prepare(c);
+    int kid = h > 0;
+    if (!kid && f->menu && ax_menu_bar_form() != c) {   /* its menu bar first, so the window is sized with it (the bar the
                                                  * system's, of every window: wind_calc counts it once it is there) */
         int cx, cy, cw, ch;
         ax_client_area(c, &cx, &cy, &cw, &ch);
@@ -1841,7 +1908,8 @@ void ax_show(AxControl *c)
     place(c);
     short kind = ax_form_wkind(c), dx, dy, dw, dh;
     wind_get(0, WF_WORKXYWH, &dx, &dy, &dw, &dh);
-    short h = wind_create(kind, dx, dy, dw, dh);
+    if (!kid)
+        h = wind_create(kind, dx, dy, dw, dh);
     if (h <= 0)
         return;
     wind_set_str(h, WF_NAME, c->caption);
@@ -1864,19 +1932,22 @@ void ax_show(AxControl *c)
     else
         ax_look_focus(f->active);
     ax_form_paint(c, NULL);
-    if (f->menu)                            /* its main menu the menu bar (the system's own) */
+    if (f->menu && !kid)                    /* its main menu the menu bar (the system's own) */
         ax_menu_bar_show(c);
     if (f->state != AX_WSNORMAL) {          /* (A13 V3: the WindowState it was given before) */
         int state = f->state;
         f->state = AX_WSNORMAL;
         ax_set_window_state(c, state);
     }
+    ax_mdi_shown(c);
     ax_trace_form(c);
     if (!ax_tell_sizes(c))
         return;
     ax_fire(c, EV_SHOW);
     activation();                           /* (A13: VB6's Load, Activate, then Paint) */
     ax_fire(c, EV_PAINT);
+    if (f->mdi)
+        ax_mdi_opened(c);
 }
 
 void ax_hide(AxControl *c)
@@ -1896,6 +1967,7 @@ void ax_hide(AxControl *c)
     if (g_focus && g_focus->form == c)
         ax_look_focus(NULL);
     native_sync(c, 0);
+    ax_mdi_hidden(c);
     wind_close(f->whandle);
     wind_delete(f->whandle);
     f->whandle = 0;
@@ -1936,10 +2008,19 @@ void ax_close(AxControl *form)
         ((AxCloseQueryEvent)form->ev[EV_CLOSEQUERY].fn)(form, &can, form->ev[EV_CLOSEQUERY].data);
     if (!can)
         return;
-    int action = form == ax_main_form() ? AX_CAFREE : AX_CAHIDE;
+    for (int i = ax_mdi_count(form) - 1; i >= 0; i--) {     /* (A13 V7) an MDI form: every child may go */
+        AxControl *k = ax_mdi_child(form, i);
+        if (k && k->ev[EV_CLOSEQUERY].fn)
+            ((AxCloseQueryEvent)k->ev[EV_CLOSEQUERY].fn)(k, &can, k->ev[EV_CLOSEQUERY].data);
+        if (!can)
+            return;
+    }
+    int action = form == ax_main_form() ? AX_CAFREE : ax_mdi_frame(form) ? AX_CAMINIMIZE : AX_CAHIDE;
     if (form->ev[EV_CLOSE].fn)
         ((AxCloseEvent)form->ev[EV_CLOSE].fn)(form, &action, form->ev[EV_CLOSE].data);
     if (action == AX_CANONE)
+        return;
+    if (action == AX_CAMINIMIZE && ax_mdi_set_state(form, AX_WSMINIMIZED))
         return;
     if (form == ax_main_form()) {           /* the main form closed: the application ends */
         ax_hide(form);

@@ -74,6 +74,11 @@ and the mouse's events; one that can have the focus (`TWinControl`) `Controls`, 
 `Focused`, `OnEnter`, `OnExit` and the keys' events. What holds others: a form, a panel, a group box, a scroll box, a
 page control (its page that shows); for another `Parent :=` raises `ENCError`. `Align` and `Anchors` place the controls
 at once. A control may be freed in its own event. A menu's items cannot be made this way yet.
+
+A form with `FormStyle = fsMDIForm` holds the forms with `fsMDIChild` (A13 V7), in C++ and gxPascal as in Delphi:
+`TSheet.Create(Application)` shows one more; `MDIChildCount`, `MDIChildren[I]`, `ActiveMDIChild`, `Cascade`, `Tile` with
+`TileMode`, `ArrangeIcons`, `Next`, `Previous`; `WindowMenu` is the menu item with the list of them; a child closed is
+minimized unless its `OnClose` says `caFree`. In C: `ax_set_form_style`, `ax_mdi_*`.
 A Basic form is `name.frm` (its code) and `name.xfm` (the form). A VB6 project goes through `vbimport` first, a
 Delphi one through `dfmimport`:
 

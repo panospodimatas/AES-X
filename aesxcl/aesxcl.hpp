@@ -136,6 +136,9 @@ enum TPosition { poDesigned, poDefault, poDefaultPosOnly, poDefaultSizeOnly, poS
                  poMainFormCenter, poOwnerFormCenter };
 enum TBevelCut { bvNone, bvLowered, bvRaised, bvSpace };
 enum TCheckBoxState { cbUnchecked, cbChecked, cbGrayed };
+enum TFormStyle { fsNormal, fsMDIChild, fsMDIForm, fsStayOnTop };
+enum TWindowState { wsNormal, wsMinimized, wsMaximized };
+enum TTileMode { tbHorizontal, tbVertical };
 enum TCloseAction { caNone, caHide, caFree, caMinimize };
 enum TMouseButton { mbLeft, mbRight, mbMiddle };
 enum TShiftStateEnum { ssShift, ssAlt, ssCtrl, ssLeft, ssRight, ssMiddle, ssDouble };
@@ -212,6 +215,7 @@ class TWinControl;
 class TForm;
 class TPopupMenu;
 class TMainMenu;
+class TMenuItem;
 
 typedef std::function<void(TObject *Sender)> TNotifyEvent;
 typedef std::function<void(TObject *Sender, WideChar &Key)> TKeyPressEvent;
@@ -860,6 +864,28 @@ public:
     void Close() { ax_close(FAx); }
     void Release();
     void BringToFront() { ax_bring_to_front(FAx); }
+    /* (A13 V7) MDI: a form's FormStyle is fsMDIForm, its children's fsMDIChild; WindowMenu has the list of them */
+    TFormStyle GetFormStyle() { return (TFormStyle)ax_form_style(FAx); }
+    void SetFormStyle(TFormStyle s) { ax_set_form_style(FAx, s); }
+    TWindowState GetWindowState() { return (TWindowState)ax_window_state(FAx); }
+    void SetWindowState(TWindowState s) { ax_set_window_state(FAx, s); }
+    int GetMDIChildCount() { return ax_mdi_count(FAx); }
+    TForm *GetMDIChild(int i);
+    TForm *GetActiveMDIChild();
+    TMenuItem *GetWindowMenu();
+    void SetWindowMenu(TMenuItem *m);
+    TTileMode TileMode = tbHorizontal;
+    void Cascade() { ax_mdi_arrange(FAx, AX_MDCASCADE); }
+    void Tile() { ax_mdi_arrange(FAx, TileMode == tbVertical ? AX_MDTILEVERT : AX_MDTILEHORZ); }
+    void ArrangeIcons() { ax_mdi_arrange(FAx, AX_MDICONS); }
+    void Next() { ax_mdi_next(FAx, 0); }
+    void Previous() { ax_mdi_next(FAx, 1); }
+    __declspec(property(get = GetFormStyle, put = SetFormStyle)) TFormStyle FormStyle;
+    __declspec(property(get = GetWindowState, put = SetWindowState)) TWindowState WindowState;
+    __declspec(property(get = GetMDIChildCount)) int MDIChildCount;
+    __declspec(property(get = GetMDIChild)) TForm *MDIChildren[];
+    __declspec(property(get = GetActiveMDIChild)) TForm *ActiveMDIChild;
+    __declspec(property(get = GetWindowMenu, put = SetWindowMenu)) TMenuItem *WindowMenu;
     __declspec(property(get = GetPosition, put = SetPosition)) TPosition Position;
     __declspec(property(get = GetBorderStyle, put = SetBorderStyle)) TFormBorderStyle BorderStyle;
     __declspec(property(get = GetKeyPreview, put = SetKeyPreview)) bool KeyPreview;

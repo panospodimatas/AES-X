@@ -1,0 +1,7 @@
+Type=Exe
+Form=mdiNotes.frm
+Form=frmNote.frm
+Module=Module1; Module1.bas
+Startup="mdiNotes"
+ExeName32="Notes.exe"
+Name="Notes"
