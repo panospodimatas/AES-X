@@ -11,7 +11,7 @@ pixels 58  20  100  24
 its own 25  50  25  10 
  2.5  0 
 pixels 100  150  100  30 
- 10  300 FF F0F0F0
+ 10  300 FF True
  380  380 True
 inside 6  9  24  15  67.5  45 
 inside 4  8  82  20  90  60 

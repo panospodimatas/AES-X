@@ -43,7 +43,7 @@ Public Sub Own()
     Me.Line (cmd.Left, cmd.Top)-(cmd.Left + cmd.Width, cmd.Top - cmd.Height), vbRed, BF
     Scale
     At "pixels", cmd
-    Debug.Print ln.X1; ln.Y1; Hex(Point(101, 151)); " "; Hex(Point(99, 149))
+    Debug.Print ln.X1; ln.Y1; Hex(Point(101, 151)); " "; Point(99, 149) = Point(2, 2)
     On Error Resume Next
     ScaleMode = vbInches
     cmd.Width = -1
