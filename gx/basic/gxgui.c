@@ -1427,7 +1427,7 @@ static void i_setpointer(AxControl *a, int32_t *pointer, int64_t vb)
 }
 
 /* ToolTipText, the Font's parts and the colours: AESXCL's by name; 0 none of them */
-static int i_look(AxControl *a, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
+int gxgui_look(AxControl *a, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
 {
     static const struct { const char *name; int32_t vt; } t[] = {
         {"ToolTipText", GXV_STRING}, {"FontName", GXV_STRING}, {"FontSize", GXV_SINGLE}, {"FontBold", GXV_BOOLEAN}, {"FontItalic", GXV_BOOLEAN},
@@ -1623,7 +1623,7 @@ static int i_common(i_Ctl *c, const char *name, int32_t kind, int32_t nargs, GxV
         gx_font_give(gx_vobj(args[0]), (GxObj *)c);
         return 1;
     }
-    return i_look(a, name, kind, nargs, args, result);
+    return gxgui_look(a, name, kind, nargs, args, result);
 }
 
 /* (A13 V3) The form's: its place and size (the whole window's, in pixels), WindowState, KeyPreview, ActiveControl,
@@ -1762,6 +1762,11 @@ static int i_form_more(GxForm *f, const char *name, int32_t kind, int32_t nargs,
         ax_repaint(a);
         return 1;
     }
+    if (i_is(name, kind, GX_METHOD, nargs, 0, "PrintForm", NULL))
+    {
+        gxprint_form(a);
+        return 1;
+    }
     if (i_is(name, kind, GX_METHOD, nargs, 0, "SetFocus", NULL))
     {
         if (!f->shown)
@@ -1797,7 +1802,7 @@ static int i_form_more(GxForm *f, const char *name, int32_t kind, int32_t nargs,
             ax_popup_form(nctl_control(&((i_Ctl *)m)->b.nc), a, i_given(nargs, args, 2) ? &px : NULL, i_given(nargs, args, 3) ? &py : NULL);
         return 1;
     }
-    return gxdraw_invoke(x->draw, name, kind, nargs, args, result, &change) || (!gx_ieq(name, "ToolTipText") && i_look(a, name, kind, nargs, args, result));
+    return gxdraw_invoke(x->draw, name, kind, nargs, args, result, &change) || (!gx_ieq(name, "ToolTipText") && gxgui_look(a, name, kind, nargs, args, result));
 }
 
 static int i_ctl_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
@@ -2095,6 +2100,11 @@ static const char *i_fontname(int32_t i) { return ax_font_family(i); }
 
 /* ---- the program --------------------------------------------------------------------------------------------- */
 
+int gxgui_hidden(void)
+{
+    return i_HIDDEN;
+}
+
 void gx_gui_init(void)
 {
     const char *h = getenv("GXRT_GUI_HIDDEN");
@@ -2102,6 +2112,7 @@ void gx_gui_init(void)
     i_HIDDEN_MS = h != NULL && atoi(h) > 1 ? atoi(h) : 0;
     i_CONSOLE_MSGBOX = gx_msgbox_fn;
     gx_msgbox_fn = i_msgbox;
+    gxprint_init();                         /* (A13 V6) the Printer */
     gx_inputbox_fn = i_inputbox;
     gx_wired_fn = i_wired;
     gx_loadpicture_fn = gxdraw_loadpicture;

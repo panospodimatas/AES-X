@@ -61,7 +61,7 @@ SCI_CFLAGS = ['-DNDEBUG', '-D__NO_MATH_INLINES', '-DNO_CXX11_REGEX', '-Wno-unuse
               '-DPTRDIFF_DOESNT_ALIAS_INT']           # (ptrdiff_t a 32-bit long, not int: Scintilla's switch)
 HEADERS = ('aesxcl.h', 'form/xfm.h', 'posix/tchar.h')
 DEMOS = ('form1', 'lists', 'layout', 'views', 'tools', 'bars', 'dates', 'canvas', 'paint', 'fonts', 'lang', 'desc',
-         'rsc', 'code')
+         'rsc', 'code', 'print')
 
 
 def die(msg):

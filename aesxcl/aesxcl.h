@@ -838,6 +838,59 @@ void ax_surface_paint(AxControl *c, const uint32_t *argb, int w, int h, int x, i
 uint32_t ax_surface_point(AxControl *c, int x, int y);
 const uint32_t *ax_surface_image(AxControl *c, int *width, int *height);
 
+/* ---- printing (A13 V6) -----------------------------------------------------------------------------------------
+ * A page is drawn on as a form is (ax_member_call: Print, Line, Circle, PSet; ax_surface_paint), in the printer's
+ * pixels, its text by the page's FontName, FontSize ...; a job takes the pages one after the other.  The printers are
+ * the system's (Windows's; CUPS's on Linux and the BSDs; GemX's; a web page's is the browser's print) and, the last,
+ * AX_PDF_PRINTER: each page in a PDF file.  A job with a file is that PDF, whatever its printer. */
+#define AX_PDF_PRINTER "PDF file"
+
+typedef struct AxPrinterInfo {
+    char name[256], driver[128], port[256];
+    int is_default;
+} AxPrinterInfo;
+
+typedef struct AxPrintSetup {
+    int paper;                  /* Windows's DMPAPER_ number: 1 Letter, 5 Legal, 8 A3, 9 A4, 11 A5 ... 256 width x height */
+    int orientation;            /* 1 upright, 2 across */
+    int copies, color;          /* color: 1 none, 2 colour */
+    int duplex, bin, quality;   /* duplex: 1 one side, 2 both, turned at the long edge, 3 at the short one */
+    int width, height;          /* the paper as it lies, tenths of a millimetre */
+    int dpi;                    /* pixels an inch, across and down */
+    int page_w, page_h;         /* what can be printed on, in pixels */
+    int off_x, off_y;           /* where it begins on the paper, in pixels */
+} AxPrintSetup;
+
+int ax_printers(AxPrinterInfo *out, int room);              /* how many there are, AX_PDF_PRINTER the last */
+/* what is 0 in s set to the printer's own, then the rest filled in; name NULL or "": the default printer; 0 none so named */
+int ax_printer_setup(const char *name, AxPrintSetup *s);
+
+AxControl *ax_page_new(void);                               /* a page to draw on: no window, no form of the program's */
+void ax_page_size(AxControl *page, int w, int h, int dpi);
+void ax_page_free(AxControl *page);
+
+typedef struct AxPrintJob AxPrintJob;
+AxPrintJob *ax_print_begin(const char *name, const char *file, const char *title, const AxPrintSetup *s);   /* NULL: not printed */
+int ax_print_page(AxPrintJob *job, AxControl *page, const AxPrintSetup *s); /* the page as it is, then empty; 0 failed */
+int ax_print_end(AxPrintJob *job, int keep);                /* keep 0: the job is thrown away; 1 done, 0 failed */
+
+/* the print dialog: the system's (Windows's), else AESXCL's own */
+typedef struct AxPrintDialog {
+    char name[256];             /* in: the printer it opens with ("" the default); out: the chosen one */
+    AxPrintSetup setup;         /* in and out */
+    int min_page, max_page;     /* 0, 0: no pages to choose */
+    int from_page, to_page;
+    int range;                  /* 0 all, 1 the selection, 2 from_page to to_page */
+    int selection;              /* there is one: it may be chosen */
+    int collate, to_file;
+    int only_setup;             /* the printer's setup alone */
+} AxPrintDialog;
+
+int ax_print_dialog(AxPrintDialog *d);                      /* 1 chosen, 0 cancelled, -1 it could not open */
+
+/* a form's inside as it is on the screen, its controls too: 0xAARRGGBB, malloc'd; NULL: it is not shown */
+uint32_t *ax_form_image(AxControl *form, int *width, int *height);
+
 /* ---- a tool bar and its tool buttons, a speed button, a bitmap button, an image (A3e) --------------------------
  * A tool bar (Align alTop) lays its children out in a row; a tool button shows its tool bar's Images[ImageIndex]
  * (and its Caption with ShowCaptions); a check-style button stays down, a Grouped one lets go of the others of its

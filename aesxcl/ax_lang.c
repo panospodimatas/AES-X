@@ -228,6 +228,10 @@ static const struct { const char *id, *en; } g_own[] = {
     { "AX_REPLACE_WITH", "Re&place with:" }, { "AX_WHOLE_WORD", "Match &whole word only" },
     { "AX_MATCH_CASE", "Match &case" }, { "AX_DIRECTION", "Direction" }, { "AX_UP", "&Up" }, { "AX_DOWN", "&Down" },
     { "AX_FIND_NEXT", "&Find Next" }, { "AX_REPLACE", "&Replace" }, { "AX_REPLACE_ALL", "Replace &All" },
+    /* the print dialog's (A13 V6) */
+    { "AX_PRINT", "Print" }, { "AX_PRINTER", "Printer:" }, { "AX_PRINT_ALL", "&All" },
+    { "AX_PRINT_SELECTION", "&Selection" }, { "AX_PRINT_PAGES", "&Pages" }, { "AX_PRINT_COPIES", "Copies:" },
+    { "AX_PRINT_LANDSCAPE", "&Landscape" }, { "AX_PRINT_PAPER", "Paper:" },
 };
 
 /* ---- the words asked for --------------------------------------------------------------------------------------- */

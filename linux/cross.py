@@ -60,7 +60,7 @@ MULTIARCH = {'linux-x64': 'x86_64-linux-gnu', 'linux-x32': 'i386-linux-gnu', 'li
              'linux-arm32': 'arm-linux-gnueabihf', 'linux-riscv64': 'riscv64-linux-gnu'}     # (Debian's library folders, /usr/lib/TRIPLET)
 HEADERS = ('aesxcl.h', 'aesxcl.hpp', 'aesxcl_comp.hpp', 'vcl.h', 'form/xfm.h', 'posix/tchar.h')
 DEMOS = ('form1', 'lists', 'layout', 'views', 'tools', 'bars', 'dates', 'canvas', 'paint', 'fonts', 'lang', 'desc',
-         'rsc')
+         'rsc', 'print')
 
 
 def die(msg):

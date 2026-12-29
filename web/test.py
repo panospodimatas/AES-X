@@ -90,6 +90,11 @@ CASES.append(('folder', 'env=AXTRACE=1&scheme=light&steps=' + FOLDER_STEPS,
                'folder: 3 files: LangForm.xfm, po, strings.msg', 'folder: wrote NOTE.TXT',
                'AXW folder: wrote /home/web_user/lang/NOTE.TXT 32 bytes', 'ended'],
               ['~steps: timeout', '~steps: no place', '~error:', '~not written'], 60, 'axfolder', 'AESXCL: ended'))
+# A13 V6: a PDF of a program's pages (demo\print.c), AESXCL's own print dialog, Return its OK
+CASES.append(('print', 'env=AXTRACE=1&scheme=light&inject=' + 'wait:3000;key:1C0D;wait:1000',
+              ['printers: ok', 'setup: ok', 'job: ok', 'page 1: ok', 'page 2: ok', "form's image: ok",
+               "job's end: ok", 'file: ok', 'thrown away: ok', 'dialog: 1 PDF file, pages 2 2-5, copies 3, orientation 2, paper 9, 2970x2100', 'ended'],
+              ['FAIL', '~error:'], 60, 'print', 'AESXCL: ended'))
 # W6: Notepad's own copy and paste (Scintilla's text through AESXCL's clipboard, GEM's scrap): typed, Ctrl+A, Ctrl+C,
 # " and paste" pasted after it; the case ends with its steps (Notepad would ask to save the change)
 NOTEPAD_CLIP_STEPS = ';'.join([

@@ -333,6 +333,19 @@ def basic(exe):
     line, ch = place(fedited, '    db.OpenRecordset "a", ')
     got = lsp.at('signatureHelp', frm, line, ch)
     check('basic: OpenRecordset\'s arguments (A13 V6)', got is not None and got['signatures'][0]['label'].startswith('OpenRecordset(') and got['activeParameter'] == 1, got)
+    fedited = ftext.replace('    Unload Me', '    Unload Me\n    Printer.New\n    Printer.Font.Na\n    Printers(0).Dev\n    PrintF\n    Printer.PaintPicture p, ')
+    lsp.change(frm, fedited)
+    lsp.diagnostics()
+    for at, want in (('    Printer.New', ['NewPage']), ('    Printer.Font.Na', ['Name']), ('    Printers(0).Dev', ['DeviceName'])):
+        line, ch = place(fedited, at)
+        got = labels(lsp.at('completion', frm, line, ch))
+        check('basic: a printer\'s members, %s (A13 V6)' % at.strip(), got == want, got)
+    line, ch = place(fedited, '    PrintF')
+    got = labels(lsp.at('completion', frm, line, ch))
+    check('basic: PrintForm (A13 V6)', 'PrintForm' in got, got)
+    line, ch = place(fedited, '    Printer.PaintPicture p, ')
+    got = lsp.at('signatureHelp', frm, line, ch)
+    check('basic: Printer.PaintPicture\'s arguments (A13 V6)', got is not None and got['signatures'][0]['label'].startswith('PaintPicture(') and got['activeParameter'] == 1, got)
     check('basic: shutdown, exit 0', lsp.end() == 0)
 
 

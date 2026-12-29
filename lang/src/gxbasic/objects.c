@@ -463,6 +463,18 @@ void em_set(Ctx *ctx, Stmt *st)
                 em_out(ctx, "%s;", c.c);
             return;
         }
+        else if (s == NULL && st->a->suffix == 0 && gx_eq(st->a->s, "Printer"))
+        {
+            /* (A13 V6) Set Printer = another of Printers */
+            Ty t;
+            memset(&t, 0, sizeof(t));
+            t.k = TY_OBJECT;
+            t.tname = "Printer";
+            rhs = em_objconv(ctx, em_objectx(ctx, st->b), t, st->b->line, st->b->col);
+            if (rhs.ok)
+                em_out(ctx, "gx_setprinter(%s);", rhs.c);
+            return;
+        }
         else if (s != NULL || !em_formvar(ctx, st->a->s, &lhs))
         {
             lhs = em_ex(ctx, st->a);

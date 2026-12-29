@@ -91,6 +91,23 @@ void gxitems_free(GxItems **items);         /* before its control goes */
 /* An event's argument as an object: a list view's row clicked, its column (at: from 1); NULL none; the caller's to free */
 GxObj *gxitems_event(GxItems **items, const GxBind *b, int32_t event, int32_t at);
 
+/* ---- gxprint.c (A13 V6): the Printer ---- */
+
+GxDraw *gxdraw_page(AxControl *page);       /* gxdraw.c: a printer's page: twips until it has another ScaleMode */
+void gxdraw_dpi(GxDraw *g, int dpi);
+int gxgui_hidden(void);                     /* gxgui.c: no window is shown (GXRT_GUI_HIDDEN) */
+/* FontName ... FontStrikethru, ForeColor of an AESXCL control as VB6's */
+int gxgui_look(AxControl *a, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result);
+void gxprint_init(void);
+void gxprint_form(AxControl *form);         /* PrintForm */
+
+typedef struct _gxprintdlg_t                /* CommonDialog's, for ShowPrinter */
+{
+    int32_t flags, copies, from, to, min, max, orientation;
+    int set;                                /* PrinterDefault: the Printer is the one chosen */
+} GxPrintDlg;
+int gxprint_dialog(GxPrintDlg *d);          /* 1 chosen, 0 cancelled, -1 it could not open */
+
 AxControl *gxgui_control(GxObj *o);         /* gxgui.c: a form's control's, a form's AESXCL one; NULL neither */
 
 /* What the user did, its own first (a folder list's double click opens the folder): 1 when it was its */

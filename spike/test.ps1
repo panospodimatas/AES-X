@@ -175,6 +175,11 @@ Invoke-Case 'lang' 'wait:400;wshot:t-lang-el.png;wait:700;wshot:t-lang-de.png;wa
     'system language: ok', 'pack read: ok', 'words: ok', 'fuzzy not used: ok', 'formats: ok', 'added: ok', 'el: form: ok',
     'el: items: ok', 'de: form: ok', 'de: items, index kept: ok', 'de: in code: ok', 'de: words: ok', 'en: form: ok',
     'en: in code: ok', 'en: own words: ok', 'system again: ok', 'ended') 'lang.exe' $null @('FAIL')
+# A13 V6: print.exe -- two pages and the form's picture into a PDF, a job thrown away, AESXCL's own print dialog, Return
+# its OK
+Invoke-Case 'print' 'wait:3000;wshot:t-print.png;key:1C0D;wait:600' @(
+    "printers: ok", "setup: ok", "job: ok", "page 1: ok", "page 2: ok", "form's image: ok",
+    "job's end: ok", "file: ok", "thrown away: ok", "dialog: 1 PDF file, pages 2 2-5, copies 3, orientation 2, paper 9, 2970x2100", "ended") 'print.exe' $null @('FAIL')
 # A3e: tools.exe -- the tool bar (a button; Bold, a check button, down and up; Center of a group of three),
 # speed buttons in a group, the bitmap buttons (OK by a click and by Return as the default; Close closes)
 Invoke-Case 'tools' 'wait:1200;clickw:13,14;clickw:90,14;wait:150;clickw:90,14;wait:150;clickw:167,14;wait:150;clickw:60,73;wait:150;clickw:150,73;wait:150;clickw:60,114;wait:150;key:1C0D;wait:200;clickw:150,114;wait:300' @(

@@ -48,6 +48,10 @@ HELLO = [
     {'name': 'popup-file', 'exe': 'HELLO.PRG', 'arg': [],
      'script': 'wait:900;pick:2;menu:13;wait:900;file:win.ini;menu:10;wait:2500;menu:15',
      'expect': ['popup: 1, item 12', '~fsel: button 1 path ', '~ file win.ini', 'ended'], 'absent': []},
+    # (A13 V6) demo\print.c: a PDF of its pages, AESXCL's own print dialog, Return its OK
+    {'name': 'print', 'exe': 'AXPRINT.PRG', 'arg': [], 'script': 'wait:6000;key:1C0D;wait:1500',
+     'expect': ['printers: ok', 'setup: ok', 'job: ok', 'page 1: ok', 'page 2: ok', "form's image: ok",
+                "job's end: ok", 'file: ok', 'thrown away: ok', 'dialog: 1 PDF file, pages 2 2-5, copies 3, orientation 2, paper 9, 2970x2100', 'ended'], 'absent': ['FAIL']},
 ]
 
 

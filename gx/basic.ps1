@@ -50,6 +50,7 @@ function Build-Gui([string] $name, [string] $dir, [string[]] $sources) {
 # "' inject: STEPS" line runs shown instead, the AES's test script (spike\aes_win.c's AESW_INJECT) its user, and with
 # a "' trace: WORD" line AESXCL's trace lines of that word (AXTRACE) are in its output
 function Test-Gui([string] $what, [string] $exe, [string] $expected, [string] $hidden, [string] $inject = '', [string] $trace = '') {
+    $env:AXPRINT_OWN = '1'          # (AESXCL's own print dialog: Windows's waits for a person)
     if ($inject) { $env:AESW_INJECT = $inject; $hidden = $null }
     $env:GXRT_GUI_HIDDEN = $hidden
     $env:GXRT_LOCALE = 'en-US'

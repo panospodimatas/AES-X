@@ -243,6 +243,15 @@ SQL functions. Compared with Windows' own DAO 3.6 line for line: some 400 lines 
 queries; what differs is in `gxbasic.md`. In the compiler `rs!name` is the field's value but the Field itself where an
 object is meant (`Set f = rs!name`, `rs!name.Size`). Tests: `dbrecord`, `dbtables`, `dbquery`, `database`, gxlsp's.
 
+V6's last part done 2026-12-29: `Printer`, `Printers`, `PrintForm` and `ShowPrinter`. Printing is AESXCL's
+(`ax_print.h`, `ax_print.c`): a page is a control drawn on as a form is, in the printer's pixels, and a job takes the
+pages. `ax_print_win.c` has Windows's printers and dialog, `ax_print_gemx.c` CUPS's (Linux, the BSDs), the browser's
+(the web) and GemX's VDI; "PDF file" is the last printer of every system, its writer AESXCL's own (lines, fills and
+pictures as they are, text as masks at 600 dpi: any font, any script, not searchable). `gx\basic\gxprint.c` is VB6's
+object on it, `gxprinter.c` in gxrt what a program without forms sees of it. gxPascal has no `Printers` unit yet: it can
+be made on the same functions. Tests: `gui\printtest`, `gui\printinput` (Windows), `demo\print.c` in every kit's
+tests, gxlsp's. Not tried: a real printer, and GemX's.
+
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what
 changed.

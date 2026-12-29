@@ -57,6 +57,7 @@ void gx_init(int argc, char **argv)
 void gx_finish(void)
 {
     const char *leaks = getenv("GXRT_LEAKS");
+    gx_printer_end();
     i_files_end();
     gx_app_end();
     gx_errclear();

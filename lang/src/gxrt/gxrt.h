@@ -484,6 +484,22 @@ extern const GxClass gx_dbindexes_class;
 extern const GxClass gx_dbparameter_class;
 extern const GxClass gx_dbparameters_class;
 GxObj *gx_dbengine(void);
+/* VB6's Printer and Printers (gxprinter.c); what prints is the forms' (gx/basic/gxprint.c): NULL in a program without */
+typedef struct _gxprinting_t
+{
+    int32_t (*count)(void);
+    void *(*open)(int32_t at); /* -1: the default one */
+    void (*close)(void *p);
+    int (*invoke)(GxObj *o, void *p, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result);
+} GxPrinting;
+extern const GxPrinting *gx_printing;
+extern const GxClass gx_printer_class;
+extern const GxClass gx_printers_class;
+GxObj *gx_printer(void);  /* (the name Printer's: not the caller's to free) */
+GxObj *gx_printers(void);
+void gx_setprinter(GxObj *o); /* Set Printer = o */
+void *gx_printer_impl(GxObj *o);
+void gx_printer_end(void);
 /* MSXML's DOMDocument and what it gives (gxxml.c) */
 extern const GxClass gx_domdocument_class;
 extern const GxClass gx_domnode_class; /* (every node is one) */

@@ -1,0 +1,11 @@
+object Printing: TForm
+  Caption = 'Printing'
+  ClientWidth = 200
+  ClientHeight = 120
+  object Picture1: TPictureBox
+    Left = 8
+    Top = 8
+    Width = 80
+    Height = 60
+  end
+end

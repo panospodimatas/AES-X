@@ -99,6 +99,19 @@ APPS = [
      'script': 'wait:1500;file:pick;clickw:60,74;wait:1500;close',
      'expect': ['AESXCL: dialog Form1.FolderDialog1 folder', 'folder: /home/gate/axdemos/pick', 'folder: 1 files: a.txt',
                 'folder: wrote NOTE.TXT'], 'absent': []},
+    # (A13 V6) demo\print.c: a PDF of its pages, AESXCL's own print dialog, Return its OK
+    {'name': 'print', 'exe': 'axprint', 'arg': [], 'script': 'wait:3000;wshot:t-print.png;key:1C0D;wait:1000',
+     'expect': ['printers: ok', 'setup: ok', 'job: ok', 'page 1: ok', 'page 2: ok', "form's image: ok",
+                "job's end: ok", 'file: ok', 'thrown away: ok', 'dialog: 1 PDF file, pages 2 2-5, copies 3, orientation 2, paper 9, 2970x2100', 'ended'], 'absent': ['FAIL']},
+    # (its printers CUPS's: an lpstat and an lp of the test's own, that say what they are told)
+    {'name': 'print-lp', 'exe': 'axprint', 'arg': ['Office'],
+     'pre': r"""rm -rf bin lp.txt; mkdir bin; printf '#!/bin/sh\n[ "$1" = -e ] && { echo Home; echo Office; }\n"""
+            r"""[ "$1" = -d ] && echo "system default destination: Home"\nexit 0\n' > bin/lpstat; """
+            r"""printf '#!/bin/sh\nfor f; do :; done\nset -- "$@"\necho "lp: $*" | sed "s,-- .*,FILE," > lp.txt\n"""
+            r"""head -c 8 "$f" >> lp.txt; echo >> lp.txt\n' > bin/lp; chmod +x bin/lp bin/lpstat; export PATH=$PWD/bin:$PATH; """,
+     'script': 'wait:3000',
+     'expect': ['printer: Home, the default', 'printer: Office', 'printer: PDF file', 'setup: 1, 2970x2100', 'printed: 1',
+                'lp: -d Office -n 2 -t A job -o media=A4 -o sides=two-sided-long-edge FILE', '%PDF-1.4', 'ended'], 'absent': ['FAIL']},
 ]
 
 # -desktop: the same on the VM's desktop (its session's display and D-Bus: Xfce's), the dialogs the desktop portal's

@@ -8,6 +8,8 @@
 
 #include <gxrt/gxrt.h>
 #include <ncomp/ncdialog.h>
+#include "aesxcl.h"
+#include "gxbind.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -17,6 +19,7 @@ struct _dlg_t
     GxObj base;
     NCDlg c;
     gxbool cancelerror;
+    GxPrintDlg p;           /* (A13 V6) ShowPrinter's: Copies, FromPage, ToPage, Min, Max, Orientation, PrinterDefault */
 };
 
 /* VB6's cdlCancel: CancelError True and the user cancelled */
@@ -34,6 +37,7 @@ static void i_dlg_fields(GxObj *o)
 static void i_dlg_init(GxObj *o)
 {
     ncdlg_init(&((i_Dlg *)o)->c);
+    ((i_Dlg *)o)->p.copies = ((i_Dlg *)o)->p.orientation = ((i_Dlg *)o)->p.set = 1;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -149,7 +153,14 @@ static int i_dlg_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs,
         if (gx_ieq(name, "ShowHelp"))
             return 1;
         if (gx_ieq(name, "ShowPrinter"))
-            gx_errtext(5, "CommonDialog.ShowPrinter: gxBasic has no printing yet");
+        {
+            int r;
+            d->p.flags = c->flags;
+            r = gxprint_dialog(&d->p);
+            c->flags = d->p.flags;
+            i_done(d, r > 0 ? NCDLG_OK : r == 0 ? NCDLG_CANCEL : NCDLG_FAILED);
+            return 1;
+        }
     }
     if (gx_ieq(name, "FileTitle") && (kind & GX_GET) && nargs == 0)
     {
@@ -172,6 +183,11 @@ static int i_dlg_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs,
         c->color = (uint32_t)color;
         return 1;
     }
+    if (i_numprop(&d->p.copies, name, "Copies", kind, nargs, args, result) || i_numprop(&d->p.from, name, "FromPage", kind, nargs, args, result) ||
+        i_numprop(&d->p.to, name, "ToPage", kind, nargs, args, result) || i_numprop(&d->p.min, name, "Min", kind, nargs, args, result) ||
+        i_numprop(&d->p.max, name, "Max", kind, nargs, args, result) || i_numprop(&d->p.orientation, name, "Orientation", kind, nargs, args, result) ||
+        i_boolprop(&d->p.set, name, "PrinterDefault", kind, nargs, args, result))
+        return 1;
     if (gx_ieq(name, "CancelError"))
     {
         int ce = d->cancelerror != 0;

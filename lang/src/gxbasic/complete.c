@@ -95,7 +95,8 @@ static const char *i_DEBUG_MEMBERS[] = {"Print", NULL};
 static const char *i_COLL_MEMBERS[] = {"Add", "Count", "Item", "Remove", NULL};
 static const char *i_DLG_MEMBERS[] = {"CancelError", "Color", "DefaultExt", "DialogTitle", "FileName", "FileTitle", "Filter", "FilterIndex", "Flags",
                                       "FontBold", "FontItalic", "FontName", "FontSize", "FontStrikethru", "FontUnderline", "InitDir", "MaxFileSize",
-                                      "ShowColor", "ShowFont", "ShowOpen", "ShowSave", NULL};
+                                      "ShowColor", "ShowFont", "ShowOpen", "ShowPrinter", "ShowSave", "Copies", "FromPage", "Max", "Min", "Orientation",
+                                      "PrinterDefault", "ToPage", NULL};
 
 /* (A13 V6) Dictionary, FileSystemObject, RegExp and what they give: each member as a signature shows it; gives: the
  * class of its value */
@@ -239,6 +240,30 @@ static const struct
     {"Winsock", "PeekData(data, [type], [maxLen])", NULL}, {"Winsock", "Protocol As ProtocolConstants", NULL},
     {"Winsock", "RemoteHost As String", NULL}, {"Winsock", "RemoteHostIP() As String", NULL}, {"Winsock", "RemotePort As Long", NULL},
     {"Winsock", "SendData(data)", NULL}, {"Winsock", "SocketHandle() As Long", NULL}, {"Winsock", "State() As StateConstants", NULL},
+    {"Printer", "DeviceName() As String", NULL}, {"Printer", "DriverName() As String", NULL}, {"Printer", "Port() As String", NULL},
+    {"Printer", "FileName As String", NULL}, {"Printer", "Page() As Integer", NULL}, {"Printer", "NewPage()", NULL}, {"Printer", "EndDoc()", NULL},
+    {"Printer", "KillDoc()", NULL}, {"Printer", "Orientation As Integer", NULL}, {"Printer", "PaperSize As Integer", NULL},
+    {"Printer", "PaperBin As Integer", NULL}, {"Printer", "PrintQuality As Integer", NULL}, {"Printer", "ColorMode As Integer", NULL},
+    {"Printer", "Copies As Integer", NULL}, {"Printer", "Duplex As Integer", NULL}, {"Printer", "Zoom As Long", NULL}, {"Printer", "Width As Long", NULL},
+    {"Printer", "Height As Long", NULL}, {"Printer", "TwipsPerPixelX() As Single", NULL}, {"Printer", "TwipsPerPixelY() As Single", NULL},
+    {"Printer", "TrackDefault As Boolean", NULL}, {"Printer", "RightToLeft As Boolean", NULL}, {"Printer", "FontCount() As Integer", NULL},
+    {"Printer", "Fonts(Index As Integer) As String", NULL}, {"Printer", "Font As StdFont", "StdFont"}, {"Printer", "FontName As String", NULL},
+    {"Printer", "FontSize As Single", NULL}, {"Printer", "FontBold As Boolean", NULL}, {"Printer", "FontItalic As Boolean", NULL},
+    {"Printer", "FontUnderline As Boolean", NULL}, {"Printer", "FontStrikethru As Boolean", NULL}, {"Printer", "FontTransparent As Boolean", NULL},
+    {"Printer", "ForeColor As Long", NULL}, {"Printer", "FillColor As Long", NULL}, {"Printer", "FillStyle As Integer", NULL},
+    {"Printer", "DrawMode As Integer", NULL}, {"Printer", "DrawStyle As Integer", NULL}, {"Printer", "DrawWidth As Integer", NULL},
+    {"Printer", "CurrentX As Single", NULL}, {"Printer", "CurrentY As Single", NULL}, {"Printer", "ScaleMode As Integer", NULL},
+    {"Printer", "ScaleLeft As Single", NULL}, {"Printer", "ScaleTop As Single", NULL}, {"Printer", "ScaleWidth As Single", NULL},
+    {"Printer", "ScaleHeight As Single", NULL}, {"Printer", "Scale (x1, y1)-(x2, y2)", NULL},
+    {"Printer", "ScaleX(Width As Single, [FromScale], [ToScale]) As Single", NULL},
+    {"Printer", "ScaleY(Height As Single, [FromScale], [ToScale]) As Single", NULL}, {"Printer", "TextWidth(Str As String) As Single", NULL},
+    {"Printer", "TextHeight(Str As String) As Single", NULL}, {"Printer", "Print", NULL},
+    {"Printer", "Line [Step] (x1, y1) - [Step] (x2, y2), [color], [BF]", NULL},
+    {"Printer", "Circle [Step] (x, y), radius, [color], [start], [end], [aspect]", NULL}, {"Printer", "PSet [Step] (x, y), [color]", NULL},
+    {"Printer", "PaintPicture(Picture, X1, Y1, [Width1], [Height1], [X2], [Y2], [Width2], [Height2], [Opcode])", NULL},
+    {"Printers", "Count() As Long", NULL}, {"Printers", "Item(Index As Long) As Printer", "Printer"},
+    {"StdFont", "Name As String", NULL}, {"StdFont", "Size As Currency", NULL}, {"StdFont", "Bold As Boolean", NULL}, {"StdFont", "Italic As Boolean", NULL},
+    {"StdFont", "Underline As Boolean", NULL}, {"StdFont", "Strikethrough As Boolean", NULL}, {"StdFont", "Weight As Integer", NULL}, {"StdFont", "Charset As Integer", NULL},
     {"DBEngine", "Workspaces() As Workspace", "Workspaces"}, {"DBEngine", "Errors() As Errors", "Errors"},
     {"DBEngine", "OpenDatabase(Name As String, [Options], [ReadOnly], [Connect]) As Database", "Database"},
     {"DBEngine", "CreateDatabase(Name As String, Locale As String, [Option]) As Database", "Database"}, {"DBEngine", "BeginTrans()", NULL},
@@ -319,7 +344,7 @@ static const char *i_WORDS[] = {"Debug", "Err", "Open", "Close", "Input", "Line"
                                 "JSON", "DOMDocument", "IXMLDOMNode", "IXMLDOMElement", "IXMLDOMAttribute", "IXMLDOMText", "IXMLDOMComment",
                                 "IXMLDOMCDATASection", "IXMLDOMProcessingInstruction", "IXMLDOMNodeList", "IXMLDOMNamedNodeMap", "IXMLDOMParseError",
                                 "XMLHTTP", "ServerXMLHTTP", "WinHttpRequest", "Winsock", "Socket",
-                                "DBEngine", "Workspace", "Database", "Recordset", "Fields", "Field", "TableDefs", "TableDef", "Indexes", "Index",
+                                "Printer", "Printers", "DBEngine", "Workspace", "Database", "Recordset", "Fields", "Field", "TableDefs", "TableDef", "Indexes", "Index",
                                 "QueryDefs", "QueryDef", "Parameters", "Parameter", NULL};
 
 /*---------------------------------------------------------------------------*/
@@ -918,6 +943,10 @@ static Ref i_name(Place *pl, const char *name, Loc *loc)
         r.kind = R_LIB, r.lib = "JSON";
     else if (gx_eq(name, "DBEngine"))
         r.kind = R_LIB, r.lib = "DBEngine";
+    else if (gx_eq(name, "Printer"))
+        r.kind = R_LIB, r.lib = "Printer";
+    else if (gx_eq(name, "Printers"))
+        r.kind = R_LIB, r.lib = "Printers";
     return r;
 }
 

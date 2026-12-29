@@ -464,7 +464,29 @@ static const struct
             {"cdlOFNAllowMultiselect", 512, TY_LONG}, {"cdlOFNExtensionDifferent", 1024, TY_LONG}, {"cdlOFNPathMustExist", 2048, TY_LONG},
             {"cdlOFNFileMustExist", 4096, TY_LONG}, {"cdlOFNCreatePrompt", 8192, TY_LONG}, {"cdlOFNExplorer", 524288, TY_LONG},
             {"cdlOFNNoDereferenceLinks", 1048576, TY_LONG}, {"cdlOFNLongNames", 2097152, TY_LONG}, {"cdlCCRGBInit", 1, TY_LONG}, {"cdlCCFullOpen", 2, TY_LONG},
-            {"cdlCCPreventFullOpen", 4, TY_LONG}, {"cdlCFScreenFonts", 1, TY_LONG}, {"cdlCFPrinterFonts", 2, TY_LONG}, {"cdlCFBoth", 3, TY_LONG},
+            {"cdlCCPreventFullOpen", 4, TY_LONG}, {"cdlPDAllPages", 0, TY_LONG}, {"cdlPDSelection", 1, TY_LONG}, {"cdlPDPageNums", 2, TY_LONG}, {"cdlPDNoSelection", 4, TY_LONG},
+            {"cdlPDNoPageNums", 8, TY_LONG}, {"cdlPDCollate", 16, TY_LONG}, {"cdlPDPrintToFile", 32, TY_LONG}, {"cdlPDPrintSetup", 64, TY_LONG},
+            {"cdlPDNoWarning", 128, TY_LONG}, {"cdlPDReturnDC", 256, TY_LONG}, {"cdlPDReturnIC", 512, TY_LONG}, {"cdlPDReturnDefault", 1024, TY_LONG},
+            {"cdlPDHelpButton", 2048, TY_LONG}, {"cdlPDUseDevModeCopies", 262144, TY_LONG}, {"cdlPDDisablePrintToFile", 524288, TY_LONG},
+            {"cdlPDHidePrintToFile", 1048576, TY_LONG}, {"cdlPortrait", 1, TY_LONG}, {"cdlLandscape", 2, TY_LONG},
+            {"vbPRORPortrait", 1, TY_LONG}, {"vbPRORLandscape", 2, TY_LONG}, {"vbPRCMMonochrome", 1, TY_LONG}, {"vbPRCMColor", 2, TY_LONG},
+            {"vbPRDPSimplex", 1, TY_LONG}, {"vbPRDPHorizontal", 2, TY_LONG}, {"vbPRDPVertical", 3, TY_LONG}, {"vbPRPQDraft", -1, TY_LONG},
+            {"vbPRPQLow", -2, TY_LONG}, {"vbPRPQMedium", -3, TY_LONG}, {"vbPRPQHigh", -4, TY_LONG}, {"vbPRBNUpper", 1, TY_LONG},
+            {"vbPRBNLower", 2, TY_LONG}, {"vbPRBNMiddle", 3, TY_LONG}, {"vbPRBNManual", 4, TY_LONG}, {"vbPRBNEnvelope", 5, TY_LONG},
+            {"vbPRBNEnvManual", 6, TY_LONG}, {"vbPRBNAuto", 7, TY_LONG}, {"vbPRBNTractor", 8, TY_LONG}, {"vbPRBNSmallFmt", 9, TY_LONG},
+            {"vbPRBNLargeFmt", 10, TY_LONG}, {"vbPRBNLargeCapacity", 11, TY_LONG}, {"vbPRBNCassette", 14, TY_LONG}, {"vbPRPSLetter", 1, TY_LONG},
+            {"vbPRPSLetterSmall", 2, TY_LONG}, {"vbPRPSTabloid", 3, TY_LONG}, {"vbPRPSLedger", 4, TY_LONG}, {"vbPRPSLegal", 5, TY_LONG},
+            {"vbPRPSStatement", 6, TY_LONG}, {"vbPRPSExecutive", 7, TY_LONG}, {"vbPRPSA3", 8, TY_LONG}, {"vbPRPSA4", 9, TY_LONG},
+            {"vbPRPSA4Small", 10, TY_LONG}, {"vbPRPSA5", 11, TY_LONG}, {"vbPRPSB4", 12, TY_LONG}, {"vbPRPSB5", 13, TY_LONG},
+            {"vbPRPSFolio", 14, TY_LONG}, {"vbPRPSQuarto", 15, TY_LONG}, {"vbPRPS10x14", 16, TY_LONG}, {"vbPRPS11x17", 17, TY_LONG},
+            {"vbPRPSNote", 18, TY_LONG}, {"vbPRPSEnv9", 19, TY_LONG}, {"vbPRPSEnv10", 20, TY_LONG}, {"vbPRPSEnv11", 21, TY_LONG},
+            {"vbPRPSEnv12", 22, TY_LONG}, {"vbPRPSEnv14", 23, TY_LONG}, {"vbPRPSCSheet", 24, TY_LONG}, {"vbPRPSDSheet", 25, TY_LONG},
+            {"vbPRPSESheet", 26, TY_LONG}, {"vbPRPSEnvDL", 27, TY_LONG}, {"vbPRPSEnvC5", 28, TY_LONG}, {"vbPRPSEnvC3", 29, TY_LONG},
+            {"vbPRPSEnvC4", 30, TY_LONG}, {"vbPRPSEnvC6", 31, TY_LONG}, {"vbPRPSEnvC65", 32, TY_LONG}, {"vbPRPSEnvB4", 33, TY_LONG},
+            {"vbPRPSEnvB5", 34, TY_LONG}, {"vbPRPSEnvB6", 35, TY_LONG}, {"vbPRPSEnvItaly", 36, TY_LONG}, {"vbPRPSEnvMonarch", 37, TY_LONG},
+            {"vbPRPSEnvPersonal", 38, TY_LONG}, {"vbPRPSFanfoldUS", 39, TY_LONG}, {"vbPRPSFanfoldStdGerman", 40, TY_LONG},
+            {"vbPRPSFanfoldLglGerman", 41, TY_LONG}, {"vbPRPSUser", 256, TY_LONG},
+            {"cdlCFScreenFonts", 1, TY_LONG}, {"cdlCFPrinterFonts", 2, TY_LONG}, {"cdlCFBoth", 3, TY_LONG},
             {"cdlCFEffects", 256, TY_LONG}, {"cdlCFForceFontExist", 65536, TY_LONG}, {"cdlCFFixedPitchOnly", 16384, TY_LONG}, {"cdlCFTTOnly", 262144, TY_LONG},
             {"cdlCancel", 32755, TY_LONG},
             /* (A13 V3) DrawMode, DrawStyle, FillStyle, PaintPicture's, PopupMenu's, a list view's ... */
@@ -2163,6 +2185,20 @@ X em_builtin(Ctx *ctx, const char *name, char suffix, Vec *args, int line, int c
         t.k = TY_OBJECT;
         t.tname = "JSON";
         return em_oowned(ctx, "gx_oref(gx_json())", t);
+    }
+
+    if (suffix == 0 && (gx_eq(name, "Printer") || gx_eq(name, "Printers")))
+    {
+        /* (A13 V6) VB6's: a printer's page; the system's printers */
+        Ty t;
+        X x;
+        int all = gx_eq(name, "Printers");
+        *found = 1;
+        memset(&t, 0, sizeof(t));
+        t.k = TY_OBJECT;
+        t.tname = all ? "Printers" : "Printer";
+        x = em_oowned(ctx, all ? "gx_oref(gx_printers())" : "gx_oref(gx_printer())", t);
+        return args != NULL && args->n > 0 ? em_objcall(ctx, x, "Item", args, 3, 1, line, col) : x;
     }
 
     {

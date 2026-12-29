@@ -59,6 +59,7 @@ struct _gxdraw_t
     int32_t mode;
     double sl, st, sw, sh;
     int auto_size;
+    double dpi;         /* (A13 V6) a printer's page: its pixels an inch; else 96 */
 };
 
 /* LoadPicture's, and what Picture gives */
@@ -755,6 +756,7 @@ GxDraw *gxdraw_create(const int32_t kind, AxControl *c, const GxCtlDef *def, voi
     g->fire = fire;
     g->ctl = ctl;
     g->mode = 3;
+    g->dpi = 96;
     g->auto_size = kind == GXK_PICTURE && i_get(c, "AutoSize", 0) != 0;
     /* its picture: the form's (the .xfm's Picture.Data), or the table's (a form of gxPascal's) */
     if (def->picture != NULL && def->npicture != NULL)
@@ -820,6 +822,18 @@ GxDraw *gxdraw_form(AxControl *form)
     return gxdraw_create(GXK_PICTURE, form, &none, NULL, NULL);
 }
 
+GxDraw *gxdraw_page(AxControl *page)
+{
+    GxDraw *g = gxdraw_form(page);
+    g->mode = 1;
+    return g;
+}
+
+void gxdraw_dpi(GxDraw *g, int dpi)
+{
+    g->dpi = dpi;
+}
+
 void gxdraw_like(GxDraw *g, const GxDraw *of)
 {
     if (g == NULL || of == NULL || g->kind != of->kind)
@@ -879,7 +893,7 @@ static double i_unit(const GxDraw *g, int64_t mode, int across)
     static const double units[] = {0, 1 / 15.0, 96 / 72.0, 1, 0, 96, 96 / 25.4, 96 / 2.54, 96 / 2540.0, 1, 1};
     if (mode == 0)
         return across ? i_num(g->c, "ScaleWidth") / g->sw : i_num(g->c, "ScaleHeight") / g->sh;
-    return mode == 4 ? (across ? 8 : 16) : units[mode];
+    return mode == 3 || mode > 8 ? 1 : (mode == 4 ? (across ? 8 : 16) : units[mode]) * g->dpi / 96;
 }
 
 static double i_px(const GxDraw *g, double v, int across)      /* a place in its coordinates, in pixels */
@@ -1063,7 +1077,7 @@ static int i_pen_invoke(GxDraw *g, const char *name, int32_t kind, int32_t nargs
 static void i_paintpicture(GxDraw *g, int32_t nargs, GxVar *args)
 {
     const i_Pic *p = i_picof(args[0]);
-    double v[8];                            /* x1, y1, width1, height1, x2, y2, width2, height2 in pixels */
+    double v[8], k = g->dpi / 96;           /* x1, y1, width1, height1, x2, y2, width2, height2 in pixels (the last four the picture's) */
     int64_t rop = nargs > 9 && i_given(args[9]) ? gx_v2ll(args[9]) : 0xCC0020;
     int n[8];
     uint32_t *part;
@@ -1074,9 +1088,9 @@ static void i_paintpicture(GxDraw *g, int32_t nargs, GxVar *args)
         if (i < 2)
             v[i] = i_px(g, gx_v2d(args[1 + i]), i == 0);
         else if (1 + i < nargs && i_given(args[1 + i]))
-            v[i] = gx_v2d(args[1 + i]) * fabs(i_unit(g, g->mode, i % 2 == 0));
+            v[i] = gx_v2d(args[1 + i]) * fabs(i_unit(g, g->mode, i % 2 == 0)) / (i < 4 ? 1 : k);
         else if (i < 4)
-            v[i] = i == 2 ? p->w : p->h;
+            v[i] = (i == 2 ? p->w : p->h) * k;
     for (int i = 0; i < 8; ++i)
     {
         if (!(fabs(v[i]) < 32768))

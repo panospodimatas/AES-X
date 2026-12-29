@@ -223,8 +223,8 @@ before them.
 - `PopupMenu menu[, flags[, x[, y]]]`: a menu of its menu bar, one hidden with
   `Visible = False` too, where the mouse is or at x, y; the chosen item's Click
   comes before the next line. The flags do nothing;
-- `SetFocus`, `ZOrder`, `Refresh`; `Icon` is kept and not shown. `PrintForm` is
-  not there.
+- `SetFocus`, `ZOrder`, `Refresh`; `Icon` is kept and not shown;
+- `PrintForm`: the form as it is on the screen, on a page of its own (Printing).
 
 **Drawing (A13), on a form and on a picture box:**
 
@@ -654,6 +654,50 @@ of several tables is read only: change them with `Execute`. The rows are read
 when it is opened (`Requery` reads them again). A sum of a CURRENCY column is a
 Double. There is no ADO (`ADODB`) and no Data control.
 
+## Printing
+
+`Printer` is a page to draw on, as in VB6, with the form's drawing methods. A
+program with a form has it (in one without, it is error 482):
+
+```vb
+Private Sub Command1_Click()
+    Printer.FontName = "Arial"
+    Printer.FontSize = 24
+    Printer.Print "Invoice"
+    Printer.FontSize = 11
+    Printer.Line (1440, 1200)-(9000, 1200)         ' twips: 1440 an inch
+    Printer.CurrentY = 1500
+    Printer.Print "Coffee", Format$(12.5, "Currency")
+    Printer.PaintPicture Image1.Picture, 7000, 200
+    Printer.NewPage
+    Printer.Print "Page"; Printer.Page
+    Printer.EndDoc                                  ' now it is printed
+End Sub
+```
+
+- `Print`, `Line`, `Circle`, `PSet`, `PaintPicture`, `CurrentX`, `CurrentY`, `TextWidth`,
+  `TextHeight`, the fonts, colours, styles and scales are a form's; `ScaleMode` starts
+  as `vbTwips`. A `Print` that does not fit under the last line begins a new page.
+- `NewPage`, `EndDoc`, `KillDoc`, `Page`. What was not ended is printed as the program
+  ends.
+- `Orientation`, `PaperSize`, `Width`, `Height`, `Copies`, `ColorMode`, `Duplex`, `PaperBin`,
+  `PrintQuality`, with VB6's constants (`vbPRORLandscape`, `vbPRPSA4` ...). They are set
+  before the page is drawn on (error 396 after); one the printer has not is error 483.
+- `Printers` has the system's printers: `For Each p In Printers`, `Printers(i)`,
+  `Printers.Count`; `Set Printer = Printers(1)` chooses one. `DeviceName`, `DriverName`,
+  `Port`.
+- **PDF:** the last of the printers is `PDF file`, on every system. `Printer.FileName`
+  (gxBasic's own) is where the file goes, with any other printer too; without it the
+  user is asked.
+- **The print dialog** is CommonDialog's `ShowPrinter`: `Copies`, `FromPage`, `ToPage`,
+  `Min`, `Max`, `Orientation` and the `cdlPD` flags. What the user chooses is `Printer`'s
+  from then on, unless `PrinterDefault` is False. On Windows it is Windows's own,
+  elsewhere AESXCL's.
+- `PrintForm` prints a form as the screen shows it. On the Atari there is none (error
+  482), and its only printer is `PDF file`.
+
+On Linux and the BSDs the printers are CUPS's (`lpstat` and `lp` are used).
+
 ## VB6's toolbox in gxBasic
 
 The 20 controls of VB6's toolbox, and what gxBasic has for each (its own members;
@@ -745,7 +789,8 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (dst As Any,
   `AutoRedraw` says (Paint's drawing is what is not kept), and a Picture's
   `Width` and `Height` are pixels, not HiMetric. Setting `BackColor` does not
   wipe what was drawn: `Cls` does.
-- **Printing** is not there yet: no `Printer`, no `ShowPrinter`.
+- **A printed text** in a PDF is drawn, not written: it cannot be searched or copied.
+  `Printer.hDC` and `Zoom` other than 100 are not there.
 
 ## On Linux
 
@@ -812,6 +857,8 @@ the program does there, where it differs:
   program without forms they are the browser's `alert`, `confirm` and
   `prompt`. The CommonDialog's `ShowOpen`, `ShowSave`, `ShowColor` and
   `ShowFont` are cancelled: a page cannot browse the computer's files.
+- **Printing:** `Printers` has "Browser", which opens the browser's own print
+  window with the finished pages, and "PDF file", a file in memory.
 - **One modal window at a time:** a modal form, `MsgBox` or `InputBox` opened
   from another waits in the browser's way (the second `MsgBox` becomes the
   browser's question; a second modal form shows without waiting).
@@ -847,6 +894,7 @@ the debugger. What it does there, where it differs from Windows:
   `ShowOpen` and `ShowSave` are GEM's file selector (one file, the filter's
   first pattern), `ShowColor` its colour selector and `ShowFont` its font
   selector.
+- **Printing:** the printers are those of GemX's VDI.
 - **App, Clipboard, Screen:** `App.Path` and `App.EXEName` come from the
   program's file. The Clipboard is GEM's scrap, `SCRAP.TXT` in the AES's
   scrap folder (`~/.local/share/gemx/clipboard`). The Screen is the AES's

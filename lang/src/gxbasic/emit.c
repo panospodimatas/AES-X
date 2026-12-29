@@ -1059,6 +1059,7 @@ static const struct
               {"IXMLDOMNodeList", "gx_domnodelist_class", "a node's childNodes or selectNodes"}, {"IXMLDOMSelection", "gx_domselection_class", "a node's selectNodes"},
               {"IXMLDOMNamedNodeMap", "gx_domnamednodemap_class", "an element's attributes"},
               {"IXMLDOMParseError", "gx_domparseerror_class", "a DOMDocument's parseError"},
+              {"Printer", "gx_printer_class", "Printers(i)"}, {"Printers", "gx_printers_class", "Printers"},
               {"DBEngine", "gx_dbengine_class", NULL}, {"Workspace", "gx_workspace_class", "DBEngine.Workspaces(0)"}, {"Workspaces", "gx_workspaces_class", "DBEngine.Workspaces"},
               {"Errors", "gx_dberrors_class", "DBEngine.Errors"}, {"Error", "gx_dberror_class", "DBEngine.Errors"},
               {"Database", "gx_database_class", "OpenDatabase or CreateDatabase"}, {"Databases", "gx_databases_class", "a Workspace's Databases"},
@@ -2226,7 +2227,7 @@ static const char *const i_FORM_OWN[] = {
     "ActiveControl", "AutoRedraw", "BackColor", "Caption", "Circle", "Cls", "Controls", "CurrentX", "CurrentY", "DrawMode", "DrawStyle",
     "DrawWidth", "Enabled", "FillColor", "FillStyle", "Font", "FontBold", "FontItalic", "FontName", "FontSize", "FontStrikethru",
     "FontUnderline", "ForeColor", "Height", "Hide", "hWnd", "Icon", "Image", "KeyPreview", "Left", "Line", "MousePointer", "Move",
-    "Name", "PaintPicture", "Picture", "Point", "PopupMenu", "PSet", "Refresh", "Scale", "ScaleHeight", "ScaleLeft", "ScaleMode",
+    "Name", "PaintPicture", "Picture", "Point", "PopupMenu", "PrintForm", "PSet", "Refresh", "Scale", "ScaleHeight", "ScaleLeft", "ScaleMode",
     "ScaleTop", "ScaleWidth", "ScaleX", "ScaleY", "SetFocus", "Show", "Tag", "TextHeight", "TextWidth", "Top", "Visible", "Width",
     "WindowState", "ZOrder", NULL};
 
