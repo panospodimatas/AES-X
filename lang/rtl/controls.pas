@@ -279,6 +279,7 @@ type
     procedure SetParentFont(Value: Boolean);
     function GetParentColor: Boolean;
     procedure SetParentColor(Value: Boolean);
+    procedure SetFlag(const AName: string; Value: Boolean);
     function GetBoundsRect: TRect;
     procedure SetBoundsRect(const Value: TRect);
     function GetClientRect: TRect;
@@ -886,12 +887,17 @@ begin
   Result := GetFlag('ParentFont');
 end;
 
-procedure TControl.SetParentFont(Value: Boolean);
+procedure TControl.SetFlag(const AName: string; Value: Boolean);
 var
   N: Integer;
 begin
   N := Ord(Value);
-  npg_ctl_member(GetHandle, 'ParentFont', 1, @N, nil);
+  npg_ctl_member(GetHandle, AName, 1, @N, nil);
+end;
+
+procedure TControl.SetParentFont(Value: Boolean);
+begin
+  SetFlag('ParentFont', Value);
 end;
 
 function TControl.GetParentColor: Boolean;
@@ -900,11 +906,8 @@ begin
 end;
 
 procedure TControl.SetParentColor(Value: Boolean);
-var
-  N: Integer;
 begin
-  N := Ord(Value);
-  npg_ctl_member(GetHandle, 'ParentColor', 1, @N, nil);
+  SetFlag('ParentColor', Value);
 end;
 
 { its font as it is now (its Parent's, until it has its own); a change of it is the control's }
@@ -1038,22 +1041,22 @@ end;
 
 function TControl.GetEnabled: Boolean;
 begin
-  Result := NCGet(Self, 'Enabled', nil, 0).I <> 0;
+  Result := GetFlag('Enabled');
 end;
 
 procedure TControl.SetEnabled(Value: Boolean);
 begin
-  NCSet(Self, 'Enabled', NCArgB(Value));
+  SetFlag('Enabled', Value);
 end;
 
 function TControl.GetVisible: Boolean;
 begin
-  Result := NCGet(Self, 'Visible', nil, 0).I <> 0;
+  Result := GetFlag('Visible');
 end;
 
 procedure TControl.SetVisible(Value: Boolean);
 begin
-  NCSet(Self, 'Visible', NCArgB(Value));
+  SetFlag('Visible', Value);
 end;
 
 function TControl.GetHandle: Pointer;

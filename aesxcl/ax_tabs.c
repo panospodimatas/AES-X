@@ -194,6 +194,14 @@ void ax_pages_layout(AxControl *c)
     }
 }
 
+void ax_page_gone(AxControl *c, int i)
+{
+    struct tabsdata *d = c->ud;
+    if (i < d->index)
+        d->index--;
+    ax_pages_layout(c);
+}
+
 int ax_pages_key(AxControl *form, AxControl *a, int back)
 {
     AxControl *pc = NULL;

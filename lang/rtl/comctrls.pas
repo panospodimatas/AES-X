@@ -22,6 +22,7 @@ type
 
 {$DEFINE NC_OWN_TProgressBar}
 {$DEFINE NC_OWN_TUpDown}
+{$DEFINE NC_OWN_TPageControl}
 {$I nccomctrls.inc}
 
 type
@@ -32,6 +33,39 @@ type
   public
     procedure StepBy(Delta: Integer);
     property Style: TProgressBarStyle read FStyle write SetStyle;
+  end;
+
+  TPageControl = class;
+
+  { a page control's page: one the program makes shows as its PageControl (or Parent) is set }
+  TTabSheet = class(TWinControl)
+  private
+    function GetCaption: string;
+    procedure SetCaption(const Value: string);
+    function GetPageControl: TPageControl;
+    procedure SetPageControl(Value: TPageControl);
+    function GetPageIndex: Integer;
+  public
+    class function NCWord: string; override;
+    { its tab's words }
+    property Caption: string read GetCaption write SetCaption;
+    property PageControl: TPageControl read GetPageControl write SetPageControl;
+    { which of its page control's it is; -1: it has none }
+    property PageIndex: Integer read GetPageIndex;
+  end;
+
+  TPageControl = class(TCustomPageControl)
+  private
+    function GetPage(Index: Integer): TTabSheet;
+    function GetActivePage: TTabSheet;
+    procedure SetActivePage(Value: TTabSheet);
+  public
+    procedure SelectNextPage(GoForward: Boolean);
+    { an .xfm's pages too: each an object as it is first asked for }
+    property Pages[Index: Integer]: TTabSheet read GetPage;
+    property ActivePage: TTabSheet read GetActivePage write SetActivePage;
+    { the user chose another page }
+    property OnChange: TNotifyEvent read FOnChange write FOnChange;
   end;
 
   TUpDown = class(TCustomUpDown)
@@ -64,6 +98,86 @@ procedure npg_progress_undefined(Ctl: Pointer; On: Integer); external;
 implementation
 
 {$I nccomctrls_imp.inc}
+
+function npg_bind_sheet(Pages: Pointer; Index: Integer; Obj: Pointer): Pointer; external;
+function npg_sheet(Pages: Pointer; Index: Integer): Pointer; external;
+function npg_sheet_index(Sheet: Pointer): Integer; external;
+function npg_ctl_member(Ctl: Pointer; const Name: string; ASet: Integer; Num, Str: Pointer): Integer; external;
+
+{ TTabSheet }
+
+class function TTabSheet.NCWord: string;
+begin
+  Result := 'TTabSheet';
+end;
+
+function TTabSheet.GetCaption: string;
+begin
+  Result := '';
+  npg_ctl_member(Handle, 'Caption', 0, nil, @Result);
+end;
+
+procedure TTabSheet.SetCaption(const Value: string);
+var
+  S: string;
+begin
+  S := Value;
+  npg_ctl_member(Handle, 'Caption', 1, nil, @S);
+end;
+
+function TTabSheet.GetPageControl: TPageControl;
+begin
+  Result := TPageControl(Parent);
+end;
+
+procedure TTabSheet.SetPageControl(Value: TPageControl);
+begin
+  Parent := Value;
+end;
+
+function TTabSheet.GetPageIndex: Integer;
+begin
+  if Parent = nil then
+    Exit(-1);
+  Result := npg_sheet_index(Handle);
+end;
+
+{ TPageControl }
+
+function TPageControl.GetPage(Index: Integer): TTabSheet;
+begin
+  if (Index < 0) or (Index >= PageCount) then
+    raise EListError.CreateFmt('List index out of bounds (%d)', [Index]);
+  Result := TTabSheet(npg_sheet(Handle, Index));
+  if Result = nil then
+  begin
+    { (no component owns it: it goes with the page control) }
+    Result := TTabSheet.Create(nil);
+    Result.NPAttach(npg_bind_sheet(Handle, Index, Result));
+  end;
+end;
+
+function TPageControl.GetActivePage: TTabSheet;
+begin
+  Result := nil;
+  if (ActivePageIndex >= 0) and (ActivePageIndex < PageCount) then
+    Result := GetPage(ActivePageIndex);
+end;
+
+procedure TPageControl.SetActivePage(Value: TTabSheet);
+begin
+  if (Value <> nil) and (Value.Parent = Self) then
+    ActivePageIndex := Value.PageIndex;
+end;
+
+procedure TPageControl.SelectNextPage(GoForward: Boolean);
+begin
+  if PageCount > 0 then
+    if GoForward then
+      ActivePageIndex := (ActivePageIndex + 1) mod PageCount
+    else
+      ActivePageIndex := (ActivePageIndex + PageCount - 1) mod PageCount;
+end;
 
 { TProgressBar }
 

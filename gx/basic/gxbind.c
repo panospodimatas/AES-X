@@ -243,6 +243,23 @@ int gxbind_new(GxBind *b, const char *word, GxFire fire, void *data)
     return 1;
 }
 
+AxControl *gxbind_nowhere_sheet(void)
+{
+    static AxControl *pages;
+    if (pages == NULL)
+        pages = ax_create(AX_PAGECONTROL, i_owner(), NULL);
+    return pages;
+}
+
+void gxbind_sheet(GxBind *b, AxControl *sheet, GxFire fire, void *data)
+{
+    memset(b, 0, sizeof(*b));
+    b->kind = (int32_t)NC_KIND_LAYOUT;
+    b->fire = fire;
+    b->data = data;
+    nctl_init(&b->nc, NULL, sheet != NULL ? sheet : ax_create(AX_TABSHEET, gxbind_nowhere_sheet(), NULL));
+}
+
 AxControl *gxbind_nowhere(void)
 {
     return i_owner();

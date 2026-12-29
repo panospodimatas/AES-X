@@ -362,6 +362,7 @@ extern const struct ax_class ax_trackbar_class, ax_progress_class, ax_updown_cla
     ax_splitter_class, ax_bevel_class, ax_tabs_class;
 int ax_tab_height(void);
 void ax_pages_layout(AxControl *pages);     /* its sheets: the client's size, the active one alone shown */
+void ax_page_gone(AxControl *c, int i);      /* page i left it: the page that shows stays the same one */
 int ax_pages_key(AxControl *form, AxControl *active, int back);   /* Ctrl+Tab: 1 a page changed */
 struct ax_strings *ax_tabs_items(const AxControl *c);
 struct ax_strings *ax_status_items(const AxControl *c);

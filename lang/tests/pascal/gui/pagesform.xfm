@@ -1,0 +1,45 @@
+object Paged: TPaged
+  Caption = 'Pages'
+  ClientWidth = 320
+  ClientHeight = 240
+  OnCreate = FormCreate
+  object tabs: TPageControl
+    Left = 10
+    Top = 12
+    Width = 200
+    Height = 120
+    object One: TTabSheet
+      Caption = 'One'
+      object first: TButton
+        Left = 5
+        Top = 5
+        Width = 80
+        Height = 25
+        Caption = 'First'
+        OnClick = Pressed
+      end
+    end
+    object Two: TTabSheet
+      Caption = 'Two'
+      object second: TEdit
+        Left = 5
+        Top = 5
+        Width = 80
+        Height = 23
+      end
+    end
+  end
+  object side: TPanel
+    Left = 220
+    Top = 12
+    Width = 80
+    Height = 60
+    object inside: TLabel
+      Left = 4
+      Top = 4
+      Width = 60
+      Height = 17
+      Caption = 'In'
+    end
+  end
+end

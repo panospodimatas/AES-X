@@ -67,6 +67,9 @@ void npg_free(void *p);
 
 void *npg_bind(const void *defs, int32_t index, void *nf, void *layout, void *window, void *obj);
 void *npg_bind_alone(GxStr word, void *obj);
+void *npg_bind_sheet(void *pages, int32_t index, void *obj);    /* (A13 V7) an .xfm's page, first asked for */
+void *npg_sheet(void *pages, int32_t index);        /* its object; index < 0: the page that shows */
+int32_t npg_sheet_index(void *sheet);
 void npg_unbind(void *bind);
 enum { NPG_GET = 1, NPG_SET = 2, NPG_CALL = 3 };
 int32_t npg_member(void *bind, GxStr name, int32_t op, const void *args, int32_t nargs, void *out);

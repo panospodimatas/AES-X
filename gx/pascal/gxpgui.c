@@ -372,7 +372,7 @@ static void i_OnKeyUp(AxControl *s, uint16_t *key, unsigned ks, void *data) { (v
 
 static void i_listen(i_PBind *p)
 {
-    static const int32_t all[] = {NC_EV_CLICK, NC_EV_DBLCLICK, NC_EV_GOTFOCUS, NC_EV_LOSTFOCUS, NC_EV_KEYPRESS};
+    static const int32_t all[] = {NC_EV_CLICK, NC_EV_CHANGE, NC_EV_DBLCLICK, NC_EV_GOTFOCUS, NC_EV_LOSTFOCUS, NC_EV_KEYPRESS};
     AxControl *c = nctl_control(&p->b.nc);
     int seen = c != NULL && ax_kind(c) < AX_TIMER;
     gxbind_want_all(&p->b);
@@ -406,7 +406,9 @@ void *npg_bind_alone(GxStr word, void *obj)
 {
     i_PBind *p = calloc(1, sizeof(i_PBind));
     p->hook = i_hook(obj);
-    if (!gxbind_alone(&p->b, gx_cstr(word), i_fire, p) && !gxbind_new(&p->b, gx_cstr(word), i_fire, p))
+    if (gx_cstr(word) != NULL && strcmp(gx_cstr(word), "TTabSheet") == 0)
+        gxbind_sheet(&p->b, NULL, i_fire, p);
+    else if (!gxbind_alone(&p->b, gx_cstr(word), i_fire, p) && !gxbind_new(&p->b, gx_cstr(word), i_fire, p))
     {
         p->hook->obj = NULL;
         free(p);
@@ -414,6 +416,39 @@ void *npg_bind_alone(GxStr word, void *obj)
     }
     i_listen(p);
     return p;
+}
+
+void *npg_bind_sheet(void *pages, int32_t index, void *obj)
+{
+    i_PBind *p;
+    if (pages == NULL || index < 0 || index >= ax_page_count(pages))
+        return NULL;
+    p = calloc(1, sizeof(i_PBind));
+    p->hook = i_hook(obj);
+    gxbind_sheet(&p->b, ax_page(pages, index), i_fire, p);
+    i_listen(p);
+    return p;
+}
+
+void *npg_sheet(void *pages, int32_t index)
+{
+    if (pages == NULL || index >= ax_page_count(pages))
+        return NULL;
+    return i_obj(index < 0 ? ax_active_page(pages) : ax_page(pages, index));
+}
+
+int32_t npg_sheet_index(void *sheet)
+{
+    const AxControl *pages = sheet != NULL ? ax_parent(sheet) : NULL;
+    for (int i = 0; pages != NULL && i < ax_page_count(pages); i++)
+        if (ax_page(pages, i) == sheet)
+            return i;
+    return -1;
+}
+
+static AxControl *i_nowhere(const AxControl *c)
+{
+    return ax_kind(c) == AX_TABSHEET ? gxbind_nowhere_sheet() : gxbind_nowhere();
 }
 
 static int i_going(const AxControl *c)
@@ -464,7 +499,7 @@ void npg_unbind(void *bind)
     form = ax_form_of(c);
     ax_set_visible(c, 0);
     if (form != gxbind_nowhere())
-        ax_set_parent(c, gxbind_nowhere());
+        ax_set_parent(c, i_nowhere(c));
     if (i_NTRASH == i_ROOMTRASH)
         i_TRASH = realloc(i_TRASH, sizeof(i_PBind *) * (size_t)(i_ROOMTRASH = i_ROOMTRASH * 2 + 16));
     i_TRASH[i_NTRASH++] = p;
@@ -566,10 +601,12 @@ static void i_placed(void)
 /* on parent (a page control: the page that shows; NULL: on none); 0: it holds none such */
 int32_t npg_ctl_set_parent(void *ctl, void *parent)
 {
-    AxControl *c = ctl, *p = parent != NULL ? parent : gxbind_nowhere();
+    AxControl *c = ctl, *p = parent;
     if (c == NULL)
         return 0;
-    if (ax_kind(p) == AX_PAGECONTROL)
+    if (p == NULL)
+        p = i_nowhere(c);
+    if (ax_kind(p) == AX_PAGECONTROL && ax_kind(c) != AX_TABSHEET)
         p = ax_active_page(p) != NULL ? ax_active_page(p) : ax_control(p, 0);
     if (p == NULL)
         return 0;

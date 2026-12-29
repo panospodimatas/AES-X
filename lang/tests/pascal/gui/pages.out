@@ -1,0 +1,11 @@
+2 controls, 5 components
+tabs 10 12 TRUE
+side 220 12 TRUE
+side tabs 1
+One 1
+Two 1
+TRUE TTabSheet 2
+New on Two
+First on One
+New on One
+1 5

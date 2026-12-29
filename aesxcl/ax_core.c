@@ -311,6 +311,8 @@ void ax_free(AxControl *c)
         if (p->kids[i] == c) {
             memmove(&p->kids[i], &p->kids[i + 1], (size_t)(p->nkids - i - 1) * sizeof(*p->kids));
             p->nkids--;
+            if (c->kind == AX_TABSHEET)
+                ax_page_gone(p, i);
             break;
         }
     int nonvisual = AX_NONVISUAL(c->kind);
@@ -376,12 +378,16 @@ void ax_set_parent(AxControl *c, AxControl *parent)
         if (old->kids[i] == c) {
             memmove(&old->kids[i], &old->kids[i + 1], (size_t)(old->nkids - i - 1) * sizeof(*old->kids));
             old->nkids--;
+            if (c->kind == AX_TABSHEET)
+                ax_page_gone(old, i);
             break;
         }
     c->parent = parent;
     c->tab_order = parent->nkids;
     add_kid(parent, c);
     set_form(c, parent->form);
+    if (c->kind == AX_TABSHEET)
+        ax_pages_layout(parent);
     if (AX_NONVISUAL(c->kind))
         return;
     oform->f->dirty = 1;

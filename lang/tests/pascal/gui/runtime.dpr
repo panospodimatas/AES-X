@@ -21,6 +21,8 @@ type
     procedure Pressed(Sender: TObject);
     procedure Bye(Sender: TObject);
     procedure Typed(Sender: TObject);
+    procedure Pages;
+    procedure Holders;
     constructor Create(AOwner: TComponent); override;
   end;
 
@@ -61,6 +63,73 @@ begin
   WriteLn(What, ': ', C.Left, ' ', C.Top, ' ', C.Width, ' ', C.Height);
 end;
 
+{ a page control and its pages, both made here }
+procedure TMain.Pages;
+var
+  PC: TPageControl;
+  S: array[0..2] of TTabSheet;
+  I: Integer;
+  B: TTile;
+begin
+  PC := TPageControl.Create(Self);
+  PC.Parent := Self;
+  PC.SetBounds(0, 0, 200, 150);
+  WriteLn(PC.PageCount, ' pages, ', PC.ActivePage = nil);
+  for I := 0 to 2 do
+  begin
+    S[I] := TTabSheet.Create(PC);
+    S[I].Caption := 'Page ' + IntToStr(I);
+    WriteLn(S[I].PageIndex);
+    S[I].PageControl := PC;
+  end;
+  WriteLn(PC.PageCount, ' ', S[2].PageIndex, ' ', PC.Pages[1] = S[1], ' ', PC.Pages[1].Caption, ' ', PC.ActivePage = S[0]);
+  B := TTile.Create(Self);
+  B.Number := 5;
+  B.Parent := S[1];
+  PC.ActivePage := S[1];
+  WriteLn(PC.ActivePageIndex, ' ', B.Parent = S[1], ' ', S[1].ControlCount, ' ', PC.ControlCount);
+  { on a page control: on its page that shows }
+  B.Parent := PC;
+  WriteLn(B.Parent.ClassName, ' ', TTabSheet(B.Parent).PageIndex);
+  PC.SelectNextPage(True);
+  WriteLn(PC.ActivePage.Caption);
+  S[2].Free;
+  WriteLn(PC.PageCount, ' ', PC.ActivePageIndex);
+  S[0].PageControl := nil;
+  WriteLn(PC.PageCount, ' ', S[1].PageIndex, ' ', PC.ActivePage.Caption, ' ', S[0].Caption);
+  PC.Free;
+  WriteLn(ControlCount);
+end;
+
+procedure TMain.Holders;
+
+  procedure OnIt(P: TWinControl);
+  var
+    B: TButton;
+  begin
+    P.Parent := Self;
+    P.SetBounds(10, 10, 200, 150);
+    B := TButton.Create(P);
+    try
+      B.Parent := P;
+      B.SetBounds(5, 6, 70, 20);
+      WriteLn(P.ClassName, ' ', P.ControlCount, ' ', B.Parent = P, ' ', B.Left);
+    except
+      on E: Exception do
+        WriteLn(E.Message);
+    end;
+    P.Free;
+  end;
+
+begin
+  OnIt(TPanel.Create(Self));
+  OnIt(TGroupBox.Create(Self));
+  OnIt(TScrollBox.Create(Self));
+  OnIt(TTabControl.Create(Self));
+  OnIt(TListBox.Create(Self));
+  WriteLn(ControlCount, ' ', ComponentCount);
+end;
+
 constructor TMain.Create(AOwner: TComponent);
 var
   I: Integer;
@@ -80,6 +149,9 @@ begin
   ClientWidth := 400;
   ClientHeight := 300;
   WriteLn(ControlCount, ' controls, ', ComponentCount, ' components, ', ClientWidth, ' x ', ClientHeight);
+
+  Holders;
+  Pages;
 
   Side := TPanel.Create(Self);
   Side.Parent := Self;
