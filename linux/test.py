@@ -103,6 +103,10 @@ APPS = [
     {'name': 'print', 'exe': 'axprint', 'arg': [], 'script': 'wait:3000;wshot:t-print.png;key:1C0D;wait:1000',
      'expect': ['printers: ok', 'setup: ok', 'job: ok', 'page 1: ok', 'page 2: ok', "form's image: ok",
                 "job's end: ok", 'file: ok', 'thrown away: ok', 'dialog: 1 PDF file, pages 2 2-5, copies 3, orientation 2, paper 9, 2970x2100', 'ended'], 'absent': ['FAIL']},
+    # demo\order.c (test.ps1's): letters at the same moment as a menu's item, its shortcut, the closer
+    {'name': 'order', 'exe': 'axorder', 'arg': [],
+     'script': 'wait:900;menu:6;&type:ab;wait:300;type:c;&menu:6;wait:300;type:d;&key:1F13,4;wait:300;type:ef;&close',
+     'expect': ['save: ""', 'save: "abc"', 'save: "abcd"', 'close: "abcdef"', 'ended'], 'absent': ['save: "ab"']},
     # (its printers CUPS's: an lpstat and an lp of the test's own, that say what they are told)
     {'name': 'print-lp', 'exe': 'axprint', 'arg': ['Office'],
      'pre': r"""rm -rf bin lp.txt; mkdir bin; printf '#!/bin/sh\n[ "$1" = -e ] && { echo Home; echo Office; }\n"""

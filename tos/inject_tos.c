@@ -357,6 +357,8 @@ static void tick(void)
         g_at = end ? end + 1 : s + strlen(s);
         g_next = now_ms() + 200;
         step(s);
+        if (g_at && *g_at == '&')           /* "&STEP": at the same moment as the one before it */
+            g_at++, g_next = 0;
     }
 }
 
@@ -396,13 +398,54 @@ int tos_inject_pick(void)
     return n >= 0 ? n : script_left() || g_qn ? -1 : -2;
 }
 
+/* The AES's evnt_multi, but a menu's item or a window's closer waits for the keys typed before it.  Under MiNT they all
+ * come while a program is busy, and the AES hands its messages out first; it does not say which was first, so all the
+ * keys there are go before.  (On an AES alone no menu opens while a program is busy.) */
+static short real_multi(short type, short clicks, short mask, short state, short m1f, short m1x, short m1y, short m1w,
+                        short m1h, short m2f, short m2x, short m2y, short m2w, short m2h, short *msg,
+                        unsigned long timer, short *mx, short *my, short *mb, short *ks, short *key, short *nclk)
+{
+    static short held[8];
+    static int holding;
+    short r, none[8];
+    if (!holding) {
+        r = mt_evnt_multi(type, clicks, mask, state, m1f, m1x, m1y, m1w, m1h, m2f, m2x, m2y, m2w, m2h, msg, timer, mx,
+                          my, mb, ks, key, nclk, aes_global);
+        if (!(r & MU_MESAG) || !(type & MU_KEYBD) || (msg[0] != MN_SELECTED && msg[0] != WM_CLOSED))
+            return r;
+        memcpy(held, msg, sizeof(held));
+        holding = 1;
+        if (r & MU_KEYBD)                   /* (one came with it: that one first) */
+            return (short)(r & ~MU_MESAG);
+        r &= (short)~MU_MESAG;
+        if (r & MU_BUTTON)                  /* (a click with it: the message goes with the click, as it came) */
+            goto give;
+    } else
+        r = 0;
+    if (type & MU_KEYBD) {
+        short k = mt_evnt_multi(MU_KEYBD | MU_TIMER, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, none, 20, mx, my, mb, ks, key,
+                                nclk, aes_global);
+        if (k & MU_KEYBD)
+            return (short)(r | MU_KEYBD);
+    }
+    if (!(type & MU_MESAG))                 /* (it stays for who asks for messages) */
+        return mt_evnt_multi(type, clicks, mask, state, m1f, m1x, m1y, m1w, m1h, m2f, m2x, m2y, m2w, m2h, msg, timer, mx,
+                             my, mb, ks, key, nclk, aes_global);
+    mt_graf_mkstate(mx, my, mb, ks, aes_global);
+    *key = 0, *nclk = 0;
+give:
+    memcpy(msg, held, sizeof(held));
+    holding = 0;
+    return (short)(r | MU_MESAG);
+}
+
 static short evnt_wait(short type, short clicks, short mask, short state, short m1f, short m1x, short m1y, short m1w,
                        short m1h, short m2f, short m2x, short m2y, short m2w, short m2h, short *msg,
                        unsigned long timer, short *mx, short *my, short *mb, short *ks, short *key, short *nclk)
 {
     if (!playing())
-        return mt_evnt_multi(type, clicks, mask, state, m1f, m1x, m1y, m1w, m1h, m2f, m2x, m2y, m2w, m2h, msg,
-                             timer, mx, my, mb, ks, key, nclk, aes_global);
+        return real_multi(type, clicks, mask, state, m1f, m1x, m1y, m1w, m1h, m2f, m2x, m2y, m2w, m2h, msg,
+                          timer, mx, my, mb, ks, key, nclk);
     long long until = (type & MU_TIMER) ? now_ms() + (long long)timer : -1;
     short got = 0, k = 0, n = 0, rk = 0, d;
     for (;;) {
@@ -460,8 +503,8 @@ static short evnt_wait(short type, short clicks, short mask, short state, short 
                 wake = t;
             short real = (short)(type & (MU_MESAG | MU_KEYBD));
             if (real || wake - t < 1000000) {
-                short r = mt_evnt_multi((short)(real | MU_TIMER), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, msg,
-                                        (unsigned long)(wake - t), &d, &d, &d, &d, &rk, &d, aes_global);
+                short r = real_multi((short)(real | MU_TIMER), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, msg,
+                                     (unsigned long)(wake - t), &d, &d, &d, &d, &rk, &d);
                 if (r & MU_KEYBD)
                     k = rk, got |= MU_KEYBD;
                 got |= (short)(r & MU_MESAG);

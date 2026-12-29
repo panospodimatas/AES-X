@@ -95,6 +95,11 @@ CASES.append(('print', 'env=AXTRACE=1&scheme=light&inject=' + 'wait:3000;key:1C0
               ['printers: ok', 'setup: ok', 'job: ok', 'page 1: ok', 'page 2: ok', "form's image: ok",
                "job's end: ok", 'file: ok', 'thrown away: ok', 'dialog: 1 PDF file, pages 2 2-5, copies 3, orientation 2, paper 9, 2970x2100', 'ended'],
               ['FAIL', '~error:'], 60, 'print', 'AESXCL: ended'))
+# letters typed at the same moment as a menu's item chosen, its key and the closer (demo\order.c, test.ps1's case)
+CASES.append(('ax:order', 'env=AXTRACE=1&scheme=light&inject=' + quote(      # (ax:, its query quoted here)
+    'wait:2500;type:abc;&menu:6;wait:500;type:d;&key:1F13,4;wait:500;type:ef;&close;wait:500', safe=''),
+              ['save: "abc"', 'save: "abcd"', 'close: "abcdef"', 'ended'],
+              ['save: ""', '~inject: unknown', '~error:'], 60, 'order', 'AESXCL: ended'))
 # W6: Notepad's own copy and paste (Scintilla's text through AESXCL's clipboard, GEM's scrap): typed, Ctrl+A, Ctrl+C,
 # " and paste" pasted after it; the case ends with its steps (Notepad would ask to save the change)
 NOTEPAD_CLIP_STEPS = ';'.join([
@@ -146,6 +151,8 @@ def ax_cases():
             q += '&args=' + quote(' '.join(c['arg']), safe='')
         # (ax0's folder, ~/axdemos, is the page's working folder: /home/web_user)
         expect = [e.replace('/home/gate/axdemos/', '/home/web_user/') for e in c['expect']]
+        # (A13 V7: the descriptors now, linux\test.py's)
+        expect = [e.replace('62 components (0 not made), 675 members:', '66 components (0 not made), 716 members:') for e in expect]
         out.append(('ax:' + c['name'], q, expect + ['GEM: ended'],
                     list(c['absent']) + ['~inject: unknown', '~error:'], 90, AX_PAGES[c['exe']], 'GEM: ended'))
     return out

@@ -181,6 +181,10 @@ Invoke-Case 'lang' 'wait:400;wshot:t-lang-el.png;wait:700;wshot:t-lang-de.png;wa
 Invoke-Case 'print' 'wait:3000;wshot:t-print.png;key:1C0D;wait:600' @(
     "printers: ok", "setup: ok", "job: ok", "page 1: ok", "page 2: ok", "form's image: ok",
     "job's end: ok", "file: ok", "thrown away: ok", "dialog: 1 PDF file, pages 2 2-5, copies 3, orientation 2, paper 9, 2970x2100", "ended") 'print.exe' $null @('FAIL')
+# order.exe -- letters typed at the same moment as a menu's item, its shortcut and the closer: all of them in the edit
+# when Save's and the form's close handler run; an item chosen before letters runs before them
+Invoke-Case 'order' 'wait:900;menu:6;&type:ab;wait:300;type:c;&menu:6;wait:300;type:d;&key:1F13,4;wait:300;type:ef;&close' @(
+    'save: ""', 'save: "abc"', 'save: "abcd"', 'close: "abcdef"', 'ended') 'order.exe' $null @('save: "ab"')
 # A3e: tools.exe -- the tool bar (a button; Bold, a check button, down and up; Center of a group of three),
 # speed buttons in a group, the bitmap buttons (OK by a click and by Return as the default; Close closes)
 Invoke-Case 'tools' 'wait:1200;clickw:13,14;clickw:90,14;wait:150;clickw:90,14;wait:150;clickw:167,14;wait:150;clickw:60,73;wait:150;clickw:150,73;wait:150;clickw:60,114;wait:150;key:1C0D;wait:200;clickw:150,114;wait:300' @(

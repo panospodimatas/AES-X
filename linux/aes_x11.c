@@ -442,7 +442,9 @@ static int vis_rects(int h, struct rect *out, int max)
 
 /* ---- the program's queues ---- */
 #define MQ 256
-static struct { short w[8]; } mq[MQ];
+static uint32_t g_inseq;                    /* the input's order: keys, buttons, choices in the order they came */
+/* (seq: a menu's item chosen, a window's closer: what the user did, after the keys typed before; 0 the others) */
+static struct { short w[8]; uint32_t seq; } mq[MQ];
 static int mq_head, mq_len;
 
 static short *post_msg(int type, int h, struct rect r)
@@ -450,7 +452,9 @@ static short *post_msg(int type, int h, struct rect r)
     static short none[8];
     if (mq_len == MQ)
         return none;
-    short *m = mq[(mq_head + mq_len++) % MQ].w;
+    int at = (mq_head + mq_len++) % MQ;
+    short *m = mq[at].w;
+    mq[at].seq = type == 10 || type == AM_CLOSED ? ++g_inseq : 0;    /* (10: MN_SELECTED) */
     m[0] = (short)type;
     m[1] = 1;                               /* the sender: the AES's slot, ap_id of this program */
     m[2] = 0;
@@ -471,7 +475,6 @@ static void post_redraw(int h, struct rect r)
 }
 
 #define KQ 64
-static uint32_t g_inseq;                    /* the input's order: keys and buttons in the order they came */
 static struct { uint16_t word; uint32_t uc; short kstate; uint32_t seq; } kq[KQ];
 static int kq_head, kq_len;
 static short g_ks;                          /* the shift keys: GEM's bits (1 right shift, 2 left, 4 Control, 8 Alt) */
@@ -2316,7 +2319,10 @@ static int try_multi(struct gem_slot *s)
     short *in = s->intin, flags = in[0], ev = 0;
     s->intout[1] = g_mx; s->intout[2] = g_my; s->intout[3] = g_mb; s->intout[4] = g_ks;
     s->intout[5] = 0; s->intout[6] = 0;
-    if ((flags & AES_MU_MESAG) && mq_len) {
+    /* a menu's item or the closer waits for the keys typed before it (they all waited while the program was busy) */
+    int keys_first = (flags & AES_MU_KEYBD) && kq_len && mq_len && mq[mq_head].seq &&
+                     (int32_t)(mq[mq_head].seq - kq[kq_head].seq) > 0;
+    if ((flags & AES_MU_MESAG) && mq_len && !keys_first) {
         memcpy(s->data, mq[mq_head].w, 16);
         mq_head = (mq_head + 1) % MQ;
         mq_len--;
@@ -2580,6 +2586,7 @@ int gemsys_ask(void)
         return 0;
     case 12:                                    /* appl_write: to this program's queue */
         if (s->ndata >= 16 && mq_len < MQ) {
+            mq[(mq_head + mq_len) % MQ].seq = 0;
             memcpy(mq[(mq_head + mq_len++) % MQ].w, s->data, 16);
             s->intout[0] = 1;
         }
@@ -2853,6 +2860,7 @@ static void inject_tick(void)
     answer_tick();
     if (!*inj_at || now_ms() < inj_next)
         return;
+again:;
     char *step = inj_at, *end = strchr(step, ';');
     if (end)
         *end = 0;
@@ -2987,6 +2995,10 @@ static void inject_tick(void)
         fprintf(stderr, "AESX11: wshot %s\n", step + 6);
     } else if (*step) {
         fprintf(stderr, "AESX11: step %s: not here\n", step);
+    }
+    if (*inj_at == '&') {                   /* "&STEP": at the same moment as the one before it */
+        inj_at++;
+        goto again;
     }
 }
 

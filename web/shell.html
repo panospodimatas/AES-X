@@ -499,6 +499,7 @@
   //   pick:N (the pop-up's item N, once it is up)  dlg:N (the alert's button: 1 OK, 2 Cancel, 6 Yes, 7 No; or a
   //   dialog of AESXCL's: Return for 1 and 6, Escape for 2 and 7)  file:NAME (the next Open or Save dialog's
   //   file, in the home: W4's dialogs are the browser's)  shot:/wshot: (the canvas to the server, NAME-1.png ...)
+  //   &STEP at the same moment as the step before it (type:abc;&menu:N)
   // Its end: "inject: done", and any step it did not know "inject: unknown ..."
   function axwInject(script, label) {
     var c = document.getElementById('screen');
@@ -617,6 +618,8 @@
       for (var k = 0; k < steps.length; k++) {
         var s = steps[k], at = s.indexOf(':'), op = at < 0 ? s : s.substring(0, at), a = at < 0 ? '' : s.substring(at + 1);
         var f, v, m;
+        if (op[0] === '&') op = op.substring(1); // ("&STEP": at the same moment as the one before it)
+        var same = k + 1 < steps.length && steps[k + 1][0] === '&';
         if (op === 'file') {                     // (W4) the next Open or Save dialog's file: the browser's own dialog
           Module.axwNextFile = a;                // has no keys to type into, the page takes the name instead
           continue;
@@ -654,6 +657,10 @@
         case 'close':
           f = topForm();
           if (!f) { axwLine('inject: unknown close (no form open)'); break; }
+          if (s[0] === '&') {
+            ['mousemove', 'mousedown', 'mouseup'].forEach(function (t) { mouse(t, f[0] + 9, f[1] + 9, t === 'mousedown' ? 1 : 0); });
+            break;
+          }
           await click(f[0] + 9, f[1] + 9);
           break;
         case 'grow':
@@ -675,6 +682,13 @@
           m = hits(MENU).filter(function (h) { return h[1] === a; });
           if (!m.length) { axwLine('inject: unknown ' + s + ' (no menu item line)'); break; }
           m = m[m.length - 1];
+          if (s[0] === '&') {                      // all at once: the title, the item (it has no submenu)
+            [6, 2].forEach(function (i) {
+              var x = +m[i] + (m[i + 2] >> 1), y = +m[i + 1] + (m[i + 3] >> 1);
+              ['mousemove', 'mousedown', 'mouseup'].forEach(function (t) { mouse(t, x, y, t === 'mousedown' ? 1 : 0); });
+            });
+            break;
+          }
           await clickBox(m.slice(6, 10));          // the title: its menu drops
           await sleep(600);
           if (m[10] !== undefined) {               // a submenu's item: its item rested on, the submenu opens
@@ -689,6 +703,7 @@
         default:
           axwLine('inject: unknown step ' + s);
         }
+        if (same) continue;
         await sleep(150);
         pending.forEach(function (p) { p.after++; });
         if (pending.length) await resolve(3);

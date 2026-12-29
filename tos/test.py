@@ -52,6 +52,13 @@ HELLO = [
     {'name': 'print', 'exe': 'AXPRINT.PRG', 'arg': [], 'script': 'wait:6000;key:1C0D;wait:1500',
      'expect': ['printers: ok', 'setup: ok', 'job: ok', 'page 1: ok', 'page 2: ok', "form's image: ok",
                 "job's end: ok", 'file: ok', 'thrown away: ok', 'dialog: 1 PDF file, pages 2 2-5, copies 3, orientation 2, paper 9, 2970x2100', 'ended'], 'absent': ['FAIL']},
+    # demo\order.c (test.ps1's): letters at the same moment as a menu's item, its shortcut, the closer; then keys in the
+    # keyboard's own buffer and the messages in the AES's (no script's order there)
+    {'name': 'order', 'exe': 'AXORDER.PRG', 'arg': [],
+     'script': 'wait:900;menu:6;&type:ab;wait:300;type:c;&menu:6;wait:300;type:d;&key:1F13,4;wait:300;type:ef;&close',
+     'expect': ['save: ""', 'save: "abc"', 'save: "abcd"', 'close: "abcdef"', 'ended'], 'absent': ['save: "ab"']},
+    {'name': 'order-real', 'exe': 'AXORDER.PRG', 'arg': ['-real'], 'script': 'wait:12000',
+     'expect': ['save: "abc"', 'close: "abcdef"', 'ended'], 'absent': ['save: ""']},
     # what is seen: a memo's text (a control's own tree in its form's), its frame, a combo box's
     {'name': 'seen', 'exe': 'AXLISTS.PRG', 'arg': [],
      'script': 'wait:3000;inkw:20,156,40,12;inkw:12,170,8,4;inkw:364,24,8,4;wait:300;key:1011,4',
@@ -86,7 +93,9 @@ def ax_cases():
     if not os.path.exists(p):
         sys.exit('test: no %s (AXL_GEMX)' % p)
     cases = [dict(c, exe=EXES[c['exe']]) for c in load('ax0cases', p).CASES if c['exe'] in EXES]
-    for c in cases:
+    for c in cases:         # (A13 V7: the descriptors now, linux\test.py's)
+        c['expect'] = [e.replace('62 components (0 not made), 675 members:', '66 components (0 not made), 716 members:')
+                       for e in c['expect']]
         for old, new in PLACES.get(c['name'], ()):
             if old not in c['script']:
                 sys.exit('test: %s: no %s in its script (ax0cases.py changed: tos\\test.py PLACES)' % (c['name'], old))
@@ -204,7 +213,8 @@ def main(argv):
     shutil.copytree(OUTDIR, stage, ignore=shutil.ignore_patterns('AUTORUN.PRG'))
     files(stage)
     if machine:
-        return alone(cases, stage, machine)
+        # (EmuTOS alone gives a program every second key of those that waited, with or without AESXCL: not order-real)
+        return alone([c for c in cases if c['name'] != 'order-real' or machine.startswith('tos')], stage, machine)
     run = load('tosrun', os.path.join(HERE, 'hatari', 'run.py'))
     jobs = max(1, min(JOBS, len(cases)))
     groups = [cases[i::jobs] for i in range(jobs)]

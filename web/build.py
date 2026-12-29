@@ -55,7 +55,7 @@ AX_INC = ['-I' + AX] + ['-I' + os.path.join(AX, d) for d in ('form', 'ncomp', 'p
 # AESXCL's demos (GemX's tools\aesxcl.py DEMOS; cppdemo the C++Builder project demo\cpp): NAME -> (sources, the files
 # it reads, preloaded: (host path, the page's path))
 DEMOS = {n: ([os.path.join(AX, 'demo', n + '.c')], ()) for n in
-         ('form1', 'lists', 'layout', 'views', 'tools', 'bars', 'dates', 'canvas', 'paint', 'fonts', 'print')}
+         ('form1', 'lists', 'layout', 'views', 'tools', 'bars', 'dates', 'canvas', 'paint', 'fonts', 'print', 'order')}
 DEMOS['lang'] = ([os.path.join(AX, 'demo', 'lang.c')], ((os.path.join(AX, 'demo', 'lang'), '/home/web_user/lang'),))
 DEMOS['cppdemo'] = ([os.path.join(AX, 'demo', 'cpp', n) for n in ('Project1.cpp', 'Unit1.cpp')],   # (tchar.h: AX_INC's posix)
                     ((os.path.join(AX, 'demo', 'cpp', 'Unit1.dfm'), '/home/web_user/Unit1.dfm'),))

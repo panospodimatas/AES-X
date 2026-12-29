@@ -55,6 +55,13 @@ static struct {
 } pend[GEM_SLOTS];
 static int16_t click_buttons[GEM_SLOTS];
 
+/* the input's order: how many keys a slot has been given, and, for a menu's item or the closer among its messages (by
+ * where the message is in its queue), how many of them came before it: evnt_multi gives it after those */
+#define MN_SELECTED     10
+#define WM_CLOSED       22
+static uint32_t keys_in[GEM_SLOTS], keys_before[GEM_SLOTS][GEM_QUEUE / 16];
+static char ordered[GEM_SLOTS][GEM_QUEUE / 16];
+
 static int64_t now_ms(void)
 {
     struct timeval tv;
@@ -121,6 +128,9 @@ void gem_message(int to, const int16_t m[8])
             return;
         }
     const uint8_t *b = (const uint8_t *)m;
+    uint32_t place = (d->qhead + d->qlen) % GEM_QUEUE / 16;
+    ordered[to][place] = m[0] == MN_SELECTED || m[0] == WM_CLOSED;
+    keys_before[to][place] = keys_in[to];
     for (uint32_t k = 0; k < 16; k++)
         d->queue[(d->qhead + d->qlen + k) % GEM_QUEUE] = b[k];
     d->qlen += 16;
@@ -260,6 +270,7 @@ static void take_input(void)
                     struct gem_slot *s = &gs->slot[f];
                     s->pckeys[(s->khead + s->klen) % GEM_KEYS] = 0;
                     s->ukeys[(s->khead + s->klen) % GEM_KEYS] = c > 0xFFFF ? 0 : c;
+                    keys_in[f]++;
                     s->keys[(s->khead + s->klen++) % GEM_KEYS] = (uint32_t)(uint16_t)(b & 0x0F) << 16 | (uint16_t)a;
                 }
                 break;
@@ -313,7 +324,10 @@ static void try_event(int i)
         return;
     int16_t f = s->intin[0], which = 0, key = 0, kstate = gs->kstate;
     int64_t t = now_ms();
-    if ((f & MU_MESAG) && s->qlen >= 16) {
+    uint32_t place = s->qhead % GEM_QUEUE / 16;
+    int keys_first = (f & MU_KEYBD) && s->klen && s->qlen >= 16 && ordered[i][place] &&
+                     (int32_t)(keys_before[i][place] - (keys_in[i] - s->klen)) > 0;
+    if ((f & MU_MESAG) && s->qlen >= 16 && !keys_first) {
         for (int k = 0; k < 16; k++)
             s->data[k] = s->queue[(s->qhead + (uint32_t)k) % GEM_QUEUE];
         s->qhead = (s->qhead + 16) % GEM_QUEUE;
@@ -468,8 +482,10 @@ static void handle(int i)
             break;
         }
         struct gem_slot *d = &gs->slot[t];
-        for (uint32_t k = 0; k < n; k++)
+        for (uint32_t k = 0; k < n; k++) {
+            ordered[t][(d->qhead + d->qlen + k) % GEM_QUEUE / 16] = 0;      /* (a program's own: as it was sent) */
             d->queue[(d->qhead + d->qlen + k) % GEM_QUEUE] = s->data[k];
+        }
         d->qlen += n;
         s->intout[0] = 1;
         answer(i);
