@@ -205,8 +205,6 @@ void gxbind_made(GxBind *b, const GxCtlDef *d, AxControl *c, GxFire fire, void *
     b->fire = fire;
     b->data = data;
     nctl_init(&b->nc, comp, c);
-    if (c != NULL && ax_kind(c) == AX_SCROLLBAR)
-        ax_set_sb_vb(c, 1);                 /* (A13 V7) Scroll and Change, Min and Max, the thumb: VB6's ways */
     if (c != NULL && (d->kind == GXK_PICTURE || d->kind == GXK_SHAPE || d->kind == GXK_IMAGEVIEW || d->kind == GXK_DRIVELIST || d->kind == GXK_DIRLIST || d->kind == GXK_FILELIST))
         b->gfx = gxdraw_create(d->kind, c, d, i_fire_draw, b);
 }

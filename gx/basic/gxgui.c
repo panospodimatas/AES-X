@@ -334,6 +334,14 @@ static void i_OnLanguageChange(AxControl *sender, void *data)
 
 static void i_fire_key(i_Ctl *c, int32_t event, int16_t *key);
 
+/* (A13 V7) a scroll bar in Basic: Scroll and Change, Min above Max, the thumb's length as VB6's (Pascal's: Delphi's) */
+static void i_vb_ways(i_Ctl *c)
+{
+    AxControl *a = nctl_control(&c->b.nc);
+    if (a != NULL && ax_kind(a) == AX_SCROLLBAR)
+        ax_set_sb_vb(a, 1);
+}
+
 /* What the control's binding hands out: its handlers; then what they let go is let go (a timer's, in the loop) */
 static void i_ctl_fire(void *data, int32_t event, int16_t *key)
 {
@@ -520,6 +528,7 @@ void gx_form_init(GxForm *f, const GxFormDef *def)
         const GxCtlDef *d = &def->ctl[i];
         i_Ctl *c = i_ctl_new(f, d, i, d->index);
         gxbind_init(&c->b, d, f, form, i_ctl_fire, c);
+        i_vb_ways(c);
         *(GxObj **)((char *)f + d->field) = (GxObj *)c;
         if (d->index >= 0)
         {
@@ -644,6 +653,7 @@ static void i_arr_load(i_Arr *arr, GxVar at)
         gx_err(361);
     c = i_ctl_new(f, of->def, of->index, (int32_t)index);
     gxbind_made(&c->b, of->def, a, i_ctl_fire, c);
+    i_vb_ways(c);
     gxdraw_like(c->b.gfx, of->b.gfx);
     c->tag = gx_sref(of->tag);
     c->tagged = of->tagged;
@@ -969,6 +979,7 @@ static GxVar i_ctls_add(GxForm *f, int32_t nargs, GxVar *args)
     c = i_ctl_new(f, d, -1, -1);
     c->own = d;
     gxbind_made(&c->b, d, a, i_ctl_fire, c);
+    i_vb_ways(c);
     i_more(f, c);
     return gx_vfromo((GxObj *)c);
 }
