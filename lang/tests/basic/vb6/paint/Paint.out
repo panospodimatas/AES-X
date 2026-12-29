@@ -2,3 +2,8 @@
  3  3 C0 FFFF 0 
 TrueTrue
 *.frmTrueTrue
+VScrollBar 100  0  10  25  17  100 
+size 75 
+HScrollBar 0  32767  1  0 
+Line 220  156  310  120 FF 2 
+ 120  156  3  1 

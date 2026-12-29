@@ -200,6 +200,7 @@ static const struct { const char *cls, *name; nctype_t type; const char *etype; 
     { "TMenuItem", "ShortCut", NCT_STR, NULL }, { "TMenuItem", "RadioItem", NCT_BOOL, NULL },
     { "TSpeedButton", "Down", NCT_BOOL, NULL }, { "TSpeedButton", "GroupIndex", NCT_INT, NULL },
     { "TSpeedButton", "Flat", NCT_BOOL, NULL }, { "TSpeedButton", "AllowAllUp", NCT_BOOL, NULL },
+    { "TScrollBar", "Kind", NCT_ENUM, "TScrollBarKind" },
     { "TToolBar", "ShowCaptions", NCT_BOOL, NULL }, { "TTrackBar", "Frequency", NCT_INT, NULL },
 };
 
@@ -231,7 +232,7 @@ static void extra(const char *cls)
 
 static const char *base_of(const NComp *c)
 {
-    static const char *graphic[] = { "TLabel", "TImage", "TShape", "TPaintBox", "TBevel", "THLine", "TVLine",
+    static const char *graphic[] = { "TLabel", "TImage", "TShape", "TPaintBox", "TBevel", "THLine", "TVLine", "TLine",
                                      "TPictureBox", "TSpeedButton", NULL };
     if (c->kind == NC_KIND_MENUITEM || c->kind == NC_KIND_TIMER || c->kind == NC_KIND_NONVISUAL)
         return "TComponent";
@@ -270,7 +271,7 @@ int main(int argc, char **argv)
         extra(c->name);
         fprintf(o, "};\n\n");
     }
-    /* the VCL's classes the table has not (a page, a main menu, a scroll bar, a tool button, an action) */
+    /* the VCL's classes the table has not (a page, a main menu, a tool button, an action) */
     fprintf(o,
         "class TLayout : public TWinControl {\npublic:\n    explicit TLayout(TComponent *AOwner) : TWinControl(AOwner, \"TLayout\") {}\n"
         "    TLayout(TComponent *AOwner, AxControl *c) : TWinControl(AOwner, c) {}\n};\n\n"
@@ -278,14 +279,6 @@ int main(int argc, char **argv)
         "    TTabSheet(TComponent *AOwner, AxControl *c) : TWinControl(AOwner, c) {}\n};\n\n"
         "class TMainMenu : public TComponent {\npublic:\n    explicit TMainMenu(TComponent *AOwner) : TComponent(AOwner, \"TMainMenu\") {}\n"
         "    TMainMenu(TComponent *AOwner, AxControl *c) : TComponent(AOwner, c) {}\n};\n\n"
-        "class TScrollBar : public TWinControl {\npublic:\n    explicit TScrollBar(TComponent *AOwner) : TWinControl(AOwner, \"TScrollBar\") {}\n"
-        "    TScrollBar(TComponent *AOwner, AxControl *c) : TWinControl(AOwner, c) {}\n"
-        "    int _get_Position() { return ax_position(FAx); }\n    void _set_Position(int v) { ax_set_position(FAx, v); }\n"
-        "    int _get_Min() { return ax_min(FAx); }\n    void _set_Min(int v) { ax_set_min(FAx, v); }\n"
-        "    int _get_Max() { return ax_max(FAx); }\n    void _set_Max(int v) { ax_set_max(FAx, v); }\n"
-        "    __declspec(property(get = _get_Position, put = _set_Position)) int Position;\n"
-        "    __declspec(property(get = _get_Min, put = _set_Min)) int Min;\n"
-        "    __declspec(property(get = _get_Max, put = _set_Max)) int Max;\n};\n\n"
         "class TToolButton : public TGraphicControl {\npublic:\n    explicit TToolButton(TComponent *AOwner) : TGraphicControl(AOwner, \"TToolButton\") {}\n"
         "    TToolButton(TComponent *AOwner, AxControl *c) : TGraphicControl(AOwner, c) {}\n"
         "    bool _get_Down() { return ax_down(FAx); }\n    void _set_Down(bool v) { ax_set_down(FAx, v); }\n"
@@ -308,7 +301,6 @@ int main(int argc, char **argv)
     }
     fprintf(o, "    if (!strcmp(cls, \"TTabSheet\")) return new TTabSheet(owner, c);\n"
                "    if (!strcmp(cls, \"TMainMenu\")) return new TMainMenu(owner, c);\n"
-               "    if (!strcmp(cls, \"TScrollBar\")) return new TScrollBar(owner, c);\n"
                "    if (!strcmp(cls, \"TToolButton\")) return new TToolButton(owner, c);\n"
                "    if (!strcmp(cls, \"TAction\")) return new TAction(owner, c);\n"
                "    if (ax_kind(c) >= AX_TIMER) return new TComponent(owner, c);\n"

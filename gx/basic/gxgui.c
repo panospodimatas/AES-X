@@ -952,12 +952,10 @@ static GxVar i_ctls_add(GxForm *f, int32_t nargs, GxVar *args)
             ax_set_left(a, 0), ax_set_top(a, 0);
         if (ax_kind(a) == AX_TIMER)
             ax_set_interval(a, 0);
+        if (ax_kind(a) == AX_SCROLLBAR)
+            ax_set_max(a, 32767);           /* (VB6's) */
         if (gx_ieq(id + (strchr(id, '.') != NULL ? strchr(id, '.') - id + 1 : 0), "VScrollBar"))
-        {
-            int w = ax_width(a);
-            ax_set_orientation(a, 1);
-            ax_set_width(a, ax_height(a)), ax_set_height(a, w);
-        }
+            ax_set_orientation(a, 1);       /* (turned: its width and height change places) */
     }
     ax_end_update(form);
     if (a == NULL)
@@ -1255,9 +1253,25 @@ static void i_result(const NCMember *m, const NCVal *out, GxVar *result)
         *result = gx_vfromd(out->r, GXV_DOUBLE);
         break;
     default:
-        *result = gx_vfromi((int32_t)out->i, gx_ieq(m->basic, "Value") ? GXV_INTEGER : GXV_LONG);
+        *result = gx_vfromi((int32_t)out->i, gx_ieq(m->basic, "Value") || gx_ieq(m->basic, "Min") || gx_ieq(m->basic, "Max") || gx_ieq(m->basic, "SmallChange") || gx_ieq(m->basic, "LargeChange") ? GXV_INTEGER : GXV_LONG);
         break;
     }
+}
+
+/* (A13 V7) What a scroll bar's Min, Max, Value, SmallChange and LargeChange take, as VB6's: an Integer, Value between
+ * Min and Max, the changes from 1 */
+static void i_scrollbar_let(const AxControl *a, const char *name, GxVar v)
+{
+    int change = gx_ieq(name, "SmallChange") || gx_ieq(name, "LargeChange"), lo, hi;
+    int64_t n;
+    if (!change && !gx_ieq(name, "Value") && !gx_ieq(name, "Min") && !gx_ieq(name, "Max"))
+        return;
+    n = gx_v2ll(v);
+    if (n < -32768 || n > 32767)
+        gx_err(6);
+    lo = ax_min(a), hi = ax_max(a);
+    if ((change && n < 1) || (gx_ieq(name, "Value") && (n < (lo < hi ? lo : hi) || n > (lo < hi ? hi : lo))))
+        gx_err(380);
 }
 
 /* A member of the control's component, by its VB6 name */
@@ -1276,6 +1290,9 @@ static int i_member(i_Ctl *c, const char *name, int32_t kind, int32_t nargs, GxV
     memset(&out, 0, sizeof(out));
     if ((kind & GX_LET) && (m->flags & NCM_SET) && nargs == 1)
     {
+        AxControl *a = nctl_control(&c->b.nc);
+        if (a != NULL && ax_kind(a) == AX_SCROLLBAR)
+            i_scrollbar_let(a, name, args[0]);
         in[0] = i_val(args[0], m->type, &strs[0]);
         r = nctl_set(&c->b.nc, m, &in[0], &event);
     }
@@ -1485,8 +1502,10 @@ static const char *i_typename(const i_Ctl *c)
             return t[i].name;
     if (a == NULL)
         return "Control";
-    if (c->b.kind == GXK_SLIDER)
+    if (ax_kind(a) == AX_SCROLLBAR)
         return ax_orientation(a) ? "VScrollBar" : "HScrollBar";
+    if (c->b.kind == GXK_SLIDER)
+        return "Slider";
     if (ax_kind(a) == AX_GROUPBOX)
         return "Frame";
     cls = ax_class_name(a);
@@ -1831,7 +1850,7 @@ static int i_ctl_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs,
         gx_err(343);                        /* (Load cmd(1), cmd no array) */
     if (nctl_control(&c->b.nc) == NULL)
         gx_err(91);                         /* (its form is gone) */
-    if (c->b.kind != GXK_MENUITEM && c->b.kind != GXK_TIMER && c->b.kind != GXK_LAYOUT && c->b.kind != GXK_NONVISUAL && i_is(name, kind, GX_METHOD, nargs, 0, "SetFocus", NULL))
+    if (c->b.kind != GXK_MENUITEM && c->b.kind != GXK_TIMER && c->b.kind != GXK_LAYOUT && c->b.kind != GXK_NONVISUAL && c->b.kind != GXK_SHAPE && c->b.kind != GXK_HLINE && c->b.kind != GXK_VLINE && i_is(name, kind, GX_METHOD, nargs, 0, "SetFocus", NULL))
     {
         if (!i_HIDDEN)
             ax_set_focus(nctl_control(&c->b.nc));

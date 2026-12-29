@@ -1536,6 +1536,129 @@ NCOMP_INLINE int ncomp_slider_max(NCtl *c, real64_t value)
 }
 
 /*---------------------------------------------------------------------------*/
+/* TScrollBar (VB6's HScrollBar, .nform scrollbar): A scroll bar, across or upright (Vertical) */
+
+/* TScrollBar.Enabled */
+NCOMP_INLINE bool_t ncomp_scrollbar_get_enabled(NCtl *c)
+{
+    NCVal a[1], v;
+    a[0] = ncval_int(0);
+    return nctl_get(c, ncomp_member(c->comp, "Enabled", NCL_PASCAL), a, 0, &v) == NC_OK ? (bool_t)(v.i != 0) : FALSE;
+}
+
+NCOMP_INLINE int ncomp_scrollbar_enabled(NCtl *c, bool_t value)
+{
+    NCVal v = ncval_bool(value);
+    uint32_t e;
+    return nctl_tell(c, nctl_set(c, ncomp_member(c->comp, "Enabled", NCL_PASCAL), &v, &e), &e);
+}
+
+/* TScrollBar.Visible */
+NCOMP_INLINE bool_t ncomp_scrollbar_get_visible(NCtl *c)
+{
+    NCVal a[1], v;
+    a[0] = ncval_int(0);
+    return nctl_get(c, ncomp_member(c->comp, "Visible", NCL_PASCAL), a, 0, &v) == NC_OK ? (bool_t)(v.i != 0) : FALSE;
+}
+
+NCOMP_INLINE int ncomp_scrollbar_visible(NCtl *c, bool_t value)
+{
+    NCVal v = ncval_bool(value);
+    uint32_t e;
+    return nctl_tell(c, nctl_set(c, ncomp_member(c->comp, "Visible", NCL_PASCAL), &v, &e), &e);
+}
+
+/* TScrollBar.Min */
+NCOMP_INLINE int32_t ncomp_scrollbar_get_min(NCtl *c)
+{
+    NCVal a[1], v;
+    a[0] = ncval_int(0);
+    return nctl_get(c, ncomp_member(c->comp, "Min", NCL_PASCAL), a, 0, &v) == NC_OK ? (int32_t)v.i : 0;
+}
+
+NCOMP_INLINE int ncomp_scrollbar_min(NCtl *c, int32_t value)
+{
+    NCVal v = ncval_int(value);
+    uint32_t e;
+    return nctl_tell(c, nctl_set(c, ncomp_member(c->comp, "Min", NCL_PASCAL), &v, &e), &e);
+}
+
+/* TScrollBar.Max */
+NCOMP_INLINE int32_t ncomp_scrollbar_get_max(NCtl *c)
+{
+    NCVal a[1], v;
+    a[0] = ncval_int(0);
+    return nctl_get(c, ncomp_member(c->comp, "Max", NCL_PASCAL), a, 0, &v) == NC_OK ? (int32_t)v.i : 0;
+}
+
+NCOMP_INLINE int ncomp_scrollbar_max(NCtl *c, int32_t value)
+{
+    NCVal v = ncval_int(value);
+    uint32_t e;
+    return nctl_tell(c, nctl_set(c, ncomp_member(c->comp, "Max", NCL_PASCAL), &v, &e), &e);
+}
+
+/* TScrollBar.Position */
+NCOMP_INLINE int32_t ncomp_scrollbar_get_position(NCtl *c)
+{
+    NCVal a[1], v;
+    a[0] = ncval_int(0);
+    return nctl_get(c, ncomp_member(c->comp, "Position", NCL_PASCAL), a, 0, &v) == NC_OK ? (int32_t)v.i : 0;
+}
+
+NCOMP_INLINE int ncomp_scrollbar_position(NCtl *c, int32_t value)
+{
+    NCVal v = ncval_int(value);
+    uint32_t e;
+    return nctl_tell(c, nctl_set(c, ncomp_member(c->comp, "Position", NCL_PASCAL), &v, &e), &e);
+}
+
+/* TScrollBar.SmallChange */
+NCOMP_INLINE int32_t ncomp_scrollbar_get_smallchange(NCtl *c)
+{
+    NCVal a[1], v;
+    a[0] = ncval_int(0);
+    return nctl_get(c, ncomp_member(c->comp, "SmallChange", NCL_PASCAL), a, 0, &v) == NC_OK ? (int32_t)v.i : 0;
+}
+
+NCOMP_INLINE int ncomp_scrollbar_smallchange(NCtl *c, int32_t value)
+{
+    NCVal v = ncval_int(value);
+    uint32_t e;
+    return nctl_tell(c, nctl_set(c, ncomp_member(c->comp, "SmallChange", NCL_PASCAL), &v, &e), &e);
+}
+
+/* TScrollBar.LargeChange */
+NCOMP_INLINE int32_t ncomp_scrollbar_get_largechange(NCtl *c)
+{
+    NCVal a[1], v;
+    a[0] = ncval_int(0);
+    return nctl_get(c, ncomp_member(c->comp, "LargeChange", NCL_PASCAL), a, 0, &v) == NC_OK ? (int32_t)v.i : 0;
+}
+
+NCOMP_INLINE int ncomp_scrollbar_largechange(NCtl *c, int32_t value)
+{
+    NCVal v = ncval_int(value);
+    uint32_t e;
+    return nctl_tell(c, nctl_set(c, ncomp_member(c->comp, "LargeChange", NCL_PASCAL), &v, &e), &e);
+}
+
+/* TScrollBar.PageSize */
+NCOMP_INLINE int32_t ncomp_scrollbar_get_pagesize(NCtl *c)
+{
+    NCVal a[1], v;
+    a[0] = ncval_int(0);
+    return nctl_get(c, ncomp_member(c->comp, "PageSize", NCL_PASCAL), a, 0, &v) == NC_OK ? (int32_t)v.i : 0;
+}
+
+NCOMP_INLINE int ncomp_scrollbar_pagesize(NCtl *c, int32_t value)
+{
+    NCVal v = ncval_int(value);
+    uint32_t e;
+    return nctl_tell(c, nctl_set(c, ncomp_member(c->comp, "PageSize", NCL_PASCAL), &v, &e), &e);
+}
+
+/*---------------------------------------------------------------------------*/
 /* TUpDown (VB6's UpDown, .nform updown): Two arrows, up and down */
 
 /* TUpDown.Enabled */
@@ -2511,6 +2634,144 @@ NCOMP_INLINE int ncomp_vline_visible(NCtl *c, bool_t value)
     NCVal v = ncval_bool(value);
     uint32_t e;
     return nctl_tell(c, nctl_set(c, ncomp_member(c->comp, "Visible", NCL_PASCAL), &v, &e), &e);
+}
+
+/*---------------------------------------------------------------------------*/
+/* TLine (VB6's Line, .nform line): A line from X1, Y1 to X2, Y2 */
+
+/* TLine.Enabled */
+NCOMP_INLINE bool_t ncomp_line_get_enabled(NCtl *c)
+{
+    NCVal a[1], v;
+    a[0] = ncval_int(0);
+    return nctl_get(c, ncomp_member(c->comp, "Enabled", NCL_PASCAL), a, 0, &v) == NC_OK ? (bool_t)(v.i != 0) : FALSE;
+}
+
+NCOMP_INLINE int ncomp_line_enabled(NCtl *c, bool_t value)
+{
+    NCVal v = ncval_bool(value);
+    uint32_t e;
+    return nctl_tell(c, nctl_set(c, ncomp_member(c->comp, "Enabled", NCL_PASCAL), &v, &e), &e);
+}
+
+/* TLine.Visible */
+NCOMP_INLINE bool_t ncomp_line_get_visible(NCtl *c)
+{
+    NCVal a[1], v;
+    a[0] = ncval_int(0);
+    return nctl_get(c, ncomp_member(c->comp, "Visible", NCL_PASCAL), a, 0, &v) == NC_OK ? (bool_t)(v.i != 0) : FALSE;
+}
+
+NCOMP_INLINE int ncomp_line_visible(NCtl *c, bool_t value)
+{
+    NCVal v = ncval_bool(value);
+    uint32_t e;
+    return nctl_tell(c, nctl_set(c, ncomp_member(c->comp, "Visible", NCL_PASCAL), &v, &e), &e);
+}
+
+/* TLine.X1 */
+NCOMP_INLINE real64_t ncomp_line_get_x1(NCtl *c)
+{
+    NCVal a[1], v;
+    a[0] = ncval_int(0);
+    return nctl_get(c, ncomp_member(c->comp, "X1", NCL_PASCAL), a, 0, &v) == NC_OK ? (real64_t)v.r : 0;
+}
+
+NCOMP_INLINE int ncomp_line_x1(NCtl *c, real64_t value)
+{
+    NCVal v = ncval_real(value);
+    uint32_t e;
+    return nctl_tell(c, nctl_set(c, ncomp_member(c->comp, "X1", NCL_PASCAL), &v, &e), &e);
+}
+
+/* TLine.Y1 */
+NCOMP_INLINE real64_t ncomp_line_get_y1(NCtl *c)
+{
+    NCVal a[1], v;
+    a[0] = ncval_int(0);
+    return nctl_get(c, ncomp_member(c->comp, "Y1", NCL_PASCAL), a, 0, &v) == NC_OK ? (real64_t)v.r : 0;
+}
+
+NCOMP_INLINE int ncomp_line_y1(NCtl *c, real64_t value)
+{
+    NCVal v = ncval_real(value);
+    uint32_t e;
+    return nctl_tell(c, nctl_set(c, ncomp_member(c->comp, "Y1", NCL_PASCAL), &v, &e), &e);
+}
+
+/* TLine.X2 */
+NCOMP_INLINE real64_t ncomp_line_get_x2(NCtl *c)
+{
+    NCVal a[1], v;
+    a[0] = ncval_int(0);
+    return nctl_get(c, ncomp_member(c->comp, "X2", NCL_PASCAL), a, 0, &v) == NC_OK ? (real64_t)v.r : 0;
+}
+
+NCOMP_INLINE int ncomp_line_x2(NCtl *c, real64_t value)
+{
+    NCVal v = ncval_real(value);
+    uint32_t e;
+    return nctl_tell(c, nctl_set(c, ncomp_member(c->comp, "X2", NCL_PASCAL), &v, &e), &e);
+}
+
+/* TLine.Y2 */
+NCOMP_INLINE real64_t ncomp_line_get_y2(NCtl *c)
+{
+    NCVal a[1], v;
+    a[0] = ncval_int(0);
+    return nctl_get(c, ncomp_member(c->comp, "Y2", NCL_PASCAL), a, 0, &v) == NC_OK ? (real64_t)v.r : 0;
+}
+
+NCOMP_INLINE int ncomp_line_y2(NCtl *c, real64_t value)
+{
+    NCVal v = ncval_real(value);
+    uint32_t e;
+    return nctl_tell(c, nctl_set(c, ncomp_member(c->comp, "Y2", NCL_PASCAL), &v, &e), &e);
+}
+
+/* TLine.Pen.Color */
+NCOMP_INLINE uint32_t ncomp_line_get_pen_color(NCtl *c)
+{
+    NCVal a[1], v;
+    a[0] = ncval_int(0);
+    return nctl_get(c, ncomp_member(c->comp, "Pen.Color", NCL_PASCAL), a, 0, &v) == NC_OK ? (uint32_t)v.i : 0;
+}
+
+NCOMP_INLINE int ncomp_line_pen_color(NCtl *c, uint32_t value)
+{
+    NCVal v = ncval_int(value);
+    uint32_t e;
+    return nctl_tell(c, nctl_set(c, ncomp_member(c->comp, "Pen.Color", NCL_PASCAL), &v, &e), &e);
+}
+
+/* TLine.Pen.Width */
+NCOMP_INLINE real64_t ncomp_line_get_pen_width(NCtl *c)
+{
+    NCVal a[1], v;
+    a[0] = ncval_int(0);
+    return nctl_get(c, ncomp_member(c->comp, "Pen.Width", NCL_PASCAL), a, 0, &v) == NC_OK ? (real64_t)v.r : 0;
+}
+
+NCOMP_INLINE int ncomp_line_pen_width(NCtl *c, real64_t value)
+{
+    NCVal v = ncval_real(value);
+    uint32_t e;
+    return nctl_tell(c, nctl_set(c, ncomp_member(c->comp, "Pen.Width", NCL_PASCAL), &v, &e), &e);
+}
+
+/* TLine.BorderStyle */
+NCOMP_INLINE int32_t ncomp_line_get_borderstyle(NCtl *c)
+{
+    NCVal a[1], v;
+    a[0] = ncval_int(0);
+    return nctl_get(c, ncomp_member(c->comp, "BorderStyle", NCL_PASCAL), a, 0, &v) == NC_OK ? (int32_t)v.i : 0;
+}
+
+NCOMP_INLINE int ncomp_line_borderstyle(NCtl *c, int32_t value)
+{
+    NCVal v = ncval_int(value);
+    uint32_t e;
+    return nctl_tell(c, nctl_set(c, ncomp_member(c->comp, "BorderStyle", NCL_PASCAL), &v, &e), &e);
 }
 
 /*---------------------------------------------------------------------------*/

@@ -1,0 +1,68 @@
+object scrolls: TForm
+  Caption = 'Scroll bars'
+  ClientWidth = 320
+  ClientHeight = 240
+  object across: TScrollBar
+    Left = 10
+    Top = 10
+    Width = 217
+    Height = 17
+    Min = 0
+    Max = 100
+    SmallChange = 2
+    LargeChange = 20
+    Position = 30
+    TabOrder = 0
+  end
+  object upright: TScrollBar
+    Kind = sbVertical
+    Left = 290
+    Top = 10
+    Width = 17
+    Height = 217
+    Min = 100
+    Max = 0
+    SmallChange = 1
+    LargeChange = 10
+    Position = 70
+    TabOrder = 1
+  end
+  object vol: TTrackBar
+    Left = 10
+    Top = 40
+    Width = 150
+    Height = 30
+    Max = 10
+    TabOrder = 2
+  end
+  object under: TButton
+    Left = 40
+    Top = 120
+    Width = 100
+    Height = 40
+    Caption = 'Under'
+    TabOrder = 3
+  end
+  object slant: TLine
+    X1 = 20
+    Y1 = 200
+    X2 = 260
+    Y2 = 80
+    Pen.Color = $000000FF
+    Pen.Width = 3
+  end
+  object dashes: TLine
+    X1 = 20
+    Y1 = 80
+    X2 = 260
+    Y2 = 200
+    BorderStyle = 2
+  end
+  object flat: TLine
+    X1 = 20
+    Y1 = 220
+    X2 = 260
+    Y2 = 220
+    Pen.Color = $00FF0000
+  end
+end

@@ -665,7 +665,7 @@ static const char *i_class(const Ctl *c)
     if (gx_eq(t, "VB.FileListBox"))
         return "TFileListBox";
     if (gx_eq(t, "VB.HScrollBar") || gx_eq(t, "VB.VScrollBar"))
-        return "TTrackBar";
+        return "TScrollBar";
     if (gx_eq(t, "VB.Frame"))
         return "TGroupBox";
     if (gx_eq(t, "VB.PictureBox"))
@@ -677,7 +677,7 @@ static const char *i_class(const Ctl *c)
     if (gx_eq(t, "VB.DriveListBox"))
         return "TDriveComboBox";
     if (gx_eq(t, "VB.Line"))
-        return c->width >= c->height ? "THLine" : "TVLine";
+        return "TLine";
     return NULL;
 }
 
@@ -795,10 +795,31 @@ static void i_control(FOut *f, XfmObj *parent, Ctl *c)
         snprintf(b, sizeof(b), "%d", i_num(c, "Index", 0));
         xfm_set(o, "Index", b);
     }
-    xfm_set_int(o, "Left", i_px(c->left));
-    xfm_set_int(o, "Top", i_px(c->top));
-    xfm_set_int(o, "Width", i_px(c->width));
-    xfm_set_int(o, "Height", i_px(c->height));
+    if (strcmp(cls, "TLine") == 0)
+    {
+        /* A line: its ends, its pen (VB6's BorderStyle, 0-6) */
+        static const char *ends[] = {"X1", "Y1", "X2", "Y2"};
+        int i;
+        for (i = 0; i < 4; ++i)
+        {
+            int t = i_num(c, ends[i], 0);
+            xfm_set_int(o, ends[i], t < 0 ? -i_px(-t) : i_px(t));
+        }
+        i_color(o, c, "BorderColor", "Pen.Color");
+        if (i_num(c, "BorderWidth", 1) > 1)
+            xfm_set_int(o, "Pen.Width", i_num(c, "BorderWidth", 1));
+        if (i_num(c, "BorderStyle", 1) != 1)
+            xfm_set_int(o, "BorderStyle", i_num(c, "BorderStyle", 1));
+    }
+    else
+    {
+        if (gx_eq(c->type, "VB.VScrollBar"))
+            xfm_set(o, "Kind", "sbVertical");
+        xfm_set_int(o, "Left", i_px(c->left));
+        xfm_set_int(o, "Top", i_px(c->top));
+        xfm_set_int(o, "Width", i_px(c->width));
+        xfm_set_int(o, "Height", i_px(c->height));
+    }
 
     /* The text: a Caption (its '&' kept: the access key), or a TextBox's and a ComboBox's Text */
     v = i_prop(c, (gx_eq(c->type, "VB.TextBox") || strcmp(cls, "TComboBox") == 0) ? "Text" : "Caption");
@@ -867,8 +888,15 @@ static void i_control(FOut *f, XfmObj *parent, Ctl *c)
     }
     if ((strcmp(cls, "TCheckBox") == 0 && i_num(c, "Value", 0) == 1) || (strcmp(cls, "TRadioButton") == 0 && i_true(c, "Value")))
         xfm_set(o, "Checked", "True");
-    if (strcmp(cls, "TTrackBar") == 0 && gx_eq(c->type, "VB.VScrollBar"))
-        xfm_set(o, "Orientation", "trVertical");
+    if (strcmp(cls, "TScrollBar") == 0)
+    {
+        /* Its numbers, VB6's own where the form's file has none: 0 to 32767, by 1 */
+        static const char *nums[] = {"Min", "Max", "SmallChange", "LargeChange"};
+        int i;
+        for (i = 0; i < 4; ++i)
+            xfm_set_int(o, nums[i], i_num(c, nums[i], i == 0 ? 0 : i == 1 ? 32767 : 1));
+        xfm_set_int(o, "Position", i_num(c, "Value", i_num(c, "Min", 0)));
+    }
 
     /* The font: its size when not VB6's 8.25 points, bold, italic */
     v = i_prop(c, "Font.Size");

@@ -624,8 +624,19 @@ static AxControl *control_at(AxControl *form, short mx, short my)
     if (!f->tree || f->dirty)
         ax_form_paint(form, NULL);
     ax_form_place_root(form);
-    short obj = objc_find(f->tree, ROOT, AX_DEPTH, mx, my);
-    return obj >= 0 && obj < f->nobj ? f->objctl[obj] : NULL;
+    AxControl *c, *line[32];
+    int n = 0;
+    for (;;) {                              /* (a TLine takes no mouse: what is under its box does) */
+        short obj = objc_find(f->tree, ROOT, AX_DEPTH, mx, my);
+        c = obj >= 0 && obj < f->nobj ? f->objctl[obj] : NULL;
+        if (!c || c->variant != VAR_LINE || n == 32)
+            break;
+        line[n++] = c;
+        f->tree[obj].ob_flags |= OF_HIDETREE;
+    }
+    while (n > 0)
+        f->tree[line[--n]->obj].ob_flags &= ~OF_HIDETREE;
+    return c;
 }
 
 static AxControl *form_at(short mx, short my)

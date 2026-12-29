@@ -1,0 +1,26 @@
+object Scrolls: TScrolls
+  Caption = 'Scroll bars'
+  ClientWidth = 320
+  ClientHeight = 240
+  OnCreate = FormCreate
+  object upright: TScrollBar
+    Kind = sbVertical
+    Left = 290
+    Top = 10
+    Width = 17
+    Height = 217
+    Min = 5
+    Max = 50
+    LargeChange = 10
+    Position = 7
+    OnChange = moved
+  end
+  object slant: TLine
+    X1 = 20
+    Y1 = 200
+    X2 = 260
+    Y2 = 80
+    Pen.Color = $000000FF
+    Pen.Width = 3
+  end
+end

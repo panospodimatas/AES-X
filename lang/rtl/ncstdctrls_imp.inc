@@ -331,6 +331,97 @@ begin
   Result := NCValStr(V);
 end;
 
+{ TCustomScrollBar }
+
+class function TCustomScrollBar.NCWord: string;
+begin
+  Result := 'scrollbar';
+end;
+
+function TCustomScrollBar.GetMin: Integer;
+var
+  A: array[0..0] of TNCVal;
+  V: TNCVal;
+begin
+  V := NCGet(Self, 'Min', @A[0], 0);
+  Result := Integer(V.I);
+end;
+
+procedure TCustomScrollBar.SetMin(Value: Integer);
+begin
+  NCSet(Self, 'Min', NCArgI(Value));
+end;
+
+function TCustomScrollBar.GetMax: Integer;
+var
+  A: array[0..0] of TNCVal;
+  V: TNCVal;
+begin
+  V := NCGet(Self, 'Max', @A[0], 0);
+  Result := Integer(V.I);
+end;
+
+procedure TCustomScrollBar.SetMax(Value: Integer);
+begin
+  NCSet(Self, 'Max', NCArgI(Value));
+end;
+
+function TCustomScrollBar.GetPosition: Integer;
+var
+  A: array[0..0] of TNCVal;
+  V: TNCVal;
+begin
+  V := NCGet(Self, 'Position', @A[0], 0);
+  Result := Integer(V.I);
+end;
+
+procedure TCustomScrollBar.SetPosition(Value: Integer);
+begin
+  NCSet(Self, 'Position', NCArgI(Value));
+end;
+
+function TCustomScrollBar.GetSmallChange: Integer;
+var
+  A: array[0..0] of TNCVal;
+  V: TNCVal;
+begin
+  V := NCGet(Self, 'SmallChange', @A[0], 0);
+  Result := Integer(V.I);
+end;
+
+procedure TCustomScrollBar.SetSmallChange(Value: Integer);
+begin
+  NCSet(Self, 'SmallChange', NCArgI(Value));
+end;
+
+function TCustomScrollBar.GetLargeChange: Integer;
+var
+  A: array[0..0] of TNCVal;
+  V: TNCVal;
+begin
+  V := NCGet(Self, 'LargeChange', @A[0], 0);
+  Result := Integer(V.I);
+end;
+
+procedure TCustomScrollBar.SetLargeChange(Value: Integer);
+begin
+  NCSet(Self, 'LargeChange', NCArgI(Value));
+end;
+
+function TCustomScrollBar.GetPageSize: Integer;
+var
+  A: array[0..0] of TNCVal;
+  V: TNCVal;
+begin
+  V := NCGet(Self, 'PageSize', @A[0], 0);
+  Result := Integer(V.I);
+end;
+
+procedure TCustomScrollBar.SetPageSize(Value: Integer);
+begin
+  NCSet(Self, 'PageSize', NCArgI(Value));
+end;
+
 { TCustomMemo }
 
 class function TCustomMemo.NCWord: string;

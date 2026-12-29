@@ -311,6 +311,37 @@ public:
     __declspec(property(get = _get_Frequency, put = _set_Frequency)) int Frequency;
 };
 
+/* Scroll bar: A scroll bar, across or upright (Vertical) */
+class TScrollBar : public TWinControl {
+public:
+    explicit TScrollBar(TComponent *AOwner) : TWinControl(AOwner, "TScrollBar") {}
+    TScrollBar(TComponent *AOwner, AxControl *c) : TWinControl(AOwner, c) {}
+    bool _get_Vertical() { return GetBool("Vertical"); }
+    void _set_Vertical(bool v) { SetBool("Vertical", v); }
+    __declspec(property(get = _get_Vertical, put = _set_Vertical)) bool Vertical;
+    int _get_Min() { return (int)GetInt("Min"); }
+    void _set_Min(int v) { SetInt("Min", (int)v); }
+    __declspec(property(get = _get_Min, put = _set_Min)) int Min;
+    int _get_Max() { return (int)GetInt("Max"); }
+    void _set_Max(int v) { SetInt("Max", (int)v); }
+    __declspec(property(get = _get_Max, put = _set_Max)) int Max;
+    int _get_Position() { return (int)GetInt("Position"); }
+    void _set_Position(int v) { SetInt("Position", (int)v); }
+    __declspec(property(get = _get_Position, put = _set_Position)) int Position;
+    int _get_SmallChange() { return (int)GetInt("SmallChange"); }
+    void _set_SmallChange(int v) { SetInt("SmallChange", (int)v); }
+    __declspec(property(get = _get_SmallChange, put = _set_SmallChange)) int SmallChange;
+    int _get_LargeChange() { return (int)GetInt("LargeChange"); }
+    void _set_LargeChange(int v) { SetInt("LargeChange", (int)v); }
+    __declspec(property(get = _get_LargeChange, put = _set_LargeChange)) int LargeChange;
+    int _get_PageSize() { return (int)GetInt("PageSize"); }
+    void _set_PageSize(int v) { SetInt("PageSize", (int)v); }
+    __declspec(property(get = _get_PageSize, put = _set_PageSize)) int PageSize;
+    TScrollBarKind _get_Kind() { return (TScrollBarKind)GetInt("Kind"); }
+    void _set_Kind(TScrollBarKind v) { SetInt("Kind", (int)v); }
+    __declspec(property(get = _get_Kind, put = _set_Kind)) TScrollBarKind Kind;
+};
+
 /* Up-down: Two arrows, up and down */
 class TUpDown : public TWinControl {
 public:
@@ -515,6 +546,30 @@ public:
     double _get_Length() { return GetReal("Length"); }
     void _set_Length(double v) { SetReal("Length", v); }
     __declspec(property(get = _get_Length, put = _set_Length)) double Length;
+};
+
+/* Line: A line from X1, Y1 to X2, Y2 */
+class TLine : public TGraphicControl {
+public:
+    explicit TLine(TComponent *AOwner) : TGraphicControl(AOwner, "TLine") {}
+    TLine(TComponent *AOwner, AxControl *c) : TGraphicControl(AOwner, c) {}
+    double _get_X1() { return GetReal("X1"); }
+    void _set_X1(double v) { SetReal("X1", v); }
+    __declspec(property(get = _get_X1, put = _set_X1)) double X1;
+    double _get_Y1() { return GetReal("Y1"); }
+    void _set_Y1(double v) { SetReal("Y1", v); }
+    __declspec(property(get = _get_Y1, put = _set_Y1)) double Y1;
+    double _get_X2() { return GetReal("X2"); }
+    void _set_X2(double v) { SetReal("X2", v); }
+    __declspec(property(get = _get_X2, put = _set_X2)) double X2;
+    double _get_Y2() { return GetReal("Y2"); }
+    void _set_Y2(double v) { SetReal("Y2", v); }
+    __declspec(property(get = _get_Y2, put = _set_Y2)) double Y2;
+    TSubObject *_sub_Pen() { return Sub("Pen"); }
+    __declspec(property(get = _sub_Pen)) TSubObject *Pen;
+    int _get_BorderStyle() { return (int)GetInt("BorderStyle"); }
+    void _set_BorderStyle(int v) { SetInt("BorderStyle", (int)v); }
+    __declspec(property(get = _get_BorderStyle, put = _set_BorderStyle)) int BorderStyle;
 };
 
 /* Menu item: A menu of the menu bar, or an item of one */
@@ -1290,21 +1345,6 @@ public:
     TMainMenu(TComponent *AOwner, AxControl *c) : TComponent(AOwner, c) {}
 };
 
-class TScrollBar : public TWinControl {
-public:
-    explicit TScrollBar(TComponent *AOwner) : TWinControl(AOwner, "TScrollBar") {}
-    TScrollBar(TComponent *AOwner, AxControl *c) : TWinControl(AOwner, c) {}
-    int _get_Position() { return ax_position(FAx); }
-    void _set_Position(int v) { ax_set_position(FAx, v); }
-    int _get_Min() { return ax_min(FAx); }
-    void _set_Min(int v) { ax_set_min(FAx, v); }
-    int _get_Max() { return ax_max(FAx); }
-    void _set_Max(int v) { ax_set_max(FAx, v); }
-    __declspec(property(get = _get_Position, put = _set_Position)) int Position;
-    __declspec(property(get = _get_Min, put = _set_Min)) int Min;
-    __declspec(property(get = _get_Max, put = _set_Max)) int Max;
-};
-
 class TToolButton : public TGraphicControl {
 public:
     explicit TToolButton(TComponent *AOwner) : TGraphicControl(AOwner, "TToolButton") {}
@@ -1347,6 +1387,7 @@ inline TComponent *AxMake(const char *cls, TComponent *owner, AxControl *c)
     if (!strcmp(cls, "TDirectoryListBox")) return new TDirectoryListBox(owner, c);
     if (!strcmp(cls, "TFileListBox")) return new TFileListBox(owner, c);
     if (!strcmp(cls, "TTrackBar")) return new TTrackBar(owner, c);
+    if (!strcmp(cls, "TScrollBar")) return new TScrollBar(owner, c);
     if (!strcmp(cls, "TUpDown")) return new TUpDown(owner, c);
     if (!strcmp(cls, "TRichEdit")) return new TRichEdit(owner, c);
     if (!strcmp(cls, "TMemo")) return new TMemo(owner, c);
@@ -1359,6 +1400,7 @@ inline TComponent *AxMake(const char *cls, TComponent *owner, AxControl *c)
     if (!strcmp(cls, "TPaintBox")) return new TPaintBox(owner, c);
     if (!strcmp(cls, "THLine")) return new THLine(owner, c);
     if (!strcmp(cls, "TVLine")) return new TVLine(owner, c);
+    if (!strcmp(cls, "TLine")) return new TLine(owner, c);
     if (!strcmp(cls, "TLayout")) return new TLayout(owner, c);
     if (!strcmp(cls, "TMenuItem")) return new TMenuItem(owner, c);
     if (!strcmp(cls, "TTimer")) return new TTimer(owner, c);
@@ -1396,7 +1438,6 @@ inline TComponent *AxMake(const char *cls, TComponent *owner, AxControl *c)
     if (!strcmp(cls, "TStatusBar")) return new TStatusBar(owner, c);
     if (!strcmp(cls, "TTabSheet")) return new TTabSheet(owner, c);
     if (!strcmp(cls, "TMainMenu")) return new TMainMenu(owner, c);
-    if (!strcmp(cls, "TScrollBar")) return new TScrollBar(owner, c);
     if (!strcmp(cls, "TToolButton")) return new TToolButton(owner, c);
     if (!strcmp(cls, "TAction")) return new TAction(owner, c);
     if (ax_kind(c) >= AX_TIMER) return new TComponent(owner, c);

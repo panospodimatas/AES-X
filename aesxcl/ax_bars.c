@@ -640,6 +640,8 @@ void ax_set_bevel_style(AxControl *c, int style)
 void ax_set_orientation(AxControl *c, int o)
 {
     struct ax_range *r = ax_range_of(c);
+    if (c && c->kind == AX_SCROLLBAR)
+        ax_set_sb_kind(c, o == AX_VERTICAL ? AX_SBVERTICAL : AX_SBHORIZONTAL);
     if (!r || r->vert == (o == AX_VERTICAL))
         return;
     r->vert = o == AX_VERTICAL;
@@ -653,6 +655,8 @@ void ax_set_orientation(AxControl *c, int o)
 int ax_orientation(const AxControl *c)
 {
     struct ax_range *r = ax_range_of(c);
+    if (c && c->kind == AX_SCROLLBAR)
+        return ((const struct ax_sb *)c->ud)->vert ? AX_VERTICAL : AX_HORIZONTAL;
     return r && r->vert ? AX_VERTICAL : AX_HORIZONTAL;
 }
 

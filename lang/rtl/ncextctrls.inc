@@ -146,6 +146,49 @@ type
   end;
 {$ENDIF}
 
+  { TLine's Pen }
+  TCustomLinePen = class(TNCSub)
+  private
+    function GetColor: TColor;
+    procedure SetColor(Value: TColor);
+    function GetWidth: Integer;
+    procedure SetWidth(Value: Integer);
+  public
+    property Color: TColor read GetColor write SetColor;
+    property Width: Integer read GetWidth write SetWidth;
+  end;
+
+  { TLine (VB6's Line, .nform line): A line from X1, Y1 to X2, Y2 }
+  TCustomLine = class(TControl)
+  private
+    FNCPen: TCustomLinePen;
+    function GetPen: TCustomLinePen;
+    function GetX1: Double;
+    procedure SetX1(Value: Double);
+    function GetY1: Double;
+    procedure SetY1(Value: Double);
+    function GetX2: Double;
+    procedure SetX2(Value: Double);
+    function GetY2: Double;
+    procedure SetY2(Value: Double);
+    function GetBorderStyle: Integer;
+    procedure SetBorderStyle(Value: Integer);
+  public
+    class function NCWord: string; override;
+    destructor Destroy; override;
+    property X1: Double read GetX1 write SetX1;
+    property Y1: Double read GetY1 write SetY1;
+    property X2: Double read GetX2 write SetX2;
+    property Y2: Double read GetY2 write SetY2;
+    property BorderStyle: Integer read GetBorderStyle write SetBorderStyle;
+    property Pen: TCustomLinePen read GetPen;
+  end;
+
+{$IFNDEF NC_OWN_TLine}
+  TLine = class(TCustomLine)
+  end;
+{$ENDIF}
+
   { TTimer (VB6's Timer, .nform timer): Calls its OnTimer every Interval milliseconds }
   TCustomTimer = class(TNCComponent)
   private

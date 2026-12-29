@@ -112,6 +112,9 @@ struct ax_sb {
     int hot, pressed;               /* SBH_ */
     int grab, grab_pos;             /* the thumb dragged: where it was taken */
     int disabled, hover;            /* hover: the mouse over its control (ax_is_hot) */
+    int thumb;                      /* the thumb's length as of a page this long (Max reached all the same); 0 page's */
+    int vb, rev, taken;             /* VB6's (ax_set_sb_vb); Min above Max; the position where the thumb was taken */
+    int ask_min, ask_max, ask_pos;  /* as they were set */
 };
 enum { SBH_NONE, SBH_DEC, SBH_INC, SBH_PAGEDEC, SBH_PAGEINC, SBH_THUMB };
 
@@ -415,7 +418,7 @@ void ax_images_fini(AxControl *c);
 /* ax_desc.c: the descriptors' classes */
 enum { VAR_NONE, VAR_RADIOGROUP, VAR_LABELEDEDIT, VAR_VALUELIST, VAR_DROPDOWNLIST, VAR_HLINE, VAR_VLINE, VAR_STATICTEXT,
        VAR_PICTUREBOX, VAR_MASKEDIT, VAR_RICHEDIT, VAR_WEBBROWSER, VAR_LAYOUT, VAR_SCROLLBOX, VAR_DRIVELIST, VAR_DIRLIST,
-       VAR_FILELIST, VAR_FOLDERDIALOG };
+       VAR_FILELIST, VAR_FOLDERDIALOG, VAR_LINE };
 struct ax_kept {
     char *name, *value;
     struct ax_kept *next;

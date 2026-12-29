@@ -214,7 +214,7 @@ static uint32_t event_of_set(NCtl *ctl, const NCMember *m, const NCVal *v, doubl
         if (kind == NC_KIND_RADIO)
             return v->i && !was ? NC_EV_CLICK : NC_NOEVENT;
         if (kind == NC_KIND_SLIDER)
-            return (long long)(was + .5) != (long long)(v->r + .5) ? NC_EV_CHANGE : NC_NOEVENT;
+            return (long long)(was + .5) != (m->type == NCT_INT ? (long long)v->i : (long long)(v->r + .5)) ? NC_EV_CHANGE : NC_NOEVENT;
     }
     if ((is_m(m, "Col") || is_m(m, "Row")) && (!strcmp(w, "stringgrid") || !strcmp(w, "drawgrid")))
         return NC_EV_CLICK;

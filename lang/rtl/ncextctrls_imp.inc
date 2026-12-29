@@ -216,6 +216,126 @@ begin
   Result := 'vline';
 end;
 
+{ TCustomLinePen }
+
+function TCustomLinePen.GetColor: TColor;
+var
+  A: array[0..0] of TNCVal;
+  V: TNCVal;
+begin
+  V := NCGet(FOwner, FPrefix + '.Color', @A[0], 0);
+  Result := TColor(V.I);
+end;
+
+procedure TCustomLinePen.SetColor(Value: TColor);
+begin
+  NCSet(FOwner, FPrefix + '.Color', NCArgI(Value));
+end;
+
+function TCustomLinePen.GetWidth: Integer;
+var
+  A: array[0..0] of TNCVal;
+  V: TNCVal;
+begin
+  V := NCGet(FOwner, FPrefix + '.Width', @A[0], 0);
+  Result := Round(V.R);
+end;
+
+procedure TCustomLinePen.SetWidth(Value: Integer);
+begin
+  NCSet(FOwner, FPrefix + '.Width', NCArgR(Value));
+end;
+
+{ TCustomLine }
+
+class function TCustomLine.NCWord: string;
+begin
+  Result := 'line';
+end;
+
+destructor TCustomLine.Destroy;
+begin
+  FNCPen.Free;
+  inherited Destroy;
+end;
+
+function TCustomLine.GetPen: TCustomLinePen;
+begin
+  if FNCPen = nil then
+    FNCPen := TCustomLinePen.Create(Self, 'Pen');
+  Result := FNCPen;
+end;
+
+function TCustomLine.GetX1: Double;
+var
+  A: array[0..0] of TNCVal;
+  V: TNCVal;
+begin
+  V := NCGet(Self, 'X1', @A[0], 0);
+  Result := V.R;
+end;
+
+procedure TCustomLine.SetX1(Value: Double);
+begin
+  NCSet(Self, 'X1', NCArgR(Value));
+end;
+
+function TCustomLine.GetY1: Double;
+var
+  A: array[0..0] of TNCVal;
+  V: TNCVal;
+begin
+  V := NCGet(Self, 'Y1', @A[0], 0);
+  Result := V.R;
+end;
+
+procedure TCustomLine.SetY1(Value: Double);
+begin
+  NCSet(Self, 'Y1', NCArgR(Value));
+end;
+
+function TCustomLine.GetX2: Double;
+var
+  A: array[0..0] of TNCVal;
+  V: TNCVal;
+begin
+  V := NCGet(Self, 'X2', @A[0], 0);
+  Result := V.R;
+end;
+
+procedure TCustomLine.SetX2(Value: Double);
+begin
+  NCSet(Self, 'X2', NCArgR(Value));
+end;
+
+function TCustomLine.GetY2: Double;
+var
+  A: array[0..0] of TNCVal;
+  V: TNCVal;
+begin
+  V := NCGet(Self, 'Y2', @A[0], 0);
+  Result := V.R;
+end;
+
+procedure TCustomLine.SetY2(Value: Double);
+begin
+  NCSet(Self, 'Y2', NCArgR(Value));
+end;
+
+function TCustomLine.GetBorderStyle: Integer;
+var
+  A: array[0..0] of TNCVal;
+  V: TNCVal;
+begin
+  V := NCGet(Self, 'BorderStyle', @A[0], 0);
+  Result := Integer(V.I);
+end;
+
+procedure TCustomLine.SetBorderStyle(Value: Integer);
+begin
+  NCSet(Self, 'BorderStyle', NCArgI(Value));
+end;
+
 { TCustomTimer }
 
 class function TCustomTimer.NCWord: string;

@@ -141,6 +141,7 @@ enum TMouseButton { mbLeft, mbRight, mbMiddle };
 enum TShiftStateEnum { ssShift, ssAlt, ssCtrl, ssLeft, ssRight, ssMiddle, ssDouble };
 typedef Set<TShiftStateEnum> TShiftState;
 enum TScrollStyle { ssNone, ssHorizontal, ssVertical, ssBoth };
+enum TScrollBarKind { sbHorizontal, sbVertical };
 enum TComboBoxStyle { csDropDown, csSimple, csDropDownList };
 enum TBitBtnKind { bkCustom, bkOK, bkCancel, bkHelp, bkYes, bkNo, bkClose, bkAbort, bkRetry, bkIgnore, bkAll };
 enum TMsgDlgType { mtWarning, mtError, mtInformation, mtConfirmation, mtCustom };

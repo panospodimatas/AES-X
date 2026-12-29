@@ -115,7 +115,8 @@ static void geometry(const struct ax_sb *s, int *len, int *arrow, int *t0, int *
     int L = s->vert ? s->h : s->w, B = s->vert ? s->w : s->h;
     int a = B < L / 2 ? B : L / 2;
     int track = L - 2 * a, span = s->max - s->min + 1, pm = ax_sb_posmax(s);
-    int thumb = s->page > 0 && span > 0 ? track * s->page / span : B;
+    int thumb = s->page > 0 && span > 0 ? track * s->page / span
+              : s->thumb > 0 ? (int)((long long)track * s->thumb / ((long long)span - 1 + s->thumb)) : B;
     if (thumb < 8)
         thumb = 8;
     if (thumb > track)
@@ -227,7 +228,7 @@ int ax_sb_mouse(struct ax_sb *s, int ev, int x, int y)
 static void sb_init(AxControl *c)
 {
     struct ax_sb *s = calloc(1, sizeof(*s));
-    s->max = 100, s->small = 1, s->large = 1;
+    s->max = 100, s->small = 1, s->large = 1, s->ask_max = 100;
     c->ud = s;
     c->tab_stop = 1;
     c->width = 121, c->height = ax_sb_size();
@@ -261,7 +262,8 @@ static void sb_draw(AxControl *c, short x, short y, short w, short h)
 static void sb_moved(AxControl *c)
 {
     ax_invalidate(c);
-    ax_fire(c, EV_SCROLL);
+    if (!((struct ax_sb *)c->ud)->vb)
+        ax_fire(c, EV_SCROLL);
     ax_fire(c, EV_CHANGE);
 }
 
@@ -271,10 +273,18 @@ static void sb_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
     sb_place(c);
     struct ax_sb *s = c->ud;
     int pressed = s->pressed;
-    if (ax_sb_mouse(s, ev, x, y))
+    if (ev == AXM_DOWN)
+        s->taken = s->pos;
+    int moved = ax_sb_mouse(s, ev, x, y);
+    if (moved && s->vb && s->pressed == SBH_THUMB) {    /* (VB6's: Scroll as it is dragged, Change after) */
+        ax_invalidate(c);
+        ax_fire(c, EV_SCROLL);
+    } else if (moved)
         sb_moved(c);
     else if (pressed != s->pressed)
         ax_invalidate(c);
+    if (ev == AXM_UP && s->vb && pressed == SBH_THUMB && s->pos != s->taken)
+        ax_fire(c, EV_CHANGE);
 }
 
 static int sb_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
@@ -292,7 +302,7 @@ static int sb_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
         part = SBH_PAGEINC;
     else if (scan == 0x47 || scan == 0x4F) {
         int was = s->pos;
-        s->pos = scan == 0x47 ? s->min : ax_sb_posmax(s);
+        s->pos = scan == 0x47 ? s->min : ax_sb_posmax(s);   /* (Home, End: its first end, its last) */
         if (s->pos != was)
             sb_moved(c);
         return 1;
@@ -332,6 +342,33 @@ void ax_set_sb_kind(AxControl *c, int kind)
     ax_changed(c);
 }
 
+/* its numbers as they were set: Min above Max turns VB6's round (inside, min is the lower one always) */
+static void sb_ask(AxControl *c, struct ax_sb *s, int min, int max, int pos)
+{
+    s->ask_min = min, s->ask_max = max, s->ask_pos = pos;
+    s->rev = s->vb && min > max;
+    if (s->rev)
+        ax_sb_set(s, max, min, s->page, min + max - pos);
+    else
+        ax_sb_set(s, min, max, s->page, pos);
+    ax_invalidate(c);
+    ax_wbar_sync(c);
+}
+
+static int sb_pos(const struct ax_sb *s)
+{
+    return s->rev ? s->min + s->max - s->pos : s->pos;
+}
+
+void ax_set_sb_vb(AxControl *c, int on)
+{
+    struct ax_sb *s = sb_of(c);
+    if (!s || s->vb == !!on)
+        return;
+    s->vb = !!on, s->thumb = on ? s->large : 0;
+    sb_ask(c, s, s->ask_min, s->ask_max, s->ask_pos);
+}
+
 /* (a track bar's, a progress bar's and an up-down's numbers: ax_bars.c's struct ax_range) */
 static void range_set(AxControl *c, int min, int max, int pos)
 {
@@ -349,7 +386,7 @@ void ax_set_min(AxControl *c, int v)
 {
     struct ax_sb *s = sb_of(c);
     struct ax_range *r = ax_range_of(c);
-    if (s) { ax_sb_set(s, v, s->max, s->page, s->pos); ax_invalidate(c); ax_wbar_sync(c); }
+    if (s) sb_ask(c, s, v, s->vb ? s->ask_max : s->max, sb_pos(s));
     else if (r) range_set(c, v, r->max, r->pos);
 }
 
@@ -357,7 +394,7 @@ void ax_set_max(AxControl *c, int v)
 {
     struct ax_sb *s = sb_of(c);
     struct ax_range *r = ax_range_of(c);
-    if (s) { ax_sb_set(s, s->min, v, s->page, s->pos); ax_invalidate(c); ax_wbar_sync(c); }
+    if (s) sb_ask(c, s, s->vb ? s->ask_min : s->min, v, sb_pos(s));
     else if (r) range_set(c, r->min, v, r->pos);
 }
 
@@ -369,28 +406,59 @@ void ax_set_page_size(AxControl *c, int v)
     else if (r) r->page = v;
 }
 
-void ax_set_small_change(AxControl *c, int v) { struct ax_sb *s = sb_of(c); if (s) s->small = v; }
-void ax_set_large_change(AxControl *c, int v) { struct ax_sb *s = sb_of(c); if (s) s->large = v; }
+void ax_set_small_change(AxControl *c, int v)
+{
+    struct ax_sb *s = sb_of(c);
+    struct ax_range *r = ax_range_of(c);
+    if (s) s->small = v;
+    else if (r && c->kind == AX_TRACKBAR) r->line = v;
+}
+
+void ax_set_large_change(AxControl *c, int v)
+{
+    struct ax_sb *s = sb_of(c);
+    struct ax_range *r = ax_range_of(c);
+    if (s) {
+        s->large = v;
+        if (s->vb)
+            s->thumb = v, ax_invalidate(c);
+    } else if (r && c->kind == AX_TRACKBAR)
+        r->page = v;
+}
+
+int ax_small_change(const AxControl *c)
+{
+    struct ax_sb *s = sb_of(c);
+    struct ax_range *r = ax_range_of(c);
+    return s ? s->small : r ? r->line : 0;
+}
+
+int ax_large_change(const AxControl *c)
+{
+    struct ax_sb *s = sb_of(c);
+    struct ax_range *r = ax_range_of(c);
+    return s ? s->large : r ? r->page : 0;
+}
 
 int ax_min(const AxControl *c)
 {
     struct ax_sb *s = sb_of(c);
     struct ax_range *r = ax_range_of(c);
-    return s ? s->min : r ? r->min : 0;
+    return s ? (s->rev ? s->max : s->min) : r ? r->min : 0;
 }
 
 int ax_max(const AxControl *c)
 {
     struct ax_sb *s = sb_of(c);
     struct ax_range *r = ax_range_of(c);
-    return s ? s->max : r ? r->max : 0;
+    return s ? (s->rev ? s->min : s->max) : r ? r->max : 0;
 }
 
 int ax_position(const AxControl *c)
 {
     struct ax_sb *s = sb_of(c);
     struct ax_range *r = ax_range_of(c);
-    return s ? s->pos : r ? r->pos : 0;
+    return s ? sb_pos(s) : r ? r->pos : 0;
 }
 
 void ax_set_position(AxControl *c, int v)
@@ -404,7 +472,8 @@ void ax_set_position(AxControl *c, int v)
     if (!s)
         return;
     int was = s->pos;
-    ax_sb_set(s, s->min, s->max, s->page, v);
+    s->ask_pos = v;
+    ax_sb_set(s, s->min, s->max, s->page, s->rev ? s->min + s->max - v : v);
     if (s->pos != was) {
         ax_invalidate(c);
         ax_wbar_sync(c);

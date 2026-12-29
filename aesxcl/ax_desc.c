@@ -13,7 +13,7 @@
  *   TWebBrowser            a sunken panel that names its URL (a web view: A6)
  *   TLayout, TScrollBox    panels (the scroll box sunken)
  *   TPictureBox            a paint box that keeps what the program draws on it (VB6's PSet, Line, Circle, Print)
- *   TShape                 AESXCL's own (ax_shape_class, here)
+ *   TShape, TLine          AESXCL's own (ax_shape_class, line_class, here)
  *   TRadioGroup            a group box and a radio button for each of its items
  *   TLabeledEdit           an edit field and its label above it
  *   TValueListEditor       a string grid of two columns, Key and Value
@@ -493,6 +493,69 @@ static void shape_draw(AxControl *c, short x, short y, short w, short h)
 }
 
 const struct ax_class ax_shape_class = { shape_init, shape_fini, shape_draw, view_mouse, NULL, NULL, NULL, 0 };
+
+/* ---- TLine: VB6's Line, from X1, Y1 to X2, Y2 of what holds it ------------------------------------------------- *
+ * Its box is the ends' and half the pen around them, which corner is the first end kept beside: moved or sized, as any
+ * control, the line goes with its box. */
+
+struct linedata {
+    int right, below;                       /* X1 is right of X2, Y1 below Y2 */
+    int pen_w, style;                       /* VB6's BorderStyle: 0 none, 1 solid, 2 dash, 3 dot, 4 dash dot, 5 dash dot dot */
+    uint32_t pen;
+};
+
+static void line_init(AxControl *c)
+{
+    struct linedata *d = calloc(1, sizeof(*d));
+    d->pen_w = 1, d->style = 1;
+    c->ud = d;
+}
+
+static int line_pad(const struct linedata *d)
+{
+    return d->pen_w / 2;
+}
+
+/* its ends: x1, y1, x2, y2 */
+static void line_ends(const AxControl *c, int e[4])
+{
+    const struct linedata *d = c->ud;
+    int p = line_pad(d), w = c->width - 1 - 2 * p, h = c->height - 1 - 2 * p;
+    w = w < 0 ? 0 : w, h = h < 0 ? 0 : h;
+    e[0] = c->left + p + (d->right ? w : 0), e[2] = c->left + p + (d->right ? 0 : w);
+    e[1] = c->top + p + (d->below ? h : 0), e[3] = c->top + p + (d->below ? 0 : h);
+}
+
+static void line_place(AxControl *c, const int e[4])
+{
+    struct linedata *d = c->ud;
+    int p = line_pad(d);
+    d->right = e[0] > e[2], d->below = e[1] > e[3];
+    ax_set_bounds(c, (d->right ? e[2] : e[0]) - p, (d->below ? e[3] : e[1]) - p, abs(e[2] - e[0]) + 1 + 2 * p,
+                  abs(e[3] - e[1]) + 1 + 2 * p);
+}
+
+static void line_draw(AxControl *c, short x, short y, short w, short h)
+{
+    static const short types[] = { 1, 1, 5, 3, 4, 6, 1 };   /* the VDI's: 3 dots, 4 dash dot, 5 dashes, 6 dash dot dot */
+    const struct linedata *d = c->ud;
+    short vh = ax_vh(), p[4];
+    int e[4];
+    (void)w, (void)h;
+    if (d->style <= 0 || d->pen_w <= 0)
+        return;
+    line_ends(c, e);
+    for (int i = 0; i < 4; i++)
+        p[i] = (short)(i & 1 ? y + e[i] - c->top : x + e[i] - c->left);
+    line_style(vh, pen_of(d->pen), d->pen_w);
+    if (d->pen_w == 1 && d->style <= 6)     /* (a pen of more than a pixel is solid, as VB6's) */
+        vsl_type(vh, types[d->style]);
+    vswr_mode(vh, MD_TRANS);                /* (what is between its dashes stays) */
+    v_pline(vh, 2, p);
+    line_style(vh, pen_of(d->pen), 1);
+}
+
+static const struct ax_class line_class = { line_init, shape_fini, line_draw, NULL, NULL, NULL, NULL, 0 };
 
 /* ---- TPictureBox: a paint box that keeps what is drawn on it ------------------------------------------------- */
 
@@ -1199,7 +1262,8 @@ static const struct { const char *cls; AxKind kind; int variant; } g_map[] = {
     /* made of the others */
     { "TDropDownList", AX_COMBOBOX, VAR_DROPDOWNLIST }, { "TMaskEdit", AX_EDIT, VAR_MASKEDIT },
     { "TRichEdit", AX_MEMO, VAR_RICHEDIT }, { "TStaticText", AX_PANEL, VAR_STATICTEXT },
-    { "THLine", AX_BEVEL, VAR_HLINE }, { "TVLine", AX_BEVEL, VAR_VLINE }, { "TWebBrowser", AX_PANEL, VAR_WEBBROWSER },
+    { "THLine", AX_BEVEL, VAR_HLINE }, { "TVLine", AX_BEVEL, VAR_VLINE }, { "TLine", AX_SHAPE, VAR_LINE },
+    { "TWebBrowser", AX_PANEL, VAR_WEBBROWSER },
     { "TLayout", AX_PANEL, VAR_LAYOUT }, { "TScrollBox", AX_PANEL, VAR_SCROLLBOX },
     { "TPictureBox", AX_PAINTBOX, VAR_PICTUREBOX }, { "TRadioGroup", AX_GROUPBOX, VAR_RADIOGROUP },
     { "TLabeledEdit", AX_EDIT, VAR_LABELEDEDIT }, { "TValueListEditor", AX_STRINGGRID, VAR_VALUELIST },
@@ -1211,7 +1275,7 @@ static const struct { const char *cls; AxKind kind; int variant; } g_map[] = {
 static const char *g_vcl[] = { NULL, "TRadioGroup", "TLabeledEdit", "TValueListEditor", NULL, "THLine", "TVLine",
                                "TStaticText", "TPictureBox", "TMaskEdit", "TRichEdit", "TWebBrowser", "TLayout",
                                "TScrollBox", "TDriveComboBox", "TDirectoryListBox", "TFileListBox",
-                               "TSelectDirectoryDialog" };
+                               "TSelectDirectoryDialog", "TLine" };
 
 AxControl *ax_create_component(const char *class_name, AxControl *parent, const char *name)
 {
@@ -1272,6 +1336,13 @@ AxControl *ax_create_component(const char *class_name, AxControl *parent, const 
     case VAR_VLINE:
         ax_set_shape(c, AX_SHLEFTLINE);
         ax_set_bounds(c, c->left, c->top, 2, 100);
+        break;
+    case VAR_LINE:
+        if (c->cls && c->cls->fini)
+            c->cls->fini(c);
+        c->cls = &line_class;
+        c->cls->init(c);
+        ax_set_bounds(c, c->left, c->top, 100, 1);
         break;
     case VAR_WEBBROWSER:
         ax_set_bevel_outer(c, AX_BVLOWERED);
@@ -1655,8 +1726,8 @@ static int vcl_prop(AxControl *c, const char *m, const AxValue *in, AxValue *out
         { "Wrap", ax_set_wrap, NULL, NULL, 4 },
         { "LineSize", ax_set_line_size, NULL, NULL, 4 },
         { "PageSize", ax_set_page_size, NULL, NULL, 4 },
-        { "SmallChange", ax_set_small_change, NULL, NULL, 4 },
-        { "LargeChange", ax_set_large_change, NULL, NULL, 4 },
+        { "SmallChange", ax_set_small_change, ax_small_change, NULL, 4 },
+        { "LargeChange", ax_set_large_change, ax_large_change, NULL, 4 },
         { "Step", ax_set_step, NULL, NULL, 4 },
         { "Down", ax_set_down, ax_down, NULL, 5 },
         { "GroupIndex", ax_set_group_index, NULL, NULL, 5 },
@@ -1669,7 +1740,7 @@ static int vcl_prop(AxControl *c, const char *m, const AxValue *in, AxValue *out
         { "SimplePanel", ax_set_simple_panel, NULL, NULL, 7 },
         { "SizeGrip", ax_set_size_grip, NULL, NULL, 7 },
         { "Kind", ax_set_bitbtn_kind, NULL, "custom|ok|cancel|help|yes|no|close|abort|retry|ignore|all", 8 },
-        { "Kind", ax_set_sb_kind, NULL, "horizontal|vertical", 9 },
+        { "Kind", ax_set_sb_kind, ax_orientation, "horizontal|vertical", 9 },
         { "State", ax_set_state, ax_state, "unchecked|checked|grayed", 10 },
         { "AllowGrayed", ax_set_allow_grayed, NULL, NULL, 10 },
         { "RadioItem", ax_set_radio_item, NULL, NULL, 11 },
@@ -2377,6 +2448,51 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
             kept_set(c, m, on ? "1" : "0");
         } else
             out_bool(out, atoi(kept_or(c, m, "0")));
+        return AX_MEMBER_OK;
+    }
+
+    /* a line */
+    if (v == VAR_LINE) {
+        struct linedata *d = c->ud;
+        int e[4], n = (int)strlen(m) == 2 && (m[0] == 'X' || m[0] == 'x' || m[0] == 'Y' || m[0] == 'y') && (m[1] == '1' || m[1] == '2')
+                    ? (m[1] == '2' ? 2 : 0) + (m[0] == 'Y' || m[0] == 'y') : -1;
+        line_ends(c, e);
+        if (n >= 0) {
+            if (in) {
+                double r = v_real(in);
+                if (!(r >= -32768 && r <= 32767))
+                    return AX_MEMBER_BADVALUE;
+                e[n] = (int)(r < 0 ? r - 0.5 : r + 0.5);
+                line_place(c, e);
+            } else
+                out_real(out, e[n]);
+            return AX_MEMBER_OK;
+        }
+        if (IS("Pen.Color")) {
+            if (in)
+                d->pen = v_color(in);
+            else
+                out_color(out, d->pen);
+        } else if (IS("Pen.Width")) {
+            if (in) {
+                double r = v_real(in);
+                if (!(r >= 1 && r <= 8192))
+                    return AX_MEMBER_BADVALUE;
+                d->pen_w = (int)(r + 0.5);
+                line_place(c, e);
+            } else
+                out_real(out, d->pen_w);
+        } else if (IS("BorderStyle")) {
+            long long i = in ? v_int(in) : 0;
+            if (i < 0 || i > 6)
+                return AX_MEMBER_BADVALUE;
+            if (in)
+                d->style = (int)i;
+            else
+                out_int(out, d->style);
+        } else
+            return AX_MEMBER_NONE;
+        ax_invalidate(c);
         return AX_MEMBER_OK;
     }
 

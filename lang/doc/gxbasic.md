@@ -138,6 +138,8 @@ End Sub
 | Table view (ListView) | ListItems, ColumnHeaders, View, SelectedItem, Sorted, SortKey, SortOrder, FindItem ... (below) | Click, ItemClick, ColumnClick |
 | Page control (TabStrip) | Tabs, SelectedItem, TabCaption (below) | Click |
 | Slider, progress, up-down | Value, Min, Max | Change; Scroll (slider) |
+| Scroll bar | Value, Min, Max, SmallChange, LargeChange | Change, Scroll |
+| Line | X1, Y1, X2, Y2, BorderColor, BorderWidth, BorderStyle | |
 | Text view | Text | Change |
 | Web view | Navigate | |
 | Picture box | PSet, Line, Circle, Print, Cls, PaintPicture, Point, Scale and the rest of "Drawing" below; Picture, Image, AutoSize | Click, DblClick, Paint |
@@ -263,8 +265,11 @@ comes as the last reference to the unloaded form goes, as VB6's.
   that is drawn (not menu items, timers, lines or the web view), in pixels from
   the control's corner. Button: 1 left, 2 right, 4 middle; MouseMove's 0 when
   no button is held. VB6's order: MouseDown, MouseUp, then Click.
-- A slider's `Scroll` as its thumb is dragged (VB6's scroll bar's), then
-  Change when it is let go. The table view's (VB6's ListView's)
+- A scroll bar's `Scroll` as its thumb is dragged, then one `Change` when it is
+  let go; its arrows, its track, the keys and `Value =` make a `Change` alone, as
+  in VB6. `Min` above `Max` turns it round (an upright bar whose top is 100),
+  the thumb is as long as `LargeChange` is to the range, and a `Value` outside
+  Min and Max is error 380. A slider's `Scroll` comes with each `Change` of a drag. The table view's (VB6's ListView's)
   `ItemClick(Item)`, then Click, and `ColumnClick(ColumnHeader)`; the page control's
   (VB6's TabStrip's) `Click` as another page is chosen.
 - The form's own: `Form_Click`, `Form_DblClick`, `Form_KeyDown`, `Form_KeyUp`,
@@ -714,13 +719,13 @@ Left, Move, Font, Tag, ToolTipText and the others above are every control's):
 | OptionButton | Radio button | Caption, Value, Click |
 | ComboBox | Combo box; popup for Style 2 | AddItem, RemoveItem, Clear, List, ListCount, ListIndex, ItemData, NewIndex, Sorted, Text, SelStart, SelLength, SelText, Click, Change |
 | ListBox | List box (check boxes, multiple selection) | The same, Selected, SelCount, TopIndex, MultiSelect, and DblClick |
-| HScrollBar, VScrollBar | Slider (horizontal, vertical) | Value, Min, Max, Change, Scroll; a slider, not a scroll bar |
+| HScrollBar, VScrollBar | Scroll bar | Value, Min, Max, SmallChange, LargeChange, Change, Scroll |
 | Timer | Timer | Interval, Enabled, Timer |
 | DriveListBox | Drive list | Drive, List, ListCount, ListIndex, Refresh, Change |
 | DirListBox | Folder list | Path, List (full paths, -1 and below the folders up), ListCount, ListIndex, Refresh, Click, Change |
 | FileListBox | File list | Path, Pattern, FileName, List, ListCount, ListIndex, Selected, Hidden, System, Refresh, Click, DblClick, PathChange, PatternChange; no Archive, Normal or ReadOnly filters |
 | Shape | Shape | Shape, BorderColor, BorderWidth, BorderStyle, FillColor, FillStyle, BackColor, BackStyle (the patterns are solid) |
-| Line | Horizontal line, vertical line | No diagonal lines, no members |
+| Line | Line | X1, Y1, X2, Y2, BorderColor, BorderWidth, BorderStyle; no DrawMode |
 | Image | Image | Picture, Stretch, Click |
 | Data | (none) | DAO: COM, never |
 | OLE | (none) | COM, never |

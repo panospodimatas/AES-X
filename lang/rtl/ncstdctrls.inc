@@ -186,6 +186,37 @@ type
   end;
 {$ENDIF}
 
+  { TScrollBar (VB6's HScrollBar, .nform scrollbar): A scroll bar, across or upright (Vertical) }
+  TCustomScrollBar = class(TControl)
+  private
+    function GetMin: Integer;
+    procedure SetMin(Value: Integer);
+    function GetMax: Integer;
+    procedure SetMax(Value: Integer);
+    function GetPosition: Integer;
+    procedure SetPosition(Value: Integer);
+    function GetSmallChange: Integer;
+    procedure SetSmallChange(Value: Integer);
+    function GetLargeChange: Integer;
+    procedure SetLargeChange(Value: Integer);
+    function GetPageSize: Integer;
+    procedure SetPageSize(Value: Integer);
+  public
+    class function NCWord: string; override;
+    property Min: Integer read GetMin write SetMin;
+    property Max: Integer read GetMax write SetMax;
+    property Position: Integer read GetPosition write SetPosition;
+    property SmallChange: Integer read GetSmallChange write SetSmallChange;
+    property LargeChange: Integer read GetLargeChange write SetLargeChange;
+    property PageSize: Integer read GetPageSize write SetPageSize;
+    property OnChange: TNotifyEvent read FOnChange write FOnChange;
+  end;
+
+{$IFNDEF NC_OWN_TScrollBar}
+  TScrollBar = class(TCustomScrollBar)
+  end;
+{$ENDIF}
+
   { TMemo (VB6's TextView, .nform textview): Text of many lines }
   TCustomMemo = class(TControl)
   private

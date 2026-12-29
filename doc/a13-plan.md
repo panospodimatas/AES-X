@@ -252,6 +252,14 @@ object on it, `gxprinter.c` in gxrt what a program without forms sees of it. gxP
 be made on the same functions. Tests: `gui\printtest`, `gui\printinput` (Windows), `demo\print.c` in every kit's
 tests, gxlsp's. Not tried: a real printer, and GemX's.
 
+V7 begun 2026-12-29 (each part its own decision). First part done: `HScrollBar` and `VScrollBar` are AESXCL's
+`TScrollBar`, now in the component table (gxPascal's and C++'s class from it too), with VB6's ways of it
+(`ax_set_sb_vb`: Scroll while the thumb is dragged and Change after, Min above Max, the thumb by LargeChange);
+`Line` is a new `TLine` (X1, Y1, X2, Y2, its pen, BorderStyle), which takes no mouse: what is under its box does. The
+VB6 importer makes both. Forms made before keep their slider (TypeName "Slider" now) and THLine, TVLine. Tests:
+`gui\scrollstest`, `gui\scrollsinput` (Windows), gxPascal's `gui\scrollbars`, the importer's `vb6\paint`. Left of V7: MDI, data-bound controls,
+UserControl, ScaleMode beyond PictureBox's.
+
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what
 changed.

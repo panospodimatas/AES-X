@@ -180,6 +180,18 @@ static const NCMember i_SLIDER[] = {
     i_DISABLED,
     i_RANGE};
 
+/* A scroll bar (VB6's HScrollBar and VScrollBar: Vertical says which): whole numbers */
+static const NCMember i_SCROLLBAR[] = {
+    D("tooltip", "Hint", "ToolTipText", NCT_STR, 0),
+    D("vertical", "Vertical", "Vertical", NCT_BOOL, 0),
+    D("min", "Min", "Min", NCT_INT, NCM_RW | NCM_EXTRA),
+    D("max", "Max", "Max", NCT_INT, NCM_RW | NCM_EXTRA),
+    D("value", "Position", "Value", NCT_INT, NCM_RW),
+    P("SmallChange", "SmallChange", NCT_INT, NCM_RW),
+    P("LargeChange", "LargeChange", NCT_INT, NCM_RW),
+    P("PageSize", NULL, NCT_INT, NCM_RW),
+    i_DISABLED};
+
 static const NCMember i_PROGRESS[] = {
     D("width", "Width", "Width", NCT_REAL, 0),
     D("value", "Position", "Value", NCT_REAL, NCM_RW),
@@ -222,6 +234,16 @@ static const NCMember i_VIEW[] = {
 
 static const NCMember i_LINE[] = {
     D("length", "Length", "Length", NCT_REAL, 0)};
+
+/* A line from one point to another, of what holds it (VB6's Line) */
+static const NCMember i_LINE2[] = {
+    P("X1", "X1", NCT_REAL, NCM_RW),
+    P("Y1", "Y1", NCT_REAL, NCM_RW),
+    P("X2", "X2", NCT_REAL, NCM_RW),
+    P("Y2", "Y2", NCT_REAL, NCM_RW),
+    D("color", "Pen.Color", "BorderColor", NCT_COLOR, NCM_RW),
+    D("border", "Pen.Width", "BorderWidth", NCT_REAL, NCM_RW),
+    P("BorderStyle", "BorderStyle", NCT_INT, NCM_RW)};
 
 static const NCMember i_IMAGE[] = {
     D("size", "Width", "Width", NCT_SIZE, 0),
@@ -624,6 +646,7 @@ static const NComp i_COMPS[] = {
     {"TDirectoryListBox", "DirListBox", "dirlist", "Folder list", "FileCtrl", "input", NC_KIND_DIRLIST, "ListBox", NULL, "down select", C(i_DIR), C(i_EV_DIR), "The folders down to one, and its folders", NULL},
     {"TFileListBox", "FileListBox", "filelist", "File list", "FileCtrl", "input", NC_KIND_FILELIST, "ListBox", NULL, "down select", C(i_FILE), C(i_EV_FILE), "A folder's files", NULL},
     {"TTrackBar", "Slider", "slider", "Slider", "ComCtrls", "input", NC_KIND_SLIDER, "Slider", NULL, "moved", C(i_SLIDER), C(i_EV_CHANGE), "A value the user drags", NULL},
+    {"TScrollBar", "HScrollBar", "scrollbar", "Scroll bar", "StdCtrls", "input", NC_KIND_SLIDER, "Slider", NULL, "moved", C(i_SCROLLBAR), C(i_EV_CHANGE), "A scroll bar, across or upright (Vertical)", NULL},
     {"TUpDown", "UpDown", "updown", "Up-down", "ComCtrls", "input", NC_KIND_UPDOWN, "UpDown", NULL, "click", C(i_UPDOWN), C(i_EV_CHANGE), "Two arrows, up and down", NULL},
     {"TRichEdit", "RichTextBox", "richedit", "Rich edit", "ComCtrls", "additional", NC_KIND_TEXTVIEW, "TextView", NULL, "filter focus", C(i_RICHEDIT), C(i_EV_EDIT), "Text of many lines in fonts, sizes and colours", NULL},
     {"TMemo", "TextView", "textview", "Text view", "StdCtrls", "input", NC_KIND_TEXTVIEW, "TextView", NULL, "filter focus", C(i_TEXTVIEW), C(i_EV_EDIT), "Text of many lines", NULL},
@@ -636,6 +659,7 @@ static const NComp i_COMPS[] = {
     {"TPaintBox", "View", "view", "View", "ExtCtrls", "display", NC_KIND_VIEW, "View", NULL, i_VIEWEV, C(i_VIEW), C(i_EV_PAINTBOX), "A surface the program draws (its OnDraw)", NULL},
     {"THLine", "Line", "hline", "Horizontal line", "ExtCtrls", "display", NC_KIND_HLINE, "Line", NULL, NULL, C(i_LINE), NOEV, "A horizontal line", NULL},
     {"TVLine", "Line", "vline", "Vertical line", "ExtCtrls", "display", NC_KIND_VLINE, "Line", NULL, NULL, C(i_LINE), NOEV, "A vertical line", NULL},
+    {"TLine", "Line", "line", "Line", "ExtCtrls", "display", NC_KIND_HLINE, "Line", NULL, NULL, C(i_LINE2), NOEV, "A line from X1, Y1 to X2, Y2", NULL},
     {"TLayout", "Layout", "layout", "Layout", "Forms", NULL, NC_KIND_LAYOUT, "Layout", NULL, NULL, NULL, 0, NOEV, "A grid of cells", NULL},
     {"TMenuItem", "Menu", "item", "Menu item", "Menus", NULL, NC_KIND_MENUITEM, "MenuItem", NULL, "click", C(i_MENUITEM), C(i_EV_CLICK), "A menu of the menu bar, or an item of one", NULL},
     {"TTimer", "Timer", "timer", "Timer", "ExtCtrls", NULL, NC_KIND_TIMER, NULL, NULL, NULL, C(i_TIMER), C(i_EV_TIMER), "Calls its OnTimer every Interval milliseconds", NULL},
@@ -761,8 +785,8 @@ const NComp *ncomp_vb6(const char *name)
     static const struct { const char *name, *cls; } t[] = {
         {"Label", "TLabel"}, {"CommandButton", "TButton"}, {"TextBox", "TEdit"}, {"CheckBox", "TCheckBox"},
         {"OptionButton", "TRadioButton"}, {"ComboBox", "TComboBox"}, {"ListBox", "TListBox"}, {"DirListBox", "TDirectoryListBox"},
-        {"FileListBox", "TFileListBox"}, {"DriveListBox", "TDriveComboBox"}, {"HScrollBar", "TTrackBar"}, {"VScrollBar", "TTrackBar"},
-        {"Frame", "TGroupBox"}, {"PictureBox", "TPictureBox"}, {"Image", "TImage"}, {"Shape", "TShape"}, {"Line", "THLine"},
+        {"FileListBox", "TFileListBox"}, {"DriveListBox", "TDriveComboBox"}, {"HScrollBar", "TScrollBar"}, {"VScrollBar", "TScrollBar"},
+        {"Frame", "TGroupBox"}, {"PictureBox", "TPictureBox"}, {"Image", "TImage"}, {"Shape", "TShape"}, {"Line", "TLine"},
         {"Timer", "TTimer"}, {"ListViewCtrl", "TListView"}, {"ListView", "TListView"}, {"TreeCtrl", "TTreeView"},
         {"TreeView", "TTreeView"}, {"ProgCtrl", "TProgressBar"}, {"ProgressBar", "TProgressBar"}, {"Slider", "TTrackBar"},
         {"TabStrip", "TPageControl"}, {"SBarCtrl", "TStatusBar"}, {"StatusBar", "TStatusBar"}, {"RichtextCtrl", "TRichEdit"},
@@ -855,8 +879,8 @@ const NCMember *ncomp_common(const NComp *comp, uint32_t *count)
         *count = 1;
         return i_COMMON;
     }
-    /* A shape takes no focus */
-    *count = comp->kind == NC_KIND_SHAPE ? 3 : i_N(i_COMMON);
+    /* A shape takes no focus, nor a line */
+    *count = comp->kind == NC_KIND_SHAPE || comp->members == i_LINE2 ? 3 : i_N(i_COMMON);
     return i_COMMON;
 }
 

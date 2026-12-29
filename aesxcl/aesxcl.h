@@ -407,6 +407,11 @@ int ax_position(const AxControl *c);
 void ax_set_page_size(AxControl *c, int v);
 void ax_set_small_change(AxControl *c, int v);
 void ax_set_large_change(AxControl *c, int v);
+int ax_small_change(const AxControl *c);
+int ax_large_change(const AxControl *c);
+/* VB6's scroll bar: OnScroll alone while the thumb is dragged and OnChange once it is let go (an arrow, the track, a
+ * key: OnChange alone), Min above Max turning it round, the thumb as long as LargeChange is to the range */
+void ax_set_sb_vb(AxControl *c, int on);
 /* a form's window's own slider (AX_SBVERTICAL, AX_SBHORIZONTAL), as TForm.VertScrollBar and HorzScrollBar: a
  * TScrollBar never shown in the form, whose numbers are the window's slider's; the window's arrows, track and slider
  * move it (OnScroll, OnChange).  Asked for before the form is shown (its window has the slider from then on), the
