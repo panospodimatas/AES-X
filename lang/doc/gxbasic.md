@@ -725,7 +725,7 @@ Left, Move, Font, Tag, ToolTipText and the others above are every control's):
 | DirListBox | Folder list | Path, List (full paths, -1 and below the folders up), ListCount, ListIndex, Refresh, Click, Change |
 | FileListBox | File list | Path, Pattern, FileName, List, ListCount, ListIndex, Selected, Hidden, System, Refresh, Click, DblClick, PathChange, PatternChange; no Archive, Normal or ReadOnly filters |
 | Shape | Shape | Shape, BorderColor, BorderWidth, BorderStyle, FillColor, FillStyle, BackColor, BackStyle (the patterns are solid) |
-| Line | Line | X1, Y1, X2, Y2, BorderColor, BorderWidth, BorderStyle; no DrawMode |
+| Line | Line | X1, Y1, X2, Y2, BorderColor, BorderWidth, BorderStyle; no DrawMode. Drawn over the controls before it, buttons too (VB6 keeps it behind them) |
 | Image | Image | Picture, Stretch, Click |
 | Data | (none) | DAO: COM, never |
 | OLE | (none) | COM, never |
