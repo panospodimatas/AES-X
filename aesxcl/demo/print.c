@@ -100,12 +100,22 @@ static void On(const char *name)
     printf("setup: %d, %dx%d\n", ax_printer_setup(name, &s), s.width, s.height);
     AxControl *page = ax_page_new();
     ax_page_size(page, s.page_w, s.page_h, s.dpi);
+    AxPrintJob *j = ax_print_begin(name, NULL, "Cancelled", &s);   /* two pages thrown away: nothing for the printer */
+    for (int i = 0; i < 2; i++) {
+        print(page, "cancelled");
+        ax_print_page(j, page, &s);
+    }
+    ax_print_end(j, 0);
+    FILE *f = fopen("lp.txt", "r");
+    printf("cancelled: %d\n", j && !f);
+    if (f)
+        fclose(f);
     print(page, name);
-    AxPrintJob *j = ax_print_begin(name, NULL, "A job", &s);
+    j = ax_print_begin(name, NULL, "A job", &s);
     int ok = ax_print_page(j, page, &s);
     printf("printed: %d\n", ax_print_end(j, 1) && ok);
     ax_page_free(page);
-    FILE *f = fopen("lp.txt", "r");
+    f = fopen("lp.txt", "r");
     while (f && fgets(b, sizeof(b), f))
         fputs(b, stdout);
     if (f)

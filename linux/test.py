@@ -110,7 +110,7 @@ APPS = [
             r"""printf '#!/bin/sh\nfor f; do :; done\nset -- "$@"\necho "lp: $*" | sed "s,-- .*,FILE," > lp.txt\n"""
             r"""head -c 8 "$f" >> lp.txt; echo >> lp.txt\n' > bin/lp; chmod +x bin/lp bin/lpstat; export PATH=$PWD/bin:$PATH; """,
      'script': 'wait:3000',
-     'expect': ['printer: Home, the default', 'printer: Office', 'printer: PDF file', 'setup: 1, 2970x2100', 'printed: 1',
+     'expect': ['printer: Home, the default', 'printer: Office', 'printer: PDF file', 'setup: 1, 2970x2100', 'cancelled: 1', 'printed: 1',
                 'lp: -d Office -n 2 -t A job -o media=A4 -o sides=two-sided-long-edge FILE', '%PDF-1.4', 'ended'], 'absent': ['FAIL']},
 ]
 

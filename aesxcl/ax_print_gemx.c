@@ -263,10 +263,17 @@ int axp_end(void *job, int keep)
 
 #define BAND 64
 
+struct page {
+    struct page *next;
+    AxPrintSetup s;
+    int n;
+    struct op ops[];
+};
+
 struct job {
     short h;
-    int w, h_px, pages;
-    AxPrintSetup s;
+    int w, h_px;
+    struct page *first, **last;             /* kept until the job ends: the VDI forgets no page it has ended */
 };
 
 int axp_printers(AxPrinterInfo *out, int room)
@@ -319,26 +326,60 @@ void *axp_begin(const char *name, const char *title, const AxPrintSetup *s)
         free(j);
         return NULL;
     }
-    j->w = wo[0] + 1, j->h_px = wo[1] + 1, j->s = *s;
+    j->w = wo[0] + 1, j->h_px = wo[1] + 1, j->last = &j->first;
     return j;
+}
+
+static void page_free(struct page *p)
+{
+    for (int i = 0; i < p->n; i++)
+        free(p->ops[i].text), free(p->ops[i].px);
+    free(p);
 }
 
 int axp_page(void *job, const AxPrintSetup *s, const struct op *ops, int n)
 {
     struct job *j = job;
+    struct page *p = calloc(1, sizeof(*p) + (size_t)n * sizeof(*ops));
+    int ok = p != NULL;
+    if (!p)
+        return 0;
+    p->s = *s;
+    for (; p->n < n && ok; p->n++) {        /* (the steps' own texts and pictures: the page is emptied after this) */
+        struct op *o = &p->ops[p->n];
+        const struct op *from = &ops[p->n];
+        *o = *from, o->text = NULL, o->px = NULL;
+        if (from->text)
+            ok = (o->text = strdup(from->text)) != NULL;
+        if (from->px && ok) {
+            size_t size = (size_t)from->r * (size_t)from->fill * sizeof(*from->px);
+            ok = (o->px = malloc(size ? size : 1)) != NULL;
+            if (ok)
+                memcpy(o->px, from->px, size);
+        }
+    }
+    if (!ok) {
+        page_free(p);
+        return 0;
+    }
+    *j->last = p, j->last = &p->next;
+    return 1;
+}
+
+static void page_draw(const struct job *j, const struct page *pg)
+{
+    const AxPrintSetup *s = &pg->s;
     int w = s->page_w + s->off_x > j->w ? j->w - s->off_x : s->page_w;
     AxCanvas *cv = ax_cv_new(1, 1);
-    if (j->pages++)
-        v_clrwk(j->h);
     for (int y = 0; y < s->page_h && y + s->off_y < j->h_px; y += BAND) {
-        int bw, bh, used = 0;
+        int bw, bh, used = y == 0;          /* (the first band always: a page with nothing on it is a page too) */
         ax_cv_paint_part(cv, 0, y, w, BAND, 0xFFFFFF);
-        for (int i = 0; i < n; i++)
-            ax_op_canvas(cv, &ops[i]);
+        for (int i = 0; i < pg->n; i++)
+            ax_op_canvas(cv, &pg->ops[i]);
         uint32_t *px = ax_cv_paint_end(cv, &bw, &bh);
         for (int i = 0; px && i < bw * bh && !used; i++)
             used = (px[i] & 0xFFFFFF) != 0xFFFFFF;
-        if (used) {                         /* (a 32-plane form's row: whole 16-pixel words) */
+        if (px && used) {                       /* (a 32-plane form's row: whole 16-pixel words) */
             int words = (bw + 15) / 16;
             uint32_t *f = calloc((size_t)words * 16 * (size_t)bh, sizeof(*f));
             if (f) {
@@ -357,15 +398,20 @@ int axp_page(void *job, const AxPrintSetup *s, const struct op *ops, int n)
         free(px);
     }
     ax_cv_free(cv);
-    return 1;
 }
 
 int axp_end(void *job, int keep)
 {
     struct job *j = job;
-    if (!keep)
-        v_clear_disp_list(j->h);            /* (the pages before are in the queue's file, sent as it closes) */
-    v_clswk(j->h);
+    for (struct page *p = j->first, *next; p; p = next) {
+        next = p->next;
+        if (keep)
+            page_draw(j, p);
+        if (keep && next)
+            v_clrwk(j->h);
+        page_free(p);
+    }
+    v_clswk(j->h);                          /* (a job without a page leaves nothing in the queue) */
     free(j);
     return 1;
 }
