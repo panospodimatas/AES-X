@@ -781,6 +781,7 @@ void ax_abs_xy(const AxControl *c, short *x, short *y)
 int ax_mouse_button = AX_MBLEFT;
 static int g_clicks = 1;
 static long long run_timers(int fire);
+static int alive(const AxControl *c);
 
 int ax_mouse_clicks(void)
 {
@@ -861,7 +862,7 @@ static void click_do(short mx, short my, short mb, short clicks, short ks)
         if (takes_focus(c) && c->cls->focusable)
             ax_focus_to(form, c, 0);
         ud_mouse(c, mx, my, clicks, ks, AX_MBLEFT);
-        if (clicks >= 2)
+        if (clicks >= 2 && alive(c))
             ax_fire(c, EV_DBLCLICK);
         return;
     }
@@ -888,11 +889,10 @@ static void click_do(short mx, short my, short mb, short clicks, short ks)
         ax_fire(c, EV_CLICK);
         break;
     }
-    if (clicks >= 2)
+    if (clicks >= 2 && alive(c))            /* (its OnClick may have freed it) */
         ax_fire(c, EV_DBLCLICK);
 }
 
-static int alive(const AxControl *c);
 
 static void fire_mouse(AxControl *c, int ev, int button, short ks, short mx, short my)
 {
@@ -1549,8 +1549,23 @@ long long ax_now_ms(void)
     return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
+/* P's first timer whose time has come, NULL: none */
+static AxControl *timer_due(AxControl *p, long long now)
+{
+    for (int i = 0; i < p->nkids; i++) {
+        AxControl *c = p->kids[i], *t;
+        if (c->kind == AX_TIMER) {
+            if (c->enabled && c->interval > 0 && c->ev[EV_TIMER].fn && c->due && now >= c->due)
+                return c;
+        } else if (c->nkids && !AX_NONVISUAL(c->kind) && (t = timer_due(c, now)) != NULL) {
+            return t;
+        }
+    }
+    return NULL;
+}
+
 /* every timer's next tick; *soonest the time to the first (ms), -1 none */
-static void timers(AxControl *p, long long now, long long *soonest, int fire)
+static void timers(AxControl *p, long long now, long long *soonest)
 {
     for (int i = 0; i < p->nkids; i++) {
         AxControl *c = p->kids[i];
@@ -1561,17 +1576,11 @@ static void timers(AxControl *p, long long now, long long *soonest, int fire)
             }
             if (!c->due)
                 c->due = now + c->interval;
-            if (fire && now >= c->due) {
-                c->due = now + c->interval;
-                ax_fire(c, EV_TIMER);
-                if (c->due)                 /* due again from its handler's end: a slow one does not spin */
-                    c->due = ax_now_ms() + c->interval;
-            }
             long long left = c->due - now;
             if (*soonest < 0 || left < *soonest)
                 *soonest = left < 0 ? 0 : left;
         } else if (c->nkids && !AX_NONVISUAL(c->kind)) {
-            timers(c, now, soonest, fire);
+            timers(c, now, soonest);
         }
     }
 }
@@ -1581,8 +1590,19 @@ long (*ax_tick_hook)(int fire);
 static long long run_timers(int fire)
 {
     long long soonest = -1, now = ax_now_ms();
+    /* those due first, each looked for anew: an OnTimer may free its timer, its form or any other */
+    for (int i = 0; fire && i < ax_nforms; i++) {
+        AxControl *c = timer_due(ax_forms[i], now);
+        if (!c)
+            continue;
+        c->due = now + c->interval;
+        ax_fire(c, EV_TIMER);
+        if (alive(c) && c->due)             /* due again from its handler's end: a slow one does not spin */
+            c->due = ax_now_ms() + c->interval;
+        i = -1;
+    }
     for (int i = 0; i < ax_nforms; i++)
-        timers(ax_forms[i], now, &soonest, fire);
+        timers(ax_forms[i], now, &soonest);
     if (ax_tick_hook) {                     /* (a component's own time: TCodeEdit's on GemX) */
         long t = ax_tick_hook(fire);
         if (t >= 0 && (soonest < 0 || t < soonest))

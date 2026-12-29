@@ -1418,7 +1418,8 @@ static X i_index(Ctx *ctx, X arr, Vec *args, int line, int col)
 
 /*---------------------------------------------------------------------------*/
 
-/* Locals of a procedure with On Error live through longjmp */
+/* Locals of a procedure with On Error live through longjmp ("volatile" after the type: before a pointer's it would be
+ * what it points at) */
 static const char *i_vq(const Ctx *ctx)
 {
     return ctx->volatile_ ? "volatile " : "";
@@ -2019,7 +2020,7 @@ static X i_call(Ctx *ctx, Sym *ps, Vec *args, int line, int col, int want)
         else
         {
             int n = ++ctx->nnum;
-            buf_printf(&ctx->decls, "    %s%s _n%d;\n", i_vq(ctx), p->ret.arr ? "GxArray *" : i_ct(p->ret), n);
+            buf_printf(&ctx->decls, "    %s %s_n%d;\n", p->ret.arr ? "GxArray *" : i_ct(p->ret), i_vq(ctx), n);
             buf_printf(&b, "(_n%d = %s%s, _n%d)", n, call, back.p, n);
         }
         buf_free(&back);
@@ -2158,7 +2159,7 @@ static Sym *i_implicit(Ctx *ctx, Expr *e)
     scope_add(ctx->locals, s);
     if (s->ty.k == TY_OBJECT)
     {
-        buf_printf(&ctx->decls, "    %s%s %s = NULL;\n", i_vq(ctx), i_ct(s->ty), s->cname);
+        buf_printf(&ctx->decls, "    %s %s%s = NULL;\n", i_ct(s->ty), i_vq(ctx), s->cname);
         buf_printf(&ctx->epilogue, "    gx_ofree((GxObj **)&%s);\n", s->cname);
         return s;
     }
@@ -3666,7 +3667,7 @@ static void i_local_decl(Ctx *ctx, Decl *d, int is_static)
 
     if (d->ty.arr)
     {
-        buf_printf(&ctx->decls, "    %s%sGxArray *%s = NULL;\n", st, vq, s->cname);
+        buf_printf(&ctx->decls, "    %sGxArray *%s%s = NULL;\n", st, vq, s->cname);
         if (d->ndims > 0)
         {
             const char *dim = i_adim(ctx, s->cname, d);
@@ -3680,7 +3681,7 @@ static void i_local_decl(Ctx *ctx, Decl *d, int is_static)
     }
     else if (d->ty.k == TY_OBJECT)
     {
-        buf_printf(&ctx->decls, "    %s%s%s %s = NULL;\n", st, vq, i_ct(d->ty), s->cname);
+        buf_printf(&ctx->decls, "    %s%s %s%s = NULL;\n", st, i_ct(d->ty), vq, s->cname);
         if (!*st)
             buf_printf(&ctx->epilogue, "    gx_ofree((GxObj **)&%s);\n", s->cname);
         if (d->isnew)
@@ -4176,7 +4177,7 @@ static void i_foreach(Ctx *ctx, Stmt *st)
         em_err(ctx, st->b->line, st->b->col, "For Each takes an array or a Collection");
         return;
     }
-    buf_printf(&ctx->decls, "    %sGxArray *_fa%d = NULL;\n    %sint64_t _fk%d;\n", i_vq(ctx), n, i_vq(ctx), n);
+    buf_printf(&ctx->decls, "    GxArray *%s_fa%d = NULL;\n    %sint64_t _fk%d;\n", i_vq(ctx), n, i_vq(ctx), n);
     buf_printf(&ctx->epilogue, "    gx_afree(&_fa%d);\n", n);
     if (coll.ty.k == TY_OBJECT && !coll.ty.arr)
         i_out(ctx, "_fa%d = gx_oitems((GxObj *)(%s));", n, coll.c);
@@ -4989,7 +4990,7 @@ static void i_signature(NBasic *nb, Buf *b, const Proc *p, Scope *locals, int vo
         else if (pm->ty.any)
             buf_printf(b, "GxAny *%s", cn);
         else if (pm->byval)
-            buf_printf(b, "%s%s %s", vol ? "volatile " : "", i_ct(pm->ty), cn);
+            buf_printf(b, "%s %s%s", i_ct(pm->ty), vol ? "volatile " : "", cn);
         else
             buf_printf(b, "%s *%s", i_ct(pm->ty), cn);
     }
@@ -5281,11 +5282,11 @@ static void i_proc(NBasic *nb, Module *mod, Proc *p, Buf *out, Buf *lits, int *n
         scope_add(ctx.locals, s);
         if (p->ret.arr)
         {
-            buf_printf(&ctx.decls, "    %sGxArray *%s = NULL;\n", vq, s->cname);
+            buf_printf(&ctx.decls, "    GxArray *%s%s = NULL;\n", vq, s->cname);
         }
         else if (p->ret.k == TY_OBJECT)
         {
-            buf_printf(&ctx.decls, "    %s%s %s = NULL;\n", vq, i_ct(p->ret), s->cname);
+            buf_printf(&ctx.decls, "    %s %s%s = NULL;\n", i_ct(p->ret), vq, s->cname);
         }
         else if (p->ret.k == TY_UDT)
         {
@@ -5326,11 +5327,11 @@ static void i_proc(NBasic *nb, Module *mod, Proc *p, Buf *out, Buf *lits, int *n
     for (i = 1; i <= ctx.ts_max; ++i)
         buf_printf(out, "    %sGxStr _t%d = NULL;\n", vq, i);
     for (i = 1; i <= ctx.ta_max; ++i)
-        buf_printf(out, "    %sGxArray *_a%d = NULL;\n", vq, i);
+        buf_printf(out, "    GxArray *%s_a%d = NULL;\n", vq, i);
     for (i = 1; i <= ctx.tv_max; ++i)
         buf_printf(out, "    %sGxVar _v%d = {0};\n", vq, i);
     for (i = 1; i <= ctx.to_max; ++i)
-        buf_printf(out, "    %sGxObj *_o%d = NULL;\n", vq, i);
+        buf_printf(out, "    GxObj *%s_o%d = NULL;\n", vq, i);
     if (ctx.gosubs > 0 || ctx.gosubs_pending)
         buf_add(out, "    int _gs[64];\n    volatile int _gsp = 0;\n");
     if (ctx.onerr)

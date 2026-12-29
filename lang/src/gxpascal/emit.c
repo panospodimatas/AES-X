@@ -32,6 +32,7 @@ struct _emitter_t
     int iocheck;
     Vec jumps;      /* Jump *: the loops and try blocks around, for Exit, Break, Continue */
     int ntries;
+    int volparams;      /* i_params: the values volatile (a routine with a try: what it gives them inside it) */
     Vec dfinis;     /* Type * of the dynamic arrays whose finalizer this unit has */
     Vec dops;       /* Type * of the dynamic arrays that are elements of others, whose operations this unit has */
     Buf pre;        /* what the routine being written needs before it: closures' Invoke and table */
@@ -915,20 +916,21 @@ static const char *i_temp(E *e, Type *t)
 
 /*---------------------------------------------------------------------------*/
 
-static void i_temp_decls(E *e, Buf *b)
+static void i_temp_decls(E *e, Buf *b, int vol)
 {
+    const char *v = vol ? "volatile " : "";
     int i;
     for (i = 0; i < e->temps.n; i++)
     {
         Type *t = e->temps.p[i];
         if (t->k == T_SSTR)
-            buf_printf(b, "    uint8_t _t%d[256];\n", i + 1);
+            buf_printf(b, "    uint8_t %s_t%d[256];\n", v, i + 1);
         else if (t->k == T_INTF || (t->k == T_PROC && t->ofobject))
-            buf_printf(b, "    %s _t%d = {0};\n", ctype(e, t), i + 1);
+            buf_printf(b, "    %s %s_t%d = {0};\n", ctype(e, t), v, i + 1);
         else if (t->k == T_RECORD || t->k == T_ARRAY)
-            buf_printf(b, "    %s _t%d;\n    memset(&_t%d, 0, sizeof(_t%d));\n", ctype(e, t), i + 1, i + 1, i + 1);
+            buf_printf(b, "    %s %s_t%d;\n    memset((void *)&_t%d, 0, sizeof(_t%d));\n", ctype(e, t), v, i + 1, i + 1, i + 1);
         else
-            buf_printf(b, "    %s _t%d = 0;\n", ctype(e, t), i + 1);
+            buf_printf(b, "    %s %s_t%d = 0;\n", ctype(e, t), v, i + 1);
     }
 }
 
@@ -4095,7 +4097,7 @@ static char *i_params(E *e, Proc *pr, int named)
         else if (pa->mode == PM_VAR || pa->mode == PM_OUT || (pa->byref && pr->external))
             buf_printf(&b, "%s *%s", ctype(e, t), nm);
         else
-            buf_printf(&b, "%s %s", ctype(e, t), nm);
+            buf_printf(&b, "%s %s%s", ctype(e, t), e->volparams ? "volatile " : "", nm);
     }
     if (b.len == 0)
         buf_add(&b, "void");
@@ -4599,7 +4601,8 @@ static void i_routine(E *e, Buf *out, Proc *pr)
     e->indent = 1;
     i_block_list(e, &body, pr->body);
     e->indent = 0;
-    /* setjmp: what the routine changes inside a try must be in memory when the exception comes */
+    /* setjmp: what the routine changes inside a try must be in memory when the exception comes.  "volatile" goes after
+     * the type: before it, a pointer's (a class's) declaration would make volatile what it points at, not the pointer */
     vol = i_has_try(pr->body);
     v = vol ? "volatile " : "";
 
@@ -4633,7 +4636,9 @@ static void i_routine(E *e, Buf *out, Proc *pr)
             buf_add(out, "    np_hframe_release(_fp->_up);\n");
         buf_add(out, "}\n\n");
     }
+    e->volparams = vol && !pr->hasframe;
     buf_printf(out, "%s%s %s(%s)\n{\n", pr->level > 0 ? "static " : "", i_rettype(e, pr), pr->cname, i_params(e, pr, 1));
+    e->volparams = 0;
     if (ctor && cls->k == T_OBJECT)
         buf_add(out, "    int np_ok = 1;\n");
     if (ctor && cls->k == T_CLASS)
@@ -4683,7 +4688,7 @@ static void i_routine(E *e, Buf *out, Proc *pr)
         {
             Sym *s = pr->psyms[i];
             if (s->ty->k == T_SSTR && s->pmode == PM_VALUE)
-                buf_printf(out, "    uint8_t %s[%d];\n    np_ss_set(%s, %d, %s__in);\n", s->cname, s->ty->sslen + 1, s->cname, s->ty->sslen, s->cname);
+                buf_printf(out, "    %suint8_t %s[%d];\n    np_ss_set((uint8_t *)%s, %d, %s__in);\n", v, s->cname, s->ty->sslen + 1, s->cname, s->ty->sslen, s->cname);
         }
         for (i = 0; i < pr->locals.n; i++)
         {
@@ -4694,17 +4699,17 @@ static void i_routine(E *e, Buf *out, Proc *pr)
                 buf_printf(out, "    %suint8_t %s[%d] = {0};\n", v, s->cname, s->ty->sslen + 1);
             else if (s->ty->k == T_RECORD || s->ty->k == T_ARRAY || s->ty->k == T_SET || s->ty->k == T_TEXT || s->ty->k == T_FILE || s->ty->k == T_OBJECT || s->ty->k == T_INTF ||
                      (s->ty->k == T_PROC && s->ty->ofobject))
-                buf_printf(out, "    %s%s;\n    memset((void *)&%s, 0, sizeof(%s));\n", v, i_decl(e, s->ty, s->cname), s->cname, s->cname);
+                buf_printf(out, "    %s;\n    memset((void *)&%s, 0, sizeof(%s));\n", i_decl(e, s->ty, i_fmt(e, "%s%s", v, s->cname)), s->cname, s->cname);
             else
-                buf_printf(out, "    %s%s = 0;\n", v, i_decl(e, s->ty, s->cname));
+                buf_printf(out, "    %s = 0;\n", i_decl(e, s->ty, i_fmt(e, "%s%s", v, s->cname)));
         }
         if (pr->result != NULL && pr->result->k != T_SSTR)
         {
             Type *rt = pr->result;
             if (rt->k == T_RECORD || rt->k == T_ARRAY || rt->k == T_SET || rt->k == T_OBJECT || rt->k == T_INTF || (rt->k == T_PROC && rt->ofobject))
-                buf_printf(out, "    %s%s;\n    memset((void *)&Result, 0, sizeof(Result));\n", v, i_decl(e, rt, "Result"));
+                buf_printf(out, "    %s;\n    memset((void *)&Result, 0, sizeof(Result));\n", i_decl(e, rt, i_fmt(e, "%sResult", v)));
             else
-                buf_printf(out, "    %s%s = 0;\n", v, i_decl(e, rt, "Result"));
+                buf_printf(out, "    %s = 0;\n", i_decl(e, rt, i_fmt(e, "%sResult", v)));
         }
     }
     if (pr->result != NULL && pr->result->k == T_SSTR)
@@ -4726,41 +4731,7 @@ static void i_routine(E *e, Buf *out, Proc *pr)
                 buf_printf(out, "    %s__ref(&%s);\n", ctype(e, s->ty), place);
         }
     }
-    if (vol)
-    {
-        /* temporaries too */
-        Buf tb = {0};
-        i_temp_decls(e, &tb);
-        if (tb.p != NULL)
-        {
-            char *q = tb.p;
-            while (*q)
-            {
-                char *eol = strchr(q, '\n');
-                size_t len = eol != NULL ? (size_t)(eol - q) : strlen(q);
-                if (len > 4 && strncmp(q, "    ", 4) == 0 && strncmp(q + 4, "memset", 6) != 0)
-                {
-                    buf_add(out, "    volatile ");
-                    buf_addn(out, q + 4, len - 4);
-                }
-                else
-                {
-                    if (strncmp(q + 4, "memset(&", 8) == 0)
-                    {
-                        buf_add(out, "    memset((void *)&");
-                        buf_addn(out, q + 12, len - 12);
-                    }
-                    else
-                        buf_addn(out, q, len);
-                }
-                buf_add(out, "\n");
-                q += len + (eol != NULL ? 1 : 0);
-            }
-        }
-        buf_free(&tb);
-    }
-    else
-        i_temp_decls(e, out);
+    i_temp_decls(e, out, vol);
     /* if an exception passes: the constructor's object freed, the managed values released */
     if (ctor && cls->k == T_CLASS)
         buf_printf(out, "    NPSlot np_cs = {(void *)&%sSelf, np_ctor_cleanup};\n    NPFrame np_cc;\n    if (_cls != NULL)\n        np_cleanup_push(&np_cc, &np_cs, 1);\n", fp);
@@ -5230,21 +5201,7 @@ static void i_mainfn(E *e, Buf *code, const char *sig, Buf *body, Node *block)
     Vec places = {0}, finis = {0};
     int i, vol = i_has_try(block);
     buf_printf(code, "%s\n{\n", sig);
-    if (vol)
-    {
-        for (i = 0; i < e->temps.n; i++)
-        {
-            Type *t = e->temps.p[i];
-            if (t->k == T_SSTR)
-                buf_printf(code, "    volatile uint8_t _t%d[256];\n", i + 1);
-            else if (t->k == T_RECORD || t->k == T_ARRAY || t->k == T_INTF || (t->k == T_PROC && t->ofobject))
-                buf_printf(code, "    volatile %s _t%d;\n    memset((void *)&_t%d, 0, sizeof(_t%d));\n", ctype(e, t), i + 1, i + 1, i + 1);
-            else
-                buf_printf(code, "    volatile %s _t%d = 0;\n", ctype(e, t), i + 1);
-        }
-    }
-    else
-        i_temp_decls(e, code);
+    i_temp_decls(e, code, vol);
     for (i = 0; i < e->temps.n; i++)
         i_slot_add(e, &places, &finis, e->temps.p[i], i_fmt(e, "_t%d", i + 1));
     i_slots(e, code, &places, &finis);

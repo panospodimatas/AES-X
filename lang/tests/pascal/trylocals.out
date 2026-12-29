@@ -1,0 +1,13 @@
+1 1 before
+no 3
+TRUE 2 2 inside
+gone 1
+gone 2
+1 11 5 1.5 text short 3
+caught
+2 12 40 3.0 text! short? 10
+gone 12
+gone 11
+Result 21
+21
+gone 21
