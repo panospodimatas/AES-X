@@ -96,9 +96,13 @@ def run(d, machine, env, prog, args='', files=(), seconds=60, split=False):
     open(cfg, 'w').close()
     cmd = [HATARI, '-c', cfg, '--tos', rom(machine)] + MACHINES[machine] + \
         ['--harddrive', os.path.join(d, 'hd'), '--auto', r'C:\ALONE.PRG', '--natfeats', 'on', '--conout', '2',
-         '--sound', 'off', '--fast-forward', 'on', '--cpu-exact', 'off', '--compatible', 'off', '--confirm-quit', 'off', '--statusbar', 'off',
+         '--sound', 'off', '--fast-forward', 'on', '--cpu-exact', 'off', '--confirm-quit', 'off', '--statusbar', 'off',
+         # (a 68000 as it is: a word at an odd address is a crash, which Hatari's fast CPU lets pass)
+         '--compatible', 'on' if MACHINES[machine][1] in ('st', 'ste', 'megast', 'megaste') else 'off',
          '--bios-intercept', 'on', '--screenshot-dir', os.path.join(d, 'shots'), '--screenshot-format', 'png',
          '--log-file', os.path.join(d, 'hatari.log')]
+    if os.environ.get('AXL_TOS_PARSE'):         # (a debugger's script, Hatari's --parse, as run.py's)
+        cmd += ['--parse', os.environ['AXL_TOS_PARSE']]
     con = os.path.join(d, 'conout.txt')
     note, t0 = '', time.time()
     with open(con, 'wb') as log:

@@ -1,5 +1,5 @@
-# build.py - AES-X A12: AESXCL for Atari TOS (68000 code for every Atari; FreeMiNT and XaAES, or EmuTOS alone; the
-# Atari's own VDI)
+# build.py - AES-X A12: AESXCL for Atari TOS (68000 code for every Atari; FreeMiNT and XaAES, or EmuTOS or Atari's
+# TOS alone; the Atari's own VDI)
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 #

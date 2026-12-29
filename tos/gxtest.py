@@ -12,7 +12,7 @@
 # calls into GEM -- its scrap, the desktop's size -- being a GEM program's), in a folder of its own (the case's name:
 # D: is VFAT) on D:, and the cases are shared among AXL_TOS_JOBS (4) TTs at once (tos\hatari\run.py, autorun's
 # "split on": stdout and stderr apart), each case AXL_GX_SECS (600) at most.  Built into AXL_CROSS\tos-m68k\gx.
-# -alone MACHINE (tos\hatari\alone.py's): EmuTOS alone, a boot for each case; "TOS" for what TOS itself has not (LIMITS).
+# -alone MACHINE (tos\hatari\alone.py's): no MiNT, a boot for each case; "TOS" for what TOS itself has not (LIMITS).
 import concurrent.futures, glob, os, re, shutil, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))

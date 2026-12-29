@@ -282,9 +282,18 @@ edit fields of 4 KB and memos of 32 KB (else 32 and 256). The stack is 256 KB: a
 **The screen.** All of the ST's are tried (640x400, 640x200, 320x200), but a form does not shrink: one made for 640x400
 needs its own layout on the smaller two.
 
-`tos\test.py -alone MACHINE` and `tos\gxtest.py -alone MACHINE` run the tests with EmuTOS alone (`tos\hatari\alone.py`:
-`st`, `st480`, `stmed`, `stlow`, `falcon`, `tt`), a boot for each case. The real TOS ROMs, real machines, and FreeMiNT on a
-68000 are not tried.
+`tos\test.py -alone MACHINE` and `tos\gxtest.py -alone MACHINE` run the tests without MiNT (`tos\hatari\alone.py`), a boot
+for each case: EmuTOS (`st`, `st480`, `stmed`, `stlow`, `falcon`, `tt`) and Atari's own TOS (`tos104`, `tos106`, `tos162`,
+`tos206`, `tos306`, `tos404`; the ROMs are the user's, `AXL_TOS_ROMS`). All of them run the same programs. What Atari's TOS
+has not is what EmuTOS has not; on a 640x400 screen three demos whose windows are higher do not fit. TOS 1.00 and 1.02
+start no program by themselves and are not tried, nor are real machines.
+
+**FreeMiNT on a 68000** (`AXL_TOS_MACHINE=st AXL_MINT_SLIM=1`, `AXL_TOS_MB` 4 or 8) runs them too: with XaAES some 2 MB of 4
+are left, too little for TCodeEdit, which needs 1.8 MB in one block: 8 MB, then. It is slow at 8 MHz.
+
+A 68000 stops at a word read at an odd address, which Hatari shows only with `--compatible on` (the runners' 68000
+machines have it): a packed record's field is read by bytes, by name (`P^.Field`), and gxPascal says so for a cast of
+one (`TFunc(P^.Field)`), but a `PWord(P)^` of a pointer that may be odd is the program's own fault.
 
 ### gxBasic and gxPascal on TOS
 

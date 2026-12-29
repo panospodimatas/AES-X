@@ -1673,6 +1673,19 @@ static char *i_call(E *e, Node *n)
     }
 }
 
+/* The bytes of the variable A (its address AT) seen as the type CT.  A packed record's field may be at an odd
+   address, which *(T *)&field does not say to the C compiler (a 68000 stops there): a packed struct's member does */
+static char *i_seen(E *e, const Node *a, const char *ct, const char *at)
+{
+    for (;; a = a->a)
+    {
+        if (a->k == E_FIELD && a->a != NULL && a->a->ty != NULL && a->a->ty->packed)
+            return i_fmt(e, "(((struct __attribute__((packed)) { %s np_v; } *)%s)->np_v)", ct, at);
+        if (a->a == NULL || !(a->k == E_FIELD || a->k == E_CONV || (a->k == E_INDEX && a->a->ty != NULL && a->a->ty->k == T_ARRAY)))
+            return i_fmt(e, "(*(%s *)%s)", ct, at);
+    }
+}
+
 /*---------------------------------------------------------------------------*/
 
 static char *i_conv(E *e, Node *n)
@@ -1703,14 +1716,14 @@ static char *i_conv(E *e, Node *n)
         /* PChar(P) as a variable (Inc(PChar(P), 2), a var argument): the same bytes seen as the type */
         {
             const char *q1 = ctype(e, to), *q2 = i_addr(e, a);
-            return i_fmt(e, "(*(%s *)%s)", q1, q2);
+            return i_seen(e, a, q1, q2);
         }
     }
     if (n->op == 1 && n->lvalue && a->lvalue && ((to->k == T_PTR && from->k == T_PROC && !from->ofobject) || (to->k == T_PROC && !to->ofobject && from->k == T_PTR)))
     {
         /* Pointer(F) := GetProcAddress(...): the procedure variable's own bytes, not what it calls */
         const char *q1 = ctype(e, to), *q2 = i_addr(e, a);
-        return i_fmt(e, "(*(%s *)%s)", q1, q2);
+        return i_seen(e, a, q1, q2);
     }
     if (n->op == 1 && n->lvalue && a->lvalue && to->k == T_INT && (from->k == T_PTR || from->k == T_CLASS || from->k == T_INT || from->k == T_ENUM || from->k == T_BOOL || from->k == T_CHAR))
     {
@@ -1718,7 +1731,7 @@ static char *i_conv(E *e, Node *n)
            the variable's bytes seen as the type */
         {
             const char *q1 = ctype(e, to), *q2 = i_addr(e, a);
-            return i_fmt(e, "(*(%s *)%s)", q1, q2);
+            return i_seen(e, a, q1, q2);
         }
     }
     if (n->op == 2 && to->k == T_INTF)
@@ -1765,7 +1778,7 @@ static char *i_conv(E *e, Node *n)
         if (a->lvalue)
         {
             const char *q1 = ctype(e, to), *q2 = i_addr(e, a);
-            return i_fmt(e, "(*(%s *)%s)", q1, q2);
+            return i_seen(e, a, q1, q2);
         }
         {
             const char *q1 = ctype(e, from), *q2 = ex(e, a), *q3 = ctype(e, to);
@@ -1856,7 +1869,7 @@ static char *i_conv(E *e, Node *n)
             if (a->lvalue)
             {
                 const char *q1 = ctype(e, to), *q2 = i_addr(e, a);
-                return i_fmt(e, "(*(%s *)%s)", q1, q2);
+                return i_seen(e, a, q1, q2);
             }
             {
                 const char *q1 = ctype(e, from), *q2 = ex(e, a), *q3 = ctype(e, to);
@@ -1900,7 +1913,7 @@ static char *i_conv(E *e, Node *n)
     if (a->lvalue)
     {
         const char *q1 = ctype(e, to), *q2 = i_addr(e, a);
-        return i_fmt(e, "(*(%s *)%s)", q1, q2);
+        return i_seen(e, a, q1, q2);
     }
     {
         const char *q1 = ctype(e, to), *q2 = ex(e, a);

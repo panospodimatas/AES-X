@@ -13,7 +13,7 @@
 # Hatari's, fast-forwarded); AXL_TOS_JOBS (4) Atari machines at once, the cases shared among them.  Then every
 # expected line must be among its output's lines (~TEXT: a line holding TEXT), none of the absent ones, no step
 # unknown ("AESTOS: step ...: not here").  Output and pictures in AXL_CROSS's tos-m68k\test.
-# -alone MACHINE (tos\hatari\alone.py's: st480, falcon...): EmuTOS alone, a boot for each case, tos-m68k\test-MACHINE;
+# -alone MACHINE (tos\hatari\alone.py's: st480, falcon...): no MiNT (EmuTOS, or Atari's own TOS: tos104 ... tos404), a boot for each case, tos-m68k\test-MACHINE;
 # AXL_ALONE_SECS (60) at most each.  A 68000 needs AXL_SLOW=14, and st480: the forms are higher than 400 lines.
 import concurrent.futures
 import importlib.util
@@ -180,7 +180,7 @@ def alone(cases, stage, machine):
     with concurrent.futures.ThreadPoolExecutor(JOBS) as ex:
         for c, text, code in ex.map(one, cases):
             passed += check(c, text, code)
-    print('test: %s, EmuTOS alone: %d of %d passed (%s)' % (machine, passed, len(cases), TESTDIR), flush=True)
+    print('test: %s, no MiNT: %d of %d passed (%s)' % (machine, passed, len(cases), TESTDIR), flush=True)
     return 0 if passed == len(cases) else 1
 
 

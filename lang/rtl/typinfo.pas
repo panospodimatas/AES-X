@@ -261,6 +261,11 @@ implementation
 type
   { the readers and writers the compiler writes for each published property (parse.c,
     p_rtti_thunks), by the kind of its type }
+  { a property table's count: after a name, so at an odd address too, where a 68000 reads no word }
+  TCountAt = packed record
+    N: Word;
+  end;
+  PCountAt = ^TCountAt;
   TOrdGetter = function(O: Pointer): Int64;
   TOrdSetter = procedure(O: Pointer; V: Int64);
   TFloatGetter = function(O: Pointer): Double;
@@ -638,7 +643,7 @@ begin
   begin
     TD := GetTypeData(TypeInfo);
     T := PropTable(TD);
-    N := PWord(T)^;
+    N := PCountAt(T)^.N;
     P := PPropInfo(T + 2);
     for I := 1 to N do
     begin
@@ -710,7 +715,7 @@ begin
   begin
     TD := GetTypeData(TypeInfo);
     T := PropTable(TD);
-    N := PWord(T)^;
+    N := PCountAt(T)^.N;
     P := PPropInfo(T + 2);
     for I := 1 to N do
     begin
