@@ -1916,7 +1916,7 @@ static double i_space(GxStr d, int what)
     free(w);
 #elif defined(__MINT__)
     long f[4];
-    if (Dfree(f, d->s[0] - 'A' + 1) == 0)
+    if (Dfree(f, (d->s[0] & 0x5F) - 'A' + 1) == 0)
         r = (double)(what == 2 ? f[1] : f[0]) * (double)f[2] * (double)f[3];
 #else
     struct statvfs v;

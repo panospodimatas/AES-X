@@ -12,6 +12,7 @@
 #include "vdi.h"
 #include <mint/cookie.h>
 #include "codepages.h"
+#include "theme.h"
 
 #define PENS    512
 
@@ -64,7 +65,7 @@ int tos_real_pens(void)
     return g_real;
 }
 
-short tos_pen(short handle, short pen)
+static short near_pen(short handle, short pen)
 {
     (void)handle;
     if (pen < 0 || pen >= PENS)
@@ -74,6 +75,36 @@ short tos_pen(short handle, short pen)
     if (g_near[pen] < 0)
         g_near[pen] = nearest(g_rgb[pen]);
     return g_near[pen];
+}
+
+/* the same for a line or a text: with 2 or 4 colours black, but for a colour nearly white itself */
+short tos_ink(short handle, short pen)
+{
+    short p = near_pen(handle, pen);
+    if (g_real > 4 || pen < g_real || pen >= PENS)
+        return p;
+    const short *c = g_rgb[pen], *n = g_rgb[p];
+    if (n[0] < 900 || n[1] < 900 || n[2] < 900 || c[0] * 3L + c[1] * 6L + c[2] >= 9000)
+        return p;
+    const short black[3] = { 0, 0, 0 };
+    return nearest(black);
+}
+
+/* the theme's colours of lines: frames, rules, a scroll bar's thumb.  Greys, which with 2 or 4 colours (an ST's high
+ * and medium) are nearest to white and would not be seen: black there */
+static int of_line(short pen)
+{
+    switch (pen - THEME_SLOT_BASE) {
+    case TC_BAR_RULE: case TC_MENU_SEPARATOR: case TC_MENU_FRAME: case TC_WINDOW_FRAME: case TC_BUTTON_FRAME:
+    case TC_SCROLL_THUMB: case TC_SCROLL_LINE: case TC_DIALOG_FRAME: case TC_DARK: case TC_FM_LINE:
+        return 1;
+    }
+    return 0;
+}
+
+short tos_pen(short handle, short pen)
+{
+    return g_real <= 4 && of_line(pen) ? tos_ink(handle, pen) : near_pen(handle, pen);
 }
 
 void tos_vs_color(short handle, short pen, const short *rgb)

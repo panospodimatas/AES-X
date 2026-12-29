@@ -105,6 +105,20 @@ short tos_scrp_read(char *path);
 #undef scrp_read
 #define scrp_read(a)                            tos_scrp_read(a)
 
+/* calls Atari's AES has only from a version on (tos/menu_tos.c): an older TOS ends a program that asks for one */
+short tos_objc_sysvar(short mode, short which, short in1, short in2, short *out1, short *out2);
+short tos_menu_attach(short mode, OBJECT *tree, short item, MENU *menu);
+short tos_graf_mouse(short form, const MFORM *mf);
+short tos_scrp_clear(void);
+#undef objc_sysvar
+#define objc_sysvar(a, b, c, d, e, f)           tos_objc_sysvar(a, b, c, d, e, f)
+#undef menu_attach
+#define menu_attach(a, b, c, d)                 tos_menu_attach(a, b, c, d)
+#undef graf_mouse
+#define graf_mouse(a, b)                        tos_graf_mouse(a, b)
+#undef scrp_clear
+#define scrp_clear()                            tos_scrp_clear()
+
 /* GemX's messages (never sent here) and menu_bar's words */
 #ifndef AP_THEME
 #define AP_THEME        0x4154

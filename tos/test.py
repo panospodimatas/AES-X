@@ -52,7 +52,18 @@ HELLO = [
     {'name': 'print', 'exe': 'AXPRINT.PRG', 'arg': [], 'script': 'wait:6000;key:1C0D;wait:1500',
      'expect': ['printers: ok', 'setup: ok', 'job: ok', 'page 1: ok', 'page 2: ok', "form's image: ok",
                 "job's end: ok", 'file: ok', 'thrown away: ok', 'dialog: 1 PDF file, pages 2 2-5, copies 3, orientation 2, paper 9, 2970x2100', 'ended'], 'absent': ['FAIL']},
+    # what is seen: a memo's text (a control's own tree in its form's), its frame, a combo box's
+    {'name': 'seen', 'exe': 'AXLISTS.PRG', 'arg': [],
+     'script': 'wait:3000;inkw:20,156,40,12;inkw:12,170,8,4;inkw:364,24,8,4;wait:300;key:1011,4',
+     'expect': ['AESTOS: inkw 20,156: drawn', 'AESTOS: inkw 12,170: drawn', 'AESTOS: inkw 364,24: drawn'], 'absent': []},
 ]
+# a pop-up and a bar's submenu on an AES before 3.30 (tos\menu_tos.c), by the mouse and by the keys
+OLD_MENUS = [
+    {'name': 'old-menus', 'exe': 'AXLISTS.PRG', 'arg': [],
+     'script': 'wait:2500;rclickw:60,60;wait:900;movew:80,72;wait:500;movew:80,92;wait:600;press;wait:900;'
+               'rclickw:60,60;wait:600;movew:300,200;wait:500;press;wait:600;'
+               'menu:8;wait:900;key:5000;key:5000;wait:400;key:1C0D;wait:900;menu:8;wait:600;key:011B;wait:600;key:1011,4',
+     'expect': ['popup: Clear', 'menu: Two', 'menu: Exit', '~ended: '], 'absent': ['menu: One', 'popup: Sort']}]
 
 
 def load(name, path):
@@ -163,7 +174,7 @@ def alone(cases, stage, machine):
         code, text, _, note = al.run(os.path.join(TESTDIR, c['name']), machine, ['AXTRACE=1', 'AESW_INJECT=' + script],
                                      c['exe'], ' '.join(c['arg']), [os.path.join(stage, f) for f in os.listdir(stage)
                                                                     if not f.endswith('.PRG') or f == c['exe']],
-                                     int(os.environ.get('AXL_ALONE_SECS', '60')))
+                                     int(os.environ.get('AXL_ALONE_SECS', '150')))
         return c, text + ('\n' + note if note else ''), code
     passed = 0
     with concurrent.futures.ThreadPoolExecutor(JOBS) as ex:
@@ -183,7 +194,8 @@ def main(argv):
         r = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'build.py'), 'all'])
         if r.returncode:
             sys.exit('test: tos\\build.py failed')
-    cases = [c for c in HELLO + ax_cases() if not only or c['name'] in only]
+    old = OLD_MENUS if machine and re.match(r'tos[123]', machine) else []
+    cases = [c for c in HELLO + old + ax_cases() if not only or c['name'] in only]
     if not cases:
         sys.exit('test: no cases')
     shutil.rmtree(TESTDIR, ignore_errors=True)

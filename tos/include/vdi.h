@@ -21,6 +21,7 @@ enum { WHITE, BLACK, RED, GREEN, BLUE, CYAN, YELLOW, MAGENTA, LWHITE, LBLACK, LR
 
 void tos_vdi_open(short handle);    /* the pens' table: the screen's colours (ax_tos.c, at the workstation's opening) */
 short tos_pen(short handle, short pen);
+short tos_ink(short handle, short pen);     /* ... for lines and text: seen with 2 and 4 colours too */
 void tos_vs_color(short handle, short pen, const short *rgb);
 short tos_vq_color(short handle, short pen, short flag, short *rgb);
 void tos_v_gtext(short handle, short x, short y, const char *s);
@@ -33,9 +34,9 @@ short vqt_xname(short handle, short element, char *family, char *style, short *w
 
 #ifndef TOS_VDI_SELF
 #define vsf_color(h, c)         vsf_color(h, tos_pen(h, c))
-#define vsl_color(h, c)         vsl_color(h, tos_pen(h, c))
-#define vst_color(h, c)         vst_color(h, tos_pen(h, c))
-#define vsm_color(h, c)         vsm_color(h, tos_pen(h, c))
+#define vsl_color(h, c)         vsl_color(h, tos_ink(h, c))
+#define vst_color(h, c)         vst_color(h, tos_ink(h, c))
+#define vsm_color(h, c)         vsm_color(h, tos_ink(h, c))
 #define vs_color(h, c, rgb)     tos_vs_color(h, c, rgb)
 #define vq_color(h, c, f, rgb)  tos_vq_color(h, c, f, rgb)
 #define v_gtext(h, x, y, s)     tos_v_gtext(h, x, y, s)

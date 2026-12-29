@@ -165,6 +165,9 @@ LIMITS_ST = {
     'pas-json3': "5 MB for its 700 KB text",
     'pas-regex3': "4 MB: a block of 655 KB, with 1.3 MB in use",
     'pas-zstream1': "4 MB: a block of 1.2 MB, twice",
+    'bas-filesystem': "no battery clock: a new file's date is TOS's own",
+    'bas-regexp': "4 MB: its longest text",
+    'bas-xmlfile': "4 MB: a document of 20000 elements",
     'pas-zipper1': "no battery clock: today is EmuTOS's own date"}
 
 
@@ -225,8 +228,8 @@ def main(argv):
               for c in cs if c.problem]
     if '-norun' not in argv and built:
         res = run_alone(built, argv[argv.index('-alone') + 1]) if '-alone' in argv else run_all(built)
-        limits = {} if '-alone' not in argv else \
-            dict(LIMITS, **LIMITS_ST) if argv[argv.index('-alone') + 1].startswith('st') else LIMITS
+        small = '-alone' in argv and re.match(r'st|tos[12]', argv[argv.index('-alone') + 1])    # an ST, an STE
+        limits = {} if '-alone' not in argv else dict(LIMITS, **LIMITS_ST) if small else LIMITS
         known = []
         for c in built:
             why = 'not run (Hatari ended first)' if res.get(c.name + '.code') == 'not run' else lg.compare(c, res)

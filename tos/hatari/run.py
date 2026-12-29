@@ -21,8 +21,14 @@
 # toward the wrong infinity: floor(-2.5) -2), 10 MB ST-RAM, 512 MB TT-RAM, VGA; Hatari without a window (SDL's dummy
 # driver; AXL_TOS_VIDEO another), fast-forwarding (AXL_TOS_FAST=off: the TT's own speed, a program's timers as they
 # are), its config its own (tt\hatari.cfg, empty: the user's never read); NatFeats on (autorun's NF_SHUTDOWN ends it).
+# AXL_TOS_MACHINE=st: a plain ST instead -- a 68000, 4 MB (AXL_TOS_MB more), 640x400 in 2 colours, the image on ACSI --
+# with FreeMiNT's build for it (mint000.prg), whose folder AXL_MINT000 names: FreeMiNT's own archive "000-st_ste"
+# unpacked, copied as the TT's is, but no TosWin2 and no TeraDesk started, for its memory.
+# (views' and canvas's windows are higher than its 400 lines.)  AXL_MINT_SLIM=1: without its drivers for a network, NFS, ext2, Minix and sound,
+# a 4 MB ST's memory theirs otherwise.
 import importlib.util
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -36,6 +42,9 @@ CTOP = os.environ.get('AXL_CROSS', r'D:\claudelocal\aesxcl-sdk')
 TT = os.path.join(CTOP, 'tos-m68k', 'tt')
 HATARI = os.path.join(TOS, 'hatari-2.6.0_windows64', 'hatari.exe')
 AUTORUN = os.path.join(CTOP, 'tos-m68k', 'out', 'AUTORUN.PRG')
+ST = os.environ.get('AXL_TOS_MACHINE') == 'st'
+SLIM = os.environ.get('AXL_MINT_SLIM') == '1'
+MINT = os.environ.get('AXL_MINT000', r'D:\Emulators\AtariST\Emutos\1.2.1\freemint-latest-000-st_ste') if ST else os.path.join(TOS, 'c')
 RUNLINE = r'run u:\d\autorun.prg'
 NOFOCUS = b'# focus = shell    (AES-X, tos\\hatari\\run.py: no first focus, the programs\' menu bars shown)'
 TIMEOUT = int(os.environ.get('AXL_TOS_TIMEOUT', '900'))
@@ -57,13 +66,14 @@ def machine(td, tt=TT):
     """TT (tos-m68k\\tt): C:'s folder with the run line and the scrap's folder, the image, EmuTOS -- once"""
     img = os.path.join(tt, 'disk.img')
     c = os.path.join(tt, 'c')
-    cnf = os.path.join(c, 'mint', '1-19-154', 'xaaes', 'xaaes.cnf')
+    ver = next(n for n in os.listdir(os.path.join(MINT, 'mint')) if n.startswith('1-'))
+    cnf = os.path.join(c, 'mint', ver, 'xaaes', 'xaaes.cnf')
     if os.path.exists(img) and os.path.exists(cnf):
         with open(cnf, 'rb') as f:
             if NOFOCUS in f.read():
                 return img
     shutil.rmtree(tt, ignore_errors=True)
-    shutil.copytree(os.path.join(TOS, 'c'), c)
+    shutil.copytree(MINT, c)
     with open(cnf, 'rb') as f:
         text = f.read()
     nl = b'\r\n' if b'\r\n' in text else b'\n'
@@ -71,7 +81,11 @@ def machine(td, tt=TT):
     for i, l in enumerate(lines):
         if l.split(b'#')[0].replace(b' ', b'').replace(b'\t', b'') == b'focus=shell':
             lines[i] = NOFOCUS
+        elif ST and re.match(rb'(run|shell\s*=)\s*u:', l):
+            lines[i] = b'# ' + l
     text = nl.join(lines)
+    if ST and NOFOCUS not in text:
+        text += nl + NOFOCUS + nl           # (its xaaes.cnf has no such line)
     if NOFOCUS not in text:
         die('xaaes.cnf: no "focus = shell" line')
     if RUNLINE.encode() not in text:
@@ -79,6 +93,15 @@ def machine(td, tt=TT):
             RUNLINE.encode() + nl
     with open(cnf, 'wb') as f:
         f.write(text)
+    if ST:
+        cfg = os.path.join(c, 'mint', ver, 'mint.cnf')
+        with open(cfg, 'ab') as f:
+            f.write(b'\r\nFS_VFAT=C,D\r\n')
+        for n in os.listdir(os.path.join(c, 'mint', ver)) if SLIM else ():
+            if n.endswith(('.xix', '.xif', '.xfs', '.xfx', '.xdd')) and n != 'xconout2.xdd':
+                os.remove(os.path.join(c, 'mint', ver, n))
+        for n in ('st', 'ste', 'megast', 'megaste', 'usb') if SLIM else ():
+            shutil.rmtree(os.path.join(c, 'mint', ver, n), ignore_errors=True)
     os.makedirs(os.path.join(c, 'clipbrd'), exist_ok=True)     # (xaaes.cnf's clipboard, scrp_read's)
     shutil.copyfile(os.path.join(TOS, 'tt', 'etos512us.img'), os.path.join(tt, 'etos512us.img'))
     open(os.path.join(tt, 'hatari.cfg'), 'w').close()
@@ -131,6 +154,8 @@ def run(script, outdir, files, tt=TT, timeout=None):
     if not os.path.exists(AUTORUN):
         die('no %s (py -I tos\\build.py)' % AUTORUN)
     td = disk()
+    if ST:
+        tt += '-st' + ('-slim' if SLIM else '')
     img = machine(td, tt)
     d = os.path.join(tt, 'd')
     shutil.rmtree(d, ignore_errors=True)
@@ -153,6 +178,10 @@ def run(script, outdir, files, tt=TT, timeout=None):
            '--fast-forward', os.environ.get('AXL_TOS_FAST', 'on'), '--confirm-quit', 'off', '--statusbar', 'off', '--bios-intercept', 'on',
            '--screenshot-dir', shots, '--screenshot-format', 'bmp',
            '--log-file', os.path.join(tt, 'hatari.log')]
+    if ST:
+        cmd[cmd.index('--machine'):cmd.index('--natfeats')] = ['--machine', 'st', '--tos', os.path.join(tt, 'etos512us.img'), '--memsize',
+                                                               os.environ.get('AXL_TOS_MB', '4'), '--acsi', '0=' + img]
+        cmd[cmd.index('vga')] = 'mono'
     if os.environ.get('AXL_TOS_PARSE'):         # (a debugger's script, Hatari's --parse: breakpoints, for a crash)
         cmd += ['--parse', os.environ['AXL_TOS_PARSE']]
     t0 = time.time()

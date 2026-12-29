@@ -1,7 +1,8 @@
 /* AESXCL on Atari TOS (A12): a test's input, AESW_INJECT, played inside the program -- as linux\aes_x11.c's shell
  * plays it on X11 (its steps: wait:, key:, type:, click:, clickw:, dclickw:, rclickw:, movew:, downw:, upw:,
  * wheelw:, press, menu:, mbar:, pick:, dlg:, file:, close, grow:, drag:, shot:, wshot:; and arrowed:N, the
- * window's slider's WM_ARROWED, where ax0 clicks the frame's track).  The Atari's AES (XaAES)
+ * window's slider's WM_ARROWED, where ax0 clicks the frame's track; inkw:X,Y,W,H: whether a place has more than one
+ * colour).  The Atari's AES (XaAES)
  * plays nothing: every call of the program's that waits for input comes here (tos/include/aes.h) -- evnt_multi,
  * graf_mkstate, form_do (its keys and clicks the script's), and the AES's own modal boxes, which a step answers
  * without their being shown: form_alert (dlg:N,
@@ -274,6 +275,20 @@ static void step(char *s)
             if (down || up)
                 q_button(down ? 1 : 0, 1);
         }
+    } else if (!strncmp(s, "inkw:", 5)) {       /* inkw:X,Y,W,H of the top window: is anything drawn there? */
+        int d = 0, any = 0;
+        sscanf(s + 5, "%d,%d,%d,%d", &a, &b, &c, &d);
+        short vh = aes_screen_handle(), pel, pen, first = -1;
+        graf_mouse(M_OFF, NULL);
+        for (int j = 0; j < d && !any; j++)
+            for (int i = 0; i < c && !any; i++) {
+                v_get_pixel(vh, (short)(x + a + i), (short)(y + b + j), &pel, &pen);
+                if (first < 0)
+                    first = pel;
+                any = pel != first;
+            }
+        graf_mouse(M_ON, NULL);
+        fprintf(stderr, "AESTOS: inkw %d,%d: %s\n", a, b, any ? "drawn" : "empty");
     } else if (!strcmp(s, "press")) {
         q_button(1, 1);
         q_button(0, 1);
@@ -371,6 +386,16 @@ static int button_now(short clicks, short mask, short state)
     return (g_mb & mask) == (state & mask);
 }
 
+/* a menu this AES has not (tos/menu_tos.c): the script's pick:N for it */
+int tos_inject_pick(void)
+{
+    if (!playing())
+        return -1;
+    int n = g_pick;
+    g_pick = -1;
+    return n >= 0 ? n : script_left() || g_qn ? -1 : -2;
+}
+
 static short evnt_wait(short type, short clicks, short mask, short state, short m1f, short m1x, short m1y, short m1w,
                        short m1h, short m2f, short m2x, short m2y, short m2w, short m2h, short *msg,
                        unsigned long timer, short *mx, short *my, short *mb, short *ks, short *key, short *nclk)
@@ -466,6 +491,8 @@ short tos_evnt_multi(short type, short clicks, short mask, short state, short m1
         long long left = end < 0 ? 20 : end - now_ms();
         short r = evnt_wait(type | MU_TIMER, clicks, mask, state, m1f, m1x, m1y, m1w, m1h, m2f, m2x, m2y, m2w, m2h,
                             msg, left > 20 ? 20 : left < 0 ? 0 : (unsigned long)left, mx, my, mb, ks, key, nclk);
+        if (r & MU_MESAG && msg[0] == MN_SELECTED && !tos_menu_told(g_bar, msg))
+            r &= ~MU_MESAG;
         if (!(type & MU_TIMER))
             r &= ~MU_TIMER;
         else if (r & MU_TIMER && now_ms() < end)
@@ -477,8 +504,14 @@ short tos_evnt_multi(short type, short clicks, short mask, short state, short m1
         long long left = end - now_ms();
         timer = left > 0 ? (unsigned long)left : 0;
     }
-    return evnt_wait(type, clicks, mask, state, m1f, m1x, m1y, m1w, m1h, m2f, m2x, m2y, m2w, m2h, msg, timer, mx, my,
-                     mb, ks, key, nclk);
+    for (;;) {
+        short r = evnt_wait(type, clicks, mask, state, m1f, m1x, m1y, m1w, m1h, m2f, m2x, m2y, m2w, m2h, msg, timer, mx,
+                            my, mb, ks, key, nclk);
+        if (r & MU_MESAG && msg[0] == MN_SELECTED && !tos_menu_told(g_bar, msg))
+            r &= ~MU_MESAG;
+        if (r)
+            return r;
+    }
 }
 
 short tos_graf_mkstate(short *mx, short *my, short *mb, short *ks)
@@ -576,6 +609,8 @@ short tos_fsel_exinput(char *path, char *file, short *button, const char *title)
 
 short tos_menu_popup(MENU *m, short x, short y, MENU *chosen)
 {
+    if (tos_menu_own())
+        return tos_menu_follow(m, x, y, chosen);
     if (!playing())
         return mt_menu_popup(m, x, y, chosen, aes_global);
     play_until(&g_pick);

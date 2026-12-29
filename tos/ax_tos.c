@@ -247,15 +247,39 @@ static void prepare(OBJECT *t)
     }
 }
 
-static void restore(void)
+static void restore(int nswap, int nub, int arena)
 {
-    while (g_nswap > 0) {
+    while (g_nswap > nswap) {
         struct swap *s = &g_swap[--g_nswap];
         *s->where = s->was;
         if (s->type)
             *s->type = s->oldtype;
     }
-    g_nub = 0, g_arena_used = 0;
+    g_nub = nub, g_arena_used = arena;
+}
+
+/* a drawing begun and ended: its tree made ready -- each tree once, a control's own (a memo's editor, a combo box's)
+ * drawn within its form's too */
+struct drawing { OBJECT *t; int nswap, nub, arena; };
+static struct drawing g_drawing[16];
+
+static void begin(OBJECT *t)
+{
+    int k = g_depth++;
+    if (k >= 16)
+        return;
+    g_drawing[k] = (struct drawing){ t, g_nswap, g_nub, g_arena_used };
+    for (int i = 0; i < k; i++)
+        if (g_drawing[i].t == t)
+            return;
+    prepare(t);
+}
+
+static void done(void)
+{
+    int k = --g_depth;
+    if (k < 16)
+        restore(g_drawing[k].nswap, g_drawing[k].nub, g_drawing[k].arena);
 }
 
 static int cut(short *r, const short *by);
@@ -366,13 +390,11 @@ kids:;
 
 short tos_objc_draw(OBJECT *t, short start, short depth, short x, short y, short w, short h)
 {
-    if (g_depth++ == 0)
-        prepare(t);
+    begin(t);
     short ox, oy, clip[4] = { x, y, w, h };
     mt_objc_offset(t, start, &ox, &oy, aes_global);
     short r = draw_clipped(t, start, depth, ox, oy, clip);
-    if (--g_depth == 0)
-        restore();
+    done();
     return r;
 }
 
@@ -381,8 +403,7 @@ short tos_objc_change(OBJECT *t, short obj, short resvd, short x, short y, short
 {
     if (!redraw)
         return mt_objc_change(t, obj, resvd, x, y, w, h, state, 0, aes_global);
-    if (g_depth++ == 0)
-        prepare(t);
+    begin(t);
     short r;
     if (not_the_aes(t, obj, 8, 0)) {         /* (the state, then the object drawn here: above) */
         short ox, oy, clip[4] = { x, y, w, h };
@@ -392,8 +413,7 @@ short tos_objc_change(OBJECT *t, short obj, short resvd, short x, short y, short
     } else {
         r = mt_objc_change(t, obj, resvd, x, y, w, h, state, redraw, aes_global);
     }
-    if (--g_depth == 0)
-        restore();
+    done();
     return r;
 }
 
@@ -440,12 +460,12 @@ short aes_objc_draw(OBJECT *t, short start, short depth, short x, short y, short
 
 /* ---- what is under a pop-up, kept ------------------------------------------------------------------------ */
 
-static MFDB g_kept;
-static short g_kept_at[4];
-
-void aes_screen_keep(short x, short y, short w, short h)
+/* what is on the screen at a place, kept in K; and back (tos/menu_tos.c's boxes, one over another; the AES library's
+ * own last one) */
+void tos_keep(struct tos_kept *k, short x, short y, short w, short h)
 {
     short vh = aes_screen_handle();
+    memset(k, 0, sizeof(*k));
     /* (what is on the screen of it: a copy past the screen's end is past the memory's, on an ST a bus error) */
     if (x < 0)
         w += x, x = 0;
@@ -457,38 +477,49 @@ void aes_screen_keep(short x, short y, short w, short h)
         h = (short)(aes_screen_height() - y);
     if (vh <= 0 || w <= 0 || h <= 0)
         return;
-    free(g_kept.fd_addr);
-    memset(&g_kept, 0, sizeof(g_kept));
     short words = (short)((w + 15) / 16);
-    g_kept.fd_addr = malloc((size_t)words * 2 * (size_t)h * (size_t)g_planes);
-    if (!g_kept.fd_addr)
+    k->m.fd_addr = malloc((size_t)words * 2 * (size_t)h * (size_t)g_planes);
+    if (!k->m.fd_addr)
         return;
-    g_kept.fd_w = (short)(words * 16), g_kept.fd_h = h, g_kept.fd_wdwidth = words, g_kept.fd_nplanes = g_planes;
+    k->m.fd_w = (short)(words * 16), k->m.fd_h = h, k->m.fd_wdwidth = words, k->m.fd_nplanes = g_planes;
     MFDB scr;
     memset(&scr, 0, sizeof(scr));
     short p[8] = { x, y, (short)(x + w - 1), (short)(y + h - 1), 0, 0, (short)(w - 1), (short)(h - 1) };
     graf_mouse(M_OFF, NULL);
-    vro_cpyfm(vh, S_ONLY, p, &scr, &g_kept);
+    vro_cpyfm(vh, S_ONLY, p, &scr, &k->m);
     graf_mouse(M_ON, NULL);
-    g_kept_at[0] = x, g_kept_at[1] = y, g_kept_at[2] = w, g_kept_at[3] = h;
+    k->x = x, k->y = y, k->w = w, k->h = h;
 }
 
-void aes_screen_back(void)
+void tos_keep_back(struct tos_kept *k)
 {
     short vh = aes_screen_handle();
-    if (vh <= 0 || !g_kept.fd_addr)
+    if (vh <= 0 || !k->m.fd_addr)
         return;
     MFDB scr;
     memset(&scr, 0, sizeof(scr));
-    short x = g_kept_at[0], y = g_kept_at[1], w = g_kept_at[2], h = g_kept_at[3];
+    short x = k->x, y = k->y, w = k->w, h = k->h;
     short p[8] = { 0, 0, (short)(w - 1), (short)(h - 1), x, y, (short)(x + w - 1), (short)(y + h - 1) };
     short clip[4] = { 0, 0, (short)(aes_screen_width() - 1), (short)(aes_screen_height() - 1) };
     vs_clip(vh, 0, clip);
     graf_mouse(M_OFF, NULL);
-    vro_cpyfm(vh, S_ONLY, p, &g_kept, &scr);
+    vro_cpyfm(vh, S_ONLY, p, &k->m, &scr);
     graf_mouse(M_ON, NULL);
-    free(g_kept.fd_addr);
-    memset(&g_kept, 0, sizeof(g_kept));
+    free(k->m.fd_addr);
+    memset(k, 0, sizeof(*k));
+}
+
+static struct tos_kept g_kept;
+
+void aes_screen_keep(short x, short y, short w, short h)
+{
+    free(g_kept.m.fd_addr);
+    tos_keep(&g_kept, x, y, w, h);
+}
+
+void aes_screen_back(void)
+{
+    tos_keep_back(&g_kept);
 }
 
 /* ---- the AES's files ---------------------------------------------------------------------------------------- */

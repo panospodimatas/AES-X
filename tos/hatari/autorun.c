@@ -234,7 +234,8 @@ int main(void)
     short ap = appl_init();
     {
         char msg[96];
-        snprintf(msg, sizeof(msg), "autorun: apid %d, AES %04x, pid %d\n", ap, (unsigned short)aes_global[0], getpid());
+        snprintf(msg, sizeof(msg), "autorun: apid %d, AES %04x, pid %d, free %ld KB\n", ap, (unsigned short)aes_global[0], getpid(),
+                 (long)(Mxalloc(-1, 3) / 1024));      /* (the largest block, any RAM) */
         say(msg);
     }
     chdir("d:\\");

@@ -107,6 +107,19 @@ static void adopt(struct menutree *m, short parent, short child)
     m->t[child].ob_next = parent;
 }
 
+/* the bar's height: the desktop's work area begins below it (an Atari's 8 pixel high font: 11) */
+#ifdef AESXCL_TOS
+static short bar_h(void)
+{
+    short x, y, w, h;
+    wind_get(0, WF_WORKXYWH, &x, &y, &w, &h);
+    return y > 0 ? y : 19;
+}
+#define BAR_H   bar_h()
+#else
+#define BAR_H   19
+#endif
+
 static int sep(const AxControl *c)
 {
     return !strcmp(c->caption, "-");
@@ -263,7 +276,7 @@ static void prog_menu(struct menutree *m, short active, short screen, short w)
     snprintf(title, sizeof(title), " %s ", name);
     m->prog_title = add(m, G_TITLE, NULL, title, 0);
     link_first(m, active, m->prog_title);
-    m->t[m->prog_title].ob_width = w, m->t[m->prog_title].ob_height = 19;
+    m->t[m->prog_title].ob_width = w, m->t[m->prog_title].ob_height = BAR_H;
     snprintf(f, sizeof(f), "%s", ax_tr("AX_ABOUT_APP"));
     snprintf(about, sizeof(about), "  ");
     snprintf(about + 2, sizeof(about) - 2, strstr(f, "%s") ? f : "%s", name);
@@ -308,10 +321,10 @@ static void build_bar(AxControl *menu)
     m->t[root].ob_width = dw, m->t[root].ob_height = (short)(dy + dh);
     short bar = add(m, G_BOX, NULL, NULL, 0x00001100L);
     adopt(m, root, bar);
-    m->t[bar].ob_width = dw, m->t[bar].ob_height = 19;
+    m->t[bar].ob_width = dw, m->t[bar].ob_height = BAR_H;
     short active = add(m, G_IBOX, NULL, NULL, 0);
     adopt(m, bar, active);
-    m->t[active].ob_x = 2, m->t[active].ob_height = 19;
+    m->t[active].ob_x = 2, m->t[active].ob_height = BAR_H;
     short tx = 0, titles[128];
     int nt = 0;
 #if !defined(_WIN32) && !defined(AESXCL_X11)   /* (A8: X11's bar as Windows's) */
@@ -328,7 +341,7 @@ static void build_bar(AxControl *menu)
         short o = add(m, G_TITLE, k, s, 0);
         adopt(m, active, o);
         short w = (short)(ax_text_width(s) + 4);
-        m->t[o].ob_x = tx, m->t[o].ob_width = w, m->t[o].ob_height = 19;
+        m->t[o].ob_x = tx, m->t[o].ob_width = w, m->t[o].ob_height = BAR_H;
         m->t[o].ob_state = k->enabled ? 0 : OS_DISABLED;
         if (!k->visible)
             m->t[o].ob_flags |= OF_HIDETREE;
@@ -339,7 +352,7 @@ static void build_bar(AxControl *menu)
     m->t[active].ob_width = tx;
     short screen = add(m, G_IBOX, NULL, NULL, 0);
     adopt(m, root, screen);
-    m->t[screen].ob_y = 19, m->t[screen].ob_width = dw, m->t[screen].ob_height = dh;
+    m->t[screen].ob_y = BAR_H, m->t[screen].ob_width = dw, m->t[screen].ob_height = dh;
     short subs[64];
     AxControl *subc[64];
     int nsub = 0;
@@ -632,7 +645,7 @@ void ax_popup(AxControl *menu, int x, int y)
             nx = sx + sw - bw;
         if (ny + bh > sy + sh)
             ny = sy + sh - bh;
-        nx = nx < 0 ? 0 : nx, ny = ny < 19 ? 19 : ny;
+        nx = nx < 0 ? 0 : nx, ny = ny < BAR_H ? BAR_H : ny;
         int k = 0;
         for (short o = m->t[1].ob_head; o != NIL && o != 1; o = m->t[o].ob_next, k++) {
             AxControl *it = m->ctl[o];
