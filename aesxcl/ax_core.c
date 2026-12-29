@@ -850,6 +850,13 @@ void ax_obj_sync(AxControl *c)
         o->ob_spec.userblk = &c->ub;
         break;
     case AX_PANEL:
+        if (c->cls && c->cls->draw) {       /* (a data bar) */
+            o->ob_type = G_USERDEF;
+            c->ub.ub_code = ax_ud_draw;
+            c->ub.ub_parm = (intptr_t)c;
+            o->ob_spec.userblk = &c->ub;
+            break;
+        }
         o->ob_type = G_BOXTEXT;
         memset(&c->ted, 0, sizeof(c->ted));
         c->ted.te_ptext = c->shown, c->ted.te_ptmplt = "", c->ted.te_pvalid = "";

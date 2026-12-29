@@ -518,6 +518,14 @@ static const struct
             {"vbLogOverwrite", 16, TY_LONG}, {"vbLogThreadID", 32, TY_LONG}, {"vbLogEventTypeError", 1, TY_LONG},
             {"vbLogEventTypeWarning", 2, TY_LONG}, {"vbLogEventTypeInformation", 4, TY_LONG}, {"vbResBitmap", 0, TY_LONG},
             {"vbResIcon", 1, TY_LONG}, {"vbResCursor", 2, TY_LONG},
+            /* (A13 V7) the Data control's */
+            {"vbDataActionCancel", 0, TY_LONG}, {"vbDataActionMoveFirst", 1, TY_LONG}, {"vbDataActionMovePrevious", 2, TY_LONG},
+            {"vbDataActionMoveNext", 3, TY_LONG}, {"vbDataActionMoveLast", 4, TY_LONG}, {"vbDataActionAddNew", 5, TY_LONG},
+            {"vbDataActionUpdate", 6, TY_LONG}, {"vbDataActionDelete", 7, TY_LONG}, {"vbDataActionFind", 8, TY_LONG},
+            {"vbDataActionBookmark", 9, TY_LONG}, {"vbDataActionClose", 10, TY_LONG}, {"vbDataActionUnload", 11, TY_LONG},
+            {"vbDataErrContinue", 0, TY_LONG}, {"vbDataErrDisplay", 1, TY_LONG}, {"vbDataEditNone", 0, TY_LONG}, {"vbDataEditMode", 1, TY_LONG},
+            {"vbDataEditAdd", 2, TY_LONG}, {"vbRSTypeTable", 0, TY_LONG}, {"vbRSTypeDynaset", 1, TY_LONG}, {"vbRSTypeSnapShot", 2, TY_LONG},
+            {"vbMoveFirst", 0, TY_LONG}, {"vbBOF", 1, TY_LONG}, {"vbMoveLast", 0, TY_LONG}, {"vbEOF", 1, TY_LONG}, {"vbAddNew", 2, TY_LONG},
             /* (A13 V6) the Scripting Runtime's */
             {"ForReading", 1, TY_LONG}, {"ForWriting", 2, TY_LONG}, {"ForAppending", 8, TY_LONG}, {"TristateTrue", -1, TY_LONG},
             {"TristateFalse", 0, TY_LONG}, {"TristateMixed", -2, TY_LONG}, {"TristateUseDefault", -2, TY_LONG}, {"BinaryCompare", 0, TY_LONG},

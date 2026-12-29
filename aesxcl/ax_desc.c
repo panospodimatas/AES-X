@@ -1263,6 +1263,7 @@ static const struct { const char *cls; AxKind kind; int variant; } g_map[] = {
     { "TDropDownList", AX_COMBOBOX, VAR_DROPDOWNLIST }, { "TMaskEdit", AX_EDIT, VAR_MASKEDIT },
     { "TRichEdit", AX_MEMO, VAR_RICHEDIT }, { "TStaticText", AX_PANEL, VAR_STATICTEXT },
     { "THLine", AX_BEVEL, VAR_HLINE }, { "TVLine", AX_BEVEL, VAR_VLINE }, { "TLine", AX_SHAPE, VAR_LINE },
+    { "TDataControl", AX_PANEL, VAR_DATABAR },
     { "TWebBrowser", AX_PANEL, VAR_WEBBROWSER },
     { "TLayout", AX_PANEL, VAR_LAYOUT }, { "TScrollBox", AX_PANEL, VAR_SCROLLBOX },
     { "TPictureBox", AX_PAINTBOX, VAR_PICTUREBOX }, { "TRadioGroup", AX_GROUPBOX, VAR_RADIOGROUP },
@@ -1275,7 +1276,7 @@ static const struct { const char *cls; AxKind kind; int variant; } g_map[] = {
 static const char *g_vcl[] = { NULL, "TRadioGroup", "TLabeledEdit", "TValueListEditor", NULL, "THLine", "TVLine",
                                "TStaticText", "TPictureBox", "TMaskEdit", "TRichEdit", "TWebBrowser", "TLayout",
                                "TScrollBox", "TDriveComboBox", "TDirectoryListBox", "TFileListBox",
-                               "TSelectDirectoryDialog", "TLine" };
+                               "TSelectDirectoryDialog", "TLine", "TDataControl" };
 
 AxControl *ax_create_component(const char *class_name, AxControl *parent, const char *name)
 {
@@ -1343,6 +1344,14 @@ AxControl *ax_create_component(const char *class_name, AxControl *parent, const 
         c->cls = &line_class;
         c->cls->init(c);
         ax_set_bounds(c, c->left, c->top, 100, 1);
+        break;
+    case VAR_DATABAR:
+        if (c->cls && c->cls->fini)
+            c->cls->fini(c);
+        c->cls = &ax_databar_class;
+        c->cls->init(c);
+        ax_set_caption(c, name ? name : "");
+        ax_set_bounds(c, c->left, c->top, 200, ax_line_height() + 8);
         break;
     case VAR_WEBBROWSER:
         ax_set_bevel_outer(c, AX_BVLOWERED);
@@ -2052,7 +2061,7 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
     }
 
     /* an edit field */
-    if (IS("ReadOnly") || IS("Locked")) {
+    if ((IS("ReadOnly") && c->variant != VAR_DATABAR) || IS("Locked")) {
         if (in)
             ax_set_read_only(c, v_bool(in));
         else
@@ -2450,6 +2459,23 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
             out_bool(out, atoi(kept_or(c, m, "0")));
         return AX_MEMBER_OK;
     }
+
+    /* a data bar: its database's and records' are kept for who opens them (gxBasic's Data, gx/basic/gxdata.c); a
+     * control's DataSource and DataField too */
+    if (v == VAR_DATABAR) {
+        static const char *const own[] = { "Connect", "DatabaseName", "DefaultCursorType", "DefaultType", "Exclusive", "Options",
+                                           "ReadOnly", "RecordSource", "RecordsetType", "BOFAction", "EOFAction" };
+        if (IS("Button")) {
+            if (in)
+                return AX_MEMBER_READONLY;
+            out_int(out, ax_data_button(c));
+            return AX_MEMBER_OK;
+        }
+        for (size_t i = 0; i < sizeof(own) / sizeof(own[0]); i++)
+            if (IS(own[i]))
+                return kept_member(c, own[i], NULL, in, out);
+    } else if (IS("DataSource") || IS("DataField"))
+        return kept_member(c, IS("DataField") ? "DataField" : "DataSource", NULL, in, out);
 
     /* a line */
     if (v == VAR_LINE) {

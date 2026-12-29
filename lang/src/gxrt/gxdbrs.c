@@ -62,6 +62,8 @@ typedef struct
     int32_t open;
     sqlite3_stmt *find;
     char *found;   /* the criteria find is for */
+    const GxRsWatch *watch; /* (A13 V7) who shows its current record; NULL no one */
+    void *watchdata;
 } i_Rs;
 
 typedef struct
@@ -776,7 +778,11 @@ static void i_addnew(i_Rs *r)
             r->edit[i] = i_value(&v, c->type);
         }
         else if (c->type == D_BOOLEAN)
+        {
+            /* (DAO has no Null in one: it is written) */
             r->edit[i] = gx_vfromb(0);
+            r->set[i] = 1;
+        }
         sqlite3_finalize(st);
         free(t.p);
     }
@@ -1409,7 +1415,7 @@ static void i_keep(char **to, GxVar v)
     gx_sfree(&s);
 }
 
-static int i_rs_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
+static int i_rs_do(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
 {
     i_Rs *r = (i_Rs *)o;
     int call = (kind & GX_METHOD) != 0, get = (kind & (GX_GET | GX_METHOD)) != 0, let = (kind & (GX_LET | GX_SET)) != 0;
@@ -1686,6 +1692,99 @@ static int i_rs_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, 
         return 1;
     }
     return 0;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* (A13 V7) What a call does to the current record, as the Data control's Validate has it (gxrt.h: GxRsWatch); 0 nothing */
+static int32_t i_action(const char *name, int32_t kind, int32_t nargs, const GxVar *args)
+{
+    static const struct
+    {
+        const char *name;
+        int32_t action;
+    } t[] = {{"MoveFirst", 1}, {"MovePrevious", 2}, {"MoveNext", 3}, {"MoveLast", 4}, {"AddNew", 5}, {"Update", 6}, {"Delete", 7}, {"FindFirst", 8},
+             {"FindLast", 8}, {"FindNext", 8}, {"FindPrevious", 8}, {"Seek", 8}, {"Close", 10}, {"Requery", -1}, {"CancelUpdate", -1}};
+    size_t i;
+    if ((kind & (GX_LET | GX_SET)) != 0)
+        return nargs == 1 && (gx_ieq(name, "Bookmark") || gx_ieq(name, "AbsolutePosition") || gx_ieq(name, "PercentPosition")) ? 9 : 0;
+    if ((kind & GX_METHOD) == 0)
+        return 0;
+    if (gx_ieq(name, "Move") && nargs > 0)
+        return nargs > 1 ? 9 : gx_v2ll(args[0]) < 0 ? 2 : 3;
+    for (i = 0; i < sizeof(t) / sizeof(t[0]); ++i)
+        if (gx_ieq(name, t[i].name))
+            return t[i].action;
+    return 0;
+}
+
+static int i_rs_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
+{
+    static const char *const moves[] = {NULL, "MoveFirst", "MovePrevious", "MoveNext", "MoveLast", "AddNew"};
+    i_Rs *r = (i_Rs *)o;
+    int32_t action, to;
+    i_Hold h;
+    int done;
+    if (r->watch == NULL || !r->open || (action = i_action(name, kind, nargs, args)) == 0)
+        return i_rs_do(o, name, kind, nargs, args, result);
+    /* (what is called may let it go) */
+    i_hold(&h, gx_vfromo(o));
+    to = action;
+    if (action > 0 && !r->watch->before(r->watchdata, o, &to))
+    {
+        i_unhold(&h);
+        return 1;
+    }
+    if (to != action && action <= 5 && to >= 1 && to <= 5)
+    {
+        action = to;
+        done = i_rs_do(o, moves[to], GX_METHOD, 0, NULL, result);
+    }
+    else
+        done = i_rs_do(o, name, kind, nargs, args, result);
+    if (r->watch != NULL)
+        r->watch->after(r->watchdata, o, action);
+    i_unhold(&h);
+    return done;
+}
+
+int gx_rs_do(GxObj *rs, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
+{
+    i_wantobj = 0;
+    return i_rs_do(rs, name, kind, nargs, args, result);
+}
+
+void gx_rs_watch(GxObj *rs, const GxRsWatch *w, void *data)
+{
+    ((i_Rs *)rs)->watch = w;
+    ((i_Rs *)rs)->watchdata = data;
+}
+
+int32_t gx_rs_state(GxObj *rs)
+{
+    const i_Rs *r = (const i_Rs *)rs;
+    if (!r->open || r->db == NULL || r->db->h == NULL)
+        return 0;
+    return GX_RSOPEN | (i_has(r) ? GX_RSROW : 0) | (r->mode == 1 ? GX_RSEDIT : 0) | (r->mode == 2 ? GX_RSADD : 0) |
+           (r->table != NULL && !r->db->readonly && r->type != 4 && r->type != 8 ? GX_RSUPDATABLE : 0) | (!r->gone && r->at < 0 ? GX_RSBOF : 0) |
+           (!r->gone && r->at >= r->n ? GX_RSEOF : 0) | (r->n > 0 ? GX_RSROWS : 0);
+}
+
+int32_t gx_rs_fieldtype(GxObj *rs, const char *name)
+{
+    int32_t c = i_colof((const i_Rs *)rs, name);
+    return c < 0 ? -1 : ((const i_Rs *)rs)->col[c].type;
+}
+
+const char *gx_rs_fieldname(GxObj *rs, int32_t i)
+{
+    const i_Rs *r = (const i_Rs *)rs;
+    return i >= 0 && i < r->ncol ? r->col[i].name : NULL;
+}
+
+GxObj *gx_rs_database(GxObj *rs)
+{
+    return gx_oref((GxObj *)((i_Rs *)rs)->db);
 }
 
 const GxClass gx_recordset_class = {"Recordset", sizeof(i_Rs), NULL, NULL, i_rs_fields, i_rs_invoke, NULL};

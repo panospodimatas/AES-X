@@ -657,7 +657,68 @@ What is different: an Access file (`.mdb`, `.accdb`) is not opened (error 3343):
 export its tables, for example as CSV, and read them into a new one. A Recordset
 of several tables is read only: change them with `Execute`. The rows are read
 when it is opened (`Requery` reads them again). A sum of a CURRENCY column is a
-Double. There is no ADO (`ADODB`) and no Data control.
+Double. There is no ADO (`ADODB`).
+
+### The Data control
+
+A `Data` control shows a table's or a query's records in the form's other
+controls, one record at a time. Its four buttons go to the first, the previous,
+the next and the last.
+
+1. Put a Data control on the form. Set its `DatabaseName` (a SQLite file) and its
+   `RecordSource` (a table's name, or a `SELECT`).
+2. Give each control that shows a field its `DataSource` (the Data control's name)
+   and its `DataField` (the field's).
+
+It opens as the form shows. What is changed in the controls is saved as the user
+or the program goes to another record, and as the form closes.
+
+```vb
+Private Sub Form_Load()
+    Data1.DatabaseName = App.Path & "/shop.db"
+    Data1.RecordSource = "SELECT * FROM goods ORDER BY name"
+    Data1.Refresh                       ' opens it now
+End Sub
+
+Private Sub cmdNew_Click()
+    Data1.Recordset.AddNew              ' the controls are empty: the user fills them in
+End Sub
+
+Private Sub Data1_Validate(Action As Integer, Save As Integer)
+    If txtName.DataChanged And txtName.Text = "" Then
+        MsgBox "A name, please"
+        Action = vbDataActionCancel     ' stay here
+    End If
+End Sub
+
+Private Sub Data1_Reposition()
+    Data1.Caption = "Record " & (Data1.Recordset.AbsolutePosition + 1)
+End Sub
+```
+
+- **What can be bound:** Label, TextBox (one line, multiline, masked, rich text),
+  CheckBox (a Null is grey), ComboBox and ListBox (the item with the field's
+  text), DTPicker, PictureBox and Image (a picture file's bytes; one the program
+  sets is saved as a BMP), and a string grid, which needs no `DataField` and
+  shows all the records, read only.
+- **`Recordset`** is the DAO one: move with it, find with it, `AddNew`, `Delete`, or
+  give it another with `Set Data1.Recordset = rs`. The controls follow. `Database`,
+  `EditMode`, `RecordsetType` (`vbRSTypeDynaset` ...), `ReadOnly`, `Options`,
+  `BOFAction` and `EOFAction` (`vbAddNew`: Next after the last record begins a new
+  one) are VB6's.
+- **`UpdateRecord`** saves what the controls have, without `Validate`;
+  **`UpdateControls`** puts the record's values back. A control's `DataChanged` says
+  whether the user changed it.
+- **Events:** `Validate` before the record is left, saved or deleted (`Action` says
+  what is to be done, `Save = False` drops the changes), `Reposition` after it,
+  `Error` when something the user did fails (`Response = vbDataErrContinue`: no
+  message). What the program does wrong is an ordinary error.
+- In VB6 a new Data control's `Recordset` is there once the form is loaded; here
+  once it is shown, or after `Refresh`.
+- `Exclusive`, `Connect`, `DefaultType` and `DefaultCursorType` are kept and do
+  nothing. An empty text goes to a number's or a date's field as Null. There is
+  no Data control on the Atari, which has no databases, and `Controls.Add` makes
+  one only in a program where a form has one already.
 
 ## Printing
 
@@ -727,7 +788,7 @@ Left, Move, Font, Tag, ToolTipText and the others above are every control's):
 | Shape | Shape | Shape, BorderColor, BorderWidth, BorderStyle, FillColor, FillStyle, BackColor, BackStyle (the patterns are solid) |
 | Line | Line | X1, Y1, X2, Y2, BorderColor, BorderWidth, BorderStyle; no DrawMode. Drawn over the controls before it, buttons too (VB6 keeps it behind them) |
 | Image | Image | Picture, Stretch, Click |
-| Data | (none) | DAO: COM, never |
+| Data | Data control | "The Data control" above: DatabaseName, RecordSource, Recordset, Refresh, UpdateRecord, UpdateControls, Validate, Reposition, Error; DataSource, DataField and DataChanged of the controls bound to it |
 | OLE | (none) | COM, never |
 
 What gxBasic has beyond VB6's toolbox: the up-down, progress bar and slider

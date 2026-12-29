@@ -1,0 +1,102 @@
+object shelf: TForm
+  Caption = 'Shelf'
+  ClientWidth = 440
+  ClientHeight = 300
+  object books: TDataControl
+    Left = 10
+    Top = 10
+    Width = 260
+    Height = 26
+    Caption = 'Books'
+    DatabaseName = 'shelf.db'
+    RecordSource = 'books'
+    TabOrder = 0
+  end
+  object title: TEdit
+    Left = 10
+    Top = 50
+    Width = 200
+    Height = 24
+    DataSource = 'books'
+    DataField = 'title'
+    TabOrder = 1
+  end
+  object pages: TEdit
+    Left = 10
+    Top = 80
+    Width = 80
+    Height = 24
+    DataSource = 'books'
+    DataField = 'pages'
+    TabOrder = 2
+  end
+  object number: TLabel
+    Left = 220
+    Top = 52
+    Width = 60
+    Height = 20
+    DataSource = 'books'
+    DataField = 'no'
+  end
+  object been: TCheckBox
+    Left = 100
+    Top = 80
+    Width = 100
+    Height = 24
+    Caption = 'Read'
+    DataSource = 'books'
+    DataField = 'been'
+    TabOrder = 3
+  end
+  object kind: TDropDownList
+    Left = 10
+    Top = 110
+    Width = 120
+    Height = 24
+    Items.Strings = (
+      'novel'
+      'poems'
+      'history')
+    DataSource = 'books'
+    DataField = 'kind'
+    TabOrder = 4
+  end
+  object place: TListBox
+    Left = 140
+    Top = 110
+    Width = 100
+    Height = 60
+    Items.Strings = (
+      'left'
+      'middle'
+      'right')
+    DataSource = 'books'
+    DataField = 'place'
+    TabOrder = 5
+  end
+  object got: TDateTimePicker
+    Left = 10
+    Top = 140
+    Width = 120
+    Height = 24
+    DataSource = 'books'
+    DataField = 'got'
+    TabOrder = 6
+  end
+  object cover: TPictureBox
+    Left = 290
+    Top = 10
+    Width = 64
+    Height = 64
+    DataSource = 'books'
+    DataField = 'cover'
+  end
+  object all: TStringGrid
+    Left = 10
+    Top = 180
+    Width = 420
+    Height = 110
+    DataSource = 'books'
+    TabOrder = 7
+  end
+end

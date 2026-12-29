@@ -245,6 +245,14 @@ static const NCMember i_LINE2[] = {
     D("border", "Pen.Width", "BorderWidth", NCT_REAL, NCM_RW),
     P("BorderStyle", "BorderStyle", NCT_INT, NCM_RW)};
 
+/* A bar of four buttons, first, previous, next and last (VB6's Data; what it shows of a database is gxBasic's run time's) */
+static const NCMember i_DATABAR[] = {
+    D("text", "Caption", "Caption", NCT_STR, NCM_RW),
+    D("tooltip", "Hint", "ToolTipText", NCT_STR, 0),
+    i_FONT,
+    i_DISABLED,
+    P("Button", NULL, NCT_INT, NCM_GET)};
+
 static const NCMember i_IMAGE[] = {
     D("size", "Width", "Width", NCT_SIZE, 0),
     D("picture", "Picture", "Picture", NCT_FILE, NCM_RW),
@@ -660,6 +668,7 @@ static const NComp i_COMPS[] = {
     {"THLine", "Line", "hline", "Horizontal line", "ExtCtrls", "display", NC_KIND_HLINE, "Line", NULL, NULL, C(i_LINE), NOEV, "A horizontal line", NULL},
     {"TVLine", "Line", "vline", "Vertical line", "ExtCtrls", "display", NC_KIND_VLINE, "Line", NULL, NULL, C(i_LINE), NOEV, "A vertical line", NULL},
     {"TLine", "Line", "line", "Line", "ExtCtrls", "display", NC_KIND_HLINE, "Line", NULL, NULL, C(i_LINE2), NOEV, "A line from X1, Y1 to X2, Y2", NULL},
+    {"TDataControl", "Data", "data", "Data control", "ExtCtrls", "input", NC_KIND_VIEW, "View", NULL, NULL, C(i_DATABAR), C(i_EV_CLICK), "Four buttons that go through records: first, previous, next, last", NULL},
     {"TLayout", "Layout", "layout", "Layout", "Forms", NULL, NC_KIND_LAYOUT, "Layout", NULL, NULL, NULL, 0, NOEV, "A grid of cells", NULL},
     {"TMenuItem", "Menu", "item", "Menu item", "Menus", NULL, NC_KIND_MENUITEM, "MenuItem", NULL, "click", C(i_MENUITEM), C(i_EV_CLICK), "A menu of the menu bar, or an item of one", NULL},
     {"TTimer", "Timer", "timer", "Timer", "ExtCtrls", NULL, NC_KIND_TIMER, NULL, NULL, NULL, C(i_TIMER), C(i_EV_TIMER), "Calls its OnTimer every Interval milliseconds", NULL},
@@ -791,7 +800,7 @@ const NComp *ncomp_vb6(const char *name)
         {"TreeView", "TTreeView"}, {"ProgCtrl", "TProgressBar"}, {"ProgressBar", "TProgressBar"}, {"Slider", "TTrackBar"},
         {"TabStrip", "TPageControl"}, {"SBarCtrl", "TStatusBar"}, {"StatusBar", "TStatusBar"}, {"RichtextCtrl", "TRichEdit"},
         {"RichTextBox", "TRichEdit"}, {"MaskEdBox", "TMaskEdit"}, {"MonthView", "TMonthCalendar"}, {"DTPicker", "TDateTimePicker"},
-        {"UpDown", "TUpDown"}};
+        {"UpDown", "TUpDown"}, {"Data", "TDataControl"}};
     static const char *libs[] = {"VB", "MSComctlLib", "ComctlLib", "MSComCtl2", "ComCtl2", "RICHTEXT", "RichTextLib", "MSMask"};
     const NComp *comp;
     const char *dot;
@@ -879,8 +888,8 @@ const NCMember *ncomp_common(const NComp *comp, uint32_t *count)
         *count = 1;
         return i_COMMON;
     }
-    /* A shape takes no focus, nor a line */
-    *count = comp->kind == NC_KIND_SHAPE || comp->members == i_LINE2 ? 3 : i_N(i_COMMON);
+    /* A shape takes no focus, nor a line, nor a data bar */
+    *count = comp->kind == NC_KIND_SHAPE || comp->members == i_LINE2 || comp->members == i_DATABAR ? 3 : i_N(i_COMMON);
     return i_COMMON;
 }
 

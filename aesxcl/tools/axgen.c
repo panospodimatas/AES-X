@@ -232,7 +232,7 @@ static void extra(const char *cls)
 
 static const char *base_of(const NComp *c)
 {
-    static const char *graphic[] = { "TLabel", "TImage", "TShape", "TPaintBox", "TBevel", "THLine", "TVLine", "TLine",
+    static const char *graphic[] = { "TLabel", "TImage", "TShape", "TPaintBox", "TBevel", "THLine", "TVLine", "TLine", "TDataControl",
                                      "TPictureBox", "TSpeedButton", NULL };
     if (c->kind == NC_KIND_MENUITEM || c->kind == NC_KIND_TIMER || c->kind == NC_KIND_NONVISUAL)
         return "TComponent";

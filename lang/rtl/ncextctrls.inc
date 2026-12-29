@@ -189,6 +189,24 @@ type
   end;
 {$ENDIF}
 
+  { TDataControl (VB6's Data, .nform data): Four buttons that go through records: first, previous, next, last }
+  TCustomDataControl = class(TGraphicControl)
+  private
+    function GetCaption: string;
+    procedure SetCaption(const Value: string);
+    function GetButton: Integer;
+  public
+    class function NCWord: string; override;
+    property Caption: string read GetCaption write SetCaption;
+    property Button: Integer read GetButton;
+    property OnClick: TNotifyEvent read FOnClick write FOnClick;
+  end;
+
+{$IFNDEF NC_OWN_TDataControl}
+  TDataControl = class(TCustomDataControl)
+  end;
+{$ENDIF}
+
   { TTimer (VB6's Timer, .nform timer): Calls its OnTimer every Interval milliseconds }
   TCustomTimer = class(TNCComponent)
   private

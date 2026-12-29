@@ -239,6 +239,7 @@ void gx_try(GxFrame *f);
 void gx_untry(GxFrame *f);
 GX_NORETURN void gx_raise(int32_t number, GxStr source, GxStr description);
 GX_NORETURN void gx_errtext(int32_t number, const char *text);
+GX_NORETURN void gx_reraise(void); /* the error Err has, again: C code caught it and it is the caller's after all */
 GX_NORETURN void gx_raisex(int32_t number, GxStr source, GxStr description, GxStr helpfile, int32_t helpcontext);
 
 /* Declare (gxdll.c): the DLL's function, Err.LastDllError, ByVal Strings in ANSI */
@@ -484,6 +485,33 @@ extern const GxClass gx_dbindexes_class;
 extern const GxClass gx_dbparameter_class;
 extern const GxClass gx_dbparameters_class;
 GxObj *gx_dbengine(void);
+/* (A13 V7) Who shows a Recordset's current record (a form's Data control, gx/basic/gxdata.c) is asked before a program's
+ * call moves it or changes a row, and told after. Actions: VB6's (vbDataActionMoveFirst 1, MovePrevious, MoveNext,
+ * MoveLast, AddNew 5, Update, Delete, Find, Bookmark, Close 10), -1 its rows again or its edit dropped (told alone) */
+typedef struct _gxrswatch_t
+{
+    int (*before)(void *data, GxObj *rs, int32_t *action); /* 0: it is not done; one of 1 to 5 may become another of them */
+    void (*after)(void *data, GxObj *rs, int32_t action);
+} GxRsWatch;
+void gx_rs_watch(GxObj *rs, const GxRsWatch *w, void *data); /* NULL: no one any more */
+int gx_rs_do(GxObj *rs, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result); /* its member, no one asked */
+enum
+{
+    GX_RSOPEN = 1,
+    GX_RSROW = 2,      /* it has a current record */
+    GX_RSEDIT = 4,
+    GX_RSADD = 8,
+    GX_RSUPDATABLE = 16,
+    GX_RSBOF = 32,
+    GX_RSEOF = 64,
+    GX_RSROWS = 128    /* there are records */
+};
+int32_t gx_rs_state(GxObj *rs);
+const char *gx_rs_fieldname(GxObj *rs, int32_t i);     /* from 0; NULL no more */
+int32_t gx_rs_fieldtype(GxObj *rs, const char *name); /* DAO's number, -1 no field of that name */
+GxVar gx_vbytes(const void *p, int32_t n);            /* a Byte array of them */
+GxObj *gx_rs_database(GxObj *rs);                     /* the caller's to free */
+void gx_data_init(void); /* the forms' Data controls: called when the program has one */
 /* VB6's Printer and Printers (gxprinter.c); what prints is the forms' (gx/basic/gxprint.c): NULL in a program without */
 typedef struct _gxprinting_t
 {
@@ -591,7 +619,10 @@ typedef enum _gxevent_t
     GXE_KEYUP,
     GXE_SCROLL,    /* a slider's (VB6's scroll bar's) thumb dragged */
     GXE_ITEMCLICK, /* a table view's (VB6's ListView's) row clicked */
-    GXE_COLUMNCLICK /* (A13 V3) its column's header clicked */
+    GXE_COLUMNCLICK, /* (A13 V3) its column's header clicked */
+    GXE_VALIDATE,    /* (A13 V7) a Data control's: args Action, Save, both to be changed */
+    GXE_REPOSITION,
+    GXE_ERROR        /* args DataErr, Response, both to be changed */
 } gxevent_t;
 
 /* (A13) A form's own events (GxFormDef's events, 1 << each; its handler's event) */

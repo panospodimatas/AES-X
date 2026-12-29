@@ -346,7 +346,24 @@ def basic(exe):
     line, ch = place(fedited, '    Printer.PaintPicture p, ')
     got = lsp.at('signatureHelp', frm, line, ch)
     check('basic: Printer.PaintPicture\'s arguments (A13 V6)', got is not None and got['signatures'][0]['label'].startswith('PaintPicture(') and got['activeParameter'] == 1, got)
+    shelf = os.path.join(REPO, 'lang', 'tests', 'basic', 'gui', 'shelf.frm')
+    with open(shelf, encoding='utf-8') as f:
+        stext = f.read()
+    sedited = stext.replace('Private Sub Form_Unload', 'Private Sub More()\n    books.Upd\n    books.Recordset.Find\n    title.Data\n    all.Data\n    x = vbDataActionM\nEnd Sub\n\nPrivate Sub Form_Unload')
     check('basic: shutdown, exit 0', lsp.end() == 0)
+
+    lsp = Lsp(exe, ['--basic', os.path.join(os.path.dirname(shelf), 'shelfdata.bas'), shelf])
+    lsp.open(shelf, stext)
+    diags = lsp.diagnostics()
+    check('basic: a form with a Data control has no errors (A13 V7)', diags.get(uri(shelf)) == [], diags)
+    lsp.change(shelf, sedited)
+    lsp.diagnostics()
+    for at, want in (('    books.Upd', ['UpdateControls', 'UpdateRecord']), ('    books.Recordset.Find', ['FindFirst', 'FindLast', 'FindNext', 'FindPrevious']),
+                     ('    title.Data', ['DataChanged', 'DataField', 'DataSource']), ('    all.Data', ['DataChanged', 'DataField', 'DataSource'])):
+        line, ch = place(sedited, at)
+        got = labels(lsp.at('completion', shelf, line, ch))
+        check('basic: a Data control and what is bound to it, %s (A13 V7)' % at.strip(), got == want, got)
+    check('basic: shutdown of the second, exit 0', lsp.end() == 0)
 
 
 def main():

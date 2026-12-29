@@ -102,7 +102,7 @@ pixel row under the title) -- `menu.c`'s `redraw_obj` draws the title's box, not
 
 **Done 2026-12-09:** in Edge, vditest, aestest and all 22 ax cases pass -- the same cases GemX's ax0 passes in QEMU
 (form keys and anchors, lists and menus, the combo box's keys, the AI view, bars and tabs, views, the paint box, dates
-and AESXCL's dialogs, canvas, fonts and hints, languages, tool bars, the 64 components' descriptors, the GEM
+and AESXCL's dialogs, canvas, fonts and hints, languages, tool bars, the 65 components' descriptors, the GEM
 resources, the C++Builder form, the layout).  Sizes: a demo's `.wasm` about 3.0 MB (aestest 2.5 MB), the fonts'
 `.data` 7.2 MB; `libaxxcl.a` 0.9 MB.
 

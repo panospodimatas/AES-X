@@ -533,7 +533,7 @@ static int i_is_control(const NComp *comp)
 /* its class's parent: TWinControl (it may have the focus), TGraphicControl (it has none), TNCComponent */
 static const char *i_pbase(const NComp *comp)
 {
-    static const char *graphic[] = {"TLabel", "TImage", "TShape", "TPaintBox", "TBevel", "THLine", "TVLine", "TLine", "TSpeedButton", NULL};
+    static const char *graphic[] = {"TLabel", "TImage", "TShape", "TPaintBox", "TBevel", "THLine", "TVLine", "TLine", "TDataControl", "TSpeedButton", NULL};
     int i;
     if (!i_is_control(comp))
         return "TNCComponent";

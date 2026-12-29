@@ -358,6 +358,7 @@ void ax_range_moved(AxControl *c);  /* drawn again, the associate's text, OnChan
 int ax_updown_key(AxControl *edit, uint16_t key);   /* an associate's Up and Down: 1 taken */
 
 /* ax_tabs.c */
+extern const struct ax_class ax_databar_class;      /* TDataControl (VB6's Data; ax_desc.c makes it of a panel) */
 extern const struct ax_class ax_trackbar_class, ax_progress_class, ax_updown_class, ax_statusbar_class,
     ax_splitter_class, ax_bevel_class, ax_tabs_class;
 int ax_tab_height(void);
@@ -419,7 +420,7 @@ void ax_images_fini(AxControl *c);
 /* ax_desc.c: the descriptors' classes */
 enum { VAR_NONE, VAR_RADIOGROUP, VAR_LABELEDEDIT, VAR_VALUELIST, VAR_DROPDOWNLIST, VAR_HLINE, VAR_VLINE, VAR_STATICTEXT,
        VAR_PICTUREBOX, VAR_MASKEDIT, VAR_RICHEDIT, VAR_WEBBROWSER, VAR_LAYOUT, VAR_SCROLLBOX, VAR_DRIVELIST, VAR_DIRLIST,
-       VAR_FILELIST, VAR_FOLDERDIALOG, VAR_LINE };
+       VAR_FILELIST, VAR_FOLDERDIALOG, VAR_LINE, VAR_DATABAR };
 struct ax_kept {
     char *name, *value;
     struct ax_kept *next;

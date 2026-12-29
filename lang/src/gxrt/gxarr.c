@@ -440,3 +440,16 @@ GxStr gx_join(GxArray *a, GxStr delim)
         gx_err(14);
     return r;
 }
+
+/*---------------------------------------------------------------------------*/
+
+/* A Byte array of n bytes, as a Variant */
+GxVar gx_vbytes(const void *p, int32_t n)
+{
+    GxVar v;
+    memset(&v, 0, sizeof(v));
+    v.vt = GXV_ARRAY | GXV_BYTE;
+    v.u.a = i_anew(GXT_BYTE, 1, 0, n);
+    memcpy(v.u.a->data, p, (size_t)n);
+    return v;
+}

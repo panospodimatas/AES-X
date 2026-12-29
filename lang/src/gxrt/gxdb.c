@@ -2275,6 +2275,14 @@ i_NOCLASS(gx_dbindexes_class, "Indexes");
 i_NOCLASS(gx_dbparameter_class, "Parameter");
 i_NOCLASS(gx_dbparameters_class, "Parameters");
 
+/* (no Recordset is there to be watched) */
+void gx_rs_watch(GxObj *rs, const GxRsWatch *w, void *data) { (void)rs, (void)w, (void)data; }
+int gx_rs_do(GxObj *rs, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result) { return i_no_invoke(rs, name, kind, nargs, args, result); }
+int32_t gx_rs_state(GxObj *rs) { return (void)rs, 0; }
+const char *gx_rs_fieldname(GxObj *rs, int32_t i) { return (void)rs, (void)i, NULL; }
+int32_t gx_rs_fieldtype(GxObj *rs, const char *name) { return (void)rs, (void)name, -1; }
+GxObj *gx_rs_database(GxObj *rs) { return (void)rs, NULL; }
+
 #endif
 
 /* The name DBEngine alone: one object for all */

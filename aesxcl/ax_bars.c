@@ -293,6 +293,94 @@ static void ud_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
 
 const struct ax_class ax_updown_class = { range_init, range_fini, ud_draw, ud_mouse, NULL, NULL, NULL, 0 };
 
+/* ---- the data bar: VB6's Data control ----------------------------------------------------------------------- *
+ * First and previous, its caption, next and last.  A button clicks as it is let go, the mouse still on it. */
+
+struct databar {
+    int pressed, over;                      /* AX_DB...: the button held, whether the mouse is on it */
+    int clicked;                            /* its OnClick's */
+};
+
+static void db_init(AxControl *c)
+{
+    c->ud = calloc(1, sizeof(struct databar));
+}
+
+static void db_fini(AxControl *c)
+{
+    free(c->ud);
+    c->ud = NULL;
+}
+
+static short db_width(const AxControl *c)
+{
+    int w = ax_sb_size() + 2, most = c->width / 4;
+    return (short)(w > most ? most : w);
+}
+
+static int db_at(const AxControl *c, int x, int y)
+{
+    int bw = db_width(c);
+    if (y < 0 || y >= c->height || x < 0 || x >= c->width)
+        return 0;
+    return x < bw ? AX_DBFIRST : x < 2 * bw ? AX_DBPRIOR : x >= c->width - bw ? AX_DBLAST : x >= c->width - 2 * bw ? AX_DBNEXT : 0;
+}
+
+static void db_draw(AxControl *c, short x, short y, short w, short h)
+{
+    const struct databar *d = c->ud;
+    int on = ax_effectively_enabled(c);
+    short bw = db_width(c), ink = ax_pen(on ? TC_INK : TC_MENU_DISABLED), at[5];
+    at[AX_DBFIRST] = x, at[AX_DBPRIOR] = (short)(x + bw), at[AX_DBNEXT] = (short)(x + w - 2 * bw), at[AX_DBLAST] = (short)(x + w - bw);
+    ax_part(AXP_STATUS_PANE, 0, x, y, w, h);
+    ax_clip_push((short)(x + 2 * bw + 4), y, (short)(w - 4 * bw - 8), h);
+    ax_draw_text_in((short)(x + 2 * bw + 4), y, (short)(w - 4 * bw - 8), h, c->shown ? c->shown : "", ink, AX_TALEFTJUSTIFY);
+    ax_clip_pop();
+    for (int b = AX_DBFIRST; b <= AX_DBLAST; b++) {
+        int st = (on ? 0 : AXS_DISABLED) | (d->pressed == b && d->over ? AXS_PRESSED : 0);
+        short s = (short)((bw < h ? bw : h) / 4 + 1), cx = (short)(at[b] + bw / 2), cy = (short)(y + h / 2);
+        ax_part(AXP_SPIN, st | (b <= AX_DBPRIOR ? AXS_LEFT : AXS_RIGHT), at[b], y, bw, h);
+        if (b == AX_DBFIRST)                /* the bar its arrow comes to */
+            ax_fill((short)(cx - s / 2 - 3), (short)(cy - s), 2, (short)(2 * s + 1), ink);
+        else if (b == AX_DBLAST)
+            ax_fill((short)(cx + s / 2 + 3), (short)(cy - s), 2, (short)(2 * s + 1), ink);
+    }
+}
+
+int ax_data_button(const AxControl *c)
+{
+    return c && c->cls == &ax_databar_class ? ((const struct databar *)c->ud)->clicked : 0;
+}
+
+void ax_data_click(AxControl *c, int button)
+{
+    if (!c || c->cls != &ax_databar_class || button < AX_DBFIRST || button > AX_DBLAST)
+        return;
+    ((struct databar *)c->ud)->clicked = button;
+    ax_fire(c, EV_CLICK);                   /* (it may be freed there) */
+}
+
+static void db_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
+{
+    (void)clicks, (void)ks;
+    struct databar *d = c->ud;
+    int b = db_at(c, x, y), was = d->pressed && d->over;
+    if (ev == AXM_DOWN)
+        d->pressed = b;
+    d->over = d->pressed && b == d->pressed;
+    if (ev == AXM_UP) {
+        int hit = d->over ? d->pressed : 0;
+        d->pressed = d->over = 0;
+        ax_invalidate(c);
+        ax_data_click(c, hit);
+        return;
+    }
+    if (was != (d->pressed && d->over))
+        ax_invalidate(c);
+}
+
+const struct ax_class ax_databar_class = { db_init, db_fini, db_draw, db_mouse, NULL, NULL, NULL, 0 };
+
 int ax_updown_key(AxControl *edit, uint16_t key)
 {
     AxControl *u = edit ? edit->buddy : NULL;

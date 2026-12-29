@@ -264,8 +264,17 @@ a TWinControl; AESXCL is the only record of what is on what, and the classes ask
 got `ax_place` (Align and Anchors now, not as the form is drawn). Tests: `gui\runtime`; `gui\runtimeuser`
 (`pascal.ps1 -User`: the test script as the user). Found on the way and fixed: a Linux or BSD program with zlib in it
 let the system's libpng find half of it, and crashed as cairo wrote a picture (now hidden, SQLite too; `linux\gxtest.py`
-looks at every program); the tests with a user passed on a 100 % screen only. Left of V7: data-bound controls (B),
-MDI (C), UserControl (D), ScaleMode beyond PictureBox's.
+looks at every program); the tests with a user passed on a 100 % screen only.
+
+V7's part B done 2026-12-29: VB6's `Data` control and what is bound to it. AESXCL has the bar (`TDataControl`:
+`ax_data_button`, four buttons and a caption) and keeps the names of the database, the table and the fields;
+`gx\basic\gxdata.c` has all the rest, on V6's `gxdb.c`. The Recordset tells who shows it (`GxRsWatch` in `gxrt.h`), so
+that the program's `MoveNext` saves and shows as the button does. SQLite is linked only into a program whose forms have
+one (`gx_data_init`, called by what the compiler writes). Found on the way and fixed: a Yes/No field left alone by
+`AddNew` was Null, `DTPicker1.Value = Date` was refused, the importer left `Visible = 0` out, a grid whose FixedCols
+went to 0 began at its second column, and Windows's native parts were drawn past a grid's edge. Tests: `gui\boundtest`,
+`gui\boundinput` (Windows), the importer's `vb6\stock`, gxlsp's. Not there: DBGrid, DBList and DBCombo (OCX controls).
+Left of V7: MDI (C), UserControl (D), ScaleMode beyond PictureBox's.
 
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what

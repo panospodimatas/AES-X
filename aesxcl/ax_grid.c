@@ -541,11 +541,11 @@ void ax_set_fixed_cols(AxControl *c, int n)
     struct griddata *d = gd(c);
     if (!d || n < 0 || n >= d->cols)
         return;
-    d->fcols = n;
-    if (d->col < n)
+    if (d->col < n || d->col <= d->fcols)   /* (the first free one stays the first free one) */
         d->col = n;
-    if (d->left < n)
+    if (d->left < n || d->left <= d->fcols)
         d->left = n;
+    d->fcols = n;
     ax_invalidate(c);
 }
 
@@ -554,11 +554,11 @@ void ax_set_fixed_rows(AxControl *c, int n)
     struct griddata *d = gd(c);
     if (!d || n < 0 || n >= d->rows)
         return;
-    d->frows = n;
-    if (d->row < n)
+    if (d->row < n || d->row <= d->frows)
         d->row = n;
-    if (d->top < n)
+    if (d->top < n || d->top <= d->frows)
         d->top = n;
+    d->frows = n;
     ax_invalidate(c);
 }
 

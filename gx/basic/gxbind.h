@@ -113,6 +113,25 @@ typedef struct _gxprintdlg_t                /* CommonDialog's, for ShowPrinter *
 } GxPrintDlg;
 int gxprint_dialog(GxPrintDlg *d);          /* 1 chosen, 0 cancelled, -1 it could not open */
 
+/* ---- gxdata.c (A13 V7): Data controls and what is bound to them; NULL in a program with none ---- */
+
+typedef struct _gxdatafns_t
+{
+    void (*made)(GxObj *ctl);           /* a control's object is */
+    void (*form)(GxForm *f);            /* all of a form's are */
+    void (*showing)(GxForm *f);         /* it is to show, its Form_Load done */
+    int (*unloading)(GxForm *f, int user);  /* 0: it stays; else its Recordsets are closed */
+    void (*gone)(GxObj *ctl);
+    void (*clicked)(GxObj *ctl);        /* the user, a Data control's button */
+    int (*invoke)(GxObj *ctl, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result);    /* 0: not a member of it */
+} GxDataFns;
+extern const GxDataFns *gx_data_fns;        /* (gxgui.c) */
+GxForm *gxgui_form(GxObj *ctl);
+GxObj *gxgui_named(GxForm *f, const char *name);    /* its control, name or name(i); NULL none, the form's to free */
+void gxgui_fire(GxObj *ctl, int32_t event, int16_t *args);
+GxObj *gxdraw_picture(const void *bytes, int32_t n);    /* a picture file's bytes as a Picture; NULL none it knows; n 0: an empty one */
+GxVar gxdraw_picture_bytes(GxObj *pic);     /* a Picture as a BMP file's bytes (VB6's), a Byte array; Null for an empty one */
+
 AxControl *gxgui_control(GxObj *o);         /* gxgui.c: a form's control's, a form's AESXCL one; NULL neither */
 
 /* What the user did, its own first (a folder list's double click opens the folder): 1 when it was its */

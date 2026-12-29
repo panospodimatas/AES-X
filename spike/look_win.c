@@ -35,6 +35,7 @@
 
 extern void *aesw_dc(void);
 extern void aes_objc_clip(short *x, short *y, short *w, short *h);
+extern void ax_clip_get(short *x, short *y, short *w, short *h);
 extern void vdi_mark(int x1, int y1, int x2, int y2);
 extern int look_in(void);                   /* LOOK_OBJECTS (0): a program's objects, not the menus */
 
@@ -181,6 +182,11 @@ static HDC begin(short x, short y, short w, short h, RECT *mark)
 {
     short cx, cy, cw, ch;
     aes_objc_clip(&cx, &cy, &cw, &ch);
+    short ax, ay, aw, ah;                   /* (and AESXCL's, inside a control it draws itself: a grid's cells) */
+    ax_clip_get(&ax, &ay, &aw, &ah);
+    short right = (short)(cx + cw < ax + aw ? cx + cw : ax + aw), low = (short)(cy + ch < ay + ah ? cy + ch : ay + ah);
+    cx = cx > ax ? cx : ax, cy = cy > ay ? cy : ay;
+    cw = (short)(right > cx ? right - cx : 0), ch = (short)(low > cy ? low - cy : 0);
     int x0 = x > cx ? x : cx, y0 = y > cy ? y : cy;
     int x1 = x + w < cx + cw ? x + w : cx + cw, y1 = y + h < cy + ch ? y + h : cy + ch;
     if (x1 <= x0 || y1 <= y0)

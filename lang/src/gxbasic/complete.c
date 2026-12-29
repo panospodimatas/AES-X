@@ -767,6 +767,17 @@ static Ref i_member(Place *pl, const Ref *r, const char *name, Loc *loc)
         return none;
     }
 
+    case R_CONTROL:
+        /* (A13 V7) a Data control's Recordset and Database */
+        if (r->comp != NULL && strcmp(r->comp->nform, "data") == 0 && (gx_eq(name, "Recordset") || gx_eq(name, "Database")))
+        {
+            Ref ref = none;
+            ref.kind = R_LIB;
+            ref.lib = gx_eq(name, "Recordset") ? "Recordset" : "Database";
+            return ref;
+        }
+        return none;
+
     case R_UDT:
     {
         int i;
@@ -1110,6 +1121,18 @@ static void i_add_enums(Names *ns, Module *mod, int pub, int members)
 
 /*---------------------------------------------------------------------------*/
 
+/* (A13 V7) What a Data control's fields are shown in (gx/basic/gxdata.c's i_how) */
+static int i_bindable(const NComp *comp)
+{
+    static const char *const names[] = {"TLabel", "TStaticText", "TEdit", "TMemo", "TMaskEdit", "TLabeledEdit", "TRichEdit", "TCheckBox", "TCheckBox3",
+                                        "TComboBox", "TDropDownList", "TListBox", "TDateTimePicker", "TPictureBox", "TImage", "TStringGrid", NULL};
+    int i;
+    for (i = 0; names[i] != NULL; ++i)
+        if (strcmp(names[i], comp->name) == 0)
+            return 1;
+    return 0;
+}
+
 /* A control's members by VB6's names, from its component's descriptor (ncomp.h) */
 static void i_add_control(Names *ns, int kind, const NComp *comp)
 {
@@ -1142,6 +1165,18 @@ static void i_add_control(Names *ns, int kind, const NComp *comp)
         i_add_list(ns, i_LISTVIEW_MEMBERS);
     if (strcmp(comp->nform, "pagecontrol") == 0)
         i_add_list(ns, i_TABS_MEMBERS);
+    if (strcmp(comp->nform, "data") == 0)
+    {
+        static const char *data[] = {"Align", "BOFAction", "Connect", "Database", "DatabaseName", "DefaultCursorType", "DefaultType", "EditMode",
+                                     "EOFAction", "Exclusive", "Options", "ReadOnly", "Recordset", "RecordsetType", "RecordSource",
+                                     "UpdateControls", "UpdateRecord", NULL};
+        i_add_list(ns, data);
+    }
+    if (i_bindable(comp))
+    {
+        static const char *bound[] = {"DataChanged", "DataField", "DataSource", NULL};
+        i_add_list(ns, bound);
+    }
     common = ncomp_common(comp, &n);
     for (i = 0; i < n; ++i)
     {

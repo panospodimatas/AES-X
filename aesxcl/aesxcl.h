@@ -479,6 +479,13 @@ void ax_set_section_alignment(AxControl *c, int i, int align);    /* a column's 
 void ax_set_section_sort(AxControl *c, int i, int dir);   /* its header's arrow: 1 up (ascending), -1 down, 0 none */
 int ax_section_width(const AxControl *c, int i);
 int ax_section_alignment(const AxControl *c, int i);
+/* a data bar (TDataControl, VB6's Data; ax_create_component makes it): the button its OnClick is for, 0 none */
+#define AX_DBFIRST  1
+#define AX_DBPRIOR  2
+#define AX_DBNEXT   3
+#define AX_DBLAST   4
+int ax_data_button(const AxControl *c);
+void ax_data_click(AxControl *c, int button);      /* as the user's click of it */
 int ax_clicked_section(const AxControl *c);         /* OnColumnClick's, OnSectionResize's: which; -1 none */
 
 /* ---- a list view: Items are its rows (ax_items_*: their captions; ax_item_index, ax_selected, checked) ---- */

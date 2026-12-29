@@ -678,6 +678,8 @@ static const char *i_class(const Ctl *c)
         return "TDriveComboBox";
     if (gx_eq(t, "VB.Line"))
         return "TLine";
+    if (gx_eq(t, "VB.Data"))
+        return "TDataControl";
     return NULL;
 }
 
@@ -898,6 +900,39 @@ static void i_control(FOut *f, XfmObj *parent, Ctl *c)
         xfm_set_int(o, "Position", i_num(c, "Value", i_num(c, "Min", 0)));
     }
 
+    if (strcmp(cls, "TDataControl") == 0)
+    {
+        /* (A13 V7) Its database and its records; what is VB6's own where the file has none is left out */
+        static const char *const texts[] = {"DatabaseName", "RecordSource"};
+        static const char *const nums[] = {"RecordsetType", "BOFAction", "EOFAction", "Options"};
+        int i;
+        for (i = 0; i < 2; ++i)
+            if ((v = i_prop(c, texts[i])) != NULL && *v != '\0')
+                i_text(o, texts[i], v);
+        for (i = 0; i < 4; ++i)
+            if (i_num(c, nums[i], i == 0) != (i == 0))
+                xfm_set_int(o, nums[i], i_num(c, nums[i], 0));
+        if (i_true(c, "ReadOnly"))
+            xfm_set(o, "ReadOnly", "True");
+        if (i_true(c, "Exclusive"))
+            xfm_set(o, "Exclusive", "True");
+        if (i_num(c, "Align", 0) >= 1 && i_num(c, "Align", 0) <= 4)
+        {
+            static const char *const al[] = {"alTop", "alBottom", "alLeft", "alRight"};
+            xfm_set(o, "Align", al[i_num(c, "Align", 0) - 1]);
+        }
+        v = i_prop(c, "DatabaseName");
+        if (v != NULL && strlen(v) > 4 && gx_eq(v + strlen(v) - 4, ".mdb"))
+            i_note(f->im, "%s: %s: gxBasic's databases are SQLite's: %s has to be made into one", f->file, c->name, v);
+    }
+    /* (and what shows one of its fields) */
+    v = i_prop(c, "DataSource");
+    if (v != NULL && *v != '\0')
+        i_text(o, "DataSource", v);
+    v = i_prop(c, "DataField");
+    if (v != NULL && *v != '\0')
+        i_text(o, "DataField", v);
+
     /* The font: its size when not VB6's 8.25 points, bold, italic */
     v = i_prop(c, "Font.Size");
     if (v != NULL && atof(v) > 0 && (atof(v) < 8.2 || atof(v) > 8.3))
@@ -908,6 +943,8 @@ static void i_control(FOut *f, XfmObj *parent, Ctl *c)
         xfm_set(o, "Font.Italic", "True");
     if (i_prop(c, "Enabled") != NULL && !i_true(c, "Enabled"))
         xfm_set(o, "Enabled", "False");
+    if (i_prop(c, "Visible") != NULL && !i_true(c, "Visible"))
+        xfm_set(o, "Visible", "False");
     if (strcmp(cls, "TGroupBox") == 0 || strcmp(cls, "TPanel") == 0)
     {
         if (strcmp(cls, "TPanel") == 0)

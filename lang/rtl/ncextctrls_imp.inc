@@ -336,6 +336,36 @@ begin
   NCSet(Self, 'BorderStyle', NCArgI(Value));
 end;
 
+{ TCustomDataControl }
+
+class function TCustomDataControl.NCWord: string;
+begin
+  Result := 'data';
+end;
+
+function TCustomDataControl.GetCaption: string;
+var
+  A: array[0..0] of TNCVal;
+  V: TNCVal;
+begin
+  V := NCGet(Self, 'Caption', @A[0], 0);
+  Result := NCValStr(V);
+end;
+
+procedure TCustomDataControl.SetCaption(const Value: string);
+begin
+  NCSet(Self, 'Caption', NCArgS(Value));
+end;
+
+function TCustomDataControl.GetButton: Integer;
+var
+  A: array[0..0] of TNCVal;
+  V: TNCVal;
+begin
+  V := NCGet(Self, 'Button', @A[0], 0);
+  Result := Integer(V.I);
+end;
+
 { TCustomTimer }
 
 class function TCustomTimer.NCWord: string;

@@ -1,0 +1,5 @@
+Type=Exe
+Form=frmStock.frm
+Startup="frmStock"
+ExeName32="Stock.exe"
+Name="Stock"

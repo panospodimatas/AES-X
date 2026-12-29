@@ -572,6 +572,15 @@ public:
     __declspec(property(get = _get_BorderStyle, put = _set_BorderStyle)) int BorderStyle;
 };
 
+/* Data control: Four buttons that go through records: first, previous, next, last */
+class TDataControl : public TGraphicControl {
+public:
+    explicit TDataControl(TComponent *AOwner) : TGraphicControl(AOwner, "TDataControl") {}
+    TDataControl(TComponent *AOwner, AxControl *c) : TGraphicControl(AOwner, c) {}
+    int _get_Button() { return (int)GetInt("Button"); }
+    __declspec(property(get = _get_Button)) int Button;
+};
+
 /* Menu item: A menu of the menu bar, or an item of one */
 class TMenuItem : public TComponent {
 public:
@@ -1401,6 +1410,7 @@ inline TComponent *AxMake(const char *cls, TComponent *owner, AxControl *c)
     if (!strcmp(cls, "THLine")) return new THLine(owner, c);
     if (!strcmp(cls, "TVLine")) return new TVLine(owner, c);
     if (!strcmp(cls, "TLine")) return new TLine(owner, c);
+    if (!strcmp(cls, "TDataControl")) return new TDataControl(owner, c);
     if (!strcmp(cls, "TLayout")) return new TLayout(owner, c);
     if (!strcmp(cls, "TMenuItem")) return new TMenuItem(owner, c);
     if (!strcmp(cls, "TTimer")) return new TTimer(owner, c);

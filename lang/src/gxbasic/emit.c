@@ -1230,11 +1230,12 @@ static int i_resolve(Ctx *ctx, Ty *ty, int line, int col, const char *name)
                                           "MultiSelectConstants", "ComboBoxConstants", "ListBoxConstants", "ListViewConstants", "ListSortOrderConstants",
                                           "ListColumnAlignmentConstants", "ListFindItemWhereConstants", "ListFindItemHowConstants", "CompareMethod", "IOMode",
                                           "Tristate", "FileAttribute", "SpecialFolderConst", "DriveTypeConst", "StandardStreamTypes", "DataTypeEnum", "RecordsetTypeEnum", "RecordsetOptionEnum",
-                                          "EditModeEnum", "FieldAttributeEnum", "LockTypeEnum", NULL};
+                                          "EditModeEnum", "FieldAttributeEnum", "LockTypeEnum", "DataValidateConstants", "DataErrorConstants",
+                                          "DataBOFconstants", "DataEOFConstants", "EditModeConstants", "RecordsetTypeConstants", NULL};
             static const char *objs[] = {"Form", "Control", "Menu", "Timer", "CommandButton", "TextBox", "Label", "CheckBox", "OptionButton",
                                          "ComboBox", "ListBox", "Frame", "PictureBox", "Image", "HScrollBar", "VScrollBar", "Shape", "Line", "DriveListBox",
                                          "Picture", "StdPicture", "IPictureDisp", "DirListBox", "FileListBox", "ListView", "ListItem", "ListItems", "ListSubItem",
-                                         "ListSubItems", "ColumnHeader", "ColumnHeaders", "TabStrip", "Tab", "Tabs", "ProgressBar", "Slider", NULL};
+                                         "ListSubItems", "ColumnHeader", "ColumnHeaders", "TabStrip", "Tab", "Tabs", "ProgressBar", "Slider", "Data", NULL};
             static const char *com[] = {"IUnknown", "IDispatch", "IPicture", "DataObject", NULL};
             int i;
             /* A class */
@@ -6440,10 +6441,14 @@ static const i_Event i_CTL_EVENTS[] = {
     {"MouseUp", 4, 0, "Button As Integer, Shift As Integer, X As Single, Y As Single"},
     {"KeyDown", 2, 1, "KeyCode As Integer, Shift As Integer"}, {"KeyUp", 2, 1, "KeyCode As Integer, Shift As Integer"},
     {"Scroll", 0, 0, ""}, {"ItemClick", 1, 0, "Item As ListItem"},
-    {"ColumnClick", 1, 0, "ColumnHeader As ColumnHeader"}};
+    {"ColumnClick", 1, 0, "ColumnHeader As ColumnHeader"},
+    {"Validate", 2, 3, "Action As Integer, Save As Integer"}, {"Reposition", 0, 0, ""},
+    {"Error", 2, 3, "DataErr As Integer, Response As Integer"}};
 
 #define i_ITEMCLICK 20
 #define i_COLUMNCLICK 21
+#define i_VALIDATE 22 /* (A13 V7) a Data control's */
+#define i_ERROR 24
 #define i_FIRST_A13 14 /* (MouseDown on: A13's, a control without them a warning, not an error as before) */
 
 static const i_Event i_FORM_EVENTS[] = {
@@ -6475,6 +6480,10 @@ static int i_takes(const FCtl *c, int event)
     uint32_t events = c->comp != NULL ? ncomp_events(c->comp) : nbasic_form_events((uint32_t)c->kind);
     const char *word = c->comp != NULL ? c->comp->nform : "";
     int k = c->kind;
+    if (strcmp(word, "data") == 0 && event == 0)
+        return 0; /* (its clicks are its own) */
+    if (event >= i_VALIDATE && event <= i_ERROR)
+        return strcmp(word, "data") == 0;
     if (event < i_FIRST_A13 && ((events >> event) & 1))
         return 1;
     switch (event)
@@ -6550,6 +6559,19 @@ static void i_handler_call(NBasic *nb, const Proc *p, const i_Event *ev, int arr
         if (a >= 0 && ((ev->changes >> a) & 1))
             buf_printf(post, "    args[%d] = (int16_t)_a%d;\n", a, n);
     }
+}
+
+/* (A13 V7) A form with a Data control: the program has the binding (gx_data_init), and SQLite with it */
+static int i_has_data(const Module *mod)
+{
+    int i;
+    for (i = 0; i < mod->fctls.n; ++i)
+    {
+        const FCtl *c = mod->fctls.p[i];
+        if (c->comp != NULL && strcmp(c->comp->nform, "data") == 0)
+            return 1;
+    }
+    return 0;
 }
 
 static int i_ctlevents(void)
@@ -7071,6 +7093,12 @@ void gx_emit(NBasic *nb)
         buf_add(&main, "/* Made by gxBasic: changes here are lost */\n\n#include \"gxprog.h\"\n#include <osapp/osmain.h>\n\n");
         buf_add(&main, "typedef struct _gxapp_t GxApp;\n\nstruct _gxapp_t\n{\n    int unused;\n};\n\nstatic GxApp i_APP;\n\n");
         buf_add(&main, "static GxApp *i_create(void)\n{\n    gx_init(0, NULL);\n    gx_gui_init();\n");
+        for (i = 0; i < nb->modules.n; ++i)
+            if (i_has_data(nb->modules.p[i]))
+            {
+                buf_add(&main, "    gx_data_init();\n");
+                break;
+            }
         for (i = 0; i < nb->modules.n; ++i)
         {
             if (!((Module *)nb->modules.p[i])->is_class)

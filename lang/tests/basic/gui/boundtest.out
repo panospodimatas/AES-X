@@ -1,0 +1,105 @@
+Data Books Access 1  0 True
+  title: Emma False
+  reposition
+shown: 1|Emma|100|0|novel|0|2021-01-11|0
+books 2  0  1 
+ 8  4 title Annals
+  validate 3  0 
+  title: Odes False
+  reposition
+next: 2|Odes||1|poems|2|2022-02-12|4
+  validate 4  0 
+  title: Annals False
+  reposition
+last: 3|Annals|300|0|history|-1|2023-03-13|0
+  validate 3  0 
+  title:  False
+  reposition
+past: |||0||-1|2023-03-13|0
+True
+  validate 8  0 
+  title: Odes False
+  reposition
+found: 2|Odes||1|poems|2|2022-02-12|4
+  title: Odes and Epodes True
+TrueFalse
+  validate 2 -1 
+  title: Emma False
+  reposition
+back: 1|Emma|100|0|novel|0|2021-01-11|0
+   1  Emma  100  False novel left 2021-01-11
+   2  Odes and Epodes  77  False history middle 2010-03-04
+   3  Annals  300  False history Null 2023-03-13
+  title: Emma, not saved True
+  validate 3 -1 
+  title: Odes and Epodes False
+  reposition
+unsaved: 2|Odes and Epodes|77|0|history|1|2010-03-04|4
+  validate 3  0 
+cancelled: 2|Odes and Epodes|77|0|history|1|2010-03-04|4
+  validate 3  0 
+  title: Emma False
+  reposition
+first instead: 1|Emma|100|0|novel|0|2021-01-11|0
+  validate 5  0 
+  title:  False
+  reposition
+new: 4|||0||-1|2021-01-11|0
+ 2 
+  title: Hymns True
+added: 4|Hymns||0|poems|-1|2021-01-11|0
+ 0  4  5 Hymns
+  validate 7  0 
+  validate 1  0 
+  title: Emma False
+  reposition
+deleted: 1|Emma|100|0|novel|0|2021-01-11|0
+ 3 
+  title: Emma II True
+  validate 6 -1 
+edited: 1|Emma II|111|0|novel|0|2021-01-11|0
+  title: never True
+  title: Emma II False
+as before: 1|Emma II|111|0|novel|0|2021-01-11|0
+TrueFalse
+  validate 3 -1 
+  title: Odes and Epodes False
+  reposition
+picture: 2|Odes and Epodes|77|0|history|1|2010-03-04|4
+  validate 2  0 
+  title: Emma II False
+  reposition
+  validate 3 -1 
+  title: Odes and Epodes False
+  reposition
+  validate 2  0 
+  title: Emma II False
+  reposition
+picture given: 1|Emma II|111|0|novel|0|2021-01-11|4
+   1  Emma II  111  False novel left 2021-01-11
+   2  Odes and Epodes  77  False history middle 2010-03-04
+   3  Annals  300  False history Null 2023-03-13
+validate fails 1001
+change fails 1002
+goes on: 1|Emma II|111|0|novel|0|2021-01-11|4
+field 3265 
+source 380 
+type 380 
+text 3421 
+focus 438 
+bind 438 
+query: 3|Annals|300|0|history|-1|2023-03-13|0
+snapshot: 3|Annals|300|0|history|-1|2023-03-13|0
+given: 2|Odes and Epodes|77|0|history|1|2010-03-04|4
+True
+none: |||0||-1|2010-03-04|0
+table 3078 
+unbound: 2|Emma II|77|0|history|1|2010-03-04|4
+bound: 2|Odes and Epodes|77|0|history|1|2010-03-04|4
+  unload
+  validate 11 -1 
+stays: 2|Odes and Epodes|78|0|history|1|2010-03-04|4
+  unload
+  validate 11 -1 
+ 78 
+again: 1|Emma II|111|0|novel|0|2021-01-11|4

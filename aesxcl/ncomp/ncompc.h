@@ -2775,6 +2775,62 @@ NCOMP_INLINE int ncomp_line_borderstyle(NCtl *c, int32_t value)
 }
 
 /*---------------------------------------------------------------------------*/
+/* TDataControl (VB6's Data, .nform data): Four buttons that go through records: first, previous, next, last */
+
+/* TDataControl.Enabled */
+NCOMP_INLINE bool_t ncomp_data_get_enabled(NCtl *c)
+{
+    NCVal a[1], v;
+    a[0] = ncval_int(0);
+    return nctl_get(c, ncomp_member(c->comp, "Enabled", NCL_PASCAL), a, 0, &v) == NC_OK ? (bool_t)(v.i != 0) : FALSE;
+}
+
+NCOMP_INLINE int ncomp_data_enabled(NCtl *c, bool_t value)
+{
+    NCVal v = ncval_bool(value);
+    uint32_t e;
+    return nctl_tell(c, nctl_set(c, ncomp_member(c->comp, "Enabled", NCL_PASCAL), &v, &e), &e);
+}
+
+/* TDataControl.Visible */
+NCOMP_INLINE bool_t ncomp_data_get_visible(NCtl *c)
+{
+    NCVal a[1], v;
+    a[0] = ncval_int(0);
+    return nctl_get(c, ncomp_member(c->comp, "Visible", NCL_PASCAL), a, 0, &v) == NC_OK ? (bool_t)(v.i != 0) : FALSE;
+}
+
+NCOMP_INLINE int ncomp_data_visible(NCtl *c, bool_t value)
+{
+    NCVal v = ncval_bool(value);
+    uint32_t e;
+    return nctl_tell(c, nctl_set(c, ncomp_member(c->comp, "Visible", NCL_PASCAL), &v, &e), &e);
+}
+
+/* TDataControl.Caption */
+NCOMP_INLINE const char_t *ncomp_data_get_caption(NCtl *c)
+{
+    NCVal a[1], v;
+    a[0] = ncval_int(0);
+    return nctl_get(c, ncomp_member(c->comp, "Caption", NCL_PASCAL), a, 0, &v) == NC_OK ? v.s : "";
+}
+
+NCOMP_INLINE int ncomp_data_caption(NCtl *c, const char_t *value)
+{
+    NCVal v = ncval_str(value);
+    uint32_t e;
+    return nctl_tell(c, nctl_set(c, ncomp_member(c->comp, "Caption", NCL_PASCAL), &v, &e), &e);
+}
+
+/* TDataControl.Button */
+NCOMP_INLINE int32_t ncomp_data_get_button(NCtl *c)
+{
+    NCVal a[1], v;
+    a[0] = ncval_int(0);
+    return nctl_get(c, ncomp_member(c->comp, "Button", NCL_PASCAL), a, 0, &v) == NC_OK ? (int32_t)v.i : 0;
+}
+
+/*---------------------------------------------------------------------------*/
 /* TMenuItem (VB6's Menu, .nform item): A menu of the menu bar, or an item of one */
 
 /* TMenuItem.Enabled */

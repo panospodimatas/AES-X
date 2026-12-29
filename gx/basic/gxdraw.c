@@ -145,6 +145,21 @@ static unsigned char *i_read(const char *path, long *size)
     return b;
 }
 
+GxObj *gxdraw_picture(const void *bytes, int32_t n)
+{
+    int w = 0, h = 0;
+    uint32_t *px;
+    GxObj *p;
+    if (n <= 0)
+        return i_newpic(NULL, 0, 0);
+    px = ax_decode_picture(bytes, (int)n, &w, &h);
+    if (px == NULL)
+        return NULL;
+    p = i_newpic(px, w, h);
+    free(px);
+    return p;
+}
+
 /* LoadPicture(path): PNG, JPEG, GIF, BMP; LoadPicture(): an empty picture */
 GxObj *gxdraw_loadpicture(GxStr path)
 {
@@ -170,10 +185,49 @@ GxObj *gxdraw_loadpicture(GxStr path)
 }
 
 /* A little-endian number of n bytes */
-static void i_le(FILE *f, uint32_t v, int n)
+static unsigned char *i_le(unsigned char *p, uint32_t v, int n)
 {
     for (; n > 0; --n, v >>= 8)
-        fputc((int)(v & 0xFF), f);
+        *p++ = (unsigned char)(v & 0xFF);
+    return p;
+}
+
+/* A picture as a BMP of 24 bits a pixel, VB6's (what is transparent white): malloc'd */
+static unsigned char *i_bmp(const i_Pic *pic, int32_t *n)
+{
+    int row = pic->w * 3, pad = (4 - row % 4) % 4, x, y, k;
+    int32_t size = 54 + (row + pad) * pic->h;
+    unsigned char *b = malloc((size_t)size), *p = b;
+    *p++ = 'B', *p++ = 'M';
+    p = i_le(p, (uint32_t)size, 4), p = i_le(p, 0, 4), p = i_le(p, 54, 4), p = i_le(p, 40, 4);
+    p = i_le(p, (uint32_t)pic->w, 4), p = i_le(p, (uint32_t)pic->h, 4), p = i_le(p, 1, 2), p = i_le(p, 24, 2), p = i_le(p, 0, 4);
+    p = i_le(p, (uint32_t)(size - 54), 4), p = i_le(p, 0, 4), p = i_le(p, 0, 4), p = i_le(p, 0, 4), p = i_le(p, 0, 4);
+    for (y = pic->h - 1; y >= 0; --y)
+    {
+        for (x = 0; x < pic->w; ++x)
+        {
+            uint32_t c = pic->px[(size_t)y * (size_t)pic->w + (size_t)x], a = c >> 24;
+            for (k = 0; k < 24; k += 8)
+                *p++ = (unsigned char)((((c >> k) & 0xFF) * a + 255 * (255 - a)) / 255);
+        }
+        p = i_le(p, 0, pad);
+    }
+    *n = size;
+    return b;
+}
+
+GxVar gxdraw_picture_bytes(GxObj *o)
+{
+    const i_Pic *p = (const i_Pic *)o;
+    unsigned char *bytes;
+    int32_t n = 0;
+    GxVar v = gx_vnull();
+    if (o == NULL || o->cls != &i_PICTURE || p->px == NULL)
+        return v;
+    bytes = i_bmp(p, &n);
+    v = gx_vbytes(bytes, n);
+    free(bytes);
+    return v;
 }
 
 /* (A13 V5) SavePicture: a BMP of 24 bits a pixel, as VB6's (what is transparent white), or a PNG by the name */
@@ -181,7 +235,9 @@ void gxdraw_savepicture(GxObj *o, GxStr path)
 {
     const char *s = gx_cstr(path), *dot = strrchr(s, '.');
     const i_Pic *p;
-    int ok, x, y, pad;
+    unsigned char *bytes;
+    int32_t n = 0;
+    int ok;
     FILE *f;
     if (o->cls != &i_PICTURE)
         gx_err(13);
@@ -215,33 +271,9 @@ void gxdraw_savepicture(GxObj *o, GxStr path)
 #endif
     if (f == NULL)
         gx_err(75);
-    pad = (4 - p->w * 3 % 4) % 4;
-    fputs("BM", f);
-    i_le(f, (uint32_t)(54 + (p->w * 3 + pad) * p->h), 4);
-    i_le(f, 0, 4);
-    i_le(f, 54, 4);
-    i_le(f, 40, 4);
-    i_le(f, (uint32_t)p->w, 4);
-    i_le(f, (uint32_t)p->h, 4);
-    i_le(f, 1, 2);
-    i_le(f, 24, 2);
-    i_le(f, 0, 4);
-    i_le(f, (uint32_t)((p->w * 3 + pad) * p->h), 4);
-    i_le(f, 0, 4);
-    i_le(f, 0, 4);
-    i_le(f, 0, 4);
-    i_le(f, 0, 4);
-    for (y = p->h - 1; y >= 0; --y)
-    {
-        for (x = 0; x < p->w; ++x)
-        {
-            uint32_t c = p->px[(size_t)y * (size_t)p->w + (size_t)x], a = c >> 24;
-            int k;
-            for (k = 0; k < 24; k += 8)
-                fputc((int)((((c >> k) & 0xFF) * a + 255 * (255 - a)) / 255), f);
-        }
-        i_le(f, 0, pad);
-    }
+    bytes = i_bmp(p, &n);
+    fwrite(bytes, 1, (size_t)n, f);
+    free(bytes);
     ok = !ferror(f);
     if (fclose(f) != 0 || !ok)
         gx_err(75);
