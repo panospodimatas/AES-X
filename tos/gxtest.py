@@ -226,11 +226,11 @@ def main(argv):
     print('gxtest: %s: %d cases, %d built' % (NAME, len(cs), len(built)), flush=True)
     failed = [(c.name, 'build: ' + (c.problem.strip().splitlines()[0][:300] if c.problem.strip() else ''))
               for c in cs if c.problem]
+    known = []
     if '-norun' not in argv and built:
         res = run_alone(built, argv[argv.index('-alone') + 1]) if '-alone' in argv else run_all(built)
         small = '-alone' in argv and re.match(r'st|tos[12]', argv[argv.index('-alone') + 1])    # an ST, an STE
         limits = {} if '-alone' not in argv else dict(LIMITS, **LIMITS_ST) if small else LIMITS
-        known = []
         for c in built:
             why = 'not run (Hatari ended first)' if res.get(c.name + '.code') == 'not run' else lg.compare(c, res)
             if why and c.name in limits:
