@@ -56,6 +56,24 @@ the exit code is 1 when something is wrong.
 | `-M mode` | gxpascal: `delphi` (default), `fpc`, `tp`, `purepascal`, `stpascal`, `personal` |
 
 A Pascal unit's form is its `.xfm` beside it (`{$R *.xfm}`; its class is the `.xfm`'s, `object Form1: TForm1`).
+
+Controls can be made while the program runs, as Delphi's (A13 V7), on a form of an `.xfm` or on one with none:
+
+```pascal
+B := TButton.Create(Self);              // Self owns it: it is freed with the form
+B.Parent := Panel1;                     // it shows from here on; nil: on nothing
+B.SetBounds(8, 8, 90, 25);
+B.Anchors := [akTop, akRight];
+B.Font.Style := [fsBold];
+B.OnClick := Pressed;
+```
+
+Every control has `Parent`, `Left`, `Top`, `Width`, `Height`, `SetBounds`, `BoundsRect`, `Align`, `Anchors`, `Color`,
+`Font`, `ParentColor`, `ParentFont`, `Hint`, `Cursor`, `BringToFront`, `SendToBack`, `OnResize`, `OnClick`, `OnDblClick`
+and the mouse's events; one that can have the focus (`TWinControl`) `Controls`, `ControlCount`, `TabOrder`, `TabStop`,
+`Focused`, `OnEnter`, `OnExit` and the keys' events. What holds others: a form, a panel, a group box, a scroll box, a
+page control (its page that shows); for another `Parent :=` raises `ENCError`. `Align` and `Anchors` place the controls
+at once. A control may be freed in its own event. A menu's items cannot be made this way yet.
 A Basic form is `name.frm` (its code) and `name.xfm` (the form). A VB6 project goes through `vbimport` first, a
 Delphi one through `dfmimport`:
 

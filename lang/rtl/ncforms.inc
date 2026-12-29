@@ -4,7 +4,7 @@
 
 type
   { TScrollBox (VB6's ScrollBox, .nform scrollbox): Its own layout, larger than its place, scrolled }
-  TCustomScrollBox = class(TControl)
+  TCustomScrollBox = class(TWinControl)
   private
   public
     class function NCWord: string; override;

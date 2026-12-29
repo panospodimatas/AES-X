@@ -21,5 +21,8 @@ def groups(target):
     zf = ['-I' + ZLIB, '-DZLIB_COMPAT', '-DDISABLE_RUNTIME_CPU_DETECTION', '-DWITH_ALL_FALLBACKS', '-w']
     if target == 'linux':                   # (unistd.h: gzlib.c's lseek on the BSDs; HAVE_UNISTD_H: z_off_t is off_t, as
         zf += ['-include', 'unistd.h', '-DHAVE_UNISTD_H']   # zlib.pas's coff_t, and not a long)
+        # a program's zlib is its own alone: where it was seen outside, the system's libpng (cairo's) took half of its
+        # calls here and half in the system's zlib, and crashed
+        zf += ['-fvisibility=hidden']
     z.append(os.path.join(HERE, 'zoffcheck.c'))             # (stops the build where the two differ)
     return [('zlib', z, zf)]

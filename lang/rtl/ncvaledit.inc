@@ -4,7 +4,7 @@
 
 type
   { TValueListEditor (VB6's ValueList, .nform valuelisteditor): Keys and their values, a row each }
-  TCustomValueListEditor = class(TControl)
+  TCustomValueListEditor = class(TWinControl)
   private
     function GetCol: Integer;
     procedure SetCol(Value: Integer);

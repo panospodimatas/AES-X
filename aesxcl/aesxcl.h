@@ -210,6 +210,7 @@ void ax_set_align(AxControl *c, int align);
 int ax_align(const AxControl *c);
 void ax_set_anchors(AxControl *c, int anchors);
 int ax_anchors(const AxControl *c);
+void ax_place(AxControl *c);                /* what is on c gets its place (Align, Anchors) now, not as it is drawn */
 
 void ax_set_caption(AxControl *c, const char *s);   /* Caption; an edit's Text */
 const char *ax_caption(const AxControl *c);

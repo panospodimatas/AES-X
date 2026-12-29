@@ -4,7 +4,7 @@
 
 type
   { TMaskEdit (VB6's MaskEdBox, .nform maskedit): An edit that takes only what its mask lets in (EditMask: 0 digit, L letter, A either, C any; lower case: may be left out) }
-  TCustomMaskEdit = class(TControl)
+  TCustomMaskEdit = class(TWinControl)
   private
     function GetText: string;
     procedure SetText(const Value: string);

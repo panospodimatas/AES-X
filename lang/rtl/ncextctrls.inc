@@ -4,7 +4,7 @@
 
 type
   { TImage (VB6's Image, .nform imageview): A picture }
-  TCustomImage = class(TControl)
+  TCustomImage = class(TGraphicControl)
   private
     function GetPicture: string;
     procedure SetPicture(const Value: string);
@@ -32,7 +32,7 @@ type
   end;
 
   { TPictureBox (VB6's PictureBox, .nform picture): A picture, a colour, and what the program draws }
-  TCustomPictureBox = class(TControl)
+  TCustomPictureBox = class(TWinControl)
   private
     FNCFont: TCustomPictureBoxFont;
     function GetFont: TCustomPictureBoxFont;
@@ -82,7 +82,7 @@ type
   end;
 
   { TShape (VB6's Shape, .nform shape): A rectangle, a square, an oval or a circle }
-  TCustomShape = class(TControl)
+  TCustomShape = class(TGraphicControl)
   private
     FNCPen: TCustomShapePen;
     function GetPen: TCustomShapePen;
@@ -107,7 +107,7 @@ type
 {$ENDIF}
 
   { TPaintBox (VB6's View, .nform view): A surface the program draws (its OnDraw) }
-  TCustomPaintBox = class(TControl)
+  TCustomPaintBox = class(TGraphicControl)
   private
   public
     class function NCWord: string; override;
@@ -123,7 +123,7 @@ type
 {$ENDIF}
 
   { THLine (VB6's Line, .nform hline): A horizontal line }
-  TCustomHLine = class(TControl)
+  TCustomHLine = class(TGraphicControl)
   private
   public
     class function NCWord: string; override;
@@ -135,7 +135,7 @@ type
 {$ENDIF}
 
   { TVLine (VB6's Line, .nform vline): A vertical line }
-  TCustomVLine = class(TControl)
+  TCustomVLine = class(TGraphicControl)
   private
   public
     class function NCWord: string; override;
@@ -159,7 +159,7 @@ type
   end;
 
   { TLine (VB6's Line, .nform line): A line from X1, Y1 to X2, Y2 }
-  TCustomLine = class(TControl)
+  TCustomLine = class(TGraphicControl)
   private
     FNCPen: TCustomLinePen;
     function GetPen: TCustomLinePen;
@@ -209,7 +209,7 @@ type
 {$ENDIF}
 
   { TPanel (VB6's Panel, .nform panel): A framed area with its own layout }
-  TCustomPanel = class(TControl)
+  TCustomPanel = class(TWinControl)
   private
     function GetColor: TColor;
     procedure SetColor(Value: TColor);
@@ -224,7 +224,7 @@ type
 {$ENDIF}
 
   { TRadioGroup (VB6's RadioGroup, .nform radiogroup): Radio buttons from its items, in a titled frame }
-  TCustomRadioGroup = class(TControl)
+  TCustomRadioGroup = class(TWinControl)
   private
     function GetCaption: string;
     procedure SetCaption(const Value: string);
@@ -243,7 +243,7 @@ type
 {$ENDIF}
 
   { TSplitter (VB6's Splitter, .nform splitter): Its layout's two cells (two columns or two rows) with a bar between them the user drags; Position: the first one's size }
-  TCustomSplitter = class(TControl)
+  TCustomSplitter = class(TWinControl)
   private
     function GetPosition: Integer;
     procedure SetPosition(Value: Integer);
@@ -258,7 +258,7 @@ type
 {$ENDIF}
 
   { TBevel (VB6's Bevel, .nform bevel): A sunken or raised line or box }
-  TCustomBevel = class(TControl)
+  TCustomBevel = class(TGraphicControl)
   private
     function GetShape: string;
     procedure SetShape(const Value: string);
@@ -276,7 +276,7 @@ type
 {$ENDIF}
 
   { TColorBox (VB6's ColorBox, .nform colorbox): A colour chosen from a list that drops down, each with its swatch }
-  TCustomColorBox = class(TControl)
+  TCustomColorBox = class(TWinControl)
   private
     function GetStyle: string;
     procedure SetStyle(const Value: string);
@@ -314,7 +314,7 @@ type
   end;
 
   { TLabeledEdit (VB6's LabeledEdit, .nform labelededit): An edit with its caption beside it }
-  TCustomLabeledEdit = class(TControl)
+  TCustomLabeledEdit = class(TWinControl)
   private
     FNCEditLabel: TCustomLabeledEditEditLabel;
     function GetEditLabel: TCustomLabeledEditEditLabel;

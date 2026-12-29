@@ -22,7 +22,10 @@ param(
     [string] $LLVM = 'D:\claudelocal\llvm-mingw\llvm-mingw-20261020-ucrt-x86_64',
     [string] $Only = '',
     # what -Only never runs (4 on): with -Only parts at the same time, the whole suite
-    [switch] $Rest
+    [switch] $Rest,
+    # only the programs with forms that have an "{ inject: STEPS }" line: shown, the AES's test script their user (it
+    # takes the mouse and the keyboard); without -User they are left out
+    [switch] $User
 )
 
 $ErrorActionPreference = 'Stop'
@@ -77,7 +80,7 @@ if (-not (Test-Path $gxpascal) -or -not (Test-Path "$Out\lib\libnprt.a")) { Writ
 
 # 1. programs and what they print
 foreach ($src in Get-ChildItem "$Root\tests\pascal\*.pas") {
-    if ($Rest -or ($Only -and $src.BaseName -notmatch $Only)) { continue }
+    if ($Rest -or $User -or ($Only -and $src.BaseName -notmatch $Only)) { continue }
     $expected = [System.IO.Path]::ChangeExtension($src.FullName, '.out')
     if (-not (Test-Path $expected)) { continue }
     $count++
@@ -112,7 +115,7 @@ foreach ($src in Get-ChildItem "$Root\tests\pascal\*.pas") {
 
 # 2. errors
 foreach ($src in Get-ChildItem "$Root\tests\pascal\errors\*.pas") {
-    if ($Rest -or ($Only -and $src.BaseName -notmatch $Only)) { continue }
+    if ($Rest -or $User -or ($Only -and $src.BaseName -notmatch $Only)) { continue }
     $count++
     $first = (Get-Content $src.FullName -TotalCount 1)
     $dir = "$work\errors\$($src.BaseName)"
@@ -185,6 +188,8 @@ foreach ($src in $guitests) {
     if ($Rest -or ($Only -and $src.BaseName -notmatch $Only)) { continue }
     $expected = [System.IO.Path]::ChangeExtension($src.FullName, '.out')
     $first = Get-Content $src.FullName -TotalCount 1
+    $inject = [regex]::Match((Get-Content $src.FullName -TotalCount 2)[1], '^\{ inject: (.+?) \}').Groups[1].Value
+    if ($User -ne [bool]$inject) { continue }
     $wanterr = $first -match '^//\s*error:\s*(\d+):\s*(.+)$'
     if (-not $wanterr -and -not (Test-Path $expected)) { continue }
     $count++
@@ -200,7 +205,10 @@ foreach ($src in $guitests) {
     }
     if ($b.Exe -eq $null) { Fail $src.Name "$($b.Stage) failed" $b.Text; continue }
     if ($b.Text.Count -gt 0) { Fail $src.Name 'warnings in the C' $b.Text; continue }
-    $g = Invoke-Gui $b.Exe $dir $(if ($first -match 'hidden:\s*(\d+)') { $Matches[1] } else { '1' })
+    # (the script's places are a 100 % screen's: Windows runs it as on one)
+    if ($inject) { $env:AESW_INJECT = $inject; $env:__COMPAT_LAYER = 'DpiUnaware' }
+    $g = Invoke-Gui $b.Exe $dir $(if ($inject) { '' } elseif ($first -match 'hidden:\s*(\d+)') { $Matches[1] } else { '1' })
+    $env:AESW_INJECT = $env:__COMPAT_LAYER = $null
     $want = Get-Lines @(Get-Content -Encoding UTF8 $expected)
     if ($g.Code -ne 0) { Fail $src.Name "exit code $($g.Code)" ($g.Err + $g.Out); continue }
     if ($g.Err.Count -gt 0) { Fail $src.Name 'stderr' $g.Err; continue }
@@ -213,7 +221,7 @@ foreach ($src in $guitests) {
     }
 }
 
-if ($Only) {
+if ($Only -or $User) {
     Write-Host ("pascal ($Arch $Config, only '$Only'): {0} tests, {1} failed" -f $count, $fails) -ForegroundColor $(if ($fails) { 'Red' } else { 'Green' })
     exit $fails
 }

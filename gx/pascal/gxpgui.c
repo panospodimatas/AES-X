@@ -23,6 +23,23 @@ struct _hook_t                              /* a Pascal object that hears a form
     i_Hook *next;
 };
 
+/* (A13 V7) AESXCL's controls and their Pascal objects: Parent, Controls */
+typedef struct _own_t i_Own;
+struct _own_t
+{
+    const AxControl *c;
+    void *obj;
+    struct _pbind_t *bind;                  /* a component's; NULL a form's */
+    i_Own *next;
+};
+
+static i_Own *i_OWNS[256];
+static struct _pbind_t **i_TRASH;           /* the controls freed by the program, until no event is under way */
+static int i_NTRASH, i_ROOMTRASH;
+static AxControl **i_GOING;                 /* the forms being destroyed: their controls go with them */
+static int i_NGOING;
+static AxControl *i_MOVED;                  /* the form whose controls may have moved: i_placed */
+
 static NPGDispatch i_DISPATCH;
 static void (*i_DESTROY)(void);
 static void (*i_BODY)(void);
@@ -36,6 +53,38 @@ static i_Hook *i_hook(void *obj)
     h->obj = obj, h->next = i_HOOKS;
     i_HOOKS = h;
     return h;
+}
+
+static i_Own **i_own_at(const AxControl *c)
+{
+    i_Own **o = &i_OWNS[((uintptr_t)c >> 4 ^ (uintptr_t)c >> 12) & 255];
+    while (*o != NULL && (*o)->c != c)
+        o = &(*o)->next;
+    return o;
+}
+
+static void *i_obj(const AxControl *c)
+{
+    return c != NULL && *i_own_at(c) != NULL ? (*i_own_at(c))->obj : NULL;
+}
+
+/* c's object; NULL: none any more */
+static void i_own(const AxControl *c, void *obj)
+{
+    i_Own **o;
+    if (c == NULL)
+        return;
+    o = i_own_at(c);
+    if (obj == NULL)
+    {
+        i_Own *was = *o;
+        if (was != NULL)
+            *o = was->next, free(was);
+        return;
+    }
+    if (*o == NULL)
+        *o = calloc(1, sizeof(i_Own)), (*o)->c = c;
+    (*o)->obj = obj;
 }
 
 static int32_t i_send(i_Hook *h, int32_t event, int16_t *key)
@@ -71,11 +120,14 @@ static void *i_create(void)
     return &i_RUN;
 }
 
+static void i_trash_out(void);
+
 static void i_destroy(void *app)
 {
     (void)app;
     if (i_DESTROY != NULL)
         i_DESTROY();
+    i_trash_out();
     while (i_HOOKS != NULL)
     {
         i_Hook *n = i_HOOKS->next;
@@ -87,6 +139,7 @@ static void i_destroy(void *app)
 static void i_round(void)
 {
     np_sync_check(0);
+    i_trash_out();
 }
 
 void gx_osmain_round(void (*fn)(void));
@@ -114,6 +167,12 @@ static void i_OnLanguageChange(AxControl *sender, void *data)
     i_send(data, NPG_E_LANGUAGE, NULL);
 }
 
+static void i_OnResize(AxControl *sender, void *data)
+{
+    (void)sender;
+    i_send(data, NPG_E_RESIZE, NULL);
+}
+
 void *npg_window(void *obj, void *layout, GxStr title, void *menubar)
 {
     AxControl *form = layout;
@@ -124,6 +183,8 @@ void *npg_window(void *obj, void *layout, GxStr title, void *menubar)
         ax_set_caption(form, gx_cstr(title));
     ax_on_close_query(form, i_OnCloseQuery, i_hook(obj));
     ax_on_language_change(form, i_OnLanguageChange, i_hook(obj));
+    ax_on_resize(form, i_OnResize, i_hook(obj));
+    i_own(form, obj);
     return form;
 }
 
@@ -193,6 +254,12 @@ void npg_window_destroy(void *window)
     if (window != NULL)
     {
         ax_on_close_query(window, NULL, NULL);
+        i_own(window, NULL);
+        if (i_MOVED == window)
+            i_MOVED = NULL;
+        for (int i = 0; i < i_NGOING; i++)
+            if (i_GOING[i] == window)
+                i_GOING[i--] = i_GOING[--i_NGOING];
         ax_free(window);
     }
 }
@@ -266,8 +333,8 @@ static void i_OnDown(AxControl *s, int b, unsigned ks, int x, int y, void *data)
     int dbl;
     (void)s;
     i_mouse(&p->mouse, 1, 0, b, ks, x, y, &dbl);
-    if (dbl)
-        i_fire(p, NC_EV_DBLCLICK, NULL);    /* (Delphi's order: the double click, then the down) */
+    if (dbl && (p->b.kind == NPG_K_VIEW || p->b.kind == NPG_K_PICTURE || p->b.kind == NPG_K_SHAPE))
+        i_fire(p, NC_EV_DBLCLICK, NULL);    /* (Delphi's order: the double click, then the down; the others': AESXCL's) */
     i_fire(p, NC_EV_MOUSEDOWN, NULL);
 }
 
@@ -289,17 +356,40 @@ static void i_OnUp(AxControl *s, int b, unsigned ks, int x, int y, void *data)
     i_fire(p, NC_EV_MOUSEUP, NULL);
 }
 
+static void i_keyed(i_PBind *p, int32_t event, uint16_t *key, unsigned ks)
+{
+    int16_t vk = (int16_t)gxbind_vk(*key);
+    p->mouse.shift = i_shift(ks) | p->mouse.held;
+    if (vk == 0)
+        return;
+    i_fire(p, event, &vk);
+    if (vk == 0)
+        *key = 0;                           /* (the handler took it: the control never has it) */
+}
+
+static void i_OnKeyDown(AxControl *s, uint16_t *key, unsigned ks, void *data) { (void)s; i_keyed(data, NPG_E_KEYDOWN, key, ks); }
+static void i_OnKeyUp(AxControl *s, uint16_t *key, unsigned ks, void *data) { (void)s; i_keyed(data, NPG_E_KEYUP, key, ks); }
+
 static void i_listen(i_PBind *p)
 {
+    static const int32_t all[] = {NC_EV_CLICK, NC_EV_DBLCLICK, NC_EV_GOTFOCUS, NC_EV_LOSTFOCUS, NC_EV_KEYPRESS};
     AxControl *c = nctl_control(&p->b.nc);
+    int seen = c != NULL && ax_kind(c) < AX_TIMER;
     gxbind_want_all(&p->b);
+    for (size_t i = 0; seen && i < sizeof(all) / sizeof(all[0]); i++)   /* (A13 V7) Delphi's of every control */
+        gxbind_want(&p->b, all[i]);
     gxbind_listen(&p->b);
-    if (c != NULL && (p->b.kind == NPG_K_VIEW || p->b.kind == NPG_K_PICTURE || p->b.kind == NPG_K_SHAPE))
+    if (seen)
     {
         ax_on_mouse_down(c, i_OnDown, p);
         ax_on_mouse_move(c, i_OnMove, p);
         ax_on_mouse_up(c, i_OnUp, p);
+        ax_on_key_down(c, i_OnKeyDown, p);
+        ax_on_key_up(c, i_OnKeyUp, p);
+        ax_on_resize(c, i_OnResize, p->hook);
     }
+    if (c != NULL)
+        i_own(c, p->hook->obj), (*i_own_at(c))->bind = p;
 }
 
 void *npg_bind(const void *defs, int32_t index, void *nf, void *layout, void *window, void *obj)
@@ -316,7 +406,7 @@ void *npg_bind_alone(GxStr word, void *obj)
 {
     i_PBind *p = calloc(1, sizeof(i_PBind));
     p->hook = i_hook(obj);
-    if (!gxbind_alone(&p->b, gx_cstr(word), i_fire, p))
+    if (!gxbind_alone(&p->b, gx_cstr(word), i_fire, p) && !gxbind_new(&p->b, gx_cstr(word), i_fire, p))
     {
         p->hook->obj = NULL;
         free(p);
@@ -326,15 +416,58 @@ void *npg_bind_alone(GxStr word, void *obj)
     return p;
 }
 
+static int i_going(const AxControl *c)
+{
+    for (int i = 0; i < i_NGOING; i++)
+        if (i_GOING[i] == ax_form_of(c))
+            return 1;
+    return 0;
+}
+
+static void i_unbound(i_PBind *p)
+{
+    gxbind_fini(&p->b);
+    free(p);
+}
+
+static void i_trash_out(void)
+{
+    while (i_NTRASH > 0)
+    {
+        i_PBind *p = i_TRASH[--i_NTRASH];
+        AxControl *c = nctl_control(&p->b.nc);
+        i_unbound(p);
+        ax_free(c);
+    }
+}
+
+/* its object is freed.  A control leaves its form at once, and goes when no event is under way (one of its own may
+ * be); a form's that goes itself, with its form */
 void npg_unbind(void *bind)
 {
     i_PBind *p = bind;
+    AxControl *c, *form;
     if (p == NULL)
         return;
+    c = nctl_control(&p->b.nc);
     p->hook->obj = NULL;
+    i_own(c, NULL);
     gxbind_stop(&p->b);
-    gxbind_fini(&p->b);
-    free(p);
+    if (c == NULL || i_going(c) || ax_kind(c) >= AX_TIMER)
+    {
+        i_unbound(p);
+        return;
+    }
+    p->canvas = NULL;
+    if (p->b.kind == NPG_K_VIEW || p->b.kind == NPG_K_PICTURE)
+        ax_on_paint(c, NULL, NULL);
+    form = ax_form_of(c);
+    ax_set_visible(c, 0);
+    if (form != gxbind_nowhere())
+        ax_set_parent(c, gxbind_nowhere());
+    if (i_NTRASH == i_ROOMTRASH)
+        i_TRASH = realloc(i_TRASH, sizeof(i_PBind *) * (size_t)(i_ROOMTRASH = i_ROOMTRASH * 2 + 16));
+    i_TRASH[i_NTRASH++] = p;
 }
 
 int32_t npg_member(void *bind, GxStr name, int32_t op, const void *args, int32_t nargs, void *out)
@@ -382,6 +515,192 @@ void npg_focus(void *window, void *ctl)
     (void)window;
     if (ctl != NULL && !i_HIDDEN)
         ax_set_focus(ctl);
+}
+
+/* ---- (A13 V7) a control made, placed and moved by the program ------------------------------------------------- */
+
+void npg_window_enable(void *window, int32_t on)
+{
+    if (window != NULL)
+        ax_set_enabled(window, on != 0);
+}
+
+/* a form's destruction begins: what it holds goes with it */
+void npg_window_going(void *window)
+{
+    i_GOING = realloc(i_GOING, sizeof(AxControl *) * (size_t)(i_NGOING + 1));
+    i_GOING[i_NGOING++] = window;
+}
+
+int32_t npg_ctl_going(void *ctl) { return ctl != NULL && i_going(ctl); }
+
+/* what holds it, the nearest that is the program's (a page's: its page control) */
+void *npg_ctl_parent(void *ctl)
+{
+    const AxControl *p = ctl != NULL ? ax_parent(ctl) : NULL;
+    while (p != NULL && i_obj(p) == NULL)
+        p = ax_parent(p);
+    return i_obj(p);
+}
+
+void *npg_ctl_form(void *ctl) { return ctl != NULL ? i_obj(ax_form_of(ctl)) : NULL; }
+
+/* what a change of a control does to the others' places (Align, Anchors) is seen at once, as Delphi's: done before a
+ * place is asked for */
+static void i_moved(AxControl *c)
+{
+    AxControl *form = ax_form_of(c);
+    if (i_MOVED != NULL && i_MOVED != form && i_MOVED != gxbind_nowhere())
+        ax_place(i_MOVED);
+    i_MOVED = form;
+}
+
+static void i_placed(void)
+{
+    AxControl *form = i_MOVED;
+    i_MOVED = NULL;
+    if (form != NULL && form != gxbind_nowhere() && !i_going(form))
+        ax_place(form);
+}
+
+/* on parent (a page control: the page that shows; NULL: on none); 0: it holds none such */
+int32_t npg_ctl_set_parent(void *ctl, void *parent)
+{
+    AxControl *c = ctl, *p = parent != NULL ? parent : gxbind_nowhere();
+    if (c == NULL)
+        return 0;
+    if (ax_kind(p) == AX_PAGECONTROL)
+        p = ax_active_page(p) != NULL ? ax_active_page(p) : ax_control(p, 0);
+    if (p == NULL)
+        return 0;
+    i_placed();
+    if (ax_parent(c) != p)
+        ax_set_parent(c, p), i_moved(c);
+    return ax_parent(c) == p;
+}
+
+/* the controls with objects that p holds, those of its pages too: how many, or (at) that one's */
+static void *i_child(const AxControl *p, int32_t *n, int32_t at)
+{
+    for (int i = 0; i < ax_count(p); i++)
+    {
+        AxControl *c = ax_control(p, i);
+        void *o = i_obj(c);
+        if (o == NULL)
+        {
+            o = i_child(c, n, at);
+            if (o != NULL)
+                return o;
+        }
+        else if (ax_kind(c) < AX_TIMER && (*n)++ == at)
+            return o;
+    }
+    return NULL;
+}
+
+int32_t npg_ctl_count(void *ctl)
+{
+    int32_t n = 0;
+    if (ctl != NULL)
+        i_child(ctl, &n, -1);
+    return n;
+}
+
+void *npg_ctl_child(void *ctl, int32_t index)
+{
+    int32_t n = 0;
+    return ctl != NULL && index >= 0 ? i_child(ctl, &n, index) : NULL;
+}
+
+/* its size may have changed: what is drawn on its canvas outside OnPaint has all of it at once */
+static void i_sized(AxControl *c)
+{
+    const i_Own *o = *i_own_at(c);
+    const i_PBind *p = o != NULL ? o->bind : NULL;
+    if (p != NULL && p->canvas != NULL && !p->painting && (p->b.kind == NPG_K_VIEW || p->b.kind == NPG_K_PICTURE) && ax_kind(c) != AX_DRAWGRID &&
+        (npc_width(p->canvas) != ax_width(c) || npc_height(p->canvas) != ax_height(c)))
+        npc_size(p->canvas, ax_width(c), ax_height(c));
+}
+
+int32_t npg_ctl_get(void *ctl, int32_t what)
+{
+    AxControl *c = ctl;
+    if (c == NULL)
+        return 0;
+    if (what <= NPG_P_CLIENTHEIGHT)
+        i_placed();
+    switch (what)
+    {
+    case NPG_P_LEFT: return ax_left(c);
+    case NPG_P_TOP: return ax_top(c);
+    case NPG_P_WIDTH: return ax_width(c);
+    case NPG_P_HEIGHT: return ax_height(c);
+    case NPG_P_CLIENTWIDTH: return ax_client_width(c);
+    case NPG_P_CLIENTHEIGHT: return ax_client_height(c);
+    case NPG_P_ALIGN: return ax_align(c);
+    case NPG_P_ANCHORS: return ax_anchors(c);
+    case NPG_P_CURSOR: return ax_cursor(c);
+    case NPG_P_TABORDER: return ax_tab_order(c);
+    case NPG_P_TABSTOP: return ax_tab_stop(c);
+    case NPG_P_FOCUSED: return ax_focused(c);
+    case NPG_P_CANFOCUS: return ax_can_focus(c);
+    }
+    return 0;
+}
+
+void npg_ctl_set(void *ctl, int32_t what, int32_t v)
+{
+    AxControl *c = ctl;
+    if (c == NULL)
+        return;
+    switch (what)
+    {
+    case NPG_P_LEFT: ax_set_left(c, v); break;
+    case NPG_P_TOP: ax_set_top(c, v); break;
+    case NPG_P_WIDTH: ax_set_width(c, v < 0 ? 0 : v), i_sized(c); break;
+    case NPG_P_HEIGHT: ax_set_height(c, v < 0 ? 0 : v), i_sized(c); break;
+    case NPG_P_ALIGN: ax_set_align(c, v); break;
+    case NPG_P_ANCHORS: ax_set_anchors(c, v); break;
+    case NPG_P_CURSOR: ax_set_cursor(c, v); break;
+    case NPG_P_TABORDER: ax_set_tab_order(c, v); break;
+    case NPG_P_TABSTOP: ax_set_tab_stop(c, v); break;
+    case NPG_P_FRONT: v ? ax_bring_to_front(c) : ax_send_to_back(c); break;
+    case NPG_P_UPDATE: v ? ax_begin_update(ax_form_of(c)) : ax_end_update(ax_form_of(c)); break;
+    }
+    if (what <= NPG_P_ANCHORS)
+        i_moved(c);
+}
+
+void npg_ctl_bounds(void *ctl, int32_t left, int32_t top, int32_t width, int32_t height)
+{
+    if (ctl != NULL)
+        ax_set_bounds(ctl, left, top, width < 0 ? 0 : width, height < 0 ? 0 : height), i_sized(ctl), i_moved(ctl);
+}
+
+/* the members AESXCL has under their names: Color, Hint, Font.Name, ParentFont ... ; 0: not this control's */
+int32_t npg_ctl_member(void *ctl, GxStr name, int32_t set, int32_t *num, GxStr *str)
+{
+    AxValue v = {0};
+    int text = str != NULL, r;
+    if (ctl == NULL || gx_cstr(name) == NULL)
+        return 0;
+    if (set)
+    {
+        v.type = text ? AXV_STR : AXV_INT;
+        if (text)
+            v.s = gx_cstr(*str) != NULL ? gx_cstr(*str) : "";
+        else
+            v.i = *num, v.r = *num;
+        return ax_member_set(ctl, gx_cstr(name), NULL, 0, &v) >= 0;
+    }
+    r = ax_member_get(ctl, gx_cstr(name), NULL, 0, &v);
+    if (r < 0)
+        return 0;
+    if (text)
+        *str = npg_cstr(v.type == AXV_STR ? v.s : NULL);
+    else
+        *num = (int32_t)(v.type == AXV_REAL ? (long long)(v.r + .5) : v.i);
+    return 1;
 }
 
 /* ---- items: a list's, a combo box's, a memo's lines ---------------------------------------------------------- */

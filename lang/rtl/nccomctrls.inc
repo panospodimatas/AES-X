@@ -4,7 +4,7 @@
 
 type
   { TTrackBar (VB6's Slider, .nform slider): A value the user drags }
-  TCustomTrackBar = class(TControl)
+  TCustomTrackBar = class(TWinControl)
   private
     function GetPosition: Integer;
     procedure SetPosition(Value: Integer);
@@ -26,7 +26,7 @@ type
 {$ENDIF}
 
   { TUpDown (VB6's UpDown, .nform updown): Two arrows, up and down }
-  TCustomUpDown = class(TControl)
+  TCustomUpDown = class(TWinControl)
   private
   public
     class function NCWord: string; override;
@@ -55,7 +55,7 @@ type
   end;
 
   { TRichEdit (VB6's RichTextBox, .nform richedit): Text of many lines in fonts, sizes and colours }
-  TCustomRichEdit = class(TControl)
+  TCustomRichEdit = class(TWinControl)
   private
     FNCSelAttributes: TCustomRichEditSelAttributes;
     function GetSelAttributes: TCustomRichEditSelAttributes;
@@ -84,7 +84,7 @@ type
 {$ENDIF}
 
   { TProgressBar (VB6's ProgressBar, .nform progress): How far something has got }
-  TCustomProgressBar = class(TControl)
+  TCustomProgressBar = class(TWinControl)
   private
     function GetPosition: Integer;
     procedure SetPosition(Value: Integer);
@@ -105,7 +105,7 @@ type
 {$ENDIF}
 
   { TListView (VB6's TableView, .nform tableview): Rows and columns }
-  TCustomListView = class(TControl)
+  TCustomListView = class(TWinControl)
   private
   public
     class function NCWord: string; override;
@@ -117,7 +117,7 @@ type
 {$ENDIF}
 
   { TToolBar (VB6's Toolbar, .nform toolbar): A row of tool buttons (speed buttons) in its own layout }
-  TCustomToolBar = class(TControl)
+  TCustomToolBar = class(TWinControl)
   private
     function GetColor: TColor;
     procedure SetColor(Value: TColor);
@@ -132,7 +132,7 @@ type
 {$ENDIF}
 
   { TTabControl (VB6's TabControl, .nform tabcontrol): Tabs over one layout; OnChange as the user picks one }
-  TCustomTabControl = class(TControl)
+  TCustomTabControl = class(TWinControl)
   private
     function GetTabIndex: Integer;
     procedure SetTabIndex(Value: Integer);
@@ -152,7 +152,7 @@ type
 {$ENDIF}
 
   { TPageControl (VB6's TabStrip, .nform pagecontrol): Pages under tabs: each column of its layout is a page }
-  TCustomPageControl = class(TControl)
+  TCustomPageControl = class(TWinControl)
   private
     function GetActivePageIndex: Integer;
     procedure SetActivePageIndex(Value: Integer);
@@ -169,7 +169,7 @@ type
 {$ENDIF}
 
   { THeaderControl (VB6's HeaderControl, .nform headercontrol): Column titles in sections; OnClick tells which (ClickedSection) }
-  TCustomHeaderControl = class(TControl)
+  TCustomHeaderControl = class(TWinControl)
   private
     function GetSectionCount: Integer;
     function GetSectionText(AIndex: Integer): string;
@@ -190,7 +190,7 @@ type
 {$ENDIF}
 
   { TTreeView (VB6's TreeView, .nform treeview): Nodes under nodes, opened and closed; a click or an arrow key chooses one }
-  TCustomTreeView = class(TControl)
+  TCustomTreeView = class(TWinControl)
   private
     function GetCount: Integer;
     function GetItemText(AIndex: Integer): string;
@@ -218,7 +218,7 @@ type
 {$ENDIF}
 
   { TMonthCalendar (VB6's MonthView, .nform monthcalendar): A month's days; a click or an arrow key chooses one }
-  TCustomMonthCalendar = class(TControl)
+  TCustomMonthCalendar = class(TWinControl)
   private
     function GetDate: string;
     procedure SetDate(const Value: string);
@@ -248,7 +248,7 @@ type
 {$ENDIF}
 
   { TDateTimePicker (VB6's DTPicker, .nform datetimepicker): A date (or a time) whose parts the arrow keys change; a calendar drops down }
-  TCustomDateTimePicker = class(TControl)
+  TCustomDateTimePicker = class(TWinControl)
   private
     function GetDate: string;
     procedure SetDate(const Value: string);
@@ -290,7 +290,7 @@ type
 {$ENDIF}
 
   { TStatusBar (VB6's StatusBar, .nform statusbar): A bar with a line of text, for a form's bottom }
-  TCustomStatusBar = class(TControl)
+  TCustomStatusBar = class(TWinControl)
   private
     function GetSimpleText: string;
     procedure SetSimpleText(const Value: string);

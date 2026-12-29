@@ -225,6 +225,29 @@ int gxbind_alone(GxBind *b, const char *word, GxFire fire, void *data)
     return 1;
 }
 
+int gxbind_new(GxBind *b, const char *word, GxFire fire, void *data)
+{
+    const NComp *comp = ncomp_find(word);
+    GxCtlDef d;
+    AxControl *c;
+    memset(b, 0, sizeof(*b));
+    if (comp == NULL || comp->kind == NC_KIND_TIMER || comp->kind == NC_KIND_NONVISUAL || comp->kind == NC_KIND_MENUITEM || strcmp(comp->nform, "layout") == 0)
+        return 0;
+    c = ax_create_component(comp->name, i_owner(), NULL);
+    if (c == NULL)
+        return 0;
+    ax_set_left(c, 0), ax_set_top(c, 0);
+    memset(&d, 0, sizeof(d));
+    d.name = "", d.kind = (int32_t)comp->kind, d.comp = comp->nform, d.enabled = 1, d.index = -1;
+    gxbind_made(b, &d, c, fire, data);
+    return 1;
+}
+
+AxControl *gxbind_nowhere(void)
+{
+    return i_owner();
+}
+
 void gxbind_want(GxBind *b, int32_t event)
 {
     if (event >= 0 && event < 32)

@@ -19,6 +19,9 @@
 #define SQLITE_OMIT_LOAD_EXTENSION
 #define SQLITE_ENABLE_COLUMN_METADATA /* (which table a Recordset's column is of) */
 
+#if defined(__ELF__)
+#define SQLITE_API __attribute__((visibility("hidden"))) /* (the program's alone: no library's of the system) */
+#endif
 #include "../third/sqlite/sqlite3.c"
 
 #else

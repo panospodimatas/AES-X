@@ -530,6 +530,19 @@ static int i_is_control(const NComp *comp)
 
 /*---------------------------------------------------------------------------*/
 
+/* its class's parent: TWinControl (it may have the focus), TGraphicControl (it has none), TNCComponent */
+static const char *i_pbase(const NComp *comp)
+{
+    static const char *graphic[] = {"TLabel", "TImage", "TShape", "TPaintBox", "TBevel", "THLine", "TVLine", "TLine", "TSpeedButton", NULL};
+    int i;
+    if (!i_is_control(comp))
+        return "TNCComponent";
+    for (i = 0; graphic[i] != NULL; ++i)
+        if (strcmp(comp->name, graphic[i]) == 0)
+            return "TGraphicControl";
+    return "TWinControl";
+}
+
 /* "TCustomButton" of TButton */
 static void i_custom(const char *name, char *out, size_t size)
 {
@@ -612,7 +625,7 @@ static void i_pclass(Out *intf, Out *impl, const NComp *comp, const char *cls, c
         o_add(intf, "  { %s (VB6's %s, .nform %s): %s }\n", comp->name, comp->basic, comp->nform, comp->help != NULL ? comp->help : "");
     else
         o_add(intf, "  { %s's %s }\n", comp->name, prefix);
-    o_add(intf, "  %s = class(%s)\n", cls, top ? (i_is_control(comp) ? "TControl" : "TNCComponent") : "TNCSub");
+    o_add(intf, "  %s = class(%s)\n", cls, top ? i_pbase(comp) : "TNCSub");
     o_add(intf, "  private\n");
     for (i = 0; i < nheads; ++i)
     {

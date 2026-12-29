@@ -51,7 +51,8 @@ function Build-Gui([string] $name, [string] $dir, [string[]] $sources) {
 # a "' trace: WORD" line AESXCL's trace lines of that word (AXTRACE) are in its output
 function Test-Gui([string] $what, [string] $exe, [string] $expected, [string] $hidden, [string] $inject = '', [string] $trace = '') {
     $env:AXPRINT_OWN = '1'          # (AESXCL's own print dialog: Windows's waits for a person)
-    if ($inject) { $env:AESW_INJECT = $inject; $hidden = $null }
+    # (its clicks are at places of a 100 % screen: Windows runs it as on one, whatever this one's scaling is)
+    if ($inject) { $env:AESW_INJECT = $inject; $env:__COMPAT_LAYER = 'DpiUnaware'; $hidden = $null }
     $env:GXRT_GUI_HIDDEN = $hidden
     $env:GXRT_LOCALE = 'en-US'
     $env:GXRT_LEAKS = '1'                # (what a program leaves unreleased: on stderr, as the other platforms' runs)
@@ -62,6 +63,7 @@ function Test-Gui([string] $what, [string] $exe, [string] $expected, [string] $h
     $env:GXRT_GUI_HIDDEN = $null
     $env:GXRT_LEAKS = $null
     $env:AESW_INJECT = $null
+    $env:__COMPAT_LAYER = $null
     $env:AXTRACE = $null
     if (-not $done) { $p.Kill(); return "basic: $what FAIL (did not end in 60 s)" }
     # (AESXCL's theme note aside)

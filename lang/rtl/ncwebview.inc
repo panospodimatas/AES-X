@@ -4,7 +4,7 @@
 
 type
   { TWebBrowser (VB6's WebBrowser, .nform webview): A web page }
-  TCustomWebBrowser = class(TControl)
+  TCustomWebBrowser = class(TWinControl)
   private
   public
     class function NCWord: string; override;

@@ -4,7 +4,7 @@
 
 type
   { TDriveComboBox (VB6's DriveListBox, .nform drivelist): The drives, to choose one }
-  TCustomDriveComboBox = class(TControl)
+  TCustomDriveComboBox = class(TWinControl)
   private
     function GetDrive: string;
     procedure SetDrive(const Value: string);
@@ -24,7 +24,7 @@ type
 {$ENDIF}
 
   { TDirectoryListBox (VB6's DirListBox, .nform dirlist): The folders down to one, and its folders }
-  TCustomDirectoryListBox = class(TControl)
+  TCustomDirectoryListBox = class(TWinControl)
   private
     function GetDirectory: string;
     procedure SetDirectory(const Value: string);
@@ -45,7 +45,7 @@ type
 {$ENDIF}
 
   { TFileListBox (VB6's FileListBox, .nform filelist): A folder's files }
-  TCustomFileListBox = class(TControl)
+  TCustomFileListBox = class(TWinControl)
   private
     function GetMask: string;
     procedure SetMask(const Value: string);

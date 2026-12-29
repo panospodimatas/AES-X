@@ -36,9 +36,10 @@ type
     FColor: TColor;
     FFont: TFont;
     procedure SetFont(Value: TFont);
-    procedure SetColor(Value: TColor);
-    function GetWidth: Integer;
-    function GetHeight: Integer;
+  protected
+    function GetColor: TColor; override;
+    { its background (what raster operations take as under the drawing) }
+    procedure SetColor(Value: TColor); override;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -46,32 +47,19 @@ type
     { as Delphi's: the canvas's brush gets Color and its font Font, then OnPaint }
     procedure Paint; override;
     property Canvas: TCanvas read FCanvas;
-    { its background (what raster operations take as under the drawing) }
-    property Color: TColor read FColor write SetColor;
     property Font: TFont read FFont write SetFont;
-    { its size as the form lays it out (0 before it is shown) }
-    property Width: Integer read GetWidth;
-    property Height: Integer read GetHeight;
-    property ClientWidth: Integer read GetWidth;
-    property ClientHeight: Integer read GetHeight;
     property OnPaint: TNotifyEvent read FOnPaint write FOnPaint;
   end;
 
   TPictureBox = class(TCustomPictureBox)
   private
     FCanvas: TCanvas;
-    function GetWidth: Integer;
-    function GetHeight: Integer;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
     procedure NPAttach(ABind: Pointer); override;
     procedure Paint; override;
     property Canvas: TCanvas read FCanvas;
-    property Width: Integer read GetWidth;
-    property Height: Integer read GetHeight;
-    property ClientWidth: Integer read GetWidth;
-    property ClientHeight: Integer read GetHeight;
   end;
 
   TImage = class(TCustomImage)
@@ -126,27 +114,16 @@ begin
   FFont.Assign(Value);
 end;
 
+function TPaintBox.GetColor: TColor;
+begin
+  Result := FColor;
+end;
+
 procedure TPaintBox.SetColor(Value: TColor);
 begin
   FColor := Value;
   npc_back(FCanvas.Handle, Value, 1);
   Invalidate;
-end;
-
-function TPaintBox.GetWidth: Integer;
-var
-  W, H: Integer;
-begin
-  npg_view_size(NCBind, W, H);
-  Result := W;
-end;
-
-function TPaintBox.GetHeight: Integer;
-var
-  W, H: Integer;
-begin
-  npg_view_size(NCBind, W, H);
-  Result := H;
 end;
 
 procedure TPaintBox.NPAttach(ABind: Pointer);
@@ -212,22 +189,6 @@ begin
     npg_canvas_end(NCBind);
     FCanvas.NPRestore;
   end;
-end;
-
-function TPictureBox.GetWidth: Integer;
-var
-  W, H: Integer;
-begin
-  npg_view_size(NCBind, W, H);
-  Result := W;
-end;
-
-function TPictureBox.GetHeight: Integer;
-var
-  W, H: Integer;
-begin
-  npg_view_size(NCBind, W, H);
-  Result := H;
 end;
 
 { TImage }

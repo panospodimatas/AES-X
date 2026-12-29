@@ -4,7 +4,7 @@
 
 type
   { TBitBtn (VB6's BitButton, .nform bitbtn): A push button with a picture beside its caption }
-  TCustomBitBtn = class(TControl)
+  TCustomBitBtn = class(TWinControl)
   private
     function GetCaption: string;
     procedure SetCaption(const Value: string);
@@ -20,7 +20,7 @@ type
 {$ENDIF}
 
   { TSpeedButton (VB6's SpeedButton, .nform speedbutton): A flat button with a picture, as tool bars have }
-  TCustomSpeedButton = class(TControl)
+  TCustomSpeedButton = class(TGraphicControl)
   private
   public
     class function NCWord: string; override;

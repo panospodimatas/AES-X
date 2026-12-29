@@ -20,7 +20,8 @@ unit Forms;
   OnMouseDown/Move/Up, and the keys (OnKeyDown, OnKeyUp, OnKeyPress); its methods
   FormPaint, FormMouseDown ... are bound by their names. Width and Height are its
   client area's, as ClientWidth and ClientHeight. A form with controls draws on a
-  TPaintBox. }
+  TPaintBox; one with no .xfm may do both, its controls made by the program (each its
+  Parent := the form), over what it draws. }
 
 { Delphi's mode, whatever the program's }
 {$MODE DELPHI}
@@ -40,7 +41,7 @@ type
   TFormClass = class of TForm;
   TFormBinder = procedure(AForm: TForm);
 
-  TForm = class(TComponent)
+  TForm = class(TWinControl)
   private
     FWindow: Pointer;
     FLayout: Pointer;
@@ -52,6 +53,7 @@ type
     FModal: Boolean;
     FInModal: Boolean;
     FShown: Boolean;
+    FEnabled: Boolean;
     FOnCreate: TNotifyEvent;
     FOnDestroy: TNotifyEvent;
     FOnShow: TNotifyEvent;
@@ -62,40 +64,28 @@ type
     FCanvas: TCanvas;
     FColor: TColor;
     FKeyPreview: Boolean;
-    FOnPaint: TNotifyEvent;
-    FOnClick: TNotifyEvent;
-    FOnDblClick: TNotifyEvent;
-    FOnMouseDown: TMouseEvent;
-    FOnMouseMove: TMouseMoveEvent;
-    FOnMouseUp: TMouseEvent;
-    FOnKeyDown: TKeyEvent;
-    FOnKeyUp: TKeyEvent;
-    FOnKeyPress: TKeyPressEvent;
     FOnLanguageChange: TNotifyEvent;
-    procedure SetColor(Value: TColor);
     function GetClientWidth: Integer;
     function GetClientHeight: Integer;
     procedure SetClientWidth(Value: Integer);
     procedure SetClientHeight(Value: Integer);
     procedure SetCaption(const Value: string);
     procedure SetModalResult(Value: TModalResult);
-    procedure SetVisible(Value: Boolean);
   protected
+    function GetHandle: Pointer; override;
+    function GetVisible: Boolean; override;
+    procedure SetVisible(Value: Boolean); override;
+    function GetEnabled: Boolean; override;
+    procedure SetEnabled(Value: Boolean); override;
+    function GetColor: TColor; override;
+    procedure SetColor(Value: TColor); override;
     procedure DoCreate; virtual;
     procedure DoDestroy; virtual;
     procedure DoShow; virtual;
     procedure DoHide; virtual;
     procedure DoClose(var Action: TCloseAction); virtual;
-    procedure Paint; virtual;
-    procedure Click; virtual;
-    procedure DblClick; virtual;
-    procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); virtual;
-    procedure MouseMove(Shift: TShiftState; X, Y: Integer); virtual;
-    procedure MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); virtual;
-    procedure KeyDown(var Key: Word; Shift: TShiftState); virtual;
-    procedure KeyUp(var Key: Word; Shift: TShiftState); virtual;
-    procedure KeyPress(var Key: Char); virtual;
   public
+    procedure Paint; override;
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
     procedure Show;
@@ -110,14 +100,13 @@ type
     procedure NPSetLayout(ALayout, AMenuBar, ANF, ADefs: Pointer; const ATitle: string);
     { the component of line AIndex of the table, an object of AClass }
     function NPAdd(AClass: TNCComponentClass; AIndex: Integer; const AName: string): TNCComponent;
-    function NPEvent(Event: Integer; Key: Pointer = nil): Integer;
+    function NPEvent(Event: Integer; Key: Pointer = nil): Integer; override;
     { drawn again: OnPaint runs }
-    procedure Invalidate;
-    procedure Repaint;
-    procedure Refresh;
+    procedure Invalidate; override;
+    procedure Repaint; override;
+    procedure Refresh; override;
     property Handle: Pointer read FWindow;
     property Canvas: TCanvas read FCanvas;
-    property Color: TColor read FColor write SetColor;
     property ClientWidth: Integer read GetClientWidth write SetClientWidth;
     property ClientHeight: Integer read GetClientHeight write SetClientHeight;
     property Width: Integer read GetClientWidth write SetClientWidth;
@@ -130,12 +119,9 @@ type
     property OnMouseDown: TMouseEvent read FOnMouseDown write FOnMouseDown;
     property OnMouseMove: TMouseMoveEvent read FOnMouseMove write FOnMouseMove;
     property OnMouseUp: TMouseEvent read FOnMouseUp write FOnMouseUp;
-    property OnKeyDown: TKeyEvent read FOnKeyDown write FOnKeyDown;
-    property OnKeyUp: TKeyEvent read FOnKeyUp write FOnKeyUp;
     property OnKeyPress: TKeyPressEvent read FOnKeyPress write FOnKeyPress;
     property Caption: string read FCaption write SetCaption;
     property ModalResult: TModalResult read FModalResult write SetModalResult;
-    property Visible: Boolean read FShown write SetVisible;
     property OnCreate: TNotifyEvent read FOnCreate write FOnCreate;
     property OnDestroy: TNotifyEvent read FOnDestroy write FOnDestroy;
     property OnShow: TNotifyEvent read FOnShow write FOnShow;
@@ -204,6 +190,8 @@ procedure npg_window_hide(Window: Pointer); external;
 function npg_window_modal(Window: Pointer): Integer; external;
 procedure npg_window_stop_modal(Window: Pointer; Code: Integer); external;
 procedure npg_window_destroy(Window: Pointer); external;
+procedure npg_window_enable(Window: Pointer; Value: Integer); external;
+procedure npg_window_going(Window: Pointer); external;
 function npg_layout_empty: Pointer; external;
 function npg_bind(Defs: Pointer; Index: Integer; NF, Layout, Window, Obj: Pointer): Pointer; external;
 procedure npg_free(P: Pointer); external;
@@ -263,6 +251,7 @@ begin
   inherited Create(AOwner);
   FCanvas := TCanvas.Create;
   FColor := clBtnFace;
+  FEnabled := True;
   B := FindBinder(ClassType);
   if Assigned(B) then
     B(Self);
@@ -278,7 +267,11 @@ begin
     Application.FMainForm := nil;
   if FShown then
     npg_window_hide(FWindow);
+  { another component's controls on it first, then its own, with its window }
+  npg_window_going(FWindow);
   DestroyComponents;
+  if FWindow <> nil then
+    DestroyControls;
   if FWindow <> nil then
     npg_window_destroy(FWindow);
   FWindow := nil;
@@ -312,8 +305,6 @@ begin
   Result := AClass.Create(Self);
   Result.Name := AName;
   Result.NPAttach(npg_bind(FDefs, AIndex, FNF, FLayout, FWindow, Result));
-  if Result is TControl then
-    TControl(Result).NPSetWindow(FWindow);
 end;
 
 function TForm.NPEvent(Event: Integer; Key: Pointer = nil): Integer;
@@ -329,6 +320,7 @@ begin
     neLanguage:
       if Assigned(FOnLanguageChange) then
         FOnLanguageChange(Self);
+    neResize: Resize;
     nePaint: Paint;
     neClick: Click;
     neDblClick: DblClick;
@@ -384,54 +376,6 @@ begin
   end;
 end;
 
-procedure TForm.Click;
-begin
-  if Assigned(FOnClick) then
-    FOnClick(Self);
-end;
-
-procedure TForm.DblClick;
-begin
-  if Assigned(FOnDblClick) then
-    FOnDblClick(Self);
-end;
-
-procedure TForm.MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
-begin
-  if Assigned(FOnMouseDown) then
-    FOnMouseDown(Self, Button, Shift, X, Y);
-end;
-
-procedure TForm.MouseMove(Shift: TShiftState; X, Y: Integer);
-begin
-  if Assigned(FOnMouseMove) then
-    FOnMouseMove(Self, Shift, X, Y);
-end;
-
-procedure TForm.MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
-begin
-  if Assigned(FOnMouseUp) then
-    FOnMouseUp(Self, Button, Shift, X, Y);
-end;
-
-procedure TForm.KeyDown(var Key: Word; Shift: TShiftState);
-begin
-  if Assigned(FOnKeyDown) then
-    FOnKeyDown(Self, Key, Shift);
-end;
-
-procedure TForm.KeyUp(var Key: Word; Shift: TShiftState);
-begin
-  if Assigned(FOnKeyUp) then
-    FOnKeyUp(Self, Key, Shift);
-end;
-
-procedure TForm.KeyPress(var Key: Char);
-begin
-  if Assigned(FOnKeyPress) then
-    FOnKeyPress(Self, Key);
-end;
-
 procedure TForm.Invalidate;
 begin
   npg_surface_invalidate(FSurface);
@@ -447,10 +391,39 @@ begin
   npg_surface_invalidate(FSurface);
 end;
 
+function TForm.GetHandle: Pointer;
+begin
+  Result := FWindow;
+end;
+
+function TForm.GetColor: TColor;
+begin
+  Result := FColor;
+end;
+
 procedure TForm.SetColor(Value: TColor);
 begin
   FColor := Value;
-  npg_surface_color(FSurface, Value);
+  if FSurface <> nil then
+    npg_surface_color(FSurface, Value)
+  else
+    inherited SetColor(Value);
+end;
+
+function TForm.GetEnabled: Boolean;
+begin
+  Result := FEnabled;
+end;
+
+procedure TForm.SetEnabled(Value: Boolean);
+begin
+  FEnabled := Value;
+  npg_window_enable(FWindow, Ord(Value));
+end;
+
+function TForm.GetVisible: Boolean;
+begin
+  Result := FShown;
 end;
 
 function TForm.GetClientWidth: Integer;
@@ -701,9 +674,7 @@ function NPDispatch(Obj: Pointer; Event: Integer; Key: Pointer): Integer;
 begin
   Result := 1;
   try
-    if TObject(Obj) is TForm then
-      Result := TForm(Obj).NPEvent(Event, Key)
-    else if TObject(Obj) is TNCComponent then
+    if TObject(Obj) is TNCComponent then
       Result := TNCComponent(Obj).NPEvent(Event, Key);
   except
     on E: EAbort do

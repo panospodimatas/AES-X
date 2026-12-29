@@ -541,6 +541,18 @@ void ax_client_area(const AxControl *c, int *x, int *y, int *w, int *h)
         *h = 0;
 }
 
+void ax_realign(AxControl *p);
+
+void ax_place(AxControl *c)
+{
+    if (!c)
+        return;
+    ax_realign(c);
+    for (int i = 0; i < c->nkids; i++)
+        if (c->kids[i]->nkids)
+            ax_place(c->kids[i]);
+}
+
 static int by_top(const void *a, const void *b) { return (*(AxControl *const *)a)->top - (*(AxControl *const *)b)->top; }
 static int by_left(const void *a, const void *b) { return (*(AxControl *const *)a)->left - (*(AxControl *const *)b)->left; }
 

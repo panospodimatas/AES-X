@@ -1,0 +1,35 @@
+0 controls, 0 components, 400 x 300
+side: 0 0 100 300
+TRUE TRUE TRUE
+TRUE FALSE
+TRUE FALSE
+TRUE FALSE
+tile 2: 10 70 80 25
+tile 2: 15 70 80 40
+tile 1: pressed Tile 1 on TPanel
+1 on the form, 3 on the panel: Tile 1
+TRUE TRUE FALSE
+typed hello
+110 10 210 33 TRUE TRUE
+a word -21 TRUE FALSE
+FALSE FALSE
+TRUE
+TRUE TRUE
+18 TRUE FALSE TRUE TRUE FALSE FALSE
+18 FALSE
+TRUE FALSE
+300 TRUE
+line: 280 20 21 61
+4 TRUE TRUE
+2 TMain
+6 FALSE Tile 2
+tile 2 goes
+freed in its own click
+1 less
+ENCError: TButton: TEdit cannot be its Parent
+tile 0 goes
+tile 1 goes
+5 controls, 5 components
+TEdit TLabel TPaintBox TScrollBar TLine 
+tile 8 goes
+tile 9 goes

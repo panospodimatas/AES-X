@@ -35,7 +35,15 @@ enum
     NPG_E_CLOSE = 100,
     NPG_E_KEYDOWN = 101,                    /* a form's surface's keys: Delphi's virtual key (VK_), which OnKeyDown may change */
     NPG_E_KEYUP = 102,
-    NPG_E_LANGUAGE = 103                    /* A6d: the program's language changed (its .xfm words already are) */
+    NPG_E_LANGUAGE = 103,                   /* A6d: the program's language changed (its .xfm words already are) */
+    NPG_E_RESIZE = 104                      /* (A13 V7) a form's or a control's size changed */
+};
+
+/* (A13 V7) npg_ctl_get's and npg_ctl_set's */
+enum
+{
+    NPG_P_LEFT = 1, NPG_P_TOP, NPG_P_WIDTH, NPG_P_HEIGHT, NPG_P_CLIENTWIDTH, NPG_P_CLIENTHEIGHT, NPG_P_ALIGN,
+    NPG_P_ANCHORS, NPG_P_CURSOR, NPG_P_TABORDER, NPG_P_TABSTOP, NPG_P_FOCUSED, NPG_P_CANFOCUS, NPG_P_FRONT, NPG_P_UPDATE
 };
 
 typedef int32_t (*NPGDispatch)(void *obj, int32_t event, int16_t *key);
@@ -67,6 +75,20 @@ void *npg_bind_control(void *bind);
 int32_t npg_bind_kind(void *bind);
 void npg_focus(void *window, void *ctl);
 void npg_forget(void *obj);
+
+/* (A13 V7) a control made, placed and moved by the program: ctl is AESXCL's (npg_bind_control's, or a form's window) */
+void npg_window_enable(void *window, int32_t on);
+void npg_window_going(void *window);
+int32_t npg_ctl_going(void *ctl);
+void *npg_ctl_parent(void *ctl);
+void *npg_ctl_form(void *ctl);
+int32_t npg_ctl_set_parent(void *ctl, void *parent);
+int32_t npg_ctl_count(void *ctl);
+void *npg_ctl_child(void *ctl, int32_t index);
+int32_t npg_ctl_get(void *ctl, int32_t what);
+void npg_ctl_set(void *ctl, int32_t what, int32_t value);
+void npg_ctl_bounds(void *ctl, int32_t left, int32_t top, int32_t width, int32_t height);
+int32_t npg_ctl_member(void *ctl, GxStr name, int32_t set, int32_t *num, GxStr *str);
 
 int32_t npg_count(void *ctl, int32_t kind);
 GxStr npg_item(void *ctl, int32_t kind, int32_t index);

@@ -5,10 +5,14 @@ unit Controls;
   A component's object is a TNCComponent: the form makes it for each control, menu item,
   timer, dialog ... of its .nform (its unit's $R) and binds it to the run time's (FBind);
   one the program makes that is not in a cell (a timer, a dialog, an image list) binds
-  itself as it is first used. Its properties and methods are the descriptors' (ncompgen
+  itself as it is first used. A control the program makes (TButton.Create(Self)) is
+  one of no form until its Parent is set, as Delphi's; its Left, Top, Caption ... may be
+  set before that or after. Its properties and methods are the descriptors' (ncompgen
   writes the units' classes: nc<unit>.inc), reached through NCGet, NCSet and NCCall; its
   events come from npgui as the components' numbers (ne...). A control of a cell is a
-  TControl: Enabled, Visible, SetFocus. }
+  TControl: its place (Left, Top, Width, Height, Align, Anchors), its looks (Color,
+  Font), Parent and, of a TWinControl, Controls. AESXCL's controls know all that: the
+  classes ask them. }
 
 { Delphi's mode, whatever the program's }
 {$MODE DELPHI}
@@ -73,6 +77,8 @@ const
   neKeyUp = 102;
   { the program's language changed (A6d): the form's .xfm words are translated, OnLanguageChange the rest }
   neLanguage = 103;
+  { a form's or a control's size changed: OnResize }
+  neResize = 104;
 
   { the keys' codes (Windows' virtual keys, Delphi's from its Windows unit): OnKeyDown's Key }
   VK_BACK = 8;
@@ -140,7 +146,31 @@ const
   mrYesToAll = 10;
   mrClose = 11;
 
+  { the mouse's form over a control: Cursor }
+  crDefault = 0;
+  crNone = -1;
+  crArrow = -2;
+  crCross = -3;
+  crIBeam = -4;
+  crSizeNESW = -6;
+  crSizeNS = -7;
+  crSizeNWSE = -8;
+  crSizeWE = -9;
+  crUpArrow = -10;
+  crHourGlass = -11;
+  crHSplit = -14;
+  crVSplit = -15;
+  crNo = -18;
+  crAppStart = -19;
+  crHelp = -20;
+  crHandPoint = -21;
+  crSizeAll = -22;
+
 type
+  TCursor = -32768..32767;
+  TAlign = (alNone, alTop, alBottom, alLeft, alRight, alClient);
+  TAnchorKind = (akLeft, akTop, akRight, akBottom);
+  TAnchors = set of TAnchorKind;
   TModalResult = Integer;
   TCaption = string;
   { Graphics' (Delphi's Controls has it from there) }
@@ -221,31 +251,142 @@ type
     constructor Create(AOwner: TNCComponent; const APrefix: string);
   end;
 
-  { a control in a cell of a form's layout }
+  TWinControl = class;
+
+  { a form, and what is on it }
   TControl = class(TNCComponent)
   private
-    FWindow: Pointer;
-    function GetEnabled: Boolean;
-    procedure SetEnabled(Value: Boolean);
-    function GetVisible: Boolean;
-    procedure SetVisible(Value: Boolean);
-    function GetHandle: Pointer;
+    FFont: TFont;
+    FFontTold: Boolean;
+    FOnResize: TNotifyEvent;
+    function GetInt(Index: Integer): Integer;
+    procedure SetInt(Index: Integer; Value: Integer);
+    function GetParent: TWinControl;
+    procedure SetParent(Value: TWinControl);
+    function GetAlign: TAlign;
+    procedure SetAlign(Value: TAlign);
+    function GetAnchors: TAnchors;
+    procedure SetAnchors(Value: TAnchors);
+    function GetCursor: TCursor;
+    procedure SetCursor(Value: TCursor);
+    function GetHint: string;
+    procedure SetHint(const Value: string);
+    function GetFont: TFont;
+    procedure SetFont(Value: TFont);
+    procedure FontChanged(Sender: TObject);
+    function GetFlag(const AName: string): Boolean;
+    function GetParentFont: Boolean;
+    procedure SetParentFont(Value: Boolean);
+    function GetParentColor: Boolean;
+    procedure SetParentColor(Value: Boolean);
+    function GetBoundsRect: TRect;
+    procedure SetBoundsRect(const Value: TRect);
+    function GetClientRect: TRect;
     function GetNPKind: Integer;
+  protected
+    { AESXCL's control: a form's its window }
+    function GetHandle: Pointer; virtual;
+    function GetEnabled: Boolean; virtual;
+    procedure SetEnabled(Value: Boolean); virtual;
+    function GetVisible: Boolean; virtual;
+    procedure SetVisible(Value: Boolean); virtual;
+    function GetColor: TColor; virtual;
+    procedure SetColor(Value: TColor); virtual;
+    procedure Resize; virtual;
+    procedure DoOther(Event: Integer); override;
   public
-    { the form's window, for SetFocus }
-    procedure NPSetWindow(AWindow: Pointer);
+    destructor Destroy; override;
     procedure SetFocus;
     { drawn again (a paint box's, a picture box's, a shape's: its OnPaint runs) }
-    procedure Invalidate;
-    procedure Repaint;
-    procedure Refresh;
-    procedure Update;
-    { NAppGUI's control; nform's kind }
-    property Handle: Pointer read GetHandle;
+    procedure Invalidate; virtual;
+    procedure Repaint; virtual;
+    procedure Refresh; virtual;
+    procedure Update; virtual;
+    procedure Show;
+    procedure Hide;
+    procedure SetBounds(ALeft, ATop, AWidth, AHeight: Integer); virtual;
+    { over the others of its Parent, or under them }
+    procedure BringToFront;
+    procedure SendToBack;
+    function HasParent: Boolean; override;
+    function GetParentComponent: TComponent; override;
+    { nform's kind }
     property NPKind: Integer read GetNPKind;
     property Enabled: Boolean read GetEnabled write SetEnabled;
     property Visible: Boolean read GetVisible write SetVisible;
+    { what it is on: a form, a panel, a group box, a page control (its page that shows); nil: nothing yet }
+    property Parent: TWinControl read GetParent write SetParent;
+    property Left: Integer index 1 read GetInt write SetInt;
+    property Top: Integer index 2 read GetInt write SetInt;
+    property Width: Integer index 3 read GetInt write SetInt;
+    property Height: Integer index 4 read GetInt write SetInt;
+    property ClientWidth: Integer index 5 read GetInt;
+    property ClientHeight: Integer index 6 read GetInt;
+    property BoundsRect: TRect read GetBoundsRect write SetBoundsRect;
+    property ClientRect: TRect read GetClientRect;
+    property Align: TAlign read GetAlign write SetAlign;
+    property Anchors: TAnchors read GetAnchors write SetAnchors;
+    property Cursor: TCursor read GetCursor write SetCursor;
+    { shown as the mouse rests on it }
+    property Hint: string read GetHint write SetHint;
+    property Color: TColor read GetColor write SetColor;
+    property Font: TFont read GetFont write SetFont;
+    property ParentColor: Boolean read GetParentColor write SetParentColor;
+    property ParentFont: Boolean read GetParentFont write SetParentFont;
+    property OnResize: TNotifyEvent read FOnResize write FOnResize;
+    property OnClick: TNotifyEvent read FOnClick write FOnClick;
+    property OnDblClick: TNotifyEvent read FOnDblClick write FOnDblClick;
+    property OnMouseDown: TMouseEvent read FOnMouseDown write FOnMouseDown;
+    property OnMouseMove: TMouseMoveEvent read FOnMouseMove write FOnMouseMove;
+    property OnMouseUp: TMouseEvent read FOnMouseUp write FOnMouseUp;
   end;
+
+  { one that may have the focus, and may hold others }
+  TWinControl = class(TControl)
+  private
+    FOnKeyDown: TKeyEvent;
+    FOnKeyUp: TKeyEvent;
+    function GetControl(Index: Integer): TControl;
+    function GetControlCount: Integer;
+    function GetTabStop: Boolean;
+    procedure SetTabStop(Value: Boolean);
+  protected
+    { the controls on it go with it }
+    procedure DestroyControls;
+    { Key 0: taken, the control never has it }
+    procedure KeyDown(var Key: Word; Shift: TShiftState); virtual;
+    procedure KeyUp(var Key: Word; Shift: TShiftState); virtual;
+  public
+    function NPEvent(Event: Integer; Key: Pointer = nil): Integer; override;
+    destructor Destroy; override;
+    function Focused: Boolean;
+    function CanFocus: Boolean;
+    function ContainsControl(Control: TControl): Boolean;
+    { the painting held, and done once }
+    procedure DisableAlign;
+    procedure EnableAlign;
+    property Handle: Pointer read GetHandle;
+    property Controls[Index: Integer]: TControl read GetControl;
+    property ControlCount: Integer read GetControlCount;
+    property TabOrder: Integer index 10 read GetInt write SetInt;
+    property TabStop: Boolean read GetTabStop write SetTabStop;
+    property OnEnter: TNotifyEvent read FOnEnter write FOnEnter;
+    property OnExit: TNotifyEvent read FOnExit write FOnExit;
+    property OnKeyDown: TKeyEvent read FOnKeyDown write FOnKeyDown;
+    property OnKeyPress: TKeyPressEvent read FOnKeyPress write FOnKeyPress;
+    property OnKeyUp: TKeyEvent read FOnKeyUp write FOnKeyUp;
+  end;
+
+  { one that has no focus: a label, a line, a picture }
+  TGraphicControl = class(TControl)
+  public
+    property Handle: Pointer read GetHandle;
+  end;
+
+  TCustomControl = class(TWinControl)
+  end;
+
+  TWinControlClass = class of TWinControl;
 
   TControlClass = class of TControl;
   TNCComponentClass = class of TNCComponent;
@@ -296,6 +437,17 @@ function npg_bind_control(Bind: Pointer): Pointer; external;
 function npg_bind_kind(Bind: Pointer): Integer; external;
 procedure npg_focus(Window, Ctl: Pointer); external;
 procedure npg_forget(Obj: Pointer); external;
+{ a control the program made, placed and moved (Ctl: AESXCL's) }
+function npg_ctl_going(Ctl: Pointer): Integer; external;
+function npg_ctl_parent(Ctl: Pointer): Pointer; external;
+function npg_ctl_form(Ctl: Pointer): Pointer; external;
+function npg_ctl_set_parent(Ctl, AParent: Pointer): Integer; external;
+function npg_ctl_count(Ctl: Pointer): Integer; external;
+function npg_ctl_child(Ctl: Pointer; Index: Integer): Pointer; external;
+function npg_ctl_get(Ctl: Pointer; What: Integer): Integer; external;
+procedure npg_ctl_set(Ctl: Pointer; What, Value: Integer); external;
+procedure npg_ctl_bounds(Ctl: Pointer; ALeft, ATop, AWidth, AHeight: Integer); external;
+function npg_ctl_member(Ctl: Pointer; const Name: string; ASet: Integer; Num, Str: Pointer): Integer; external;
 function npg_count(Ctl: Pointer; Kind: Integer): Integer; external;
 function npg_item(Ctl: Pointer; Kind: Integer; Index: Integer): string; external;
 procedure npg_set_item(Ctl: Pointer; Kind: Integer; Index: Integer; const Text: string); external;
@@ -420,7 +572,11 @@ end;
 function TNCComponent.NCBind: Pointer;
 begin
   if (FBind = nil) and (NCWord <> '') then
+  begin
     FBind := npg_bind_alone(NCWord, Self);
+    if FBind <> nil then
+      NPAttach(FBind);
+  end;
   Result := FBind;
 end;
 
@@ -587,14 +743,302 @@ end;
 
 { TControl }
 
-procedure TControl.NPSetWindow(AWindow: Pointer);
+const
+  { gxpgui.h's NPG_P_ }
+  cpAlign = 7;
+  cpAnchors = 8;
+  cpCursor = 9;
+  cpTabStop = 11;
+  cpFocused = 12;
+  cpCanFocus = 13;
+  cpFront = 14;
+  cpUpdate = 15;
+
+destructor TControl.Destroy;
 begin
-  FWindow := AWindow;
+  FFont.Free;
+  FFont := nil;
+  inherited Destroy;
+end;
+
+function TControl.GetInt(Index: Integer): Integer;
+begin
+  Result := npg_ctl_get(GetHandle, Index);
+end;
+
+procedure TControl.SetInt(Index: Integer; Value: Integer);
+begin
+  npg_ctl_set(GetHandle, Index, Value);
+end;
+
+function TControl.GetParent: TWinControl;
+begin
+  Result := TWinControl(npg_ctl_parent(GetHandle));
+end;
+
+procedure TControl.SetParent(Value: TWinControl);
+var
+  P: Pointer;
+begin
+  P := nil;
+  if Value <> nil then
+    P := Value.GetHandle;
+  if (npg_ctl_set_parent(GetHandle, P) = 0) and (Value <> nil) then
+    raise ENCError.CreateFmt('%s: %s cannot be its Parent', [ClassName, Value.ClassName]);
+end;
+
+function TControl.HasParent: Boolean;
+begin
+  Result := GetParent <> nil;
+end;
+
+function TControl.GetParentComponent: TComponent;
+begin
+  Result := GetParent;
+end;
+
+function TControl.GetAlign: TAlign;
+begin
+  Result := TAlign(GetInt(cpAlign));
+end;
+
+procedure TControl.SetAlign(Value: TAlign);
+begin
+  SetInt(cpAlign, Ord(Value));
+end;
+
+function TControl.GetAnchors: TAnchors;
+var
+  K: TAnchorKind;
+  N: Integer;
+begin
+  N := GetInt(cpAnchors);
+  Result := [];
+  for K := akLeft to akBottom do
+    if N and (1 shl Ord(K)) <> 0 then
+      Include(Result, K);
+end;
+
+procedure TControl.SetAnchors(Value: TAnchors);
+var
+  K: TAnchorKind;
+  N: Integer;
+begin
+  N := 0;
+  for K := akLeft to akBottom do
+    if K in Value then
+      N := N or (1 shl Ord(K));
+  SetInt(cpAnchors, N);
+end;
+
+function TControl.GetCursor: TCursor;
+begin
+  Result := GetInt(cpCursor);
+end;
+
+procedure TControl.SetCursor(Value: TCursor);
+begin
+  SetInt(cpCursor, Value);
+end;
+
+function TControl.GetHint: string;
+begin
+  Result := '';
+  npg_ctl_member(GetHandle, 'Hint', 0, nil, @Result);
+end;
+
+procedure TControl.SetHint(const Value: string);
+var
+  S: string;
+begin
+  S := Value;
+  npg_ctl_member(GetHandle, 'Hint', 1, nil, @S);
+end;
+
+function TControl.GetColor: TColor;
+var
+  N: Integer;
+begin
+  N := clWindow;
+  npg_ctl_member(GetHandle, 'Color', 0, @N, nil);
+  Result := TColor(N);
+end;
+
+procedure TControl.SetColor(Value: TColor);
+var
+  N: Integer;
+begin
+  N := Integer(Value);
+  npg_ctl_member(GetHandle, 'Color', 1, @N, nil);
+end;
+
+function TControl.GetFlag(const AName: string): Boolean;
+var
+  N: Integer;
+begin
+  N := 0;
+  npg_ctl_member(GetHandle, AName, 0, @N, nil);
+  Result := N <> 0;
+end;
+
+function TControl.GetParentFont: Boolean;
+begin
+  Result := GetFlag('ParentFont');
+end;
+
+procedure TControl.SetParentFont(Value: Boolean);
+var
+  N: Integer;
+begin
+  N := Ord(Value);
+  npg_ctl_member(GetHandle, 'ParentFont', 1, @N, nil);
+end;
+
+function TControl.GetParentColor: Boolean;
+begin
+  Result := GetFlag('ParentColor');
+end;
+
+procedure TControl.SetParentColor(Value: Boolean);
+var
+  N: Integer;
+begin
+  N := Ord(Value);
+  npg_ctl_member(GetHandle, 'ParentColor', 1, @N, nil);
+end;
+
+{ its font as it is now (its Parent's, until it has its own); a change of it is the control's }
+function TControl.GetFont: TFont;
+var
+  S: string;
+  N: Integer;
+  St: TFontStyles;
+begin
+  if FFont = nil then
+    FFont := TFont.Create;
+  FFontTold := True;
+  FFont.OnChange := nil;
+  S := '';
+  if npg_ctl_member(GetHandle, 'Font.Name', 0, nil, @S) <> 0 then
+    FFont.Name := S;
+  N := FFont.Size;
+  npg_ctl_member(GetHandle, 'Font.Size', 0, @N, nil);
+  FFont.Size := N;
+  N := Integer(FFont.Color);
+  npg_ctl_member(GetHandle, 'Font.Color', 0, @N, nil);
+  FFont.Color := TColor(N);
+  St := [];
+  if GetFlag('Font.Bold') then Include(St, fsBold);
+  if GetFlag('Font.Italic') then Include(St, fsItalic);
+  if GetFlag('Font.Underline') then Include(St, fsUnderline);
+  if GetFlag('Font.StrikeOut') then Include(St, fsStrikeOut);
+  FFont.Style := St;
+  FFont.OnChange := FontChanged;
+  FFontTold := False;
+  Result := FFont;
+end;
+
+procedure TControl.SetFont(Value: TFont);
+begin
+  GetFont.Assign(Value);
+end;
+
+procedure TControl.FontChanged(Sender: TObject);
+var
+  S, Was: string;
+  N, Old: Integer;
+
+  procedure Style(const AName: string; AOn: Boolean);
+  begin
+    if GetFlag(AName) <> AOn then
+    begin
+      N := Ord(AOn);
+      npg_ctl_member(GetHandle, AName, 1, @N, nil);
+    end;
+  end;
+
+begin
+  if FFontTold then
+    Exit;
+  { what differs alone: each makes the font the control's own }
+  S := FFont.Name;
+  Was := '';
+  npg_ctl_member(GetHandle, 'Font.Name', 0, nil, @Was);
+  if (S <> Was) and (S <> 'default') then
+    npg_ctl_member(GetHandle, 'Font.Name', 1, nil, @S);
+  N := FFont.Size;
+  Old := N;
+  npg_ctl_member(GetHandle, 'Font.Size', 0, @Old, nil);
+  if (N <> Old) and (N > 0) then
+    npg_ctl_member(GetHandle, 'Font.Size', 1, @N, nil);
+  N := Integer(FFont.Color);
+  Old := N;
+  npg_ctl_member(GetHandle, 'Font.Color', 0, @Old, nil);
+  if N <> Old then
+    npg_ctl_member(GetHandle, 'Font.Color', 1, @N, nil);
+  Style('Font.Bold', fsBold in FFont.Style);
+  Style('Font.Italic', fsItalic in FFont.Style);
+  Style('Font.Underline', fsUnderline in FFont.Style);
+  Style('Font.StrikeOut', fsStrikeOut in FFont.Style);
+end;
+
+function TControl.GetBoundsRect: TRect;
+begin
+  Result := Bounds(Left, Top, Width, Height);
+end;
+
+procedure TControl.SetBoundsRect(const Value: TRect);
+begin
+  SetBounds(Value.Left, Value.Top, Value.Right - Value.Left, Value.Bottom - Value.Top);
+end;
+
+function TControl.GetClientRect: TRect;
+begin
+  Result := Rect(0, 0, ClientWidth, ClientHeight);
+end;
+
+procedure TControl.SetBounds(ALeft, ATop, AWidth, AHeight: Integer);
+begin
+  npg_ctl_bounds(GetHandle, ALeft, ATop, AWidth, AHeight);
+end;
+
+procedure TControl.BringToFront;
+begin
+  SetInt(cpFront, 1);
+end;
+
+procedure TControl.SendToBack;
+begin
+  SetInt(cpFront, 0);
+end;
+
+procedure TControl.Show;
+begin
+  SetVisible(True);
+end;
+
+procedure TControl.Hide;
+begin
+  SetVisible(False);
+end;
+
+procedure TControl.Resize;
+begin
+  if Assigned(FOnResize) then
+    FOnResize(Self);
+end;
+
+procedure TControl.DoOther(Event: Integer);
+begin
+  if Event = neResize then
+    Resize
+  else
+    inherited DoOther(Event);
 end;
 
 function TControl.GetEnabled: Boolean;
 begin
-  Result := (FBind = nil) or (NCGet(Self, 'Enabled', nil, 0).I <> 0);
+  Result := NCGet(Self, 'Enabled', nil, 0).I <> 0;
 end;
 
 procedure TControl.SetEnabled(Value: Boolean);
@@ -604,7 +1048,7 @@ end;
 
 function TControl.GetVisible: Boolean;
 begin
-  Result := (FBind = nil) or (NCGet(Self, 'Visible', nil, 0).I <> 0);
+  Result := NCGet(Self, 'Visible', nil, 0).I <> 0;
 end;
 
 procedure TControl.SetVisible(Value: Boolean);
@@ -614,17 +1058,17 @@ end;
 
 function TControl.GetHandle: Pointer;
 begin
-  Result := npg_bind_control(FBind);
+  Result := npg_bind_control(NCBind);
 end;
 
 function TControl.GetNPKind: Integer;
 begin
-  Result := npg_bind_kind(FBind);
+  Result := npg_bind_kind(NCBind);
 end;
 
 procedure TControl.SetFocus;
 begin
-  npg_focus(FWindow, Handle);
+  npg_focus(nil, GetHandle);
 end;
 
 procedure TControl.Invalidate;
@@ -646,6 +1090,106 @@ procedure TControl.Update;
 begin
 end;
 
+{ TWinControl }
+
+destructor TWinControl.Destroy;
+begin
+  { (a form's own go as its components, those that are not at its end) }
+  if (FBind <> nil) and (npg_ctl_going(npg_bind_control(FBind)) = 0) then
+    DestroyControls;
+  inherited Destroy;
+end;
+
+function TWinControl.NPEvent(Event: Integer; Key: Pointer = nil): Integer;
+var
+  P: ^SmallInt;
+  W: Word;
+  MB, MS, MX, MY: Integer;
+begin
+  if (Key = nil) or (Event <> neKeyDown) and (Event <> neKeyUp) then
+    Exit(inherited NPEvent(Event, Key));
+  P := Key;
+  W := Word(P^);
+  npg_mouse(FBind, MB, MS, MX, MY);
+  if Event = neKeyDown then
+    KeyDown(W, NPShiftState(MS))
+  else
+    KeyUp(W, NPShiftState(MS));
+  P^ := SmallInt(W);
+  Result := 1;
+end;
+
+procedure TWinControl.KeyDown(var Key: Word; Shift: TShiftState);
+begin
+  if Assigned(FOnKeyDown) then
+    FOnKeyDown(Self, Key, Shift);
+end;
+
+procedure TWinControl.KeyUp(var Key: Word; Shift: TShiftState);
+begin
+  if Assigned(FOnKeyUp) then
+    FOnKeyUp(Self, Key, Shift);
+end;
+
+procedure TWinControl.DestroyControls;
+var
+  C: TObject;
+begin
+  repeat
+    C := TObject(npg_ctl_child(GetHandle, 0));
+    C.Free;
+  until C = nil;
+end;
+
+function TWinControl.GetControl(Index: Integer): TControl;
+begin
+  Result := TControl(npg_ctl_child(GetHandle, Index));
+  if Result = nil then
+    raise EListError.CreateFmt('List index out of bounds (%d)', [Index]);
+end;
+
+function TWinControl.GetControlCount: Integer;
+begin
+  Result := npg_ctl_count(GetHandle);
+end;
+
+function TWinControl.GetTabStop: Boolean;
+begin
+  Result := GetInt(cpTabStop) <> 0;
+end;
+
+procedure TWinControl.SetTabStop(Value: Boolean);
+begin
+  SetInt(cpTabStop, Ord(Value));
+end;
+
+function TWinControl.Focused: Boolean;
+begin
+  Result := GetInt(cpFocused) <> 0;
+end;
+
+function TWinControl.CanFocus: Boolean;
+begin
+  Result := GetInt(cpCanFocus) <> 0;
+end;
+
+function TWinControl.ContainsControl(Control: TControl): Boolean;
+begin
+  while (Control <> nil) and (Control <> Self) do
+    Control := Control.Parent;
+  Result := Control <> nil;
+end;
+
+procedure TWinControl.DisableAlign;
+begin
+  SetInt(cpUpdate, 1);
+end;
+
+procedure TWinControl.EnableAlign;
+begin
+  SetInt(cpUpdate, 0);
+end;
+
 { TNCItems }
 
 constructor TNCItems.Create(AOwner: TNCComponent);
@@ -656,12 +1200,12 @@ end;
 
 function TNCItems.Ctl: Pointer;
 begin
-  Result := npg_bind_control(FOwner.FBind);
+  Result := npg_bind_control(FOwner.NCBind);
 end;
 
 function TNCItems.Kind: Integer;
 begin
-  Result := npg_bind_kind(FOwner.FBind);
+  Result := npg_bind_kind(FOwner.NCBind);
 end;
 
 function TNCItems.Get(Index: Integer): string;

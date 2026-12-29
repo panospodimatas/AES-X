@@ -4,7 +4,7 @@
 
 type
   { TStringGrid (VB6's StringGrid, .nform stringgrid): Rows and columns of text; a click or an arrow key chooses a cell }
-  TCustomStringGrid = class(TControl)
+  TCustomStringGrid = class(TWinControl)
   private
     function GetColCount: Integer;
     procedure SetColCount(Value: Integer);
@@ -62,7 +62,7 @@ type
   end;
 
   { TDrawGrid (VB6's DrawGrid, .nform drawgrid): Rows and columns the program draws, a cell at a time (OnDrawCell) }
-  TCustomDrawGrid = class(TControl)
+  TCustomDrawGrid = class(TWinControl)
   private
     FNCCanvas: TCustomDrawGridCanvas;
     function GetCanvas: TCustomDrawGridCanvas;

@@ -48,8 +48,10 @@ Test-Build 'gxbasic unloadtest' "`"$bin\gxbasic.cmd`" `"$work\basic gui\unloadte
 Copy-Item "$repo\gx\tests\resize.c" $work
 Test-Build 'aesxcl-cc resize' "`"$bin\aesxcl-cc.cmd`" `"$work\resize.c`" -Wall -Werror -mconsole -o `"$work\resize.exe`"" "$work\resize.exe" "$repo\gx\tests\resize.out"
 $env:AESW_INJECT = 'wait:500;downw:82,100;wait:250;movew:92,100;wait:250;movew:102,100;wait:400;upw:102,100;wait:300;grow:40,20;wait:400;close'
+$env:__COMPAT_LAYER = 'DpiUnaware'      # (places of a 100 % screen, whatever this one's scaling is)
 $got = Get-Lines @(cmd /c "`"$work\resize.exe`" -user 2>nul")
 $env:AESW_INJECT = $null
+$env:__COMPAT_LAYER = $null
 if (($got -join "`n") -ne ((Get-Lines @(Get-Content "$repo\gx\tests\resize-user.out")) -join "`n")) { 'sdk: aesxcl-cc resize -user FAIL'; $got; $fails++ } else { 'sdk: aesxcl-cc resize -user' }
 # an error: file:line:col: error:, exit 1
 Set-Content "$work\bad.dpr" "program Bad;`r`nbegin`r`n  Foo;`r`nend.`r`n"

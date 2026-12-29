@@ -123,7 +123,7 @@ def cases(target):
                             code=None))
     for src in sorted(glob.glob(os.path.join(p, 'gui', '*.dpr'))):
         out = src[:-4] + '.out'
-        if os.path.exists(out) and not not_here(src, target):
+        if os.path.exists(out) and not not_here(src, target) and not re.search(r"(?m)^\{ inject: ", read(src)):   # (as Basic's, below)
             m = re.search(r'hidden:\s*(\d+)', first_line(src))
             got.append(Case('pascal-gui', 'pas-gui-' + os.path.basename(src)[:-4], src=src, out=out, hidden=m.group(1) if m else '1'))
     projects = [d for d in sorted(glob.glob(os.path.join(p, 'projects', '*', '*.dpr'))) if os.path.exists(d[:-4] + '.out')]
@@ -261,6 +261,12 @@ def build_case(t, c, top):
     warn = [l for l in text.splitlines() if 'warning:' in l]
     if warn and not (basic or gui):
         c.problem = 'warnings in the C: ' + '\n'.join(warn[:10])
+        return
+    # what it carries of zlib and SQLite is its own: a library of the system's must not find it there
+    code, text = tool([os.path.join(cross.LLVM, 'bin', 'llvm-nm.exe'), '-D', '--defined-only', prog])
+    seen = sorted(set(re.findall(r'(?m) [A-Z] ((?:in|de)flate\w*|crc32\w*|adler32\w*|gz\w+|sqlite3\w*)$', text)))
+    if code or seen:
+        c.problem = 'seen outside the program: ' + (' '.join(seen[:10]) or text)
 
 
 def runner(cs, env):

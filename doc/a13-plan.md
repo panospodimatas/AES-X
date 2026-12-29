@@ -257,8 +257,15 @@ V7 begun 2026-12-29 (each part its own decision). First part done: `HScrollBar` 
 (`ax_set_sb_vb`: Scroll while the thumb is dragged and Change after, Min above Max, the thumb by LargeChange);
 `Line` is a new `TLine` (X1, Y1, X2, Y2, its pen, BorderStyle), which takes no mouse: what is under its box does. The
 VB6 importer makes both. Forms made before keep their slider (TypeName "Slider" now) and THLine, TVLine. Tests:
-`gui\scrollstest`, `gui\scrollsinput` (Windows), gxPascal's `gui\scrollbars`, the importer's `vb6\paint`. Left of V7: MDI, data-bound controls,
-UserControl, ScaleMode beyond PictureBox's.
+`gui\scrollstest`, `gui\scrollsinput` (Windows), gxPascal's `gui\scrollbars`, the importer's `vb6\paint`.
+
+V7's part A done 2026-12-29: gxPascal's controls made while the program runs (`doc/sdk.md`, "Basic and Pascal"). TForm is
+a TWinControl; AESXCL is the only record of what is on what, and the classes ask it (`npg_ctl_*` in `gxpgui.c`). AESXCL
+got `ax_place` (Align and Anchors now, not as the form is drawn). Tests: `gui\runtime`; `gui\runtimeuser`
+(`pascal.ps1 -User`: the test script as the user). Found on the way and fixed: a Linux or BSD program with zlib in it
+let the system's libpng find half of it, and crashed as cairo wrote a picture (now hidden, SQLite too; `linux\gxtest.py`
+looks at every program); the tests with a user passed on a 100 % screen only. Left of V7: data-bound controls (B),
+MDI (C), UserControl (D), ScaleMode beyond PictureBox's.
 
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what

@@ -4,7 +4,7 @@
 
 type
   { TCheckListBox (VB6's ListBox, .nform checklistbox): A list of elements, each with a check box }
-  TCustomCheckListBox = class(TControl)
+  TCustomCheckListBox = class(TWinControl)
   private
     function GetItemIndex: Integer;
     procedure SetItemIndex(Value: Integer);

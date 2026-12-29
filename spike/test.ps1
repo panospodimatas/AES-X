@@ -15,11 +15,12 @@ function Invoke-Case($name, $script, [string[]]$expect, $exe = 'hello.exe', $arg
 {
     if ($Only.Count -and $Only -notcontains $name) { return }
     $env:AESW_INJECT = $script
+    $env:__COMPAT_LAYER = 'DpiUnaware'      # (the cases' places are a 100 % screen's, whatever this one's scaling is)
     $more = @{}; if ($arg) { $more.ArgumentList = $arg }
     $p = Start-Process ".\$exe" @more -PassThru -RedirectStandardError "$name.err" -RedirectStandardOutput "$name.out"
     $done = $p.WaitForExit(30000)
     if (-not $done) { $p.Kill() }
-    Remove-Item Env:AESW_INJECT -ErrorAction SilentlyContinue
+    Remove-Item Env:AESW_INJECT, Env:__COMPAT_LAYER -ErrorAction SilentlyContinue
     $got = @(Get-Content "$name.out")
     $missing = @($expect | Where-Object { $e = $_; -not ($got | Where-Object { $_ -eq $e -or ($e.StartsWith('~') -and $_.Contains($e.Substring(1))) }) })
     $missing += @($absent | Where-Object { $a = $_; $got | Where-Object { $_.Contains($a) } } | ForEach-Object { "(must not appear) $_" })

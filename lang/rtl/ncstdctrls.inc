@@ -4,7 +4,7 @@
 
 type
   { TLabel (VB6's Label, .nform label): Text the user does not edit }
-  TCustomLabel = class(TControl)
+  TCustomLabel = class(TGraphicControl)
   private
     function GetCaption: string;
     procedure SetCaption(const Value: string);
@@ -20,7 +20,7 @@ type
 {$ENDIF}
 
   { TButton (VB6's CommandButton, .nform button): A push button }
-  TCustomButton = class(TControl)
+  TCustomButton = class(TWinControl)
   private
     function GetCaption: string;
     procedure SetCaption(const Value: string);
@@ -36,7 +36,7 @@ type
 {$ENDIF}
 
   { TCheckBox (VB6's CheckBox, .nform check): On or off }
-  TCustomCheckBox = class(TControl)
+  TCustomCheckBox = class(TWinControl)
   private
     function GetCaption: string;
     procedure SetCaption(const Value: string);
@@ -55,7 +55,7 @@ type
 {$ENDIF}
 
   { TCheckBox3 (VB6's CheckBox, .nform check3): On, off or mixed (Delphi's TCheckBox with AllowGrayed) }
-  TCustomCheckBox3 = class(TControl)
+  TCustomCheckBox3 = class(TWinControl)
   private
     function GetCaption: string;
     procedure SetCaption(const Value: string);
@@ -74,7 +74,7 @@ type
 {$ENDIF}
 
   { TRadioButton (VB6's OptionButton, .nform radio): One of a group: the radio buttons of one layout }
-  TCustomRadioButton = class(TControl)
+  TCustomRadioButton = class(TWinControl)
   private
     function GetCaption: string;
     procedure SetCaption(const Value: string);
@@ -93,7 +93,7 @@ type
 {$ENDIF}
 
   { TEdit (VB6's TextBox, .nform edit): A line of text the user edits (or several, multiline) }
-  TCustomEdit = class(TControl)
+  TCustomEdit = class(TWinControl)
   private
     function GetText: string;
     procedure SetText(const Value: string);
@@ -115,7 +115,7 @@ type
 {$ENDIF}
 
   { TComboBox (VB6's ComboBox, .nform combo): An edit with a list to choose from }
-  TCustomComboBox = class(TControl)
+  TCustomComboBox = class(TWinControl)
   private
     function GetText: string;
     procedure SetText(const Value: string);
@@ -142,7 +142,7 @@ type
 {$ENDIF}
 
   { TDropDownList (VB6's ComboBox, .nform popup): A list that drops down, one element chosen (Delphi's TComboBox with csDropDownList) }
-  TCustomDropDownList = class(TControl)
+  TCustomDropDownList = class(TWinControl)
   private
     function GetItemIndex: Integer;
     procedure SetItemIndex(Value: Integer);
@@ -164,7 +164,7 @@ type
 {$ENDIF}
 
   { TListBox (VB6's ListBox, .nform listbox): A list of elements }
-  TCustomListBox = class(TControl)
+  TCustomListBox = class(TWinControl)
   private
     function GetItemIndex: Integer;
     procedure SetItemIndex(Value: Integer);
@@ -187,7 +187,7 @@ type
 {$ENDIF}
 
   { TScrollBar (VB6's HScrollBar, .nform scrollbar): A scroll bar, across or upright (Vertical) }
-  TCustomScrollBar = class(TControl)
+  TCustomScrollBar = class(TWinControl)
   private
     function GetMin: Integer;
     procedure SetMin(Value: Integer);
@@ -218,7 +218,7 @@ type
 {$ENDIF}
 
   { TMemo (VB6's TextView, .nform textview): Text of many lines }
-  TCustomMemo = class(TControl)
+  TCustomMemo = class(TWinControl)
   private
     function GetText: string;
     procedure SetText(const Value: string);
@@ -237,7 +237,7 @@ type
 {$ENDIF}
 
   { TGroupBox (VB6's Frame, .nform groupbox): A titled frame around its own layout (VB6's Frame) }
-  TCustomGroupBox = class(TControl)
+  TCustomGroupBox = class(TWinControl)
   private
     function GetCaption: string;
     procedure SetCaption(const Value: string);
@@ -252,7 +252,7 @@ type
 {$ENDIF}
 
   { TStaticText (VB6's StaticText, .nform statictext): A label in a frame }
-  TCustomStaticText = class(TControl)
+  TCustomStaticText = class(TWinControl)
   private
     function GetCaption: string;
     procedure SetCaption(const Value: string);
