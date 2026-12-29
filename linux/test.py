@@ -173,7 +173,11 @@ def ax_cases():
         import ax0cases
     finally:
         sys.path.remove(d)
-    return [dict(c) for c in ax0cases.CASES if c['exe'] in EXES]
+    got = [dict(c) for c in ax0cases.CASES if c['exe'] in EXES]
+    for c in got:       # (A13 V7: the descriptors since TScrollBar and TLine; GemX's says so once its pin has them)
+        c['expect'] = [e.replace('62 components (0 not made), 675 members:', '64 components (0 not made), 699 members:')
+                       for e in c['expect']]
+    return got
 
 
 def names_files():

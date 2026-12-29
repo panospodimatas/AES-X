@@ -188,7 +188,7 @@ Invoke-Case 'tools' 'wait:1200;clickw:13,14;clickw:90,14;wait:150;clickw:90,14;w
 # the descriptors: every component of NappBuilder's table made by its class name, every member set, read back
 # and called by name (desc.c prints the coverage; kept: nothing shows it yet, A6)
 Invoke-Case 'descriptors' 'wait:2500;wshot:t-desc.png;close' @(
-    '~total: 62 components (0 not made), 675 members:', '~missing 0, bad 0, readonly 0, differs 0',
+    '~total: 64 components (0 not made), 699 members:', '~missing 0, bad 0, readonly 0, differs 0',
     '~TRadioGroup            TRadioGroup    11 members: ok 11', '~TSelectDirectoryDialog TSelectDirectoryDialog  5 members: ok 4',
     'indexed: set ok, bad index ok') 'desc.exe'
 # A3r: GEM resources as forms (testdata\rsc: CF-Lib's, WinDom's and FlyDials' demos as GemX carries them, ORCS's

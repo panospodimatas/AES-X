@@ -57,7 +57,7 @@ GEMSUBS/AUXSUBS and ObjectGEM (an object-oriented GEM framework).
 - A2 done: AESXCL's core and simple components (`aesxcl/`), Windows's current look
   (`spike/look_win.c`), the editor object's additions (`spike/aesx/`), the SDK (`doc/sdk.md`).
 - A3 done (branch `a3`): the complex components, menus, dialogs, actions, the AI view, and NappBuilder's
-  descriptor table running on AESXCL: all 62 components made by class name, their 675 members reached by
+  descriptor table running on AESXCL: all 64 components made by class name, their 699 members reached by
   name (`doc/a3-descriptors.md`).
 - A4 done: C++Builder's classes over AESXCL (`aesxcl.hpp`; the components' classes generated from the descriptors),
   forms loaded from `.dfm`/`.xfm` files at run time, a C++Builder project building unchanged with the SDK's
