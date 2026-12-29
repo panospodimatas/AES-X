@@ -1419,7 +1419,21 @@ int ax_auto_size(const AxControl *c) { return c->auto_size; }
 void ax_set_focus_control(AxControl *label, AxControl *c) { label->focus_control = c; }
 void ax_set_bevel_outer(AxControl *c, int b) { c->bevel_outer = b; ax_changed(c); }
 int ax_bevel_outer(const AxControl *c) { return c->bevel_outer; }
-void ax_set_border_style(AxControl *form, int s) { if (form->f) form->f->border_style = s; }
+/* (its client size stays while it has no window, whatever frame the style gives it: a form file may have its
+ * ClientWidth before its BorderStyle) */
+void ax_set_border_style(AxControl *form, int s)
+{
+    int x, y, w, h;
+    if (!form->f || form->f->border_style == s)
+        return;
+    if (form->f->whandle) {
+        form->f->border_style = s;
+        return;
+    }
+    ax_client_area(form, &x, &y, &w, &h);
+    form->f->border_style = s;
+    ax_set_client_size(form, w, h);
+}
 int ax_border_style(const AxControl *form) { return form->f ? form->f->border_style : 0; }
 void ax_set_form_position(AxControl *form, int p) { if (form->f) form->f->position = p; }
 int ax_form_position(const AxControl *form) { return form->f ? form->f->position : 0; }

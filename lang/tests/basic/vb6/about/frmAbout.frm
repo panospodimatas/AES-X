@@ -46,5 +46,7 @@ Private Sub Form_Load()
     Debug.Print linTop.X1; linTop.Y1; linTop.X2; linTop.Y2
     Scale (0, 0)-(2880, 2400)
     Debug.Print linTop.X1; linTop.Y1; linTop.X2; linTop.Y2
+    Load frmSplash
+    Unload frmSplash
     Unload Me
 End Sub

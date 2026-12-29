@@ -1,4 +1,5 @@
 Type=Exe
 Form=frmAbout.frm
+Form=frmSplash.frm
 Startup="frmAbout"
 Name="About"
