@@ -67,7 +67,7 @@ function Test-Gui([string] $what, [string] $exe, [string] $expected, [string] $h
     $env:AXTRACE = $null
     if (-not $done) { $p.Kill(); return "basic: $what FAIL (did not end in 60 s)" }
     # (AESXCL's theme note aside)
-    $got = @(Get-Lines (Get-Content -Encoding UTF8 "$exe.out.txt") + (Get-Content -Encoding UTF8 "$exe.err.txt" | Where-Object { $_ -notmatch '^theme: ' }))
+    $got = @(Get-Lines (Get-Content -Encoding UTF8 "$exe.out.txt")) + @(Get-Content -Encoding UTF8 "$exe.err.txt" | Where-Object { $_ -notmatch '^(theme|AESW): ' })
     if ($trace) { $got = @($got | Where-Object { $_ -notmatch '^AESXCL: ' -or $_ -match "^AESXCL: $trace " }) }
     $want = Get-Lines (Get-Content -Encoding UTF8 $expected)
     $got = Remove-TrailingEmpty $got

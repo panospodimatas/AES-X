@@ -134,14 +134,33 @@ static void i_flush(void)
     }
 }
 
-/* A handler with its form kept alive (Unload Me may drop the last other reference) */
+/* What runs a handler, its form kept alive (Unload Me may drop the last other reference); (A13 V7) an error it leaves to
+ * who made it run (cmd.Value = True with On Error) goes on once the form is let go */
+#define i_KEPT(form, what)                                                                                             \
+    do                                                                                                                 \
+    {                                                                                                                  \
+        GxObj *const kept = gx_oref((GxObj *)(form));                                                                  \
+        const int32_t depth = i_DEPTH;                                                                                 \
+        GxFrame frame;                                                                                                 \
+        gx_try(&frame);                                                                                                \
+        if (setjmp(frame.jb) != 0)                                                                                     \
+        {                                                                                                              \
+            gx_untry(&frame);                                                                                          \
+            i_DEPTH = depth;                                                                                           \
+            i_later(kept);                                                                                             \
+            gx_reraise();                                                                                              \
+        }                                                                                                              \
+        frame.mode = 1;                                                                                                \
+        i_DEPTH = depth + 1;                                                                                           \
+        what;                                                                                                          \
+        gx_untry(&frame);                                                                                              \
+        i_DEPTH = depth;                                                                                               \
+        i_later(kept);                                                                                                 \
+    } while (0)
+
 static void i_run(GxForm *f, void (*fn)(GxForm *f, int16_t *key), int16_t *key)
 {
-    gx_oref((GxObj *)f);
-    i_DEPTH++;
-    fn(f, key);
-    i_DEPTH--;
-    i_later((GxObj *)f);
+    i_KEPT(f, fn(f, key));
 }
 
 /* (A13) A form's own event's handler, args as gxrt.h's gxevent_t has them */
@@ -152,13 +171,8 @@ static int i_has(GxForm *f, int32_t event)
 
 static void i_form_event(GxForm *f, int32_t event, int16_t *args)
 {
-    if (!i_has(f, event))
-        return;
-    gx_oref((GxObj *)f);
-    i_DEPTH++;
-    f->def->event(f, event, args);
-    i_DEPTH--;
-    i_later((GxObj *)f);
+    if (i_has(f, event))
+        i_KEPT(f, f->def->event(f, event, args));
 }
 
 static void i_finish(void)
@@ -234,13 +248,7 @@ static int i_unload(GxForm *f, int16_t mode)
             return 0;
     }
     if (f->def->unload != NULL)
-    {
-        gx_oref((GxObj *)f);
-        i_DEPTH++;
-        f->def->unload(f, &cancel);
-        i_DEPTH--;
-        i_later((GxObj *)f);
-    }
+        i_KEPT(f, f->def->unload(f, &cancel));
     return cancel == 0 && (gx_data_fns == NULL || gx_data_fns->unloading(f, mode == 0));
 }
 
@@ -377,11 +385,7 @@ static void i_ctl_fire(void *data, int32_t event, int16_t *key)
     if (event == GXE_CLICK && i_isdata(c))
     {
         if (gx_data_fns != NULL && !c->gone)
-        {
-            GxForm *f = (GxForm *)gx_oref((GxObj *)c->form);
-            gx_data_fns->clicked((GxObj *)c);   /* (its Click is no event of the program's) */
-            i_later((GxObj *)f);
-        }
+            i_KEPT(c->form, gx_data_fns->clicked((GxObj *)c));  /* (its Click is no event of the program's) */
         return;
     }
     i_fire_key(c, event, key);
@@ -1235,6 +1239,17 @@ static void i_raise(i_Ctl *c, int32_t event, int16_t *key)
 
 /* The handlers of a control's event (KeyPress: with its key), the form's then the variables', the form kept alive
  * (Unload Me may drop the last other reference); an unloaded control is kept until the loop's next round */
+static void i_fire_all(i_Ctl *c, int32_t event, int16_t *key)
+{
+    GxForm *f = c->form;
+    i_Ext *x = i_ext(f);
+    for (int32_t i = 0; i < x->nbinds; ++i)
+        if (x->binds[i].control == c->index && x->binds[i].event == event)
+            x->binds[i].fn(f, (GxObj *)c, c->aindex, key);
+    if (c->base.sinks != NULL && !c->gone)
+        i_raise(c, event, key);
+}
+
 static void i_fire_key(i_Ctl *c, int32_t event, int16_t *key)
 {
     GxForm *f = c->form;
@@ -1249,15 +1264,7 @@ static void i_fire_key(i_Ctl *c, int32_t event, int16_t *key)
         ref |= x->binds[i].control == c->index && x->binds[i].event == event;
     if (!ref && c->base.sinks == NULL)
         return;
-    gx_oref((GxObj *)f);
-    i_DEPTH++;
-    for (int32_t i = 0; i < x->nbinds; ++i)
-        if (x->binds[i].control == c->index && x->binds[i].event == event)
-            x->binds[i].fn(f, (GxObj *)c, c->aindex, key);
-    if (c->base.sinks != NULL && !c->gone)
-        i_raise(c, event, key);
-    i_DEPTH--;
-    i_later((GxObj *)f);
+    i_KEPT(f, i_fire_all(c, event, key));
 }
 
 static void i_fire(i_Ctl *c, int32_t event)

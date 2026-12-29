@@ -131,10 +131,13 @@ static GxVar i_ctl_get(const i_Bound *b, const char *name)
     return gx_ocall(b->ctl, name, GX_GET, 0, NULL);
 }
 
-static void i_ctl_let(const i_Bound *b, const char *name, GxVar v)
+/* (an error of the program's Change waits in i_OOPS until what is held here is let go: i_load1) */
+static int i_OOPS = 0;
+
+static void i_ctl_let(const i_Bound *b, const char *name, int32_t kind, GxVar v)
 {
-    GxVar r = gx_ocall(b->ctl, name, GX_LET, 1, &v);
-    gx_vfree(&r);
+    if (i_try(b->ctl, name, kind, 1, &v, NULL) != 0)
+        i_OOPS = 1;
 }
 
 static char *i_text_of(GxVar v)
@@ -282,10 +285,7 @@ static void i_show(i_Bound *b, GxVar v)
             p = gxdraw_picture(NULL, 0);
         pv = gx_vfromo(p);
         gx_ofree(&p);
-        {
-            GxVar r = gx_ocall(b->ctl, "Picture", GX_SET, 1, &pv);
-            gx_vfree(&r);
-        }
+        i_ctl_let(b, "Picture", GX_SET, pv);
         gx_vfree(&pv);
         b->loading = 0;
         return;
@@ -310,7 +310,7 @@ static void i_show(i_Bound *b, GxVar v)
         free(b->shown);
         b->shown = t;
         if (i != ax_item_index(a))
-            i_ctl_let(b, "ListIndex", gx_vfromi(i, GXV_INTEGER));
+            i_ctl_let(b, "ListIndex", GX_LET, gx_vfromi(i, GXV_INTEGER));
     }
     else
     {
@@ -319,7 +319,7 @@ static void i_show(i_Bound *b, GxVar v)
         if (!i_same(was, t))
         {
             GxVar n = b->how == B_CHECK ? gx_vfromi(atoi(t), GXV_INTEGER) : i_vstr(t);
-            i_ctl_let(b, b->how == B_CAPTION ? "Caption" : b->how == B_TEXT ? "Text" : "Value", n);
+            i_ctl_let(b, b->how == B_CAPTION ? "Caption" : b->how == B_TEXT ? "Text" : "Value", GX_LET, n);
             gx_vfree(&n);
         }
     }
@@ -440,8 +440,14 @@ static int32_t i_load1(i_Bound *b)
     }
     else if (b->how == B_CHECK)
         v = gx_vfromb(0);
+    i_OOPS = 0;
     i_show(b, v);
     gx_vfree(&v);
+    if (i_OOPS)
+    {
+        i_OOPS = 0;
+        gx_reraise();
+    }
     return 0;
 }
 
