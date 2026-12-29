@@ -562,6 +562,11 @@ int aesw_menu_popup(const struct aesw_mitem *it, int n, short x, short y)
     g_mb = 0;                               /* the menu took the button's release */
     if (G)
         G->mbutton = 0;
+    if (g_pick >= 0) {                      /* closed before the script chose (a click elsewhere on the PC): its choice still */
+        KillTimer(owner, 0xA5E1);
+        g_picked = g_pick;
+        g_pick = -1;
+    }
     if (g_picked >= 0) {
         int p = g_picked;
         g_picked = -1;
