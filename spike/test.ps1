@@ -180,7 +180,7 @@ Invoke-Case 'lang' 'wait:400;wshot:t-lang-el.png;wait:700;wshot:t-lang-de.png;wa
 # its OK
 Invoke-Case 'print' 'wait:3000;wshot:t-print.png;key:1C0D;wait:600' @(
     "printers: ok", "setup: ok", "job: ok", "page 1: ok", "page 2: ok", "form's image: ok",
-    "job's end: ok", "file: ok", "thrown away: ok", "dialog: 1 PDF file, pages 2 2-5, copies 3, orientation 2, paper 9, 2970x2100", "ended") 'print.exe' $null @('FAIL')
+    "job's end: ok", "file: ok", "thrown away: ok", "canvas: ok", "canvas's page: ok", "dialog: 1 PDF file, pages 2 2-5, copies 3, orientation 2, paper 9, 2970x2100", "ended") 'print.exe' $null @('FAIL')
 # order.exe -- letters typed at the same moment as a menu's item, its shortcut and the closer: all of them in the edit
 # when Save's and the form's close handler run; an item chosen before letters runs before them
 Invoke-Case 'order' 'wait:900;menu:6;&type:ab;wait:300;type:c;&menu:6;wait:300;type:d;&key:1F13,4;wait:300;type:ef;&close' @(

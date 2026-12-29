@@ -51,7 +51,7 @@ HELLO = [
     # (A13 V6) demo\print.c: a PDF of its pages, AESXCL's own print dialog, Return its OK
     {'name': 'print', 'exe': 'AXPRINT.PRG', 'arg': [], 'script': 'wait:6000;key:1C0D;wait:1500',
      'expect': ['printers: ok', 'setup: ok', 'job: ok', 'page 1: ok', 'page 2: ok', "form's image: ok",
-                "job's end: ok", 'file: ok', 'thrown away: ok', 'dialog: 1 PDF file, pages 2 2-5, copies 3, orientation 2, paper 9, 2970x2100', 'ended'], 'absent': ['FAIL']},
+                "job's end: ok", 'file: ok', 'thrown away: ok', 'canvas: ok', "canvas's page: ok", 'dialog: 1 PDF file, pages 2 2-5, copies 3, orientation 2, paper 9, 2970x2100', 'ended'], 'absent': ['FAIL']},
     # demo\order.c (test.ps1's): letters at the same moment as a menu's item, its shortcut, the closer; then keys in the
     # keyboard's own buffer and the messages in the AES's (no script's order there)
     {'name': 'order', 'exe': 'AXORDER.PRG', 'arg': [],

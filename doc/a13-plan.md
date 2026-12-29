@@ -248,8 +248,8 @@ V6's last part done 2026-12-29: `Printer`, `Printers`, `PrintForm` and `ShowPrin
 pages. `ax_print_win.c` has Windows's printers and dialog, `ax_print_gemx.c` CUPS's (Linux, the BSDs), the browser's
 (the web) and GemX's VDI; "PDF file" is the last printer of every system, its writer AESXCL's own (lines, fills and
 pictures as they are, text as masks at 600 dpi: any font, any script, not searchable). `gx\basic\gxprint.c` is VB6's
-object on it, `gxprinter.c` in gxrt what a program without forms sees of it. gxPascal has no `Printers` unit yet: it can
-be made on the same functions. Tests: `gui\printtest`, `gui\printinput` (Windows), `demo\print.c` in every kit's
+object on it, `gxprinter.c` in gxrt what a program without forms sees of it. gxPascal's `Printers` unit
+is on the same functions (2026-12-30, below). Tests: `gui\printtest`, `gui\printinput` (Windows), `demo\print.c` in every kit's
 tests, gxlsp's. Not tried: a real printer, and GemX's.
 
 V7 begun 2026-12-29 (each part its own decision). First part done: `HScrollBar` and `VScrollBar` are AESXCL's
@@ -300,6 +300,12 @@ With it, two faults: what `Form_Paint` drew was added to itself at each painting
 object's Class_Terminate never came (`gx_enter`, `gx_leaves`: what a procedure releases, known to the run time; no
 slower that can be measured). Tests: `gui\scalestest`, `gui\scalesinput`, `gui\repaintinput`, `errorleaves`, `vb6\about`.
 V7 is complete.
+
+gxPascal's `Printers` done 2026-12-30: Delphi's `Printer` with its `Canvas`, `AssignPrn`, and `Dialogs`' `TPrintDialog` and
+`TPrinterSetupDialog`. A page has a canvas now (`ax_page_canvas`): every `ax_cv_` call drawn on it becomes a step of the
+page, with polygons and clipping as new steps of the PDF writer, Windows's printers and GemX's; C and C++ programs have it
+too. `gx\pascal\gxpprint.c` is the printer, `lang\rtl\printers.pas` the unit. Tests: `gui\prntest`, `demo\print.c`; the
+same pages looked at through Windows's own PDF driver.
 
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what

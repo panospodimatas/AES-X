@@ -185,7 +185,7 @@ Counts of rows above (89 rows, some grouping several components): have 39, parti
 | Hints | partial | Hint property on many descriptors (as `tooltip`); no THintWindow, ShowHint, HintPause, OnHint. AES has no tooltip window; a small topmost window or a G_USERDEF overlay is needed | lib | S | core |
 | TIniFile, TMemIniFile | have | `inifiles.pas`: all Read/Write types, ReadSection(s), ReadSectionValues, EraseSection, DeleteKey, UpdateFile. Missing: TRegIniFile, ReadDate/ReadTime/ReadDateTime/ReadBinaryStream, ReadSubSections | lib | | common |
 | TRegistry | missing | Windows only; on GemX map to a keyed file store | lib | S | rare |
-| TPrinter / Printer | missing | the `printer` unit is Turbo Pascal's `Lst` text file only. VCL's `Printer` (Canvas, BeginDoc/EndDoc, NewPage, PageWidth/PageHeight, Orientation, Printers) absent; GemX prints to PDF by its own dialogs | lib | M | common |
+| TPrinter / Printer | have (2026-12-30) | `printers.pas` on AESXCL's printing: Canvas, BeginDoc/EndDoc/Abort, NewPage, PageWidth/PageHeight, Orientation, Copies, Printers, AssignPrn; `Dialogs`' TPrintDialog and TPrinterSetupDialog made by the program (not in the designer). Missing: Handle, GetPrinter/SetPrinter | lib | M | common |
 | TThread, TCriticalSection, TEvent, Synchronize | missing | no threads in the rtl; AES is single-threaded, a Synchronize queue is needed if added | lib | M | common |
 | Messages (TMessage, Dispatch, Perform, WndProc, `message` methods, CM_/WM_ ids) | missing | used by component writers more than by applications | lib | S | rare |
 | Resources (TResourceStream, `{$R *.res}`, images in resources, string tables) | missing | AES has `.RSC`; the library has its own descriptors | lib | S | rare |

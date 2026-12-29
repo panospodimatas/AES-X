@@ -202,7 +202,7 @@ static COLORREF cref(uint32_t c)
 
 static int is_outline(const struct op *o)
 {
-    return o->type == OP_LINE || o->type == OP_BOX || o->type == OP_CIRCLE || o->type == OP_ELLIPSE || o->type == OP_ARC;
+    return o->type == OP_LINE || o->type == OP_BOX || o->type == OP_CIRCLE || o->type == OP_ELLIPSE || o->type == OP_ARC || o->type == OP_POLY;
 }
 
 /* A dashed line, box, circle or arc: drawn dash by dash, as ax_print.c's PDF has them.  A cosmetic pen's dashes are
@@ -211,11 +211,18 @@ static void dashed(HDC dc, const struct op *o, int dpi)
 {
     static const unsigned char part[5][7] = { { 0 }, { 2, 18, 6 }, { 2, 3, 3 }, { 4, 9, 6, 3, 6 }, { 6, 9, 3, 3, 3, 3, 3 } };
     const unsigned char *d = part[o->style];
-    double x[184], y[184], left = d[1] * dpi / 96.0;
+    double fixed[2 * 184], *x = fixed, *y, left = d[1] * dpi / 96.0;
+    int room = o->type == OP_POLY && o->nxy + 1 > 184 ? o->nxy + 1 : 184;
     int n = 0, at = 0;
+    if (room > 184 && !(x = malloc(sizeof(*x) * 2 * (size_t)room)))
+        return;
+    y = x + room;
     HPEN pen = CreatePen(PS_SOLID, 1, cref(o->color));
     HGDIOBJ old = SelectObject(dc, pen);
-    if (o->type == OP_LINE)
+    if (o->type == OP_POLY) {
+        for (; n < o->nxy + (o->closed != 0); n++)
+            x[n] = o->xy[2 * (n % o->nxy)], y[n] = o->xy[2 * (n % o->nxy) + 1];
+    } else if (o->type == OP_LINE)
         x[0] = o->x1, y[0] = o->y1, x[1] = o->x2, y[1] = o->y2, n = 2;
     else if (o->type == OP_BOX) {
         for (n = 0; n < 5; n++)
@@ -253,6 +260,8 @@ static void dashed(HDC dc, const struct op *o, int dpi)
     }
     SelectObject(dc, old);
     DeleteObject(pen);
+    if (x != fixed)
+        free(x);
 }
 
 static void one(HDC dc, const struct op *o, int dpi)
@@ -268,6 +277,12 @@ static void one(HDC dc, const struct op *o, int dpi)
     SetROP2(dc, o->type != OP_TEXT && o->mode >= 1 && o->mode <= 16 ? o->mode : R2_COPYPEN);
     SetBkMode(dc, TRANSPARENT);
     switch (o->type) {
+    case OP_POLY:
+        if (o->closed)
+            Polygon(dc, (const POINT *)o->xy, o->nxy);     /* (two LONGs a point) */
+        else
+            Polyline(dc, (const POINT *)o->xy, o->nxy);
+        break;
     case OP_PSET: {
         HBRUSH b = CreateSolidBrush(cref(o->color));
         SelectObject(dc, b);
@@ -375,8 +390,14 @@ int axp_page(void *job, const AxPrintSetup *s, const struct op *ops, int n)
         SetWindowExtEx(j->dc, s->dpi, s->dpi, NULL);
         SetViewportExtEx(j->dc, GetDeviceCaps(j->dc, LOGPIXELSX), dy, NULL);
     }
-    for (int i = 0; i < n; i++)
+    for (int i = 0; i < n; i++) {
+        int was = ops[i].clip ? SaveDC(j->dc) : 0;
+        if (was)
+            IntersectClipRect(j->dc, ops[i].cx1, ops[i].cy1, ops[i].cx2, ops[i].cy2);
         one(j->dc, &ops[i], s->dpi);
+        if (was)
+            RestoreDC(j->dc, was);
+    }
     if (EndPage(j->dc) <= 0)
         j->failed = 1;
     return !j->failed;

@@ -93,7 +93,7 @@ CASES.append(('folder', 'env=AXTRACE=1&scheme=light&steps=' + FOLDER_STEPS,
 # A13 V6: a PDF of a program's pages (demo\print.c), AESXCL's own print dialog, Return its OK
 CASES.append(('print', 'env=AXTRACE=1&scheme=light&inject=' + 'wait:3000;key:1C0D;wait:1000',
               ['printers: ok', 'setup: ok', 'job: ok', 'page 1: ok', 'page 2: ok', "form's image: ok",
-               "job's end: ok", 'file: ok', 'thrown away: ok', 'dialog: 1 PDF file, pages 2 2-5, copies 3, orientation 2, paper 9, 2970x2100', 'ended'],
+               "job's end: ok", 'file: ok', 'thrown away: ok', 'canvas: ok', "canvas's page: ok", 'dialog: 1 PDF file, pages 2 2-5, copies 3, orientation 2, paper 9, 2970x2100', 'ended'],
               ['FAIL', '~error:'], 60, 'print', 'AESXCL: ended'))
 # letters typed at the same moment as a menu's item chosen, its key and the closer (demo\order.c, test.ps1's case)
 CASES.append(('ax:order', 'env=AXTRACE=1&scheme=light&inject=' + quote(      # (ax:, its query quoted here)

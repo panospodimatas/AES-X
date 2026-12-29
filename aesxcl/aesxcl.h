@@ -898,6 +898,9 @@ int ax_printer_setup(const char *name, AxPrintSetup *s);
 AxControl *ax_page_new(void);                               /* a page to draw on: no window, no form of the program's */
 void ax_page_size(AxControl *page, int w, int h, int dpi);
 void ax_page_free(AxControl *page);
+/* the same page by a canvas's calls (ax_cv_*, the page's: it frees it), as Delphi's Printer.Canvas: a font's points are
+ * the paper's, sizes the printer's pixels; what it draws is kept as steps, so no pixel can be read */
+AxCanvas *ax_page_canvas(AxControl *page);
 
 typedef struct AxPrintJob AxPrintJob;
 AxPrintJob *ax_print_begin(const char *name, const char *file, const char *title, const AxPrintSetup *s);   /* NULL: not printed */

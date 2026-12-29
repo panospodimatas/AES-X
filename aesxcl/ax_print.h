@@ -8,7 +8,7 @@
 #include <stdint.h>
 #include "aesxcl.h"
 
-enum { OP_PSET, OP_LINE, OP_CIRCLE, OP_TEXT, OP_BOX, OP_ELLIPSE, OP_ARC, OP_IMAGE };
+enum { OP_PSET, OP_LINE, OP_CIRCLE, OP_TEXT, OP_BOX, OP_ELLIPSE, OP_ARC, OP_IMAGE, OP_POLY };
 struct op {
     int type, x1, y1, x2, y2, r, width, fill;   /* a box: its corners; an ellipse, an arc: centre x1, y1, radii x2, y2 */
     uint32_t color, fill_color;
@@ -22,12 +22,17 @@ struct op {
     int points, fstyle;
     double scale;                           /* a printer's page: its pixels to a screen's (dpi / 96); 0: 1 */
     int pixels;                             /* the VDI has it not: drawn as pixels */
+    int *xy, nxy, closed;                   /* a polygon (closed) or a polyline: x, y, x, y ...; one without an outline
+                                             * fills to its corners, not through them (a rectangle's right, bottom) */
+    int clip, cx1, cy1, cx2, cy2;           /* drawn in this rectangle alone (its right and bottom outside) */
 };
 
 /* a step drawn on a canvas (ax_desc.c) */
 void ax_op_canvas(AxCanvas *cv, const struct op *o);
 /* a page's steps */
 const struct op *ax_page_ops(const AxControl *page, int *n);
+struct op *ax_page_step(AxControl *page, int type);         /* a new one, its last */
+void ax_cv_set_page(AxCanvas *cv, AxControl *page, int w, int h, int dpi);   /* (ax_canvas.c) */
 
 /* ---- a system's printers ---- */
 

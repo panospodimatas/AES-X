@@ -79,6 +79,23 @@ A form with `FormStyle = fsMDIForm` holds the forms with `fsMDIChild` (A13 V7), 
 `TSheet.Create(Application)` shows one more; `MDIChildCount`, `MDIChildren[I]`, `ActiveMDIChild`, `Cascade`, `Tile` with
 `TileMode`, `ArrangeIcons`, `Next`, `Previous`; `WindowMenu` is the menu item with the list of them; a child closed is
 minimized unless its `OnClose` says `caFree`. In C: `ax_set_form_style`, `ax_mdi_*`.
+Printing is Delphi's `Printers` (A13), or `ax_page_canvas` and `ax_print_*` in C and C++:
+
+```pascal
+Printer.BeginDoc;
+Printer.Canvas.Font.Size := 24;
+Printer.Canvas.TextOut(Printer.XDPI, Printer.YDPI, 'an inch from the corner');
+Printer.NewPage;
+Printer.Canvas.Rectangle(100, 100, Printer.PageWidth - 100, 600);
+Printer.EndDoc;
+```
+
+The canvas is in the printer's pixels, `XDPI` of them an inch (there is no `Handle` for `GetDeviceCaps`); a font's `Size`
+is points on paper. `Printers`, `PrinterIndex`, `PrinterName`, `Orientation`, `Copies`, `Title`, `Abort` and `AssignPrn` as
+in Delphi; `PaperSize` is Windows's number of the paper (9 A4). Every system's last printer is "PDF file": it writes
+`Printer.FileName`, or asks for the file. `TPrintDialog` and `TPrinterSetupDialog` (`Dialogs`) are made by the program;
+their choice is `Printer`'s.
+
 A Basic form is `name.frm` (its code) and `name.xfm` (the form), a user control (A13 V7) `name.ctl` and `name.xfm`. A VB6 project goes through `vbimport` first, a
 Delphi one through `dfmimport`:
 

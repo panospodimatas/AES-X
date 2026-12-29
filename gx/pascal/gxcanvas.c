@@ -69,9 +69,12 @@ void npc_changed(void *canvas, void (*fn)(void *data), void *data)
 void npc_state(void *canvas, int32_t pencolor, int32_t penwidth, int32_t penstyle, int32_t brushcolor, int32_t brushstyle, GxStr fontname, double fontsize, int32_t fontstyle, int32_t fontcolor)
 {
     AxCanvas *cv = CV(canvas);
+    const char *font = gx_cstr(fontname);
+    if (strcmp(font, "default") == 0)       /* (TFont's own word for the system's) */
+        font = "";
     ax_cv_pen(cv, i_rgb(pencolor), penwidth, penstyle);
     ax_cv_brush(cv, i_rgb(brushcolor), brushstyle);
-    ax_cv_font(cv, gx_cstr(fontname), fontsize, fontstyle, i_rgb(fontcolor));
+    ax_cv_font(cv, font, fontsize, fontstyle, i_rgb(fontcolor));
 }
 
 void npc_modes(void *canvas, int32_t penmode, int32_t copymode)

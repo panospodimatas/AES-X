@@ -431,6 +431,7 @@ typedef struct nptext_s
        read comes from get (a character, or -1 at the end); np_text_hook sets them */
     void (*put)(const char *s, intptr_t n);
     int32_t (*get)(void);
+    void (*event)(int32_t opened);  /* np_text_events */
 } NPText;
 
 extern NPText np_input;
@@ -479,6 +480,8 @@ void np_read_ss(NPText *t, uint8_t *s, int32_t max);
 void np_readln(NPText *t);
 /* AssignCrt and the like: t written to put and read from get (NULL: the file again) */
 void np_text_hook(NPText *t, void *put, void *get);
+/* the device told of Rewrite (1: before the first is written) and CloseFile (0) */
+void np_text_events(NPText *t, void *event);
 /* Free Pascal's WriteStr(S, ...): Write to a text whose writing becomes S */
 void np_writestr_begin(NPText *t);
 GxStr np_writestr_end(NPText *t);

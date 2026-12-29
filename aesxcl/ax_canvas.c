@@ -17,6 +17,7 @@
 #include "look.h"
 #include "ax_text.h"
 #include "axlook.h"
+#include "ax_print.h"
 
 struct AxCanvas {
     uint32_t pencolor;
@@ -39,6 +40,8 @@ struct AxCanvas {
     void (*changed)(void *data);
     void *data;
     int orphan;                             /* its control freed while it painted: freed as the paint ends */
+    AxControl *page;                        /* a printer's page (w x h): what is drawn becomes its steps, no pixels */
+    double pscale;                          /* its pixels to a screen's (dpi / 96), for its texts */
 };
 
 /* ---- colours ------------------------------------------------------------------------------------------------- */
@@ -79,11 +82,17 @@ static uint32_t rop(uint32_t table, uint32_t p, uint32_t s, uint32_t d)
     return r & 0x00FFFFFFu;
 }
 
-/* TPenMode as GDI's R2_ code's table over (pen, picture), widened to (p, s, d) with s the pen */
-static uint32_t pen_table(int mode)
+/* TPenMode as GDI's R2_ code (VB6's DrawMode) */
+static int pen_r2(int mode)
 {
     static const unsigned char r2[] = { 1, 16, 11, 6, 13, 4, 14, 5, 12, 3, 15, 2, 9, 8, 7, 10 };
-    uint32_t t = mode >= 0 && mode < 16 ? (uint32_t)(r2[mode] - 1) : 12, table = 0;
+    return mode >= 0 && mode < 16 ? r2[mode] : 13;
+}
+
+/* its table over (pen, picture), widened to (p, s, d) with s the pen */
+static uint32_t pen_table(int mode)
+{
+    uint32_t t = (uint32_t)(pen_r2(mode) - 1), table = 0;
     for (uint32_t k = 0; k < 8; ++k) {
         uint32_t i = ((k & 2) ? 2u : 0) | (k & 1);
         if (t & (1u << i))
@@ -105,6 +114,56 @@ static void font_of(const AxCanvas *cv, const char **name, double *points)
     }
     if (*points <= 0)
         *points = 9;
+    if (cv->page)
+        *points *= cv->pscale;
+}
+
+/* ---- a printer's page ---------------------------------------------------------------------------------------- */
+
+void ax_cv_set_page(AxCanvas *cv, AxControl *page, int w, int h, int dpi)
+{
+    if (cv)
+        cv->page = page, cv->w = w, cv->h = h, cv->pscale = dpi / 96.0;
+}
+
+/* a new step of the page with the canvas's pen and brush */
+static struct op *step(AxCanvas *cv, int type, int fill, int frame)
+{
+    struct op *o = ax_page_step(cv->page, type);
+    o->color = rgb(cv->pencolor), o->width = cv->penwidth, o->style = frame ? cv->penstyle : AX_PSCLEAR;
+    o->mode = pen_r2(cv->penmode);
+    o->fill = fill && cv->brushstyle != AX_BSCLEAR, o->fill_color = rgb(cv->brushcolor);
+    o->rop = AX_CMSRCCOPY;
+    o->clip = cv->clip, o->cx1 = cv->cx1, o->cy1 = cv->cy1, o->cx2 = cv->cx2, o->cy2 = cv->cy2;
+    return o;
+}
+
+static void step_poly(AxCanvas *cv, const int *xy, int n, int closed, int fill, int frame)
+{
+    int *to = malloc(sizeof(int) * 2 * (size_t)n);
+    if (!to)
+        return;
+    memcpy(to, xy, sizeof(int) * 2 * (size_t)n);
+    struct op *o = step(cv, OP_POLY, fill && closed, frame);
+    o->xy = to, o->nxy = n, o->closed = closed;
+}
+
+static void step_fill(AxCanvas *cv, int x1, int y1, int x2, int y2, uint32_t color)
+{
+    const int xy[8] = { x1, y1, x2, y1, x2, y2, x1, y2 };
+    uint32_t was = cv->brushcolor;
+    int style = cv->brushstyle, mode = cv->penmode;
+    cv->brushcolor = color, cv->brushstyle = AX_BSSOLID, cv->penmode = AX_PMCOPY;
+    step_poly(cv, xy, 4, 1, 1, 0);
+    cv->brushcolor = was, cv->brushstyle = style, cv->penmode = mode;
+}
+
+/* w x h pixels (malloc'd: the step's now) into a rectangle */
+static void step_image(AxCanvas *cv, int x, int y, int width, int height, uint32_t *px, int w, int h, uint32_t rop3)
+{
+    struct op *o = step(cv, OP_IMAGE, 0, 0);
+    o->x1 = x, o->y1 = y, o->x2 = width, o->y2 = height;
+    o->px = px, o->r = w, o->fill = h, o->rop = rop3;
 }
 
 /* ---- the picture drawn on ------------------------------------------------------------------------------------ */
@@ -298,7 +357,7 @@ static void outline(Target *g, const double *x, const double *y, int n, int clos
 void ax_cv_shape(AxCanvas *cv, int kind, int x1, int y1, int x2, int y2, int rx, int ry, int fill, int frame)
 {
     Target g;
-    if (!cv || !target(cv, &g))
+    if (!cv || (!target(cv, &g) && !cv->page))
         return;
     if (x2 < x1) {
         int t = x1;
@@ -307,6 +366,27 @@ void ax_cv_shape(AxCanvas *cv, int kind, int x1, int y1, int x2, int y2, int rx,
     if (y2 < y1) {
         int t = y1;
         y1 = y2, y2 = t;
+    }
+    if (cv->page) {
+        if (x1 == x2 || y1 == y2)
+            return;
+        if (kind == 2) {
+            double px[132], py[132];
+            int n = round_points(x1, y1, x2 - (frame != 0), y2 - (frame != 0), (rx > x2 - x1 ? x2 - x1 : rx) / 2.0,
+                                 (ry > y2 - y1 ? y2 - y1 : ry) / 2.0, px, py, 132), xy[2 * 132];
+            for (int i = 0; i < n; i++)
+                xy[2 * i] = (int)lround(px[i]), xy[2 * i + 1] = (int)lround(py[i]);
+            step_poly(cv, xy, n, 1, fill, frame);
+        } else if (kind == 0 && (!frame || cv->penstyle == AX_PSCLEAR)) {
+            const int xy[8] = { x1, y1, x2, y1, x2, y2, x1, y2 };
+            step_poly(cv, xy, 4, 1, fill, 0);
+        } else {
+            struct op *o = step(cv, kind ? OP_ELLIPSE : OP_BOX, fill, frame);
+            o->x1 = x1, o->y1 = y1, o->x2 = x2 - 1, o->y2 = y2 - 1;
+            if (kind)                       /* (its centre and its radii) */
+                o->x2 = (x2 - 1 - x1) / 2, o->y2 = (y2 - 1 - y1) / 2, o->x1 += o->x2, o->y1 += o->y2;
+        }
+        return;
     }
     int f = fill && cv->brushstyle != AX_BSCLEAR, s = frame && cv->penstyle != AX_PSCLEAR;
     uint32_t brush = rgb(cv->brushcolor);
@@ -375,7 +455,7 @@ void ax_cv_control(AxCanvas *cv, uint32_t back)
 
 void ax_cv_set_size(AxCanvas *cv, int width, int height)
 {
-    if (!cv)
+    if (!cv || cv->page)                    /* (a page's: ax_page_size) */
         return;
     width = width < 0 ? 0 : width, height = height < 0 ? 0 : height;
     if (width == cv->w && height == cv->h && (cv->px || !width || !height))
@@ -429,6 +509,11 @@ void ax_cv_line_to(AxCanvas *cv, int x, int y)
 void ax_cv_line(AxCanvas *cv, int x1, int y1, int x2, int y2)
 {
     Target g;
+    if (cv && cv->page) {
+        struct op *o = step(cv, OP_LINE, 0, 1);
+        o->x1 = x1, o->y1 = y1, o->x2 = x2, o->y2 = y2;
+        return;
+    }
     if (!cv || !target(cv, &g))
         return;
     line(&g, x1, y1, x2, y2, 0);
@@ -488,6 +573,8 @@ void ax_cv_focus_rect(AxCanvas *cv, int x1, int y1, int x2, int y2)
 static void canvas_poly(AxCanvas *cv, const int *xy, int n, int closed)
 {
     Target g;
+    if (cv && cv->page && n > 0 && xy)
+        step_poly(cv, xy, n, closed, 1, 1);
     if (!cv || n <= 0 || !xy || !target(cv, &g))
         return;
     double *x = malloc(sizeof(double) * (size_t)n), *y = malloc(sizeof(double) * (size_t)n);
@@ -516,11 +603,11 @@ static void arc(AxCanvas *cv, int kind, int x1, int y1, int x2, int y2, int x3, 
     double a = atan2(cy - y3, x3 - cx), b = atan2(cy - y4, x4 - cx), sweep = b - a;
     while (sweep <= 0)
         sweep += 2 * 3.14159265358979;
-    int xy[2 * 52], n = 0;
+    int xy[2 * 196], n = 0, parts = cv->page ? 192 : 48;       /* (paper's radii are thousands of pixels) */
     if (kind == 1)
         xy[2 * n] = (int)cx, xy[2 * n + 1] = (int)cy, n++;
-    for (int i = 0; i <= 48; i++) {
-        double t = a + sweep * i / 48;
+    for (int i = 0; i <= parts; i++) {
+        double t = a + sweep * i / parts;
         xy[2 * n] = (int)floor(cx + rx * cos(t)), xy[2 * n + 1] = (int)floor(cy - ry * sin(t)), n++;
     }
     if (kind == 0) {
@@ -574,6 +661,17 @@ static void text_line(AxCanvas *cv, const Target *g, int x, int y, const char *s
     double pts;
     int w = 0, h = 0;
     font_of(cv, &name, &pts);
+    if (cv->page) {
+        ax_text_extent(name, pts, cv->fontstyle, s, &w, &h, NULL);
+        if (brush && cv->brushstyle != AX_BSCLEAR)
+            step_fill(cv, x, y, x + w, y + h, cv->brushcolor);
+        struct op *o = step(cv, OP_TEXT, 0, 0);
+        o->x1 = x, o->y1 = y, o->color = rgb(cv->fontcolor), o->text = malloc(strlen(s) + 1);
+        strcpy(o->text, s);
+        snprintf(o->font, sizeof(o->font), "%s", name);
+        o->points = 1, o->scale = pts, o->fstyle = cv->fontstyle;
+        return;
+    }
     unsigned char *cov = ax_text_coverage(name, pts, cv->fontstyle, s, &w, &h);
     if (brush && cv->brushstyle != AX_BSCLEAR)
         for (int yy = 0; yy < h; yy++)
@@ -601,7 +699,7 @@ static void text_line(AxCanvas *cv, const Target *g, int x, int y, const char *s
 void ax_cv_text_out(AxCanvas *cv, int x, int y, const char *s)
 {
     Target g;
-    if (!cv || !s || !*s || !target(cv, &g))
+    if (!cv || !s || !*s || (!target(cv, &g) && !cv->page))
         return;
     text_line(cv, &g, x, y, s, 1);
     changed(cv);
@@ -713,7 +811,7 @@ void ax_cv_text_rect(AxCanvas *cv, int x1, int y1, int x2, int y2, const char *s
             a = a > cx1 ? a : cx1, b = b > cy1 ? b : cy1, c = c < cx2 ? c : cx2, d = d < cy2 ? d : cy2;
         ax_cv_clip(cv, a, b, c, d);
     }
-    if (target(cv, &g)) {
+    if (target(cv, &g) || cv->page) {
         char **lines;
         int n = text_lines(cv, s, x2 - x1, format, &lines), lh = ax_cv_text_height(cv, "");
         int y = (format & AX_TFBOTTOM) ? y2 - n * lh : (format & AX_TFVCENTER) ? y1 + (y2 - y1 - n * lh) / 2 : y1;
@@ -739,6 +837,18 @@ void ax_cv_text_rect(AxCanvas *cv, int x1, int y1, int x2, int y2, const char *s
 static void blit(AxCanvas *cv, int dx, int dy, int dw, int dh, const AxCanvas *s, int sx, int sy, int sw, int sh)
 {
     Target g;
+    if (cv && cv->page && s && s->px && sw > 0 && sh > 0 && dw > 0 && dh > 0) {
+        uint32_t *px = calloc((size_t)sw * (size_t)sh, sizeof(*px));     /* (outside the picture: clear) */
+        for (int y = 0; px && y < sh; y++)
+            for (int x = 0; x < sw; x++)
+                if (sx + x >= 0 && sy + y >= 0 && sx + x < s->w && sy + y < s->h) {
+                    uint32_t v = s->px[(size_t)(sy + y) * (size_t)s->w + (size_t)(sx + x)];
+                    px[(size_t)y * (size_t)sw + (size_t)x] = v >> 24 >= 128 ? 0xFF000000u | v : 0;
+                }
+        if (px)
+            step_image(cv, dx, dy, dw, dh, px, sw, sh, cv->copymode);
+        return;
+    }
     if (!cv || !s || !s->px || sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0 || !target(cv, &g))
         return;
     uint32_t *src = malloc(sizeof(uint32_t) * (size_t)s->w * (size_t)s->h);     /* (it may be this canvas) */
@@ -785,6 +895,14 @@ void ax_cv_image(AxCanvas *cv, int x1, int y1, int x2, int y2, const uint32_t *a
 {
     Target g;
     int dw = x2 - x1, dh = y2 - y1;
+    if (cv && cv->page && argb && w > 0 && h > 0 && dw > 0 && dh > 0) {
+        uint32_t *px = malloc(sizeof(*px) * (size_t)w * (size_t)h);
+        if (px) {
+            memcpy(px, argb, sizeof(*px) * (size_t)w * (size_t)h);
+            step_image(cv, x1, y1, dw, dh, px, w, h, AX_CMSRCCOPY);
+        }
+        return;
+    }
     if (!cv || !argb || w <= 0 || h <= 0 || dw <= 0 || dh <= 0 || !target(cv, &g))
         return;
     for (int y = 0; y < dh; y++) {
@@ -801,6 +919,10 @@ void ax_cv_image(AxCanvas *cv, int x1, int y1, int x2, int y2, const uint32_t *a
 void ax_cv_fill_alpha(AxCanvas *cv, int x1, int y1, int x2, int y2, uint32_t argb)
 {
     Target g;
+    if (cv && cv->page) {
+        ax_cv_image(cv, x1, y1, x2, y2, &argb, 1, 1);
+        return;
+    }
     if (!cv || !target(cv, &g))
         return;
     for (int y = y1; y < y2; y++)
@@ -815,20 +937,30 @@ void ax_cv_fill_alpha(AxCanvas *cv, int x1, int y1, int x2, int y2, uint32_t arg
 void ax_cv_gradient(AxCanvas *cv, int x1, int y1, int x2, int y2, uint32_t from, uint32_t to, int vertical)
 {
     Target g;
-    if (!cv || x2 <= x1 || y2 <= y1 || !target(cv, &g))
+    if (!cv || x2 <= x1 || y2 <= y1 || (!target(cv, &g) && !cv->page))
         return;
-    uint32_t a = rgb(from), b = rgb(to);
+    uint32_t a = rgb(from), b = rgb(to), band[256];
     int n = vertical ? y2 - y1 : x2 - x1;
+    if (cv->page && n > 256)                /* (as many steps as a colour has) */
+        n = 256;
     for (int i = 0; i < n; i++) {
         double t = n > 1 ? (double)i / (n - 1) : 0;
         uint32_t c = (uint32_t)(((a >> 16) & 255) + (((int)((b >> 16) & 255) - (int)((a >> 16) & 255)) * t)) << 16 |
                      (uint32_t)(((a >> 8) & 255) + (((int)((b >> 8) & 255) - (int)((a >> 8) & 255)) * t)) << 8 |
                      (uint32_t)((a & 255) + (((int)(b & 255) - (int)(a & 255)) * t));
+        if (cv->page) {
+            band[i] = 0xFF000000u | c;
+            continue;
+        }
         for (int j = vertical ? x1 : y1; j < (vertical ? x2 : y2); j++) {
             uint32_t *p = vertical ? at(&g, j, y1 + i) : at(&g, x1 + i, j);
             if (p)
                 *p = 0xFF000000u | c;
         }
+    }
+    if (cv->page) {
+        ax_cv_image(cv, x1, y1, x2, y2, band, vertical ? 1 : n, vertical ? n : 1);
+        return;
     }
     changed(cv);
 }
@@ -843,6 +975,8 @@ uint32_t ax_cv_pixel(const AxCanvas *cv, int x, int y)
 void ax_cv_set_pixel(AxCanvas *cv, int x, int y, uint32_t color)
 {
     Target g;
+    if (cv && cv->page)
+        step_fill(cv, x, y, x + 1, y + 1, color);
     if (!cv || !target(cv, &g))
         return;
     uint32_t *p = at(&g, x, y);         /* (Pixels[]: as it is) */
@@ -854,7 +988,7 @@ void ax_cv_set_pixel(AxCanvas *cv, int x, int y, uint32_t color)
 int ax_cv_load(AxCanvas *cv, const char *path)
 {
     int w, h;
-    uint32_t *px = cv && path ? ax_load_argb(path, &w, &h) : NULL;
+    uint32_t *px = cv && !cv->page && path ? ax_load_argb(path, &w, &h) : NULL;
     if (!px)
         return 0;
     free(cv->px);
@@ -865,7 +999,7 @@ int ax_cv_load(AxCanvas *cv, const char *path)
 
 void ax_cv_assign(AxCanvas *cv, const AxCanvas *src)
 {
-    if (!cv || cv == src)
+    if (!cv || cv == src || cv->page)
         return;
     free(cv->px);
     cv->px = NULL, cv->w = cv->h = 0;

@@ -578,6 +578,7 @@ struct pbxdata {
     int own_font, points, fstyle;           /* a form's: its FontName ... (its controls keep theirs) */
     char font[64];
     int page_w, page_h, dpi;                /* (A13 V6) a printer's page (ax_page_new): its size; 0: none */
+    AxCanvas *page_cv;                      /* its canvas (ax_page_canvas) */
     struct painter *painter;                /* (A13 V7) its OnPaint is at work */
     /* a form's, over the ops: what its OnPaint drew (the first nlayer), then what was drawn since; the next OnPaint
      * has the first replaced and the rest kept, under its own */
@@ -611,7 +612,7 @@ static void pbx_init(AxControl *c)
 static void ops_free(struct op *ops, int n)
 {
     for (int i = 0; i < n; i++)
-        free(ops[i].text), free(ops[i].px);
+        free(ops[i].text), free(ops[i].px), free(ops[i].xy);
 }
 
 static void pbx_cls(struct pbxdata *d)
@@ -754,12 +755,29 @@ void ax_page_size(AxControl *page, int w, int h, int dpi)
 {
     struct pbxdata *d = surface(page, 1);
     d->page_w = w, d->page_h = h, d->dpi = dpi > 0 ? dpi : 96;
+    ax_cv_set_page(d->page_cv, page, w, h, d->dpi);
+}
+
+AxCanvas *ax_page_canvas(AxControl *page)
+{
+    struct pbxdata *d = surface(page, 1);
+    if (d && !d->page_cv) {
+        d->page_cv = ax_cv_new(0, 0);
+        ax_cv_set_page(d->page_cv, page, d->page_w, d->page_h, d->dpi);
+    }
+    return d ? d->page_cv : NULL;
+}
+
+struct op *ax_page_step(AxControl *page, int type)
+{
+    return pbx_op(page, type);
 }
 
 void ax_page_free(AxControl *page)
 {
     if (!page)
         return;
+    ax_cv_free(surface(page, 1)->page_cv);
     ax_surface_free(page);
     free(page->f);
     free(page);
@@ -832,7 +850,17 @@ void ax_op_canvas(AxCanvas *cv, const struct op *o)
     ax_cv_pen(cv, o->color, o->width, style);
     ax_cv_pen_mode(cv, pen_mode_of(o->mode));
     ax_cv_brush(cv, o->fill_color, AX_BSSOLID);
+    if (o->clip)
+        ax_cv_clip(cv, o->cx1, o->cy1, o->cx2, o->cy2);
     switch (o->type) {
+    case OP_POLY:
+        if (!o->fill)
+            ax_cv_brush(cv, o->fill_color, AX_BSCLEAR);
+        if (o->closed)
+            ax_cv_polygon(cv, o->xy, o->nxy);
+        else
+            ax_cv_polyline(cv, o->xy, o->nxy);
+        break;
     case OP_PSET: {
         int s = o->width < 1 ? 1 : o->width;
         ax_cv_brush(cv, o->color, AX_BSSOLID);
@@ -898,6 +926,8 @@ void ax_op_canvas(AxCanvas *cv, const struct op *o)
         }
         break;
     }
+    if (o->clip)
+        ax_cv_unclip(cv);
 }
 
 /* its picture as it is now: only what was drawn since the last time is added */
@@ -1009,7 +1039,7 @@ void ax_surface_draw(AxControl *c, short x, short y, short w, short h)
 static int ops_same(const struct op *a, const struct op *b)
 {
     struct op x = *a, y = *b;
-    x.text = y.text = NULL, x.px = y.px = NULL;
+    x.text = y.text = NULL, x.px = y.px = NULL;     /* (xy: a printer's page's alone) */
     return !memcmp(&x, &y, sizeof(x)) && !a->text == !b->text && (!a->text || !strcmp(a->text, b->text)) && !a->px == !b->px
         && (!a->px || !memcmp(a->px, b->px, (size_t)a->r * (size_t)a->fill * sizeof(*a->px)));
 }

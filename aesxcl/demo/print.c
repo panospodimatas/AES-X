@@ -32,14 +32,22 @@ static void number(AxControl *page, const char *name, int n)
 static int pdf(const char *name, int *pages)
 {
     FILE *f = fopen(name, "rb");
-    static char b[65536];
-    size_t n = f ? fread(b, 1, sizeof(b) - 1, f) : 0;
+    static char b[8192];
+    size_t n, had = 0, all = 0;
+    int is = 0;
+    *pages = 0;
+    while (f && (n = fread(b + had, 1, sizeof(b) - had, f)) > 0) {
+        if (!all)
+            is = n > 100 && !memcmp(b, "%PDF-1.", 7);
+        all += n, n += had;
+        for (size_t i = 0; i + 11 <= n; i++)
+            *pages += !memcmp(b + i, "/Type/Page/", 11);
+        had = n < 10 ? n : 10;              /* (one between two pieces) */
+        memmove(b, b + n - had, had);
+    }
     if (f)
         fclose(f);
-    *pages = 0;
-    for (size_t i = 0; i + 11 < n; i++)
-        *pages += !memcmp(b + i, "/Type/Page/", 11);
-    return n > 100 && !memcmp(b, "%PDF-1.", 7);
+    return is;
 }
 
 static void Pages(void)
@@ -83,6 +91,33 @@ static void Pages(void)
     ax_print_page(j, page, &s);
     ax_print_end(j, 0);
     check("thrown away", !pdf("gone.pdf", &pages));
+    /* the page's canvas: everything one draws, what is not on it clipped away */
+    AxCanvas *cv = ax_page_canvas(page), *pic = ax_cv_new(4, 3);
+    int d = s.dpi, tw, th, big;
+    const int poly[] = { d, d, d * 2, d * 2, d, d * 2, d * 2, d };
+    ax_cv_font(cv, "", 12, 0, 0);
+    ax_cv_text_size(cv, "Ag", &tw, &th);
+    ax_cv_font(cv, "", 24, 0, 0);
+    big = ax_cv_text_height(cv, "Ag");
+    check("canvas", cv == ax_page_canvas(page) && ax_cv_width(cv) == s.page_w && ax_cv_height(cv) == s.page_h &&
+                        ax_cv_pixel(cv, 0, 0) == AX_CLNONE && tw > 0 && th > d / 8 && big > th * 3 / 2 && big < th * 5 / 2);
+    ax_cv_pen(cv, 0x000000, d / 50, AX_PSSOLID), ax_cv_brush(cv, 0x00FFFF, AX_BSSOLID);
+    ax_cv_polygon(cv, poly, 4), ax_cv_rectangle(cv, d * 3, d, d * 4, d * 2), ax_cv_ellipse(cv, d * 5, d, d * 6, d * 2);
+    ax_cv_round_rect(cv, d, d * 3, d * 2, d * 4, d / 4, d / 4), ax_cv_pie(cv, d * 3, d * 3, d * 4, d * 4, d * 4, d * 3, d * 3, d * 3);
+    ax_cv_chord(cv, d * 5, d * 3, d * 6, d * 4, d * 6, d * 3, d * 5, d * 3), ax_cv_arc(cv, d, d * 5, d * 2, d * 6, d * 2, d * 5, d, d * 5);
+    ax_cv_clip(cv, d * 3, d * 5, d * 4, d * 6);
+    ax_cv_fill_rect(cv, 0, 0, d * 7, d * 9), ax_cv_text_out(cv, d * 3 - tw, d * 5, "clipped on both sides, left and right");
+    ax_cv_unclip(cv);
+    ax_cv_text_rect(cv, d * 5, d * 5, d * 7, d * 6, "words wrapped in a rectangle", AX_TFWORDBREAK | AX_TFCENTER);
+    ax_cv_gradient(cv, d, d * 7, d * 2, d * 8, 0xFF0000, 0x0000FF, 1), ax_cv_fill_alpha(cv, d * 3, d * 7, d * 4, d * 8, 0x8000FF00);
+    ax_cv_brush(pic, 0xFF0000, AX_BSSOLID), ax_cv_fill_rect(pic, 0, 0, 2, 3);
+    ax_cv_stretch_draw(cv, d * 5, d * 7, d * 6, d * 8, pic);
+    j = ax_print_begin(AX_PDF_PRINTER, "canvas.pdf", "x", &s);
+    int ok = ax_print_page(j, page, &s);
+    check("canvas's page", ax_print_end(j, 1) && ok && pdf("canvas.pdf", &pages) && pages == 1);
+    if (!getenv("AXPRINT_KEEP"))
+        remove("canvas.pdf");
+    ax_cv_free(pic);
     ax_page_free(page);
 }
 

@@ -333,7 +333,7 @@ void *axp_begin(const char *name, const char *title, const AxPrintSetup *s)
 static void page_free(struct page *p)
 {
     for (int i = 0; i < p->n; i++)
-        free(p->ops[i].text), free(p->ops[i].px);
+        free(p->ops[i].text), free(p->ops[i].px), free(p->ops[i].xy);
     free(p);
 }
 
@@ -348,9 +348,15 @@ int axp_page(void *job, const AxPrintSetup *s, const struct op *ops, int n)
     for (; p->n < n && ok; p->n++) {        /* (the steps' own texts and pictures: the page is emptied after this) */
         struct op *o = &p->ops[p->n];
         const struct op *from = &ops[p->n];
-        *o = *from, o->text = NULL, o->px = NULL;
+        *o = *from, o->text = NULL, o->px = NULL, o->xy = NULL;
         if (from->text)
             ok = (o->text = strdup(from->text)) != NULL;
+        if (from->xy && ok) {
+            size_t size = 2 * (size_t)from->nxy * sizeof(*from->xy);
+            ok = (o->xy = malloc(size)) != NULL;
+            if (ok)
+                memcpy(o->xy, from->xy, size);
+        }
         if (from->px && ok) {
             size_t size = (size_t)from->r * (size_t)from->fill * sizeof(*from->px);
             ok = (o->px = malloc(size ? size : 1)) != NULL;

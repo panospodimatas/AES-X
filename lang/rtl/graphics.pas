@@ -106,6 +106,7 @@ type
     FSize: Integer;
     FColor: TColor;
     FStyle: TFontStyles;
+    FPixelsPerInch: Integer;
     procedure SetName(const Value: TFontName);
     procedure SetSize(Value: Integer);
     procedure SetColor(Value: TColor);
@@ -117,8 +118,10 @@ type
     procedure Assign(Source: TPersistent); override;
     property Name: TFontName read FName write SetName;
     property Size: Integer read FSize write SetSize;
-    { pixels, negative as Delphi's (96 dots an inch) }
+    { pixels, negative as Delphi's (PixelsPerInch of them an inch) }
     property Height: Integer read GetHeight write SetHeight;
+    { 96; the printer's own for Printer.Canvas.Font }
+    property PixelsPerInch: Integer read FPixelsPerInch write FPixelsPerInch;
     property Color: TColor read FColor write SetColor;
     property Style: TFontStyles read FStyle write SetStyle;
   end;
@@ -382,6 +385,7 @@ begin
   FName := 'default';
   FSize := 9;
   FColor := clWindowText;
+  FPixelsPerInch := 96;
 end;
 
 procedure TFont.Assign(Source: TPersistent);
@@ -424,14 +428,14 @@ end;
 
 function TFont.GetHeight: Integer;
 begin
-  Result := -(FSize * 96 + 36) div 72;
+  Result := -((FSize * FPixelsPerInch + 36) div 72);
 end;
 
 procedure TFont.SetHeight(Value: Integer);
 begin
   if Value < 0 then
     Value := -Value;
-  FSize := (Value * 72 + 48) div 96;
+  FSize := (Value * 72 + FPixelsPerInch div 2) div FPixelsPerInch;
   Changed;
 end;
 

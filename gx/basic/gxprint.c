@@ -103,7 +103,7 @@ static void i_ready(i_Prn *p)
 /* ---- the job --------------------------------------------------------------------------------------------------- */
 
 /* where a PDF goes: FileName, else what the user says (NULL: cancelled, or nobody to ask); malloc'd */
-static char *i_ask(const char *title)
+char *gxprint_ask(const char *title)
 {
     NCDlg d;
     char *r = NULL, name[200];
@@ -133,7 +133,7 @@ static AxPrintJob *i_begin(i_Prn *p)
     if (ask)
     {
         free(p->asked);
-        file = p->asked = i_ask(title);
+        file = p->asked = gxprint_ask(title);
     }
     if (!ask || file != NULL)
         j = ax_print_begin(p->info.name, file, title, &p->s);

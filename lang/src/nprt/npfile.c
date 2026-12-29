@@ -162,6 +162,8 @@ void np_rewrite(NPText *t)
         i_err(i_errno());
         return;
     }
+    if (t->event != NULL)                   /* (it may raise: not open then) */
+        t->event(1);
     t->mode = 2;
 }
 
@@ -205,6 +207,8 @@ void np_close(NPText *t)
         return;
     }
     i_textclose(t);
+    if (t->event != NULL)
+        t->event(0);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1197,4 +1201,12 @@ void np_text_hook(NPText *t, void *put, void *get)
         t->mode = 2;
     if (get != NULL && t->mode == 0)
         t->mode = 1;
+}
+
+/*---------------------------------------------------------------------------*/
+
+void np_text_events(NPText *t, void *event)
+{
+    t->event = (void (*)(int32_t))event;
+    t->mode = 0;
 }

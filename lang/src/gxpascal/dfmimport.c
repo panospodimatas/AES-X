@@ -56,9 +56,9 @@ struct _dfmimport_t
 static const char *i_RTL[] = {"SysUtils", "Classes", "Math", "StrUtils", "DateUtils", "IniFiles", "Controls", "Forms", "Dialogs", "StdCtrls",
                               "ExtCtrls", "ComCtrls", "Menus", "Generics.Collections", "Generics.Defaults", "Variants", "Graphics", "Clipbrd",
                               "Buttons", "Mask", "CheckLst", "Grids", "ActnList", "ValEdit", "FileCtrl", "Types", "TypInfo", "Rtti",
-                              "SyncObjs", NULL};
+                              "SyncObjs", "Printers", NULL};
 static const char *i_DROP[] = {"Windows", "Messages", "ExtDlgs", "Spin", "ShellAPI", "ImgList", "ToolWin", "Jpeg", "PngImage", "XPMan",
-                               "AppEvnts", "Printers", "CommCtrl", "MMSystem", "Themes", "Styles", "UITypes", "ShlObj",
+                               "AppEvnts", "CommCtrl", "MMSystem", "Themes", "Styles", "UITypes", "ShlObj",
                                "ActiveX", "ComObj", "OleCtrls", "SHDocVw", "Registry", "ImageList", "BaseImageCollection",
                                "ImageCollection", "VirtualImageList", "WinXCtrls", "Samples.Spin", "Imaging.jpeg", "Imaging.pngimage",
                                "Imaging.GIFImg", NULL};

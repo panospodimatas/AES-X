@@ -106,6 +106,7 @@ GxObj *gxitems_event(GxItems **items, const GxBind *b, int32_t event, int32_t at
 GxDraw *gxdraw_page(AxControl *page);       /* gxdraw.c: a printer's page: twips until it has another ScaleMode */
 void gxdraw_dpi(GxDraw *g, int dpi);
 int gxgui_hidden(void);                     /* gxgui.c: no window is shown (GXRT_GUI_HIDDEN) */
+char *gxprint_ask(const char *title);       /* gxprint.c: the file a PDF goes to, the user asked (malloc'd; NULL none) */
 /* FontName ... FontStrikethru, ForeColor of an AESXCL control as VB6's */
 int gxgui_look(AxControl *a, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result);
 void gxprint_init(void);

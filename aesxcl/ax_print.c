@@ -494,6 +494,18 @@ static void one(struct ax_pdf *p, const struct place *t, const struct op *o)
     if (o->type != OP_IMAGE)
         blend(p, 0);
     switch (o->type) {
+    case OP_POLY: {
+        frame = pen(p, t, o);
+        if (fill)
+            color(p, inside, 0);
+        for (int i = 0; i < o->nxy; i++) {
+            double half = frame ? .5 : 0;
+            point(p, t, o->xy[2 * i] + half, o->xy[2 * i + 1] + half), words(p, i ? "l " : "m ");
+        }
+        words(p, o->closed ? "h " : "");
+        words(p, fill && frame ? "B*\n" : fill ? "f*\n" : frame ? "S\n" : "n\n");      /* (GDI's alternate) */
+        break;
+    }
     case OP_PSET: {
         int s = o->width < 1 ? 1 : o->width;
         if (!mode_color(o, &c))
@@ -576,8 +588,20 @@ int ax_pdf_page(struct ax_pdf *p, const AxPrintSetup *s, const struct op *ops, i
     p->fill = p->stroke = 0xFFFFFFFFu, p->width = p->dash = -1, p->blend = 0;
     p->mono = s->color == 1;
     words(p, "1 J 1 j\n");                  /* (GDI's round ends) */
-    for (int i = 0; i < n; i++)
-        one(p, &t, &ops[i]);
+    for (int i = 0; i < n; i++) {
+        const struct op *o = &ops[i];
+        uint32_t fill = p->fill, stroke = p->stroke;
+        int width = p->width, dash = p->dash, blended = p->blend;
+        if (o->clip) {
+            words(p, "q ");
+            point(p, &t, o->cx1, o->cy2), number(p, (o->cx2 - o->cx1) * k), number(p, (o->cy2 - o->cy1) * k), words(p, "re W n\n");
+        }
+        one(p, &t, o);
+        if (o->clip) {                      /* (what the pen and the brush were before it, again) */
+            words(p, "Q\n");
+            p->fill = fill, p->stroke = stroke, p->width = width, p->dash = dash, p->blend = blended;
+        }
+    }
     if (p->c.failed || p->failed || !grown(&p->pages, &p->npages, &p->cappages, page)) {
         p->failed = 1;
         return 0;
