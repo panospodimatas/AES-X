@@ -1084,6 +1084,11 @@ static int alive(const AxControl *c)
     return 0;
 }
 
+int ax_alive(const AxControl *c)
+{
+    return alive(c);
+}
+
 static void mouse_over(AxControl *form, short mx, short my)
 {
     static short lx = -1, ly = -1;
@@ -1477,9 +1482,9 @@ static int message(short *m)
     case WM_REDRAW: {
         GRECT r = { m[4], m[5], m[6], m[7] };
         ax_form_paint(form, &r);
-        ax_fire(form, EV_PAINT);           /* (A13: a form's OnPaint, after it is drawn) */
-        for (int i = 0; i < ax_mdi_count(form); i++)
-            ax_fire(ax_mdi_child(form, i), EV_PAINT);
+        ax_form_onpaint(form);              /* (A13: after it is drawn) */
+        for (int i = 0; ax_alive(form) && i < ax_mdi_count(form); i++)
+            ax_form_onpaint(ax_mdi_child(form, i));
         break;
     }
     case WM_TOPPED:
@@ -1993,7 +1998,7 @@ void ax_show(AxControl *c)
         return;
     ax_fire(c, EV_SHOW);
     activation();                           /* (A13: VB6's Load, Activate, then Paint) */
-    ax_fire(c, EV_PAINT);
+    ax_form_onpaint(c);
     if (f->mdi)
         ax_mdi_opened(c);
 }

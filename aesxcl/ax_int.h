@@ -211,6 +211,7 @@ struct ax_form {
     int nlang;
     AxControl *wbar[2];             /* the window's own sliders (ax_form_scrollbar), [AX_SBHORIZONTAL] [AX_SBVERTICAL] */
     struct pbxdata *surface;        /* (A13 V3) what is drawn on it, VB6's way (ax_desc.c); NULL nothing */
+    int in_paint;                   /* its OnPaint is at work (ax_form_onpaint) */
     int state;                      /* WindowState while it is not open: AX_WS* */
     int style;                      /* (A13 V7) FormStyle: AX_FS* */
     struct ax_mdi *mdi;             /* an MDI frame's children (ax_mdi.c), once it was shown */
@@ -502,6 +503,8 @@ void ax_pbx_picture(AxControl *c, const uint32_t *px, int w, int h);  /* a pictu
 const uint32_t *ax_pbx_pixels(const AxControl *c, int *w, int *h);
 void ax_surface_draw(AxControl *form, short x, short y, short w, short h);  /* a form's ground, what was drawn on it */
 void ax_surface_free(AxControl *form);
+void ax_form_onpaint(AxControl *form);      /* its OnPaint: what it drew the last time goes, what it draws now comes */
+int ax_alive(const AxControl *c);           /* (ax_form.c) no form nor control freed meanwhile */
 const struct _ncomp_t *ax_desc_comp(const AxControl *c);            /* its descriptor (ax_desc.c), NULL none */
 void ax_layout_init(AxControl *c, int ncols, int nrows);   /* ax_layout.c: a panel or group box made a grid layout */
 void ax_layout_free(AxControl *c);

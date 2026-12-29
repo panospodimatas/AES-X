@@ -579,6 +579,12 @@ struct pbxdata {
     char font[64];
     int page_w, page_h, dpi;                /* (A13 V6) a printer's page (ax_page_new): its size; 0: none */
     struct painter *painter;                /* (A13 V7) its OnPaint is at work */
+    /* a form's, over the ops: what its OnPaint drew (the first nlayer), then what was drawn since; the next OnPaint
+     * has the first replaced and the rest kept, under its own */
+    struct op *over;
+    int nover, capover, nlayer, wiped;      /* wiped: Cls as its OnPaint was at work */
+    AxCanvas *all;                          /* cv with them on it: nall of them, on cv as it was at all_serial */
+    int nall, serial, all_serial;
 };
 
 struct painter {
@@ -602,10 +608,18 @@ static void pbx_init(AxControl *c)
     c->width = 105, c->height = 105;
 }
 
+static void ops_free(struct op *ops, int n)
+{
+    for (int i = 0; i < n; i++)
+        free(ops[i].text), free(ops[i].px);
+}
+
 static void pbx_cls(struct pbxdata *d)
 {
-    for (int i = 0; i < d->nops; i++)
-        free(d->ops[i].text), free(d->ops[i].px);
+    ops_free(d->ops, d->nops), ops_free(d->over, d->nover);
+    d->nover = d->nlayer = 0, d->wiped = 1;
+    ax_cv_free(d->all);
+    d->all = NULL;
     d->nops = 0, d->plain = 0, d->dropped = 0;
     ax_cv_free(d->cv);
     d->cv = NULL, d->drawn = 0;
@@ -622,24 +636,45 @@ static void pbx_fini(AxControl *c)
     pbx_cls(d);
     if (d->painter)
         d->painter->gone = 1;
-    free(d->ops), free(d->pic), free(d);
+    free(d->over), free(d->ops), free(d->pic), free(d);
     c->ud = NULL;
+}
+
+static struct op *ops_add(struct op **ops, int *n, int *cap)
+{
+    if (*n == *cap) {
+        *cap = *cap ? *cap * 2 : 32;
+        *ops = realloc(*ops, (size_t)*cap * sizeof(**ops));
+    }
+    return &(*ops)[(*n)++];
+}
+
+/* what the VDI has not: all of it is drawn as pixels then */
+static void op_pixels(struct pbxdata *d, struct op *o)
+{
+    o->pixels = 1;
+    if (d->nops && o == &d->ops[d->nops - 1])
+        d->plain = 1;
+}
+
+/* drawn on again -- not as a form's OnPaint draws: that is on the screen as it ends (ax_form_onpaint) */
+static void surface_changed(AxControl *c)
+{
+    if (c->kind != AX_FORM || !c->f->in_paint)
+        ax_invalidate(c);
 }
 
 static struct op *pbx_op(AxControl *c, int type)
 {
     struct pbxdata *d = surface(c, 1);
-    if (d->nops == d->capops) {
-        d->capops = d->capops ? d->capops * 2 : 32;
-        d->ops = realloc(d->ops, (size_t)d->capops * sizeof(*d->ops));
-    }
-    struct op *o = &d->ops[d->nops++];
+    struct op *o = c->kind == AX_FORM && (c->f->in_paint || d->nlayer) ? ops_add(&d->over, &d->nover, &d->capover)
+                                                                      : ops_add(&d->ops, &d->nops, &d->capops);
     memset(o, 0, sizeof(*o));
     o->type = type, o->width = d->draw_width, o->color = d->fore, o->fill = d->fill_style == 0, o->fill_color = d->fill;
     o->style = d->draw_style, o->mode = d->draw_mode;
     o->scale = d->dpi / 96.0;
     if (d->draw_mode != 13 || d->draw_style != 0 || type == OP_IMAGE)
-        d->plain = 1;
+        op_pixels(d, o);
     return o;                               /* (the caller has it drawn, once it is whole: ax_invalidate paints now) */
 }
 
@@ -694,7 +729,7 @@ void ax_surface_free(AxControl *form)
         return;
     form->f->surface = NULL;
     pbx_cls(d);
-    free(d->ops), free(d->pic), free(d);
+    free(d->over), free(d->ops), free(d->pic), free(d);
 }
 
 /* (A13 V6) a printer's page: drawn on as a form is, in the printer's pixels, by no window -- not one of the
@@ -878,6 +913,8 @@ static AxCanvas *surface_pixels(const AxControl *c)
         ax_cv_free(d->cv), d->cv = NULL;
     if (d->cv && (ax_cv_width(d->cv) != w || ax_cv_height(d->cv) != h))
         was = d->cv, d->cv = NULL;
+    if (!d->cv || d->drawn < d->nops)
+        d->serial++;                        /* (what is over it starts again) */
     if (!d->cv) {
         d->cv = ax_cv_new(w, h);
         d->cv_back = ax_rgb(back);
@@ -901,15 +938,34 @@ static AxCanvas *surface_pixels(const AxControl *c)
     return d->cv;
 }
 
+/* and with what a form's OnPaint drew over it, and what was drawn since */
+static AxCanvas *surface_all(const AxControl *c)
+{
+    struct pbxdata *d = surface(c, 1);
+    AxCanvas *cv = surface_pixels(c);
+    if (!d->nover)
+        return cv;
+    if (d->all && (d->all_serial != d->serial || d->nall > d->nover))
+        ax_cv_free(d->all), d->all = NULL;
+    if (!d->all) {
+        d->all = ax_cv_new(ax_cv_width(cv), ax_cv_height(cv));
+        ax_cv_draw(d->all, 0, 0, cv);
+        d->nall = 0, d->all_serial = d->serial;
+    }
+    for (; d->nall < d->nover; d->nall++)
+        ax_op_canvas(d->all, &d->over[d->nall]);
+    return d->all;
+}
+
 uint32_t ax_surface_point(AxControl *c, int x, int y)
 {
-    return surface(c, 0) || (c && c->kind == AX_FORM) ? ax_cv_pixel(surface_pixels(c), x, y) : AX_CLNONE;
+    return surface(c, 0) || (c && c->kind == AX_FORM) ? ax_cv_pixel(surface_all(c), x, y) : AX_CLNONE;
 }
 
 const uint32_t *ax_surface_image(AxControl *c, int *w, int *h)
 {
     *w = *h = 0;
-    return surface(c, 0) || (c && c->kind == AX_FORM) ? ax_cv_pixels(surface_pixels(c), w, h) : NULL;
+    return surface(c, 0) || (c && c->kind == AX_FORM) ? ax_cv_pixels(surface_all(c), w, h) : NULL;
 }
 
 void ax_surface_paint(AxControl *c, const uint32_t *px, int w, int h, int x, int y, int dw, int dh, uint32_t rop)
@@ -923,7 +979,7 @@ void ax_surface_paint(AxControl *c, const uint32_t *px, int w, int h, int x, int
     memcpy(own, px, (size_t)w * (size_t)h * sizeof(*own));
     struct op *o = pbx_op(c, OP_IMAGE);
     o->px = own, o->r = w, o->fill = h, o->x1 = x, o->y1 = y, o->x2 = dw, o->y2 = dh, o->rop = rop;
-    ax_invalidate(c);
+    surface_changed(c);
 }
 
 static void ops_draw(const struct op *ops, int n, short x, short y);
@@ -932,9 +988,11 @@ static void ops_draw(const struct op *ops, int n, short x, short y);
 void ax_surface_draw(AxControl *c, short x, short y, short w, short h)
 {
     struct pbxdata *d = surface(c, 1);
-    int pw, ph;
+    int pw, ph, pixels = d->plain;
+    for (int i = 0; i < d->nover; i++)
+        pixels |= d->over[i].pixels;
     ax_clip_push(x, y, w, h);
-    if (d->plain) {
+    if (pixels) {
         const uint32_t *px = ax_surface_image(c, &pw, &ph);
         if (px)
             ax_look_image(px, pw, ph, x, y, 0);
@@ -943,8 +1001,57 @@ void ax_surface_draw(AxControl *c, short x, short y, short w, short h)
         if (d->pic)
             ax_look_image(d->pic, d->pw, d->ph, x, y, 0);
         ops_draw(d->ops, d->nops, x, y);
+        ops_draw(d->over, d->nover, x, y);
     }
     ax_clip_pop();
+}
+
+static int ops_same(const struct op *a, const struct op *b)
+{
+    struct op x = *a, y = *b;
+    x.text = y.text = NULL, x.px = y.px = NULL;
+    return !memcmp(&x, &y, sizeof(x)) && !a->text == !b->text && (!a->text || !strcmp(a->text, b->text)) && !a->px == !b->px
+        && (!a->px || !memcmp(a->px, b->px, (size_t)a->r * (size_t)a->fill * sizeof(*a->px)));
+}
+
+/* A form's OnPaint, once the form is drawn (VB6's Paint: what it draws stays till it draws again, and is not added to
+ * itself each time).  The form is drawn once more only when that is not what is on the screen already */
+void ax_form_onpaint(AxControl *form)
+{
+    struct pbxdata *d = form->f->surface;
+    struct op *was = NULL;
+    int n = 0, changed = 0, had = 0;
+    if (!form->ev[EV_PAINT].fn || form->f->in_paint)
+        return;
+    if (d) {
+        n = d->nlayer, changed = d->nover > n;
+        if (n && (was = malloc((size_t)n * sizeof(*was))) != NULL)
+            memcpy(was, d->over, (size_t)n * sizeof(*was));
+        for (int i = n; i < d->nover; i++) {        /* what was drawn since: kept, under what it draws now */
+            struct op *o = ops_add(&d->ops, &d->nops, &d->capops);
+            *o = d->over[i];
+            if (o->pixels)
+                d->plain = 1;
+        }
+        d->nover = d->nlayer = 0, d->wiped = 0, d->serial++;
+        had = d->nops > 0 || d->dropped;
+    }
+    form->f->in_paint = 1;
+    ax_fire(form, EV_PAINT);
+    if (ax_alive(form)) {
+        form->f->in_paint = 0;
+        d = form->f->surface;
+        if (d) {
+            d->nlayer = d->nover;
+            changed |= d->nlayer != n || (d->wiped && had);
+            for (int i = 0; i < n && !changed; i++)
+                changed = !ops_same(&was[i], &d->over[i]);
+            if (changed)
+                ax_form_paint(form, NULL);
+        }
+    }
+    if (was)
+        ops_free(was, n), free(was);
 }
 
 static void pbx_ground(AxControl *c, struct pbxdata *d, short x, short y, short w, short h)
@@ -3473,7 +3580,7 @@ static int call(AxControl *c, const char *m, const AxValue *a, int na, AxValue *
         uint32_t col = d->fore;
         if (IS("Cls")) {
             pbx_cls(d);
-            ax_invalidate(c);
+            surface_changed(c);
             return AX_MEMBER_OK;
         }
         /* VB6's graphics methods (NappBuilder's nbdraw.c's rules): PSet(X, Y[, Color]); Line(X1, Y1, X2, Y2[, Color
@@ -3512,7 +3619,7 @@ static int call(AxControl *c, const char *m, const AxValue *a, int na, AxValue *
                 d->cx = na > 0 ? v_real(&a[0]) : 0, d->cy = na > 1 ? v_real(&a[1]) : 0;
             } else
                 d->cx = na > 0 ? v_real(&a[0]) : 0, d->cy = na > 1 ? v_real(&a[1]) : 0;
-            ax_invalidate(c);
+            surface_changed(c);
             return AX_MEMBER_OK;
         }
         if (IS("TextWidth") || IS("TextHeight")) {
@@ -3545,7 +3652,7 @@ static int call(AxControl *c, const char *m, const AxValue *a, int na, AxValue *
                     o->x1 = (int)lround(d->cx), o->y1 = (int)lround(d->cy), o->text = line;
                     surface_font(c, d, o->font, &o->points, &o->fstyle);
                     if (surface_own_font(c, d))
-                        d->plain = 1;
+                        op_pixels(d, o);
                     drawn = 1;
                 } else
                     free(line);
@@ -3559,7 +3666,7 @@ static int call(AxControl *c, const char *m, const AxValue *a, int na, AxValue *
             else
                 d->cx += tw;
             if (drawn)
-                ax_invalidate(c);
+                surface_changed(c);
             return AX_MEMBER_OK;
         }
     }

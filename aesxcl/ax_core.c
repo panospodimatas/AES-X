@@ -1132,7 +1132,13 @@ void ax_set_tab_stop(AxControl *c, int on) { c->tab_stop = on != 0; }
 int ax_tab_stop(const AxControl *c) { return c->tab_stop; }
 void ax_set_tag(AxControl *c, intptr_t tag) { c->tag = tag; }
 intptr_t ax_tag(const AxControl *c) { return c->tag; }
-void ax_repaint(AxControl *c) { ax_invalidate(c); }
+/* (a form's own: its OnPaint too, as the VCL's Repaint and VB6's Refresh) */
+void ax_repaint(AxControl *c)
+{
+    ax_invalidate(c);
+    if (c && c->kind == AX_FORM && c->f->whandle)
+        ax_form_onpaint(c);
+}
 
 /* ---- a button --------------------------------------------------------------------------------------------- */
 

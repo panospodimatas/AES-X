@@ -21,6 +21,7 @@ struct op {
     char font[64];                          /* a text's own font: its family, points (0: the system's), AX_FS* */
     int points, fstyle;
     double scale;                           /* a printer's page: its pixels to a screen's (dpi / 96); 0: 1 */
+    int pixels;                             /* the VDI has it not: drawn as pixels */
 };
 
 /* a step drawn on a canvas (ax_desc.c) */

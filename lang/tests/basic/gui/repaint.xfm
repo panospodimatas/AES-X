@@ -1,0 +1,12 @@
+object repaint: TForm
+  Caption = 'Repaint'
+  ClientWidth = 240
+  ClientHeight = 160
+  object lbl: TLabel
+    Left = 10
+    Top = 130
+    Width = 100
+    Height = 20
+    Caption = '0'
+  end
+end
