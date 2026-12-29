@@ -88,7 +88,10 @@ def run(d, machine, env, prog, args='', files=(), seconds=60, split=False):
             shutil.copyfile(f, to)
     shutil.copyfile(ALONE, os.path.join(d, 'hd', 'c', 'ALONE.PRG'))
     with open(os.path.join(drive, 'ALONE.TXT'), 'w', newline='\r\n') as f:
-        f.write(''.join('env %s\n' % e for e in env) + ('split\n' if split else '') + 'run %s %s\n' % (prog, args))
+        # (always split, joined below: on a folder as a drive Hatari closes a file that is both 1 and 2 with the first of
+        # them, and the C library, which closes 2 first at the end, then wrote what stdout still had on the screen; the
+        # Atari's own GEMDOS counts a file's users: with a disk's image it is all in the file)
+        f.write(''.join('env %s\n' % e for e in env) + 'split\nrun %s %s\n' % (prog, args))
     if machine.startswith('tos4'):
         with open(os.path.join(d, 'hd', 'c', 'NEWDESK.INF'), 'w', newline='\r\n') as f:
             f.write('\n'.join(FALCON_INF) + '\n')
@@ -121,4 +124,5 @@ def run(d, machine, env, prog, args='', files=(), seconds=60, split=False):
         note = ' '.join(dict.fromkeys(l.strip() for l in read(con).splitlines() if re.match(r'\s*(Panic|addr=|text=)', l)))
     out = os.path.join(drive, 'OUT')
     code = read(os.path.join(out, 'RESULT.TXT')).strip()
-    return (int(code) if code else None), read(os.path.join(out, 'OUT.TXT')), read(os.path.join(out, 'ERR.TXT')), note
+    said, err = read(os.path.join(out, 'OUT.TXT')), read(os.path.join(out, 'ERR.TXT'))
+    return (int(code) if code else None), said if split else said + err, err if split else '', note
