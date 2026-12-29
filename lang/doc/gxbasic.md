@@ -7,7 +7,8 @@ format), drawn in AESBuilder's designer. The same program builds for Linux,
 FreeBSD, NetBSD, the web, GemX and Atari TOS too: the sections near the end say
 what differs there.
 There is no COM, now or later: no OCX controls, no `CreateObject`, no type
-libraries.
+libraries. The classes VB6 programs used most through it, `Dictionary`,
+`FileSystemObject` and `RegExp`, are gxBasic's own.
 
 It is one IDE and one bundle: the same AESBuilder folder builds C and BASIC
 projects, for x64, x86 and arm64.
@@ -52,7 +53,8 @@ gxBasic compiles VB6 code as it is. Among what it has:
   defaults, `ParamArray`, `ByVal` and `ByRef`, named arguments (`unit:="cm"`).
 - **Classes:** `.cls` modules, `New`, `Set`, `Nothing`, `Is`, `TypeOf`,
   `Class_Initialize` / `Class_Terminate`, events (`Event`, `RaiseEvent`,
-  `WithEvents`), `Implements`, the `Collection`.
+  `WithEvents`), `Implements`, the `Collection`, and `Dictionary`,
+  `FileSystemObject` and `RegExp` (below).
 - **Files:** `Open` for Input, Output, Append, Binary and Random; `Print #`,
   `Write #`, `Input #`, `Line Input #`, `Width #`, `Get` and `Put` (records of
   Types too), `Lock` and `Unlock`, `Seek`, `EOF`, `LOF`, `Dir`, `Kill`, `Name`,
@@ -432,6 +434,76 @@ End Sub
 Hidden and system files are left out unless `Hidden` or `System` is True. A
 `Path` that is not there is error 76.
 
+## Dictionary, FileSystemObject and RegExp
+
+VB6 programs took these from Windows' own libraries (Microsoft Scripting Runtime
+and VBScript Regular Expressions 5.5). In gxBasic they are part of the language,
+on every system, with the same members, results and error numbers. `New` makes
+one; there is nothing to refer to. `As Scripting.Dictionary` and
+`New Scripting.FileSystemObject` work too, and `CreateObject("Scripting.Dictionary")`
+is an error that says to write `New Dictionary`.
+
+```vb
+Dim ages As New Dictionary, who As Variant
+ages.CompareMode = TextCompare          ' "ann" is "Ann"; before anything is added
+ages("Ann") = 31
+ages.Add "Bo", 27                       ' error 457 when it is there
+If ages.Exists("ann") Then ages("ann") = ages("ann") + 1
+For Each who In ages                    ' the keys, in the order they were added
+    Debug.Print who & ": " & ages(who)
+Next
+```
+
+- **`Dictionary`:** `Add`, `Item`, `Exists`, `Remove`, `RemoveAll`, `Count`,
+  `Key` (renames one), `Keys` and `Items` (arrays from 0), `CompareMode`. A key
+  is any value but an array; `1` and `"1"` are two. Reading a key that is not
+  there adds it, empty, as VB6's did. `ages!Ann` is `ages("Ann")`.
+
+```vb
+Dim fs As New FileSystemObject, ts As TextStream, f As File
+Set ts = fs.CreateTextFile("list.txt", True)
+For Each f In fs.GetFolder(".").Files
+    ts.WriteLine f.Name & vbTab & f.Size
+Next
+ts.Close
+Set ts = fs.OpenTextFile("list.txt", ForReading)
+Do Until ts.AtEndOfStream
+    Debug.Print ts.ReadLine
+Loop
+ts.Close
+```
+
+- **`FileSystemObject`:** the names (`BuildPath`, `GetFileName`, `GetBaseName`,
+  `GetExtensionName`, `GetParentFolderName`, `GetAbsolutePathName`,
+  `GetTempName`...), `FileExists`, `FolderExists`, copying, moving and deleting
+  (with `*` and `?`), `CreateFolder`, `GetFile`, `GetFolder`, `GetDrive`,
+  `Drives`, `GetSpecialFolder`, `CreateTextFile`, `OpenTextFile` and
+  `GetStandardStream`; and the `File`, `Folder`, `Drive` and `TextStream` they
+  give, with VB6's members.
+- Text files are UTF-8 (VB6's were ANSI), with or without a mark at the start;
+  Unicode ones (`TristateTrue`) are UTF-16 as VB6's.
+- `File`, `Match` and the others have no default property: write `f.Path` and
+  `m.Value`. A collection's or a Dictionary's item, `files("a.txt")`, is there.
+- Off Windows a path's `\` is a `/` too, as in the file statements; the one
+  drive is the system's, and a file that is not there to be written is read-only.
+
+```vb
+Dim re As New RegExp, m As Match
+re.Pattern = "(\w+)@(\w+)\.org"
+re.Global = True
+For Each m In re.Execute("ann@example.org, bo@test.org")
+    Debug.Print m.FirstIndex; m.Value; " is "; m.SubMatches(0)
+Next
+Debug.Print re.Replace("ann@example.org", "$2: $1")
+```
+
+- **`RegExp`:** `Pattern`, `Global`, `IgnoreCase`, `MultiLine`, `Test`,
+  `Execute` and `Replace` (`$1` to `$99`, `$&`, `` $` ``, `$'`, `$$`), with
+  VBScript's patterns: groups, `(?:`, `(?=`, `(?!`, `\1`, lazy counts, `\b`,
+  `\d`, `\w`, `\s`, `\xHH`, `\uHHHH`. A pattern that is wrong is its error 5017
+  to 5021. As there, a repeat inside a repeat (`(a+)+$`) can take very long on a
+  text that does not match.
+
 ## VB6's toolbox in gxBasic
 
 The 20 controls of VB6's toolbox, and what gxBasic has for each (its own members;
@@ -499,7 +571,8 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (dst As Any,
   have them, two to a character. Bytes that make half a character are kept as
   `ChrB` gives them.
 - **No COM:** no OCX controls, `CreateObject`, `GetObject` or type libraries.
-  The importer leaves them out and says so. `CallByName` calls the program's own
+  The importer leaves them out and says so (`Dictionary`, `FileSystemObject` and
+  `RegExp` need none of it: write `New` for `CreateObject`). `CallByName` calls the program's own
   classes, forms and controls.
 - **Decimal** (`CDec`) adds, subtracts, multiplies, divides and compares with
   VB6's 28 digits; `Format`, `Round`, `Int` and the other functions of numbers
@@ -521,6 +594,10 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (dst As Any,
   `AutoRedraw` says (Paint's drawing is what is not kept), and a Picture's
   `Width` and `Height` are pixels, not HiMetric. Setting `BackColor` does not
   wipe what was drawn: `Cls` does.
+- **Order, on Atari TOS only:** in one expression the right side may be worked
+  out before the left (GCC's order, not Clang's). It matters only where a call
+  changes what another one gives: there write `s = ts.ReadLine`, then
+  `Debug.Print s & ts.Line`, not both in one line.
 - **Printing** is not there yet: no `Printer`, no `ShowPrinter`.
 
 ## On Linux

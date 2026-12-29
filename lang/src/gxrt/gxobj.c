@@ -314,18 +314,21 @@ GxVar gx_ocall(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *a
         /* x.Tabs.Count: a tab strip's tabs are its _Tabs (A13 V3), any other object's Tabs its own */
         if (o->cls->invoke == NULL || strcmp(name, "_Tabs") != 0 || !o->cls->invoke(o, "Tabs", kind, nargs, args, &r))
         {
-            /* o.List(2) of a member that takes nothing: its value's Item(2), as when its class is known */
+            /* o.List(2) of a member that takes nothing: its value's Item(2), as when its class is known; o.List(2) = x too */
             GxVar v;
+            i_Hold h;
+            int least = (kind & (GX_LET | GX_SET)) ? 2 : 1;
             memset(&v, 0, sizeof(v));
-            if (o->cls->invoke == NULL || nargs == 0 || !(kind & GX_GET) || !o->cls->invoke(o, name, GX_GET, 0, NULL, &v))
+            if (o->cls->invoke == NULL || nargs < least || !(kind & (GX_GET | GX_LET | GX_SET)) || !o->cls->invoke(o, name, GX_GET, 0, NULL, &v))
                 gx_err(438);
             if (v.vt != GXV_OBJECT || v.u.o == NULL)
             {
                 gx_vfree(&v);
                 gx_err(450);
             }
-            r = gx_ocall((GxObj *)v.u.o, "Item", GX_GET | GX_METHOD, nargs, args);
-            gx_vfree(&v);
+            i_hold(&h, v);
+            r = gx_ocall((GxObj *)v.u.o, "Item", (kind & (GX_LET | GX_SET)) ? kind : GX_GET | GX_METHOD, nargs, args);
+            i_unhold(&h);
         }
     }
     return r;

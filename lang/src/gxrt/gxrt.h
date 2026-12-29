@@ -445,6 +445,21 @@ extern const GxClass gx_collection_class;
 extern const GxClass gx_commondialog_class;
 /* VB6's StdFont: Name, Size, Bold, Italic, Underline, Strikethrough, Weight, Charset (gxobj.c) */
 extern const GxClass gx_font_class;
+/* (A13 V6) The Scripting Runtime's and VBScript's: Dictionary (gxdict.c), FileSystemObject and what it gives (gxfso.c),
+ * RegExp and what it finds (gxregex.c) */
+extern const GxClass gx_dictionary_class;
+extern const GxClass gx_filesystemobject_class;
+extern const GxClass gx_textstream_class;
+extern const GxClass gx_file_class;
+extern const GxClass gx_folder_class;
+extern const GxClass gx_files_class;
+extern const GxClass gx_folders_class;
+extern const GxClass gx_drive_class;
+extern const GxClass gx_drives_class;
+extern const GxClass gx_regexp_class;
+extern const GxClass gx_matches_class;
+extern const GxClass gx_match_class;
+extern const GxClass gx_submatches_class;
 GxObj *gx_font_of(GxObj *ctl);              /* a control's Font: its FontName, FontSize ..., read and set there */
 void gx_font_give(GxObj *font, GxObj *ctl); /* Set ctl.Font = font: 13 when it is no font */
 
@@ -727,6 +742,10 @@ GxVar gx_vnot(GxVar a);
 GxVar gx_vget(GxVar v, int32_t n, const int32_t *idx);
 GxVar gx_velem(GxArray *a, int64_t k);
 void gx_vput(GxVar *v, int32_t n, const int32_t *idx, GxVar x);
+/* v(args) of a Variant with an array, or with an object: its Item */
+GxVar gx_vgetv(GxVar v, int32_t n, GxVar *args);
+/* v(args) = x, x the last of n; kind GX_LET or GX_SET */
+void gx_vputv(GxVar *v, int32_t kind, int32_t n, GxVar *args);
 int16_t gx_vartype(GxVar v);
 GxStr gx_typename(GxVar v);
 gxbool gx_isempty(GxVar v);

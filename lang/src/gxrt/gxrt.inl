@@ -18,6 +18,23 @@ int32_t i_decode(const char *s, uint32_t *cp);
 
 int32_t i_encode(uint32_t cp, char *out);
 
+/* A value that the run time holds during a call that may raise an error: released then (gxerr.c). h is a variable of
+ * the C function, i_unhold comes before it returns */
+typedef struct i_hold_s i_Hold;
+struct i_hold_s
+{
+    GxVar v;
+    void *frame;
+    i_Hold *prev;
+};
+
+void i_hold(i_Hold *h, GxVar v);
+
+void i_unhold(i_Hold *h);
+
+/* One character in upper or lower case (gxstr.c) */
+uint32_t i_case(uint32_t cp, int upper);
+
 void i_release(GxArray *a);
 
 /* One dimension from lb, count elements (0 allowed) */

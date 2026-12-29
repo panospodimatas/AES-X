@@ -204,6 +204,24 @@ static uint8_t i_name_type(Parser *ps, const Tok *t)
 
 /*---------------------------------------------------------------------------*/
 
+/* Library.Type (VB.Form, Scripting.Dictionary): the type's own name; t: the first, taken */
+static Tok *i_libname(Parser *ps, Tok *t)
+{
+    while (t->kind == TK_ID && i_is(ps, TK_DOT) && (i_peek2(ps)->kind == TK_ID || i_peek2(ps)->kind >= KW_AND))
+    {
+        i_next(ps);
+        t = i_next(ps);
+        if (t->kind != TK_ID)
+        {
+            t->text = gx_kwname(t->kind);
+            t->kind = TK_ID;
+        }
+    }
+    return t;
+}
+
+/*---------------------------------------------------------------------------*/
+
 /* After As */
 static int i_type(Parser *ps, Ty *ty)
 {
@@ -275,21 +293,14 @@ static int i_type(Parser *ps, Ty *ty)
             ty->any = 1;
             break;
         }
-        /* Library.Type (VB.Form, Scripting.Dictionary): the type's own name */
-        while (i_is(ps, TK_DOT) && (i_peek2(ps)->kind == TK_ID || i_peek2(ps)->kind >= KW_AND))
-        {
-            i_next(ps);
-            t = i_next(ps);
-            if (t->kind != TK_ID)
-                t->text = gx_kwname(t->kind);
-        }
+        t = i_libname(ps, t);
         ty->k = TY_UDT;
         ty->tname = t->text;
         break;
     case KW_NEW:
     {
         /* As New C: made when first used */
-        Tok *n = i_next(ps);
+        Tok *n = i_libname(ps, i_next(ps));
         if (n->kind != TK_ID)
         {
             i_err(ps, n, "expected a class after New", NULL);
@@ -350,6 +361,25 @@ static void i_args(Parser *ps, Vec *args, int close)
 
 /*---------------------------------------------------------------------------*/
 
+static int i_bangname(const Tok *t)
+{
+    return (t->kind == TK_ID || t->kind >= KW_AND) && !t->space;
+}
+
+/* !name after e: e("name") */
+static Expr *i_bang(Parser *ps, Expr *e)
+{
+    Tok *t = i_next(ps), *m = i_next(ps);
+    Expr *call = i_node(ps, EX_CALL, t), *s = i_node(ps, EX_STR, m);
+    s->s = m->text != NULL ? m->text : gx_kwname(m->kind);
+    s->slen = (int)strlen(s->s);
+    call->a = e;
+    vec_push(ps->nb, &call->args, s);
+    return call;
+}
+
+/*---------------------------------------------------------------------------*/
+
 /* A name, its arguments and members: a(1).b(2) */
 static Expr *i_postfix(Parser *ps, Expr *e)
 {
@@ -382,6 +412,11 @@ static Expr *i_postfix(Parser *ps, Expr *e)
             mem->s = m->text != NULL ? m->text : gx_kwname(m->kind);
             mem->suffix = m->suffix;
             e = mem;
+        }
+        else if (t->kind == TK_BANG && !t->space && i_bangname(i_peek2(ps)))
+        {
+            /* d!name: d("name") */
+            e = i_bang(ps, e);
         }
         else
         {
@@ -449,7 +484,7 @@ static Expr *i_primary(Parser *ps)
             i_next(ps);
             e->a = i_concat(ps);
             i_expect(ps, KW_IS);
-            n = i_next(ps);
+            n = i_libname(ps, i_next(ps));
             if (n->kind != TK_ID && n->kind != KW_OBJECT)
                 i_err(ps, n, "expected a class after TypeOf ... Is", NULL);
             e->s = n->text != NULL ? n->text : "Object";
@@ -479,7 +514,7 @@ static Expr *i_primary(Parser *ps)
     {
         Tok *n;
         i_next(ps);
-        n = i_next(ps);
+        n = i_libname(ps, i_next(ps));
         e = i_node(ps, EX_NEW, t);
         if (n->kind != TK_ID)
             i_err(ps, n, "expected a class after New", NULL);
@@ -504,6 +539,15 @@ static Expr *i_primary(Parser *ps)
         mem->suffix = m->suffix;
         return i_postfix(ps, mem);
     }
+    case TK_BANG:
+        /* !name: what With names, its Item("name") */
+        if (!i_bangname(i_peek2(ps)))
+        {
+            i_next(ps);
+            i_err(ps, i_peek(ps), "expected a name after '!'", NULL);
+            return i_node(ps, EX_INT, t);
+        }
+        return i_postfix(ps, i_bang(ps, i_node(ps, EX_WITHREF, t)));
     case TK_DATE:
         e = i_node(ps, EX_FLOAT, t);
         e->ty = TY_DATE;
@@ -1476,7 +1520,7 @@ static int i_index_then_member(const Parser *ps)
         if (t->kind == TK_LPAREN)
             depth++;
         else if (t->kind == TK_RPAREN && --depth == 0)
-            return t[1].kind == TK_DOT && !t[1].space;
+            return (t[1].kind == TK_DOT || t[1].kind == TK_BANG) && !t[1].space;
     }
     return 0;
 }
@@ -1530,6 +1574,12 @@ static Stmt *i_assign_or_call(Parser *ps, const Tok *t, int explicit_call)
             callee->s = m->text != NULL ? m->text : gx_kwname(m->kind);
             callee->suffix = m->suffix;
         }
+        else if (n->kind == TK_BANG)
+        {
+            /* !name.Method a, b in a With */
+            ps->pos = start;
+            callee = i_bang(ps, i_node(ps, EX_WITHREF, n));
+        }
         else if (n->kind == KW_ME)
         {
             callee->s = "Me";
@@ -1545,6 +1595,11 @@ static Stmt *i_assign_or_call(Parser *ps, const Tok *t, int explicit_call)
                 i_args(ps, &at->args, TK_RPAREN);
                 i_expect(ps, TK_RPAREN);
                 callee = at;
+            }
+            if (i_is(ps, TK_BANG) && !i_peek(ps)->space && i_bangname(i_peek2(ps)))
+            {
+                callee = i_bang(ps, callee);
+                continue;
             }
             if (!i_is(ps, TK_DOT) || i_peek(ps)->space || (i_peek2(ps)->kind != TK_ID && i_peek2(ps)->kind < KW_AND))
                 break;
@@ -2025,6 +2080,9 @@ static void i_statement(Parser *ps, Vec *body)
     case TK_DOT:
         if ((s = i_graphics(ps, t)) == NULL)
             s = i_assign_or_call(ps, t, 0);
+        break;
+    case TK_BANG:
+        s = i_assign_or_call(ps, t, 0);
         break;
     case KW_PRINT:
         if (i_peek2(ps)->kind == TK_HASH)

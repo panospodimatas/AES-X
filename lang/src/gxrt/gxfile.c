@@ -1041,7 +1041,7 @@ static int64_t i_elements(GxArray *a)
     int16_t i;
     if (a == NULL)
         gx_err(9);
-    if (a->type == GXT_STRING || a->type == GXT_UDT)
+    if (a->type == GXT_STRING || a->type == GXT_UDT || a->type == GXT_VARIANT || a->type == GXT_OBJECT)
         gx_err(13);
     for (i = 0; i < a->ndims; ++i)
         n *= a->dim[i].count;

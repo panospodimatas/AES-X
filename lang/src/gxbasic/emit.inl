@@ -115,6 +115,8 @@ const char *em_ct(Ty t);
 X em_var(Ctx *ctx, Sym *s);
 
 X em_index(Ctx *ctx, X arr, Vec *args, int line, int col);
+/* v(args) = rhs, Set v(args) = rhs: v a Variant variable that holds an array or an object */
+void em_vindexset(Ctx *ctx, X v, Vec *args, Expr *rhs, int isset, int line, int col);
 
 X em_call(Ctx *ctx, Sym *s, Proc *p, const char *me, Vec *args, int line, int col, int want);
 
@@ -136,6 +138,10 @@ X em_objconv(Ctx *ctx, X x, Ty to, int line, int col);
 void em_setx(Ctx *ctx, X lhs, X rhs, int line, int col);
 
 void em_set(Ctx *ctx, Stmt *st);
+
+/* f(args) with f's own parameters none: an element, or the Item, of what it gives; em_isgiven: it is so */
+int em_isgiven(const Proc *p, const Vec *args, int want);
+X em_ofgiven(Ctx *ctx, X r, Vec *args, int line, int col);
 
 X em_objcall(Ctx *ctx, X base, const char *name, Vec *args, int kind, int want, int line, int col);
 int em_loadctl(Ctx *ctx, Expr *e, X *x);

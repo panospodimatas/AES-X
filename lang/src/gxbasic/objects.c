@@ -201,6 +201,20 @@ static const char *i_me(Ctx *ctx, X base)
 
 /*---------------------------------------------------------------------------*/
 
+int em_isgiven(const Proc *p, const Vec *args, int want)
+{
+    return want && p != NULL && args != NULL && args->n > 0 && p->params.n == 0 && !p->ret.arr && (p->ret.k == TY_OBJECT || p->ret.k == TY_VARIANT);
+}
+
+X em_ofgiven(Ctx *ctx, X r, Vec *args, int line, int col)
+{
+    if (!r.ok)
+        return r;
+    return r.ty.k == TY_VARIANT ? em_index(ctx, r, args, line, col) : em_objcall(ctx, r, "Item", args, 3, 1, line, col);
+}
+
+/*---------------------------------------------------------------------------*/
+
 /* base.name or base.name(args): kind is GX_METHOD (a statement) or GX_GET | GX_METHOD (a value) */
 X em_objcall(Ctx *ctx, X base, const char *name, Vec *args, int kind, int want, int line, int col)
 {
@@ -259,6 +273,8 @@ X em_objcall(Ctx *ctx, X base, const char *name, Vec *args, int kind, int want, 
                 return em_bad();
             }
         }
+        if (em_isgiven(p, args, want))
+            return em_ofgiven(ctx, em_call(ctx, m, p, i_me(ctx, base), NULL, line, col, 1), args, line, col);
         return em_call(ctx, m, p, i_me(ctx, base), args, line, col, want);
     }
 }
@@ -286,15 +302,78 @@ static int i_target(Ctx *ctx, Expr *lhs, X *base, const char **name, Vec **args)
 
 /*---------------------------------------------------------------------------*/
 
-/* obj.name(args) = rhs, Set obj.name = rhs: 1 when it was one */
+static int i_memberset(Ctx *ctx, X base, const char *name, Vec *args, Expr *rhs, int isset, int line, int col);
+
+/* v(args) = rhs, v an object (its Item) or a Variant: 1 it was one */
+static int i_itemset(Ctx *ctx, X v, Vec *args, Expr *rhs, int isset, int line, int col)
+{
+    if (!v.ok || v.ty.arr)
+        return 0;
+    if (v.ty.k == TY_VARIANT && v.lv)
+    {
+        em_vindexset(ctx, v, args, rhs, isset, line, col);
+        return 1;
+    }
+    if (v.ty.k == TY_VARIANT || v.ty.k == TY_OBJECT)
+        return i_memberset(ctx, v, "Item", args, rhs, isset, line, col);
+    return 0;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* x(args) = rhs where x is no member of an object: d("k") = 1, a(1)("k") = 1, t.d("k") = 1, !k = 1 in a With */
+static int i_itemtarget(Ctx *ctx, Expr *lhs, Expr *rhs, int isset, int line, int col)
+{
+    Expr *f = lhs->a;
+    int err = 0;
+    if (lhs->kind != EX_CALL || lhs->args.n == 0)
+        return 0;
+    if (f->kind == EX_NAME)
+    {
+        Sym *s = em_self(ctx, f->s) ? NULL : em_lookup(ctx, f->s);
+        if (s == NULL || s->kind != SY_VAR || s->ty.arr || (s->ty.k != TY_OBJECT && s->ty.k != TY_VARIANT))
+            return 0;
+        return i_itemset(ctx, em_var(ctx, s), &lhs->args, rhs, isset, line, col);
+    }
+    if (f->kind == EX_MEMBER)
+    {
+        Sym *s = em_qualified(ctx, f, &err);
+        if (err)
+            return 0;
+        if (s == NULL)
+        {
+            /* a Type's member */
+            X b = f->a->kind == EX_NAME && em_lookup(ctx, f->a->s) == NULL ? em_bad() : em_ex(ctx, f->a);
+            if (!b.ok || b.ty.k != TY_UDT || b.ty.arr)
+                return 0;
+        }
+        else if (s->kind != SY_VAR || s->ty.arr)
+            return 0;
+        return i_itemset(ctx, em_ex(ctx, f), &lhs->args, rhs, isset, line, col);
+    }
+    if (f->kind == EX_CALL || f->kind == EX_WITHREF)
+        return i_itemset(ctx, em_ex(ctx, f), &lhs->args, rhs, isset, line, col);
+    return 0;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* obj.name(args) = rhs, Set obj.name = rhs, obj(args) = rhs: 1 when it was one */
 int em_objassign(Ctx *ctx, Expr *lhs, Expr *rhs, int isset, int line, int col)
 {
     X base;
     const char *name;
     Vec *args;
-    Sym *m;
     if (!i_target(ctx, lhs, &base, &name, &args))
-        return 0;
+        return i_itemtarget(ctx, lhs, rhs, isset, line, col);
+    return i_memberset(ctx, base, name, args, rhs, isset, line, col);
+}
+
+/*---------------------------------------------------------------------------*/
+
+static int i_memberset(Ctx *ctx, X base, const char *name, Vec *args, Expr *rhs, int isset, int line, int col)
+{
+    Sym *m;
     if (base.ty.k == TY_VARIANT || base.ty.cls == NULL || base.ty.cls->is_iface || (base.ty.cls->is_form && scope_find(base.ty.cls->scope, name) == NULL))
     {
         const char *n = base.ty.k == TY_OBJECT && base.ty.cls != NULL && base.ty.cls->is_iface ? ar_printf(ctx->nb, "%s.%s", base.ty.cls->name, name) : name;
@@ -311,6 +390,8 @@ int em_objassign(Ctx *ctx, Expr *lhs, Expr *rhs, int isset, int line, int col)
         /* (As New: the variable itself, not the object it makes; x.List(1) = its List's Item) */
         int autonew = m->autonew;
         X f, r;
+        if (args != NULL && args->n > 0 && !m->ty.arr && (m->ty.k == TY_OBJECT || m->ty.k == TY_VARIANT))
+            return i_itemset(ctx, em_objcall(ctx, base, name, NULL, 2, 1, line, col), args, rhs, isset, line, col);
         m->autonew = autonew && !(isset && (args == NULL || args->n == 0));
         f = em_objcall(ctx, base, name, args, 2, 1, line, col);
         m->autonew = autonew;
@@ -326,6 +407,13 @@ int em_objassign(Ctx *ctx, Expr *lhs, Expr *rhs, int isset, int line, int col)
         Vec all = {NULL, 0, 0};
         int i;
         X c;
+        if (p == NULL && args != NULL && args->n > 0 && (m->pget != NULL ? m->pget : m->proc) != NULL)
+        {
+            /* x.Dict("a") = 1: the Item of what the property gives */
+            Proc *g = m->pget != NULL ? m->pget : m->proc;
+            if (g->params.n == 0 && !g->ret.arr && (g->ret.k == TY_OBJECT || g->ret.k == TY_VARIANT))
+                return i_itemset(ctx, em_call(ctx, m, g, i_me(ctx, base), NULL, line, col, 1), args, rhs, isset, line, col);
+        }
         if (p == NULL)
         {
             em_err(ctx, line, col, "'%s' has no Property %s", name, isset ? "Set" : "Let");

@@ -790,7 +790,7 @@ void gx_lex(NBasic *nb, Module *mod, const char *text, uint32_t size)
             while (i_idchar(*q))
                 ++q;
             len = (int)(q - lx.p);
-            if (*q != '\0' && strchr("%&!#$@^", *q) != NULL && !i_idchar(q[1]))
+            if (*q != '\0' && strchr("%&!#$@^", *q) != NULL && !i_idchar(q[1]) && !(*q == '!' && q[1] == '['))
                 suffix = *q;
             kind = suffix ? TK_ID : i_keyword(lx.p, len);
             /* Rem starts a comment where a statement could */

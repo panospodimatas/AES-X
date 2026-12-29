@@ -1,0 +1,115 @@
+a.txt: [a.txt] [a] [txt] [] []
+dir/a.b.txt: [a.b.txt] [a.b] [txt] [dir] []
+dir\sub\noext: [noext] [noext] [] [dir\sub] []
+dir\: [dir] [dir] [] [] []
+a\b\\: [b] [b] [] [a] []
+.cfg: [.cfg] [] [cfg] [] []
+x.: [x.] [x] [] [] []
+: [] [] [] [] []
+a/b.c/d: [d] [d] [] [a/b.c] []
+..: [..] [.] [] [] []
+dir\..: [..] [.] [] [dir] []
+a/b a/b a/b/c b a
+12 rad .tmp True
+work.dir True
+TextStream11FalseFalse
+on13False
+e14True
+\r\n21
+two31True
+[]4
+er5
+en3
+d4TrueTrue
+31
+True
+Read at the end: 62
+ReadLine at the end: 62
+ReadAll at the end: 62
+Skip at the end: 62
+SkipLine at the end: 62
+Read 0: 0
+Read -1: 5
+Write: 54
+Close twice: 0
+closed: 91
+TrueTrue11
+ReadAll of an empty file: 62
+21
+63
+Write Null: 13
+WriteBlankLines -1: 5
+ReadLine of a writing one: 54
+AtEndOfStream: 54
+abc\r\n\r\n\r\n\r\n12x\nyz 17
+63
+abc\r\n\r\n\r\n\r\n12x\nyz! new
+short
+ 20
+21
+Ωμέγα ☺|é|2
+10 22
+Folder d TrueFalse True False
+sub2 True FoldersFiles
+files 3: a.txt b.txt c.dat
+folders 2: sub sub2
+19 3 deep.txt
+File a.txt d True True
+sub2 4: a.txt b.txt c.dat copy.txt
+TrueTrue
+sub 4: a.txt b.txt copy.txt deep.txt
+sub2 1: c.dat
+renamed.txt FalseTrue
+sub True
+two sub3 True
+1 16
+Delete of a read-only file: 70
+DeleteFile: 70
+DeleteFile, by force: 0
+a folder that is gone: 76
+left 1: c.dat
+left 0:
+none: 0
+False
+OpenTextFile: 53
+in no folder: 76
+making it in no folder: 76
+mode 3: 5
+a folder: 70
+a?b: 52
+CreateTextFile: 58
+CreateTextFile of nothing: 5
+GetFile: 53
+GetFile of a folder: 53
+GetFolder: 76
+GetFolder of a file: 76
+CreateFolder: 58
+CreateFolder in no folder: 76
+DeleteFile: 53
+DeleteFile none*: 53
+DeleteFolder: 76
+DeleteFolder g/: 5
+CopyFile: 53
+CopyFile to no folder: 76
+CopyFile onto a folder: 70
+CopyFile onto a file: 58
+MoveFile onto a file: 58
+MoveFolder to no folder: 76
+CopyFolder into itself: 5
+MoveFolder into itself: 5
+Name of another: 58
+Name with a path: 5
+Files: 53
+Files by number: 5
+SubFolders: 76
+GetSpecialFolder: 5
+NoSuch: 438
+FalseFalseFalseFalse
+one;two;
+Ωμέγα6 é8 13
+marked
+10 txt
+g
+TrueTrueTrueTrueTrue[]
+TrueTrueTrue
+through StdOut

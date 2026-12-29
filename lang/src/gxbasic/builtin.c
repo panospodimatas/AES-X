@@ -483,7 +483,16 @@ static const struct
             {"vbLogOverwrite", 16, TY_LONG}, {"vbLogThreadID", 32, TY_LONG}, {"vbLogEventTypeError", 1, TY_LONG},
             {"vbLogEventTypeWarning", 2, TY_LONG}, {"vbLogEventTypeInformation", 4, TY_LONG}, {"vbResBitmap", 0, TY_LONG},
             {"vbResIcon", 1, TY_LONG}, {"vbResCursor", 2, TY_LONG},
-            {NULL, 0, 0}};
+            /* (A13 V6) the Scripting Runtime's */
+            {"ForReading", 1, TY_LONG}, {"ForWriting", 2, TY_LONG}, {"ForAppending", 8, TY_LONG}, {"TristateTrue", -1, TY_LONG},
+            {"TristateFalse", 0, TY_LONG}, {"TristateMixed", -2, TY_LONG}, {"TristateUseDefault", -2, TY_LONG}, {"BinaryCompare", 0, TY_LONG},
+            {"TextCompare", 1, TY_LONG}, {"DatabaseCompare", 2, TY_LONG}, {"WindowsFolder", 0, TY_LONG}, {"SystemFolder", 1, TY_LONG},
+            {"TemporaryFolder", 2, TY_LONG}, {"StdIn", 0, TY_LONG}, {"StdOut", 1, TY_LONG}, {"StdErr", 2, TY_LONG},
+            {NULL, 0, 0}},
+/* its names that are everyday words: only where Option Explicit says that a name of no variable is no new variable */
+i_PLAIN[] = {{"Normal", 0, TY_LONG}, {"ReadOnly", 1, TY_LONG}, {"Hidden", 2, TY_LONG}, {"System", 4, TY_LONG}, {"Volume", 8, TY_LONG},
+             {"Directory", 16, TY_LONG}, {"Archive", 32, TY_LONG}, {"Alias", 1024, TY_LONG}, {"Compressed", 2048, TY_LONG}, {"UnknownType", 0, TY_LONG},
+             {"Removable", 1, TY_LONG}, {"Fixed", 2, TY_LONG}, {"Remote", 3, TY_LONG}, {"CDRom", 4, TY_LONG}, {"RamDisk", 5, TY_LONG}, {NULL, 0, 0}};
 
 /*---------------------------------------------------------------------------*/
 
@@ -513,6 +522,14 @@ static int i_const(Ctx *ctx, const char *name, X *x)
         if (gx_eq(name, i_NUMS[i].name))
         {
             *x = em_int(ctx, i_NUMS[i].value, i_NUMS[i].k);
+            return 1;
+        }
+    }
+    for (i = 0; ctx->mod->option_explicit && i_PLAIN[i].name != NULL; ++i)
+    {
+        if (gx_eq(name, i_PLAIN[i].name))
+        {
+            *x = em_int(ctx, i_PLAIN[i].value, i_PLAIN[i].k);
             return 1;
         }
     }
@@ -2115,7 +2132,19 @@ X em_builtin(Ctx *ctx, const char *name, char suffix, Vec *args, int line, int c
     {
         if (gx_eq(name, i_NEVER[i]))
         {
+            /* (gxBasic's own classes of the same names) */
+            static const char *own[] = {"Scripting.Dictionary", "Dictionary", "Scripting.FileSystemObject", "FileSystemObject", "VBScript.RegExp", "RegExp", NULL};
+            const Expr *id = args != NULL && args->n > 0 ? args->p[0] : NULL;
+            int k;
             *found = 1;
+            for (k = 0; own[k] != NULL && id != NULL && id->kind == EX_STR; k += 2)
+            {
+                if (gx_eq(id->s, own[k]))
+                {
+                    em_err(ctx, line, col, "%s makes COM objects, which gxBasic has not: use New %s, a class of its own", i_NEVER[i], own[k + 1]);
+                    return em_bad();
+                }
+            }
             em_err(ctx, line, col, "%s makes COM objects, which gxBasic has not: use a class (New), or a Declare", i_NEVER[i]);
             return em_bad();
         }

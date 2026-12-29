@@ -104,6 +104,8 @@ static const char *i_nbtype(int k)
         return "GXT_UDT";
     if (k == TY_OBJECT)
         return "GXT_OBJECT";
+    if (k == TY_VARIANT)
+        return "GXT_VARIANT";
     return k >= 0 && k <= TY_BOOLEAN ? names[k] : "0";
 }
 
@@ -1018,9 +1020,28 @@ static int i_udt_ready(Ctx *ctx, Udt *u, int line, int col)
 
 static int i_type_ok(Ctx *ctx, int k, int line, int col, const char *name);
 
+/* (A13 V6) The Scripting Runtime's and VBScript's; from: what gives one, NULL New does */
+static const struct
+{
+    const char *name;
+    const char *cls;
+    const char *from;
+} i_LIBS[] = {{"Dictionary", "gx_dictionary_class", NULL}, {"FileSystemObject", "gx_filesystemobject_class", NULL}, {"RegExp", "gx_regexp_class", NULL},
+              {"IDictionary", "gx_dictionary_class", "New Dictionary"}, {"IFileSystem", "gx_filesystemobject_class", "New FileSystemObject"},
+              {"IFileSystem3", "gx_filesystemobject_class", "New FileSystemObject"}, {"IRegExp2", "gx_regexp_class", "New RegExp"},
+              {"TextStream", "gx_textstream_class", "a FileSystemObject's OpenTextFile"}, {"ITextStream", "gx_textstream_class", "a FileSystemObject's OpenTextFile"},
+              {"File", "gx_file_class", "a FileSystemObject's GetFile"}, {"Folder", "gx_folder_class", "a FileSystemObject's GetFolder"},
+              {"Files", "gx_files_class", "a Folder's Files"}, {"Folders", "gx_folders_class", "a Folder's SubFolders"},
+              {"Drive", "gx_drive_class", "a FileSystemObject's GetDrive"}, {"Drives", "gx_drives_class", "a FileSystemObject's Drives"},
+              {"MatchCollection", "gx_matches_class", "a RegExp's Execute"}, {"IMatchCollection2", "gx_matches_class", "a RegExp's Execute"},
+              {"Match", "gx_match_class", "a RegExp's Execute"}, {"IMatch2", "gx_match_class", "a RegExp's Execute"},
+              {"SubMatches", "gx_submatches_class", "a Match's SubMatches"}, {"ISubMatches", "gx_submatches_class", "a Match's SubMatches"},
+              {NULL, NULL, NULL}};
+
 /* The runtime's classes (New makes them, members go by name): their GxClass, or NULL */
 static const char *i_rtclass(const char *name)
 {
+    int i;
     if (name == NULL)
         return NULL;
     if (gx_eq(name, "Collection"))
@@ -1029,7 +1050,36 @@ static const char *i_rtclass(const char *name)
         return "gx_commondialog_class";
     if (gx_eq(name, "StdFont") || gx_eq(name, "IFontDisp") || gx_eq(name, "Font"))
         return "gx_font_class";
+    for (i = 0; i_LIBS[i].name != NULL; ++i)
+        if (gx_eq(name, i_LIBS[i].name))
+            return i_LIBS[i].cls;
     return NULL;
+}
+
+/* The program has a class of that name: it is meant then (a module's or a variable's name is no class) */
+static int i_ownclass(Ctx *ctx, const char *name)
+{
+    Sym *m = i_global(ctx, name, 0, 0, 1);
+    return m != NULL && m->mod != NULL && m->mod->is_class;
+}
+
+/* One that New does not make: another object gives it */
+static int i_rtgiven(const char *name)
+{
+    int i;
+    for (i = 0; i_LIBS[i].name != NULL; ++i)
+        if (gx_eq(name, i_LIBS[i].name))
+            return i_LIBS[i].from != NULL;
+    return 0;
+}
+
+static X i_nonew(Ctx *ctx, const char *name, int line, int col)
+{
+    int i;
+    for (i = 0; i_LIBS[i].name != NULL && !gx_eq(name, i_LIBS[i].name); ++i)
+        ;
+    em_err(ctx, line, col, "New does not make a %s: %s gives one", name, i_LIBS[i].from);
+    return em_bad();
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1103,7 +1153,8 @@ static int i_resolve(Ctx *ctx, Ty *ty, int line, int col, const char *name)
                                           "LoadResConstants", "ClipBoardConstants", "DrawModeConstants", "DrawStyleConstants", "FillStyleConstants",
                                           "RasterOpConstants", "MenuControlConstants", "ZOrderConstants", "FormBorderStyleConstants", "ShapeConstants",
                                           "MultiSelectConstants", "ComboBoxConstants", "ListBoxConstants", "ListViewConstants", "ListSortOrderConstants",
-                                          "ListColumnAlignmentConstants", "ListFindItemWhereConstants", "ListFindItemHowConstants", NULL};
+                                          "ListColumnAlignmentConstants", "ListFindItemWhereConstants", "ListFindItemHowConstants", "CompareMethod", "IOMode",
+                                          "Tristate", "FileAttribute", "SpecialFolderConst", "DriveTypeConst", "StandardStreamTypes", NULL};
             static const char *objs[] = {"Form", "Control", "Menu", "Timer", "CommandButton", "TextBox", "Label", "CheckBox", "OptionButton",
                                          "ComboBox", "ListBox", "Frame", "PictureBox", "Image", "HScrollBar", "VScrollBar", "Shape", "Line", "DriveListBox",
                                          "Picture", "StdPicture", "IPictureDisp", "DirListBox", "FileListBox", "ListView", "ListItem", "ListItems", "ListSubItem",
@@ -1191,7 +1242,7 @@ static int i_suffix_type(char suffix)
 /* What New makes for a type: a class, or one of the runtime's (Collection, CommonDialog) */
 static int i_newable(Ty t)
 {
-    return t.k == TY_OBJECT && !t.arr && (t.cls != NULL || i_rtclass(t.tname) != NULL);
+    return t.k == TY_OBJECT && !t.arr && (t.cls != NULL || (i_rtclass(t.tname) != NULL && !i_rtgiven(t.tname)));
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1307,32 +1358,48 @@ static const char *i_utemp(Ctx *ctx, Udt *u)
 
 /*---------------------------------------------------------------------------*/
 
-/* Indexes as Longs: "i, j" */
-static const char *i_indexes(Ctx *ctx, Vec *args, int line, int col)
+/* v(args) of a Variant (rhs NULL), or v(args) = rhs, v a variable: whole numbers index the array it holds; anything
+ * else may also be the key of an object it holds */
+static X i_vindex(Ctx *ctx, X v, Vec *args, Expr *rhs, int isset, int line, int col)
 {
+    X *a = ar_alloc(ctx->nb, sizeof(X) * (size_t)(args->n + 1)), r = em_bad();
     Buf b = {NULL, 0, 0};
-    const char *r;
-    int i;
+    const char *list;
+    int i, plain = !isset;
     for (i = 0; i < args->n; ++i)
     {
-        Expr *a = args->p[i];
-        X ix;
-        if (a->kind == EX_MISSING)
+        Expr *e = args->p[i];
+        if (e->kind == EX_MISSING)
         {
             em_err(ctx, line, col, "an index is missing");
-            buf_free(&b);
-            return NULL;
+            return em_bad();
         }
-        ix = em_conv(ctx, em_ex(ctx, a), TY_LONG, a->line, a->col);
-        if (!ix.ok)
+        a[i] = em_ex(ctx, e);
+        if (!a[i].ok)
+            return em_bad();
+        plain = plain && !a[i].ty.arr && em_integer(a[i].ty.k);
+    }
+    for (i = 0; i < args->n; ++i)
+    {
+        Expr *e = args->p[i];
+        X x = em_conv(ctx, a[i], plain ? TY_LONG : TY_VARIANT, e->line, e->col);
+        if (!x.ok)
         {
             buf_free(&b);
-            return NULL;
+            return em_bad();
         }
-        buf_printf(&b, "%s%s", i > 0 ? ", " : "", ix.c);
+        buf_printf(&b, "%s%s", i > 0 ? ", " : "", x.c);
     }
-    r = ar_printf(ctx->nb, "%s", b.p != NULL ? b.p : "0");
+    if (rhs != NULL)
+        r = em_conv(ctx, em_ex(ctx, rhs), TY_VARIANT, rhs->line, rhs->col);
+    list = ar_printf(ctx->nb, "%s", b.p != NULL ? b.p : "0");
     buf_free(&b);
+    if (rhs == NULL)
+        return em_vowned(ctx, ar_printf(ctx->nb, plain ? "gx_vget(%s, %d, (const int32_t[]){%s})" : "gx_vgetv(%s, %d, (GxVar[]){%s})", v.c, args->n, list));
+    if (r.ok && plain)
+        em_out(ctx, "gx_vput(&%s, %d, (const int32_t[]){%s}, %s);", v.c, args->n, list, r.c);
+    else if (r.ok)
+        em_out(ctx, "gx_vputv(&%s, %d, %d, (GxVar[]){%s, %s});", v.c, isset ? 8 : 4, args->n + 1, list, r.c);
     return r;
 }
 
@@ -1341,13 +1408,15 @@ static const char *i_indexes(Ctx *ctx, Vec *args, int line, int col)
 X em_index(Ctx *ctx, X arr, Vec *args, int line, int col)
 {
     if (arr.ty.k == TY_VARIANT && !arr.ty.arr)
-    {
-        const char *idx = i_indexes(ctx, args, line, col);
-        if (idx == NULL)
-            return em_bad();
-        return em_vowned(ctx, ar_printf(ctx->nb, "gx_vget(%s, %d, (const int32_t[]){%s})", arr.c, args->n, idx));
-    }
+        return i_vindex(ctx, arr, args, NULL, 0, line, col);
     return i_index(ctx, arr, args, line, col);
+}
+
+/*---------------------------------------------------------------------------*/
+
+void em_vindexset(Ctx *ctx, X v, Vec *args, Expr *rhs, int isset, int line, int col)
+{
+    i_vindex(ctx, v, args, rhs, isset, line, col);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2182,8 +2251,12 @@ static X i_callexpr(Ctx *ctx, Expr *e, int want)
             em_err(ctx, e->line, e->col, "the property '%s' has no Get", s->name);
             return em_bad();
         }
+        if (em_isgiven(s->pget, &e->args, want))
+            return em_ofgiven(ctx, em_call(ctx, s, s->pget, NULL, NULL, e->line, e->col, 1), &e->args, e->line, e->col);
         return em_call(ctx, s, s->pget, NULL, &e->args, e->line, e->col, want);
     }
+    if (s != NULL && s->kind == SY_PROC && em_isgiven(s->proc, &e->args, want))
+        return em_ofgiven(ctx, i_call(ctx, s, NULL, e->line, e->col, 1), &e->args, e->line, e->col);
     if (s != NULL && s->kind == SY_PROC)
         return i_call(ctx, s, &e->args, e->line, e->col, want);
 
@@ -2192,12 +2265,7 @@ static X i_callexpr(Ctx *ctx, Expr *e, int want)
         if (!base.ok)
             return base;
         if (base.ty.k == TY_VARIANT && !base.ty.arr)
-        {
-            const char *idx = i_indexes(ctx, &e->args, e->line, e->col);
-            if (idx == NULL)
-                return em_bad();
-            return em_vowned(ctx, ar_printf(ctx->nb, "gx_vget(%s, %d, (const int32_t[]){%s})", base.c, e->args.n, idx));
-        }
+            return i_vindex(ctx, base, &e->args, NULL, 0, e->line, e->col);
         if (base.ty.k == TY_OBJECT && !base.ty.arr)
             return em_objcall(ctx, base, "Item", &e->args, 3, want, e->line, e->col);
         if (!base.ty.arr)
@@ -2846,8 +2914,10 @@ X em_ex(Ctx *ctx, Expr *e)
         memset(&t, 0, sizeof(t));
         t.k = TY_UDT;
         t.tname = e->s;
-        if (i_rtclass(e->s) != NULL && i_global(ctx, e->s, 0, 0, 1) == NULL && i_lookup(ctx, e->s, 0, 0) == NULL)
+        if (i_rtclass(e->s) != NULL && !i_ownclass(ctx, e->s))
         {
+            if (i_rtgiven(e->s))
+                return i_nonew(ctx, e->s, e->line, e->col);
             t.k = TY_OBJECT;
             return em_oowned(ctx, ar_printf(ctx->nb, "gx_onew(&%s)", i_rtclass(e->s)), t);
         }
@@ -2881,7 +2951,7 @@ X em_ex(Ctx *ctx, Expr *e)
             return em_bad();
         if (gx_eq(e->s, "Object"))
             return em_value(TY_BOOLEAN, ar_printf(ctx->nb, "GX_B(%s != NULL)", p));
-        if (i_rtclass(e->s) != NULL && i_global(ctx, e->s, 0, 0, 1) == NULL)
+        if (i_rtclass(e->s) != NULL && !i_ownclass(ctx, e->s))
             return em_value(TY_BOOLEAN, ar_printf(ctx->nb, "gx_typeof(%s, &%s)", p, i_rtclass(e->s)));
         memset(&t, 0, sizeof(t));
         t.k = TY_UDT;
@@ -4352,20 +4422,6 @@ static void i_statement(Ctx *ctx, Stmt *st)
         {
             i_midstmt(ctx, st->a, st->b);
             break;
-        }
-        if (st->a->kind == EX_CALL && st->a->a->kind == EX_NAME && !i_is_self(ctx, st->a->a->s))
-        {
-            Sym *vs = i_lookup(ctx, st->a->a->s, 0, 0);
-            if (vs != NULL && vs->kind == SY_VAR && vs->ty.k == TY_VARIANT && !vs->ty.arr)
-            {
-                /* an element of the array a Variant holds */
-                X v = i_var(ctx, vs), r;
-                const char *idx = i_indexes(ctx, &st->a->args, st->line, st->col);
-                r = em_conv(ctx, em_ex(ctx, st->b), TY_VARIANT, st->b->line, st->b->col);
-                if (idx != NULL && r.ok)
-                    i_out(ctx, "gx_vput(&%s, %d, (const int32_t[]){%s}, %s);", v.c, st->a->args.n, idx, r.c);
-                break;
-            }
         }
         if (i_sysassign(ctx, st))
             break;

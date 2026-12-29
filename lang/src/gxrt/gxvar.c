@@ -885,9 +885,26 @@ GxVar gx_velem(GxArray *a, int64_t k)
 
 /*---------------------------------------------------------------------------*/
 
+/* An object's Item takes them as Variants */
+#define i_KEYS 8
+
+static void i_keys(int32_t n, const int32_t *idx, GxVar *a)
+{
+    int32_t i;
+    for (i = 0; i < n; ++i)
+        a[i] = gx_vfromi(idx[i], GXV_LONG);
+}
+
 GxVar gx_vget(GxVar v, int32_t n, const int32_t *idx)
 {
-    void *p = i_elem(v, n, idx);
+    void *p;
+    if (v.vt == GXV_OBJECT && n < i_KEYS)
+    {
+        GxVar a[i_KEYS];
+        i_keys(n, idx, a);
+        return gx_ocall((GxObj *)v.u.o, "Item", GX_GET | GX_METHOD, n, a);
+    }
+    p = i_elem(v, n, idx);
     return i_from_elem(v.u.a, p);
 }
 
@@ -895,7 +912,17 @@ GxVar gx_vget(GxVar v, int32_t n, const int32_t *idx)
 
 void gx_vput(GxVar *v, int32_t n, const int32_t *idx, GxVar x)
 {
-    void *p = i_elem(*v, n, idx);
+    void *p;
+    if (v->vt == GXV_OBJECT && n < i_KEYS)
+    {
+        GxVar a[i_KEYS], r;
+        i_keys(n, idx, a);
+        a[n] = x;
+        r = gx_ocall((GxObj *)v->u.o, "Item", GX_LET, n + 1, a);
+        gx_vfree(&r);
+        return;
+    }
+    p = i_elem(*v, n, idx);
     switch (v->u.a->type)
     {
     case GXT_BYTE:
@@ -943,6 +970,42 @@ void gx_vput(GxVar *v, int32_t n, const int32_t *idx, GxVar x)
     default:
         gx_err(13);
     }
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* The indexes as Longs */
+static void i_longs(int32_t n, const GxVar *args, int32_t *idx)
+{
+    int32_t i;
+    if (n > 60)
+        gx_err(9);
+    for (i = 0; i < n; ++i)
+        idx[i] = gx_ll2l(gx_v2ll(args[i]));
+}
+
+GxVar gx_vgetv(GxVar v, int32_t n, GxVar *args)
+{
+    int32_t idx[60];
+    if (v.vt == GXV_OBJECT)
+        return gx_ocall((GxObj *)v.u.o, "Item", GX_GET | GX_METHOD, n, args);
+    i_longs(n, args, idx);
+    return gx_vget(v, n, idx);
+}
+
+/*---------------------------------------------------------------------------*/
+
+void gx_vputv(GxVar *v, int32_t kind, int32_t n, GxVar *args)
+{
+    int32_t idx[60];
+    if (v->vt == GXV_OBJECT)
+    {
+        GxVar r = gx_ocall((GxObj *)v->u.o, "Item", kind, n, args);
+        gx_vfree(&r);
+        return;
+    }
+    i_longs(n - 1, args, idx);
+    gx_vput(v, n - 1, idx, args[n - 1]);
 }
 
 /*---------------------------------------------------------------------------*/

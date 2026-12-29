@@ -258,6 +258,22 @@ static char *i_line(const char **text)
 
 /*---------------------------------------------------------------------------*/
 
+/* text has word somewhere, case aside */
+static int i_names(const char *text, const char *word)
+{
+    size_t n = strlen(word), i;
+    for (; *text != '\0'; ++text)
+    {
+        for (i = 0; i < n && (text[i] >= 'A' && text[i] <= 'Z' ? text[i] - 'A' + 'a' : text[i]) == word[i]; ++i)
+            ;
+        if (i == n)
+            return 1;
+    }
+    return 0;
+}
+
+/*---------------------------------------------------------------------------*/
+
 void vbimport_project(VBImport *im, const char *text, uint32_t size)
 {
     char *utf = i_decode(im, text, size), *line;
@@ -297,6 +313,10 @@ void vbimport_project(VBImport *im, const char *text, uint32_t size)
         else if (gx_eq(key, "Type") && !gx_eq(value, "Exe"))
         {
             i_note(im, "the project: a VB6 %s project, imported as a program", value);
+        }
+        else if (gx_eq(key, "Reference") && (i_names(value, "scrrun.dll") || i_names(value, "vbscript.dll")))
+        {
+            /* (A13 V6) Dictionary, FileSystemObject and RegExp are gxBasic's own */
         }
         else if (gx_eq(key, "Reference") && !im->noted_refs)
         {

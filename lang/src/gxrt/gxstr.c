@@ -25,7 +25,7 @@ static const uint16_t i_CP1252[32] = {
 
 /* Case of one character: Windows' tables; elsewhere the C library's in a UTF-8 locale of its own (A11: glibc's and the
  * BSDs' know only ASCII in the "C" locale, the program's until it sets one; musl's, GemX's and the web's, know all) */
-static uint32_t i_case(uint32_t cp, int upper)
+uint32_t i_case(uint32_t cp, int upper)
 {
     if (cp >= 0x10000)
         return cp;

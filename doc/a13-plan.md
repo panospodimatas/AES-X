@@ -210,6 +210,15 @@ with forms now (it did nothing), and the editor completes App's, Screen's and Cl
 way: `DatePart` and `Format` ignored the year's first week. Tests: `decimal`, `finance`, `language`, `settings`,
 `files2`, `gui\screentest`, `gui\keysinput` (Windows, by the test script), nine in `errors`, gxlsp's.
 
+V6's first half done 2026-12-29: Dictionary, FileSystemObject (with TextStream, File, Folder, Drive and their
+collections) and RegExp (MatchCollection, Match, SubMatches), run time only: `gxdict.c`, `gxfso.c`, `gxregex.c`; StdFont
+came with V2. The compiler knows their names, `Scripting.Dictionary`'s way too, their constants, `d!key`, and
+`d(key) = x` through any object, Variant or property. CreateObject's message names them; the importer passes over their
+References. They were compared with Windows' own classes (cscript): the tests' shared parts line for line, and some
+5,000 random patterns, where three of VBScript's own faults are not copied. Fixed on the way: arrays of Variants never
+released what they held, `Get` and `Put` of an array of Variants wrote pointers, and an error inside a call on what an
+index gives kept its object. Tests: `dictionary`, `regexp`, `filesystem`, `arrays`, four in `errors`, gxlsp's.
+
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what
 changed.

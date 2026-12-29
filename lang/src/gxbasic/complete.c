@@ -28,7 +28,8 @@ typedef enum _ref_t
     R_DEBUG,
     R_COLL,
     R_CONTROLS, /* a form's Controls (A13 V4) */
-    R_DLG
+    R_DLG,
+    R_LIB       /* the Scripting Runtime's and VBScript's (A13 V6; lib: the class) */
 } ref_t;
 
 typedef struct _ref_s Ref;
@@ -40,6 +41,7 @@ struct _ref_s
     EnumDef *en;
     int ctl;
     const NComp *comp; /* R_CONTROL: its component (NULL: its kind's) */
+    const char *lib;
     int array; /* R_CONTROL: a control array's (opt, or opt(i): the chain has no arguments) */
 };
 
@@ -95,11 +97,79 @@ static const char *i_DLG_MEMBERS[] = {"CancelError", "Color", "DefaultExt", "Dia
                                       "FontBold", "FontItalic", "FontName", "FontSize", "FontStrikethru", "FontUnderline", "InitDir", "MaxFileSize",
                                       "ShowColor", "ShowFont", "ShowOpen", "ShowSave", NULL};
 
+/* (A13 V6) Dictionary, FileSystemObject, RegExp and what they give: each member as a signature shows it; gives: the
+ * class of its value */
+static const struct
+{
+    const char *cls;
+    const char *text;
+    const char *gives;
+} i_LIB[] = {
+    {"Dictionary", "Add(Key, Item)", NULL}, {"Dictionary", "CompareMode As CompareMethod", NULL}, {"Dictionary", "Count() As Long", NULL},
+    {"Dictionary", "Exists(Key) As Boolean", NULL}, {"Dictionary", "Item(Key) As Variant", NULL}, {"Dictionary", "Items() As Variant", NULL},
+    {"Dictionary", "Key(Key) = NewKey", NULL}, {"Dictionary", "Keys() As Variant", NULL}, {"Dictionary", "Remove(Key)", NULL},
+    {"Dictionary", "RemoveAll()", NULL},
+    {"FileSystemObject", "BuildPath(Path As String, Name As String) As String", NULL},
+    {"FileSystemObject", "CopyFile(Source As String, Destination As String, [OverWriteFiles As Boolean = True])", NULL},
+    {"FileSystemObject", "CopyFolder(Source As String, Destination As String, [OverWriteFiles As Boolean = True])", NULL},
+    {"FileSystemObject", "CreateFolder(Path As String) As Folder", "Folder"},
+    {"FileSystemObject", "CreateTextFile(FileName As String, [Overwrite As Boolean = True], [Unicode As Boolean = False]) As TextStream", "TextStream"},
+    {"FileSystemObject", "DeleteFile(FileSpec As String, [Force As Boolean = False])", NULL},
+    {"FileSystemObject", "DeleteFolder(FolderSpec As String, [Force As Boolean = False])", NULL},
+    {"FileSystemObject", "DriveExists(DriveSpec As String) As Boolean", NULL}, {"FileSystemObject", "Drives() As Drives", "Drives"},
+    {"FileSystemObject", "FileExists(FileSpec As String) As Boolean", NULL}, {"FileSystemObject", "FolderExists(FolderSpec As String) As Boolean", NULL},
+    {"FileSystemObject", "GetAbsolutePathName(Path As String) As String", NULL}, {"FileSystemObject", "GetBaseName(Path As String) As String", NULL},
+    {"FileSystemObject", "GetDrive(DriveSpec As String) As Drive", "Drive"}, {"FileSystemObject", "GetDriveName(Path As String) As String", NULL},
+    {"FileSystemObject", "GetExtensionName(Path As String) As String", NULL}, {"FileSystemObject", "GetFile(FilePath As String) As File", "File"},
+    {"FileSystemObject", "GetFileName(Path As String) As String", NULL}, {"FileSystemObject", "GetFileVersion(FileName As String) As String", NULL},
+    {"FileSystemObject", "GetFolder(FolderPath As String) As Folder", "Folder"},
+    {"FileSystemObject", "GetParentFolderName(Path As String) As String", NULL},
+    {"FileSystemObject", "GetSpecialFolder(SpecialFolder As SpecialFolderConst) As Folder", "Folder"},
+    {"FileSystemObject", "GetStandardStream(StandardStreamType As StandardStreamTypes, [Unicode As Boolean = False]) As TextStream", "TextStream"},
+    {"FileSystemObject", "GetTempName() As String", NULL}, {"FileSystemObject", "MoveFile(Source As String, Destination As String)", NULL},
+    {"FileSystemObject", "MoveFolder(Source As String, Destination As String)", NULL},
+    {"FileSystemObject", "OpenTextFile(FileName As String, [IOMode As IOMode = ForReading], [Create As Boolean = False], [Format As Tristate = TristateFalse]) As TextStream", "TextStream"},
+    {"TextStream", "AtEndOfLine() As Boolean", NULL}, {"TextStream", "AtEndOfStream() As Boolean", NULL}, {"TextStream", "Close()", NULL},
+    {"TextStream", "Column() As Long", NULL}, {"TextStream", "Line() As Long", NULL}, {"TextStream", "Read(Characters As Long) As String", NULL},
+    {"TextStream", "ReadAll() As String", NULL}, {"TextStream", "ReadLine() As String", NULL}, {"TextStream", "Skip(Characters As Long)", NULL},
+    {"TextStream", "SkipLine()", NULL}, {"TextStream", "Write(Text As String)", NULL}, {"TextStream", "WriteBlankLines(Lines As Long)", NULL},
+    {"TextStream", "WriteLine([Text As String])", NULL},
+    {"File", "Attributes As FileAttribute", NULL}, {"File", "Copy(Destination As String, [OverWriteFiles As Boolean = True])", NULL},
+    {"File", "DateCreated() As Date", NULL}, {"File", "DateLastAccessed() As Date", NULL}, {"File", "DateLastModified() As Date", NULL},
+    {"File", "Delete([Force As Boolean = False])", NULL}, {"File", "Drive() As Drive", "Drive"}, {"File", "Move(Destination As String)", NULL},
+    {"File", "Name As String", NULL}, {"File", "OpenAsTextStream([IOMode As IOMode = ForReading], [Format As Tristate = TristateFalse]) As TextStream", "TextStream"},
+    {"File", "ParentFolder() As Folder", "Folder"}, {"File", "Path() As String", NULL}, {"File", "ShortName() As String", NULL},
+    {"File", "ShortPath() As String", NULL}, {"File", "Size() As Variant", NULL}, {"File", "Type() As String", NULL},
+    {"Folder", "Attributes As FileAttribute", NULL}, {"Folder", "Copy(Destination As String, [OverWriteFiles As Boolean = True])", NULL},
+    {"Folder", "CreateTextFile(FileName As String, [Overwrite As Boolean = True], [Unicode As Boolean = False]) As TextStream", "TextStream"},
+    {"Folder", "DateCreated() As Date", NULL}, {"Folder", "DateLastAccessed() As Date", NULL}, {"Folder", "DateLastModified() As Date", NULL},
+    {"Folder", "Delete([Force As Boolean = False])", NULL}, {"Folder", "Drive() As Drive", "Drive"}, {"Folder", "Files() As Files", "Files"},
+    {"Folder", "IsRootFolder() As Boolean", NULL}, {"Folder", "Move(Destination As String)", NULL}, {"Folder", "Name As String", NULL},
+    {"Folder", "ParentFolder() As Folder", "Folder"}, {"Folder", "Path() As String", NULL}, {"Folder", "ShortName() As String", NULL},
+    {"Folder", "ShortPath() As String", NULL}, {"Folder", "Size() As Variant", NULL}, {"Folder", "SubFolders() As Folders", "Folders"},
+    {"Folder", "Type() As String", NULL},
+    {"Files", "Count() As Long", NULL}, {"Files", "Item(Key As String) As File", "File"},
+    {"Folders", "Add(Name As String) As Folder", "Folder"}, {"Folders", "Count() As Long", NULL}, {"Folders", "Item(Key As String) As Folder", "Folder"},
+    {"Drive", "AvailableSpace() As Variant", NULL}, {"Drive", "DriveLetter() As String", NULL}, {"Drive", "DriveType() As DriveTypeConst", NULL},
+    {"Drive", "FileSystem() As String", NULL}, {"Drive", "FreeSpace() As Variant", NULL}, {"Drive", "IsReady() As Boolean", NULL},
+    {"Drive", "Path() As String", NULL}, {"Drive", "RootFolder() As Folder", "Folder"}, {"Drive", "SerialNumber() As Long", NULL},
+    {"Drive", "ShareName() As String", NULL}, {"Drive", "TotalSize() As Variant", NULL}, {"Drive", "VolumeName As String", NULL},
+    {"Drives", "Count() As Long", NULL}, {"Drives", "Item(Key As String) As Drive", "Drive"},
+    {"RegExp", "Execute(SourceString As String) As MatchCollection", "MatchCollection"}, {"RegExp", "Global As Boolean", NULL},
+    {"RegExp", "IgnoreCase As Boolean", NULL}, {"RegExp", "MultiLine As Boolean", NULL}, {"RegExp", "Pattern As String", NULL},
+    {"RegExp", "Replace(SourceString As String, ReplaceVar As String) As String", NULL}, {"RegExp", "Test(SourceString As String) As Boolean", NULL},
+    {"MatchCollection", "Count() As Long", NULL}, {"MatchCollection", "Item(Index As Long) As Match", "Match"},
+    {"Match", "FirstIndex() As Long", NULL}, {"Match", "Length() As Long", NULL}, {"Match", "SubMatches() As SubMatches", "SubMatches"},
+    {"Match", "Value() As String", NULL},
+    {"SubMatches", "Count() As Long", NULL}, {"SubMatches", "Item(Index As Long) As Variant", NULL},
+    {NULL, NULL, NULL}};
+
 /* Words of statements that are not keywords of the lexer */
 static const char *i_WORDS[] = {"Debug", "Err", "Open", "Close", "Input", "Line", "Write", "Get", "Put", "Name", "Randomize", "Lib", "Alias", "PtrSafe", "LongPtr",
                                 "Event", "RaiseEvent", "Implements", "WithEvents", "Collection", "CommonDialog", "Attribute", "Explicit",
                                 "Base", "Compare", "Text", "Binary", "Output", "Append", "Random", "Access", "Read",
-                                "LSet", "RSet", "Lock", "Unlock", "Width", NULL};
+                                "LSet", "RSet", "Lock", "Unlock", "Width", "Dictionary", "FileSystemObject", "RegExp", "TextStream",
+                                "File", "Folder", "Files", "Folders", "Drive", "Drives", "MatchCollection", "Match", "SubMatches", NULL};
 
 /*---------------------------------------------------------------------------*/
 
@@ -116,6 +186,29 @@ static int i_starts(const char *name, const char *prefix)
             return 0;
     }
     return 1;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* The class of the runtime's library that is name; NULL it is none */
+static const char *i_lib_class(const char *name)
+{
+    int i;
+    for (i = 0; i_LIB[i].cls != NULL; ++i)
+        if (gx_eq(i_LIB[i].cls, name))
+            return i_LIB[i].cls;
+    return NULL;
+}
+
+/* Its member name, an index of i_LIB; -1 none */
+static int i_lib_member(const char *cls, const char *name)
+{
+    size_t n = strlen(name);
+    int i;
+    for (i = 0; i_LIB[i].cls != NULL; ++i)
+        if (gx_eq(i_LIB[i].cls, cls) && strcspn(i_LIB[i].text, "( ") == n && i_starts(i_LIB[i].text, name))
+            return i;
+    return -1;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -271,6 +364,8 @@ static Ref i_of_type(NBasic *nb, const Ty *ty)
             r.kind = R_COLL;
         else if (gx_eq(ty->tname, "CommonDialog"))
             r.kind = R_DLG;
+        else if ((r.lib = i_lib_class(ty->tname)) != NULL)
+            r.kind = R_LIB;
         else if ((r.comp = ncomp_vb6(ty->tname)) != NULL)
         {
             /* (A13 V4) a kind of control: As TextBox */
@@ -516,6 +611,22 @@ static Ref i_member(Place *pl, const Ref *r, const char *name, Loc *loc)
                     }
                 }
             }
+        }
+        return none;
+    }
+
+    case R_LIB:
+    {
+        /* files("a.txt").Size: a collection's own member, else its element's (the chain has no arguments) */
+        int i = i_lib_member(r->lib, name), item = i_lib_member(r->lib, "Item");
+        if (i < 0 && item >= 0 && i_LIB[item].gives != NULL)
+            i = i_lib_member(i_LIB[item].gives, name);
+        if (i >= 0 && i_LIB[i].gives != NULL)
+        {
+            Ref ref = none;
+            ref.kind = R_LIB;
+            ref.lib = i_LIB[i].gives;
+            return ref;
         }
         return none;
     }
@@ -907,6 +1018,15 @@ static void i_add_members(Names *ns, Place *pl, const Ref *r)
     case R_DLG:
         i_add_list(ns, i_DLG_MEMBERS);
         break;
+    case R_LIB:
+    {
+        int k, item = i_lib_member(r->lib, "Item");
+        const char *element = item >= 0 ? i_LIB[item].gives : NULL;
+        for (k = 0; i_LIB[k].cls != NULL; ++k)
+            if (gx_eq(i_LIB[k].cls, r->lib) || (element != NULL && gx_eq(i_LIB[k].cls, element)))
+                i_add(ns, ar_strndup(ns->nb, i_LIB[k].text, strcspn(i_LIB[k].text, "( ")));
+        break;
+    }
     default:
         break;
     }
@@ -1419,6 +1539,13 @@ const char *nbasic_signature(NBasic *nb, const char *pathname, uint32_t line, co
             sig = i_signature_of(i_COLL_SIGNATURES, name);
         else if (r.kind == R_CONTROLS)
             sig = i_signature_of(i_CONTROLS_SIGNATURES, name);
+        else if (r.kind == R_LIB)
+        {
+            int k = i_lib_member(r.lib, name), item = i_lib_member(r.lib, "Item");
+            if (k < 0 && item >= 0 && i_LIB[item].gives != NULL)
+                k = i_lib_member(i_LIB[item].gives, name);
+            sig = k >= 0 && strchr(i_LIB[k].text, '(') != NULL ? i_LIB[k].text : NULL;
+        }
         else if (r.kind == R_DEBUG)
             sig = i_signature_of(i_DEBUG_SIGNATURES, name);
     }

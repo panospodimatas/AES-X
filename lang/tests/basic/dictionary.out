@@ -1,0 +1,60 @@
+Dictionary 0
+keys 5 String:one String:two Integer:3 String:four String:five
+1 zwei 3.5 IV 5
+TrueFalseTrueFalseFalse
+0 4 one five
+0 1
+1 zwei
+2 3.5
+3 IV
+4 5
+changed 4 String:uno Integer:3 String:four String:five
+ 11
+Empty 5
+empty 0
+-1
+9 a byte,text,minus one,one and a half,its number,long
+p True null
+TrueTrueFalse
+TrueFalse
+ 0
+text 2 String:Straße String:Ωμέγα
+241
+CompareMode with keys: error 5
+without: no error
+binary 2 String:A String:a
+Add twice: error 457
+Remove: error 32811
+Key: error 32811
+Key to one that is there: error 457
+Key: no error
+left 2 String:b String:c
+an array as a key: error 5
+an array as an item: no error
+ 2
+no such member: error 438
+fruit.apple 4
+fruit.pear 4
+fruit.plum 7
+tree.oak 100
+tree.own 3
+4True
+ 4
+5000
+2333 6167833
+4333 3077 3999 False
+bang 2 bang! 3
+with3
+ 11
+ 3
+1 2 TrueTrueFalse
+in a Type, through a Variant 2
+30i
+11one 21 3
+p
+3 4 5 2
+674
+one=1 two=2 three=3 9True
+456
+19
+a property of the module: 3

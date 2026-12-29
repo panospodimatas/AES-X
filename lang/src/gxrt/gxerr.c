@@ -235,6 +235,49 @@ static GxStr i_lit(const char *s)
 
 /*---------------------------------------------------------------------------*/
 
+static i_Hold *i_HOLDS = NULL;
+
+void i_hold(i_Hold *h, GxVar v)
+{
+    h->v = v;
+    h->frame = i_FRAMES;
+    h->prev = i_HOLDS;
+    i_HOLDS = h;
+}
+
+void i_unhold(i_Hold *h)
+{
+    i_HOLDS = h->prev;
+    gx_vfree(&h->v);
+}
+
+/* What was held since the frame to came: released, Err as it is (a Class_Terminate may change it) */
+static void i_letgo(const GxFrame *to)
+{
+    while (i_HOLDS != NULL)
+    {
+        i_Hold *h = i_HOLDS;
+        const GxFrame *f = i_FRAMES;
+        GxStr source, description, helpfile;
+        int32_t number = i_NUMBER, context = i_HELPCONTEXT;
+        while (f != NULL && f != to && f != h->frame)
+            f = f->prev;
+        if (f == NULL || f != h->frame)
+            return;
+        source = gx_sref(i_SOURCE);
+        description = gx_sref(i_DESCRIPTION);
+        helpfile = gx_sref(i_HELPFILE);
+        i_unhold(h);
+        i_NUMBER = number;
+        i_HELPCONTEXT = context;
+        gx_smove(&i_SOURCE, &source);
+        gx_smove(&i_DESCRIPTION, &description);
+        gx_smove(&i_HELPFILE, &helpfile);
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
 /* The error set: to the nearest handler, or the end of the program */
 GX_NORETURN static void i_throw(int32_t number)
 {
@@ -247,6 +290,7 @@ GX_NORETURN static void i_throw(int32_t number)
     }
     if (f != NULL)
     {
+        i_letgo(f);
         i_LINE = f->line;
         i_FRAMES = f;
         longjmp(f->jb, 1);

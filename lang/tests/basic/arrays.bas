@@ -52,4 +52,27 @@ Sub Main()
     ReDim lst(1 To 3) As String
     lst(2) = "implicit"
     Debug.Print lst(2)
+    Variants
+End Sub
+
+' Arrays of Variants: copies are copies, and nothing is left of what they held (A13 V6)
+Private Sub Variants()
+    Dim v(3) As Variant, d() As Variant, w As Variant, x As Variant, c As New Collection, s As String
+    v(1) = "text" & Len("abc")
+    Set v(2) = c
+    v(3) = Array("in", "side")
+    v(3)(0) = "in" & 1
+    w = v
+    ReDim d(2)
+    d(1) = w
+    d(2) = v(1)
+    ReDim Preserve d(4)
+    v(1) = "changed"
+    v(3)(1) = "changed" & 2
+    Debug.Print w(1) & " " & d(1)(1) & " " & d(2) & " " & v(1) & " " & w(3)(0) & w(3)(1) & " " & v(3)(0) & v(3)(1) & " " & (w(2) Is c)
+    For Each x In v(3)
+        s = s & x & ","
+    Next
+    Erase v
+    Debug.Print s & IsEmpty(v(1)) & IsEmpty(v(2)) & UBound(d)
 End Sub
