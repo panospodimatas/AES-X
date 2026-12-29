@@ -37,6 +37,12 @@ PRE = """Module['preRun'] = (Module['preRun'] || []).concat([function () {
 """
 
 
+def own_files(c):
+    """a case with the files a page has, in memory, and not this machine's: SQLite's Unix files don't take D:\\..."""
+    return any('web: files in memory' in open(f, encoding='utf-8', errors='replace').read(2000) for f in c.src if os.path.isfile(f)) \
+        if isinstance(c.src, list) else 'web: files in memory' in open(c.src, encoding='utf-8', errors='replace').read(2000)
+
+
 def build_case(c, env):
     c.dir = os.path.join(TOP, c.name)
     shutil.rmtree(c.dir, ignore_errors=True)
@@ -64,7 +70,7 @@ def build_case(c, env):
     pre = os.path.join(c.dir, 'env.js')
     open(pre, 'w').write(PRE)
     args = ['-std=gnu11', '-O1', '-fwrapv', '-fno-strict-aliasing', '-w', '-I' + build.GX_INC, '-I' + gen] + cfiles + ['-L' + LIB] + libs + \
-        ['-lm', '-sNODERAWFS', '-sEXIT_RUNTIME', '-sALLOW_MEMORY_GROWTH', '-sSTACK_SIZE=1MB', '-sENVIRONMENT=node',
+        ['-lm', '-sFORCE_FILESYSTEM' if own_files(c) else '-sNODERAWFS', '-sEXIT_RUNTIME', '-sALLOW_MEMORY_GROWTH', '-sSTACK_SIZE=1MB', '-sENVIRONMENT=node',
          '-sEXPORTED_RUNTIME_METHODS=ENV', '--pre-js', pre, '-o', os.path.join(c.dir, c.prog + '.js')]
     rsp = os.path.join(c.dir, c.prog + '.rsp')
     with open(rsp, 'w', encoding='utf-8') as f:

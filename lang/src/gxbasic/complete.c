@@ -239,6 +239,61 @@ static const struct
     {"Winsock", "PeekData(data, [type], [maxLen])", NULL}, {"Winsock", "Protocol As ProtocolConstants", NULL},
     {"Winsock", "RemoteHost As String", NULL}, {"Winsock", "RemoteHostIP() As String", NULL}, {"Winsock", "RemotePort As Long", NULL},
     {"Winsock", "SendData(data)", NULL}, {"Winsock", "SocketHandle() As Long", NULL}, {"Winsock", "State() As StateConstants", NULL},
+    {"DBEngine", "Workspaces() As Workspace", "Workspaces"}, {"DBEngine", "Errors() As Errors", "Errors"},
+    {"DBEngine", "OpenDatabase(Name As String, [Options], [ReadOnly], [Connect]) As Database", "Database"},
+    {"DBEngine", "CreateDatabase(Name As String, Locale As String, [Option]) As Database", "Database"}, {"DBEngine", "BeginTrans()", NULL},
+    {"DBEngine", "CommitTrans([Option As Long])", NULL}, {"DBEngine", "Rollback()", NULL},
+    {"DBEngine", "CompactDatabase(SrcName As String, DstName As String)", NULL}, {"DBEngine", "Version() As String", NULL},
+    {"Workspace", "Databases() As Database", "Databases"},
+    {"Workspace", "OpenDatabase(Name As String, [Options], [ReadOnly], [Connect]) As Database", "Database"},
+    {"Workspace", "CreateDatabase(Name As String, Locale As String, [Option]) As Database", "Database"}, {"Workspace", "BeginTrans()", NULL},
+    {"Workspace", "CommitTrans([Options As Long])", NULL}, {"Workspace", "Rollback()", NULL}, {"Workspace", "Name() As String", NULL},
+    {"Workspace", "Close()", NULL}, {"Workspaces", "Count() As Long", NULL}, {"Workspaces", "Item(Index) As Workspace", "Workspace"},
+    {"Databases", "Count() As Long", NULL}, {"Databases", "Item(Index) As Database", "Database"}, {"Errors", "Count() As Long", NULL},
+    {"Errors", "Item(Index) As Error", "Error"}, {"Errors", "Refresh()", NULL}, {"Error", "Number() As Long", NULL},
+    {"Error", "Description() As String", NULL}, {"Error", "Source() As String", NULL},
+    {"Database", "OpenRecordset(Name As String, [Type], [Options], [LockEdit]) As Recordset", "Recordset"},
+    {"Database", "Execute(Query As String, [Options])", NULL}, {"Database", "RecordsAffected() As Long", NULL},
+    {"Database", "TableDefs() As TableDefs", "TableDefs"}, {"Database", "QueryDefs() As QueryDefs", "QueryDefs"},
+    {"Database", "CreateTableDef([Name], [Attributes], [SourceTableName], [Connect]) As TableDef", "TableDef"},
+    {"Database", "CreateQueryDef([Name], [SQLText]) As QueryDef", "QueryDef"}, {"Database", "Name() As String", NULL},
+    {"Database", "Updatable() As Boolean", NULL}, {"Database", "Connect() As String", NULL}, {"Database", "Version() As String", NULL},
+    {"Database", "Close()", NULL}, {"Recordset", "AddNew()", NULL}, {"Recordset", "Edit()", NULL},
+    {"Recordset", "Update([UpdateType As Long], [Force As Boolean])", NULL}, {"Recordset", "CancelUpdate([UpdateType As Long])", NULL},
+    {"Recordset", "Delete()", NULL}, {"Recordset", "MoveFirst()", NULL}, {"Recordset", "MoveLast([Options As Long])", NULL},
+    {"Recordset", "MoveNext()", NULL}, {"Recordset", "MovePrevious()", NULL}, {"Recordset", "Move(Rows As Long, [StartBookmark])", NULL},
+    {"Recordset", "FindFirst(Criteria As String)", NULL}, {"Recordset", "FindLast(Criteria As String)", NULL},
+    {"Recordset", "FindNext(Criteria As String)", NULL}, {"Recordset", "FindPrevious(Criteria As String)", NULL},
+    {"Recordset", "NoMatch() As Boolean", NULL}, {"Recordset", "Seek(Comparison As String, Key1, [Key2])", NULL},
+    {"Recordset", "Index As String", NULL}, {"Recordset", "BOF() As Boolean", NULL}, {"Recordset", "EOF() As Boolean", NULL},
+    {"Recordset", "RecordCount() As Long", NULL}, {"Recordset", "Fields() As Fields", "Fields"}, {"Recordset", "Bookmark As Variant", NULL},
+    {"Recordset", "LastModified() As Variant", NULL}, {"Recordset", "AbsolutePosition As Long", NULL},
+    {"Recordset", "PercentPosition As Single", NULL}, {"Recordset", "EditMode() As Integer", NULL}, {"Recordset", "Filter As String", NULL},
+    {"Recordset", "Sort As String", NULL}, {"Recordset", "GetRows([NumRows]) As Variant", NULL},
+    {"Recordset", "OpenRecordset([Type], [Options]) As Recordset", "Recordset"}, {"Recordset", "Clone() As Recordset", "Recordset"},
+    {"Recordset", "Requery([NewQueryDef])", NULL}, {"Recordset", "Name() As String", NULL}, {"Recordset", "Type() As Integer", NULL},
+    {"Recordset", "Updatable() As Boolean", NULL}, {"Recordset", "Close()", NULL}, {"Field", "Value As Variant", NULL},
+    {"Field", "Name As String", NULL}, {"Field", "Type As Integer", NULL}, {"Field", "Size As Long", NULL}, {"Field", "Required As Boolean", NULL},
+    {"Field", "DefaultValue As Variant", NULL}, {"Field", "Attributes As Long", NULL}, {"Field", "OrdinalPosition As Integer", NULL},
+    {"Field", "SourceTable() As String", NULL}, {"Field", "SourceField() As String", NULL}, {"Field", "FieldSize() As Long", NULL},
+    {"Field", "AppendChunk(Val)", NULL}, {"Field", "GetChunk(Offset As Long, Bytes As Long) As Variant", NULL}, {"Fields", "Count() As Long", NULL},
+    {"Fields", "Item(Index) As Field", "Field"}, {"Fields", "Append(Object As Field)", NULL}, {"Fields", "Delete(Name As String)", NULL},
+    {"Fields", "Refresh()", NULL}, {"TableDef", "Name As String", NULL}, {"TableDef", "Fields() As Fields", "Fields"},
+    {"TableDef", "Indexes() As Indexes", "Indexes"}, {"TableDef", "CreateField([Name], [Type], [Size]) As Field", "Field"},
+    {"TableDef", "CreateIndex([Name]) As Index", "Index"}, {"TableDef", "RecordCount() As Long", NULL}, {"TableDef", "Attributes As Long", NULL},
+    {"TableDef", "Updatable() As Boolean", NULL}, {"TableDef", "OpenRecordset([Type], [Options]) As Recordset", "Recordset"},
+    {"TableDefs", "Count() As Long", NULL}, {"TableDefs", "Item(Index) As TableDef", "TableDef"}, {"TableDefs", "Append(Object As TableDef)", NULL},
+    {"TableDefs", "Delete(Name As String)", NULL}, {"TableDefs", "Refresh()", NULL}, {"Index", "Name As String", NULL},
+    {"Index", "Fields As Fields", "Fields"}, {"Index", "Primary As Boolean", NULL}, {"Index", "Unique As Boolean", NULL},
+    {"Index", "Required As Boolean", NULL}, {"Index", "CreateField([Name], [Type], [Size]) As Field", "Field"}, {"Indexes", "Count() As Long", NULL},
+    {"Indexes", "Item(Index) As Index", "Index"}, {"Indexes", "Append(Object As Index)", NULL}, {"Indexes", "Delete(Name As String)", NULL},
+    {"Indexes", "Refresh()", NULL}, {"QueryDef", "Name As String", NULL}, {"QueryDef", "SQL As String", NULL},
+    {"QueryDef", "Parameters() As Parameters", "Parameters"}, {"QueryDef", "OpenRecordset([Type], [Options], [LockEdit]) As Recordset", "Recordset"},
+    {"QueryDef", "Execute([Options])", NULL}, {"QueryDef", "RecordsAffected() As Long", NULL}, {"QueryDef", "Close()", NULL},
+    {"QueryDefs", "Count() As Long", NULL}, {"QueryDefs", "Item(Index) As QueryDef", "QueryDef"}, {"QueryDefs", "Append(Object As QueryDef)", NULL},
+    {"QueryDefs", "Delete(Name As String)", NULL}, {"QueryDefs", "Refresh()", NULL}, {"Parameter", "Name() As String", NULL},
+    {"Parameter", "Value As Variant", NULL}, {"Parameter", "Type As Integer", NULL}, {"Parameters", "Count() As Long", NULL},
+    {"Parameters", "Item(Index) As Parameter", "Parameter"},
     {NULL, NULL, NULL}};
 
 /* (A13 V6) Other names of theirs, and the classes that have another's members too */
@@ -263,7 +318,9 @@ static const char *i_WORDS[] = {"Debug", "Err", "Open", "Close", "Input", "Line"
                                 "File", "Folder", "Files", "Folders", "Drive", "Drives", "MatchCollection", "Match", "SubMatches",
                                 "JSON", "DOMDocument", "IXMLDOMNode", "IXMLDOMElement", "IXMLDOMAttribute", "IXMLDOMText", "IXMLDOMComment",
                                 "IXMLDOMCDATASection", "IXMLDOMProcessingInstruction", "IXMLDOMNodeList", "IXMLDOMNamedNodeMap", "IXMLDOMParseError",
-                                "XMLHTTP", "ServerXMLHTTP", "WinHttpRequest", "Winsock", "Socket", NULL};
+                                "XMLHTTP", "ServerXMLHTTP", "WinHttpRequest", "Winsock", "Socket",
+                                "DBEngine", "Workspace", "Database", "Recordset", "Fields", "Field", "TableDefs", "TableDef", "Indexes", "Index",
+                                "QueryDefs", "QueryDef", "Parameters", "Parameter", NULL};
 
 /*---------------------------------------------------------------------------*/
 
@@ -859,6 +916,8 @@ static Ref i_name(Place *pl, const char *name, Loc *loc)
         r.kind = R_DEBUG;
     else if (gx_eq(name, "JSON"))
         r.kind = R_LIB, r.lib = "JSON";
+    else if (gx_eq(name, "DBEngine"))
+        r.kind = R_LIB, r.lib = "DBEngine";
     return r;
 }
 

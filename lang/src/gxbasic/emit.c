@@ -642,6 +642,11 @@ X em_conv(Ctx *ctx, X x, int to, int line, int col)
     NBasic *nb = ctx->nb;
     if (!x.ok)
         return x;
+    if (x.ty.k == TY_OBJECT && !x.ty.arr && to != TY_VARIANT && to != TY_OBJECT)
+    {
+        x = em_default(ctx, x);
+        from = x.ty.k;
+    }
     if (x.ty.k == TY_OBJECT && !x.ty.arr)
     {
         if (to == TY_VARIANT)
@@ -1054,6 +1059,15 @@ static const struct
               {"IXMLDOMNodeList", "gx_domnodelist_class", "a node's childNodes or selectNodes"}, {"IXMLDOMSelection", "gx_domselection_class", "a node's selectNodes"},
               {"IXMLDOMNamedNodeMap", "gx_domnamednodemap_class", "an element's attributes"},
               {"IXMLDOMParseError", "gx_domparseerror_class", "a DOMDocument's parseError"},
+              {"DBEngine", "gx_dbengine_class", NULL}, {"Workspace", "gx_workspace_class", "DBEngine.Workspaces(0)"}, {"Workspaces", "gx_workspaces_class", "DBEngine.Workspaces"},
+              {"Errors", "gx_dberrors_class", "DBEngine.Errors"}, {"Error", "gx_dberror_class", "DBEngine.Errors"},
+              {"Database", "gx_database_class", "OpenDatabase or CreateDatabase"}, {"Databases", "gx_databases_class", "a Workspace's Databases"},
+              {"Recordset", "gx_recordset_class", "a Database's OpenRecordset"}, {"Field", "gx_dbfield_class", "a Recordset's Fields or a TableDef's CreateField"},
+              {"Fields", "gx_dbfields_class", "a Recordset's Fields"}, {"TableDef", "gx_tabledef_class", "a Database's TableDefs or CreateTableDef"},
+              {"TableDefs", "gx_tabledefs_class", "a Database's TableDefs"}, {"QueryDef", "gx_querydef_class", "a Database's CreateQueryDef"},
+              {"QueryDefs", "gx_querydefs_class", "a Database's QueryDefs"}, {"Index", "gx_dbindex_class", "a TableDef's CreateIndex"},
+              {"Indexes", "gx_dbindexes_class", "a TableDef's Indexes"}, {"Parameter", "gx_dbparameter_class", "a QueryDef's Parameters"},
+              {"Parameters", "gx_dbparameters_class", "a QueryDef's Parameters"},
               {NULL, NULL, NULL}};
 
 /* The runtime's classes (New makes them, members go by name): their GxClass, or NULL */
@@ -1214,7 +1228,8 @@ static int i_resolve(Ctx *ctx, Ty *ty, int line, int col, const char *name)
                                           "RasterOpConstants", "MenuControlConstants", "ZOrderConstants", "FormBorderStyleConstants", "ShapeConstants",
                                           "MultiSelectConstants", "ComboBoxConstants", "ListBoxConstants", "ListViewConstants", "ListSortOrderConstants",
                                           "ListColumnAlignmentConstants", "ListFindItemWhereConstants", "ListFindItemHowConstants", "CompareMethod", "IOMode",
-                                          "Tristate", "FileAttribute", "SpecialFolderConst", "DriveTypeConst", "StandardStreamTypes", NULL};
+                                          "Tristate", "FileAttribute", "SpecialFolderConst", "DriveTypeConst", "StandardStreamTypes", "DataTypeEnum", "RecordsetTypeEnum", "RecordsetOptionEnum",
+                                          "EditModeEnum", "FieldAttributeEnum", "LockTypeEnum", NULL};
             static const char *objs[] = {"Form", "Control", "Menu", "Timer", "CommandButton", "TextBox", "Label", "CheckBox", "OptionButton",
                                          "ComboBox", "ListBox", "Frame", "PictureBox", "Image", "HScrollBar", "VScrollBar", "Shape", "Line", "DriveListBox",
                                          "Picture", "StdPicture", "IPictureDisp", "DirListBox", "FileListBox", "ListView", "ListItem", "ListItems", "ListSubItem",
@@ -1865,7 +1880,7 @@ static X i_call(Ctx *ctx, Sym *ps, Vec *args, int line, int col, int want)
             buf_free(&b);
             return em_bad();
         }
-        ax = em_ex(ctx, a);
+        ax = pm->ty.k == TY_OBJECT && !pm->ty.arr ? em_objectx(ctx, a) : em_ex(ctx, a);
         if (!ax.ok)
         {
             buf_free(&b);
@@ -2253,7 +2268,32 @@ X em_object(Ctx *ctx, Expr *e)
             return em_ex(ctx, e);
         return em_objcall(ctx, ob, "_Tabs", NULL, 3, 1, e->line, e->col);
     }
-    return em_ex(ctx, e);
+    return em_objectx(ctx, e);
+}
+
+/* (A13 V6) An expression whose object is meant: a Recordset's rs!name is its value, but the Field itself in
+ * rs!name.Size, Set f = rs!name, rs!name Is Nothing and for a parameter As Object */
+X em_objectx(Ctx *ctx, Expr *e)
+{
+    const Expr *was = ctx->wanto;
+    X x;
+    ctx->wanto = e;
+    while (ctx->wanto->kind == EX_PAREN)
+        ctx->wanto = ctx->wanto->a;
+    x = em_ex(ctx, e);
+    ctx->wanto = was;
+    return x;
+}
+
+/* gx_ocall's GX_OBJ when it is */
+#define i_WANTO(e) (ctx->wanto == (e) ? 16 : 0)
+
+/* The value of an object whose default member is Value: a Field, a Parameter; any other x is as it was */
+X em_default(Ctx *ctx, X x)
+{
+    if (!x.ok || x.ty.k != TY_OBJECT || x.ty.arr || x.ty.cls != NULL || x.ty.tname == NULL || (!gx_eq(x.ty.tname, "Field") && !gx_eq(x.ty.tname, "Parameter")))
+        return x;
+    return em_vowned(ctx, ar_printf(ctx->nb, "gx_ocall((GxObj *)(%s), \"Value\", 2, 0, NULL)", x.c));
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2390,7 +2430,7 @@ static X i_callexpr(Ctx *ctx, Expr *e, int want)
         {
             X ob = em_object(ctx, f->a);
             if (ob.ok && (ob.ty.k == TY_OBJECT || ob.ty.k == TY_VARIANT) && !ob.ty.arr)
-                return em_objcall(ctx, ob, f->s, &e->args, want ? 3 : 1, want, e->line, e->col);
+                return em_objcall(ctx, ob, f->s, &e->args, (want ? 3 : 1) | i_WANTO(e), want, e->line, e->col);
         }
     }
 
@@ -2417,7 +2457,7 @@ static X i_callexpr(Ctx *ctx, Expr *e, int want)
         if (base.ty.k == TY_VARIANT && !base.ty.arr)
             return i_vindex(ctx, base, &e->args, NULL, 0, e->line, e->col);
         if (base.ty.k == TY_OBJECT && !base.ty.arr)
-            return em_objcall(ctx, base, "Item", &e->args, 3, want, e->line, e->col);
+            return em_objcall(ctx, base, "Item", &e->args, 3 | i_WANTO(e), want, e->line, e->col);
         if (!base.ty.arr)
         {
             em_err(ctx, e->line, e->col, "'%s' is not an array or a procedure", f->kind == EX_NAME ? f->s : "this");
@@ -2451,7 +2491,7 @@ static X i_member(Ctx *ctx, Expr *e)
     if (!base.ok)
         return base;
     if ((base.ty.k == TY_OBJECT || base.ty.k == TY_VARIANT) && !base.ty.arr)
-        return em_objcall(ctx, base, e->s, NULL, 3, 1, e->line, e->col);
+        return em_objcall(ctx, base, e->s, NULL, 3 | i_WANTO(e), 1, e->line, e->col);
     if (base.ty.k != TY_UDT || base.ty.arr || base.ty.udt == NULL)
     {
         em_err(ctx, e->line, e->col, "'.%s': %s has no members", e->s, i_tyname(base.ty.k));
@@ -3091,7 +3131,7 @@ X em_ex(Ctx *ctx, Expr *e)
         return *(X *)ctx->withs.p[ctx->withs.n - 1];
     case EX_TYPEOF:
     {
-        X a = em_ex(ctx, e->a);
+        X a = em_objectx(ctx, e->a);
         const char *p;
         Ty t;
         if (!a.ok)
@@ -3113,11 +3153,11 @@ X em_ex(Ctx *ctx, Expr *e)
         return em_value(TY_BOOLEAN, ar_printf(ctx->nb, "gx_typeof(%s, &%s__class)", p, t.cls->name));
     }
     case EX_UNARY:
-        return i_unop(ctx, e->op, em_ex(ctx, e->a), e->line, e->col);
+        return i_unop(ctx, e->op, em_default(ctx, em_ex(ctx, e->a)), e->line, e->col);
     case EX_BINARY:
     {
-        X a = em_ex(ctx, e->a);
-        X b = em_ex(ctx, e->b);
+        X a = e->op == KW_IS ? em_objectx(ctx, e->a) : em_default(ctx, em_ex(ctx, e->a));
+        X b = e->op == KW_IS ? em_objectx(ctx, e->b) : em_default(ctx, em_ex(ctx, e->b));
         return i_binop(ctx, e->op, a, b, e->line, e->col);
     }
     case EX_BYVAL:
@@ -3354,6 +3394,15 @@ static void i_assign_to(Ctx *ctx, X lhs, X rhs, int line, int col)
 {
     if (!lhs.ok || !rhs.ok)
         return;
+    rhs = em_default(ctx, rhs);
+    if (em_default(ctx, lhs).ty.k != lhs.ty.k)
+    {
+        /* f = 5, f a Field: its Value */
+        rhs = em_conv(ctx, rhs, TY_VARIANT, line, col);
+        if (rhs.ok)
+            i_out(ctx, "gx_ocall((GxObj *)(%s), \"Value\", 4, 1, (GxVar[]){%s});", lhs.c, rhs.c);
+        return;
+    }
     if ((lhs.ty.k == TY_OBJECT && !lhs.ty.arr) || (rhs.ty.k == TY_OBJECT && !rhs.ty.arr && lhs.ty.k == TY_VARIANT))
     {
         em_err(ctx, line, col, "objects are assigned with Set");
@@ -3756,7 +3805,7 @@ static void i_print(Ctx *ctx, Stmt *st)
         PItem *it = st->items.p[i];
         if (it->kind == 0)
         {
-            X x = em_ex(ctx, it->e);
+            X x = em_default(ctx, em_ex(ctx, it->e));
             if (!x.ok)
                 return;
             if (x.ty.arr || x.ty.k == TY_NONE || x.ty.k == TY_UDT)
@@ -3846,9 +3895,11 @@ static void i_select(Ctx *ctx, Stmt *st)
 {
     X test = em_ex(ctx, st->a), sel;
     int n = ++ctx->nlabel, i, j, opened = 0;
+    if (test.ok && test.ty.k == TY_OBJECT && !test.ty.arr)
+        test = em_default(ctx, test); /* (a Field's Value) */
     if (!test.ok)
         return;
-    if (test.ty.arr || test.ty.k == TY_NONE)
+    if (test.ty.arr || test.ty.k == TY_NONE || test.ty.k == TY_OBJECT)
     {
         em_conv(ctx, test, TY_LONG, st->a->line, st->a->col);
         return;
@@ -3858,6 +3909,13 @@ static void i_select(Ctx *ctx, Stmt *st)
         buf_printf(&ctx->decls, "    %sGxStr _sel%d = NULL;\n", i_vq(ctx), n);
         buf_printf(&ctx->epilogue, "    gx_sfree(&_sel%d);\n", n);
         i_out(ctx, "gx_sset(&_sel%d, %s);", n, test.c);
+    }
+    else if (test.ty.k == TY_VARIANT)
+    {
+        /* (its own: what gave it -- a function, an object's member -- is let go before the cases) */
+        buf_printf(&ctx->decls, "    %sGxVar _sel%d = {0};\n", i_vq(ctx), n);
+        buf_printf(&ctx->epilogue, "    gx_vfree(&_sel%d);\n", n);
+        i_out(ctx, "gx_vset(&_sel%d, %s);", n, test.c);
     }
     else
     {

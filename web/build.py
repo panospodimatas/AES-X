@@ -358,7 +358,7 @@ def gx_libraries(env):
             ('bgi', cfiles(os.path.join(lang, 'bgi'))), ('gx', cfiles(gx)),
             ('gxbasic', cfiles(os.path.join(gx, 'basic')) + [os.path.join(lang, 'ncomp', 'ncdialog.c')]),
             ('gxpgui', cfiles(os.path.join(gx, 'pascal')))]
-    # (gxPascal group 4: zlib-ng's and SQLite's C in libnprt.a, linked when used -- each group with its own flags)
+    # (gxPascal group 4: zlib-ng's C in libnprt.a, linked when used, with its own flags)
     more = {'nprt': [(s, f) for _, srcs, f in third.groups('web') for s in srcs]}
     got = [library(env, 'lib' + n, srcs, inc, more.get(n, ())) for n, srcs in libs]
     # (G5) the BGI without its window (BGI_NO_WINDOW), for a program node runs (gxtest.py's console cases): no page, no

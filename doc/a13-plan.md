@@ -235,6 +235,14 @@ type goes to a ByRef Variant parameter and gets back what the procedure leaves t
 `WithEvents x As New C` never called its handlers. Tests: `json`, `xml`, `xpath`, `xmlfile`, `http` (its server is
 the program itself, a Winsock's), `winsock`, `byrefvar`, `vb6\chat`, gxlsp's.
 
+V6's third part done 2026-12-29: DAO's `DBEngine`, `Workspace`, `Database`, `Recordset`, `Field`, `TableDef`, `Index`,
+`QueryDef` and `Parameter` over SQLite, which is gxrt's now and gxPascal's units use from there (`gxsqlite.c`).
+`gxdb.c` has the database, `gxdbrs.c` the Recordset (its rows are read when it is opened, kept packed), `gxdbsql.c` Jet's
+SQL as SQLite's: a small parser of the expressions gives the operators Jet's meaning and precedence, the functions are
+SQL functions. Compared with Windows' own DAO 3.6 line for line: some 400 lines of moves, edits, types, errors and
+queries; what differs is in `gxbasic.md`. In the compiler `rs!name` is the field's value but the Field itself where an
+object is meant (`Set f = rs!name`, `rs!name.Size`). Tests: `dbrecord`, `dbtables`, `dbquery`, `database`, gxlsp's.
+
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what
 changed.

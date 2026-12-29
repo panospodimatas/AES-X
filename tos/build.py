@@ -299,7 +299,7 @@ def gx():
     libdir = os.path.join(SDK, 'lib')
     for name, srcs in libs:
         objs = compile('gx_' + name, srcs, inc)
-        if name == 'nprt':                  # (gxPascal group 4: zlib-ng's C in it, linked when used; no SQLite here)
+        if name == 'nprt':                  # (gxPascal group 4: zlib-ng's C in it, linked when used)
             for tname, tsrcs, tflags in third.groups('tos'):
                 objs += compile('gx_' + tname, tsrcs, inc + tflags)
         a = os.path.join(libdir, 'lib%s.a' % name)

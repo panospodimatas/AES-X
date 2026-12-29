@@ -321,6 +321,18 @@ def basic(exe):
     line, ch = place(fedited, '    ws.Connect "a", ')
     got = lsp.at('signatureHelp', frm, line, ch)
     check('basic: a Winsock\'s arguments (A13 V6)', got is not None and got['signatures'][0]['label'].startswith('Connect(') and got['activeParameter'] == 1, got)
+    fedited = ftext.replace('    Unload Me', '    Unload Me\n    Dim db As Database, rs As Recordset\n    DBEngine.Open\n    db.TableDefs("a").Fields(0).Def\n'
+                            '    rs.Find\n    db.OpenRecordset "a", ')
+    lsp.change(frm, fedited)
+    lsp.diagnostics()
+    for at, want in (('    DBEngine.Open', ['OpenDatabase']), ('    db.TableDefs("a").Fields(0).Def', ['DefaultValue']),
+                     ('    rs.Find', ['FindFirst', 'FindLast', 'FindNext', 'FindPrevious'])):
+        line, ch = place(fedited, at)
+        got = labels(lsp.at('completion', frm, line, ch))
+        check('basic: a database\'s members, %s (A13 V6)' % at.strip(), got == want, got)
+    line, ch = place(fedited, '    db.OpenRecordset "a", ')
+    got = lsp.at('signatureHelp', frm, line, ch)
+    check('basic: OpenRecordset\'s arguments (A13 V6)', got is not None and got['signatures'][0]['label'].startswith('OpenRecordset(') and got['activeParameter'] == 1, got)
     check('basic: shutdown, exit 0', lsp.end() == 0)
 
 

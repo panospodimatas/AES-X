@@ -59,7 +59,7 @@ gxPascal builds for Windows (x64, x86, arm64), 12 Linux/BSD kits, GemX, the web 
 | `regexpr` | TRegExpr (Expression, Exec, ExecNext, Match[], Replace, ModifierI ...), ExecRegExpr, ReplaceRegExpr | Our own backtracking engine, in Pascal. FPC's dialect, which is Perl's. PCRE2 isn't needed. |
 | `dom`, `xmlread`, `xmlwrite` (`xpath` later) | TXMLDocument, TDOMNode, ReadXMLFile, WriteXMLFile | Pascal |
 | `zlib`, `zstream`, `zipper` | compress/uncompress, TCompressionStream/TDecompressionStream, TZipper/TUnZipper | zlib-ng's C (zlib licence) built into `nprt`; the units in Pascal over it |
-| `sqlite3` (`sqlite3dyn` as an alias) | The SQLite C API: sqlite3_open, _prepare_v2, _step, _column_* ... | SQLite's amalgamation (public domain) built into a library of its own, linked when the unit is used |
+| `sqlite3` (`sqlite3dyn` as an alias) | The SQLite C API: sqlite3_open, _prepare_v2, _step, _column_* ... | SQLite's amalgamation (public domain) in gxrt (`gxsqlite.c`; gxBasic's Database uses it too), linked when the unit is used |
 | `fphttpclient`, `opensslsockets` | TFPHTTPClient: Get, Post, SimpleGet, RequestHeaders, ResponseStatusCode, HTTPS | One HTTP/1.1 client of our own over SSockets everywhere. TLS: Windows' own (Schannel: no OpenSSL to ship); Linux, BSD, GemX: the system's libssl/libcrypto, loaded at run time. `opensslsockets` is there for FPC's `uses` |
 
 **The C sources need no download.** GemX's package tree already has SQLite 3.55.0 (`D:\claudelocal\gemx\src\pkg\sqlite`,
@@ -191,7 +191,7 @@ Google and Office APIs, GTK, the MySQL, PostgreSQL and Oracle units.
   what FPC prints (FPC's zlib run with a zlib1.dll built from the same zlib-ng). Zips made by either open in the
   other and in Python's zipfile; z_stream's layout checked against zlib.h on LLP64, LP64, 32-bit and wasm. Not as
   FPC: unzipped files keep no date or attributes (no FileSetDate), symbolic links come out as files, no TShrinker.
-- 2026-12-23: zlib-ng and SQLite built into `libnprt.a` on every target (TOS: zlib only), their flags in one list,
+- 2026-12-23: zlib-ng and SQLite built into `libnprt.a` (SQLite in `libgxrt.a` since 2026-12-29) on every target (TOS: zlib only), their flags in one list,
   `lang\src\third\third.py` (lang\build.ps1 has the same for Windows). Tests that print FPC's `sLineBreak`
   (CR LF on Windows, LF elsewhere) show it as `<EOL>` or count it as one LF, so one `.out` serves every target.
 - 2026-12-24: `sockets` and `ssockets` (TInetSocket, TInetServer, TUnixSocket, TUnixServer, TSocketHandler), their C in

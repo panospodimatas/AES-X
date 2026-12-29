@@ -228,7 +228,7 @@ class Target:
         own = [a for i, a in enumerate(self.inc) if a != '-include' and (i == 0 or self.inc[i - 1] != '-include')]
         for name, srcs in libs:
             objs = self.compile('gx_' + name, srcs, inc, own)
-            if name == 'nprt':              # (gxPascal group 4: zlib-ng's and SQLite's C in it, linked when used)
+            if name == 'nprt':              # (gxPascal group 4: zlib-ng's C in it, linked when used)
                 for tname, tsrcs, tflags in third.groups('linux'):
                     objs += self.compile('gx_' + tname, tsrcs, inc + tflags, own)
             a = os.path.join(libdir, 'lib%s.a' % name)

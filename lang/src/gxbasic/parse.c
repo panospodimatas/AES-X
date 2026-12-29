@@ -207,6 +207,8 @@ static uint8_t i_name_type(Parser *ps, const Tok *t)
 /* Library.Type (VB.Form, Scripting.Dictionary): the type's own name; t: the first, taken */
 static Tok *i_libname(Parser *ps, Tok *t)
 {
+    if (t->kind == TK_ID && gx_eq(t->text, "ADODB") && i_is(ps, TK_DOT))
+        i_err(ps, t, "ADO is not part of gxBasic: its databases are DAO's (Database, Recordset, OpenDatabase)", NULL);
     while (t->kind == TK_ID && i_is(ps, TK_DOT) && (i_peek2(ps)->kind == TK_ID || i_peek2(ps)->kind >= KW_AND))
     {
         i_next(ps);

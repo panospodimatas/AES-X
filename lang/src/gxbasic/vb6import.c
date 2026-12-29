@@ -277,7 +277,7 @@ static int i_names(const char *text, const char *word)
 /* A type library whose classes gxBasic has itself */
 static int i_ownlib(const char *value)
 {
-    static const char *const libs[] = {"scrrun.dll", "vbscript.dll", "msxml", "winhttp", NULL};
+    static const char *const libs[] = {"scrrun.dll", "vbscript.dll", "msxml", "winhttp", "dao360.dll", "dao350.dll", "dao2535.tlb", "dao2532.tlb", "dao3032.dll", "acedao.dll", NULL};
     int i;
     for (i = 0; libs[i] != NULL; ++i)
         if (i_names(value, libs[i]))
@@ -329,7 +329,8 @@ void vbimport_project(VBImport *im, const char *text, uint32_t size)
         }
         else if (gx_eq(key, "Reference") && i_ownlib(value))
         {
-            /* (A13 V6) Dictionary, FileSystemObject, RegExp, DOMDocument, XMLHTTP and WinHttpRequest are gxBasic's own */
+            /* (A13 V6) Dictionary, FileSystemObject, RegExp, DOMDocument, XMLHTTP, WinHttpRequest and DAO's Database are
+             * gxBasic's own */
         }
         else if (gx_eq(key, "Object") && (i_names(value, "mswinsck.ocx") || i_names(value, "comdlg32.ocx")))
         {

@@ -98,7 +98,8 @@ enum
     GX_METHOD = 1,
     GX_GET = 2,
     GX_LET = 4,
-    GX_SET = 8
+    GX_SET = 8,
+    GX_OBJ = 16 /* (gx_ocall's alone, with GX_GET) the object is wanted, not its value: rs!name.Size, Set f = rs!name */
 };
 
 /* What a Variant holds: VB6's VarType numbers */
@@ -463,6 +464,26 @@ extern const GxClass gx_submatches_class;
 /* JSON.Parse, JSON.Stringify (gxjson.c); gx_json: the name JSON alone */
 extern const GxClass gx_json_class;
 GxObj *gx_json(void);
+/* (A13 V6) DAO's objects on SQLite (gxdb.c, gxdbrs.c); gx_dbengine: the name DBEngine alone */
+extern const GxClass gx_dbengine_class;
+extern const GxClass gx_workspace_class;
+extern const GxClass gx_workspaces_class;
+extern const GxClass gx_dberrors_class;
+extern const GxClass gx_dberror_class;
+extern const GxClass gx_databases_class;
+extern const GxClass gx_database_class;
+extern const GxClass gx_recordset_class;
+extern const GxClass gx_dbfield_class;
+extern const GxClass gx_dbfields_class;
+extern const GxClass gx_tabledef_class;
+extern const GxClass gx_tabledefs_class;
+extern const GxClass gx_querydef_class;
+extern const GxClass gx_querydefs_class;
+extern const GxClass gx_dbindex_class;
+extern const GxClass gx_dbindexes_class;
+extern const GxClass gx_dbparameter_class;
+extern const GxClass gx_dbparameters_class;
+GxObj *gx_dbengine(void);
 /* MSXML's DOMDocument and what it gives (gxxml.c) */
 extern const GxClass gx_domdocument_class;
 extern const GxClass gx_domnode_class; /* (every node is one) */

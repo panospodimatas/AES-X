@@ -131,7 +131,7 @@ void em_setx(Ctx *ctx, X lhs, X rhs, int line, int col)
 /*---------------------------------------------------------------------------*/
 
 /* Arguments as an array of Variants: "(GxVar[]){a, b}" or "NULL" */
-static const char *i_vargs(Ctx *ctx, Vec *args, Expr *extra, int *n, int *ok)
+static const char *i_vargs(Ctx *ctx, Vec *args, Expr *extra, int kind, int *n, int *ok)
 {
     Buf b = {NULL, 0, 0};
     const char *r;
@@ -145,7 +145,8 @@ static const char *i_vargs(Ctx *ctx, Vec *args, Expr *extra, int *n, int *ok)
             v = em_value(TY_VARIANT, "gx_vmissing()");
         else
         {
-            X a = em_ex(ctx, e);
+            /* (o.x = v: a value; Set o.x = v and Append's: the object) */
+            X a = i == count && kind == 4 ? em_default(ctx, em_ex(ctx, e)) : i == count ? em_objectx(ctx, e) : em_ex(ctx, e);
             v = em_conv(ctx, a, TY_VARIANT, e->line, e->col);
         }
         if (!v.ok)
@@ -168,7 +169,7 @@ static const char *i_vargs(Ctx *ctx, Vec *args, Expr *extra, int *n, int *ok)
 static X i_late(Ctx *ctx, X base, const char *name, Vec *args, Expr *extra, int kind, int line, int col)
 {
     int n, ok = 1;
-    const char *va = i_vargs(ctx, args, extra, &n, &ok);
+    const char *va = i_vargs(ctx, args, extra, kind, &n, &ok);
     (void)line;
     (void)col;
     if (!ok)
@@ -395,7 +396,7 @@ static int i_memberset(Ctx *ctx, X base, const char *name, Vec *args, Expr *rhs,
         m->autonew = autonew && !(isset && (args == NULL || args->n == 0));
         f = em_objcall(ctx, base, name, args, 2, 1, line, col);
         m->autonew = autonew;
-        r = em_ex(ctx, rhs);
+        r = isset ? em_objectx(ctx, rhs) : em_ex(ctx, rhs);
         if (isset)
             em_setx(ctx, f, r, line, col);
         else
@@ -471,6 +472,6 @@ void em_set(Ctx *ctx, Stmt *st)
     {
         lhs = em_ex(ctx, st->a);
     }
-    rhs = em_ex(ctx, st->b);
+    rhs = em_objectx(ctx, st->b);
     em_setx(ctx, lhs, rhs, st->line, st->col);
 }

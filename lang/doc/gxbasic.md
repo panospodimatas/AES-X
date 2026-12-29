@@ -601,6 +601,59 @@ End Sub
   by CORS), and there are no sockets. An Atari has no network here: both are an
   error that says so.
 
+## Databases
+
+VB6's `Database` and `Recordset` (DAO) are part of the language, on every system
+but the Atari, and need nothing installed. What they open are **SQLite** files.
+
+```vb
+Dim db As Database, rs As Recordset
+Set db = OpenDatabase("shop.db")            ' or CreateDatabase("shop.db", dbLangGeneral)
+db.Execute "CREATE TABLE goods (id COUNTER PRIMARY KEY, name TEXT(40), price CURRENCY, since DATETIME)", dbFailOnError
+
+Set rs = db.OpenRecordset("goods")
+rs.AddNew
+rs!name = "tea": rs!price = 3.5: rs!since = Date
+rs.Update
+rs.Close
+
+Set rs = db.OpenRecordset("SELECT name, price FROM goods WHERE since > #1/1/2026# AND name LIKE 't*' ORDER BY price")
+Do Until rs.EOF
+    Debug.Print rs!name, rs!price
+    rs.MoveNext
+Loop
+```
+
+- **`DBEngine`**, **`Workspace`**, **`Database`**: `OpenDatabase`, `CreateDatabase`,
+  `BeginTrans`, `CommitTrans`, `Rollback` (with or without `DBEngine.` in front),
+  `Execute` with `RecordsAffected`, `OpenRecordset`, `TableDefs`, `QueryDefs`,
+  `DBEngine.Errors`. `":memory:"` is a database that is in no file.
+- **`Recordset`**: the moves, `BOF`, `EOF`, `RecordCount`, `AddNew`, `Edit`, `Update`,
+  `CancelUpdate`, `Delete`, `FindFirst` and the other finds with `NoMatch`, `Seek`
+  on a table's `Index`, `Bookmark`, `LastModified`, `Filter`, `Sort`, `Clone`,
+  `GetRows`. `dbOpenTable`, `dbOpenDynaset`, `dbOpenSnapshot` and
+  `dbOpenForwardOnly` are DAO's.
+- **`Field`**: `rs!name`, `rs("name")` and `rs(0)` are its value; `Type`, `Size`,
+  `Required`, `AppendChunk`, `GetChunk`. A picture or a file is a Byte array.
+- **`TableDef`**, **`Index`**: tables made, changed and listed without SQL.
+- **`QueryDef`**: a query with `Parameters`, which is the safe way for what a user
+  types: `qd.Parameters("who") = Text1.Text`. One with a name is stored in the
+  file, if it is a SELECT without parameters.
+- **SQL is SQLite's, and Jet's ways work:** `#12/31/2026#`, `True` and `Yes`,
+  `LIKE 'A*'` with `*`, `?`, `#` and `[a-z]`, `&`, `\`, `Mod`, `^`, `7 / 2` is 3.5, a
+  date `+ 30`, `SELECT TOP 5`, `SELECT ... INTO`, `DELETE *`, `COUNTER`, `YESNO`,
+  `CURRENCY`, `MEMO`, and the functions `IIf`, `Nz`, `Format`, `DateAdd`, `DateDiff`,
+  `Year`, `Left`, `Mid`, `First`, `Last` and others. Texts compare without regard to
+  case, as Jet's.
+- **Errors** have DAO's numbers: 3022 the same key twice, 3021 no current record,
+  3078 no such table, 3061 a parameter without a value...
+
+What is different: an Access file (`.mdb`, `.accdb`) is not opened (error 3343):
+export its tables, for example as CSV, and read them into a new one. A Recordset
+of several tables is read only: change them with `Execute`. The rows are read
+when it is opened (`Requery` reads them again). A sum of a CURRENCY column is a
+Double. There is no ADO (`ADODB`) and no Data control.
+
 ## VB6's toolbox in gxBasic
 
 The 20 controls of VB6's toolbox, and what gxBasic has for each (its own members;
@@ -669,8 +722,8 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (dst As Any,
   `ChrB` gives them.
 - **No COM:** no OCX controls, `CreateObject`, `GetObject` or type libraries.
   The importer leaves them out and says so (`Dictionary`, `FileSystemObject`,
-  `RegExp`, `DOMDocument`, `XMLHTTP` and `Winsock` need none of it: write `New`
-  for `CreateObject`). `CallByName` calls the program's own
+  `RegExp`, `DOMDocument`, `XMLHTTP`, `Winsock` and DAO's `Database` need none of
+  it: write `New` for `CreateObject`). `CallByName` calls the program's own
   classes, forms and controls.
 - **Decimal** (`CDec`) adds, subtracts, multiplies, divides and compares with
   VB6's 28 digits; `Format`, `Round`, `Int` and the other functions of numbers

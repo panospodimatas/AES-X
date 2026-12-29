@@ -1,0 +1,29 @@
+1:Ann 2:Bob 3:Cid 4:Dot  4
+Database Recordset Fields Field Currency True
+DOT3 Dnote 4; CID3 C-; BOB3 Bnote 2; ANN3 A-;
+Dot       21 300.75
+1002.5 1002.50
+id=4/4 name=10/10 age=4/4 pay=5/8 born=8/8 note=12/0 photo=11/0
+Dot Dot Cid Cid
+7 Cid 23
+1993-03-03 1993 True 303
+46 46 24 False True 23
+it is Cid
+0 299 7 9 300
+True
+6 3 Dot Ann True
+yes 1 Ann
+yes 3 Cid
+no 5
+ 2  1002.5
+ 3
+from=1/1/1992 who=Zoe Bob Cid
+people 3 True
+3314 : The field 'people.name' cannot contain a Null value because the Required property for this field is set to True.  Enter a value in this field.
+  3314 DAO.DbEngine
+not here
+3078 : The database engine cannot find the input table or query 'nothing'.  Make sure it exists and that its name is spelled correctly.
+  3078 DAO.DbEngine
+nor here
+91 : Object variable or With block variable not set
+done

@@ -1,6 +1,6 @@
 program sqldb4;
-// not: tos web (SQLite isn't built for the Atari; the web's test runner gives the program Windows's paths, D:\..., which
-// SQLite's Unix files don't take as whole)
+// not: tos (SQLite isn't built for the Atari)
+// web: files in memory
 { SQLDB with SQLite: a database in a file, 1000 rows, a second connection }
 {$MODE DELPHI}{$H+}
 uses SysUtils, Classes, DB, SQLDB, SQLite3Conn;

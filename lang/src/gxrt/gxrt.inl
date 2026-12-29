@@ -11,6 +11,9 @@ extern int64_t i_live;
 
 void *i_alloc(size_t size);
 
+/* The member being asked for is wanted as an object (GX_OBJ): read it before anything else is called (gxobj.c) */
+extern int i_wantobj;
+
 int32_t i_nchars(const char *s, int32_t len);
 
 int32_t i_offset(GxStr s, int32_t index);

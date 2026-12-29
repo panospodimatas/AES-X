@@ -1,0 +1,104 @@
+db
+tabledef books
+counter
+title
+qty
+primary
+bytitle
+table made
+table twice ERR 3367
+6 2
+no 4 4 [] False
+title 10 40 [] False
+price 5 8 [] False
+pic 11 0 [] False
+notes 12 0 [] False
+qty 3 2 [5] True
+PrimaryKey True True 1 no
+bytitle False True 1 title
+no table ERR 3265
+open 1
+add 1
+add 2
+add 3
+add 4
+add 5
+the same title ERR 3022
+5 True books
+seek without index ERR 3019
+index PrimaryKey
+seek 3
+False Book C 2:5
+seek 9
+True
+False Book D
+False Book C
+False Book B
+False Book E
+index bytitle
+False 2
+Book C
+no such index ERR 3800
+find on a table ERR 3251
+dynaset
+find bof=False eof=False n=5 nomatch=False
+Book C
+next bof=False eof=False n=5 nomatch=False
+Book D
+last bof=False eof=False n=5 nomatch=False
+Book E
+previous bof=False eof=False n=5 nomatch=False
+Book A
+none bof=False eof=False n=5 nomatch=True
+Book A
+bad criteria ERR 3077
+unknown name ERR 3070
+Book C 4.5 3 title
+bookmark Book C
+no such member ERR 438
+append
+update
+6 bcd abcdef
+null in required ERR 3314
+set the counter ERR 3164
+delete
+read deleted ERR 3021
+Book D
+delete at eof ERR 3021
+snapshot
+2 twice 15 False
+edit a snapshot ERR 3251
+add to a snapshot ERR 3251
+getrows 1 1 Book E Book D
+Book B
+forward
+next
+previous ERR 3219
+first ERR 3219
+last ERR 3219
+add a field 7
+again ERR 3191
+delete it 6
+again ERR 3265
+delete index 1
+4 books
+delete table
+open it ERR 3078
+1 3078
+a
+a again ERR 3010
+index
+insert 1
+insert z ERR 3127
+insert b ERR 3192
+insert the same id ERR 3022
+insert without x ERR 3314
+bad update ERR 3144
+unknown name ERR 3061
+delete 1
+execute select ERR 3065
+drop
+drop again ERR 3376
+nothing ERR 3078
+close
+close again ERR 3420

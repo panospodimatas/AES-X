@@ -63,6 +63,7 @@ struct _ctx_t
     Vec labels_used;
     Vec labels_defined;
     int anyok; /* resolving a Declare's parameters: As Any is right */
+    const Expr *wanto; /* (A13 V6) this expression's object is wanted, not its value (a database's Field): em_objectx */
 };
 
 X em_bad(void);
@@ -125,6 +126,8 @@ int em_self(Ctx *ctx, const char *name);
 int em_formvar(Ctx *ctx, const char *name, X *x);
 int em_formself(Ctx *ctx, Expr *e, int args);
 X em_object(Ctx *ctx, Expr *e);
+X em_objectx(Ctx *ctx, Expr *e);
+X em_default(Ctx *ctx, X x);
 X em_autonew(Ctx *ctx, X x, Sym *s);
 
 Sym *em_lookup(Ctx *ctx, const char *name);

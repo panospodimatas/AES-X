@@ -1,0 +1,150 @@
+created
+2 True p 10
+id type 4 size 4 required False counter 16 pos 0
+name type 10 size 10 required True counter 0 pos 1
+age type 4 size 4 required False counter 0 pos 2
+born type 8 size 8 required False counter 0 pos 3
+paid type 1 size 1 required False counter 0 pos 4
+sum1 type 5 size 8 required False counter 0 pos 5
+b type 2 size 1 required False counter 0 pos 6
+s type 3 size 2 required False counter 0 pos 7
+d type 7 size 8 required False counter 0 pos 8
+m type 12 size 0 required False counter 0 pos 9
+empty bof=True eof=True n=0 at=-1 mode=0
+movefirst empty ERR 3021
+movenext empty ERR 3021
+moveprevious empty ERR 3021
+read empty ERR 3021
+assign without edit empty ERR 3020
+addnew
+3:1 Null 11:False Null 2
+update
+read after first add ERR 3021
+to lastmodified Ann
+id=3:1
+name=8:Ann
+age=3:30
+born=7:1/2/1990 3:04:05 PM
+paid=11:True
+sum1=6:12.5
+b=17:200
+s=2:-5
+d=5:1.25
+m=8:A memo
+added, at Ann of 6
+no name ERR 3314
+ 2
+cancel
+ 0
+cancel again ERR 3020
+too long ERR 3163
+text to number ERR 3421
+digits to number 3:17
+2.5 to long 3:2
+3.5 to long 3:4
+256 to byte ERR 3421
+40000 to integer ERR 3421
+5e9 to long ERR 3421
+7 to boolean 11:True
+text to date 7:2/3/2020
+bad text to date ERR 3421
+text to currency 6:1.2346
+null Null
+no field ERR 3265
+update alone ERR 3020
+assign without edit ERR 3020
+move with edit bof=False eof=False n=6 at=1 mode=0
+N1
+ 30
+edited 98
+closed ERR 3420
+select bof=False eof=False n=6 at=0 mode=0
+SELECT name, age FROM p ORDER BY age 0
+last bof=False eof=False n=6 at=5 mode=0
+ 83.33334
+to eof bof=False eof=True n=6 at=-1 mode=0
+beyond eof ERR 3021
+back Ann
+before first bof=True eof=False n=6 at=-1 mode=0
+beyond bof ERR 3021
+read at bof ERR 3021
+N1
+N3
+move -9 bof=True eof=False n=6 at=-1 mode=0
+move 99 bof=False eof=True n=6 at=-1 mode=0
+delete
+read deleted ERR 3021
+after delete bof=False eof=False n=5 at=1 mode=0
+N3
+previous of deleted N1
+find False N4
+next False N5
+next False Ann
+next True
+previous False
+case False N5
+like False N1
+quotes False N4
+find no field ERR 3070
+find syntax ERR 3077
+findlast Ann
+bookmark Ann
+absolute N4
+absolute 1000 ERR 3001
+clone N1 4
+clone's bookmark N4
+getrows 1 1 N1 N4 44
+after getrows bof=False eof=False n=4 at=2 mode=0
+getrows 1
+after bof=False eof=True n=4 at=-1 mode=0
+Ann 98
+N5 45
+N4 44
+N1 41
+aggregate bof=False eof=False n=1 at=0 mode=0
+4 228 N5 False 4
+edit snapshot ERR 3251
+addnew snapshot ERR 3251
+edit distinct ERR 3027
+ 8
+forward
+forward's previous ERR 3219
+forward's first ERR 3219
+duplicate 0
+duplicate ERR 3022
+insert 1
+update 4
+date 1
+delete 0
+delete * 1
+execute select ERR 3065
+nonsense ERR 3078
+no table ERR 3192
+no column ERR 3127
+no column ERR 3061
+open nowhere ERR 3078
+select nowhere ERR 3078
+select no column ERR 3061
+select nonsense ERR 3141
+Ann! A ANN 3 3:1990 99
+N1! N N1 2 Null 42
+rollback
+commit
+commit alone ERR 3034
+rollback alone ERR 3034
+4 46 7
+2 a n
+no values ERR 3061
+query
+Ann
+N5
+ 2
+query 1
+stored
+from it 2
+1 old
+deleted 0
+again ERR 3265
+closed database ERR 3420
+create again ERR 3204
+open nothing ERR 3024

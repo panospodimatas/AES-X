@@ -366,7 +366,7 @@ static const struct
     const char *name;
     const char *text;
     int len;
-} i_STRS[] = {{"vbCrLf", "\r\n", 2}, {"vbNewLine", "\r\n", 2}, {"vbCr", "\r", 1}, {"vbLf", "\n", 1}, {"vbTab", "\t", 1},
+} i_STRS[] = {{"dbLangGeneral", ";LANGID=0x0409;CP=1252;COUNTRY=0", 32}, {"vbCrLf", "\r\n", 2}, {"vbNewLine", "\r\n", 2}, {"vbCr", "\r", 1}, {"vbLf", "\n", 1}, {"vbTab", "\t", 1},
             {"vbNullString", "", 0}, {"vbNullChar", "\0", 1}, {"vbBack", "\b", 1}, {"vbFormFeed", "\f", 1}, {"vbVerticalTab", "\v", 1},
             {NULL, NULL, 0}};
 static const struct
@@ -374,7 +374,20 @@ static const struct
     const char *name;
     int64_t value;
     int k;
-} i_NUMS[] = {{"vbEmpty", 0, TY_INTEGER}, {"vbNull", 1, TY_INTEGER}, {"vbInteger", 2, TY_INTEGER}, {"vbLong", 3, TY_INTEGER}, {"vbSingle", 4, TY_INTEGER},
+} i_NUMS[] = {{"dbBoolean", 1, TY_LONG}, {"dbByte", 2, TY_LONG}, {"dbInteger", 3, TY_LONG}, {"dbLong", 4, TY_LONG}, {"dbCurrency", 5, TY_LONG},
+          {"dbSingle", 6, TY_LONG}, {"dbDouble", 7, TY_LONG}, {"dbDate", 8, TY_LONG}, {"dbBinary", 9, TY_LONG}, {"dbText", 10, TY_LONG},
+          {"dbLongBinary", 11, TY_LONG}, {"dbMemo", 12, TY_LONG}, {"dbGUID", 15, TY_LONG}, {"dbBigInt", 16, TY_LONG}, {"dbVarBinary", 17, TY_LONG},
+          {"dbChar", 18, TY_LONG}, {"dbNumeric", 19, TY_LONG}, {"dbDecimal", 20, TY_LONG}, {"dbFloat", 21, TY_LONG}, {"dbTime", 22, TY_LONG},
+          {"dbTimeStamp", 23, TY_LONG}, {"dbOpenTable", 1, TY_LONG}, {"dbOpenDynaset", 2, TY_LONG}, {"dbOpenSnapshot", 4, TY_LONG},
+          {"dbOpenForwardOnly", 8, TY_LONG}, {"dbOpenDynamic", 16, TY_LONG}, {"dbDenyWrite", 1, TY_LONG}, {"dbDenyRead", 2, TY_LONG},
+          {"dbReadOnly", 4, TY_LONG}, {"dbAppendOnly", 8, TY_LONG}, {"dbInconsistent", 16, TY_LONG}, {"dbConsistent", 32, TY_LONG},
+          {"dbSQLPassThrough", 64, TY_LONG}, {"dbFailOnError", 128, TY_LONG}, {"dbForwardOnly", 256, TY_LONG}, {"dbSeeChanges", 512, TY_LONG},
+          {"dbEditNone", 0, TY_LONG}, {"dbEditInProgress", 1, TY_LONG}, {"dbEditAdd", 2, TY_LONG}, {"dbPessimistic", 2, TY_LONG}, {"dbOptimistic", 3, TY_LONG},
+          {"dbFixedField", 1, TY_LONG}, {"dbVariableField", 2, TY_LONG}, {"dbAutoIncrField", 16, TY_LONG}, {"dbUpdatableField", 32, TY_LONG},
+          {"dbSystemField", 8192, TY_LONG}, {"dbHyperlinkField", 32768, TY_LONG}, {"dbSystemObject", -2147483646, TY_LONG}, {"dbHiddenObject", 1, TY_LONG},
+          {"dbAttachedTable", 1073741824, TY_LONG}, {"dbAttachedODBC", 536870912, TY_LONG}, {"dbUseJet", 2, TY_LONG}, {"dbForceOSFlush", 1, TY_LONG},
+          {"dbDescending", 1, TY_LONG}, {"dbVersion30", 32, TY_LONG}, {"dbVersion40", 64, TY_LONG}, {"dbEncrypt", 2, TY_LONG},
+          {"vbEmpty", 0, TY_INTEGER}, {"vbNull", 1, TY_INTEGER}, {"vbInteger", 2, TY_INTEGER}, {"vbLong", 3, TY_INTEGER}, {"vbSingle", 4, TY_INTEGER},
             {"vbDouble", 5, TY_INTEGER}, {"vbCurrency", 6, TY_INTEGER}, {"vbDate", 7, TY_INTEGER}, {"vbString", 8, TY_INTEGER}, {"vbObject", 9, TY_INTEGER},
             {"vbError", 10, TY_INTEGER}, {"vbBoolean", 11, TY_INTEGER}, {"vbVariant", 12, TY_INTEGER}, {"vbByte", 17, TY_INTEGER},
             {"vbLongLong", 20, TY_INTEGER}, {"vbArray", 8192, TY_INTEGER}, {"vbOKOnly", 0, TY_LONG}, {"vbOKCancel", 1, TY_LONG},
@@ -591,7 +604,7 @@ static int i_has(Args *a, int i)
 static X i_arg(Args *a, int i)
 {
     Expr *e = a->args->p[i];
-    X x = em_ex(a->ctx, e);
+    X x = em_default(a->ctx, em_ex(a->ctx, e));
     if (!x.ok)
         a->ok = 0;
     return x;
@@ -1669,8 +1682,8 @@ static X i_call(Args *a, int id)
         static const char *fns[] = {"gx_isempty", "gx_isnull", "gx_isarray", "gx_ismissing", NULL, "gx_vartype", "gx_typename"};
         static const int vts[] = {0, 17, 2, 3, 20, 4, 5, 6, 7, 8, 11, 12, 9};
         static const char *names[] = {"", "Byte", "Integer", "Long", "LongLong", "Single", "Double", "Currency", "Date", "String", "Boolean", "Variant", "Object"};
-        X x = i_arg(a, 0);
-        if (!a->ok)
+        X x = id == BI_ISOBJECT || id == BI_TYPENAME ? em_objectx(ctx, a->args->p[0]) : id == BI_VARTYPE ? em_ex(ctx, a->args->p[0]) : i_arg(a, 0);
+        if (!a->ok || !x.ok)
             return em_bad();
         if (x.ty.k == TY_VARIANT && !x.ty.arr && id == BI_ISOBJECT)
             return i_val(a, TY_BOOLEAN, "GX_B(gx_vartype(%s) == GXV_OBJECT)", x.c);
@@ -2152,6 +2165,26 @@ X em_builtin(Ctx *ctx, const char *name, char suffix, Vec *args, int line, int c
         return em_oowned(ctx, "gx_oref(gx_json())", t);
     }
 
+    {
+        /* (A13 V6) DBEngine, and its members that go without its name */
+        static const char *dao[] = {"OpenDatabase", "CreateDatabase", "BeginTrans", "CommitTrans", "Rollback", "Workspaces", NULL};
+        for (i = 0; dao[i] != NULL && !gx_eq(name, dao[i]); ++i)
+            ;
+        if (suffix == 0 && (dao[i] != NULL || gx_eq(name, "DBEngine")))
+        {
+            Ty t;
+            X x;
+            *found = 1;
+            memset(&t, 0, sizeof(t));
+            t.k = TY_OBJECT;
+            t.tname = "DBEngine";
+            x = em_oowned(ctx, "gx_oref(gx_dbengine())", t);
+            if (dao[i] != NULL)
+                return em_objcall(ctx, x, dao[i], args, 3, 1, line, col);
+            return args != NULL ? em_objcall(ctx, x, "Item", args, 3, 1, line, col) : x;
+        }
+    }
+
     for (i = 0; i_NEVER[i] != NULL; ++i)
     {
         if (gx_eq(name, i_NEVER[i]))
@@ -2161,7 +2194,8 @@ X em_builtin(Ctx *ctx, const char *name, char suffix, Vec *args, int line, int c
                                         "MSXML2.DOMDocument", "DOMDocument", "MSXML2.DOMDocument.3.0", "DOMDocument", "MSXML2.DOMDocument.6.0", "DOMDocument", "Microsoft.XMLDOM", "DOMDocument",
                                         "MSXML2.XMLHTTP", "XMLHTTP", "MSXML2.XMLHTTP.3.0", "XMLHTTP", "MSXML2.XMLHTTP.6.0", "XMLHTTP", "Microsoft.XMLHTTP", "XMLHTTP",
                                         "MSXML2.ServerXMLHTTP", "ServerXMLHTTP", "MSXML2.ServerXMLHTTP.6.0", "ServerXMLHTTP", "WinHttp.WinHttpRequest.5.1", "WinHttpRequest",
-                                        "MSWinsock.Winsock", "Winsock", "MSWinsock.Winsock.1", "Winsock", NULL};
+                                        "MSWinsock.Winsock", "Winsock", "MSWinsock.Winsock.1", "Winsock",
+                                        "DAO.DBEngine", "DBEngine", "DAO.DBEngine.35", "DBEngine", "DAO.DBEngine.36", "DBEngine", "DAO.DBEngine.120", "DBEngine", NULL};
             const Expr *id = args != NULL && args->n > 0 ? args->p[0] : NULL;
             int k;
             *found = 1;

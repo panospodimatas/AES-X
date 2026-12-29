@@ -45,8 +45,7 @@ function Build-Third {
     $z = "$src\third\zlib-ng"
     $zsrc = @(Get-ChildItem "$z\*.c", "$z\arch\generic\*.c" | Where-Object Name -ne 'cpu_features.c' | ForEach-Object FullName) + "$src\third\zoffcheck.c"
     $objs = @(Build-Objects 'zlib' $zsrc @("-I$z", '-DZLIB_COMPAT', '-DDISABLE_RUNTIME_CPU_DETECTION', '-DWITH_ALL_FALLBACKS', '-w'))
-    $objs += @(Build-Objects 'sqlite' @("$src\third\sqlite\sqlite3.c") @('-DSQLITE_THREADSAFE=1', '-DSQLITE_OMIT_LOAD_EXTENSION', '-w'))
-    if ($objs.Count -ne $zsrc.Count + 1) { $script:errors++ }
+    if ($objs.Count -ne $zsrc.Count) { $script:errors++ }
     return $objs
 }
 
@@ -71,7 +70,7 @@ function Sources([string] $dir) { return @(Get-ChildItem "$dir\*.c" | ForEach-Ob
 $ncdesc = @("$repo\aesxcl\ncomp\ncdesc.c")
 # the run times: gxBasic's (gxrt: gxPascal's programs link it too), gxPascal's (nprt), the BGI (C and Pascal)
 Build-Library 'gxrt' (Sources "$src\gxrt")
-Build-Library 'nprt' (Sources "$src\nprt") (Build-Third)    # (zlib-ng and SQLite in it: linked when used)
+Build-Library 'nprt' (Sources "$src\nprt") (Build-Third)    # (zlib-ng in it: linked when used; SQLite is gxrt's, gxsqlite.c)
 Build-Library 'bgi' (Sources "$src\bgi")
 # gxPascal: the compiler as a library (the tool and the IDE link it), the tool, the Delphi and C header importers
 Build-Library 'gxpascal' ((Sources "$src\gxpascal") + $ncdesc + @("$repo\aesxcl\form\xfm.c"))

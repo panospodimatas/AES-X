@@ -318,11 +318,16 @@ int gx_ieq(const char *a, const char *b)
 /*---------------------------------------------------------------------------*/
 
 /* o.name(args): the class's invoke, or Object doesn't support this property or method */
+int i_wantobj;
+
 GxVar gx_ocall(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args)
 {
     GxVar r;
+    int wanto = kind & GX_OBJ;
     memset(&r, 0, sizeof(r));
     gx_ochk(o);
+    kind &= ~GX_OBJ;
+    i_wantobj = wanto != 0;
     if (o->cls->invoke == NULL || !o->cls->invoke(o, name, kind, nargs, args, &r))
     {
         /* x.Tabs.Count: a tab strip's tabs are its _Tabs (A13 V3), any other object's Tabs its own */
@@ -341,7 +346,7 @@ GxVar gx_ocall(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *a
                 gx_err(450);
             }
             i_hold(&h, v);
-            r = gx_ocall((GxObj *)v.u.o, "Item", (kind & (GX_LET | GX_SET)) ? kind : GX_GET | GX_METHOD, nargs, args);
+            r = gx_ocall((GxObj *)v.u.o, "Item", (kind & (GX_LET | GX_SET)) ? kind : GX_GET | GX_METHOD | wanto, nargs, args);
             i_unhold(&h);
         }
     }

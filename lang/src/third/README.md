@@ -1,10 +1,10 @@
 # Third-party C sources
 
 Copied unchanged from GemX's package tree (`D:\claudelocal\gemx\src\pkg`) on 2026-12-23, with the user's yes, for
-gxPascal's `zlib`/`zstream`/`zipper` and `sqlite3` units (`doc\pascal-libs-plan.md`). Built into gxPascal's run time
-for every target, so programs need no system library: their objects go into `libnprt.a` (a program links only what
-it uses). `third.py` lists the sources and flags for `linux\cross.py`, `web\build.py` and `tos\build.py`;
-`lang\build.ps1` has the same list for Windows.
+gxPascal's `zlib`/`zstream`/`zipper` and `sqlite3` units (`doc\pascal-libs-plan.md`) and gxBasic's Database
+(`doc\a13-plan.md`, V6). Built into the run times for every target, so programs need no system library, and a program
+links only what it uses. zlib-ng's objects go into `libnprt.a`: `third.py` lists its sources and flags for
+`linux\cross.py`, `web\build.py` and `tos\build.py`; `lang\build.ps1` has the same list for Windows.
 
 | Folder | What | Version | Licence |
 | --- | --- | --- | --- |
@@ -23,5 +23,6 @@ Build every `.c` and `arch\generic\*.c` except `cpu_features.c`, with:
 
 ## SQLite
 
-`sqlite3.c` alone, with `-DSQLITE_THREADSAFE=1 -DSQLITE_OMIT_LOAD_EXTENSION`. On the web, which has no threads:
-`-DSQLITE_THREADSAFE=0`. Not built for Atari TOS.
+`sqlite3.c` alone, which `lang\src\gxrt\gxsqlite.c` includes: it goes into `libgxrt.a`, that both gxBasic's and
+gxPascal's programs link. Its settings are in that file: `SQLITE_THREADSAFE` 1 (0 on the web, which has no threads),
+`SQLITE_OMIT_LOAD_EXTENSION`, `SQLITE_ENABLE_COLUMN_METADATA`. Not built for Atari TOS.
