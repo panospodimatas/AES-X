@@ -1,0 +1,22 @@
+PDF file TRUE FALSE 0 1 TRUE
+300 300 2480 3508 0
+3508 2480 1 3508
+300 -50 TRUE TRUE
+48 -1
+EPrinter: Printer is not currently printing
+There is no such printer
+There is no printer "none of that name"
+EAbort FALSE
+dialog: FALSE 1
+TRUE 1
+Printing in progress
+TRUE 400
+2 3508 12 0
+Printing in progress
+FALSE 0 FALSE
+printed.pdf: %PDF-1.4 pages 2 pictures TRUE /MediaBox[0 0 595.27 841.88 upright 1 across 1
+FALSE TRUE FALSE
+text: TRUE
+3
+FALSE
+text.pdf: %PDF-1.4 pages 3 pictures TRUE /MediaBox[0 0 595.27 841.88 upright 3 across 0

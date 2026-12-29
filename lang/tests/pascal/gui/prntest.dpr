@@ -49,8 +49,8 @@ begin
   Printer.Orientation := poPortrait;
   { a font's points are the paper's }
   Printer.Canvas.Font.Size := 12;
-  WriteLn(Printer.Canvas.Font.PixelsPerInch, ' ', Printer.Canvas.Font.Height, ' ', Printer.Canvas.TextHeight('Ag') > 80,
-    ' ', Printer.Canvas.TextWidth('Wide') > 150);
+  WriteLn(Printer.Canvas.Font.PixelsPerInch, ' ', Printer.Canvas.Font.Height, ' ', Printer.Canvas.TextHeight('Ag') * 600 > 80 * Printer.YDPI,
+    ' ', Printer.Canvas.TextWidth('Wide') * 600 > 150 * Printer.XDPI);
   Printer.Canvas.Font.Height := -200;
   WriteLn(Printer.Canvas.Font.Size, ' ', Printer.Canvas.Pixels[0, 0]);
 end;
