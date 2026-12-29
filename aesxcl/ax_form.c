@@ -441,7 +441,7 @@ void ax_end_update(AxControl *c)
 
 void ax_invalidate(AxControl *c)
 {
-    if (!c)
+    if (!c || c->painting)
         return;
     struct ax_form *f = c->form->f;
     if (!f->whandle || !f->tree || c->obj < 0 || f->dirty) {
@@ -482,7 +482,33 @@ void ax_invalidate_rect(AxControl *c, short x, short y, short w, short h)
 static int takes_focus(const AxControl *c)
 {
     return c->kind == AX_BUTTON || c->kind == AX_EDIT || c->kind == AX_CHECKBOX || c->kind == AX_RADIOBUTTON ||
-           (c->cls && c->cls->focusable && (c->kind != AX_PAINTBOX || c->tab_stop) && !ax_mdi_part(c));
+           (c->cls && c->cls->focusable && ((c->kind != AX_PAINTBOX && c->variant != VAR_USERCONTROL) || c->tab_stop) &&
+            !ax_mdi_part(c));
+}
+
+/* (A13 V7) a user control that has c in it has the focus too: its OnEnter and OnExit, as the focus comes into it from
+ * outside and leaves it */
+static int within(const AxControl *c, const AxControl *p)
+{
+    while (c && c != p)
+        c = c->parent;
+    return c != NULL;
+}
+
+static void fire_around(AxControl *of, const AxControl *other, int ev)
+{
+    AxControl *list[16];
+    int n = 0;
+    for (AxControl *p = of ? of->parent : NULL; p && n < 16; p = p->parent)
+        if (p->variant == VAR_USERCONTROL && !within(other, p))
+            list[n++] = p;
+    for (int i = 0; i < n; i++)             /* (out of the inner one first, into the outer one first) */
+        ax_fire(list[ev == EV_EXIT ? i : n - 1 - i], ev);
+}
+
+int ax_takes_focus(const AxControl *c)
+{
+    return c && takes_focus(c);
 }
 
 int ax_can_focus(const AxControl *c)
@@ -537,9 +563,11 @@ void ax_focus_to(AxControl *form, AxControl *c, int by_key)
         invalidate_defaults(form);
         ax_end_update(form);
     }
-    if (old)
+    if (old && !within(c, old))
         ax_fire(old, EV_EXIT);
-    if (c)
+    fire_around(old, c, EV_EXIT);
+    fire_around(c, old, EV_ENTER);
+    if (c && !within(old, c))
         ax_fire(c, EV_ENTER);
 }
 

@@ -3,7 +3,7 @@
  * gxlsp: a language server (LSP, over stdin and stdout) for gxPascal and gxBasic programs (A12)
  *
  *   gxlsp --pascal [-T target] [-I <dir>]... [-F <dir>]... [-D name]... [-U name]... [-M mode] <program.dpr>
- *   gxlsp --basic [-T target] [-D name[=value]]... <module.bas|.cls|.frm|.xfm>...
+ *   gxlsp --basic [-T target] [-D name[=value]]... <module.bas|.cls|.frm|.ctl|.xfm>...
  *
  * The options are gxpascal's and gxbasic's own.  A Basic form's .xfm is the one beside its .frm, unless the
  * command line names one.  The editor's open files are what the compilers read, saved or not.
@@ -690,7 +690,7 @@ static int i_open(Comp *c)
             nbasic_source(c->nb, f, text, size);
         free(text);
         /* a .frm's form: the command line's .xfm, else the one beside it */
-        if (!form && n > 4 && i_same(f + n - 4, ".frm"))
+        if (!form && n > 4 && (i_same(f + n - 4, ".frm") || i_same(f + n - 4, ".ctl")))
         {
             char *x = strdup(f);
             int j, given = 0;
@@ -1249,7 +1249,7 @@ static char *i_message(void)
 static int i_usage(void)
 {
     fprintf(stderr, "usage: gxlsp --pascal [-T target] [-I <dir>]... [-F <dir>]... [-D name]... [-U name]... [-M mode] <program>\n"
-                    "       gxlsp --basic [-T target] [-D name[=value]]... <module.bas|.cls|.frm|.xfm>...\n");
+                    "       gxlsp --basic [-T target] [-D name[=value]]... <module.bas|.cls|.frm|.ctl|.xfm>...\n");
     return 2;
 }
 

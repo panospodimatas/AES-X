@@ -1,0 +1,19 @@
+object meter: TForm
+  ClientWidth = 150
+  ClientHeight = 60
+  Color = 15790320
+  object lblText: TLabel
+    Left = 4
+    Top = 4
+    Width = 140
+    Height = 16
+    Anchors = [akLeft, akTop, akRight]
+    Caption = 'Meter'
+  end
+  object bar: TPictureBox
+    Left = 4
+    Top = 24
+    Width = 142
+    Height = 32
+  end
+end

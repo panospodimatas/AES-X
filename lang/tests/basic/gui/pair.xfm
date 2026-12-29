@@ -1,0 +1,36 @@
+object pair: TForm
+  ClientWidth = 240
+  ClientHeight = 80
+  object lblTitle: TLabel
+    Left = 0
+    Top = 0
+    Width = 100
+    Height = 16
+    Caption = '?'
+  end
+  object left1: TUserControl
+    Left = 0
+    Top = 20
+    Width = 110
+    Height = 60
+    ControlClass = 'meter'
+    Props.Strings = (
+      'Value=1'
+      'Caption="L"')
+  end
+  object right1: TUserControl
+    Left = 120
+    Top = 20
+    Width = 110
+    Height = 60
+    ControlClass = 'meter'
+  end
+  object tick: TTimer
+    Interval = 20
+  end
+  object menus: TPopupMenu
+    object mnuOne: TMenuItem
+      Caption = 'One'
+    end
+  end
+end

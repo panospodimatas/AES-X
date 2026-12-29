@@ -193,7 +193,7 @@ def cases(target):
                             out=out, hidden=m.group(1) if m else '1', both=True))
     for vbp in sorted(glob.glob(os.path.join(b, 'vb6', '*', '*.vbp'))):
         out = os.path.join(os.path.dirname(vbp), os.path.basename(vbp)[:-4] + '.out')
-        its = [g for x in ('bas', 'frm') for g in glob.glob(os.path.join(os.path.dirname(vbp), '*.' + x))]
+        its = [g for x in ('bas', 'frm', 'ctl') for g in glob.glob(os.path.join(os.path.dirname(vbp), '*.' + x))]
         m = re.search(r"(?m)^' hidden: (\d+)", '\n'.join(read(g) for g in its))
         if os.path.exists(out) and not only(glob.glob(os.path.join(os.path.dirname(vbp), '*.bas')) +
                                             glob.glob(os.path.join(os.path.dirname(vbp), '*.frm'))):

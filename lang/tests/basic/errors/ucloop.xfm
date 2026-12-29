@@ -1,0 +1,11 @@
+object ucloop: TForm
+  ClientWidth = 100
+  ClientHeight = 40
+  object In1: TUserControl
+    Left = 4
+    Top = 4
+    Width = 40
+    Height = 20
+    ControlClass = 'ucloop'
+  end
+end

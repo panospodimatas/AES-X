@@ -231,6 +231,7 @@ intptr_t ax_tag(const AxControl *c);
 void ax_set_focus(AxControl *c);            /* SetFocus */
 int ax_focused(const AxControl *c);         /* Focused */
 int ax_can_focus(const AxControl *c);       /* CanFocus */
+int ax_takes_focus(const AxControl *c);     /* one of a kind that does, shown or not */
 AxControl *ax_active_control(const AxControl *form);
 void ax_repaint(AxControl *c);
 /* the mouse's form over the control (the VCL's Cursor and its numbers: AX_CR*); AX_CRDEFAULT its parent's, at last
@@ -1054,6 +1055,8 @@ int ax_form_save_xfm(AxControl *form, const char *path, const char *(*class_of)(
  * form, no room */
 AxControl *ax_copy_component(AxControl *c, const char *name);
 /* the lines of a list property ("Items") that an object of a .xfm's text has, malloc'd; NULL none */
+int ax_xfm_into(AxControl *c, const char *text, int *w, int *h);    /* (A13 V7) a TUserControl's form into it (ax_xfm.c) */
+AxControl *ax_xfm_made(int i);                      /* what it made, from 0; NULL no more */
 char *ax_xfm_lines(const char *text, const char *object, const char *prop);
 const char *ax_xfm_skipped(void);           /* what was not set ("Image1.Picture.Data; ..."), "" nothing */
 int ax_on_event(AxControl *c, const char *event, void (*fn)(void), void *data);   /* by its name ("OnClick"): 1 done */

@@ -382,6 +382,30 @@ def basic(exe):
         check('basic: an MDI form, %s (A13 V7)' % at.strip(), got == want, got)
     check('basic: shutdown of the third, exit 0', lsp.end() == 0)
 
+    host, meter, pair = [os.path.join(os.path.dirname(shelf), n) for n in ('uchost.frm', 'meter.ctl', 'pair.ctl')]
+    with open(host, encoding='utf-8') as f:
+        htext = f.read()
+    with open(meter, encoding='utf-8') as f:
+        mtext = f.read()
+    hedited = htext.replace('Private Sub Form_Load()', 'Private Sub More()\n    Dim any1 As Meter\n    Meter1.Va\n    Meter1.ToolT\n    row(1).St\n    any1.Pres\n    Meter1.mV\nEnd Sub\n\nPrivate Sub Form_Load()')
+    medited = mtext.replace('Public Sub Press()', 'Private Sub More(bag As PropertyBag)\n    UserControl.PropertyC\n    Ambient.UserM\n    Extender.TabI\n    bag.Read\n    UserControl.WindowS\n    ScaleW\nEnd Sub\n\nPublic Sub Press()')
+    lsp = Lsp(exe, ['--basic', os.path.join(os.path.dirname(shelf), 'uctest.bas'), host, meter, pair])
+    lsp.open(host, htext)
+    lsp.open(meter, mtext)
+    diags = lsp.diagnostics()
+    check('basic: a user control and its form have no errors (A13 V7)', diags.get(uri(host)) == [] and diags.get(uri(meter)) == [], diags)
+    lsp.change(host, hedited)
+    lsp.change(meter, medited)
+    lsp.diagnostics()
+    for path, text, at, want in ((host, hedited, '    Meter1.Va', ['Value']), (host, hedited, '    Meter1.ToolT', ['ToolTipText']), (host, hedited, '    row(1).St', ['Story']),
+                                 (host, hedited, '    any1.Pres', ['Press']), (host, hedited, '    Meter1.mV', []), (meter, medited, '    UserControl.PropertyC', ['PropertyChanged']),
+                                 (meter, medited, '    Ambient.UserM', ['UserMode']), (meter, medited, '    Extender.TabI', ['TabIndex']), (meter, medited, '    bag.Read', ['ReadProperty']),
+                                 (meter, medited, '    UserControl.WindowS', []), (meter, medited, '    ScaleW', ['ScaleWidth'])):
+        line, ch = place(text, at)
+        got = labels(lsp.at('completion', path, line, ch))
+        check('basic: a user control, %s (A13 V7)' % at.strip(), got == want, got)
+    check('basic: shutdown of the fourth, exit 0', lsp.end() == 0)
+
 
 def main():
     exe = sys.argv[1] if len(sys.argv) > 1 else (os.path.join(REPO, 'spike', 'out', 'lang', 'bin', 'gxlsp.exe')

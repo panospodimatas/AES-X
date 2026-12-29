@@ -1,14 +1,14 @@
 @echo off
-rem gxbasic: a gxBasic program (VB6's language: modules .bas, forms .frm, classes .cls) into a Windows x64 program,
+rem gxbasic: a gxBasic program (VB6's language: modules .bas, forms .frm, classes .cls, user controls .ctl) into a Windows x64 program,
 rem its forms on AESXCL.
-rem   gxbasic [options] module.bas|form.frm|class.cls ... [file.c file.o -lname -Ldir ...] [-o program.exe]
+rem   gxbasic [options] module.bas|form.frm|class.cls|control.ctl ... [file.c file.o -lname -Ldir ...] [-o program.exe]
 rem Options:
 rem   -o file.exe     the program (default: <first module's name>.exe beside it)
 rem   -g              debug information (lldb, lldb-dap: .bas/.frm lines, Basic's variables), no optimisation
 rem   -console, -windows   the kind of program (default: -windows when it has a form, else -console)
 rem   -gen dir        where its C goes (default: gen\<name> beside the program)
 rem The rest goes to clang (C files of the program's, objects, libraries).  Messages are file:line:col: error: ...
-rem A form is name.frm (its code) with name.xfm (the form) beside it.  A program with forms gets fonts\UNIFONT.OTF
+rem A form is name.frm (its code) with name.xfm (the form) beside it, a user control name.ctl with name.xfm.  A program with forms gets fonts\UNIFONT.OTF
 rem beside it.  A VB6 project (.vbp): vbimport makes it gxBasic's first.
 rem The compiler: AESXCL_LLVM (llvm-mingw's folder), else the one the SDK was built with.
 setlocal
@@ -32,6 +32,7 @@ if "%~1"=="-windows" goto a_windows
 if /i "%~x1"==".bas" goto a_src
 if /i "%~x1"==".cls" goto a_src
 if /i "%~x1"==".frm" goto a_form
+if /i "%~x1"==".ctl" goto a_form
 set CFLAGS=%CFLAGS% %1
 shift
 goto args
@@ -69,7 +70,7 @@ shift
 goto args
 :run
 if not defined SRCS (
-    echo usage: gxbasic [-o program.exe] [-g] [-console^|-windows] [-gen dir] module.bas form.frm class.cls ... [C files, objects, libraries] 1>&2
+    echo usage: gxbasic [-o program.exe] [-g] [-console^|-windows] [-gen dir] module.bas form.frm class.cls control.ctl ... [C files, objects, libraries] 1>&2
     exit /b 2
 )
 if not defined OUTFILE set "OUTFILE=%PDIR%%NAME%.exe"

@@ -118,6 +118,7 @@ void gx_raiseevent(GxObj *o, int32_t event, int32_t nargs, GxVar *args)
 {
     GxSink *s, **all;
     int32_t n = 0, i;
+    GxFrame frame;
     for (s = o->sinks; s != NULL; s = s->next)
         n += s->event == event;
     if (n == 0)
@@ -128,6 +129,15 @@ void gx_raiseevent(GxObj *o, int32_t event, int32_t nargs, GxVar *args)
         if (s->event == event)
             all[n++] = s;
     gx_oref(o);
+    gx_try(&frame);
+    if (setjmp(frame.jb) != 0) /* a handler's error goes on to RaiseEvent, the object let go */
+    {
+        gx_untry(&frame);
+        free(all);
+        gx_ofree(&o);
+        gx_reraise();
+    }
+    frame.mode = 1;
     for (i = 0; i < n; ++i)
     {
         for (s = o->sinks; s != NULL && s != all[i]; s = s->next)
@@ -135,6 +145,7 @@ void gx_raiseevent(GxObj *o, int32_t event, int32_t nargs, GxVar *args)
         if (s != NULL)
             s->fn(s->owner, nargs, args);
     }
+    gx_untry(&frame);
     free(all);
     gx_ofree(&o);
 }
@@ -266,8 +277,17 @@ gxbool gx_typeofs(GxObj *o, const char *name)
     int is;
     if (o == NULL)
         return GX_B(0);
+    if (gx_ieq(name, "Control") && !gx_ieq(o->cls->name, "Control"))
+    {
+        /* (A13 V7: a user control is its class's object) */
+        GxVar r;
+        memset(&r, 0, sizeof(r));
+        is = o->cls->invoke != NULL && o->cls->invoke(o, "_IsUserControl", GX_GET, 0, NULL, &r);
+        gx_vfree(&r);
+        return GX_B(is);
+    }
     if (gx_ieq(name, "Control"))
-        return GX_B(gx_ieq(o->cls->name, "Control"));
+        return GX_B(1);
     if (gx_ieq(name, "Form") || gx_ieq(name, "MDIForm"))
     {
         GxVar r;

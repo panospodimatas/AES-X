@@ -5,7 +5,7 @@
  *   VBImport *im = vbimport_create(decode);
  *   vbimport_project(im, vbp, size);                  a .vbp (or none, for files alone)
  *   for i < vbimport_nfiles(im): read vbimport_file_name(im, i), then
- *       vbimport_source(im, name, text, size);         its .frm, .bas and .cls files
+ *       vbimport_source(im, name, text, size);         its .frm, .ctl, .bas and .cls files
  *   vbimport_run(im);
  *   vbimport_output_name(im, i), vbimport_output(im, i, &size) ...
  *   vbimport_note(im, i) ...                           what did not come across
@@ -13,7 +13,9 @@
  *
  * A VB6 form (.frm) becomes two files with its name: the code (.frm, its
  * header of controls left out) and the form (.xfm, AESBuilder's form file):
- * the controls where VB6 placed them, a Frame a group box. Modules (.bas) and
+ * the controls where VB6 placed them, a Frame a group box. A user control
+ * (.ctl) becomes the same two (.ctl and .xfm), its controls on a form a
+ * TUserControl with what VB6 wrote of their properties. Modules (.bas) and
  * classes (.cls) are copied in UTF-8; the project (.nproj) lists them all,
  * the startup form first. VB6 wrote its files in the ANSI code page: decode
  * makes UTF-8 of them (NULL: Windows-1252). Plain C, as the compiler.

@@ -18,10 +18,10 @@ function Get-Lines([string[]] $text) {
 }
 
 # a command line through cmd; then the program, its output against the .out
-function Test-Build([string] $what, [string] $cmdline, [string] $exe, [string] $expected) {
+function Test-Build([string] $what, [string] $cmdline, [string] $exe, [string] $expected, [string] $hidden = '1') {
     $out = cmd /c "$cmdline 2>&1"
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exe)) { "sdk: $what FAIL (build)"; $out | Select-Object -First 15; $script:fails++; return }
-    $env:GXRT_GUI_HIDDEN = '1'
+    $env:GXRT_GUI_HIDDEN = $hidden
     $env:GXRT_LOCALE = 'en-US'
     $got = Get-Lines @(cmd /c "`"$exe`" 2>nul")
     $env:GXRT_GUI_HIDDEN = $null
@@ -44,6 +44,8 @@ Test-Build 'gxpascal project -I' "`"$bin\gxpascal.cmd`" -I `"$work\hello project
 Copy-Item -Recurse "$tests\basic\gui" "$work\basic gui"
 Test-Build 'gxbasic newform' "`"$bin\gxbasic.cmd`" `"$work\basic gui\newform.bas`" `"$work\basic gui\login.frm`"" "$work\basic gui\newform.exe" "$tests\basic\gui\newform.out"
 Test-Build 'gxbasic unloadtest' "`"$bin\gxbasic.cmd`" `"$work\basic gui\unloadtest.bas`" `"$work\basic gui\unloadform.frm`"" "$work\basic gui\unloadtest.exe" "$tests\basic\gui\unloadtest.out"
+# (A13 V7) one with user controls (.ctl)
+Test-Build 'gxbasic uctest' "`"$bin\gxbasic.cmd`" `"$work\basic gui\uctest.bas`" `"$work\basic gui\uchost.frm`" `"$work\basic gui\meter.ctl`" `"$work\basic gui\pair.ctl`"" "$work\basic gui\uctest.exe" "$tests\basic\gui\uctest.out" 2000
 # aesxcl-cc: a C program; a panel's OnResize, by the program and by the user (the AES's test script)
 Copy-Item "$repo\gx\tests\resize.c" $work
 Test-Build 'aesxcl-cc resize' "`"$bin\aesxcl-cc.cmd`" `"$work\resize.c`" -Wall -Werror -mconsole -o `"$work\resize.exe`"" "$work\resize.exe" "$repo\gx\tests\resize.out"

@@ -62,6 +62,13 @@ struct _ext_t
     i_Ctl **more;       /* the controls made while it runs: Load's, Controls.Add's */
     int32_t nmore;
     int noauto;         /* (A13 V7) an MDI form's AutoShowChildren is False */
+    /* (A13 V7) a user control's */
+    i_Ctl *site;        /* the control it is on its form; NULL when that is gone */
+    GxObj *self;        /* gx_uc_self's */
+    AxControl **alone;  /* its timers, menus and dialogs: AESXCL has them with the form */
+    int32_t nalone;
+    int ready;          /* its properties are read: its events are heard */
+    int showing;
 };
 
 /* A control as an object */
@@ -81,6 +88,7 @@ struct _ctl_t
     int32_t pointer;    /* its MousePointer, VB6's number */
     GxItems *items;     /* (A13 V3) its rows' and columns' objects (gxitems.c) */
     int ticking;        /* (A13 V5) a timer's handler runs: a DoEvents in it does not start it again */
+    GxObj *uc;          /* (A13 V7) a user control: its class's object, which is what the program has */
 };
 
 /* A control array: its elements by index (NULL where none); they are the form's, not its */
@@ -123,8 +131,15 @@ static AxControl *i_form(GxForm *f)
 
 static int32_t i_DEPTH = 0;              /* (A13) the form handlers running now (i_run, i_form_event, Form_Unload) */
 
+static int i_ENDED = 0;                  /* (A13 V7) past gx_gui_end: nothing releases later any more */
+
 static void i_later(GxObj *o)
 {
+    if (i_ENDED)                        /* (the default forms go now, a user control's Hide may run) */
+    {
+        gx_ofree(&o);
+        return;
+    }
     i_LATER = realloc(i_LATER, sizeof(GxObj *) * (size_t)(i_NLATER + 1));
     i_LATER[i_NLATER++] = o;
 }
@@ -215,7 +230,7 @@ static void i_shown(GxForm *f, int shown)
 /* (A13 V7) an MDI form's child, an MDI form */
 static int i_style(GxForm *f)
 {
-    return i_form(f) != NULL ? ax_form_style(i_form(f)) : AX_FSNORMAL;
+    return i_form(f) != NULL && ax_kind(i_form(f)) == AX_FORM ? ax_form_style(i_form(f)) : AX_FSNORMAL;
 }
 
 /* MDIForm.ActiveForm: its active child, NULL none */
@@ -237,9 +252,12 @@ static GxForm *i_kid(void)
     return NULL;
 }
 
+static void i_uc_shows(GxForm *f, int on);
+
 /* It goes from the screen, as the program or the user had it */
 static void i_gone(GxForm *f)
 {
+    i_uc_shows(f, 0);
     if (i_ACTIVE == f)
         i_ACTIVE = NULL;
     if (i_KID == f)
@@ -343,7 +361,7 @@ static void i_OnResize(AxControl *sender, void *data)
 {
     GxForm *f = data;
     (void)sender;
-    if (f->shown && f->def->resize != NULL)
+    if ((f->shown || (f->def->uc && i_ext(f)->ready)) && f->def->resize != NULL)
         i_run(f, f->def->resize, NULL);
 }
 
@@ -428,6 +446,10 @@ static int i_isdata(const i_Ctl *c)
 }
 
 /* A control's object is made: what a Data control and the controls bound to one have */
+static i_Ctl *i_in(GxObj *o);
+static const GxClass *i_uc_named(const char *id);
+static void i_uc_unself(GxObj *self);
+
 static void i_ctl_made(i_Ctl *c)
 {
     if (i_isdata(c))
@@ -437,9 +459,13 @@ static void i_ctl_made(i_Ctl *c)
 }
 
 /* What the control's binding hands out: its handlers; then what they let go is let go (a timer's, in the loop) */
+static void i_uc_focus(i_Ctl *c, int on);
+
 static void i_ctl_fire(void *data, int32_t event, int16_t *key)
 {
     i_Ctl *c = (i_Ctl *)data;
+    if (c->uc != NULL && (event == GXE_GOTFOCUS || event == GXE_LOSTFOCUS))
+        i_uc_focus(c, event == GXE_GOTFOCUS);
     if (event == GXE_TIMER)
     {
         if (i_FINISHED || c->ticking)
@@ -461,10 +487,18 @@ static void i_ctl_fire(void *data, int32_t event, int16_t *key)
 }
 
 static int i_ctl_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result);
+static void i_uc_end(i_Ctl *c);
+
+/* What the program has of a control, and the control of that: a user control is its class's object */
+static GxObj *i_out(i_Ctl *c)
+{
+    return c != NULL && c->uc != NULL ? c->uc : (GxObj *)c;
+}
 
 static void i_ctl_fields(GxObj *o)
 {
     i_Ctl *c = (i_Ctl *)o;
+    i_uc_end(c);
     if (gx_data_fns != NULL)
         gx_data_fns->gone(o);
     gxitems_free(&c->items);
@@ -521,7 +555,7 @@ static int i_arr_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs,
         int64_t index = gx_v2ll(args[0]);
         if (index < 0 || index >= a->n || a->items[index] == NULL)
             gx_err(340);
-        *result = gx_vfromo((GxObj *)a->items[index]);
+        *result = gx_vfromo(i_out(a->items[index]));
         return 1;
     }
     if ((kind & GX_GET) && nargs == 0 && (gx_ieq(name, "Count") || gx_ieq(name, "LBound") || gx_ieq(name, "UBound")))
@@ -541,7 +575,7 @@ static int i_arr_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs,
         int32_t k = 0;
         for (i = 0; i < a->n; ++i)
             if (a->items[i] != NULL)
-                items[k++] = gx_vfromo((GxObj *)a->items[i]);
+                items[k++] = gx_vfromo(i_out(a->items[i]));
         result->vt = GXV_ARRAY | GXV_VARIANT;
         result->u.a = gx_varray(count, items);
         for (i = 0; i < count; ++i)
@@ -604,11 +638,25 @@ GxObj *gx_forms(void)
 
 /* A form from its .xfm's text: AESXCL makes it, every property as written (gxBasic's GxFormDef.layout) */
 static const char *i_XFM = NULL;             /* the text gx_form_xfm made a form of last */
+static i_Ctl *i_SITE = NULL;                 /* (A13 V7) the control a user control is made for */
+static int i_SIZED = 0;                      /* and takes its size from its design (Controls.Add) */
+static AxControl *i_INTO = NULL;             /* its place, for gx_form_xfm */
 
 void *gx_form_xfm(const char *text)
 {
-    AxControl *form = ax_form_read_xfm(NULL, text, NULL, NULL);
+    AxControl *form = i_INTO;
     i_XFM = text;
+    if (i_INTO != NULL)
+    {
+        int w, h;
+        i_INTO = NULL;
+        if (!ax_xfm_into(form, text, &w, &h))
+            form = NULL;
+        else if (i_SIZED)
+            ax_set_width(form, w), ax_set_height(form, h);
+    }
+    else
+        form = ax_form_read_xfm(NULL, text, NULL, NULL);
     if (form == NULL)
         gx_errtext(5, ax_xfm_error()[0] != '\0' ? ax_xfm_error() : "the form could not be made");
     if (getenv("GX_DEBUG") && ax_xfm_skipped()[0] != '\0')
@@ -639,15 +687,25 @@ static i_Ctl *i_ctl_new(GxForm *f, const GxCtlDef *d, int32_t index, int32_t ain
     return c;
 }
 
+static void i_uc_made(GxForm *f, i_Ctl *site);
+static void i_uc_make(i_Ctl *c, const GxClass *cls, const char *props, int added);
+static const char *i_uc_props(GxForm *f, const i_Ctl *c, char **own);
+
 void gx_form_init(GxForm *f, const GxFormDef *def)
 {
-    i_Ext *x = calloc(1, sizeof(i_Ext));
+    i_Ext *x;
     AxControl *form;
+    i_Ctl *site = def->uc ? i_SITE : NULL;
     int32_t i;
+    if (def->uc && site == NULL)
+        gx_errtext(429, "a user control is made on a form, or by Controls.Add");
+    x = calloc(1, sizeof(i_Ext));
     x->loading = 1;
     f->def = def;
     f->binds = x;
     i_XFM = NULL;
+    i_INTO = site != NULL ? nctl_control(&site->b.nc) : NULL;
+    i_SITE = NULL;
     form = def->layout(f);                  /* the form its .xfm makes (gx_form_xfm) */
     x->xfm = i_XFM;
     f->layout = form;
@@ -656,18 +714,33 @@ void gx_form_init(GxForm *f, const GxFormDef *def)
         i_FRAME = f;
     if (form == NULL)
         gx_errtext(5, "the form could not be made");
-    if (def->title != NULL)
-        ax_set_caption(form, def->title);
-    x->caption = gx_snew(ax_caption(form), (int32_t)strlen(ax_caption(form)));
-    ax_on_close_query(form, i_OnCloseQuery, f);
-    ax_on_close(form, i_OnClose, f);
+    if (site != NULL)
+        i_uc_made(f, site);
+    else
+    {
+        if (def->title != NULL)
+            ax_set_caption(form, def->title);
+        x->caption = gx_snew(ax_caption(form), (int32_t)strlen(ax_caption(form)));
+        ax_on_close_query(form, i_OnCloseQuery, f);
+        ax_on_close(form, i_OnClose, f);
+    }
 
     /* The controls' objects */
     for (i = 0; i < def->nctl; ++i)
     {
         const GxCtlDef *d = &def->ctl[i];
         i_Ctl *c = i_ctl_new(f, d, i, d->index);
-        gxbind_init(&c->b, d, f, form, i_ctl_fire, c);
+        {
+            /* (a user control's timer or menu: its own, not another's of the same name) */
+            AxControl *own = NULL;
+            for (int32_t k = 0; own == NULL && k < x->nalone; ++k)
+                if (strcmp(ax_name(x->alone[k]), d->name) == 0)
+                    own = x->alone[k];
+            if (own != NULL)
+                gxbind_made(&c->b, d, own, i_ctl_fire, c);
+            else
+                gxbind_init(&c->b, d, f, form, i_ctl_fire, c);
+        }
         i_vb_ways(c);
         *(GxObj **)((char *)f + d->field) = (GxObj *)c;
         if (d->index >= 0)
@@ -735,6 +808,17 @@ void gx_form_init(GxForm *f, const GxFormDef *def)
     /* What the user does is listened to; the timers tick from now on (in the loop, after Form_Load) */
     for (i = 0; i < def->nctl; ++i)
         gxbind_listen(&(*(i_Ctl **)((char *)f + def->ctl[i].field))->b);
+
+    /* (A13 V7) Its user controls, before its Form_Load */
+    for (i = 0; i < def->nctl; ++i)
+        if (def->ctl[i].uc != NULL)
+        {
+            i_Ctl *c = *(i_Ctl **)((char *)f + def->ctl[i].field);
+            char *own;
+            const char *props = i_uc_props(f, c, &own);
+            i_uc_make(c, def->ctl[i].uc, props, 0);
+            free(own);
+        }
 }
 
 /* ---- controls made and unloaded while the program runs (A13 V4) ---- */
@@ -747,6 +831,7 @@ static int32_t i_NTRASH = 0;
 static void i_trash_out(i_Ctl *c, int with_form)
 {
     AxControl *a = nctl_control(&c->b.nc);
+    i_uc_end(c);
     gxitems_free(&c->items);
     gxbind_fini(&c->b);
     if (a != NULL && !with_form)
@@ -831,6 +916,13 @@ static void i_arr_load(i_Arr *arr, GxVar at)
         if (x->binds[i].control == c->index)
             gxbind_want(&c->b, x->binds[i].event);
     gxbind_listen(&c->b);
+    if (of->def->uc != NULL)
+    {
+        char *own;
+        const char *props = i_uc_props(f, of, &own);
+        i_uc_make(c, of->def->uc, props, 0);
+        free(own);
+    }
 }
 
 /* Unload cmd(i), Controls.Remove: it is gone at once for the program; what it holds that is the form's own goes to
@@ -851,7 +943,7 @@ static void i_ctl_unload(i_Ctl *c)
     for (i = 0; i < i_nctl(f); ++i)
     {
         i_Ctl *k = i_ctl_at(f, i);
-        if (k == c || nctl_control(&k->b.nc) == NULL || i_container(k) != (GxObj *)c)
+        if (k == c || nctl_control(&k->b.nc) == NULL || i_container(k) != i_out(c))
             continue;
         if (k->made)
         {
@@ -896,10 +988,32 @@ static void i_wired(GxObj *o, int32_t event)
     gxbind_listen(&c->b);
 }
 
+/* (A13 V7) A user control's place is the form's it is on: what it hears there it hears no more, and its timers and menus
+ * go */
+static void i_uc_gone(GxForm *f)
+{
+    i_Ext *x = i_ext(f);
+    AxControl *a = i_form(f);
+    if (a != NULL)
+    {
+        ax_on_resize(a, NULL, NULL), ax_on_click(a, NULL, NULL), ax_on_dbl_click(a, NULL, NULL), ax_on_paint(a, NULL, NULL);
+        ax_on_key_down(a, NULL, NULL), ax_on_key_up(a, NULL, NULL), ax_on_key_press(a, NULL, NULL);
+        ax_on_mouse_down(a, NULL, NULL), ax_on_mouse_move(a, NULL, NULL), ax_on_mouse_over(a, NULL, NULL), ax_on_mouse_up(a, NULL, NULL);
+    }
+    for (int32_t i = x->nalone; i-- > 0;)
+        ax_free(x->alone[i]);
+    free(x->alone);
+    if (x->self != NULL)
+        i_uc_unself(x->self);
+    gx_ofree(&x->self);
+}
+
 void gx_form_fini(GxForm *f)
 {
     i_Ext *x = i_ext(f);
     AxControl *form = i_form(f);
+    if (f->def == NULL || (f->def->uc && x == NULL))
+        return;                             /* (a user control whose form went before it) */
     if (i_FRAME == f)
         i_FRAME = NULL;
     if (i_KID == f)
@@ -924,6 +1038,7 @@ void gx_form_fini(GxForm *f)
         i_Ctl *c = *(i_Ctl **)((char *)f + f->def->ctl[i].field);
         if (c != NULL)
         {
+            i_uc_end(c);
             if (gx_data_fns != NULL)
                 gx_data_fns->gone((GxObj *)c);
             gxbind_stop(&c->b);
@@ -931,7 +1046,9 @@ void gx_form_fini(GxForm *f)
             nctl_fini(&c->b.nc);            /* (a control's object may outlive its form) */
         }
     }
-    if (form != NULL)
+    if (f->def->uc)
+        i_uc_gone(f);
+    else if (form != NULL)
     {
         ax_on_close_query(form, NULL, NULL);
         ax_on_close(form, NULL, NULL);
@@ -1011,6 +1128,7 @@ void gx_form_show(GxForm *f, int32_t modal)
     i_SHOWN++;
     i_shown(f, 1);
     gx_oref((GxObj *)f);
+    i_uc_shows(f, 1);
     if (f->def->resize != NULL)
         i_run(f, f->def->resize, NULL);
     if (i_HIDDEN)
@@ -1055,9 +1173,10 @@ void gx_form_load(GxObj *o)
 void gx_form_unload(GxObj *o)
 {
     GxForm *f = (GxForm *)gx_ochk(o);
-    if (o->cls == &i_CONTROL)
+    i_Ctl *c = i_in(o);
+    if (c != NULL)
     {
-        i_ctl_unload((i_Ctl *)o);
+        i_ctl_unload(c);
         return;
     }
     if (!gx_typeofs(o, "Form"))
@@ -1120,6 +1239,7 @@ static GxVar i_ctls_add(GxForm *f, int32_t nargs, GxVar *args)
     char id[80], name[64], text[160];
     GxCtlDef *d;
     i_Ctl *c;
+    const GxClass *uc;
     GxStr s = gx_v2s(args[0]);
     snprintf(id, sizeof(id), "%s", gx_cstr(s) != NULL ? gx_cstr(s) : "");
     gx_sfree(&s);
@@ -1128,7 +1248,8 @@ static GxVar i_ctls_add(GxForm *f, int32_t nargs, GxVar *args)
     gx_sfree(&s);
     if (form == NULL)
         gx_err(91);
-    comp = ncomp_vb6(id);
+    uc = i_uc_named(id);
+    comp = uc != NULL ? ncomp_find("usercontrol") : ncomp_vb6(id);
     if (comp == NULL)
     {
         snprintf(text, sizeof(text), "Invalid class string. Looking for object with ProgID: %s", id);
@@ -1146,10 +1267,11 @@ static GxVar i_ctls_add(GxForm *f, int32_t nargs, GxVar *args)
     if (nargs > 2 && args[2].vt != GXV_ERROR)
     {
         GxObj *o = args[2].vt == GXV_OBJECT ? (GxObj *)args[2].u.o : NULL;
-        if (o != (GxObj *)f && !(o != NULL && o->cls == &i_CONTROL && ((i_Ctl *)o)->form == f && !((i_Ctl *)o)->gone))
+        i_Ctl *to = i_in(o);
+        if (o != (GxObj *)f && (to == NULL || to->form != f || to->gone || to->uc != NULL))
             gx_err(380);
         if (o != (GxObj *)f)
-            in = nctl_control(&((i_Ctl *)o)->b.nc);
+            in = nctl_control(&to->b.nc);
     }
     ax_begin_update(form);
     a = ax_create_component(comp->name, in, name);
@@ -1181,7 +1303,12 @@ static GxVar i_ctls_add(GxForm *f, int32_t nargs, GxVar *args)
     i_more(f, c);
     i_ctl_made(c);
     gxbind_listen(&c->b);
-    return gx_vfromo((GxObj *)c);
+    if (uc != NULL)
+    {
+        d->uc = uc;
+        i_uc_make(c, uc, NULL, 1);
+    }
+    return gx_vfromo(i_out(c));
 }
 
 /* Controls.Remove "name", a control, or its place */
@@ -1190,8 +1317,8 @@ static void i_ctls_remove(GxForm *f, GxVar which)
     int64_t i;
     if (which.vt == GXV_OBJECT)
     {
-        i_Ctl *c = (i_Ctl *)which.u.o;
-        if (c == NULL || c->base.cls != &i_CONTROL || c->form != f)
+        i_Ctl *c = i_in((GxObj *)which.u.o);
+        if (c == NULL || c->form != f)
             gx_err(730);
         i_ctl_unload(c);
         return;
@@ -1249,14 +1376,14 @@ static int i_ctls_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs
                 gx_err(340);
             i = (int32_t)at;
         }
-        *result = gx_vfromo(array ? *(GxObj **)((char *)f + i_ctl_at(f, i)->def->array) : (GxObj *)i_ctl_at(f, i));
+        *result = gx_vfromo(array ? *(GxObj **)((char *)f + i_ctl_at(f, i)->def->array) : i_out(i_ctl_at(f, i)));
         return 1;
     }
     if (gx_ieq(name, "_NewEnum") && (kind & GX_GET) && nargs == 0)
     {
         GxVar *items = calloc((size_t)n + 1, sizeof(GxVar));
         for (int32_t i = 0; i < n; ++i)
-            items[i] = gx_vfromo((GxObj *)i_ctl_at(f, i));
+            items[i] = gx_vfromo(i_out(i_ctl_at(f, i)));
         result->vt = GXV_ARRAY | GXV_VARIANT;
         result->u.a = gx_varray(n, items);
         for (int32_t i = 0; i < n; ++i)
@@ -1270,26 +1397,11 @@ static int i_ctls_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs
 static const GxClass i_CONTROLS = {"Controls", sizeof(i_Ctls), NULL, NULL, i_ctls_fields, i_ctls_invoke, NULL};
 
 static int i_form_more(GxForm *f, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result);
+static int i_uc_invoke(GxForm *f, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result);
 
-/* A form's own members: Show [modal], Hide, Controls, Caption, Visible; (A13 V3) i_form_more's */
-int gx_form_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
+/* Controls, Controls(i), Controls("name"), Controls.Add, Controls.Remove; 0 another member */
+static int i_form_controls(GxForm *f, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
 {
-    GxForm *f = (GxForm *)o;
-    i_Ext *x = i_ext(f);
-    if (gx_ieq(name, "_IsForm"))            /* (gxrt's TypeOf f Is Form) */
-        return 1;
-    if (gx_ieq(name, "_IsMDIForm"))
-        return i_style(f) == AX_FSMDIFORM;
-    if (gx_ieq(name, "Show") && (kind & GX_METHOD) && nargs <= 2)
-    {
-        gx_form_show(f, nargs > 0 && args[0].vt != GXV_ERROR ? (int32_t)gx_v2ll(args[0]) : 0);
-        return 1;
-    }
-    if (gx_ieq(name, "Hide") && (kind & GX_METHOD) && nargs == 0)
-    {
-        i_hide(f);
-        return 1;
-    }
     if (gx_ieq(name, "Controls") && (kind & (GX_GET | GX_METHOD)) && nargs <= 1)
     {
         i_Ctls *c;
@@ -1307,7 +1419,7 @@ int gx_form_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVa
         gx_ofree((GxObj **)&c);
         return 1;
     }
-    if ((gx_ieq(name, "_ControlsAdd") || gx_ieq(name, "_ControlsRemove")) && x != NULL)
+    if ((gx_ieq(name, "_ControlsAdd") || gx_ieq(name, "_ControlsRemove")) && i_ext(f) != NULL)
     {
         /* (A13 V4) Controls.Add and Controls.Remove, the same way: the compiler's names for them */
         i_Ctls all;
@@ -1315,6 +1427,34 @@ int gx_form_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVa
         all.form = f;
         return i_ctls_invoke((GxObj *)&all, name + 9, GX_GET | GX_METHOD, nargs, args, result);
     }
+    return 0;
+}
+
+/* A form's own members: Show [modal], Hide, Controls, Caption, Visible; (A13 V3) i_form_more's */
+int gx_form_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
+{
+    GxForm *f = (GxForm *)o;
+    i_Ext *x = i_ext(f);
+    if (gx_ieq(name, "_IsUserControl"))     /* (A13 V7) (TypeOf x Is Control) */
+        return f->def != NULL && f->def->uc != 0;
+    if (f->def != NULL && f->def->uc)
+        return !gx_ieq(name, "_IsForm") && !gx_ieq(name, "_IsMDIForm") && i_uc_invoke(f, name, kind, nargs, args, result);
+    if (gx_ieq(name, "_IsForm"))            /* (gxrt's TypeOf f Is Form) */
+        return 1;
+    if (gx_ieq(name, "_IsMDIForm"))
+        return i_style(f) == AX_FSMDIFORM;
+    if (gx_ieq(name, "Show") && (kind & GX_METHOD) && nargs <= 2)
+    {
+        gx_form_show(f, nargs > 0 && args[0].vt != GXV_ERROR ? (int32_t)gx_v2ll(args[0]) : 0);
+        return 1;
+    }
+    if (gx_ieq(name, "Hide") && (kind & GX_METHOD) && nargs == 0)
+    {
+        i_hide(f);
+        return 1;
+    }
+    if (i_form_controls(f, name, kind, nargs, args, result))
+        return 1;
     if (gx_ieq(name, "Caption") && (kind & GX_GET) && nargs == 0)
     {
         *result = gx_vfroms(x->caption);
@@ -1351,7 +1491,7 @@ int gx_form_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVa
         GxObj *c;
         if (i < 0 || (nargs == 1 && i_ctl_at(f, i)->aindex < 0))
             return 0;
-        c = i_ctl_at(f, i)->aindex >= 0 ? *(GxObj **)((char *)f + i_ctl_at(f, i)->def->array) : (GxObj *)i_ctl_at(f, i);
+        c = i_ctl_at(f, i)->aindex >= 0 ? *(GxObj **)((char *)f + i_ctl_at(f, i)->def->array) : i_out(i_ctl_at(f, i));
         if (nargs == 1)
             return i_arr_invoke(c, "Item", GX_GET, 1, args, result);
         *result = gx_vfromo(c);
@@ -1651,6 +1791,15 @@ static i_Ctl *i_ctl_of(GxForm *f, const AxControl *a)
     return NULL;
 }
 
+/* Its ActiveControl; a user control when the focus is in it */
+static GxObj *i_form_active(GxForm *f)
+{
+    i_Ctl *c = NULL;
+    for (AxControl *a = ax_active_control(ax_form_of(i_form(f))); a != NULL && a != i_form(f) && c == NULL; a = ax_parent(a))
+        c = i_ctl_of(f, a);
+    return i_out(c);
+}
+
 /* Container: the control or the form it is in; Set to another of the same form, its place and size kept */
 static GxObj *i_container(i_Ctl *c)
 {
@@ -1658,7 +1807,7 @@ static GxObj *i_container(i_Ctl *c)
     {
         i_Ctl *in = i_ctl_of(c->form, p);
         if (in != NULL)
-            return (GxObj *)in;
+            return i_out(in);
     }
     return (GxObj *)c->form;
 }
@@ -1666,10 +1815,11 @@ static GxObj *i_container(i_Ctl *c)
 static void i_setcontainer(i_Ctl *c, GxObj *to)
 {
     AxControl *a = nctl_control(&c->b.nc), *p = NULL;
+    i_Ctl *in = i_in(to);
     if (to == (GxObj *)c->form)
         p = i_form(c->form);
-    else if (to != NULL && to->cls == &i_CONTROL && ((i_Ctl *)to)->form == c->form)
-        p = nctl_control(&((i_Ctl *)to)->b.nc);
+    else if (in != NULL && in->uc == NULL && in->form == c->form)
+        p = nctl_control(&in->b.nc);
     if (p != NULL)
         ax_set_parent(a, p);
     if (p == NULL || ax_parent(a) != p)     /* (another form's, itself, not one that holds controls) */
@@ -1761,7 +1911,7 @@ static const char *i_typename(const i_Ctl *c)
 /* hWnd: its form's window (AESXCL draws the controls): Windows's handle, elsewhere the AES's; 0 while not shown */
 static int32_t i_hwnd(GxForm *f)
 {
-    int32_t h = ax_window(i_form(f));
+    int32_t h = ax_window(ax_form_of(i_form(f)));
 #if defined(_WIN32)
     h = h > 0 ? (int32_t)(intptr_t)aesw_window_hwnd(h, NULL, NULL) : 0;
 #endif
@@ -2015,8 +2165,7 @@ static int i_form_more(GxForm *f, const char *name, int32_t kind, int32_t nargs,
     }
     if (gx_ieq(name, "ActiveControl") && get)
     {
-        AxControl *c = ax_active_control(a);
-        *result = gx_vfromo(c != NULL ? (GxObj *)i_ctl_of(f, c) : NULL);
+        *result = gx_vfromo(i_form_active(f));
         return 1;
     }
     if (gx_ieq(name, "hWnd") && get)
@@ -2101,11 +2250,384 @@ static int i_form_more(GxForm *f, const char *name, int32_t kind, int32_t nargs,
             px = (int)gxdraw_pixels(x->draw, gx_v2d(args[2]), 1);
         if (i_given(nargs, args, 3))
             py = (int)gxdraw_pixels(x->draw, gx_v2d(args[3]), 0);
+        if (f->def->uc)                     /* (x, y: in it; AESXCL's: in the form) */
+            for (; ax_parent(a) != NULL; a = ax_parent(a))
+                px += ax_left(a), py += ax_top(a);
         if (!i_HIDDEN)
             ax_popup_form(nctl_control(&((i_Ctl *)m)->b.nc), a, i_given(nargs, args, 2) ? &px : NULL, i_given(nargs, args, 3) ? &py : NULL);
         return 1;
     }
     return gxdraw_invoke(x->draw, name, kind, nargs, args, result, &change) || (!gx_ieq(name, "ToolTipText") && gxgui_look(a, name, kind, nargs, args, result));
+}
+
+/* ---- (A13 V7) user controls: a .ctl's form in a control of another -------------------------------------------- */
+
+static const GxClass **i_UCS = NULL;         /* the program's */
+static int32_t i_NUCS = 0;
+
+void gx_uc_class(const GxClass *cls)
+{
+    i_UCS = realloc(i_UCS, sizeof(GxClass *) * (size_t)(i_NUCS + 1));
+    i_UCS[i_NUCS++] = cls;
+}
+
+/* Controls.Add's "Project1.Meter", or "Meter" */
+static const GxClass *i_uc_named(const char *id)
+{
+    const char *dot = strrchr(id, '.');
+    for (int32_t i = 0; i < i_NUCS; ++i)
+        if (gx_ieq(dot != NULL ? dot + 1 : id, i_UCS[i]->name))
+            return i_UCS[i];
+    return NULL;
+}
+
+/* UserControl and Ambient, in its code */
+typedef struct _self_t i_Self;
+struct _self_t
+{
+    GxObj base;
+    GxForm *form;       /* (no reference: they are its) NULL when it is gone */
+    int ambient;
+};
+
+static int i_self_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
+{
+    i_Self *s = (i_Self *)o;
+    i_Ext *x = s->form != NULL ? i_ext(s->form) : NULL;
+    if (x == NULL || x->site == NULL)
+        gx_err(91);
+    if (!s->ambient)
+    {
+        if (i_is(name, kind, GX_GET, nargs, 0, "Name", NULL))
+        {
+            i_setstr(result, ((GxObj *)s->form)->cls->name);
+            return 1;
+        }
+        return i_uc_invoke(s->form, name, kind, nargs, args, result);
+    }
+    if (!(kind & GX_GET) || nargs != 0)
+        return 0;
+    if (gx_ieq(name, "UserMode") || gx_ieq(name, "SupportsMnemonics"))
+        *result = gx_vfromb(GX_B(1));
+    else if (gx_ieq(name, "UIDead") || gx_ieq(name, "ShowGrabHandles") || gx_ieq(name, "ShowHatching") || gx_ieq(name, "DisplayAsDefault") || gx_ieq(name, "RightToLeft"))
+        *result = gx_vfromb(GX_B(0));
+    else if (gx_ieq(name, "DisplayName"))
+        return i_ctl_invoke((GxObj *)x->site, "Name", GX_GET, 0, NULL, result);
+    else if (gx_ieq(name, "ScaleUnits"))
+        i_setstr(result, "Pixel");
+    else if (gx_ieq(name, "LocaleID") || gx_ieq(name, "TextAlign"))
+        *result = gx_vfromi(gx_ieq(name, "LocaleID") ? 1033 : 0, GXV_LONG);
+    else if (gx_ieq(name, "BackColor") || gx_ieq(name, "ForeColor") || gx_ieq(name, "Font"))
+        return ((GxObj *)x->site->form)->cls->invoke((GxObj *)x->site->form, name, GX_GET, 0, NULL, result);
+    else
+        return 0;
+    return 1;
+}
+
+static const GxClass i_SELF = {"UserControl", sizeof(i_Self), NULL, NULL, NULL, i_self_invoke, NULL};
+static const GxClass i_AMBIENT = {"AmbientProperties", sizeof(i_Self), NULL, NULL, NULL, i_self_invoke, NULL};
+
+GxObj *gx_uc_self(GxForm *f)
+{
+    i_Ext *x = i_ext(f);
+    return x != NULL ? x->self : NULL;
+}
+
+static void i_uc_unself(GxObj *self)
+{
+    ((i_Self *)self)->form = NULL;
+}
+
+/* A user control's object is made, its form on the control's place */
+static void i_uc_made(GxForm *f, i_Ctl *site)
+{
+    i_Ext *x = i_ext(f);
+    AxControl *k;
+    x->site = site;
+    x->self = gx_onew(&i_SELF);
+    ((i_Self *)x->self)->form = f;
+    site->uc = gx_oref((GxObj *)f);
+    for (int i = 0; (k = ax_xfm_made(i)) != NULL; ++i)
+        if (ax_kind(k) >= AX_TIMER)
+        {
+            x->alone = realloc(x->alone, sizeof(AxControl *) * (size_t)(x->nalone + 1));
+            x->alone[x->nalone++] = k;
+        }
+}
+
+static void i_uc_proc(GxForm *f, int32_t which, GxObj *arg)
+{
+    if (f->def->ucproc != NULL && (f->def->ucprocs & (1u << which)) != 0)
+        i_KEPT(f, f->def->ucproc(f, which, arg));
+}
+
+/* Its own properties in its form's file, "Name=Value" lines; *own: to be freed */
+static const char *i_uc_props(GxForm *f, const i_Ctl *c, char **own)
+{
+    char name[160];
+    if (c->def->index >= 0)
+        snprintf(name, sizeof(name), "%s_%d", c->def->name, (int)c->def->index);
+    else
+        snprintf(name, sizeof(name), "%s", c->def->name);
+    *own = ax_xfm_lines(i_ext(f)->xfm, name, "Props");
+    return *own;
+}
+
+/* Is there one in it that can have the focus? */
+static int i_uc_takes(const AxControl *a)
+{
+    for (int i = 0; i < ax_count(a); ++i)
+        if (ax_takes_focus(ax_control(a, i)) || i_uc_takes(ax_control(a, i)))
+            return 1;
+    return 0;
+}
+
+/* A user control on its form: its Initialize, then InitProperties (added: by Controls.Add) or ReadProperties, then its
+ * Resize.  One with no ReadProperties has its properties set by their names */
+static void i_uc_make(i_Ctl *c, const GxClass *cls, const char *props, int added)
+{
+    AxControl *a = nctl_control(&c->b.nc);
+    GxObj *volatile made = NULL, *volatile read = NULL;
+    GxObj *o, *bag;
+    GxForm *f;
+    i_Ext *x;
+    GxFrame frame;
+    if (a == NULL)
+        return;
+    gx_try(&frame);
+    if (setjmp(frame.jb) != 0)              /* (its own code's error goes on; nothing of it stays behind) */
+    {
+        gx_untry(&frame);
+        i_SITE = NULL;
+        i_SIZED = 0;
+        o = made != NULL ? made : c->uc;    /* (made: what gx_onew gives, not yet given in its Initialize) */
+        bag = read;
+        gx_ofree(&bag);
+        gx_ofree(&o);
+        gx_reraise();
+    }
+    frame.mode = 1;
+    gxbind_want(&c->b, GXE_GOTFOCUS);
+    gxbind_want(&c->b, GXE_LOSTFOCUS);
+    gxbind_listen(&c->b);
+    i_SITE = c;
+    i_SIZED = added;
+    o = gx_onew(cls);                       /* (gx_form_init, UserControl_Initialize) */
+    made = o;
+    i_SIZED = 0;
+    f = (GxForm *)o;
+    x = i_ext(f);
+    if (c->def->ucfield != 0)
+        *(GxObj **)((char *)c->form + c->def->ucfield) = gx_oref(o);
+    if (i_uc_takes(a))
+        ax_set_tab_stop(a, 0);
+    read = bag = gx_onew(&gx_propertybag_class);
+    if (props != NULL)
+        gx_bag_read(bag, props, (int32_t)strlen(props));
+    if (added)
+        i_uc_proc(f, GXU_INITPROPERTIES, NULL);
+    else if ((f->def->ucprocs & (1u << GXU_READPROPERTIES)) != 0)
+        i_uc_proc(f, GXU_READPROPERTIES, bag);
+    else
+        for (int32_t i = 0; i < gx_bag_count(bag); ++i)
+        {
+            GxVar v, r;
+            const char *name = gx_bag_at(bag, i, &v);
+            memset(&r, 0, sizeof(r));
+            if (!cls->invoke(o, name, GX_LET, 1, &v, &r))
+            {
+                char t[200];
+                snprintf(t, sizeof(t), "%s has no property %s (%s)", cls->name, name, c->def->name);
+                gx_errtext(438, t);
+            }
+            gx_vfree(&r);
+        }
+    read = NULL;
+    gx_ofree(&bag);
+    x->loading = 0;
+    x->ready = 1;
+    if (f->def->resize != NULL)
+        i_run(f, f->def->resize, NULL);
+    if (c->form->shown || (c->form->def->uc && i_ext(c->form)->showing))
+        i_uc_shows(f, 1);
+    gx_untry(&frame);
+    gx_ofree(&o);
+}
+
+/* A form shows or goes: its user controls' Show or Hide, theirs in them; a user control's own when f is one */
+static void i_uc_shows(GxForm *f, int on)
+{
+    i_Ext *x = i_ext(f);
+    if (x == NULL)
+        return;
+    if (f->def->uc)
+    {
+        if (x->showing == on)
+            return;
+        x->showing = on;
+        if (on && gx_data_fns != NULL)
+            gx_data_fns->showing(f);
+        i_uc_proc(f, on ? GXU_SHOW : GXU_HIDE, NULL);
+    }
+    for (int32_t i = 0; i < i_nctl(f); ++i)
+    {
+        i_Ctl *c = i_ctl_at(f, i);
+        if (c != NULL && c->uc != NULL)
+            i_uc_shows((GxForm *)c->uc, on);
+    }
+}
+
+/* The focus came into it, or left it */
+static void i_uc_focus(i_Ctl *c, int on)
+{
+    GxForm *f = (GxForm *)c->uc;
+    int own = i_form(f) != NULL && ax_tab_stop(i_form(f));      /* (nothing in it takes the focus) */
+    if (c->gone)
+        return;
+    if (on)
+        i_uc_proc(f, GXU_ENTERFOCUS, NULL);
+    if (own)
+        i_uc_proc(f, on ? GXU_GOTFOCUS : GXU_LOSTFOCUS, NULL);
+    if (!on)
+        i_uc_proc(f, GXU_EXITFOCUS, NULL);
+}
+
+/* Its control goes: the object with it, but where the program still has it */
+static void i_uc_end(i_Ctl *c)
+{
+    GxObj *o = c->uc;
+    GxForm *f = (GxForm *)o;
+    if (o == NULL)
+        return;
+    i_uc_shows(f, 0);
+    c->uc = NULL;
+    if (c->def->ucfield != 0 && c->form != NULL)
+        gx_ofree((GxObj **)((char *)c->form + c->def->ucfield));
+    if (o->ref > 1)
+        gx_form_fini(f);                    /* (its members: error 91 from now on) */
+    gx_ofree(&o);
+}
+
+/* The control of what the program has of it, NULL: no control */
+static i_Ctl *i_in(GxObj *o)
+{
+    GxVar r;
+    if (o == NULL)
+        return NULL;
+    if (o->cls == &i_CONTROL)
+        return (i_Ctl *)o;
+    memset(&r, 0, sizeof(r));
+    if (o->cls->invoke == NULL || !o->cls->invoke(o, "_IsUserControl", GX_GET, 0, NULL, &r))
+        return NULL;
+    return i_ext((GxForm *)o) != NULL ? i_ext((GxForm *)o)->site : NULL;
+}
+
+void gx_uc_raise(GxObj *o, int32_t event, int32_t nargs, GxVar *args)
+{
+    i_Ext *x = i_ext((GxForm *)o);
+    i_Ctl *c = x != NULL && x->ready ? x->site : NULL;
+    GxVar *volatile more = NULL;
+    GxFrame frame;
+    if (c == NULL || c->gone || i_ext(c->form) == NULL)
+        return;
+    gx_oref(o);
+    gx_try(&frame);
+    if (setjmp(frame.jb) != 0)              /* (a handler's error goes on to RaiseEvent) */
+    {
+        gx_untry(&frame);
+        free(more);
+        i_later(o);
+        gx_reraise();
+    }
+    frame.mode = 1;
+    for (int32_t i = 0; i < c->form->def->nucevt; ++i)
+    {
+        const GxUcEvt *e = &c->form->def->ucevt[i];
+        if (e->control != c->index || e->event != event)
+            continue;
+        if (c->aindex < 0)
+            i_KEPT(c->form, e->fn(c->form, nargs, args));
+        else
+        {
+            GxVar *a = more = calloc((size_t)nargs + 1, sizeof(GxVar));
+            a[0] = gx_vfromi(c->aindex, GXV_INTEGER);
+            if (nargs > 0)
+                memcpy(a + 1, args, sizeof(GxVar) * (size_t)nargs);
+            i_KEPT(c->form, e->fn(c->form, nargs + 1, a));
+            if (nargs > 0)
+                memcpy(args, a + 1, sizeof(GxVar) * (size_t)nargs);
+            more = NULL;
+            free(a);
+        }
+        break;
+    }
+    if (o->sinks != NULL)
+        gx_raiseevent(o, event, nargs, args);
+    gx_untry(&frame);
+    i_later(o);
+}
+
+/* SetFocus: the first in it that takes the focus, else it itself */
+static int i_uc_setfocus(AxControl *a)
+{
+    int n = ax_count(a);
+    if (ax_can_focus(a))
+    {
+        ax_set_focus(a);
+        return 1;
+    }
+    for (int turn = 0; turn < n; ++turn)
+        for (int i = 0; i < n; ++i)
+            if (i_shown_kind(ax_control(a, i)) && i_tabindex(ax_control(a, i)) == turn && i_uc_setfocus(ax_control(a, i)))
+                return 1;
+    return 0;
+}
+
+/* What is no member of its class: what its form gives a control (VB6's Extender) and what a control has of its own to
+ * its code (UserControl), under one name each: nothing is in both with another meaning */
+static int i_uc_invoke(GxForm *f, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
+{
+    static const char *const site[] = {"Name", "Index", "Left", "Top", "Width", "Height", "Move", "Visible", "Enabled", "Tag", "TabIndex", "TabStop",
+        "ZOrder", "Container", "ToolTipText", "DragMode", "DataSource", "DataField", "DataChanged", "Parent", "HelpContextID", "CausesValidation", NULL};
+    static const char *const none[] = {"Show", "Hide", "Caption", "WindowState", "Icon", "KeyPreview", "PrintForm", "MDIChild", NULL};
+    i_Ext *x = i_ext(f);
+    if (x == NULL || x->site == NULL || i_form(f) == NULL)
+        gx_err(91);
+    if (i_is(name, kind, GX_GET, nargs, 0, "Object", "Extender"))
+    {
+        *result = gx_vfromo((GxObj *)f);
+        return 1;
+    }
+    if (i_is(name, kind, GX_GET, nargs, 0, "Ambient", NULL))
+    {
+        GxObj *a = gx_onew(&i_AMBIENT);
+        ((i_Self *)a)->form = f;
+        ((i_Self *)a)->ambient = 1;
+        *result = gx_vfromo(a);
+        gx_ofree(&a);
+        return 1;
+    }
+    if (gx_ieq(name, "PropertyChanged") && (kind & GX_METHOD) && nargs <= 1)
+        return 1;                           /* (the designer's to know) */
+    if (gx_ieq(name, "Size") && (kind & GX_METHOD) && nargs == 2)
+    {
+        AxControl *a = i_form(f);
+        ax_set_bounds(a, ax_left(a), ax_top(a), i_pixels(args[0], 0), i_pixels(args[1], 0));
+        return 1;
+    }
+    if (i_is(name, kind, GX_METHOD, nargs, 0, "SetFocus", NULL))
+    {
+        if (!i_HIDDEN)
+            i_uc_setfocus(i_form(f));
+        return 1;
+    }
+    for (int i = 0; site[i] != NULL; ++i)
+        if (gx_ieq(name, site[i]))
+            return i_ctl_invoke((GxObj *)x->site, name, kind, nargs, args, result);
+    for (int i = 0; none[i] != NULL; ++i)
+        if (gx_ieq(name, none[i]))
+            return 0;
+    return i_form_controls(f, name, kind, nargs, args, result) || i_form_more(f, name, kind, nargs, args, result);
 }
 
 static int i_ctl_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
@@ -2203,10 +2725,11 @@ void gxgui_fire(GxObj *ctl, int32_t event, int16_t *args)
 
 AxControl *gxgui_control(GxObj *o)
 {
+    i_Ctl *c = i_in(o);
     if (o == NULL)
         return NULL;
-    if (o->cls == &i_CONTROL)
-        return nctl_control(&((i_Ctl *)o)->b.nc);
+    if (c != NULL)
+        return nctl_control(&c->b.nc);
     return gx_typeofs(o, "Form") ? i_form((GxForm *)o) : NULL;
 }
 
@@ -2425,8 +2948,7 @@ static GxObj *i_activeform(void)
 static GxObj *i_activecontrol(void)
 {
     GxForm *f = i_topform();
-    AxControl *c = f != NULL ? ax_active_control(i_form(f)) : NULL;
-    return c != NULL ? gx_oref((GxObj *)i_ctl_of(f, c)) : NULL;
+    return f != NULL ? gx_oref(i_form_active(f)) : NULL;
 }
 
 static int32_t i_fontcount(void) { return ax_font_count(); }
@@ -2500,6 +3022,7 @@ void gx_gui_end(void)
         GxForm *f = i_FORMS[--i_NFORMS];
         f->shown = 0;
         i_SHOWN--;
+        i_uc_shows(f, 0);
         i_later((GxObj *)f);
     }
     i_flush();
@@ -2510,4 +3033,5 @@ void gx_gui_end(void)
     i_round();
     free(i_TRASH);
     i_TRASH = NULL;
+    i_ENDED = 1;
 }

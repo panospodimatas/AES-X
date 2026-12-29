@@ -7,7 +7,7 @@
  * Writes <dir>/<Module>.c for every module, gxprog.h and gxprog_main.c (main(),
  * which calls Sub Main), and leaves files untouched when nothing changed.
  * Build them with src on the include path and the gxrt library. A form is
- * name.frm (its code) with name.xfm beside it (the form, AESBuilder's and
+ * name.frm (its code; a user control's name.ctl) with name.xfm beside it (the form, AESBuilder's and
  * AESXCL's); a program with forms links gx's run time and AESXCL too.
  * -T gives a target's #If constants (A11), as AESBuilder names it: linux-arm64,
  * freebsd-x64, gemx-x64, web ... (Win32 False there, Linux, Unix ... True).
@@ -153,8 +153,9 @@ int main(int argc, char **argv)
             nbasic_source(nb, argv[i], text, size);
             free(text);
             nfiles++;
-            /* A form's code: its form is the .xfm beside it */
-            if (strlen(argv[i]) > 4 && (strcmp(argv[i] + strlen(argv[i]) - 4, ".frm") == 0 || strcmp(argv[i] + strlen(argv[i]) - 4, ".FRM") == 0))
+            /* A form's code, a user control's: its form is the .xfm beside it */
+            if (strlen(argv[i]) > 4 && (strcmp(argv[i] + strlen(argv[i]) - 4, ".frm") == 0 || strcmp(argv[i] + strlen(argv[i]) - 4, ".FRM") == 0 ||
+                                        strcmp(argv[i] + strlen(argv[i]) - 4, ".ctl") == 0 || strcmp(argv[i] + strlen(argv[i]) - 4, ".CTL") == 0))
             {
                 size_t n = strlen(argv[i]);
                 char *nf = malloc(n + 1);

@@ -283,7 +283,15 @@ and fixed: `Forms(i)` counted from 1, `Form1` in Form1's own Form_Load made a se
 only as the program runs were not found (`ActiveForm.Text1`), and an event's error that went on to its caller kept the
 form for ever (`gx\basic.ps1` did not look at what is left; now it does). Tests: `gui\mditest`, `gui\mdiinput` (Windows),
 the importer's `vb6\notes`, gxPascal's `gui\mditest`, gxlsp's.
-Left of V7: UserControl (D), ScaleMode beyond PictureBox's.
+V7's part D done 2026-12-29: UserControl. A `.ctl` (with its `.xfm`) is a class with a form's own ground, and each of its
+controls on a form is an AESXCL container of its own (`TUserControl`: `ControlClass` names it, `Props` is what a VB6 form's
+file has of its properties, which the PropertyBag of `ReadProperties` gives). The compiler knows a control's members and
+its Events' handlers; `gx\basic\gxgui.c` puts VB6's Extender, UserControl and Ambient over them. Found on the way and
+fixed: a PictureBox's Paint that drew with Line or Print asked for the next Paint without an end (what Paint draws is
+now drawn once and kept nowhere), and an object of a class did not go to a `ByVal ... As Object` parameter. Tests:
+`gui\uctest`, `gui\ucerror`, `gui\ucinput` (Windows), `errors\uc*`, the importer's `vb6\gauge` (a control as VB6's wizard writes one),
+gxlsp's, `gx\sdktest.ps1`.
+Left of V7: ScaleMode beyond PictureBox's.
 
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what

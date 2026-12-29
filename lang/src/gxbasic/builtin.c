@@ -1812,7 +1812,7 @@ static X i_call(Args *a, int id)
             em_err(ctx, a->line, a->col, "%s takes a form or a control array's element", id == BI_LOAD ? "Load" : "Unload");
             return em_bad();
         }
-        if (id == BI_LOAD && x.ty.cls != NULL && x.ty.cls->mdi != 1)
+        if (id == BI_LOAD && x.ty.cls != NULL && x.ty.cls->mdi != 1 && !x.ty.cls->uc)
             return i_val(a, TY_NONE, "(void)(%s)", x.c);
         memset(&any, 0, sizeof(any));
         any.k = TY_OBJECT;

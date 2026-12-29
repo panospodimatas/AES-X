@@ -79,7 +79,7 @@ A form with `FormStyle = fsMDIForm` holds the forms with `fsMDIChild` (A13 V7), 
 `TSheet.Create(Application)` shows one more; `MDIChildCount`, `MDIChildren[I]`, `ActiveMDIChild`, `Cascade`, `Tile` with
 `TileMode`, `ArrangeIcons`, `Next`, `Previous`; `WindowMenu` is the menu item with the list of them; a child closed is
 minimized unless its `OnClose` says `caFree`. In C: `ax_set_form_style`, `ax_mdi_*`.
-A Basic form is `name.frm` (its code) and `name.xfm` (the form). A VB6 project goes through `vbimport` first, a
+A Basic form is `name.frm` (its code) and `name.xfm` (the form), a user control (A13 V7) `name.ctl` and `name.xfm`. A VB6 project goes through `vbimport` first, a
 Delphi one through `dfmimport`:
 
 ```

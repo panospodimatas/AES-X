@@ -1,0 +1,52 @@
+object uchost: TForm
+  Caption = 'User controls'
+  ClientWidth = 400
+  ClientHeight = 300
+  Position = poDefault
+  object Meter1: TUserControl
+    Left = 10
+    Top = 10
+    Width = 180
+    Height = 70
+    Hint = 'a meter'
+    TabOrder = 0
+    ControlClass = 'Project1.Meter'
+    Props.Strings = (
+      'Max=60'
+      'Value=5'
+      'Caption="Say ""hi"""')
+  end
+  object row_0: TUserControl
+    Left = 10
+    Top = 90
+    Width = 100
+    Height = 50
+    Index = 0
+    TabOrder = 1
+    ControlClass = 'meter'
+    Props.Strings = (
+      'Value=7')
+  end
+  object row_2: TUserControl
+    Left = 120
+    Top = 90
+    Width = 100
+    Height = 50
+    Index = 2
+    TabOrder = 2
+    ControlClass = 'meter'
+  end
+  object pair1: TUserControl
+    Left = 10
+    Top = 150
+    Width = 240
+    Height = 80
+    TabOrder = 3
+    ControlClass = 'pair'
+    Props.Strings = (
+      'Title=Two of them')
+  end
+  object tick: TTimer
+    Enabled = False
+  end
+end

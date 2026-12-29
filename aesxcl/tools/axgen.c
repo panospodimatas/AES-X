@@ -255,7 +255,7 @@ int main(int argc, char **argv)
     fprintf(o, "\n");
     for (uint32_t i = 0; i < ncomp_count(); i++) {
         const NComp *c = ncomp_at(i);
-        if (!c->name || !strcmp(c->name, "TLayout"))
+        if (!c->name || !strcmp(c->name, "TLayout") || !strcmp(c->name, "TUserControl"))
             continue;
         const char *base = base_of(c);
         ndone = 0;
@@ -296,7 +296,7 @@ int main(int argc, char **argv)
     fprintf(o, "inline TComponent *AxMake(const char *cls, TComponent *owner, AxControl *c)\n{\n");
     for (uint32_t i = 0; i < ncomp_count(); i++) {
         const NComp *c = ncomp_at(i);
-        if (c->name)
+        if (c->name && strcmp(c->name, "TUserControl"))
             fprintf(o, "    if (!strcmp(cls, \"%s\")) return new %s(owner, c);\n", c->name, c->name);
     }
     fprintf(o, "    if (!strcmp(cls, \"TTabSheet\")) return new TTabSheet(owner, c);\n"

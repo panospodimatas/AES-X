@@ -1,0 +1,13 @@
+object ucbad: TForm
+  ClientWidth = 220
+  ClientHeight = 60
+  object Picky1: TUserControl
+    Left = 10
+    Top = 10
+    Width = 180
+    Height = 30
+    ControlClass = 'picky'
+    Props.Strings = (
+      'Value=999')
+  end
+end

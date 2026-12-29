@@ -1,0 +1,33 @@
+object field: TForm
+  ClientWidth = 200
+  ClientHeight = 60
+  object lbl: TLabel
+    Left = 0
+    Top = 4
+    Width = 30
+    Height = 16
+    Caption = 'A:'
+  end
+  object a: TEdit
+    Left = 30
+    Top = 0
+    Width = 60
+    Height = 24
+    TabOrder = 0
+  end
+  object b: TEdit
+    Left = 100
+    Top = 0
+    Width = 60
+    Height = 24
+    TabOrder = 1
+  end
+  object go: TButton
+    Left = 30
+    Top = 30
+    Width = 60
+    Height = 24
+    Caption = 'Go'
+    TabOrder = 2
+  end
+end

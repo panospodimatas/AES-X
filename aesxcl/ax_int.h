@@ -140,6 +140,7 @@ struct AxControl {
     int allow_grayed, is_default, is_cancel, modal_result;
     /* a label, a panel */
     int alignment, auto_size, bevel_outer;
+    int painting;                           /* (A13 V7) its OnPaint is at work: no drawing of it is asked for */
     AxControl *focus_control;
     TEDINFO ted;
     /* an edit field */
@@ -488,7 +489,7 @@ void ax_images_fini(AxControl *c);
 /* ax_desc.c: the descriptors' classes */
 enum { VAR_NONE, VAR_RADIOGROUP, VAR_LABELEDEDIT, VAR_VALUELIST, VAR_DROPDOWNLIST, VAR_HLINE, VAR_VLINE, VAR_STATICTEXT,
        VAR_PICTUREBOX, VAR_MASKEDIT, VAR_RICHEDIT, VAR_WEBBROWSER, VAR_LAYOUT, VAR_SCROLLBOX, VAR_DRIVELIST, VAR_DIRLIST,
-       VAR_FILELIST, VAR_FOLDERDIALOG, VAR_LINE, VAR_DATABAR, VAR_MDI };
+       VAR_FILELIST, VAR_FOLDERDIALOG, VAR_LINE, VAR_DATABAR, VAR_USERCONTROL, VAR_MDI };
 struct ax_kept {
     char *name, *value;
     struct ax_kept *next;

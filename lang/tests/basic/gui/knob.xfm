@@ -1,0 +1,4 @@
+object knob: TForm
+  ClientWidth = 60
+  ClientHeight = 40
+end

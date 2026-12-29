@@ -1,0 +1,4 @@
+object picky: TForm
+  ClientWidth = 80
+  ClientHeight = 20
+end

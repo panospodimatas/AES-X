@@ -1,0 +1,4 @@
+object ucone: TForm
+  ClientWidth = 40
+  ClientHeight = 20
+end

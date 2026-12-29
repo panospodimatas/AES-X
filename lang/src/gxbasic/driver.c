@@ -393,8 +393,9 @@ void nbasic_source(NBasic *nb, const char *pathname, const char *text, uint32_t 
     mod->name = i_basename(nb, pathname);
     {
         size_t n = strlen(pathname);
-        mod->is_class = n > 4 && (gx_eq(pathname + n - 4, ".cls") || gx_eq(pathname + n - 4, ".frm"));
-        mod->is_form = n > 4 && gx_eq(pathname + n - 4, ".frm");
+        mod->is_class = n > 4 && (gx_eq(pathname + n - 4, ".cls") || gx_eq(pathname + n - 4, ".frm") || gx_eq(pathname + n - 4, ".ctl"));
+        mod->uc = n > 4 && gx_eq(pathname + n - 4, ".ctl");
+        mod->is_form = mod->uc || (n > 4 && gx_eq(pathname + n - 4, ".frm"));
     }
     mod->scope = ar_alloc(nb, sizeof(Scope));
     vec_push(nb, &nb->modules, mod);
@@ -420,7 +421,7 @@ void nbasic_form(NBasic *nb, const char *pathname, const char *text, uint32_t si
         Module where;
         memset(&where, 0, sizeof(where));
         where.path = pathname;
-        gx_error(nb, &where, 1, 1, "no form's code (%s.frm) for this .xfm", base);
+        gx_error(nb, &where, 1, 1, "no form's code (%s.frm, or a user control's %s.ctl) for this .xfm", base, base);
     }
 }
 

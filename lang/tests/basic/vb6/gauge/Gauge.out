@@ -1,0 +1,8 @@
+12 "l" FFFF 100 the first
+ 0 0%TrueMore 10 
+ 1 7%FalseMore 120 
+Gauge1 101 
+Gauge1 100 
+ggMore 1  8 
+TrueFalseFalse
+GaugeTrue

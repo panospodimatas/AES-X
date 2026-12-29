@@ -51,6 +51,8 @@ X em_objconv(Ctx *ctx, X x, Ty to, int line, int col)
     }
     if (to.cls == NULL || x.ty.cls == to.cls)
     {
+        if (to.cls == NULL && x.ty.cls != NULL)
+            x.c = ar_printf(ctx->nb, "((GxObj *)(%s))", x.c);   /* (a class's as any: its C type is its own) */
         x.ty = to;
         return x;
     }
@@ -195,6 +197,16 @@ static Sym *i_member_sym(Ctx *ctx, Module *cls, const char *name, int line, int 
 
 /*---------------------------------------------------------------------------*/
 
+/* Is name one of a form's code's?  Else the form's own, asked by name as the program runs.  A user control's private
+ * ones are in nobody's way outside it: Meter1.Width is its Width, whatever its code calls so */
+static int i_formhas(Ctx *ctx, Module *cls, const char *name)
+{
+    Sym *m = scope_find(cls->scope, name);
+    return m != NULL && (!cls->uc || ctx->mod == cls || m->pub);
+}
+
+/*---------------------------------------------------------------------------*/
+
 static const char *i_me(Ctx *ctx, X base)
 {
     return ar_printf(ctx->nb, "((%s)gx_ochk((GxObj *)(%s)))", base.ty.cls->cptr, base.c);
@@ -224,7 +236,7 @@ X em_objcall(Ctx *ctx, X base, const char *name, Vec *args, int kind, int want, 
         return base;
     if (base.ty.k == TY_VARIANT || base.ty.cls == NULL)
         return i_late(ctx, base, name, args, NULL, kind, line, col);
-    if (base.ty.cls->is_form && scope_find(base.ty.cls->scope, name) == NULL)
+    if (base.ty.cls->is_form && !i_formhas(ctx, base.ty.cls, name))
         return i_late(ctx, base, name, args, NULL, kind, line, col);
     m = i_member_sym(ctx, base.ty.cls, name, line, col);
     if (m == NULL)
@@ -375,7 +387,7 @@ int em_objassign(Ctx *ctx, Expr *lhs, Expr *rhs, int isset, int line, int col)
 static int i_memberset(Ctx *ctx, X base, const char *name, Vec *args, Expr *rhs, int isset, int line, int col)
 {
     Sym *m;
-    if (base.ty.k == TY_VARIANT || base.ty.cls == NULL || base.ty.cls->is_iface || (base.ty.cls->is_form && scope_find(base.ty.cls->scope, name) == NULL))
+    if (base.ty.k == TY_VARIANT || base.ty.cls == NULL || base.ty.cls->is_iface || (base.ty.cls->is_form && !i_formhas(ctx, base.ty.cls, name)))
     {
         const char *n = base.ty.k == TY_OBJECT && base.ty.cls != NULL && base.ty.cls->is_iface ? ar_printf(ctx->nb, "%s.%s", base.ty.cls->name, name) : name;
         X r = i_late(ctx, base, n, args, rhs, isset ? 8 : 4, line, col);

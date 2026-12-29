@@ -32,6 +32,7 @@ struct _ctl_t
     char *name;
     SList keys;
     SList values; /* strings without their quotes; NULL: in the .frx */
+    SList raws;   /* (A13 V7) as a user control's Props have them: "text", True, 12 */
     Ctl **kids;
     int nkids;
     int cap;
@@ -303,7 +304,7 @@ void vbimport_project(VBImport *im, const char *text, uint32_t size)
         *eq = '\0';
         key = i_trim(line);
         value = i_trim(eq + 1);
-        if (gx_eq(key, "Form"))
+        if (gx_eq(key, "Form") || gx_eq(key, "UserControl"))
         {
             i_add(&im->files, i_strdup(value));
         }
@@ -346,7 +347,7 @@ void vbimport_project(VBImport *im, const char *text, uint32_t size)
             i_note(im, "the project: its ActiveX controls (.ocx) are left out");
             im->noted_ocx = 1;
         }
-        else if (gx_eq(key, "UserControl") || gx_eq(key, "Designer") || gx_eq(key, "PropertyPage") || gx_eq(key, "UserDocument") || gx_eq(key, "RelatedDoc"))
+        else if (gx_eq(key, "Designer") || gx_eq(key, "PropertyPage") || gx_eq(key, "UserDocument") || gx_eq(key, "RelatedDoc"))
         {
             i_note(im, "the project: %s %s is left out", key, value);
         }
@@ -417,6 +418,7 @@ static void i_ctl_free(Ctl *c)
     free(c->name);
     i_free(&c->keys);
     i_free(&c->values);
+    i_free(&c->raws);
     free(c);
 }
 
@@ -510,6 +512,30 @@ static char *i_value(const char *raw, int *frx)
 
 /*---------------------------------------------------------------------------*/
 
+/* (A13 V7) A property's value as gxBasic's PropertyBag reads it (gxrt's gxbag.c): a text in its quotes, True and False
+ * where VB6's comment says so, else as it is */
+static char *i_raw(const char *raw)
+{
+    const char *q;
+    char *s, *r;
+    if (raw[0] == '"')
+    {
+        const char *c;
+        for (c = raw + 1; *c != '\0' && (*c != '"' || c[1] == '"'); ++c)
+            c += *c == '"';
+        return i_strndup(raw, (size_t)(c - raw) + (*c == '"'));
+    }
+    q = strchr(raw, '\'');
+    if (q != NULL && (strncmp(q, "'True", 5) == 0 || strncmp(q, "'False", 6) == 0))
+        return i_strdup(q[1] == 'T' ? "True" : "False");
+    s = i_strndup(raw, q != NULL ? (size_t)(q - raw) : strlen(raw));
+    r = i_strdup(i_trim(s));
+    free(s);
+    return r;
+}
+
+/*---------------------------------------------------------------------------*/
+
 /* The header's tree; *code: where the code starts */
 static Ctl *i_parse_form(VBImport *im, const char *file, const char *text, const char **code)
 {
@@ -584,6 +610,7 @@ static Ctl *i_parse_form(VBImport *im, const char *file, const char *text, const
                 i_add(&stack[depth - 1]->keys, i_strdup(key));
             }
             i_add(&stack[depth - 1]->values, value);
+            i_add(&stack[depth - 1]->raws, i_raw(i_trim(eq + 1)));
         }
         else if (depth == 0 && strncmp(t, "Object", 6) == 0 && !im->noted_ocx)
         {
@@ -959,6 +986,83 @@ static void i_control(FOut *f, XfmObj *parent, Ctl *c)
     free(name);
 }
 
+/* (A13 V7) Is type ("Project1.Meter") one of the program's own user controls?  Its name, in the .ctl's own case: to be
+ * freed; NULL: no */
+static char *i_ucname(const VBImport *im, const char *type)
+{
+    const char *dot = strrchr(type, '.');
+    int i;
+    for (i = 0; dot != NULL && i < im->src_names.n; ++i)
+    {
+        const char *p = i_ext(im->src_names.p[i], ".ctl") ? strstr(im->src_texts.p[i], "Begin VB.UserControl ") : NULL;
+        size_t n;
+        if (p == NULL)
+            continue;
+        p += 21;
+        n = strcspn(p, " \t\r\n");
+        if (n == strlen(dot + 1))
+        {
+            char *name = i_strndup(p, n);
+            if (gx_eq(name, dot + 1))
+                return name;
+            free(name);
+        }
+    }
+    return NULL;
+}
+
+/* One of those: its place and what a form gives any control, the rest its own properties (Props) */
+static void i_usercontrol(FOut *f, XfmObj *parent, Ctl *c, const char *cls)
+{
+    static const char *const theirs[] = {"Left", "Top", "Width", "Height", "Index", "TabIndex", "TabStop", "ToolTipText", "Tag", "Visible", "DataSource",
+                                         "DataField", "DataMember", "DataFormat", "Align", "CausesValidation", "HelpContextID", "WhatsThisHelpID", "DragIcon", "DragMode",
+                                         "_ExtentX", "_ExtentY", "_Version", "_StockProps", NULL};
+    static const char *const texts[] = {"ToolTipText", "Hint", "Tag", "Tag", "DataSource", "DataSource", "DataField", "DataField", NULL};
+    char *name = i_name(f, c);
+    XfmObj *o = xfm_new("TUserControl", name);
+    Buf props = {NULL, 0, 0};
+    const char *v;
+    int i, k;
+    xfm_add(parent, o, -1);
+    if (i_prop(c, "Index") != NULL)
+        xfm_set_int(o, "Index", i_num(c, "Index", 0));
+    xfm_set_int(o, "Left", i_px(c->left));
+    xfm_set_int(o, "Top", i_px(c->top));
+    xfm_set_int(o, "Width", i_px(c->width));
+    xfm_set_int(o, "Height", i_px(c->height));
+    for (i = 0; texts[i] != NULL; i += 2)
+        if ((v = i_prop(c, texts[i])) != NULL && *v != '\0')
+            i_text(o, texts[i + 1], v);
+    if (i_prop(c, "TabIndex") != NULL)
+        xfm_set_int(o, "TabOrder", i_num(c, "TabIndex", 0));
+    if (i_prop(c, "TabStop") == NULL || i_true(c, "TabStop"))
+        xfm_set(o, "TabStop", "True");      /* (one with controls that take the focus has none: the run time's to say) */
+    if (i_prop(c, "Visible") != NULL && !i_true(c, "Visible"))
+        xfm_set(o, "Visible", "False");
+    if (i_num(c, "Align", 0) >= 1 && i_num(c, "Align", 0) <= 4)
+    {
+        static const char *const al[] = {"alTop", "alBottom", "alLeft", "alRight"};
+        xfm_set(o, "Align", al[i_num(c, "Align", 0) - 1]);
+    }
+    i_text(o, "ControlClass", cls);
+    for (i = 0; i < c->keys.n; ++i)
+    {
+        for (k = 0; theirs[k] != NULL && !gx_eq(theirs[k], c->keys.p[i]); ++k)
+            ;
+        if (theirs[k] != NULL || strchr(c->keys.p[i], '.') != NULL)
+            continue;                       /* (an object of its own, a font: not in a form's file here) */
+        if (c->values.p[i] == NULL)
+            i_note(f->im, "%s: %s: its %s is in the .frx: left out", f->file, c->name, c->keys.p[i]);
+        else
+            buf_printf(&props, "%s%s=%s", props.len > 0 ? "\n" : "", c->keys.p[i], c->raws.p[i]);
+    }
+    if (props.len > 0)
+        xfm_set_strings(o, "Props.Strings", props.p);
+    buf_free(&props);
+    i_controls(f, o, c->kids, c->nkids);    /* (a ControlContainer's) */
+    free(name);
+}
+
 /* The controls of a container (the form, a frame), in its object */
 static void i_controls(FOut *f, XfmObj *parent, Ctl **items, int n)
 {
@@ -966,7 +1070,13 @@ static void i_controls(FOut *f, XfmObj *parent, Ctl **items, int n)
     for (i = 0; i < n; ++i)
     {
         Ctl *c = items[i];
-        if (i_class(c) != NULL)
+        char *uc = i_class(c) == NULL ? i_ucname(f->im, c->type) : NULL;
+        if (uc != NULL)
+        {
+            i_usercontrol(f, parent, c, uc);
+            free(uc);
+        }
+        else if (i_class(c) != NULL)
         {
             i_control(f, parent, c);
         }
@@ -1139,14 +1249,16 @@ static void i_form(VBImport *im, const char *file, const char *text, char **vbna
     Buf out = {NULL, 0, 0};
     XfmObj *form;
     const char *dot = strrchr(i_filename(file), '.');
-    int i, menus = 0;
+    int i, menus = 0, uc = i_ext(file, ".ctl");     /* (A13 V7) a user control's: its own ground is all it has of a form */
     snprintf(base, sizeof(base), "%.*s", dot != NULL ? (int)(dot - i_filename(file)) : (int)strlen(i_filename(file)), i_filename(file));
     *vbname = NULL;
     if (root == NULL)
     {
-        i_note(im, "%s: no VB6 form in it (left out)", file);
+        i_note(im, "%s: no VB6 %s in it (left out)", file, uc ? "user control" : "form");
         return;
     }
+    if (uc)
+        snprintf(base, sizeof(base), "%s", root->name);     /* (its class's name: what its controls' ControlClass says) */
 
     memset(&f, 0, sizeof(f));
     f.im = im;
@@ -1154,7 +1266,7 @@ static void i_form(VBImport *im, const char *file, const char *text, char **vbna
     i_geometry(root);
 
     form = xfm_new("TForm", i_reserved(root->name) ? "vbform" : root->name);
-    if (i_prop(root, "Caption") != NULL)
+    if (i_prop(root, "Caption") != NULL && !uc)
         i_text(form, "Caption", i_prop(root, "Caption"));
     xfm_set_int(form, "ClientWidth", i_px(i_num(root, "ClientWidth", root->width)));
     xfm_set_int(form, "ClientHeight", i_px(i_num(root, "ClientHeight", root->height)));
@@ -1162,6 +1274,8 @@ static void i_form(VBImport *im, const char *file, const char *text, char **vbna
         /* its frame, where and how it opens (VB6's numbers) */
         static const char *borders[] = {"bsNone", "bsSingle", NULL, "bsDialog", "bsToolWindow", "bsSizeToolWin"};
         int border = i_num(root, "BorderStyle", 2), start = i_num(root, "StartUpPosition", 3), state = i_num(root, "WindowState", 0);
+        if (uc)
+            border = 2, start = 3, state = 0;
         if (border >= 0 && border <= 5 && borders[border] != NULL)
             xfm_set(form, "BorderStyle", borders[border]);
         if (start == 1 || start == 2)
@@ -1208,7 +1322,7 @@ static void i_form(VBImport *im, const char *file, const char *text, char **vbna
         char *xfm = xfm_write(form);
         snprintf(name, sizeof(name), "%s.xfm", base);
         i_output(im, name, xfm);
-        snprintf(name, sizeof(name), "%s.frm", base);
+        snprintf(name, sizeof(name), "%s%s", base, uc ? ".ctl" : ".frm");
         i_dialogs(&out, code, &f.dialogs);
         i_output(im, name, i_strndup(out.p != NULL ? out.p : "", out.len));
     }
@@ -1262,11 +1376,20 @@ void vbimport_run(VBImport *im)
     for (i = 0; i < im->src_names.n; ++i)
     {
         const char *name = im->src_names.p[i], *text = im->src_texts.p[i];
-        if (i_ext(name, ".frm"))
+        if (i_ext(name, ".frm") || i_ext(name, ".ctl"))
         {
             char *vbname = NULL;
             i_form(im, name, text, &vbname);
-            if (vbname != NULL)
+            if (vbname != NULL && i_ext(name, ".ctl"))
+            {
+                char file[300];
+                snprintf(file, sizeof(file), "%s.ctl", vbname);
+                i_add(&others, i_strdup(file));
+                snprintf(file, sizeof(file), "%s.xfm", vbname);
+                i_add(&others, i_strdup(file));
+                free(vbname);
+            }
+            else if (vbname != NULL)
             {
                 char base[256];
                 const char *dot = strrchr(i_filename(name), '.');
@@ -1284,7 +1407,7 @@ void vbimport_run(VBImport *im)
         }
         else
         {
-            i_note(im, "%s: not a form, module or class (left out)", name);
+            i_note(im, "%s: not a form, module, class or user control (left out)", name);
         }
     }
 

@@ -1,0 +1,51 @@
+object uckeys: TForm
+  Caption = 'Focus'
+  ClientWidth = 260
+  ClientHeight = 200
+  Position = poDefault
+  object first: TEdit
+    Left = 10
+    Top = 10
+    Width = 100
+    Height = 24
+    TabOrder = 0
+  end
+  object Field1: TUserControl
+    Left = 10
+    Top = 50
+    Width = 200
+    Height = 60
+    TabOrder = 1
+    ControlClass = 'field'
+  end
+  object Knob1: TUserControl
+    Left = 10
+    Top = 120
+    Width = 60
+    Height = 40
+    TabOrder = 2
+    TabStop = True
+    ControlClass = 'knob'
+  end
+  object pic: TPictureBox
+    Left = 90
+    Top = 120
+    Width = 60
+    Height = 40
+  end
+  object oval: TShape
+    Left = 160
+    Top = 120
+    Width = 60
+    Height = 40
+    Shape = stEllipse
+  end
+  object done: TButton
+    Left = 100
+    Top = 165
+    Width = 70
+    Height = 26
+    Caption = 'Done'
+    TabOrder = 3
+  end
+end

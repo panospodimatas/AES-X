@@ -37,6 +37,14 @@ static FCtl *i_ctl(NBasic *nb, Module *mod, const XfmObj *o, int kind, const NCo
     c->comp = comp;
     c->line = 1;
     c->disabled = !xfm_bool(o, "Enabled", 1);
+    if (comp != NULL && strcmp(comp->nform, "usercontrol") == 0)
+    {
+        /* (A13 V7: a project's name before it, VB6's Project1.Meter, says nothing) */
+        char *of = xfm_string(o, "ControlClass");
+        const char *dot = of != NULL ? strrchr(of, '.') : NULL;
+        c->uctl = ar_printf(nb, "%s", dot != NULL ? dot + 1 : of != NULL ? of : "");
+        free(of);
+    }
     if (kind == GX_K_TIMER)
         c->interval = xfm_int(o, "Interval", 1000);
     vec_push(nb, &mod->fctls, c);
@@ -126,7 +134,7 @@ void gx_form_scan(NBasic *nb, Module *mod, const char *path, const char *text, u
     {
         /* (A13 V7) */
         const char *style = xfm_get(root, "FormStyle");
-        mod->mdi = style == NULL ? 0 : gx_eq(style, "fsMDIForm") ? 2 : gx_eq(style, "fsMDIChild") ? 1 : 0;
+        mod->mdi = style == NULL || mod->uc ? 0 : gx_eq(style, "fsMDIForm") ? 2 : gx_eq(style, "fsMDIChild") ? 1 : 0;
     }
     mod->formtext = copy;
     i_kids(nb, mod, root);

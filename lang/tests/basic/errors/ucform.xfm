@@ -1,0 +1,11 @@
+object ucform: TForm
+  ClientWidth = 100
+  ClientHeight = 40
+  object One1: TUserControl
+    Left = 4
+    Top = 4
+    Width = 40
+    Height = 20
+    ControlClass = 'ucone'
+  end
+end

@@ -36,7 +36,7 @@ Sub Main()
 End Sub
 ```
 
-A project can also have class modules (`.cls`).
+A project can also have class modules (`.cls`) and user controls (`.ctl`).
 
 ## The language
 
@@ -371,6 +371,76 @@ f.Show` makes one more. The MDI form shows by itself with its first child.
 - Errors: 366 no MDI form in the program, 403 an MDI form shown modally, 404 a
   child shown modally. Not there: a Picture behind the children, and a maximized
   child keeps its own title (VB6 puts it into the MDI form's).
+
+**User controls: controls of your own (A13 V7).** `Meter.ctl` is a user control's
+code, `Meter.xfm` beside it what is on it (a form's file, its `ClientWidth` and
+`ClientHeight` the control's first size). Its `Public` properties, methods and
+`Event`s are what a form sees:
+
+```vb
+' Meter.ctl
+Public Event Changed(ByVal Was As Integer)
+Private mValue As Integer
+
+Public Property Get Value() As Integer
+    Value = mValue
+End Property
+Public Property Let Value(ByVal v As Integer)
+    Dim was As Integer
+    was = mValue
+    mValue = v
+    lblText.Caption = v & " %"
+    PropertyChanged "Value"
+    RaiseEvent Changed(was)
+End Property
+
+Private Sub UserControl_ReadProperties(PropBag As PropertyBag)
+    mValue = PropBag.ReadProperty("Value", 0)
+End Sub
+```
+
+On a form it is a `TUserControl` whose `ControlClass` is `Meter`; its `Props` are
+the first values of its properties, a line each (`Value=40`, `Caption="Load"`),
+which `ReadProperties` reads (a `.ctl` with none has the properties of those
+names set):
+
+```
+  object Meter1: TUserControl
+    Left = 8
+    Top = 8
+    Width = 160
+    Height = 24
+    ControlClass = 'Meter'
+    Props.Strings = (
+      'Value=40')
+  end
+```
+
+The form then has `Meter1.Value = 50` and `Private Sub Meter1_Changed(ByVal Was As
+Integer)`; a control array's handler gets `Index` first, as any.
+
+- A form gives it what it gives every control: Name, Index, Left, Top, Width,
+  Height, Move, Visible, Enabled, Tag, TabIndex, TabStop, ToolTipText, ZOrder,
+  SetFocus, Container, Parent, and the GotFocus and LostFocus events. A member of
+  that name in the `.ctl` comes first.
+- In the `.ctl`, `UserControl` is the control itself (BackColor, ScaleWidth, Line,
+  Print, Controls, Size ...; a form's names, also without `UserControl.`), `Me` its
+  object, `Ambient` what its form is like (DisplayName, UserMode, BackColor,
+  ForeColor, Font), `Extender` what the form gives it, `Parent` the form.
+- Its events: `UserControl_Initialize`, then `InitProperties` (one made by
+  `Controls.Add`) or `ReadProperties`, `Resize`, `Show`, then `Paint`, `Click`,
+  `DblClick`, the mouse's and the keys', `EnterFocus` and `ExitFocus` (the focus
+  comes into it, goes out of it), `GotFocus` and `LostFocus` (it has it itself:
+  `TabStop`, and nothing on it that takes the focus), `Hide`, `Terminate`
+  (when its form's object goes, `Set f = Nothing`, not at its `Unload` already).
+  `WriteProperties` is the designer's in VB6: nothing calls it here.
+- `Dim m As Meter`, `Set m = Meter1`, `TypeOf c Is Meter`, `Private WithEvents m As
+  Meter`, and `Controls.Add("Project1.Meter", "Meter2")` work; `New Meter` does
+  not (VB6's own rule). One user control can have others on it, not itself.
+- `PropertyBag` is a class for the program too: `WriteProperty`, `ReadProperty`,
+  `Contents` (bytes, to be kept in a file).
+- Not there: property pages, `AsyncRead`, a mask picture and transparent ones,
+  `DataBindings`, and `.ocx` files: a user control is part of its program.
 
 **Menus and timers** are in the palette's last group, "Menus and timers": a
 click adds a menu to the menu bar, an item to the selected menu, or a timer.
@@ -818,6 +888,7 @@ Left, Move, Font, Tag, ToolTipText and the others above are every control's):
 | Line | Line | X1, Y1, X2, Y2, BorderColor, BorderWidth, BorderStyle; no DrawMode. Drawn over the controls before it, buttons too (VB6 keeps it behind them) |
 | Image | Image | Picture, Stretch, Click |
 | Data | Data control | "The Data control" above: DatabaseName, RecordSource, Recordset, Refresh, UpdateRecord, UpdateControls, Validate, Reposition, Error; DataSource, DataField and DataChanged of the controls bound to it |
+| UserControl (`.ctl`) | User control | "User controls" above: ControlClass, Props, and what its `.ctl` makes public |
 | OLE | (none) | COM, never |
 
 What gxBasic has beyond VB6's toolbox: the up-down, progress bar and slider
@@ -1018,6 +1089,8 @@ the debugger. What it does there, where it differs from Windows:
   a layout);
 - an MDI form and its children stay that, with the PictureBoxes along its edges
   and the menu with the list of the children;
+- a user control's `.ctl` becomes a `.ctl` with its code and a `.xfm`, and its
+  controls on the forms keep the properties VB6 wrote (but a font or a picture);
 - a form's BorderStyle, StartUpPosition, WindowState, KeyPreview and BackColor,
   a list's Sorted, a text box's MaxLength and PasswordChar, and hidden menus
   (for PopupMenu) stay as they were;
@@ -1032,8 +1105,8 @@ vbimport -o converted MyApp.vbp
 ## The command line
 
 ```
-gxbasic.cmd [options] *.bas *.frm *.cls   a program (the SDK's bin\; doc\sdk.md)
-gxbasic -o out *.bas *.frm *.cls          only its C (the compiler itself)
+gxbasic.cmd [options] *.bas *.frm *.cls *.ctl   a program (the SDK's bin\; doc\sdk.md)
+gxbasic -o out *.bas *.frm *.cls *.ctl    only its C (the compiler itself)
 vbimport -o dir project.vbp               a VB6 project to a gxBasic one
 ```
 

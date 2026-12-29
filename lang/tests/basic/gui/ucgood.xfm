@@ -1,0 +1,14 @@
+object ucgood: TForm
+  ClientWidth = 220
+  ClientHeight = 60
+  object Meter1: TUserControl
+    Left = 10
+    Top = 10
+    Width = 180
+    Height = 30
+    ControlClass = 'meter'
+    Props.Strings = (
+      'Max=10'
+      'Value=5')
+  end
+end

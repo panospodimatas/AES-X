@@ -202,8 +202,20 @@ static int is_late(const char *n)
 }
 
 /* the designer's own, nothing at run time */
+static int g_into;                          /* (A13 V7) a user control's own form's: its place is the control's */
+static int g_uc;                            /* ax_xfm_into is at work */
+static AxControl **g_made;                  /* what it made, all of it */
+static int g_nmade, g_capmade;
+
 static int designers(const char *n)
 {
+    if (g_into) {
+        static const char *places[] = { "Left", "Top", "Width", "Height", "ClientWidth", "ClientHeight", "Caption", "Position",
+                                        "BorderStyle", "BorderIcons", "FormStyle", "Visible", "Menu", "WindowState", "Icon.Data", NULL };
+        for (int i = 0; places[i]; i++)
+            if (!strcmp(n, places[i]))
+                return 1;
+    }
     static const char *names[] = { "PixelsPerInch", "TextHeight", "OldCreateOrder", "DesignSize", "ExplicitLeft",
                                    "ExplicitTop", "ExplicitWidth", "ExplicitHeight", "Font.Charset", "ParentShowHint",
                                    "ParentBiDiMode", "Ctl3D", "ParentCtl3D", "ShowHint", "StyleElements",
@@ -349,10 +361,16 @@ static void make_kids(AxControl *parent, const XfmObj *o, AxXfmBinder bind, void
 {
     for (int i = 0; i < o->nkids; i++) {
         const XfmObj *k = o->kids[i];
-        AxControl *c = ax_create_component(k->cls, parent, k->name);
+        /* (a user control's menu bar: its menus are for PopupMenu) */
+        AxControl *c = ax_create_component(g_uc && !strcmp(k->cls, "TMainMenu") ? "TPopupMenu" : k->cls, parent, k->name);
         if (!c) {
             skip_note(k, k->cls);
             continue;
+        }
+        if (g_uc) {
+            if (g_nmade == g_capmade)
+                g_made = realloc(g_made, (size_t)(g_capmade *= 2) * sizeof(*g_made));
+            g_made[g_nmade++] = c;
         }
         apply(c, k, bind, data);
         if (k->nkids)
@@ -364,7 +382,12 @@ static void resolve_refs(AxControl *form)
 {
     for (int i = 0; i < g_nrefs; i++) {
         struct ref *r = &g_refs[i];
-        AxControl *t = ax_find(form, r->target);
+        AxControl *t = NULL;
+        for (int j = 0; g_uc && j < g_nmade && !t; j++)
+            if (!strcmp(g_made[j]->name, r->target))
+                t = g_made[j];
+        if (!t)
+            t = ax_find(form, r->target);
         if (!t)
             continue;
         if (!strcmp(r->prop, "Associate"))
@@ -432,6 +455,39 @@ AxControl *ax_form_read_xfm(AxControl *form, const char *text, AxXfmBinder bind,
     ax_end_update(form);
     xfm_free(root);
     return form;
+}
+
+/* (A13 V7) a user control's form, in text, into control c: what is on it, its colours and its font; c keeps its place and
+ * its size, and the controls follow it by their Anchors from the size of the design (*w, *h).  ax_xfm_made(0...): what was
+ * made, till the next call */
+int ax_xfm_into(AxControl *c, const char *text, int *w, int *h)
+{
+    int cw = ax_width(c), ch = ax_height(c);
+    g_skipped[0] = g_error[0] = 0;
+    XfmObj *root = xfm_read(text ? text : "", g_error, sizeof(g_error));
+    if (!root)
+        return 0;
+    if (!g_made)
+        g_made = malloc((size_t)(g_capmade = 32) * sizeof(*g_made));
+    g_nmade = 0, g_uc = 1;
+    *w = xfm_int(root, "ClientWidth", xfm_int(root, "Width", cw)), *h = xfm_int(root, "ClientHeight", xfm_int(root, "Height", ch));
+    ax_begin_update(c->form);
+    g_into = 1;
+    apply(c, root, NULL, NULL);
+    g_into = 0;
+    ax_set_bounds(c, ax_left(c), ax_top(c), *w, *h);
+    make_kids(c, root, NULL, NULL);
+    resolve_refs(c);
+    ax_set_bounds(c, ax_left(c), ax_top(c), cw, ch);
+    ax_end_update(c->form);
+    g_uc = 0;
+    xfm_free(root);
+    return 1;
+}
+
+AxControl *ax_xfm_made(int i)
+{
+    return i >= 0 && i < g_nmade ? g_made[i] : NULL;
 }
 
 AxControl *ax_form_load_xfm(AxControl *form, const char *path, AxXfmBinder bind, void *data)

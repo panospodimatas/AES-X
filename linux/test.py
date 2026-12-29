@@ -174,8 +174,8 @@ def ax_cases():
     finally:
         sys.path.remove(d)
     got = [dict(c) for c in ax0cases.CASES if c['exe'] in EXES]
-    for c in got:       # (A13 V7: the descriptors since TScrollBar, TLine and TDataControl; GemX's says so once its pin has them)
-        c['expect'] = [e.replace('62 components (0 not made), 675 members:', '65 components (0 not made), 709 members:')
+    for c in got:       # (A13 V7: the descriptors since TScrollBar, TLine, TDataControl and TUserControl; GemX's says so once its pin has them)
+        c['expect'] = [e.replace('62 components (0 not made), 675 members:', '66 components (0 not made), 716 members:')
                        for e in c['expect']]
     return got
 

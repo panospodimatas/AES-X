@@ -474,6 +474,8 @@ struct _fctl_t
     int interval;      /* a timer's milliseconds */
     int index;         /* an element of a control array: its index + 1; 0 none */
     const NComp *comp; /* its component; NULL a menu item's, a timer's (by its kind) */
+    const char *uctl;  /* (A13 V7) a user control's: its .ctl's name (ControlClass); NULL no user control */
+    Module *uc;        /* and that module */
 };
 
 /* Type ... End Type */
@@ -513,6 +515,11 @@ struct _module_t
     int is_iface;   /* a class some other Implements: calls on it go by name */
     Vec ifaces;     /* Module: what Implements names */
     int is_form;    /* a .frm: a class with a window, its form from the .xfm beside it */
+    int uc;         /* (A13 V7) a .ctl: is_form too, but it is made in a control of another form's */
+    const char *ucevt; /* its handlers of its user controls' Events: GxUcEvt's, and their functions' declarations */
+    const char *ucdecl;
+    int nucevt;
+    Vec ucseen;     /* Proc: those handlers */
     const char *nfpath;    /* the .xfm's */
     const char *formname;  /* the .xfm's root object's name */
     const char *formtitle;
@@ -641,6 +648,8 @@ const char *gx_kwname(int kind);
 /* emit.c: the members of a form that its code has without Me (A13 V3) */
 const char *const *em_formown(void);
 const char *const *em_mdiown(void);     /* (A13 V7) an MDI form's */
+const char *const *em_ucown(void);      /* (A13 V7) a user control's, beyond a form's */
+int em_ownname(const Module *mod, const char *name); /* is it one of its form's own? */
 
 Sym *scope_find(Scope *s, const char *name);
 

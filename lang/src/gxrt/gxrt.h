@@ -450,6 +450,11 @@ extern const GxClass gx_font_class;
 /* (A13 V6) The Scripting Runtime's and VBScript's: Dictionary (gxdict.c), FileSystemObject and what it gives (gxfso.c),
  * RegExp and what it finds (gxregex.c) */
 extern const GxClass gx_dictionary_class;
+/* (A13 V7) PropertyBag, and what the forms fill one with: lines of Name=Value (gxbag.c) */
+extern const GxClass gx_propertybag_class;
+void gx_bag_read(GxObj *bag, const char *text, int32_t len);
+int32_t gx_bag_count(GxObj *bag);
+const char *gx_bag_at(GxObj *bag, int32_t i, GxVar *v); /* its name; *v its value, the bag's */
 extern const GxClass gx_filesystemobject_class;
 extern const GxClass gx_textstream_class;
 extern const GxClass gx_file_class;
@@ -668,6 +673,8 @@ typedef struct gxctldef_s
     const char *comp;     /* its component's .nform word (ncomp.h): checklistbox is a listbox */
     int32_t nprops;
     const char *const *props; /* design properties nformc's code does not set (NCM_EXTRA): word, value, ... */
+    const GxClass *uc;    /* (A13 V7) a user control's: its .ctl's class; NULL: no user control */
+    size_t ucfield;       /* and offsetof the field with that class's object, 0 none (an array's element) */
 } GxCtlDef;
 
 typedef struct gxevtdef_s
@@ -678,6 +685,28 @@ typedef struct gxevtdef_s
      * args: the event's (gxevent_t says), NULL for an event with none */
     void (*fn)(GxForm *f, GxObj *ctl, int32_t index, int16_t *args);
 } GxEvtDef;
+
+/* (A13 V7) What a user control has handlers of: 1 << each */
+typedef enum _gxucproc_t
+{
+    GXU_INITPROPERTIES,
+    GXU_READPROPERTIES,  /* arg: the PropertyBag */
+    GXU_WRITEPROPERTIES,
+    GXU_SHOW,
+    GXU_HIDE,
+    GXU_GOTFOCUS,        /* it itself has the focus */
+    GXU_LOSTFOCUS,
+    GXU_ENTERFOCUS,      /* it or a control in it */
+    GXU_EXITFOCUS
+} gxucproc_t;
+
+/* A handler of a form's of one of a user control's Events; args: a control array's index first */
+typedef struct gxucevt_s
+{
+    int32_t control;
+    int32_t event; /* its place among the class's */
+    GxHandler fn;
+} GxUcEvt;
 
 typedef struct gxformdef_s
 {
@@ -694,6 +723,11 @@ typedef struct gxformdef_s
     void (*language)(GxForm *f, int16_t *key); /* Form_LanguageChange (A6d), or NULL */
     uint32_t events;                           /* (A13) the form's own events it has handlers of: 1 << gxformevent_t */
     void (*event)(GxForm *f, int32_t event, int16_t *args); /* and those handlers (args: gxevent_t's), or NULL */
+    int32_t uc;                                /* (A13 V7) it is a user control (.ctl), made on a form */
+    uint32_t ucprocs;                          /* what it handles: 1 << gxucproc_t */
+    void (*ucproc)(GxForm *f, int32_t which, GxObj *arg);
+    int32_t nucevt;                            /* a form's handlers of its user controls' Events */
+    const GxUcEvt *ucevt;
 } GxFormDef;
 
 struct gxform_s
@@ -720,6 +754,9 @@ GxObj *gx_ctl_eventobj(GxObj *ctl, int32_t event, int32_t at);
 int gx_form_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result);
 GxObj *gx_forms(void);
 void gx_gui_init(void);
+void gx_uc_class(const GxClass *cls);                   /* (A13 V7) a user control of the program's: for Controls.Add */
+GxObj *gx_uc_self(GxForm *f);                           /* UserControl in its code: what is its own, not its class's */
+void gx_uc_raise(GxObj *o, int32_t event, int32_t nargs, GxVar *args);   /* RaiseEvent in its code */
 void gx_gui_running(void);
 void gx_gui_end(void);
 

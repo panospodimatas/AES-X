@@ -2831,6 +2831,39 @@ NCOMP_INLINE int32_t ncomp_data_get_button(NCtl *c)
 }
 
 /*---------------------------------------------------------------------------*/
+/* TUserControl (VB6's UserControl, .nform usercontrol): A control of the program's own (gxBasic's .ctl) */
+
+/* TUserControl.Enabled */
+NCOMP_INLINE bool_t ncomp_usercontrol_get_enabled(NCtl *c)
+{
+    NCVal a[1], v;
+    a[0] = ncval_int(0);
+    return nctl_get(c, ncomp_member(c->comp, "Enabled", NCL_PASCAL), a, 0, &v) == NC_OK ? (bool_t)(v.i != 0) : FALSE;
+}
+
+NCOMP_INLINE int ncomp_usercontrol_enabled(NCtl *c, bool_t value)
+{
+    NCVal v = ncval_bool(value);
+    uint32_t e;
+    return nctl_tell(c, nctl_set(c, ncomp_member(c->comp, "Enabled", NCL_PASCAL), &v, &e), &e);
+}
+
+/* TUserControl.Visible */
+NCOMP_INLINE bool_t ncomp_usercontrol_get_visible(NCtl *c)
+{
+    NCVal a[1], v;
+    a[0] = ncval_int(0);
+    return nctl_get(c, ncomp_member(c->comp, "Visible", NCL_PASCAL), a, 0, &v) == NC_OK ? (bool_t)(v.i != 0) : FALSE;
+}
+
+NCOMP_INLINE int ncomp_usercontrol_visible(NCtl *c, bool_t value)
+{
+    NCVal v = ncval_bool(value);
+    uint32_t e;
+    return nctl_tell(c, nctl_set(c, ncomp_member(c->comp, "Visible", NCL_PASCAL), &v, &e), &e);
+}
+
+/*---------------------------------------------------------------------------*/
 /* TMenuItem (VB6's Menu, .nform item): A menu of the menu bar, or an item of one */
 
 /* TMenuItem.Enabled */

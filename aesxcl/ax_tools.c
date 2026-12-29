@@ -452,7 +452,7 @@ void ax_set_picture_rgba(AxControl *c, const uint32_t *px, int w, int h)
 {
     if (c && c->kind == AX_IMAGE)
         ax_set_glyph_rgba(c, px, w, h);
-    else if (c && (c->kind == AX_PAINTBOX || c->kind == AX_FORM))  /* a picture box's, a form's (ax_desc.c), under what is drawn */
+    else if (c && (c->kind == AX_PAINTBOX || c->kind == AX_FORM || c->variant == VAR_USERCONTROL))  /* a picture box's, a form's (ax_desc.c), under what is drawn */
         ax_pbx_picture(c, px, w, h);
 }
 
@@ -465,7 +465,7 @@ const uint32_t *ax_picture_pixels(const AxControl *c, int *w, int *h)
 {
     struct tooldata *d = td(c);
     *w = *h = 0;
-    if (c && (c->kind == AX_PAINTBOX || c->kind == AX_FORM))
+    if (c && (c->kind == AX_PAINTBOX || c->kind == AX_FORM || c->variant == VAR_USERCONTROL))
         return ax_pbx_pixels(c, w, h);
     if (!d || !d->glyph.px)
         return NULL;

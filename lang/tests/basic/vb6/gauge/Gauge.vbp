@@ -1,0 +1,6 @@
+Type=Exe
+Form=frmPanel.frm
+UserControl=ctlGauge.ctl
+Startup="frmPanel"
+ExeName32="Gauge.exe"
+Name="Gauges"

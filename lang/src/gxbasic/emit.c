@@ -1041,7 +1041,7 @@ static const struct
               {"MatchCollection", "gx_matches_class", "a RegExp's Execute"}, {"IMatchCollection2", "gx_matches_class", "a RegExp's Execute"},
               {"Match", "gx_match_class", "a RegExp's Execute"}, {"IMatch2", "gx_match_class", "a RegExp's Execute"},
               {"SubMatches", "gx_submatches_class", "a Match's SubMatches"}, {"ISubMatches", "gx_submatches_class", "a Match's SubMatches"},
-              {"JSON", "gx_json_class", NULL},
+              {"JSON", "gx_json_class", NULL}, {"PropertyBag", "gx_propertybag_class", NULL},
               {"Winsock", "gx_winsock_class", NULL}, {"Socket", "gx_winsock_class", NULL},
               {"XMLHTTP", "gx_http_class", NULL}, {"XMLHTTP30", "gx_http_class", NULL}, {"XMLHTTP60", "gx_http_class", NULL}, {"ServerXMLHTTP", "gx_http_class", NULL},
               {"ServerXMLHTTP30", "gx_http_class", NULL}, {"ServerXMLHTTP60", "gx_http_class", NULL}, {"WinHttpRequest", "gx_http_class", NULL},
@@ -1319,7 +1319,7 @@ static int i_suffix_type(char suffix)
 /* What New makes for a type: a class, or one of the runtime's (Collection, CommonDialog) */
 static int i_newable(Ty t)
 {
-    return t.k == TY_OBJECT && !t.arr && (t.cls != NULL || (i_rtclass(t.tname) != NULL && !i_rtgiven(t.tname)));
+    return t.k == TY_OBJECT && !t.arr && ((t.cls != NULL && !t.cls->uc) || (i_rtclass(t.tname) != NULL && !i_rtgiven(t.tname)));
 }
 
 /*---------------------------------------------------------------------------*/
@@ -2209,7 +2209,7 @@ static X i_sym(Ctx *ctx, Sym *s, Expr *e)
 int em_formvar(Ctx *ctx, const char *name, X *x)
 {
     Sym *s = i_lookup(ctx, name, 0, 0) != NULL ? NULL : i_global(ctx, name, 0, 0, 1);
-    if (s == NULL || s->mod == NULL || !s->mod->is_form)
+    if (s == NULL || s->mod == NULL || !s->mod->is_form || s->mod->uc)
         return 0;
     *x = em_value(TY_OBJECT, ar_printf(ctx->nb, "%s__default", s->mod->name));
     x->ty.cls = s->mod;
@@ -2235,6 +2235,31 @@ static const char *const i_FORM_OWN[] = {
 /* (A13 V7) and an MDI form's */
 static const char *const i_MDI_OWN[] = {"ActiveForm", "Arrange", "AutoShowChildren", NULL};
 
+/* (A13 V7) a user control's (.ctl), beyond a form's; and a form's that it has not */
+static const char *const i_UC_OWN[] = {"Ambient", "Extender", "Parent", "PropertyChanged", "Size", NULL};
+static const char *const i_UC_NOT[] = {"Caption", "Hide", "Icon", "KeyPreview", "MDIChild", "PrintForm", "Show", "WindowState", NULL};
+
+static int i_among(const char *const *list, const char *name)
+{
+    int i;
+    for (i = 0; list[i] != NULL; ++i)
+        if (gx_eq(list[i], name))
+            return 1;
+    return 0;
+}
+
+int em_ownname(const Module *mod, const char *name)
+{
+    if (mod->uc)
+        return i_among(i_UC_OWN, name) || (i_among(i_FORM_OWN, name) && !i_among(i_UC_NOT, name));
+    return i_among(i_FORM_OWN, name) || (mod->mdi == 2 && i_among(i_MDI_OWN, name));
+}
+
+const char *const *em_ucown(void)
+{
+    return i_UC_OWN;
+}
+
 const char *const *em_mdiown(void)
 {
     return i_MDI_OWN;
@@ -2247,16 +2272,10 @@ const char *const *em_formown(void)
 
 int em_formself(Ctx *ctx, Expr *e, int args)
 {
-    int i, own;
     Expr *me;
     if (e->kind != EX_NAME || e->suffix != 0 || ctx->mod == NULL || !ctx->mod->is_form || i_is_self(ctx, e->s) || (args && gx_eq(e->s, "Left")))
         return 0;
-    for (i = 0; i_FORM_OWN[i] != NULL && !gx_eq(i_FORM_OWN[i], e->s); ++i)
-        ;
-    own = i_FORM_OWN[i] != NULL;
-    for (i = 0; !own && ctx->mod->mdi == 2 && i_MDI_OWN[i] != NULL; ++i)
-        own = gx_eq(i_MDI_OWN[i], e->s);
-    if (!own || i_lookup(ctx, e->s, 0, 0) != NULL || i_global(ctx, e->s, 0, 0, 1) != NULL || i_lookup(ctx, "Me", 0, 0) == NULL)
+    if (!em_ownname(ctx->mod, e->s) || i_lookup(ctx, e->s, 0, 0) != NULL || i_global(ctx, e->s, 0, 0, 1) != NULL || i_lookup(ctx, "Me", 0, 0) == NULL)
         return 0;
     me = ar_alloc(ctx->nb, sizeof(Expr));
     me->kind = EX_NAME;
@@ -2323,7 +2342,14 @@ static X i_name(Ctx *ctx, Expr *e)
     s = i_lookup(ctx, e->s, e->line, e->col);
     if (s != NULL)
         return i_sym(ctx, s, e);
+    if (e->suffix == 0 && ctx->mod != NULL && ctx->mod->uc && gx_eq(e->s, "UserControl") && i_lookup(ctx, "Me", 0, 0) != NULL)
+        return em_value(TY_OBJECT, "gx_uc_self((GxForm *)Me)");     /* (A13 V7) what is its own, not its class's */
     s = i_global(ctx, e->s, 0, 0, 1);
+    if (s != NULL && s->mod != NULL && s->mod->uc)
+    {
+        em_err(ctx, e->line, e->col, "'%s' is a user control's class: its controls on a form have names of their own", e->s);
+        return em_bad();
+    }
     if (s != NULL && s->mod != NULL && s->mod->is_form)
     {
         /* A form's name is its default instance, made when first used, as in VB6 */
@@ -3129,6 +3155,11 @@ X em_ex(Ctx *ctx, Expr *e)
         if (t.k != TY_OBJECT || t.cls == NULL)
         {
             em_err(ctx, e->line, e->col, "New makes objects of classes: '%s' is not one", e->s);
+            return em_bad();
+        }
+        if (t.cls->uc)
+        {
+            em_err(ctx, e->line, e->col, "'%s' is a user control: it is made on a form, or by its Controls.Add", e->s);
             return em_bad();
         }
         return em_oowned(ctx, ar_printf(ctx->nb, "gx_onew(&%s__class)", t.cls->name), t);
@@ -4230,7 +4261,7 @@ static void i_raise(Ctx *ctx, Stmt *st)
             i_out(ctx, "gx_vset(&_ev%d[%d], %s);", n, i, v.c);
         }
     }
-    i_out(ctx, "gx_raiseevent((GxObj *)Me, %d, %d, %s);", i_event_index(ctx->mod, ev), ev->params.n,
+    i_out(ctx, ctx->mod->uc ? "gx_uc_raise((GxObj *)Me, %d, %d, %s);" : "gx_raiseevent((GxObj *)Me, %d, %d, %s);", i_event_index(ctx->mod, ev), ev->params.n,
           ev->params.n > 0 ? ar_printf(ctx->nb, "_ev%d", n) : "NULL");
     for (i = 0; i < st->items.n; ++i)
     {
@@ -5390,6 +5421,33 @@ static FCtl *i_first_ctl(Module *mod, const char *name)
 
 /*---------------------------------------------------------------------------*/
 
+/* (A13 V7) The user control a control of a form's is one of */
+static Module *i_ucmod(NBasic *nb, const char *name)
+{
+    int i;
+    for (i = 0; i < nb->modules.n; ++i)
+    {
+        Module *m = nb->modules.p[i];
+        if (m->uc && gx_eq(m->name, name))
+            return m;
+    }
+    return NULL;
+}
+
+/* Is one of of's in mod, or in one that is in mod? */
+static int i_uc_inside(NBasic *nb, const Module *mod, const Module *of, int depth)
+{
+    int i;
+    for (i = 0; i < mod->fctls.n && depth < 64; ++i)
+    {
+        const FCtl *c = mod->fctls.p[i];
+        const Module *m = c->uctl != NULL ? i_ucmod(nb, c->uctl) : NULL;
+        if (m != NULL && (m == of || i_uc_inside(nb, m, of, depth + 1)))
+            return 1;
+    }
+    return 0;
+}
+
 static void i_symbols(NBasic *nb, Module *mod)
 {
     Ctx cc;
@@ -5400,6 +5458,14 @@ static void i_symbols(NBasic *nb, Module *mod)
     {
         FCtl *c = mod->fctls.p[i];
         Sym *s = NULL;
+        if (c->uctl != NULL)
+        {
+            c->uc = i_ucmod(nb, c->uctl);
+            if (c->uc == NULL)
+                em_err(&cc, 1, 1, "'%s' on %s is a user control %s, which the program has not (%s.ctl)", c->name, mod->name, c->uctl, c->uctl);
+            else if (mod->uc && (c->uc == mod || i_uc_inside(nb, c->uc, mod, 0)))
+                em_err(&cc, 1, 1, "the user control %s would be in itself ('%s')", mod->name, c->name);
+        }
         /* A control array: one name */
         if (i_first_ctl(mod, c->name) != c)
             continue;
@@ -5407,8 +5473,14 @@ static void i_symbols(NBasic *nb, Module *mod)
         s->ty.k = TY_OBJECT;
         s->storage = SV_FIELD;
         s->cname = ar_printf(nb, "c_%s", c->name);
+        if (c->uc != NULL && c->index == 0)
+        {
+            /* (what the program has of a user control is its class's object; an array gives those by itself) */
+            s->ty.cls = c->uc;
+            s->cname = ar_printf(nb, "u_%s", c->name);
+        }
         if (i_declare(nb, mod, s, 0))
-            s->pub = 1;
+            s->pub = !mod->uc;
     }
 
     for (i = 0; i < mod->types.n; ++i)
@@ -5924,6 +5996,91 @@ static int i_event_index(Module *mod, Proc *ev)
 
 /*---------------------------------------------------------------------------*/
 
+/* An Event's handler h as a GxHandler: a function that turns the Variants into its parameters, and back what is ByRef */
+static void i_handler_fn(NBasic *nb, Module *mod, const Proc *h, const char *hname, Buf *out, Buf *lits, int *nlits, Vec *litkeys)
+{
+    Ctx ctx;
+    Buf call = {NULL, 0, 0};
+    int m, x;
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.nb = nb;
+    ctx.mod = mod;
+    ctx.locals = ar_alloc(nb, sizeof(Scope));
+    ctx.lits = lits;
+    ctx.nlits = nlits;
+    ctx.litkeys = litkeys;
+    buf_printf(&call, "%s(%s", h->cname, mod->is_class ? "Me" : "");
+    for (m = 0; m < h->params.n; ++m)
+    {
+        Param *pm = h->params.p[m];
+        const char *init = pm->ty.k == TY_VARIANT ? "{0}" : (pm->ty.k == TY_OBJECT || pm->ty.k == TY_STRING ? "NULL" : "0");
+        X loc = em_value(pm->ty.k, ar_printf(nb, "_i%d", m));
+        loc.ty = pm->ty;
+        loc.lv = 1;
+        buf_printf(&ctx.decls, "    %s _i%d = %s;\n", i_ct(pm->ty), m, init);
+        if (pm->ty.k == TY_OBJECT)
+            em_setx(&ctx, loc, em_value(TY_VARIANT, ar_printf(nb, "args[%d]", m)), h->line, h->col);
+        else if (pm->ty.k == TY_VARIANT)
+            i_out(&ctx, "gx_vset(&_i%d, args[%d]);", m, m);
+        else
+            i_assign_to(&ctx, loc, em_value(TY_VARIANT, ar_printf(nb, "args[%d]", m)), h->line, h->col);
+        i_release(&ctx);
+        buf_printf(&call, "%s%s_i%d", (m > 0 || mod->is_class) ? ", " : "", pm->byval ? "" : "&", m);
+    }
+    buf_add(&call, ")");
+    i_out(&ctx, "%s;", call.p);
+    for (m = 0; m < h->params.n; ++m)
+    {
+        Param *pm = h->params.p[m];
+        if (!pm->byval && pm->ty.k != TY_OBJECT)
+        {
+            X loc = em_value(pm->ty.k, ar_printf(nb, "_i%d", m)), bv;
+            loc.ty = pm->ty;
+            bv = em_conv(&ctx, loc, TY_VARIANT, h->line, h->col);
+            if (bv.tmp != NULL)
+            {
+                i_out(&ctx, "%s;", bv.c);
+                i_out(&ctx, "gx_vmove(&args[%d], &%s);", m, bv.tmp);
+            }
+            else
+            {
+                i_out(&ctx, "gx_vset(&args[%d], %s);", m, bv.c);
+            }
+            i_release(&ctx);
+        }
+        if (pm->ty.k == TY_STRING)
+            i_out(&ctx, "gx_sfree(&_i%d);", m);
+        else if (pm->ty.k == TY_VARIANT)
+            i_out(&ctx, "gx_vfree(&_i%d);", m);
+        else if (pm->ty.k == TY_OBJECT)
+            i_out(&ctx, "gx_ofree((GxObj **)&_i%d);", m);
+    }
+    buf_printf(out, "\nstatic void %s__h_%s(void *owner, int32_t nargs, GxVar *args)\n{\n", mod->name, hname);
+    if (mod->is_class)
+        buf_printf(out, "    %s Me = (%s)owner;\n", mod->cptr, mod->cptr);
+    else
+        buf_add(out, "    (void)owner;\n");
+    buf_add(out, "    (void)nargs;\n    (void)args;\n");
+    if (ctx.decls.p != NULL)
+        buf_add(out, ctx.decls.p);
+    for (x = 1; x <= ctx.ts_max; ++x)
+        buf_printf(out, "    GxStr _t%d = NULL;\n", x);
+    for (x = 1; x <= ctx.tv_max; ++x)
+        buf_printf(out, "    GxVar _v%d = {0};\n", x);
+    for (x = 1; x <= ctx.to_max; ++x)
+        buf_printf(out, "    GxObj *_o%d = NULL;\n", x);
+    for (x = 1; x <= ctx.ta_max; ++x)
+        buf_printf(out, "    GxArray *_a%d = NULL;\n", x);
+    if (ctx.body.p != NULL)
+        buf_add(out, ctx.body.p);
+    buf_add(out, "}\n");
+    buf_free(&call);
+    buf_free(&ctx.decls);
+    buf_free(&ctx.body);
+}
+
+/*---------------------------------------------------------------------------*/
+
 /*
  * The handlers of a module's WithEvents variables: for each, a wrapper per Event that turns
  * the Variants into the handler's parameters (and back, ByRef), and its GxSinkDef table
@@ -5967,10 +6124,7 @@ static void i_handlers(NBasic *nb, Module *mod, Buf *header, Buf *out, Buf *lits
                     continue;
                 hname = ar_printf(nb, "%s_%s", d->name, evname);
                 hs = scope_find(mod->scope, hname);
-                Ctx ctx;
-                Buf call = {NULL, 0, 0};
                 Proc *h;
-                int m, x;
                 if (hs == NULL || hs->kind != SY_PROC)
                     continue;
                 h = hs->proc;
@@ -5993,83 +6147,9 @@ static void i_handlers(NBasic *nb, Module *mod, Buf *header, Buf *out, Buf *lits
                     em_err(&cc, h->line, h->col, "the handler %s must be a Sub with the %d parameters of the Event", hname, evn);
                     continue;
                 }
-                memset(&ctx, 0, sizeof(ctx));
-                ctx.nb = nb;
-                ctx.mod = mod;
-                ctx.locals = ar_alloc(nb, sizeof(Scope));
-                ctx.lits = lits;
-                ctx.nlits = nlits;
-                ctx.litkeys = litkeys;
-                buf_printf(&call, "%s(%s", h->cname, mod->is_class ? "Me" : "");
-                for (m = 0; m < h->params.n; ++m)
-                {
-                    Param *pm = h->params.p[m];
-                    const char *init = pm->ty.k == TY_VARIANT ? "{0}" : (pm->ty.k == TY_OBJECT || pm->ty.k == TY_STRING ? "NULL" : "0");
-                    X loc = em_value(pm->ty.k, ar_printf(nb, "_i%d", m));
-                    loc.ty = pm->ty;
-                    loc.lv = 1;
-                    buf_printf(&ctx.decls, "    %s _i%d = %s;\n", i_ct(pm->ty), m, init);
-                    if (pm->ty.k == TY_OBJECT)
-                        em_setx(&ctx, loc, em_value(TY_VARIANT, ar_printf(nb, "args[%d]", m)), h->line, h->col);
-                    else if (pm->ty.k == TY_VARIANT)
-                        i_out(&ctx, "gx_vset(&_i%d, args[%d]);", m, m);
-                    else
-                        i_assign_to(&ctx, loc, em_value(TY_VARIANT, ar_printf(nb, "args[%d]", m)), h->line, h->col);
-                    i_release(&ctx);
-                    buf_printf(&call, "%s%s_i%d", (m > 0 || mod->is_class) ? ", " : "", pm->byval ? "" : "&", m);
-                }
-                buf_add(&call, ")");
-                i_out(&ctx, "%s;", call.p);
-                for (m = 0; m < h->params.n; ++m)
-                {
-                    Param *pm = h->params.p[m];
-                    if (!pm->byval && pm->ty.k != TY_OBJECT)
-                    {
-                        X loc = em_value(pm->ty.k, ar_printf(nb, "_i%d", m)), bv;
-                        loc.ty = pm->ty;
-                        bv = em_conv(&ctx, loc, TY_VARIANT, h->line, h->col);
-                        if (bv.tmp != NULL)
-                        {
-                            i_out(&ctx, "%s;", bv.c);
-                            i_out(&ctx, "gx_vmove(&args[%d], &%s);", m, bv.tmp);
-                        }
-                        else
-                        {
-                            i_out(&ctx, "gx_vset(&args[%d], %s);", m, bv.c);
-                        }
-                        i_release(&ctx);
-                    }
-                    if (pm->ty.k == TY_STRING)
-                        i_out(&ctx, "gx_sfree(&_i%d);", m);
-                    else if (pm->ty.k == TY_VARIANT)
-                        i_out(&ctx, "gx_vfree(&_i%d);", m);
-                    else if (pm->ty.k == TY_OBJECT)
-                        i_out(&ctx, "gx_ofree((GxObj **)&_i%d);", m);
-                }
-                buf_printf(out, "\nstatic void %s__h_%s(void *owner, int32_t nargs, GxVar *args)\n{\n", mod->name, hname);
-                if (mod->is_class)
-                    buf_printf(out, "    %s Me = (%s)owner;\n", mod->cptr, mod->cptr);
-                else
-                    buf_add(out, "    (void)owner;\n");
-                buf_add(out, "    (void)nargs;\n    (void)args;\n");
-                if (ctx.decls.p != NULL)
-                    buf_add(out, ctx.decls.p);
-                for (x = 1; x <= ctx.ts_max; ++x)
-                    buf_printf(out, "    GxStr _t%d = NULL;\n", x);
-                for (x = 1; x <= ctx.tv_max; ++x)
-                    buf_printf(out, "    GxVar _v%d = {0};\n", x);
-                for (x = 1; x <= ctx.to_max; ++x)
-                    buf_printf(out, "    GxObj *_o%d = NULL;\n", x);
-                for (x = 1; x <= ctx.ta_max; ++x)
-                    buf_printf(out, "    GxArray *_a%d = NULL;\n", x);
-                if (ctx.body.p != NULL)
-                    buf_add(out, ctx.body.p);
-                buf_add(out, "}\n");
+                i_handler_fn(nb, mod, h, hname, out, lits, nlits, litkeys);
                 buf_printf(&table, "%s{%d, %s__h_%s}", count > 0 ? ", " : "", k, mod->name, hname);
                 count++;
-                buf_free(&call);
-                buf_free(&ctx.decls);
-                buf_free(&ctx.body);
             }
             if (count > 0)
                 buf_printf(out, "\nstatic const GxSinkDef %s__s_%s[] = {%s};\n", mod->name, v->name, table.p);
@@ -6103,6 +6183,51 @@ static void i_handlers(NBasic *nb, Module *mod, Buf *header, Buf *out, Buf *lits
             }
         }
     }
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* (A13 V7) A form's handlers of its user controls' Events: Meter1_Changed(...), an array's with its Index first */
+static void i_uc_handlers(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits, Vec *litkeys)
+{
+    Buf table = {NULL, 0, 0}, decl = {NULL, 0, 0};
+    Ctx cc;
+    int i, k;
+    i_constctx(&cc, nb, mod);
+    for (i = 0; i < mod->fctls.n; ++i)
+    {
+        FCtl *c = mod->fctls.p[i];
+        int first = i_first_ctl(mod, c->name) == c, array = c->index > 0;
+        for (k = 0; c->uc != NULL && k < c->uc->events.n; ++k)
+        {
+            const Proc *ev = c->uc->events.p[k];
+            const char *hname = ar_printf(nb, "%s_%s", c->name, ev->name);
+            Sym *hs = scope_find(mod->scope, hname);
+            if (hs == NULL || hs->kind != SY_PROC || hs->proc->prop != 0)
+                continue;
+            if (first)
+            {
+                vec_push(nb, &mod->ucseen, hs->proc);
+                if (hs->proc->is_func || hs->proc->params.n != ev->params.n + array)
+                {
+                    em_err(&cc, hs->line, hs->col, "the handler %s must be a Sub with %sthe %d parameters of %s's Event", hname, array ? "Index As Integer and " : "",
+                           ev->params.n, c->uc->name);
+                    continue;
+                }
+                i_handler_fn(nb, mod, hs->proc, hname, out, lits, nlits, litkeys);
+                buf_printf(&decl, "static void %s__h_%s(void *owner, int32_t nargs, GxVar *args);\n", mod->name, hname);
+            }
+            buf_printf(&table, "%s    {%d, %d, %s__h_%s}", mod->nucevt > 0 ? ",\n" : "", i, k, mod->name, hname);
+            mod->nucevt++;
+        }
+    }
+    if (mod->nucevt > 0)
+    {
+        mod->ucevt = ar_printf(nb, "%s", table.p);
+        mod->ucdecl = ar_printf(nb, "%s", decl.p != NULL ? decl.p : "");
+    }
+    buf_free(&table);
+    buf_free(&decl);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -6491,6 +6616,8 @@ static int i_takes(const FCtl *c, int event)
     uint32_t events = c->comp != NULL ? ncomp_events(c->comp) : nbasic_form_events((uint32_t)c->kind);
     const char *word = c->comp != NULL ? c->comp->nform : "";
     int k = c->kind;
+    if (strcmp(word, "usercontrol") == 0)
+        return event == 3 || event == 4;    /* (GotFocus and LostFocus, as any's; the others: its class's Events) */
     if (strcmp(word, "data") == 0 && event == 0)
         return 0; /* (its clicks are its own) */
     if (event >= i_VALIDATE && event <= i_ERROR)
@@ -6609,11 +6736,52 @@ static int i_is_vb_event(const char *name)
 
 /*---------------------------------------------------------------------------*/
 
-/* A form's own event's Sub: Form_Load; (A13 V7) an MDI form's is VB6's MDIForm_Load */
+/* A form's own event's Sub: Form_Load; (A13 V7) an MDI form's is VB6's MDIForm_Load, a user control's UserControl_Resize */
+static const char *i_formword(const Module *mod)
+{
+    return mod->uc ? "UserControl" : "Form";
+}
+
 static Sym *i_formproc(NBasic *nb, Module *mod, const char *event)
 {
+    if (mod->uc)
+        return scope_find(mod->scope, ar_printf(nb, "UserControl_%s", event));
     Sym *s = mod->mdi == 2 ? scope_find(mod->scope, ar_printf(nb, "MDIForm_%s", event)) : NULL;
     return s != NULL ? s : scope_find(mod->scope, ar_printf(nb, "Form_%s", event));
+}
+
+/* (A13 V7) What a user control handles beyond a form's: gxrt.h's gxucproc_t */
+static const char *const i_UC_PROCS[] = {"InitProperties", "ReadProperties", "WriteProperties", "Show", "Hide", "GotFocus", "LostFocus", "EnterFocus", "ExitFocus", NULL};
+
+static uint32_t i_ucprocs(NBasic *nb, Module *mod, Buf *out, Vec *seen)
+{
+    Buf b = {NULL, 0, 0};
+    uint32_t mask = 0;
+    Ctx cc;
+    int k;
+    i_constctx(&cc, nb, mod);
+    for (k = 0; mod->uc && i_UC_PROCS[k] != NULL; ++k)
+    {
+        Sym *s = i_formproc(nb, mod, i_UC_PROCS[k]);
+        int bag = k == 1 || k == 2;
+        const Param *pm;
+        if (s == NULL || s->kind != SY_PROC)
+            continue;
+        vec_push(nb, seen, s->proc);
+        pm = s->proc->params.n == 1 ? s->proc->params.p[0] : NULL;
+        if (s->proc->is_func || s->proc->params.n != bag || (bag && (pm->ty.k != TY_OBJECT || pm->ty.cls != NULL || pm->ty.arr)))
+        {
+            em_err(&cc, s->line, s->col, "UserControl_%s takes %s", i_UC_PROCS[k], bag ? "(PropBag As PropertyBag)" : "no parameters");
+            continue;
+        }
+        buf_printf(&b, "    case %d:\n        %s((%s)f%s);\n        break;\n", k, s->proc->cname, mod->cptr, !bag ? "" : pm->byval ? ", arg" : ", &arg");
+        mask |= 1u << k;
+    }
+    if (mask != 0)
+        buf_printf(out, "static void %s__ucproc(GxForm *f, int32_t which, GxObj *arg)\n{\n    (void)arg;\n    switch (which)\n    {\n%s    default:\n        break;\n    }\n}\n",
+                   mod->name, b.p);
+    buf_free(&b);
+    return mask;
 }
 
 /*---------------------------------------------------------------------------*/
@@ -6623,11 +6791,13 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
 {
     Buf ctl = {NULL, 0, 0}, evt = {NULL, 0, 0}, fev = {NULL, 0, 0};
     int i, k, nevt = 0;
-    uint32_t fevents = 0;
+    uint32_t fevents = 0, ucprocs;
     Ctx cc;
     Sym *un, *rs, *lc;
     Vec seen = {NULL, 0, 0};                /* (A13) the handlers wired, or wrong: not warned about */
     i_constctx(&cc, nb, mod);
+    for (i = 0; i < mod->ucseen.n; ++i)
+        vec_push(nb, &seen, mod->ucseen.p[i]);
     /* The form: its .xfm's text, which AESXCL makes into the form (its menus too) */
     {
         const char *p = mod->formtext != NULL ? mod->formtext : "";
@@ -6650,8 +6820,10 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
         const char *array = c->index > 0 ? ar_printf(nb, "offsetof(struct %s_s, c_%s)", mod->name, c->name) : "0";
         /* Its name, kind, object, where Enabled starts, a timer's Interval, its array; the run time finds it by its
          * name in the form the .xfm made (no path, no picture: the .xfm has them) */
-        buf_printf(&ctl, "%s    {\"%s\", %d, 0, NULL, offsetof(struct %s_s, %s), %d, 0, %d, %d, %s, NULL, NULL, 0, 0u, 0u, 0u, (float)0, 0, NULL, %s, 0, NULL}", i > 0 ? ",\n" : "",
-                   c->name, c->kind, mod->name, field, !c->disabled, c->interval, c->index - 1, array, c->comp != NULL ? i_cquoted(nb, c->comp->nform) : "NULL");
+        buf_printf(&ctl, "%s    {\"%s\", %d, 0, NULL, offsetof(struct %s_s, %s), %d, 0, %d, %d, %s, NULL, NULL, 0, 0u, 0u, 0u, (float)0, 0, NULL, %s, 0, NULL, %s, %s}", i > 0 ? ",\n" : "",
+                   c->name, c->kind, mod->name, field, !c->disabled, c->interval, c->index - 1, array, c->comp != NULL ? i_cquoted(nb, c->comp->nform) : "NULL",
+                   c->uc != NULL ? ar_printf(nb, "&%s__class", c->uc->name) : "NULL",
+                   c->uc != NULL && c->index == 0 ? ar_printf(nb, "offsetof(struct %s_s, u_%s)", mod->name, c->name) : "0");
         for (k = 0; k < (int)(sizeof(i_CTL_EVENTS) / sizeof(i_CTL_EVENTS[0])); ++k)
         {
             const i_Event *ev = &i_CTL_EVENTS[k];
@@ -6662,9 +6834,13 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
             if (h == NULL || h->kind != SY_PROC)
                 continue;
             p = h->proc;
+            for (one = 0; one < mod->ucseen.n && mod->ucseen.p[one] != p; ++one)
+                ;
+            if (c->uc != NULL && one < mod->ucseen.n)
+                continue;                   /* (its class's Event of that name) */
             if (!i_takes(c, k))
             {
-                if (first && k < i_FIRST_A13)
+                if (first && k < i_FIRST_A13 && c->uc == NULL)
                 {
                     em_err(&cc, h->line, h->col, "'%s' has no %s event", c->name, ev->name);
                     vec_push(nb, &seen, p);
@@ -6704,12 +6880,12 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
         const i_Event *ev = &i_FORM_EVENTS[k];
         Sym *h = i_formproc(nb, mod, ev->name);
         Buf call = {NULL, 0, 0}, pre = {NULL, 0, 0}, post = {NULL, 0, 0};
-        if (h == NULL || h->kind != SY_PROC)
+        if (h == NULL || h->kind != SY_PROC || (mod->uc && (gx_eq(ev->name, "Activate") || gx_eq(ev->name, "Deactivate") || gx_eq(ev->name, "QueryUnload"))))
             continue;
         vec_push(nb, &seen, h->proc);
         if (!i_handler_fits(h->proc, ev->nargs, 0))
         {
-            em_err(&cc, h->line, h->col, "Form_%s takes %s", ev->name, ev->nargs == 0 ? "no parameters" : ar_printf(nb, "(%s)", ev->args));
+            em_err(&cc, h->line, h->col, "%s_%s takes %s", i_formword(mod), ev->name, ev->nargs == 0 ? "no parameters" : ar_printf(nb, "(%s)", ev->args));
             continue;
         }
         i_handler_call(nb, h->proc, ev, 0, &pre, &call, &post);
@@ -6728,7 +6904,7 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
     {
         if (rs->proc->is_func || rs->proc->params.n > 0)
         {
-            em_err(&cc, rs->proc->line, rs->proc->col, "Form_Resize is a Sub without parameters");
+            em_err(&cc, rs->proc->line, rs->proc->col, "%s_Resize is a Sub without parameters", i_formword(mod));
             rs = NULL;
         }
         else
@@ -6741,7 +6917,7 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
     {
         if (lc->proc->is_func || lc->proc->params.n > 0)
         {
-            em_err(&cc, lc->proc->line, lc->proc->col, "Form_LanguageChange is a Sub without parameters");
+            em_err(&cc, lc->proc->line, lc->proc->col, "%s_LanguageChange is a Sub without parameters", i_formword(mod));
             lc = NULL;
         }
         else
@@ -6751,7 +6927,7 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
     }
     else
         lc = NULL;
-    un = i_formproc(nb, mod, "Unload");
+    un = mod->uc ? NULL : i_formproc(nb, mod, "Unload");
     if (un != NULL && un->kind == SY_PROC)
     {
         Proc *p = un->proc;
@@ -6766,6 +6942,7 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
         else
             buf_printf(out, "static void %s__unload(GxForm *f, int16_t *cancel)\n{\n    (void)cancel;\n    %s((%s)f);\n}\n", mod->name, p->cname, mod->cptr);
     }
+    ucprocs = i_ucprocs(nb, mod, out, &seen);
     /* (A13) A Sub <control>_<event> or Form_<event> that nothing calls: VB6's event, or gxBasic's, that this
      * control or a form has not got here (the others -- Load, Initialize, Resize, Unload, LanguageChange,
      * Terminate -- are the module's to call) */
@@ -6786,6 +6963,12 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
             ;
         if (n < seen.n)
             continue;
+        if (mod->uc && gx_eq(who, "UserControl"))
+        {
+            if (!gx_eq(event, "Initialize") && !gx_eq(event, "Resize") && !gx_eq(event, "LanguageChange") && !gx_eq(event, "Terminate"))
+                gx_warning(nb, mod, p->line, p->col, "%s is not called: a user control has no %s event in gxBasic", p->name, event);
+            continue;
+        }
         if (gx_eq(who, "Form") || (mod->mdi == 2 && gx_eq(who, "MDIForm")))
         {
             static const char *const own[] = {"Load", "Initialize", "Resize", "Unload", "LanguageChange", "Terminate", NULL};
@@ -6796,7 +6979,9 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
             continue;
         }
         c = i_first_ctl(mod, who);
-        if (c != NULL)
+        if (c != NULL && c->uc != NULL)
+            gx_warning(nb, mod, p->line, p->col, "%s is not called: %s declares no Event %s", p->name, c->uc->name, event);
+        else if (c != NULL)
             gx_warning(nb, mod, p->line, p->col, "%s is not called: '%s' (%s) has no %s event in gxBasic", p->name, c->name,
                        c->comp != NULL ? c->comp->basic : c->kind == NC_KIND_MENUITEM ? "Menu" : c->kind == NC_KIND_TIMER ? "Timer" : "control", event);
     }
@@ -6804,6 +6989,8 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
         buf_printf(out, "static const GxCtlDef %s__ctl[] = {\n%s};\n", mod->name, ctl.p);
     if (nevt > 0)
         buf_printf(out, "static const GxEvtDef %s__evt[] = {\n%s};\n", mod->name, evt.p);
+    if (mod->nucevt > 0)
+        buf_printf(out, "%sstatic const GxUcEvt %s__ucevt[] = {\n%s};\n", mod->ucdecl, mod->name, mod->ucevt);
     buf_printf(out, "static const GxFormDef %s__formdef = {", mod->name);
     if (mod->formtitle != NULL)
     {
@@ -6816,10 +7003,11 @@ static void i_formdef(NBasic *nb, Module *mod, Buf *out)
     {
         buf_add(out, "NULL");
     }
-    buf_printf(out, ", %s__layout, %d, %s, %d, %s, NULL, %s, %s, %s, %s, %uu, %s};\n", mod->name, mod->fctls.n, mod->fctls.n > 0 ? ar_printf(nb, "%s__ctl", mod->name) : "NULL", nevt,
+    buf_printf(out, ", %s__layout, %d, %s, %d, %s, NULL, %s, %s, %s, %s, %uu, %s, %d, %uu, %s, %d, %s};\n", mod->name, mod->fctls.n, mod->fctls.n > 0 ? ar_printf(nb, "%s__ctl", mod->name) : "NULL", nevt,
                nevt > 0 ? ar_printf(nb, "%s__evt", mod->name) : "NULL", un != NULL ? ar_printf(nb, "%s__unload", mod->name) : "NULL",
                "NULL", rs != NULL ? ar_printf(nb, "%s__resize", mod->name) : "NULL", lc != NULL ? ar_printf(nb, "%s__language", mod->name) : "NULL",
-               fevents, fevents != 0 ? ar_printf(nb, "%s__event", mod->name) : "NULL");
+               fevents, fevents != 0 ? ar_printf(nb, "%s__event", mod->name) : "NULL", mod->uc, ucprocs,
+               ucprocs != 0 ? ar_printf(nb, "%s__ucproc", mod->name) : "NULL", mod->nucevt, mod->nucevt > 0 ? ar_printf(nb, "%s__ucevt", mod->name) : "NULL");
     buf_free(&ctl);
     buf_free(&evt);
 }
@@ -6906,6 +7094,11 @@ static void i_class_module(NBasic *nb, Module *mod, Buf *header, Buf *structs)
             /* A control array: its object, then each element's */
             if (i_first_ctl(mod, c->name) == c)
             {
+                if (c->uc != NULL && c->index == 0)
+                {
+                    buf_printf(&ctl, "    %s_t *u_%s;\n", c->uc->name, c->name);
+                    buf_printf(&ofree, "    gx_ofree((GxObj **)&p->u_%s);\n", c->name);
+                }
                 buf_printf(&ctl, "    GxObj *c_%s;\n", c->name);
                 buf_printf(&ofree, "    gx_ofree(&p->c_%s);\n", c->name);
             }
@@ -6926,6 +7119,7 @@ static void i_class_module(NBasic *nb, Module *mod, Buf *header, Buf *structs)
     }
     i_check_ifaces(nb, mod);
     i_handlers(nb, mod, header, &hand, &lits, &nlits, &keys);
+    i_uc_handlers(nb, mod, &hand, &lits, &nlits, &keys);
 
     for (i = 0; i < mod->procs.n; ++i)
     {
@@ -6951,16 +7145,16 @@ static void i_class_module(NBasic *nb, Module *mod, Buf *header, Buf *structs)
         buf_add(&out, types.p);
     if (mod->is_form)
     {
-        Sym *fi = i_formproc(nb, mod, "Initialize"), *ld = i_formproc(nb, mod, "Load"), *ft = i_formproc(nb, mod, "Terminate");
+        Sym *fi = i_formproc(nb, mod, "Initialize"), *ld = mod->uc ? NULL : i_formproc(nb, mod, "Load"), *ft = i_formproc(nb, mod, "Terminate");
         /* (A13: a Form_Load, Form_Initialize or Form_Terminate with parameters was skipped without a word) */
         if (fi != NULL && fi->kind == SY_PROC && (fi->proc->is_func || fi->proc->params.n > 0))
-            em_err(&cc, fi->line, fi->col, "Form_Initialize is a Sub without parameters");
+            em_err(&cc, fi->line, fi->col, "%s_Initialize is a Sub without parameters", i_formword(mod));
         else if (ini == NULL && fi != NULL && fi->kind == SY_PROC)
             ini = fi;
         if (ld != NULL && ld->kind == SY_PROC && (ld->proc->is_func || ld->proc->params.n > 0))
             em_err(&cc, ld->line, ld->col, "Form_Load is a Sub without parameters");
         if (ft != NULL && ft->kind == SY_PROC && (ft->proc->is_func || ft->proc->params.n > 0))
-            em_err(&cc, ft->line, ft->col, "Form_Terminate is a Sub without parameters");
+            em_err(&cc, ft->line, ft->col, "%s_Terminate is a Sub without parameters", i_formword(mod));
         else if (ter == NULL && ft != NULL && ft->kind == SY_PROC)
             ter = ft;                       /* (A13: as the form's object goes, VB6's Terminate) */
         i_formdef(nb, mod, &out);
@@ -6975,7 +7169,7 @@ static void i_class_module(NBasic *nb, Module *mod, Buf *header, Buf *structs)
         buf_printf(&out, "    %s(p);\n", ini->proc->cname);
     if (mod->is_form)
     {
-        Sym *ld = i_formproc(nb, mod, "Load");
+        Sym *ld = mod->uc ? NULL : i_formproc(nb, mod, "Load");
         if (ld != NULL && ld->kind == SY_PROC && !ld->proc->is_func && ld->proc->params.n == 0)
             buf_printf(&out, "    %s(p);\n", ld->proc->cname);
     }
@@ -7040,7 +7234,7 @@ void gx_emit(NBasic *nb)
         if (mod->is_class)
             mod->cptr = ar_printf(nb, "%s_t *", mod->name);
         if (mod->is_form && mod->formname == NULL)
-            em_err(&cc, 1, 1, "the form %s has no .xfm (%s.xfm beside its .frm)", mod->name, mod->name);
+            em_err(&cc, 1, 1, "the %s %s has no .xfm (%s.xfm beside its %s)", mod->uc ? "user control" : "form", mod->name, mod->name, mod->uc ? ".ctl" : ".frm");
     }
     for (i = 0; i < nb->modules.n; ++i)
         i_symbols(nb, nb->modules.p[i]);
@@ -7092,7 +7286,7 @@ void gx_emit(NBasic *nb)
     }
     for (i = 0; i < nb->modules.n && first == NULL; ++i)
     {
-        if (((Module *)nb->modules.p[i])->is_form)
+        if (((Module *)nb->modules.p[i])->is_form && !((Module *)nb->modules.p[i])->uc)
             first = nb->modules.p[i];
     }
     if (entry == NULL && first == NULL)
@@ -7100,8 +7294,8 @@ void gx_emit(NBasic *nb)
         i_constctx(&cc, nb, nb->modules.n > 0 ? nb->modules.p[0] : NULL);
         em_err(&cc, 1, 1, "the program has no Sub Main");
     }
-    first = NULL;
 
+    /* (user controls alone are forms' too) */
     for (i = 0; i < nb->modules.n && first == NULL; ++i)
     {
         if (((Module *)nb->modules.p[i])->is_form)
@@ -7133,6 +7327,9 @@ void gx_emit(NBasic *nb)
         }
         if (mdi != NULL)
             buf_printf(&main, "    gx_gui_mdi(i_mdi);\n");
+        for (i = 0; i < nb->modules.n; ++i)
+            if (((Module *)nb->modules.p[i])->uc)
+                buf_printf(&main, "    gx_uc_class(&%s__class);\n", ((Module *)nb->modules.p[i])->name);
         for (i = 0; i < nb->modules.n; ++i)
             if (i_has_data(nb->modules.p[i]))
             {

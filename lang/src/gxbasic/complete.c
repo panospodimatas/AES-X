@@ -319,6 +319,16 @@ static const struct
     {"QueryDefs", "Delete(Name As String)", NULL}, {"QueryDefs", "Refresh()", NULL}, {"Parameter", "Name() As String", NULL},
     {"Parameter", "Value As Variant", NULL}, {"Parameter", "Type As Integer", NULL}, {"Parameters", "Count() As Long", NULL},
     {"Parameters", "Item(Index) As Parameter", "Parameter"},
+    /* (A13 V7) a UserControl's */
+    {"PropertyBag", "ReadProperty(Name As String, [DefaultValue]) As Variant", NULL},
+    {"PropertyBag", "WriteProperty(Name As String, Value, [DefaultValue])", NULL}, {"PropertyBag", "Contents As Variant", NULL},
+    {"AmbientProperties", "BackColor() As OLE_COLOR", NULL}, {"AmbientProperties", "DisplayAsDefault() As Boolean", NULL},
+    {"AmbientProperties", "DisplayName() As String", NULL}, {"AmbientProperties", "Font() As StdFont", "StdFont"},
+    {"AmbientProperties", "ForeColor() As OLE_COLOR", NULL}, {"AmbientProperties", "LocaleID() As Long", NULL},
+    {"AmbientProperties", "RightToLeft() As Boolean", NULL},
+    {"AmbientProperties", "ScaleUnits() As String", NULL}, {"AmbientProperties", "SupportsMnemonics() As Boolean", NULL}, {"AmbientProperties", "ShowGrabHandles() As Boolean", NULL},
+    {"AmbientProperties", "ShowHatching() As Boolean", NULL}, {"AmbientProperties", "TextAlign() As Integer", NULL},
+    {"AmbientProperties", "UIDead() As Boolean", NULL}, {"AmbientProperties", "UserMode() As Boolean", NULL},
     {NULL, NULL, NULL}};
 
 /* (A13 V6) Other names of theirs, and the classes that have another's members too */
@@ -345,7 +355,7 @@ static const char *i_WORDS[] = {"Debug", "Err", "Open", "Close", "Input", "Line"
                                 "IXMLDOMCDATASection", "IXMLDOMProcessingInstruction", "IXMLDOMNodeList", "IXMLDOMNamedNodeMap", "IXMLDOMParseError",
                                 "XMLHTTP", "ServerXMLHTTP", "WinHttpRequest", "Winsock", "Socket",
                                 "Printer", "Printers", "DBEngine", "Workspace", "Database", "Recordset", "Fields", "Field", "TableDefs", "TableDef", "Indexes", "Index",
-                                "QueryDefs", "QueryDef", "Parameters", "Parameter", NULL};
+                                "QueryDefs", "QueryDef", "Parameters", "Parameter", "PropertyBag", NULL};
 
 /*---------------------------------------------------------------------------*/
 
@@ -540,6 +550,20 @@ static Udt *i_udt(NBasic *nb, const char *name)
 
 /*---------------------------------------------------------------------------*/
 
+/* (A13 V7) What a form has of one of the program's user controls: a control, with the members of its .ctl's code */
+static Ref i_usercontrol(Module *mod)
+{
+    Ref r;
+    memset(&r, 0, sizeof(r));
+    r.kind = R_CONTROL;
+    r.mod = mod;
+    r.comp = ncomp_find("TUserControl");
+    r.ctl = r.comp != NULL ? (int)r.comp->kind : 0;
+    return r;
+}
+
+/*---------------------------------------------------------------------------*/
+
 static Ref i_of_type(NBasic *nb, const Ty *ty)
 {
     Ref r;
@@ -547,7 +571,9 @@ static Ref i_of_type(NBasic *nb, const Ty *ty)
     if (ty->k == TY_UDT && ty->tname != NULL)
     {
         Module *mod = i_module(nb, ty->tname);
-        if (mod != NULL && mod->is_class)
+        if (mod != NULL && mod->uc)
+            r = i_usercontrol(mod);
+        else if (mod != NULL && mod->is_class)
             r.kind = R_OBJECT, r.mod = mod;
         else if ((r.udt = i_udt(nb, ty->tname)) != NULL)
             r.kind = R_UDT;
@@ -729,6 +755,7 @@ static Ref i_member(Place *pl, const Ref *r, const char *name, Loc *loc)
         {
             Ref ref = none;
             ref.kind = R_CONTROL;
+            ref.mod = c->uctl != NULL ? i_module(pl->nb, c->uctl) : NULL;
             ref.ctl = c->kind;
             ref.comp = c->comp;
             ref.array = c->index > 0;
@@ -764,10 +791,31 @@ static Ref i_member(Place *pl, const Ref *r, const char *name, Loc *loc)
             ref.kind = R_CONTROLS;
             return ref;
         }
+        /* (A13 V7) a user control's own */
+        if (r->kind == R_OBJECT && r->mod->uc && !pub && gx_eq(name, "Ambient"))
+        {
+            Ref ref = none;
+            ref.kind = R_LIB;
+            ref.lib = "AmbientProperties";
+            return ref;
+        }
+        if (r->kind == R_OBJECT && r->mod->uc && !pub && gx_eq(name, "Extender"))
+            return i_usercontrol(r->mod);
         return none;
     }
 
     case R_CONTROL:
+        /* (A13 V7) a user control: what its .ctl makes public */
+        if (r->mod != NULL)
+        {
+            Decl *d = i_mod_decl(r->mod, name, 1);
+            Proc *p = i_mod_proc(r->mod, name, 1);
+            if (d != NULL)
+                i_loc(loc, r->mod, d->line, d->col);
+            else if (p != NULL)
+                i_loc(loc, r->mod, p->line, p->col);
+            return d != NULL ? i_of_type(pl->nb, &d->ty) : p != NULL ? i_of_type(pl->nb, &p->ret) : none;
+        }
         /* (A13 V7) a Data control's Recordset and Database */
         if (r->comp != NULL && strcmp(r->comp->nform, "data") == 0 && (gx_eq(name, "Recordset") || gx_eq(name, "Database")))
         {
@@ -850,7 +898,7 @@ static Ref i_name(Place *pl, const char *name, Loc *loc)
     memset(&r, 0, sizeof(r));
     memset(&f, 0, sizeof(f));
 
-    if (gx_eq(name, "Me") && pl->mod->is_class)
+    if ((gx_eq(name, "Me") && pl->mod->is_class) || (gx_eq(name, "UserControl") && pl->mod->uc))
     {
         r.kind = R_OBJECT;
         r.mod = pl->mod;
@@ -1193,6 +1241,19 @@ static void i_add_control(Names *ns, int kind, const NComp *comp)
 
 /*---------------------------------------------------------------------------*/
 
+/* What a form, an MDI form, a user control has of its own */
+static void i_add_own(Names *ns, const Module *mod)
+{
+    const char *const *of[3] = {em_formown(), em_mdiown(), em_ucown()};
+    int i, k;
+    for (i = 0; i < 3; ++i)
+        for (k = 0; of[i][k] != NULL; ++k)
+            if (em_ownname(mod, of[i][k]))
+                i_add(ns, of[i][k]);
+}
+
+/*---------------------------------------------------------------------------*/
+
 static void i_add_members(Names *ns, Place *pl, const Ref *r)
 {
     int i, pub = r->mod != pl->mod;
@@ -1206,9 +1267,7 @@ static void i_add_members(Names *ns, Place *pl, const Ref *r)
     case R_OBJECT:
         if (r->mod->is_form)
         {
-            i_add_list(ns, em_formown());
-            if (r->mod->mdi == 2)
-                i_add_list(ns, em_mdiown());
+            i_add_own(ns, r->mod);
             i_add_list(ns, i_DRAW_MEMBERS);
             for (i = 0; i < r->mod->fctls.n; ++i)
                 i_add(ns, ((FCtl *)r->mod->fctls.p[i])->name);
@@ -1226,6 +1285,11 @@ static void i_add_members(Names *ns, Place *pl, const Ref *r)
         break;
     case R_CONTROL:
         i_add_control(ns, r->ctl, r->comp);
+        if (r->mod != NULL)
+        {
+            i_add_decls(ns, &r->mod->decls, 1);
+            i_add_procs(ns, r->mod, 1);
+        }
         if (r->array)
         {
             static const char *array[] = {"Index", "Item", "Count", "LBound", "UBound", NULL};
@@ -1302,10 +1366,10 @@ static void i_add_all(Names *ns, Place *pl)
         i_add(ns, ((Udt *)pl->mod->types.p[i])->name);
     if (pl->mod->is_class)
         i_add(ns, "Me");
+    if (pl->mod->uc)
+        i_add(ns, "UserControl");
     if (pl->mod->is_form && pl->proc != NULL)
-        i_add_list(ns, em_formown());       /* (the form's own, without Me) */
-    if (pl->mod->mdi == 2 && pl->proc != NULL)
-        i_add_list(ns, em_mdiown());
+        i_add_own(ns, pl->mod);             /* (the form's own, without Me) */
     for (i = 0; pl->mod->is_form && i < pl->mod->fctls.n; ++i)
         i_add(ns, ((FCtl *)pl->mod->fctls.p[i])->name);
 
@@ -1769,7 +1833,7 @@ const char *nbasic_signature(NBasic *nb, const char *pathname, uint32_t line, co
     if (n > 0 || with)
     {
         Ref r = i_resolve(&pl, chain, n, with);
-        if (r.kind == R_MODULE || r.kind == R_OBJECT)
+        if (r.kind == R_MODULE || r.kind == R_OBJECT || (r.kind == R_CONTROL && r.mod != NULL))
             p = i_mod_proc(r.mod, name, r.mod != pl.mod);
         else if (r.kind == R_ERR)
             sig = i_signature_of(i_ERR_SIGNATURES, name);

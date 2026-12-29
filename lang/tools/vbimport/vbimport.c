@@ -3,7 +3,7 @@
  * vbimport: a VB6 project as a gxBasic project
  *
  *   vbimport [-o <dir>] <project.vbp>
- *   vbimport [-o <dir>] <form.frm | module.bas | class.cls>...
+ *   vbimport [-o <dir>] <form.frm | module.bas | class.cls | control.ctl>...
  *
  * Writes into <dir> (default: a folder gxbasic beside the first file) each
  * form's code and layout (name.frm, name.nform), the modules and classes in
@@ -85,7 +85,7 @@ static char *i_decode(const char *bytes, uint32_t size)
 
 static int i_usage(void)
 {
-    fprintf(stderr, "usage: vbimport [-o <dir>] <project.vbp>\n       vbimport [-o <dir>] <form.frm | module.bas | class.cls>...\n");
+    fprintf(stderr, "usage: vbimport [-o <dir>] <project.vbp>\n       vbimport [-o <dir>] <form.frm | module.bas | class.cls | control.ctl>...\n");
     return 2;
 }
 

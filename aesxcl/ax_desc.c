@@ -424,7 +424,7 @@ enum { SH_RECT, SH_SQUARE, SH_OVAL, SH_CIRCLE, SH_ROUNDRECT, SH_ROUNDSQUARE };
 #define SHAPES "rectangle|square|oval|circle|roundrect|roundsquare"
 
 struct shapedata {
-    int lx, ly;                             /* (the paint box's) */
+    int lx, ly, button;                     /* (the paint box's, in its order: struct paintdata) */
     int shape, pen_w, fill_style, back_style;   /* fill_style: VB6's FillStyle (0 solid, 1 none); back_style 1 opaque */
     uint32_t pen, brush, back;
 };
@@ -560,7 +560,7 @@ static const struct ax_class line_class = { line_init, shape_fini, line_draw, NU
 /* ---- TPictureBox: a paint box that keeps what is drawn on it ------------------------------------------------- */
 
 struct pbxdata {
-    int lx, ly;                             /* (the paint box's) */
+    int lx, ly, button;                     /* (the paint box's, in its order: struct paintdata) */
     uint32_t back, fore, fill;
     int fill_style, draw_width, auto_redraw;
     double cx, cy;
@@ -578,6 +578,12 @@ struct pbxdata {
     int own_font, points, fstyle;           /* a form's: its FontName ... (its controls keep theirs) */
     char font[64];
     int page_w, page_h, dpi;                /* (A13 V6) a printer's page (ax_page_new): its size; 0: none */
+    struct painter *painter;                /* (A13 V7) its OnPaint is at work */
+};
+
+struct painter {
+    int gone, cleared;                      /* the picture box went, or was cleared, in it */
+    int kept;                               /* the ops from before it */
 };
 
 /* a picture box's, or a form's (made as something is drawn on it): VB6's drawing on either */
@@ -604,6 +610,8 @@ static void pbx_cls(struct pbxdata *d)
     ax_cv_free(d->cv);
     d->cv = NULL, d->drawn = 0;
     d->cx = d->cy = 0;
+    if (d->painter)
+        d->painter->kept = 0, d->painter->cleared = 1;
 }
 
 static void pbx_fini(AxControl *c)
@@ -612,6 +620,8 @@ static void pbx_fini(AxControl *c)
     if (!d)
         return;
     pbx_cls(d);
+    if (d->painter)
+        d->painter->gone = 1;
     free(d->ops), free(d->pic), free(d);
     c->ud = NULL;
 }
@@ -664,7 +674,7 @@ static struct pbxdata *surface(const AxControl *c, int make)
 {
     if (!c)
         return NULL;
-    if (c->variant == VAR_PICTUREBOX)
+    if (c->variant == VAR_PICTUREBOX || c->variant == VAR_USERCONTROL)
         return c->ud;
     if (c->kind != AX_FORM)
         return NULL;
@@ -916,7 +926,7 @@ void ax_surface_paint(AxControl *c, const uint32_t *px, int w, int h, int x, int
     ax_invalidate(c);
 }
 
-static void ops_draw(struct pbxdata *d, short x, short y);
+static void ops_draw(const struct op *ops, int n, short x, short y);
 
 /* a form's ground and what was drawn on it, under its controls (ax_ud_draw: its root while it has a surface) */
 void ax_surface_draw(AxControl *c, short x, short y, short w, short h)
@@ -932,7 +942,24 @@ void ax_surface_draw(AxControl *c, short x, short y, short w, short h)
         ax_fill(x, y, w, h, c->own_back && c->back_color != AX_CLNONE ? pen_of(c->back_color) : WHITE);
         if (d->pic)
             ax_look_image(d->pic, d->pw, d->ph, x, y, 0);
-        ops_draw(d, x, y);
+        ops_draw(d->ops, d->nops, x, y);
+    }
+    ax_clip_pop();
+}
+
+static void pbx_ground(AxControl *c, struct pbxdata *d, short x, short y, short w, short h)
+{
+    ax_clip_push(x, y, w, h);
+    if (d->plain) {
+        int pw, ph;
+        const uint32_t *px = ax_surface_image(c, &pw, &ph);
+        if (px)
+            ax_look_image(px, pw, ph, x, y, 0);
+    } else {
+        ax_fill(x, y, w, h, pen_of(d->back));
+        if (d->pic)
+            ax_look_image(d->pic, d->pw, d->ph, x, y, 0);
+        ops_draw(d->ops, d->nops, x, y);
     }
     ax_clip_pop();
 }
@@ -940,30 +967,59 @@ void ax_surface_draw(AxControl *c, short x, short y, short w, short h)
 static void pbx_draw(AxControl *c, short x, short y, short w, short h)
 {
     struct pbxdata *d = c->ud;
+    struct painter p = { 0, 0, d->nops };
+    int plain = d->plain;
+    pbx_ground(c, d, x, y, w, h);
+    if (!c->ev[EV_PAINT].fn || c->painting)
+        return;                             /* (drawn again as its OnPaint changes a control on it: that goes on) */
+    /* its OnPaint (VB6's Paint): on its Canvas, or by its own Line, Print ...: those are drawn now and not kept (the
+     * next time it draws them again), and ask for no drawing of it */
+    if (plain)
+        p.kept = d->nops;
+    d->painter = &p, c->painting = 1;
+    ax_paintbox_class.draw(c, x, y, w, h);
+    if (p.gone)
+        return;
+    d->painter = NULL, c->painting = 0;
+    if (p.kept > d->nops)                   /* (they went into its pixels) */
+        p.kept = d->nops;
+    int n = d->nops - p.kept, pixels = d->plain;
+    struct op *own = n > 0 ? malloc((size_t)n * sizeof(*own)) : NULL;
+    if (own)
+        memcpy(own, d->ops + p.kept, (size_t)n * sizeof(*own));
+    d->nops = p.kept;
+    if (d->drawn > d->nops)                 /* (its Point or Image was asked for as it drew) */
+        ax_cv_free(d->cv), d->cv = NULL, d->drawn = 0;
+    if (p.cleared)
+        d->plain = plain = 0, pbx_ground(c, d, x, y, w, h);
+    d->plain = plain;
+    if (!own)
+        return;
     ax_clip_push(x, y, w, h);
-    if (d->plain) {
+    if (pixels) {
+        AxCanvas *cv = ax_cv_new(c->width, c->height);
         int pw, ph;
-        const uint32_t *px = ax_surface_image(c, &pw, &ph);
+        ax_cv_draw(cv, 0, 0, surface_pixels(c));
+        for (int i = 0; i < n; i++)
+            ax_op_canvas(cv, &own[i]);
+        const uint32_t *px = ax_cv_pixels(cv, &pw, &ph);
         if (px)
             ax_look_image(px, pw, ph, x, y, 0);
-        ax_clip_pop();
-        ax_paintbox_class.draw(c, x, y, w, h);
-        return;
-    }
-    ax_fill(x, y, w, h, pen_of(d->back));
-    if (d->pic)
-        ax_look_image(d->pic, d->pw, d->ph, x, y, 0);
-    ops_draw(d, x, y);
+        ax_cv_free(cv);
+    } else
+        ops_draw(own, n, x, y);
     ax_clip_pop();
-    ax_paintbox_class.draw(c, x, y, w, h);  /* its OnPaint (VB6's Paint), on its Canvas */
+    for (int i = 0; i < n; i++)
+        free(own[i].text), free(own[i].px);
+    free(own);
 }
 
 /* what was drawn, by the VDI */
-static void ops_draw(struct pbxdata *d, short x, short y)
+static void ops_draw(const struct op *ops, int n, short x, short y)
 {
     short vh = ax_vh();
-    for (int i = 0; i < d->nops; i++) {
-        struct op *o = &d->ops[i];
+    for (int i = 0; i < n; i++) {
+        const struct op *o = &ops[i];
         short pen = pen_of(o->color);
         switch (o->type) {
         case OP_PSET: {
@@ -1036,6 +1092,16 @@ static void ops_draw(struct pbxdata *d, short x, short y)
 }
 
 static const struct ax_class ax_picturebox_class = { pbx_init, pbx_fini, pbx_draw, view_mouse, NULL, NULL, NULL, 0 };
+
+/* (A13 V7) TUserControl: a program's own control (gxBasic's .ctl, VB6's UserControl): drawn on as a picture box is, with
+ * controls in it (ax_xfm_into); it takes the focus itself where its TabStop says so */
+static int uc_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
+{
+    (void)c, (void)key, (void)ks, (void)ch;
+    return 0;                               /* (OnKeyDown and OnKeyPress have had it) */
+}
+
+static const struct ax_class ax_usercontrol_class = { pbx_init, pbx_fini, pbx_draw, view_mouse, uc_key, NULL, NULL, 1 };
 
 /* ---- the composites ------------------------------------------------------------------------------------------ */
 
@@ -1263,7 +1329,7 @@ static const struct { const char *cls; AxKind kind; int variant; } g_map[] = {
     { "TDropDownList", AX_COMBOBOX, VAR_DROPDOWNLIST }, { "TMaskEdit", AX_EDIT, VAR_MASKEDIT },
     { "TRichEdit", AX_MEMO, VAR_RICHEDIT }, { "TStaticText", AX_PANEL, VAR_STATICTEXT },
     { "THLine", AX_BEVEL, VAR_HLINE }, { "TVLine", AX_BEVEL, VAR_VLINE }, { "TLine", AX_SHAPE, VAR_LINE },
-    { "TDataControl", AX_PANEL, VAR_DATABAR },
+    { "TDataControl", AX_PANEL, VAR_DATABAR }, { "TUserControl", AX_PANEL, VAR_USERCONTROL },
     { "TWebBrowser", AX_PANEL, VAR_WEBBROWSER },
     { "TLayout", AX_PANEL, VAR_LAYOUT }, { "TScrollBox", AX_PANEL, VAR_SCROLLBOX },
     { "TPictureBox", AX_PAINTBOX, VAR_PICTUREBOX }, { "TRadioGroup", AX_GROUPBOX, VAR_RADIOGROUP },
@@ -1276,7 +1342,7 @@ static const struct { const char *cls; AxKind kind; int variant; } g_map[] = {
 static const char *g_vcl[] = { NULL, "TRadioGroup", "TLabeledEdit", "TValueListEditor", NULL, "THLine", "TVLine",
                                "TStaticText", "TPictureBox", "TMaskEdit", "TRichEdit", "TWebBrowser", "TLayout",
                                "TScrollBox", "TDriveComboBox", "TDirectoryListBox", "TFileListBox",
-                               "TSelectDirectoryDialog", "TLine", "TDataControl" };
+                               "TSelectDirectoryDialog", "TLine", "TDataControl", "TUserControl" };
 
 AxControl *ax_create_component(const char *class_name, AxControl *parent, const char *name)
 {
@@ -1352,6 +1418,14 @@ AxControl *ax_create_component(const char *class_name, AxControl *parent, const 
         c->cls->init(c);
         ax_set_caption(c, name ? name : "");
         ax_set_bounds(c, c->left, c->top, 200, ax_line_height() + 8);
+        break;
+    case VAR_USERCONTROL:
+        if (c->cls && c->cls->fini)
+            c->cls->fini(c);
+        c->cls = &ax_usercontrol_class;
+        c->cls->init(c);
+        c->bevel_outer = AX_BVNONE;
+        c->tab_stop = 0;
         break;
     case VAR_WEBBROWSER:
         ax_set_bevel_outer(c, AX_BVLOWERED);
@@ -2428,7 +2502,7 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
                 ok = ax_load_picture(c, path);
             else if (k == AX_SPEEDBUTTON || k == AX_BITBTN || k == AX_TOOLBUTTON)
                 ok = ax_set_glyph(c, path);
-            else if (v == VAR_PICTUREBOX) {
+            else if (v == VAR_PICTUREBOX || v == VAR_USERCONTROL) {
                 struct pbxdata *d = c->ud;
                 int w, h;
                 uint32_t *px = *path ? ax_load_argb(path, &w, &h) : NULL;
@@ -2475,7 +2549,9 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
         for (size_t i = 0; i < sizeof(own) / sizeof(own[0]); i++)
             if (IS(own[i]))
                 return kept_member(c, own[i], NULL, in, out);
-    } else if (IS("DataSource") || IS("DataField"))
+    } else if (v == VAR_USERCONTROL && (IS("ControlClass") || IS("Props")))   /* (which one it is, its own properties: gxBasic's) */
+        return kept_member(c, IS("Props") ? "Props" : "ControlClass", NULL, in, out);
+    else if (IS("DataSource") || IS("DataField"))
         return kept_member(c, IS("DataField") ? "DataField" : "DataSource", NULL, in, out);
 
     /* a line */
@@ -2555,7 +2631,7 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
     }
 
     /* a picture box, a form (what is drawn on it: its colours are its own) */
-    if (v == VAR_PICTUREBOX || (k == AX_FORM && surface_word(m))) {
+    if (v == VAR_PICTUREBOX || v == VAR_USERCONTROL || (k == AX_FORM && surface_word(m))) {
         struct pbxdata *d = surface(c, 1);
         if (k == AX_FORM && !strncmp(m, "Font", 4)) {   /* what is written on it: its controls' fonts are theirs */
             int bit = IS("FontBold") ? AX_FSBOLD : IS("FontItalic") ? AX_FSITALIC : IS("FontUnderline") ? AX_FSUNDERLINE
@@ -3392,7 +3468,7 @@ static int call(AxControl *c, const char *m, const AxValue *a, int na, AxValue *
         return AX_MEMBER_KEPT;
     }
     /* a picture box's drawing, a form's */
-    if (v == VAR_PICTUREBOX || (k == AX_FORM && surface_word(m))) {
+    if (v == VAR_PICTUREBOX || v == VAR_USERCONTROL || (k == AX_FORM && surface_word(m))) {
         struct pbxdata *d = surface(c, 1);
         uint32_t col = d->fore;
         if (IS("Cls")) {
