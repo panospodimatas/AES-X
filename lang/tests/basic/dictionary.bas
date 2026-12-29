@@ -166,6 +166,21 @@ Sub Nested()
     Debug.Print e2.Count
 End Sub
 
+Sub Joined()
+    Dim d As Object, x As Variant
+    Set d = New Dictionary
+    d.Add "one", 1
+    d.Add "two", "zwei"
+    d.Add 3, True
+    Debug.Print Join(d.Keys, ",") & " " & Join(d.Items, "/") & " " & Join(Array(1, "a", Empty, 7), "") & " " & Join(Array(), ",") & "."
+    On Error Resume Next
+    x = Join(Array("a", Null), ",")
+    Debug.Print Err.Number & ""
+    Err.Clear
+    x = Join(Array("a", Array(1)), ",")
+    Debug.Print Err.Number & ""
+End Sub
+
 Sub Many()
     Dim d As Object, i As Long, sum As Double, k As Variant
     Set d = New Dictionary
@@ -281,6 +296,7 @@ Sub Main()
     Compare
     Errors
     Nested
+    Joined
     Many
     ' vbs-skip
     VB6Ways

@@ -56,6 +56,7 @@ struct _ctx_t
     Vec handlers;  /* labels of On Error GoTo */
     int gosubs;
     int gosubs_pending; /* a Return before any GoSub */
+    int norder; /* names of arguments (order.c) */
     int nu;     /* temporaries of user-defined types, each its own */
     Vec utemps; /* those of this statement: Udt, then the name */
     Vec loops;

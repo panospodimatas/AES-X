@@ -381,23 +381,62 @@ GxArray *gx_split(GxStr s, GxStr delim, int32_t limit, int32_t text)
 
 /*---------------------------------------------------------------------------*/
 
+/* a: of Strings, or of Variants, each as CStr has it (13 for one that is an array, an object or Null, as VB6's) */
 GxStr gx_join(GxArray *a, GxStr delim)
 {
+    GxStr *parts;
+    GxVar *v = NULL;
     GxStr r = NULL;
-    int64_t i, n;
-    if (a == NULL || a->ndims != 1 || a->type != GXT_STRING)
+    char *p;
+    int64_t i, n, size = 0;
+    if (a == NULL || a->ndims != 1 || (a->type != GXT_STRING && a->type != GXT_VARIANT))
         gx_err(13);
     n = i_total(a);
+    if (a->type == GXT_VARIANT)
+    {
+        v = (GxVar *)a->data;
+        for (i = 0; i < n; ++i)
+            if (v[i].vt == GXV_NULL || v[i].vt == GXV_OBJECT || v[i].vt == GXV_ERROR || (v[i].vt & GXV_ARRAY))
+                gx_err(13);
+    }
+    if (n == 0)
+        return NULL;
+    parts = v == NULL ? (GxStr *)a->data : calloc((size_t)n, sizeof(GxStr));
+    if (parts == NULL)
+        gx_err(7);
     for (i = 0; i < n; ++i)
     {
-        GxStr t;
-        if (i > 0)
-        {
-            t = gx_cat(r, delim);
-            gx_smove(&r, &t);
-        }
-        t = gx_cat(r, ((GxStr *)a->data)[i]);
-        gx_smove(&r, &t);
+        if (v != NULL)
+            parts[i] = gx_v2s(v[i]);
+        size += (parts[i] != NULL ? parts[i]->len : 0) + (i > 0 && delim != NULL ? delim->len : 0);
     }
+    p = size < INT32_MAX ? malloc((size_t)size + 1) : NULL;
+    if (p != NULL)
+    {
+        char *to = p;
+        for (i = 0; i < n; ++i)
+        {
+            if (i > 0 && delim != NULL)
+            {
+                memcpy(to, delim->s, (size_t)delim->len);
+                to += delim->len;
+            }
+            if (parts[i] != NULL)
+            {
+                memcpy(to, parts[i]->s, (size_t)parts[i]->len);
+                to += parts[i]->len;
+            }
+        }
+        r = size > 0 ? gx_snew(p, (int32_t)size) : NULL;
+        free(p);
+    }
+    if (v != NULL)
+    {
+        for (i = 0; i < n; ++i)
+            gx_sfree(&parts[i]);
+        free(parts);
+    }
+    if (p == NULL)
+        gx_err(14);
     return r;
 }

@@ -219,6 +219,11 @@ References. They were compared with Windows' own classes (cscript): the tests' s
 released what they held, `Get` and `Put` of an array of Variants wrote pointers, and an error inside a call on what an
 index gives kept its object. Tests: `dictionary`, `regexp`, `filesystem`, `arrays`, four in `errors`, gxlsp's.
 
+Order of evaluation, 2026-12-29: C leaves the order of a call's arguments open, and Atari's GCC took them from the
+right, so `F() & G()` called G first there (gxPascal's `P(F, G)` too). Both compilers now give such arguments names,
+one after the other (`ncomp\corder.inl`, on the C they write), and an element gets its value after the value is known,
+on every system. `Join` takes an array of Variants (`Join(d.Keys, ",")`). Tests: `order` in both.
+
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what
 changed.

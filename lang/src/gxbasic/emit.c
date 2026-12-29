@@ -3133,7 +3133,7 @@ static void i_out(Ctx *ctx, const char *fmt, ...)
     va_end(ap);
     if (n < (int)sizeof(small))
     {
-        buf_add(&ctx->body, small);
+        gx_order(&ctx->body, small, &ctx->norder);
     }
     else
     {
@@ -3141,7 +3141,7 @@ static void i_out(Ctx *ctx, const char *fmt, ...)
         va_start(ap, fmt);
         vsnprintf(big, (size_t)n + 1, fmt, ap);
         va_end(ap);
-        buf_add(&ctx->body, big);
+        gx_order(&ctx->body, big, &ctx->norder);
         free(big);
     }
     buf_add(&ctx->body, "\n");

@@ -594,10 +594,6 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (dst As Any,
   `AutoRedraw` says (Paint's drawing is what is not kept), and a Picture's
   `Width` and `Height` are pixels, not HiMetric. Setting `BackColor` does not
   wipe what was drawn: `Cls` does.
-- **Order, on Atari TOS only:** in one expression the right side may be worked
-  out before the left (GCC's order, not Clang's). It matters only where a call
-  changes what another one gives: there write `s = ts.ReadLine`, then
-  `Debug.Print s & ts.Line`, not both in one line.
 - **Printing** is not there yet: no `Printer`, no `ShowPrinter`.
 
 ## On Linux

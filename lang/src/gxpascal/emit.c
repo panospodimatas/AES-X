@@ -6275,7 +6275,7 @@ static void i_unit(NPascal *np, Unit *u)
         buf_add(&c, "\n");
     }
     if (code.p != NULL)
-        buf_add(&c, code.p);
+        np_order(&c, code.p);
 
     if (!prog)
     {

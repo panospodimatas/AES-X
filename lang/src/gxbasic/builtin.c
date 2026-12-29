@@ -1410,7 +1410,7 @@ static X i_call(Args *a, int id)
     {
         X arr = i_array_arg(a, 0);
         const char *d = i_argk(a, 1, TY_STRING, em_str(ctx, " ", 1).c);
-        if (a->ok && arr.ty.k != TY_STRING)
+        if (a->ok && arr.ty.k != TY_STRING && arr.ty.k != TY_VARIANT)
         {
             em_err(ctx, a->line, a->col, "Join takes an array of String");
             return em_bad();

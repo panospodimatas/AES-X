@@ -57,6 +57,9 @@ void buf_printf(Buf *b, const char *fmt, ...);
 
 void buf_free(Buf *b);
 
+/* A file's C, text, after what b has: each call's arguments from left to right (order.c) */
+void np_order(Buf *b, const char *text);
+
 typedef struct _vec_t Vec;
 struct _vec_t
 {

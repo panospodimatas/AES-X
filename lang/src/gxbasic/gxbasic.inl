@@ -32,6 +32,9 @@ void buf_printf(Buf *b, const char *fmt, ...);
 
 void buf_free(Buf *b);
 
+/* A statement's C, text, after what b has, each call's arguments from left to right (order.c); names: how many it used */
+void gx_order(Buf *b, const char *text, int *names);
+
 /* Growing arrays of pointers, in the arena */
 typedef struct _vec_t Vec;
 struct _vec_t
