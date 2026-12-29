@@ -224,6 +224,17 @@ right, so `F() & G()` called G first there (gxPascal's `P(F, G)` too). Both comp
 one after the other (`ncomp\corder.inl`, on the C they write), and an element gets its value after the value is known,
 on every system. `Join` takes an array of Variants (`Join(d.Keys, ",")`). Tests: `order` in both.
 
+V6's second part done 2026-12-29: `JSON` (`gxjson.c`), `DOMDocument` with its nodes and XPath 1.0 (`gxxml.c`,
+`gxxpath.c`, `gxcharset.c`), `XMLHTTP`, `ServerXMLHTTP` and `WinHttpRequest` (`gxhttp.c`), `Winsock` or `Socket`
+(`gxwinsock.c`). The sockets and TLS are gxPascal's, moved to gxrt (`gxsock.c`, `gxtls.c`, `gxnet.h`): both languages
+use one. The XML was compared with MSXML 6 line for line, on the tests and on some 4,000 texts with faults put in, the
+requests with ServerXMLHTTP. Some of MSXML's own ways are not copied: a colon at the end of a name is refused, XPath
+writes a number's digits in full. A Winsock's events come by a timer of a form that is never shown, or by `DoEvents`.
+The importer makes a form's Winsock `Private WithEvents Winsock1 As New Winsock`. Fixed on the way: a variable of any
+type goes to a ByRef Variant parameter and gets back what the procedure leaves there, as in VB6 (it was an error);
+`WithEvents x As New C` never called its handlers. Tests: `json`, `xml`, `xpath`, `xmlfile`, `http` (its server is
+the program itself, a Winsock's), `winsock`, `byrefvar`, `vb6\chat`, gxlsp's.
+
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what
 changed.

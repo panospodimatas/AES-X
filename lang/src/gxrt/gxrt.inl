@@ -4,6 +4,7 @@
  */
 
 #include "gxrt.h"
+#include <stdio.h>
 
 /* Strings and arrays alive: GXRT_LEAKS=1 reports what a program left */
 extern int64_t i_live;
@@ -31,6 +32,20 @@ struct i_hold_s
 void i_hold(i_Hold *h, GxVar v);
 
 void i_unhold(i_Hold *h);
+
+/* A run-time class's arguments as Strings, held till i_argsdone (four at most) */
+typedef struct
+{
+    i_Hold h[4];
+    int n;
+} i_Args;
+
+GxStr i_argstr(i_Args *a, GxVar v);
+
+void i_argsdone(i_Args *a);
+
+/* An error with a description */
+GX_NORETURN void i_errf(int32_t number, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 
 /* One character in upper or lower case (gxstr.c) */
 uint32_t i_case(uint32_t cp, int upper);
@@ -77,6 +92,27 @@ int i_cnum(const char *s, int32_t len, char *out, size_t n);
 
 /* Dates in the locale's pictures (gxfmt.c): 0 short date and time as CStr, 1 short, 2 long, 3 time */
 GxStr i_locdate(double d, int what);
+
+/* Character sets (gxcharset.c): one by its name (a code page, -1 unknown); bytes of it as UTF-8 (malloc'd, NULL: not one
+ * we have); a character's bytes in it (0: it has none); what the first bytes say (0: nothing) */
+int32_t i_charset(const char *name, size_t n);
+
+char *i_fromset(const char *src, int32_t len, int32_t cp, int32_t *outlen);
+
+int32_t i_toset(uint32_t c, int32_t cp, char *out);
+
+int32_t i_bom(const char *src, int32_t len, int32_t *skip);
+
+/* A file by its path; err: VB6's error when NULL (gxfso.c) */
+FILE *i_openfile(GxStr path, const char *mode, int *err);
+
+/* A DOMDocument of bytes (cp: their character set, 0 what they say), and one's XML (0: o is none) (gxxml.c) */
+GxObj *i_dom_new(const char *b, int32_t len, int32_t cp);
+
+int i_dom_text(GxObj *o, GxVar *xml);
+
+/* What an address answers to GET, malloc'd; NULL: why says so (gxhttp.c) */
+char *i_http_get(GxStr url, int32_t *len, char *why, size_t size);
 
 /* Files flushed and closed: the program ends */
 void i_files_end(void);

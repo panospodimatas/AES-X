@@ -5,6 +5,7 @@
 
 #include "gxrt.h"
 #include "gxrt.inl"
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -249,6 +250,33 @@ void i_unhold(i_Hold *h)
 {
     i_HOLDS = h->prev;
     gx_vfree(&h->v);
+}
+
+GxStr i_argstr(i_Args *a, GxVar v)
+{
+    GxVar t = {0};
+    if (v.vt == GXV_NULL)
+        gx_err(13);
+    t.vt = GXV_STRING;
+    t.u.s = gx_v2s(v);
+    i_hold(&a->h[a->n++], t);
+    return t.u.s;
+}
+
+void i_argsdone(i_Args *a)
+{
+    while (a->n > 0)
+        i_unhold(&a->h[--a->n]);
+}
+
+GX_NORETURN void i_errf(int32_t number, const char *fmt, ...)
+{
+    char t[300];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(t, sizeof(t), fmt, ap);
+    va_end(ap);
+    gx_errtext(number, t);
 }
 
 /* What was held since the frame to came: released, Err as it is (a Class_Terminate may change it) */

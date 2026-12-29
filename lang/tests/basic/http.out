@@ -1,0 +1,39 @@
+0 XMLHTTP
+200 Fine [Hello, world] 4 text/plain []
+Content-Type: text/plain|X-Two: a  b|X-Two: c|Content-Length: 12||
+200 OK [GET /echo/a%20b?q=%C3%A9|Accept: */*|]
+POST /echo|Accept: */*|Content-Type: text/plain|Content-Length: 6|X-One: 1|hÃ©llo
+200 OK [PUT /hex|Accept: */*|Content-Length: 3|0 C8 A ]
+200 OK [one two three!]
+200 OK [GET /echo?from|Accept: */*|] 404 Not Found [no /missing]
+200 OK [GET /echo?from|Accept: */*|] 200 OK [POST /echo?from|Accept: */*|Content-Length: 4|kept]
+200 Fine [] 12 204 Nothing [] Empty
+200 OK [Γειά]
+C3 E5 E9 DC
+200 OK [set]200 OK [GET /echo|Accept: */*|Cookie: a=1; c=3|]
+401 Who [no: ]
+200come in
+200 OK [<r n='1'><c>é</c></r>]
+1é
+True é False The server says 404 Not Found
+POST /echo|Accept: */*|Content-Type: text/xml|Content-Length: 20|Cookie: a=1; c=3|<ask><this/></ask>|
+ 300009
+302 Found [go on]/echo?from
+200 OK [me]True
+-1072954818 This method cannot be called until the open method has been called.
+-2147483638 The data necessary to complete this operation is not yet available.
+-2147012890 The URL does not use a recognized protocol
+-2147012891 The URL is invalid
+5 Invalid procedure call or argument
+5 Invalid procedure call or argument
+-2147483638 The data necessary to complete this operation is not yet available.
+-2147012740 The HTTP redirect request failed
+-2147012744 The server returned an invalid or unrecognized response
+-2147012866 The connection with the server was terminated abnormally
+-2147012744 The server returned an invalid or unrecognized response
+-2147012889 The server name or address could not be resolved
+-2147012894 The operation timed out
+445 A server's certificate is always checked
+0
+ 200
+-2147012867 A connection with the server could not be established

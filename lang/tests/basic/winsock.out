@@ -1,0 +1,24 @@
+0 0 0 [] 0 Winsock
+ 1 2 True
+ 6
+127.0.0.1 True localhost True True 0 True 127.0.0.1
+client: Connect 7; [HÉLLO €]
+accepted:  [héllo €]
+ 0
+5392 500 line 500α€ 0
+accepted: Close 8; []
+server: Request;accepted 7 127.0.0.1; []
+2097152 2097152
+client: Connect 7;Close 8; []
+client: Connect 7;Close 8; []
+client: Error 10061 The attempt to connect was forcefully rejected 10061 9; []
+client: Error 11001 Host not found 11001 9; []
+40006 Wrong protocol or connection state for the requested transaction or request
+40014 The argument passed to a function was not in the correct format or in the specified range
+380 Invalid property value
+40006 2
+10048 Address in use 0
+1 True 127.0.0.1
+a:  [back]
+b:  [one,two,]
+123456 @ 0 1

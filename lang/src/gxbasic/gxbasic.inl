@@ -580,6 +580,7 @@ struct _sym_t
     Proc *pset;
     int autonew;       /* Dim x As New C */
     int withevents;    /* Dim WithEvents x As C */
+    const char *wlib;  /* (A13 V6) WithEvents x As Winsock: the run-time class, for its events; NULL another */
     FCtl *wctl;        /* (A13 V4) WithEvents x As CommandButton: what kind of control, for its events; NULL a class */
     Val cv;
     int state; /* constants: 0 not worked out, 1 working, 2 done */

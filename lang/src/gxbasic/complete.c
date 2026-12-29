@@ -162,14 +162,108 @@ static const struct
     {"Match", "FirstIndex() As Long", NULL}, {"Match", "Length() As Long", NULL}, {"Match", "SubMatches() As SubMatches", "SubMatches"},
     {"Match", "Value() As String", NULL},
     {"SubMatches", "Count() As Long", NULL}, {"SubMatches", "Item(Index As Long) As Variant", NULL},
+    {"JSON", "Parse(Text As String) As Variant", NULL}, {"JSON", "Stringify(Value, [Indent = 0]) As String", NULL},
+    {"IXMLDOMNode", "nodeName() As String", NULL}, {"IXMLDOMNode", "nodeValue As Variant", NULL}, {"IXMLDOMNode", "nodeType() As DOMNodeType", NULL},
+    {"IXMLDOMNode", "parentNode() As IXMLDOMNode", "IXMLDOMNode"}, {"IXMLDOMNode", "childNodes() As IXMLDOMNodeList", "IXMLDOMNodeList"},
+    {"IXMLDOMNode", "firstChild() As IXMLDOMNode", "IXMLDOMNode"}, {"IXMLDOMNode", "lastChild() As IXMLDOMNode", "IXMLDOMNode"},
+    {"IXMLDOMNode", "previousSibling() As IXMLDOMNode", "IXMLDOMNode"}, {"IXMLDOMNode", "nextSibling() As IXMLDOMNode", "IXMLDOMNode"},
+    {"IXMLDOMNode", "Attributes() As IXMLDOMNamedNodeMap", "IXMLDOMNamedNodeMap"},
+    {"IXMLDOMNode", "insertBefore(newChild As IXMLDOMNode, refChild) As IXMLDOMNode", "IXMLDOMNode"},
+    {"IXMLDOMNode", "replaceChild(newChild As IXMLDOMNode, oldChild As IXMLDOMNode) As IXMLDOMNode", "IXMLDOMNode"},
+    {"IXMLDOMNode", "removeChild(childNode As IXMLDOMNode) As IXMLDOMNode", "IXMLDOMNode"},
+    {"IXMLDOMNode", "appendChild(newChild As IXMLDOMNode) As IXMLDOMNode", "IXMLDOMNode"}, {"IXMLDOMNode", "hasChildNodes() As Boolean", NULL},
+    {"IXMLDOMNode", "ownerDocument() As DOMDocument", "DOMDocument"}, {"IXMLDOMNode", "cloneNode(deep As Boolean) As IXMLDOMNode", "IXMLDOMNode"},
+    {"IXMLDOMNode", "nodeTypeString() As String", NULL}, {"IXMLDOMNode", "Text As String", NULL}, {"IXMLDOMNode", "specified() As Boolean", NULL},
+    {"IXMLDOMNode", "nodeTypedValue As Variant", NULL}, {"IXMLDOMNode", "dataType() As Variant", NULL}, {"IXMLDOMNode", "xml() As String", NULL},
+    {"IXMLDOMNode", "selectNodes(queryString As String) As IXMLDOMNodeList", "IXMLDOMNodeList"},
+    {"IXMLDOMNode", "selectSingleNode(queryString As String) As IXMLDOMNode", "IXMLDOMNode"}, {"IXMLDOMNode", "parsed() As Boolean", NULL},
+    {"IXMLDOMNode", "namespaceURI() As String", NULL}, {"IXMLDOMNode", "prefix() As String", NULL}, {"IXMLDOMNode", "baseName() As String", NULL},
+    {"DOMDocument", "doctype() As IXMLDOMDocumentType", "IXMLDOMDocumentType"},
+    {"DOMDocument", "documentElement As IXMLDOMElement", "IXMLDOMElement"},
+    {"DOMDocument", "createElement(tagName As String) As IXMLDOMElement", "IXMLDOMElement"},
+    {"DOMDocument", "createDocumentFragment() As IXMLDOMDocumentFragment", "IXMLDOMNode"},
+    {"DOMDocument", "createTextNode(data As String) As IXMLDOMText", "IXMLDOMText"},
+    {"DOMDocument", "createComment(data As String) As IXMLDOMComment", "IXMLDOMText"},
+    {"DOMDocument", "createCDATASection(data As String) As IXMLDOMCDATASection", "IXMLDOMText"},
+    {"DOMDocument", "createProcessingInstruction(target As String, data As String) As IXMLDOMProcessingInstruction", "IXMLDOMProcessingInstruction"},
+    {"DOMDocument", "createAttribute(name As String) As IXMLDOMAttribute", "IXMLDOMAttribute"},
+    {"DOMDocument", "createNode(Type, name As String, namespaceURI As String) As IXMLDOMNode", "IXMLDOMNode"},
+    {"DOMDocument", "getElementsByTagName(tagName As String) As IXMLDOMNodeList", "IXMLDOMNodeList"},
+    {"DOMDocument", "Load(xmlSource) As Boolean", NULL}, {"DOMDocument", "readyState() As Long", NULL},
+    {"DOMDocument", "parseError() As IXMLDOMParseError", "IXMLDOMParseError"}, {"DOMDocument", "url() As String", NULL},
+    {"DOMDocument", "async As Boolean", NULL}, {"DOMDocument", "abort()", NULL}, {"DOMDocument", "loadXML(bstrXML As String) As Boolean", NULL},
+    {"DOMDocument", "Save(destination)", NULL}, {"DOMDocument", "validateOnParse As Boolean", NULL},
+    {"DOMDocument", "resolveExternals As Boolean", NULL}, {"DOMDocument", "preserveWhiteSpace As Boolean", NULL},
+    {"DOMDocument", "setProperty(name As String, value)", NULL}, {"DOMDocument", "getProperty(name As String) As Variant", NULL},
+    {"IXMLDOMElement", "tagName() As String", NULL}, {"IXMLDOMElement", "getAttribute(name As String) As Variant", NULL},
+    {"IXMLDOMElement", "setAttribute(name As String, value)", NULL}, {"IXMLDOMElement", "removeAttribute(name As String)", NULL},
+    {"IXMLDOMElement", "getAttributeNode(name As String) As IXMLDOMAttribute", "IXMLDOMAttribute"},
+    {"IXMLDOMElement", "setAttributeNode(DOMAttribute As IXMLDOMAttribute) As IXMLDOMAttribute", "IXMLDOMAttribute"},
+    {"IXMLDOMElement", "removeAttributeNode(DOMAttribute As IXMLDOMAttribute) As IXMLDOMAttribute", "IXMLDOMAttribute"},
+    {"IXMLDOMElement", "getElementsByTagName(tagName As String) As IXMLDOMNodeList", "IXMLDOMNodeList"}, {"IXMLDOMElement", "normalize()", NULL},
+    {"IXMLDOMAttribute", "name() As String", NULL}, {"IXMLDOMAttribute", "Value As Variant", NULL}, {"IXMLDOMText", "data As String", NULL},
+    {"IXMLDOMText", "length() As Long", NULL}, {"IXMLDOMText", "substringData(offset As Long, count As Long) As String", NULL},
+    {"IXMLDOMText", "appendData(data As String)", NULL}, {"IXMLDOMText", "insertData(offset As Long, data As String)", NULL},
+    {"IXMLDOMText", "deleteData(offset As Long, count As Long)", NULL},
+    {"IXMLDOMText", "replaceData(offset As Long, count As Long, data As String)", NULL},
+    {"IXMLDOMText", "splitText(offset As Long) As IXMLDOMText", "IXMLDOMText"}, {"IXMLDOMProcessingInstruction", "target() As String", NULL},
+    {"IXMLDOMProcessingInstruction", "data As String", NULL}, {"IXMLDOMDocumentType", "name() As String", NULL},
+    {"IXMLDOMNodeList", "Item(index As Long) As IXMLDOMNode", "IXMLDOMNode"}, {"IXMLDOMNodeList", "length() As Long", NULL},
+    {"IXMLDOMNodeList", "nextNode() As IXMLDOMNode", "IXMLDOMNode"}, {"IXMLDOMNodeList", "reset()", NULL},
+    {"IXMLDOMNamedNodeMap", "getNamedItem(name As String) As IXMLDOMNode", "IXMLDOMNode"},
+    {"IXMLDOMNamedNodeMap", "setNamedItem(newItem As IXMLDOMNode) As IXMLDOMNode", "IXMLDOMNode"},
+    {"IXMLDOMNamedNodeMap", "removeNamedItem(name As String) As IXMLDOMNode", "IXMLDOMNode"}, {"IXMLDOMParseError", "errorCode() As Long", NULL},
+    {"IXMLDOMParseError", "url() As String", NULL}, {"IXMLDOMParseError", "reason() As String", NULL},
+    {"IXMLDOMParseError", "srcText() As String", NULL}, {"IXMLDOMParseError", "Line() As Long", NULL},
+    {"IXMLDOMParseError", "linepos() As Long", NULL}, {"IXMLDOMParseError", "filepos() As Long", NULL},
+    {"XMLHTTP", "Open(bstrMethod As String, bstrUrl As String, [varAsync = False], [bstrUser], [bstrPassword])", NULL},
+    {"XMLHTTP", "setRequestHeader(bstrHeader As String, bstrValue As String)", NULL},
+    {"XMLHTTP", "getResponseHeader(bstrHeader As String) As String", NULL}, {"XMLHTTP", "getAllResponseHeaders() As String", NULL},
+    {"XMLHTTP", "send([varBody])", NULL}, {"XMLHTTP", "abort()", NULL}, {"XMLHTTP", "Status() As Long", NULL},
+    {"XMLHTTP", "statusText() As String", NULL}, {"XMLHTTP", "responseXML() As DOMDocument", "DOMDocument"},
+    {"XMLHTTP", "responseText() As String", NULL}, {"XMLHTTP", "responseBody() As Variant", NULL}, {"XMLHTTP", "readyState() As Long", NULL},
+    {"ServerXMLHTTP", "setTimeouts(resolveTimeout As Long, connectTimeout As Long, sendTimeout As Long, receiveTimeout As Long)", NULL},
+    {"ServerXMLHTTP", "waitForResponse([timeoutInSeconds]) As Boolean", NULL},
+    {"WinHttpRequest", "Open(Method As String, Url As String, [Async = False])", NULL},
+    {"WinHttpRequest", "SetRequestHeader(Header As String, Value As String)", NULL},
+    {"WinHttpRequest", "GetResponseHeader(Header As String) As String", NULL}, {"WinHttpRequest", "GetAllResponseHeaders() As String", NULL},
+    {"WinHttpRequest", "Send([Body])", NULL}, {"WinHttpRequest", "Status() As Long", NULL}, {"WinHttpRequest", "StatusText() As String", NULL},
+    {"WinHttpRequest", "ResponseText() As String", NULL}, {"WinHttpRequest", "ResponseBody() As Variant", NULL},
+    {"WinHttpRequest", "Option(Option As WinHttpRequestOption) As Variant", NULL}, {"WinHttpRequest", "WaitForResponse([Timeout]) As Boolean", NULL},
+    {"WinHttpRequest", "Abort()", NULL},
+    {"WinHttpRequest", "SetTimeouts(ResolveTimeout As Long, ConnectTimeout As Long, SendTimeout As Long, ReceiveTimeout As Long)", NULL},
+    {"WinHttpRequest", "SetCredentials(UserName As String, Password As String, Flags As Long)", NULL}, {"Winsock", "Accept(requestID As Long)", NULL},
+    {"Winsock", "Bind([LocalPort], [LocalIP])", NULL}, {"Winsock", "BytesReceived() As Long", NULL}, {"Winsock", "Close()", NULL},
+    {"Winsock", "Connect([RemoteHost], [RemotePort])", NULL}, {"Winsock", "GetData(data, [type], [maxLen])", NULL}, {"Winsock", "Listen()", NULL},
+    {"Winsock", "LocalHostName() As String", NULL}, {"Winsock", "LocalIP() As String", NULL}, {"Winsock", "LocalPort As Long", NULL},
+    {"Winsock", "PeekData(data, [type], [maxLen])", NULL}, {"Winsock", "Protocol As ProtocolConstants", NULL},
+    {"Winsock", "RemoteHost As String", NULL}, {"Winsock", "RemoteHostIP() As String", NULL}, {"Winsock", "RemotePort As Long", NULL},
+    {"Winsock", "SendData(data)", NULL}, {"Winsock", "SocketHandle() As Long", NULL}, {"Winsock", "State() As StateConstants", NULL},
     {NULL, NULL, NULL}};
+
+/* (A13 V6) Other names of theirs, and the classes that have another's members too */
+static const struct
+{
+    const char *name;
+    const char *cls;
+} i_ALSO[] = {{"DOMDocument26", "DOMDocument"}, {"DOMDocument30", "DOMDocument"}, {"DOMDocument40", "DOMDocument"}, {"DOMDocument60", "DOMDocument"},
+              {"FreeThreadedDOMDocument", "DOMDocument"}, {"FreeThreadedDOMDocument60", "DOMDocument"}, {"IXMLDOMDocument", "DOMDocument"},
+              {"IXMLDOMDocument2", "DOMDocument"}, {"IXMLDOMCDATASection", "IXMLDOMText"}, {"IXMLDOMComment", "IXMLDOMText"},
+              {"IXMLDOMDocumentFragment", "IXMLDOMNode"}, {"IXMLDOMSelection", "IXMLDOMNodeList"}, {"XMLHTTP30", "XMLHTTP"}, {"XMLHTTP60", "XMLHTTP"},
+              {"ServerXMLHTTP30", "ServerXMLHTTP"}, {"ServerXMLHTTP60", "ServerXMLHTTP"}, {"Socket", "Winsock"}, {NULL, NULL}},
+  i_BASE[] = {{"DOMDocument", "IXMLDOMNode"}, {"IXMLDOMElement", "IXMLDOMNode"}, {"IXMLDOMAttribute", "IXMLDOMNode"}, {"IXMLDOMText", "IXMLDOMNode"},
+              {"IXMLDOMProcessingInstruction", "IXMLDOMNode"}, {"IXMLDOMDocumentType", "IXMLDOMNode"}, {"IXMLDOMNamedNodeMap", "IXMLDOMNodeList"},
+              {"ServerXMLHTTP", "XMLHTTP"}, {NULL, NULL}};
 
 /* Words of statements that are not keywords of the lexer */
 static const char *i_WORDS[] = {"Debug", "Err", "Open", "Close", "Input", "Line", "Write", "Get", "Put", "Name", "Randomize", "Lib", "Alias", "PtrSafe", "LongPtr",
                                 "Event", "RaiseEvent", "Implements", "WithEvents", "Collection", "CommonDialog", "Attribute", "Explicit",
                                 "Base", "Compare", "Text", "Binary", "Output", "Append", "Random", "Access", "Read",
                                 "LSet", "RSet", "Lock", "Unlock", "Width", "Dictionary", "FileSystemObject", "RegExp", "TextStream",
-                                "File", "Folder", "Files", "Folders", "Drive", "Drives", "MatchCollection", "Match", "SubMatches", NULL};
+                                "File", "Folder", "Files", "Folders", "Drive", "Drives", "MatchCollection", "Match", "SubMatches",
+                                "JSON", "DOMDocument", "IXMLDOMNode", "IXMLDOMElement", "IXMLDOMAttribute", "IXMLDOMText", "IXMLDOMComment",
+                                "IXMLDOMCDATASection", "IXMLDOMProcessingInstruction", "IXMLDOMNodeList", "IXMLDOMNamedNodeMap", "IXMLDOMParseError",
+                                "XMLHTTP", "ServerXMLHTTP", "WinHttpRequest", "Winsock", "Socket", NULL};
 
 /*---------------------------------------------------------------------------*/
 
@@ -194,10 +288,25 @@ static int i_starts(const char *name, const char *prefix)
 static const char *i_lib_class(const char *name)
 {
     int i;
+    for (i = 0; i_ALSO[i].name != NULL; ++i)
+        if (gx_eq(i_ALSO[i].name, name))
+            name = i_ALSO[i].cls;
     for (i = 0; i_LIB[i].cls != NULL; ++i)
         if (gx_eq(i_LIB[i].cls, name))
             return i_LIB[i].cls;
     return NULL;
+}
+
+/* Has cls the members the table gives for of: its own, or those of what it is too */
+static int i_lib_has(const char *cls, const char *of)
+{
+    int i;
+    if (gx_eq(cls, of))
+        return 1;
+    for (i = 0; i_BASE[i].name != NULL; ++i)
+        if (gx_eq(i_BASE[i].name, cls))
+            return i_lib_has(i_BASE[i].cls, of);
+    return 0;
 }
 
 /* Its member name, an index of i_LIB; -1 none */
@@ -206,7 +315,7 @@ static int i_lib_member(const char *cls, const char *name)
     size_t n = strlen(name);
     int i;
     for (i = 0; i_LIB[i].cls != NULL; ++i)
-        if (gx_eq(i_LIB[i].cls, cls) && strcspn(i_LIB[i].text, "( ") == n && i_starts(i_LIB[i].text, name))
+        if (i_lib_has(cls, i_LIB[i].cls) && strcspn(i_LIB[i].text, "( ") == n && i_starts(i_LIB[i].text, name))
             return i;
     return -1;
 }
@@ -748,6 +857,8 @@ static Ref i_name(Place *pl, const char *name, Loc *loc)
         r.kind = R_CLIPBOARD;
     else if (gx_eq(name, "Debug"))
         r.kind = R_DEBUG;
+    else if (gx_eq(name, "JSON"))
+        r.kind = R_LIB, r.lib = "JSON";
     return r;
 }
 
@@ -1023,7 +1134,7 @@ static void i_add_members(Names *ns, Place *pl, const Ref *r)
         int k, item = i_lib_member(r->lib, "Item");
         const char *element = item >= 0 ? i_LIB[item].gives : NULL;
         for (k = 0; i_LIB[k].cls != NULL; ++k)
-            if (gx_eq(i_LIB[k].cls, r->lib) || (element != NULL && gx_eq(i_LIB[k].cls, element)))
+            if (i_lib_has(r->lib, i_LIB[k].cls) || (element != NULL && i_lib_has(element, i_LIB[k].cls)))
                 i_add(ns, ar_strndup(ns->nb, i_LIB[k].text, strcspn(i_LIB[k].text, "( ")));
         break;
     }

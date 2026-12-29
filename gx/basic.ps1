@@ -112,6 +112,10 @@ foreach ($case in $cases) {
         $sources = @(Select-String -Path $nproj.FullName -Pattern '^\s*file "(.*)"' | ForEach-Object { "$dir\$($_.Matches[0].Groups[1].Value)" } | Where-Object { $_ -notlike '*.xfm' })
     }
     $err = Build-Gui $case.Name $dir $sources
+    if (-not $case.Bas) {
+        $h = $sources | ForEach-Object { Select-String -Path $_ -Pattern "^' hidden: (\d+)" } | Select-Object -First 1
+        if ($h) { $hidden = $h.Matches[0].Groups[1].Value }
+    }
     if ($err) { "basic: $($case.What) does not build"; $err | Select-Object -First 15; $fails++; continue }
     Push-Location $dir
     $lines = @(Test-Gui $case.What "$dir\$($case.Name).exe" $case.Expected $hidden $inject $trace)

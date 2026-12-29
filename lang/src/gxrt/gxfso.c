@@ -471,7 +471,7 @@ static int i_rename(GxStr from, GxStr to)
     return err;
 }
 
-static FILE *i_openfile(GxStr path, const char *mode, int *err)
+FILE *i_openfile(GxStr path, const char *mode, int *err)
 {
     wchar_t *w = i_wide(path), wm[8];
     FILE *f;
@@ -715,7 +715,7 @@ static int i_rename(GxStr from, GxStr to)
     return errno == EXDEV ? -2 : i_syserr();
 }
 
-static FILE *i_openfile(GxStr path, const char *mode, int *err)
+FILE *i_openfile(GxStr path, const char *mode, int *err)
 {
     char b[4096];
     FILE *f = fopen(i_sys(path, b, sizeof(b)), mode);

@@ -1969,6 +1969,34 @@ static int16_t i_doevents(void)
     return (int16_t)i_SHOWN;
 }
 
+/* (A13 V6) The Winsocks' events: a timer looks at them, on a form that is never shown, while there are any */
+static void i_sockets_tick(AxControl *sender, void *data)
+{
+    (void)sender;
+    (void)data;
+    if (i_FINISHED)
+        return;
+    gx_sockets_poll();
+    if (!i_WAITING)
+        i_flush();
+}
+
+static void i_sockets(int32_t on)
+{
+    static AxControl *timer = NULL;
+    if (timer == NULL)
+    {
+        if (!on || i_FINISHED)
+            return;
+        timer = ax_create(AX_TIMER, ax_create(AX_FORM, NULL, "gxSockets"), "Timer1");
+        if (timer == NULL)
+            return;
+        ax_set_interval(timer, 20);
+        ax_on_timer(timer, i_sockets_tick, NULL);
+    }
+    ax_set_enabled(timer, on != 0);
+}
+
 /* A key of SendKeys as GEM's code (a PC keyboard's), for the program's own forms */
 static void i_sendkey(int32_t vk, uint32_t ch, int32_t shift)
 {
@@ -2079,6 +2107,7 @@ void gx_gui_init(void)
     gx_loadpicture_fn = gxdraw_loadpicture;
     gx_savepicture_fn = gxdraw_savepicture; /* (A13 V5) */
     gx_doevents_fn = i_doevents;
+    gx_sockets_fn = i_sockets;              /* (A13 V6) */
     gx_sendkey_fn = i_sendkey;
     gx_appactivate_fn = i_appactivate;
     gx_activeform_fn = i_activeform;

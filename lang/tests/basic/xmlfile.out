@@ -1,0 +1,53 @@
+<?xml version="1.0"?>~0D~0A<a b="~CE~B1~E2~82~AC">~C3~A9~D0~B6x~0D~0A</a>~0D~0A
+True test.xml True True <?xml version="1.0"?>
+<a b="α€">éжx
+</a>
+
+<?xml version="1.0" encoding="utf-8"?>~0D~0A<a b="~CE~B1~E2~82~AC">~C3~A9~D0~B6x~0D~0A</a>~0D~0A
+True test.xml True True <?xml version="1.0"?>
+<a b="α€">éжx
+</a>
+
+~FF~FE<~00?~00x~00m~00l~00 ~00v~00e~00r~00s~00i~00o~00n~00=~00"~001~00.~000~00"~00 ~00e~00n~00c~00o~00d~00i~00n~00g~00=~00"~00U~00T~00F~00-~001~006~00"~00?~00>~00~0D~00~0A~00<~00a~00 ~00b~00=~00"~00~B1~03~AC "~00>~00~E9~006~04x~00~0D~00~0A~00<~00/~00a~00>~00~0D~00~0A~00
+True test.xml True True <?xml version="1.0"?>
+<a b="α€">éжx
+</a>
+
+<?xml version="1.0" encoding="iso-8859-1"?>~0D~0A<a b="&#945;&#8364;">~E9&#1078;x~0D~0A</a>~0D~0A
+True test.xml True True <?xml version="1.0"?>
+<a b="α€">éжx
+</a>
+
+<?xml version="1.0" encoding="windows-1253" standalone="yes"?>~0D~0A<a b="~E1~80">&#233;&#1078;x~0D~0A</a>~0D~0A
+True test.xml True True <?xml version="1.0" standalone="yes"?>
+<a b="α€">éжx
+</a>
+
+<?xml version="1.0" encoding="iso-8859-7"?>~0D~0A<a b="~E1~A4">&#233;&#1078;x~0D~0A</a>~0D~0A
+True test.xml True True <?xml version="1.0"?>
+<a b="α€">éжx
+</a>
+
+<?xml version="1.0" encoding="us-ascii"?>~0D~0A<a b="&#945;&#8364;">&#233;&#1078;x~0D~0A</a>~0D~0A
+True test.xml True True <?xml version="1.0"?>
+<a b="α€">éжx
+</a>
+
+<?xml version="1.0" encoding="koi8-r"?>~0D~0A<a b="&#945;&#8364;">&#233;~D6x~0D~0A</a>~0D~0A
+True test.xml True True <?xml version="1.0"?>
+<a b="α€">éжx
+</a>
+
+True <r><k n="1"/>é</r>
+ 2
+k1IXMLDOMElement TrueTrueFalseTrue
+True1 Truea
+a
+False System does not support the specified encoding.
+False 80070002 True
+76 Path not found
+0
+13 Type mismatch
+91 Object variable or With block variable not set
+20000 20 19999 437797
+<i n="20000">value 100000</i>

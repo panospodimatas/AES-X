@@ -196,6 +196,20 @@ GxObj *gx_oauto(GxObj **o, const GxClass *cls)
 
 /*---------------------------------------------------------------------------*/
 
+/* (A13 V6) The same of a WithEvents variable: its handlers go with the object */
+GxObj *gx_oautow(GxObj **o, const GxClass *cls, void (*wire)(GxObj **, GxObj *))
+{
+    if (*o == NULL)
+    {
+        GxObj *made = gx_onew(cls);
+        wire(o, made);
+        gx_ofree(&made);
+    }
+    return *o;
+}
+
+/*---------------------------------------------------------------------------*/
+
 /* An Object as a C: Type mismatch when it is another class */
 GxObj *gx_ocast(GxObj *o, const GxClass *cls)
 {

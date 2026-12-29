@@ -1,0 +1,171 @@
+[] 4 9 #document document FalseTrue
+<?xml version="1.0"?>\r\n<a b="1" c="x&quot;'&lt;&gt;&amp;y">\r\n\t<b/>\r\n\t<c></c> t &lt; &gt; " ' AB<![CDATA[<z>]]><!-- hi --><?pi data ?>\r\n</a>\r\n<!--end-->\r\n
+7 processinginstruction xml [version="1.0" encoding="utf-8"] [<?xml version="1.0"?>] [version="1.0" encoding="utf-8"]
+1 element a [] [<a b="1" c="x&quot;'&lt;&gt;&amp;y">\r\n\t<b/>\r\n\t<c></c> t &lt; &gt; " ' AB<![CDATA[<z>]]><!-- hi --><?pi data ?>\r\n</a>] [t < > " ' AB<z>]
+8 comment #comment [end] [<!--end-->] [end]
+1 element b [] [<b/>] []
+1 element c [] [<c></c>] []
+3 text #text [ t < > " ' AB] [ t &lt; &gt; " ' AB] [t < > " ' AB]
+4 cdatasection #cdata-section [<z>] [<![CDATA[<z>]]>] [<z>]
+8 comment #comment [ hi ] [<!-- hi -->] [ hi ]
+7 processinginstruction pi [data ] [<?pi data ?>] [data ]
+2 attribute b [1] [b="1"] [1]
+2 attribute c [x"'<>&y] [c="x&quot;'&lt;&gt;&amp;y"] [x"'<>&y]
+True a t < > " ' AB<z> True 1 String
+TrueTrueTrueTrueTrue
+<a><b>1</b>\r\n\t<c>2</c></a>\r\n [1 2] 21
+<a>\r\n\t<b>1</b><c>2</c>\r\n</a>\r\n [12] 21
+<a> x  y <b> 1 </b> z </a>\r\n [x  y  1  z] 31
+<a>\r\nx\r\n<b/>\ty</a>\r\n [x\n\ty] 31
+<a><b>\r\n\t</b></a>\r\n [] 11
+<a> <b/> </a>\r\n [] 31
+<a> </a>\r\n [] 11
+<a>x<b/>\r\n\t<c/>y</a>\r\n [x y] 41
+<a><![CDATA[ ]]></a>\r\n [ ] 11
+<a><![CDATA[]]></a>\r\n [] 11
+<a xml:space="preserve"> <b/> x </a>\r\n [  x ] 31
+<a xml:space="preserve"> <b xml:space="default">\r\n\t\t<c/>\r\n\t</b> x </a>\r\n [   x ] 31
+<a><!--c-->\r\n\t<b/></a>\r\n [] 21
+<a>x <!--c--> y</a>\r\n [x  y] 31
+<a b="1&#xA;2&#xA;3\t4&#xA;5"/>\r\n [] 01
+<a>\r\n</a>\r\n [] 01
+<a>\r\n</a>\r\n [] 01
+<a><?p?><?q x y ?></a>\r\n [] 21
+<?xml version="1.0"?>\r\n<!--c-->\r\n<a/>\r\n [] 03
+<!--c-->\r\n<a/>\r\n<!--d-->\r\n [] 03
+<a><c>x</c>\r\n\t<b/>\r\n\t<b/>\r\n\t<c>y</c></a>\r\n [x y] 41
+<a><c>x</c>\r\n\t<b>\r\n\t</b>\r\n\t<c>y</c></a>\r\n [x y] 31
+<a><c>x</c>\r\n\t<b> z </b>\r\n\t<c>y</c></a>\r\n [x  z  y] 31
+<a>x<b>\r\n\t\t<c>y</c></b></a>\r\n [x y] 21
+<a>x<b><c>y</c>\r\n\t</b>z</a>\r\n [xy z] 31
+<a><b>1</b> <c>2</c></a> [1 2] 31
+<a> <b>1</b><c>2</c> </a> [ 12 ] 41
+<a> x  y <b> 1 </b> z </a> [ x  y  1  z ] 31
+<a>\r\nx\r\n<b/>\ty</a> [\nx\n\ty] 31
+<a><b> </b></a> [ ] 11
+<a> <b/> </a> [  ] 31
+<a> </a> [ ] 11
+<a>x<b/> <c/>y</a> [x y] 51
+<a><![CDATA[ ]]></a> [ ] 11
+<a><![CDATA[]]></a> [] 11
+<a xml:space="preserve"> <b/> x </a> [  x ] 31
+<a xml:space="preserve"> <b xml:space="default"> <c/> </b> x </a> [    x ] 31
+<a><!--c--> <b/></a> [ ] 31
+<a>x <!--c--> y</a> [x  y] 31
+<a b="1&#xA;2&#xA;3\t4&#xA;5"/> [] 01
+<a> </a> [ ] 11
+<a>\r\n</a> [\n] 11
+<a><?p?><?q x y ?></a> [] 21
+<?xml version="1.0"?><!--c--><a/> [] 03
+<!--c--><a/><!--d--> [] 03
+<a><c>x</c> <b/> <b/> <c>y</c></a> [x   y] 71
+<a><c>x</c> <b> </b> <c>y</c></a> [x   y] 51
+<a><c>x</c> <b> z </b> <c>y</c></a> [x  z  y] 51
+<a>x<b> <c>y</c></b></a> [x y] 21
+<a>x<b><c>y</c> </b>z</a> [xy z] 31
+<root/>\r\n
+<?xml version="1.0"?>\r\n<root2/>\r\nxml version="1.0" encoding="utf-8" 2
+<root2>t1t2<![CDATA[cd<]]><!--cm--></root2> 4 t1t2cd<
+3t1t2
+<root2><f1/><f2/>t1t2<![CDATA[cd<]]><!--cm--></root2> 0 True
+<new q="5" r="a&lt;b&gt;&amp;&quot;c'\t&#xA;.">x&lt;y&gt;&amp;"z'\r\nq</new>
+<new q="six" r="a&lt;b&gt;&amp;&quot;c'\t&#xA;."></new>1
+<new q="six" r="a&lt;b&gt;&amp;&quot;c'\t&#xA;.">abc</new>1 <root2/> <root2><f1/><f2/>t1t2<![CDATA[cd<]]><!--cm--><new q="six" r="a&lt;b&gt;&amp;&quot;c'\t&#xA;.">abc</new></root2>True
+TrueTrue<z/>
+<?xml version="1.0"?>\r\n<root2><f1/><f2/>t1t2<![CDATA[cd<]]><!--cm--><z/></root2>\r\nFalse
+1.
+<a>\r\n\t<c/>\r\n</a>\r\n
+<a>\r\n\t<c/>\r\n\t<b/>\r\n</a>\r\n
+<a>\r\n\t<z/><c/>\r\n\t<b/>\r\n</a>\r\n
+<a>\r\n\t<c/>\r\n\t<b/>\r\n\t<z/></a>\r\n
+<a>\r\n\t<c/>\r\n\t<b/>\r\n\t<z/><k q="7"/></a>\r\n<other>1</other>\r\nTrueTrue
+<a>\r\n\t<c/>\r\n\t<b/>\r\n\t<z/><k q="7"/></a> a7
+4k
+3mmTrueTrue
+4
+3460
+3m
+212z True
+z="1"<a y="2" w="ww"/>
+y2TrueTrueTrue
+<a y="3 &lt; 4" empty=""/>True
+<a empty=""/>3 < 4
+p:a a p urn:p
+xmlns:p p [xmlns] [http://www.w3.org/2000/xmlns/] urn:p
+xmlns xmlns [] [http://www.w3.org/2000/xmlns/] urn:d
+p:x x [p] [urn:p] 1
+y y [] [] 2
+b b [] [urn:d] <b xmlns="urn:d"/>
+p:c c [p] [urn:p] <p:c xmlns:p="urn:p"/>
+0
+1111 xmlns:q='urn:d' xmlns:r="urn:p"
+<p:a xmlns:p="urn:p" xmlns="urn:d" p:x="1" y="2"><b/><p:c/><s:e xmlns:s="urn:s"/><e xmlns="" xmlns:s="urn:s" s:at=""/><plain xmlns=""/><same><p:same/></same></p:a>
+<same xmlns="urn:d"><p:same xmlns:p="urn:p"/></same>
+<e xmlns="urn:x" xmlns:k="urn:k" k:v="1"/>
+11hello worldllold
+<<llo world! &lt;&lt;llo world!
+<<l|lo world!2TrueTrueTrue
+<!--two\r\nlines-->9
+<?t?>t[]
+233αTrue
+False C00CE558 XML document must have a top level element. 0 0 0 []
+False C00CE553 The following tags were not closed: a. 0 0 0 []
+False C00CE56D End tag 'b' does not match the start tag 'a'. 1 6 5 [<a></b>]
+False C00CE502 A string literal was expected, but no opening quote character was found. 1 6 5 [<a b=1/>]
+False C00CE554 Duplicate attribute. 1 17 16 [<a b='1' b='2'/>]
+False C00CE002 Reference to undefined entity 'foo'. 1 5 4 [<a>&foo;</a>]
+False C00CE556 Invalid at the top level of the document. 1 1 0 [text]
+False C00CE555 Only one top level element is allowed in an XML document. 1 6 5 [<a/><b/>]
+False C00CE56D End tag 'a' does not match the start tag 'b'. 2 8 11 [  <b></a>]
+False C00CE55E Element was not closed. 1 5 4 [<a><b]
+False C00CE506 The character '<' cannot be used in an attribute value. 1 7 6 [<a b='<'/>]
+False C00CE504 A name was started with an invalid character. 1 2 1 [<1a/>]
+False C00CE51F Invalid unicode character. 1 7 6 [<a>&#x;</a>]
+False C00CE504 A name was started with an invalid character. 1 5 4 [<a>&</a>]
+False C00CE01D Reference to undeclared namespace prefix: 'p'. 1 7 6 [<p:a/>]
+False C00CE503 Incorrect syntax was used in a comment. 1 11 10 [<a><!-- -- --></a>]
+False C00CE55C The literal string ']]>' is not allowed in element content. 1 4 3 [<a>]]></a>]
+False C00CE557 Invalid xml declaration. 1 4 3 [ <?xml version='1.0'?><a/>]
+False C00CE508 An invalid character was found in text content. 1 4 3 [<a></a>]
+False C00CE561 A comment was not closed. 1 8 7 [<a><!-- x]
+False C00CE55D Processing instruction was not closed. 1 8 7 [<a><?p x]
+False C00CE564 A CDATA section was not closed. 1 13 12 [<a><![CDATA[x]
+False C00CE560 A string literal was not closed. 1 7 6 [<a b='x]
+False C00CE505 A name contained an invalid character. 1 5 4 [<a b>]
+False C00CE509 Required white space was missing. 1 9 8 [<a b='1'c='2'/>]
+False C00CE505 A name contained an invalid character. 1 8 7 [<a></a x>]
+False C00CE55F End element was missing the character '>'. 1 6 5 [<a></a]
+False C00CE504 A name was started with an invalid character. 1 6 5 [<a></]
+False C00CE50E An invalid character was found inside an entity reference. 1 8 7 [<a>&#65</a>]
+False C00CE50D A semi colon character was expected. 1 7 6 [<a>&lt</a>]
+False C00CE556 Invalid at the top level of the document. 1 8 7 [<a></a>x]
+False C00CE557 Invalid xml declaration. 1 7 6 [<a/><?xml version='1.0'?>]
+False C00CE507 Invalid syntax for an xml declaration. 1 6 5 [<?xml?><a/>]
+False C00CE569 The 'version' attribute is required at this location. 1 7 6 [<?xml encoding='utf-8'?><a/>]
+False C00CE565 Declaration has an invalid name. 1 3 2 [<!FOO><a/>]
+False C00CE565 Declaration has an invalid name. 1 6 5 [<a><!FOO></a>]
+False C00CE553 The following tags were not closed: a. 0 0 0 []
+False C00CE552 End tag was not expected at this location. 1 3 2 [</a>]
+False C00CE55E Element was not closed. 1 2 1 [<a]
+False C00CE553 The following tags were not closed: a. 0 0 0 []
+False C00CE51C Multiple colons are not allowed in a name. 1 5 4 [<a:b:c/>]
+False C00CE027 Only a default namespace can have an empty URI. 1 16 15 [<a xmlns:p=''/>]
+False C00CE557 Invalid xml declaration. 1 6 5 [<a><?xml x?></a>]
+False C00CE57F Invalid version number. 1 16 15 [<?xml version='1.1'?><a/>]
+False C00CE579 The standalone attribute must have the value 'yes' or 'no'. 1 33 32 [<?xml version='1.0' standalone='maybe'?><a/>]
+False C00CE51C Multiple colons are not allowed in a name. 1 7 6 [<a p:q:r='1'/>]
+False C00CE568 Prefixes 'xml' and 'xmlns' are reserved for use by XML. 1 11 10 [<xmlns:a/>]
+False C00CE568 Prefixes 'xml' and 'xmlns' are reserved for use by XML. 1 4 3 [<a xmlns:xmlns='x'/>]
+0[]00False
+error: Only one top level element is allowed in an XML document.
+error: Inserting a node or its ancestor under itself is not allowed.
+error: Inserting a node or its ancestor under itself is not allowed.
+error: The parameter node is not a child of this node.
+error: Insert position node must be a Child of the node to insert under.
+error: To create nodes of type 'ELEMENT', a valid name must be specified.
+error: This operation can not be performed with a node of type ELEMENT.
+error: This operation can not be performed with a node of type DOCUMENT.
+error: An invalid character was found in text content.
+True
+error: Object doesn't support this property or method
+<r><k/></r>\r\n

@@ -1036,6 +1036,24 @@ static const struct
               {"MatchCollection", "gx_matches_class", "a RegExp's Execute"}, {"IMatchCollection2", "gx_matches_class", "a RegExp's Execute"},
               {"Match", "gx_match_class", "a RegExp's Execute"}, {"IMatch2", "gx_match_class", "a RegExp's Execute"},
               {"SubMatches", "gx_submatches_class", "a Match's SubMatches"}, {"ISubMatches", "gx_submatches_class", "a Match's SubMatches"},
+              {"JSON", "gx_json_class", NULL},
+              {"Winsock", "gx_winsock_class", NULL}, {"Socket", "gx_winsock_class", NULL},
+              {"XMLHTTP", "gx_http_class", NULL}, {"XMLHTTP30", "gx_http_class", NULL}, {"XMLHTTP60", "gx_http_class", NULL}, {"ServerXMLHTTP", "gx_http_class", NULL},
+              {"ServerXMLHTTP30", "gx_http_class", NULL}, {"ServerXMLHTTP60", "gx_http_class", NULL}, {"WinHttpRequest", "gx_http_class", NULL},
+              {"DOMDocument", "gx_domdocument_class", NULL}, {"DOMDocument26", "gx_domdocument_class", NULL}, {"DOMDocument30", "gx_domdocument_class", NULL},
+              {"DOMDocument40", "gx_domdocument_class", NULL}, {"DOMDocument60", "gx_domdocument_class", NULL},
+              {"FreeThreadedDOMDocument", "gx_domdocument_class", NULL}, {"FreeThreadedDOMDocument60", "gx_domdocument_class", NULL},
+              {"IXMLDOMDocument", "gx_domdocument_class", "New DOMDocument"}, {"IXMLDOMDocument2", "gx_domdocument_class", "New DOMDocument"},
+              {"IXMLDOMNode", "gx_domnode_class", "a DOMDocument"}, {"IXMLDOMElement", "gx_domelement_class", "a DOMDocument's createElement"},
+              {"IXMLDOMAttribute", "gx_domattribute_class", "a DOMDocument's createAttribute"},
+              {"IXMLDOMText", "gx_domtext_class", "a DOMDocument's createTextNode"}, {"IXMLDOMCDATASection", "gx_domcdata_class", "a DOMDocument's createCDATASection"},
+              {"IXMLDOMComment", "gx_domcomment_class", "a DOMDocument's createComment"},
+              {"IXMLDOMProcessingInstruction", "gx_dompi_class", "a DOMDocument's createProcessingInstruction"},
+              {"IXMLDOMDocumentType", "gx_domdoctype_class", "a DOMDocument's doctype"},
+              {"IXMLDOMDocumentFragment", "gx_domfragment_class", "a DOMDocument's createDocumentFragment"},
+              {"IXMLDOMNodeList", "gx_domnodelist_class", "a node's childNodes or selectNodes"}, {"IXMLDOMSelection", "gx_domselection_class", "a node's selectNodes"},
+              {"IXMLDOMNamedNodeMap", "gx_domnamednodemap_class", "an element's attributes"},
+              {"IXMLDOMParseError", "gx_domparseerror_class", "a DOMDocument's parseError"},
               {NULL, NULL, NULL}};
 
 /* The runtime's classes (New makes them, members go by name): their GxClass, or NULL */
@@ -1054,6 +1072,48 @@ static const char *i_rtclass(const char *name)
         if (gx_eq(name, i_LIBS[i].name))
             return i_LIBS[i].cls;
     return NULL;
+}
+
+/* (A13 V6) The run-time classes' events, numbered from 0 for each class as its C file has them */
+static const struct
+{
+    const char *cls;
+    const char *name;
+    int nargs;
+    const char *args;
+} i_LIB_EVENTS[] = {
+    {"gx_winsock_class", "Connect", 0, ""},
+    {"gx_winsock_class", "ConnectionRequest", 1, "ByVal requestID As Long"},
+    {"gx_winsock_class", "DataArrival", 1, "ByVal bytesTotal As Long"},
+    {"gx_winsock_class", "SendComplete", 0, ""},
+    {"gx_winsock_class", "SendProgress", 2, "ByVal bytesSent As Long, ByVal bytesRemaining As Long"},
+    {"gx_winsock_class", "Close", 0, ""},
+    {"gx_winsock_class", "Error", 7,
+     "ByVal Number As Integer, Description As String, ByVal Scode As Long, ByVal Source As String, ByVal HelpFile As String, ByVal HelpContext As Long, CancelDisplay As Boolean"},
+};
+
+/* Event k of the class cls: 0 it has no more */
+static int i_libevent(const char *cls, int k, const char **name, int *nargs, const char **args)
+{
+    size_t i;
+    for (i = 0; i < sizeof(i_LIB_EVENTS) / sizeof(*i_LIB_EVENTS); ++i)
+    {
+        if (strcmp(i_LIB_EVENTS[i].cls, cls) != 0 || k-- > 0)
+            continue;
+        *name = i_LIB_EVENTS[i].name;
+        *nargs = i_LIB_EVENTS[i].nargs;
+        *args = i_LIB_EVENTS[i].args;
+        return 1;
+    }
+    return 0;
+}
+
+/* WithEvents x As that: its class; NULL it has no events */
+static const char *i_eventlib(const char *name)
+{
+    const char *cls = i_rtclass(name), *s;
+    int n;
+    return cls != NULL && i_libevent(cls, 0, &s, &n, &s) ? cls : NULL;
 }
 
 /* The program has a class of that name: it is meant then (a module's or a variable's name is no class) */
@@ -1261,7 +1321,10 @@ X em_autonew(Ctx *ctx, X x, Sym *s)
 {
     if (s->autonew && i_newable(s->ty))
     {
-        x.c = ar_printf(ctx->nb, "((%s)gx_oauto((GxObj **)&%s, %s))", i_ct(s->ty), x.c, i_classof(ctx->nb, s->ty));
+        if (s->withevents)
+            x.c = ar_printf(ctx->nb, "((%s)gx_oautow((GxObj **)&%s, %s, %s__wire_%s))", i_ct(s->ty), x.c, i_classof(ctx->nb, s->ty), s->mod->name, s->name);
+        else
+            x.c = ar_printf(ctx->nb, "((%s)gx_oauto((GxObj **)&%s, %s))", i_ct(s->ty), x.c, i_classof(ctx->nb, s->ty));
         x.lv = 0;
     }
     return x;
@@ -1531,11 +1594,76 @@ static const char *i_dllarg(Ctx *ctx, Param *pm, Expr *a)
 
 /*---------------------------------------------------------------------------*/
 
+/* May e be worked out twice: names, members and elements of arrays, no call */
+static int i_twice(Ctx *ctx, const Expr *e)
+{
+    int i;
+    switch (e->kind)
+    {
+    case EX_INT:
+    case EX_NAME:
+    case EX_WITHREF:
+        return e->kind != EX_NAME || ((i_lookup(ctx, e->s, 0, 0) != NULL) && i_lookup(ctx, e->s, 0, 0)->kind != SY_PROC);
+    case EX_MEMBER:
+    case EX_UNARY:
+    case EX_PAREN:
+        return i_twice(ctx, e->a);
+    case EX_BINARY:
+        return i_twice(ctx, e->a) && i_twice(ctx, e->b);
+    case EX_CALL:
+        for (i = 0; i < e->args.n; ++i)
+            if (!i_twice(ctx, e->args.p[i]))
+                return 0;
+        return i_twice(ctx, e->a);
+    default:
+        return 0;
+    }
+}
+
+/* (A13 V6) A variable of another type for a ByRef Variant parameter: a Variant that has its value goes there (b), and
+ * what the procedure leaves in it comes back to the variable after the call (back) */
+static int i_asvariant(Ctx *ctx, Expr *a, X ax, Buf *b, Buf *back)
+{
+    X v = em_conv(ctx, ax, TY_VARIANT, a->line, a->col), t, w;
+    if (!v.ok)
+        return 0;
+    t = em_vowned(ctx, "gx_vfromi(0, GXV_EMPTY)");
+    if (v.tmp != NULL)
+        buf_printf(b, "(%s, gx_vmove(&%s, &%s), &%s)", v.c, t.tmp, v.tmp, t.tmp);
+    else
+        buf_printf(b, "(%s, gx_vset(&%s, %s), &%s)", t.c, t.tmp, v.c, t.tmp);
+    if (!i_twice(ctx, a) || (ax.ty.arr && (ax.sym == NULL || ax.sym->fixed)))
+        return 1; /* (a fixed array keeps its own) */
+    if (ax.ty.arr)
+    {
+        const char *m = em_atemp(ctx);
+        buf_printf(back, ", %s = gx_v2a(%s, %s), gx_amove(&%s, &%s)", m, t.tmp, i_nbtype(ax.ty.k), ax.c, m);
+        return 1;
+    }
+    if (ax.ty.k == TY_OBJECT)
+    {
+        w = em_objconv(ctx, em_value(TY_VARIANT, t.tmp), ax.ty, a->line, a->col);
+        if (w.ok)
+            buf_printf(back, ", gx_oset((GxObj **)&%s, (GxObj *)(%s))", ax.c, w.c);
+        return w.ok;
+    }
+    w = em_conv(ctx, em_value(TY_VARIANT, t.tmp), ax.ty.k, a->line, a->col);
+    if (!w.ok)
+        return 0;
+    if (ax.ty.k != TY_STRING)
+        buf_printf(back, ", %s = %s", ax.c, w.c);
+    else if (w.tmp != NULL)
+        buf_printf(back, ", %s, gx_smove(&%s, &%s)", w.c, ax.c, w.tmp);
+    else
+        buf_printf(back, ", gx_sset(&%s, %s)", ax.c, w.c);
+    return 1;
+}
+
 static X i_call(Ctx *ctx, Sym *ps, Vec *args, int line, int col, int want)
 {
     Proc *p = ctx->callproc != NULL ? ctx->callproc : ps->proc;
     const char *me = ctx->callme;
-    Buf b = {NULL, 0, 0};
+    Buf b = {NULL, 0, 0}, back = {NULL, 0, 0};
     int i, nargs = args != NULL ? args->n : 0;
     X x;
     Vec named = {NULL, 0, 0};
@@ -1788,6 +1916,14 @@ static X i_call(Ctx *ctx, Sym *ps, Vec *args, int line, int col, int want)
         }
         else if (ax.lv)
         {
+            if (pm->ty.k == TY_VARIANT && p->lib == NULL && (ax.ty.k != TY_VARIANT || ax.ty.arr) && ax.ty.k != TY_UDT && ax.ty.fixlen == 0)
+            {
+                if (i_asvariant(ctx, a, ax, &b, &back))
+                    continue;
+                buf_free(&b);
+                buf_free(&back);
+                return em_bad();
+            }
             if (!i_same_ty(ax.ty, pm->ty) || ax.ty.arr)
             {
                 em_err(ctx, a->line, a->col, "ByRef argument type mismatch: '%s' is %s, the argument %s", pm->name, i_tyname(pm->ty.k),
@@ -1857,6 +1993,20 @@ static X i_call(Ctx *ctx, Sym *ps, Vec *args, int line, int col, int want)
         }
     }
     buf_add(&b, ")");
+    if (back.p != NULL)
+    {
+        const char *call = ar_printf(ctx->nb, "%s", b.p);
+        buf_free(&b);
+        if (p->ret.k == TY_NONE)
+            buf_printf(&b, "(%s%s)", call, back.p);
+        else
+        {
+            int n = ++ctx->nnum;
+            buf_printf(&ctx->decls, "    %s%s _n%d;\n", i_vq(ctx), p->ret.arr ? "GxArray *" : i_ct(p->ret), n);
+            buf_printf(&b, "(_n%d = %s%s, _n%d)", n, call, back.p, n);
+        }
+        buf_free(&back);
+    }
 
     if (p->ret.arr)
     {
@@ -4141,6 +4291,56 @@ static const char *i_label(Ctx *ctx, const char *label)
 
 /*---------------------------------------------------------------------------*/
 
+/* (A13 V6) ws.GetData v[, type[, max]], ws.PeekData: the run time gives the value, v gets it. 1 it was one */
+static int i_getdata(Ctx *ctx, Expr *e, X ob, const char *name)
+{
+    static const struct
+    {
+        int k;
+        int vt;
+    } vts[] = {{TY_STRING, 8}, {TY_VARIANT, 8192 + 17}, {TY_BYTE, 17}, {TY_INTEGER, 2}, {TY_LONG, 3}, {TY_LONGLONG, 20}, {TY_SINGLE, 4}, {TY_DOUBLE, 5}, {TY_DATE, 7}, {TY_BOOLEAN, 11}};
+    X lhs, v;
+    Buf b = {NULL, 0, 0};
+    int i, vt = 0;
+    const char *cls = ob.ty.k == TY_OBJECT && ob.ty.cls == NULL ? i_rtclass(ob.ty.tname) : NULL;
+    if (cls == NULL || strcmp(cls, "gx_winsock_class") != 0)
+        return 0;
+    if (e->args.n > 3 || ((Expr *)e->args.p[0])->kind == EX_MISSING)
+    {
+        em_err(ctx, e->line, e->col, "%s takes a variable, then perhaps its type (vbString ...) and the most bytes", name);
+        return 1;
+    }
+    lhs = i_lvalue(ctx, e->args.p[0]);
+    if (!lhs.ok)
+        return 1;
+    for (i = 0; i < (int)(sizeof(vts) / sizeof(*vts)); ++i)
+        if (vts[i].k == (int)lhs.ty.k)
+            vt = vts[i].vt;
+    if (lhs.ty.arr)
+        vt = lhs.ty.k == TY_BYTE ? 8192 + 17 : 0;
+    if (vt == 0)
+    {
+        em_err(ctx, e->line, e->col, "%s gives a String, a Byte array or a number", name);
+        return 1;
+    }
+    buf_printf(&b, "gx_vfromi(%d, GXV_LONG)", vt);
+    for (i = 1; i < e->args.n; ++i)
+    {
+        Expr *a = e->args.p[i];
+        v = a->kind == EX_MISSING ? em_value(TY_VARIANT, "gx_vmissing()") : em_conv(ctx, em_ex(ctx, a), TY_VARIANT, a->line, a->col);
+        if (!v.ok)
+        {
+            buf_free(&b);
+            return 1;
+        }
+        buf_printf(&b, ", %s", v.c);
+    }
+    v = em_vowned(ctx, ar_printf(ctx->nb, "gx_ocall((GxObj *)(%s), \"%s\", 1, %d, (GxVar[]){%s})", ob.c, name, e->args.n, b.p));
+    buf_free(&b);
+    i_assign_to(ctx, lhs, v, e->line, e->col);
+    return 1;
+}
+
 static void i_call_stmt(Ctx *ctx, Stmt *st)
 {
     Expr *e = st->a;
@@ -4200,7 +4400,14 @@ static void i_call_stmt(Ctx *ctx, Stmt *st)
             }
         }
     }
-    if (e->kind == EX_CALL)
+    if (e->kind == EX_CALL && f->kind == EX_MEMBER && (gx_eq(f->s, "GetData") || gx_eq(f->s, "PeekData")) && e->args.n > 0 && i_qualified(ctx, f, &err) == NULL && !err)
+    {
+        X ob = em_object(ctx, f->a);
+        if (ob.ok && ob.ty.k == TY_OBJECT && !ob.ty.arr && i_getdata(ctx, e, ob, f->s))
+            return;
+        x = ob.ok && (ob.ty.k == TY_OBJECT || ob.ty.k == TY_VARIANT) && !ob.ty.arr ? em_objcall(ctx, ob, f->s, &e->args, 1, 0, e->line, e->col) : ob.ok ? i_callexpr(ctx, e, 0) : ob;
+    }
+    else if (e->kind == EX_CALL)
     {
         x = i_callexpr(ctx, e, 0);
     }
@@ -5272,8 +5479,11 @@ static void i_types(NBasic *nb, Module *mod)
                 if (d->withevents)
                 {
                     if (d->ty.k == TY_OBJECT && d->ty.cls == NULL && !d->ty.arr)
+                    {
                         s->wctl = i_eventctl(nb, d);    /* (A13 V4) a control's: As CommandButton */
-                    if (d->ty.k != TY_OBJECT || d->ty.arr || (d->ty.cls == NULL && s->wctl == NULL))
+                        s->wlib = s->wctl == NULL ? i_eventlib(d->ty.tname) : NULL;
+                    }
+                    if (d->ty.k != TY_OBJECT || d->ty.arr || (d->ty.cls == NULL && s->wctl == NULL && s->wlib == NULL))
                         em_err(&cc, d->line, d->col, "WithEvents takes a class or a control's type");
                     else
                         s->withevents = 1;
@@ -5665,14 +5875,19 @@ static void i_handlers(NBasic *nb, Module *mod, Buf *header, Buf *out, Buf *lits
             if (v == NULL || v->decl != d || !v->withevents)
                 continue;
             src = v->ty.cls;
-            nev = v->wctl != NULL ? i_ctlevents() : src->events.n;
+            nev = v->wctl != NULL ? i_ctlevents() : v->wlib != NULL ? (int)(sizeof(i_LIB_EVENTS) / sizeof(*i_LIB_EVENTS)) : src->events.n;
             for (k = 0; k < nev; ++k)
             {
                 const char *evname, *evargs = NULL;
                 int evn = 0;
                 const char *hname;
                 Sym *hs;
-                if (v->wctl == NULL)
+                if (v->wlib != NULL)
+                {
+                    if (!i_libevent(v->wlib, k, &evname, &evn, &evargs))
+                        break;
+                }
+                else if (v->wctl == NULL)
                 {
                     evname = ((Proc *)src->events.p[k])->name;
                     evn = ((Proc *)src->events.p[k])->params.n;
@@ -5699,6 +5914,11 @@ static void i_handlers(NBasic *nb, Module *mod, Buf *header, Buf *out, Buf *lits
                 {
                     Ctx cc;
                     i_constctx(&cc, nb, mod);
+                    if (v->wlib != NULL)
+                    {
+                        em_err(&cc, h->line, h->col, "%s takes %s", hname, evn == 0 ? "no parameters" : ar_printf(nb, "(%s)", evargs));
+                        continue;
+                    }
                     em_err(&cc, h->line, h->col, "the handler %s must be a Sub with the %d parameters of the Event", hname, evn);
                     continue;
                 }

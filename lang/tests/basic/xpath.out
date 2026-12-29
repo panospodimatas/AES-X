@@ -1,0 +1,194 @@
+/ => /
+/* => shop#0
+/shop/part => part#1 part#2 part#8
+part =>
+//part => part#1 part#2 part#4 part#6 part#8
+shop//part => part#1 part#2 part#4 part#6 part#8
+//box/part => part#4 part#6
+//box//part => part#4 part#6
+//part[1] => part#1 part#4 part#6
+(//part)[1] => part#1
+(//part)[last()] => part#8
+//part[last()] => part#4 part#6 part#8
+/shop/*[2] => part#2
+/shop/*[position()=2] => part#2
+/shop/*[position()<3] => part#1 part#2
+//part[@price] => part#1 part#2 part#4 part#6
+//part[@price='10'] => part#1
+//part[@price>2] => part#1 part#2 part#4
+//part[not(@price)] => part#8
+//part[@old and @price<5] => part#2
+//part[@old or @price=7] => part#2 part#4
+//@price => @price=10 @price=2.5 @price=7 @price=-1
+//@* => @id=0 @xml:lang=en-GB @id=1 @price=10 @id=2 @price=2.5 @old=y @id=3 @id=4 @price=7 @id=5 @id=6 @price=-1 @id=7 @id=8 @id=9 @p:k=v @id=10 @id=11
+//part/@id => @id=1 @id=2 @id=4 @id=6 @id=8
+//part[@price>5]/@id => @id=1 @id=4
+//@id[.>8] => @id=9 @id=10 @id=11
+//text() => [bolt] [nut] [pin] [a ] [big] [ one] [far] [ 12 ] [x] [<y>]
+//comment() => [c1] [c2]
+//processing-instruction() => [now]
+//processing-instruction('go') => [now]
+//processing-instruction('stay') =>
+//node()[self::comment()] => [c1] [c2]
+//b/.. => part#6
+//b/../.. => box#5
+//b/ancestor::* => shop#0 box#3 box#5 part#6
+//b/ancestor::box[1] => box#5
+//b/ancestor-or-self::*[2] => part#6
+//b/ancestor::node() => / shop#0 box#3 box#5 part#6
+//part[@id=4]/following::* => box#5 part#6 b#7 part#8 p:part#9 text#10 text#11
+//part[@id=8]/preceding::* => part#1 part#2 box#3 part#4 box#5 part#6 b#7
+//part[@id=8]/preceding::*[1] => b#7
+//part[@id=8]/preceding-sibling::* => part#1 part#2 box#3
+//part[@id=8]/preceding-sibling::*[1] => box#3
+//part[@id=2]/following-sibling::part => part#8
+//box/descendant::part => part#4 part#6
+//box/descendant-or-self::box => box#3 box#5
+//part|//box => part#1 part#2 box#3 part#4 box#5 part#6 part#8
+//box|//part|//box => part#1 part#2 box#3 part#4 box#5 part#6 part#8
+//b|/shop|//part[1] => shop#0 part#1 part#4 part#6 b#7
+//part[.='nut'] => part#2
+//part[text()='nut'] => part#2
+//part[contains(.,'i')] => part#4 part#6
+//part[starts-with(.,'b')] => part#1
+//*[string-length(name())=3] => box#3 box#5
+//*[local-name()='part'] => part#1 part#2 part#4 part#6 part#8 p:part#9
+//q:part => p:part#9
+//q:* => p:part#9
+//*[namespace-uri()='urn:p'] => p:part#9
+//@q:k => @p:k=v
+//z:part => refused
+//part[b] => part#6
+//part[b/@id=7] => part#6
+//box[part] => box#3 box#5
+//box[part/@price>5] => box#3
+//box[count(part)=1] => box#3 box#5
+//*[@id=//box/@id] => box#3 box#5
+//part[@price=//part[2]/@price] => part#2
+/shop/box/box/part/b/text() => [big]
+./shop => shop#0
+././/b => b#7
+/shop/. => shop#0
+//part[@id mod 2=0] => part#2 part#4 part#6 part#8
+//part[position() mod 2=1] => part#1 part#4 part#6 part#8
+//*[@id=3+4] => b#7
+//*[@id=2*4] => part#8
+//*[@id=8 div 2] => part#4
+//*[@id=-(-6)] => part#6
+//*[@id!=3 and @id<6] => shop#0 part#1 part#2 part#4 box#5
+child::shop/child::part => part#1 part#2 part#8
+/descendant::part[3] => part#4
+//part[lang('en')] => part#1 part#2 part#4 part#6 part#8
+//part[lang('fr')] =>
+/shop/part[2]/@old/.. => part#2
+//@old/parent::part => part#2
+/*/*/* => part#4 box#5
+//part[position()=last()-1] => part#2
+//box/*[last()] => box#5 part#6
+//part[string(@price)='7'] => part#4
+//part[number(@price)>6] => part#1 part#4
+//part[@price][2] => part#2
+//*[*] => shop#0 box#3 box#5 part#6
+//*[not(*)][3] => part#8
+//*[self::part or self::box][@id>4] => box#5 part#6 part#8
+id('1') => refused
+//div =>
+//mod =>
+/shop/text[. = 12] => text#10
+//part[normalize-space(.)='a big one'] => part#6
+ // part [ @id = 1 ]  => part#1
+//part[@price = 10 or not(@price)] => part#1 part#8
+//part[boolean(@old)] => part#2
+//*[.=''] => part#8
+// => refused
+part[ => refused
+//part[] => refused
+//part) => refused
+count(//part) => refused
+1+1 => refused
+'x' => refused
+//part[foo()] => refused
+//part[contains(.)] => refused
+bad::part => refused
+//part[@] => refused
+$v => refused
+//*[1 = ] => refused
+/shop/part[2.0] => part#2
+//part[1.5] =>
+count(//part)=6 => False
+count(//part)=5 => True
+sum(//part/@price)=18.5 => True
+string(//part)='bolt' => True
+string(1.50)='1.5' => True
+string(100)='100' => True
+string(1 div 0)='Infinity' => True
+string(-1 div 0)='-Infinity' => True
+string(number('x'))='NaN' => True
+string(-0)='0' => True
+string(1 div 3)='0.3333333333333333' => True
+string(0.1+0.2)='0.30000000000000004' => True
+string(-0.00001)='-0.00001' => True
+string(1000000000000)='1000000000000' => True
+string(true())='true' => True
+concat('a','b',1)='ab1' => True
+substring('12345',2,3)='234' => True
+substring('12345',2)='2345' => True
+substring('12345',1.5,2.6)='234' => True
+substring('12345',0,3)='12' => True
+substring('12345',0 div 0,3)='' => True
+substring('12345',-42,1 div 0)='12345' => True
+substring-before('1999/04','/')='1999' => True
+substring-after('1999/04','/')='04' => True
+substring-after('x','/')='' => True
+translate('bar','abc','ABC')='BAr' => True
+translate('--aaa--','abc-','ABC')='AAA' => True
+normalize-space('  a  b ')='a b' => True
+string-length('abc')=3 => True
+string-length()>0 => True
+floor(-1.5)=-2 => True
+ceiling(-1.5)=-1 => True
+round(2.5)=3 => True
+round(-2.5)=-2 => True
+5 mod 2=1 => True
+5 mod -2=1 => True
+-5 mod 2=-1 => True
+1.5 mod 0.5=0 => True
+'1'=1 => True
+'a'='a' => True
+'a'<'b' => False
+true()='x' => True
+false()='' => True
+1<2 and 2<3 => True
+1>2 or 2>1 => True
+not(1=1) => False
+3-1=2 => True
+3 -1=2 => True
+2*3+4=10 => True
+2+3*4=14 => True
+(2+3)*4=20 => True
+10 div 4=2.5 => True
+//part='nut' => True
+//part!='nut' => True
+//part>5 => False
+//@price>9 => True
+//@price<0 => True
+//box=//part => True
+//none=//part => False
+//none='' => False
+boolean('') => False
+boolean('0') => True
+boolean(0) => False
+name(//b)='b' => True
+local-name(/*)='shop' => True
+name()='shop' => True
+namespace-uri(//q:part)='urn:p' => True
+position()=1 => True
+last()=1 => True
+number('  12 ')=12 => True
+number('1e3')=1000 => False
+number('-.5')=-0.5 => True
+number('+5')=5 => False
+number('')=0 => False
+number(true())=1 => True
+contains('abc','') => True
+starts-with('abc','') => True

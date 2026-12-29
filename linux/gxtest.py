@@ -167,8 +167,10 @@ def cases(target):
         return [bas] + ([os.path.join(folder, x) for x in m.group(1).split()] if m else [])
 
     def only(files):
-        m = re.search(r"(?m)^' only: (windows|linux|web|gemx)", '\n'.join(read(f) for f in files))
-        return m and m.group(1) != target.split('-')[0]     # (a test for one system alone: linux, web, gemx ...)
+        text, name = '\n'.join(read(f) for f in files), target.split('-')[0]
+        m = re.search(r"(?m)^' only: (windows|linux|web|gemx)", text)
+        n = re.search(r"(?m)^' not: ([a-z ]+)", text)       # (what that system cannot do, as Pascal's "// not:")
+        return m and m.group(1) != name or n and name in n.group(1).split()     # (one system alone: linux, web, gemx ...)
     for bas in sorted(glob.glob(os.path.join(b, '*.bas'))):
         out = bas[:-4] + '.out'
         srcs = modules(bas, b)
@@ -191,9 +193,11 @@ def cases(target):
                             out=out, hidden=m.group(1) if m else '1', both=True))
     for vbp in sorted(glob.glob(os.path.join(b, 'vb6', '*', '*.vbp'))):
         out = os.path.join(os.path.dirname(vbp), os.path.basename(vbp)[:-4] + '.out')
+        its = [g for x in ('bas', 'frm') for g in glob.glob(os.path.join(os.path.dirname(vbp), '*.' + x))]
+        m = re.search(r"(?m)^' hidden: (\d+)", '\n'.join(read(g) for g in its))
         if os.path.exists(out) and not only(glob.glob(os.path.join(os.path.dirname(vbp), '*.bas')) +
                                             glob.glob(os.path.join(os.path.dirname(vbp), '*.frm'))):
-            got.append(Case('basic-gui', 'bas-vb6-' + os.path.basename(vbp)[:-4], vbp=vbp, out=out, hidden='1', both=True))
+            got.append(Case('basic-gui', 'bas-vb6-' + os.path.basename(vbp)[:-4], vbp=vbp, out=out, hidden=m.group(1) if m else '1', both=True))
     return got
 
 

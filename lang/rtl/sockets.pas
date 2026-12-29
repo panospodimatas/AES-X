@@ -4,7 +4,7 @@ unit sockets;
   fpConnect, fpSend ...), Internet addresses as text and back. A socket is a number, not a SysUtils file handle on
   Windows: CloseSocket closes it. A call that fails gives -1 and SocketError says why (Esock... constants).
 
-  The calls are nprt's npsock.c: the system's own on Linux, BSD and GemX, Winsock 2 on Windows (loaded and started
+  The calls are gxrt's gxsock.c: the system's own on Linux, BSD and GemX, Winsock 2 on Windows (loaded and started
   at the first call). The web page and the Atari have no sockets: every call fails there; the address routines work
   everywhere. The numbers (AF_INET, SO_REUSEADDR ...) are sockconst.inc's, from the systems' own headers.
 

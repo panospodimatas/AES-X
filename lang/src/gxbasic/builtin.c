@@ -486,6 +486,19 @@ static const struct
             /* (A13 V6) the Scripting Runtime's */
             {"ForReading", 1, TY_LONG}, {"ForWriting", 2, TY_LONG}, {"ForAppending", 8, TY_LONG}, {"TristateTrue", -1, TY_LONG},
             {"TristateFalse", 0, TY_LONG}, {"TristateMixed", -2, TY_LONG}, {"TristateUseDefault", -2, TY_LONG}, {"BinaryCompare", 0, TY_LONG},
+            {"NODE_ELEMENT", 1, TY_LONG}, {"NODE_ATTRIBUTE", 2, TY_LONG}, {"NODE_TEXT", 3, TY_LONG}, {"NODE_CDATA_SECTION", 4, TY_LONG},
+            {"NODE_ENTITY_REFERENCE", 5, TY_LONG}, {"NODE_ENTITY", 6, TY_LONG}, {"NODE_PROCESSING_INSTRUCTION", 7, TY_LONG}, {"NODE_COMMENT", 8, TY_LONG},
+            {"NODE_DOCUMENT", 9, TY_LONG}, {"NODE_DOCUMENT_TYPE", 10, TY_LONG}, {"NODE_DOCUMENT_FRAGMENT", 11, TY_LONG}, {"NODE_NOTATION", 12, TY_LONG},
+            {"HTTPREQUEST_SETCREDENTIALS_FOR_SERVER", 0, TY_LONG}, {"HTTPREQUEST_SETCREDENTIALS_FOR_PROXY", 1, TY_LONG},
+            {"WinHttpRequestOption_UserAgentString", 0, TY_LONG}, {"WinHttpRequestOption_SslErrorIgnoreFlags", 4, TY_LONG}, {"WinHttpRequestOption_EnableRedirects", 6, TY_LONG},
+            {"sckClosed", 0, TY_LONG}, {"sckOpen", 1, TY_LONG}, {"sckListening", 2, TY_LONG}, {"sckConnectionPending", 3, TY_LONG}, {"sckResolvingHost", 4, TY_LONG},
+            {"sckHostResolved", 5, TY_LONG}, {"sckConnecting", 6, TY_LONG}, {"sckConnected", 7, TY_LONG}, {"sckClosing", 8, TY_LONG}, {"sckError", 9, TY_LONG},
+            {"sckTCPProtocol", 0, TY_LONG}, {"sckUDPProtocol", 1, TY_LONG}, {"sckInvalidPropertyValue", 380, TY_LONG}, {"sckBadState", 40006, TY_LONG},
+            {"sckInvalidArg", 40014, TY_LONG}, {"sckUnsupported", 40018, TY_LONG}, {"sckWouldBlock", 10035, TY_LONG}, {"sckMsgTooBig", 10040, TY_LONG},
+            {"sckAddressInUse", 10048, TY_LONG}, {"sckAddressNotAvailable", 10049, TY_LONG}, {"sckNetworkSubsystemFailed", 10050, TY_LONG}, {"sckNetworkUnreachable", 10051, TY_LONG},
+            {"sckNetReset", 10052, TY_LONG}, {"sckConnectAborted", 10053, TY_LONG}, {"sckConnectionReset", 10054, TY_LONG}, {"sckNoBufferSpace", 10055, TY_LONG},
+            {"sckNotConnected", 10057, TY_LONG}, {"sckSocketShutdown", 10058, TY_LONG}, {"sckTimedout", 10060, TY_LONG}, {"sckConnectionRefused", 10061, TY_LONG},
+            {"sckHostNotFound", 11001, TY_LONG},
             {"TextCompare", 1, TY_LONG}, {"DatabaseCompare", 2, TY_LONG}, {"WindowsFolder", 0, TY_LONG}, {"SystemFolder", 1, TY_LONG},
             {"TemporaryFolder", 2, TY_LONG}, {"StdIn", 0, TY_LONG}, {"StdOut", 1, TY_LONG}, {"StdErr", 2, TY_LONG},
             {NULL, 0, 0}},
@@ -2128,12 +2141,27 @@ X em_builtin(Ctx *ctx, const char *name, char suffix, Vec *args, int line, int c
         return x;
     }
 
+    if (suffix == 0 && args == NULL && gx_eq(name, "JSON"))
+    {
+        /* The class's one object: JSON.Parse(...) without a New */
+        Ty t;
+        *found = 1;
+        memset(&t, 0, sizeof(t));
+        t.k = TY_OBJECT;
+        t.tname = "JSON";
+        return em_oowned(ctx, "gx_oref(gx_json())", t);
+    }
+
     for (i = 0; i_NEVER[i] != NULL; ++i)
     {
         if (gx_eq(name, i_NEVER[i]))
         {
             /* (gxBasic's own classes of the same names) */
-            static const char *own[] = {"Scripting.Dictionary", "Dictionary", "Scripting.FileSystemObject", "FileSystemObject", "VBScript.RegExp", "RegExp", NULL};
+            static const char *own[] = {"Scripting.Dictionary", "Dictionary", "Scripting.FileSystemObject", "FileSystemObject", "VBScript.RegExp", "RegExp",
+                                        "MSXML2.DOMDocument", "DOMDocument", "MSXML2.DOMDocument.3.0", "DOMDocument", "MSXML2.DOMDocument.6.0", "DOMDocument", "Microsoft.XMLDOM", "DOMDocument",
+                                        "MSXML2.XMLHTTP", "XMLHTTP", "MSXML2.XMLHTTP.3.0", "XMLHTTP", "MSXML2.XMLHTTP.6.0", "XMLHTTP", "Microsoft.XMLHTTP", "XMLHTTP",
+                                        "MSXML2.ServerXMLHTTP", "ServerXMLHTTP", "MSXML2.ServerXMLHTTP.6.0", "ServerXMLHTTP", "WinHttp.WinHttpRequest.5.1", "WinHttpRequest",
+                                        "MSWinsock.Winsock", "Winsock", "MSWinsock.Winsock.1", "Winsock", NULL};
             const Expr *id = args != NULL && args->n > 0 ? args->p[0] : NULL;
             int k;
             *found = 1;

@@ -274,6 +274,19 @@ static int i_names(const char *text, const char *word)
 
 /*---------------------------------------------------------------------------*/
 
+/* A type library whose classes gxBasic has itself */
+static int i_ownlib(const char *value)
+{
+    static const char *const libs[] = {"scrrun.dll", "vbscript.dll", "msxml", "winhttp", NULL};
+    int i;
+    for (i = 0; libs[i] != NULL; ++i)
+        if (i_names(value, libs[i]))
+            return 1;
+    return 0;
+}
+
+/*---------------------------------------------------------------------------*/
+
 void vbimport_project(VBImport *im, const char *text, uint32_t size)
 {
     char *utf = i_decode(im, text, size), *line;
@@ -314,9 +327,13 @@ void vbimport_project(VBImport *im, const char *text, uint32_t size)
         {
             i_note(im, "the project: a VB6 %s project, imported as a program", value);
         }
-        else if (gx_eq(key, "Reference") && (i_names(value, "scrrun.dll") || i_names(value, "vbscript.dll")))
+        else if (gx_eq(key, "Reference") && i_ownlib(value))
         {
-            /* (A13 V6) Dictionary, FileSystemObject and RegExp are gxBasic's own */
+            /* (A13 V6) Dictionary, FileSystemObject, RegExp, DOMDocument, XMLHTTP and WinHttpRequest are gxBasic's own */
+        }
+        else if (gx_eq(key, "Object") && (i_names(value, "mswinsck.ocx") || i_names(value, "comdlg32.ocx")))
+        {
+            /* Winsock and CommonDialog: objects of the form's code */
         }
         else if (gx_eq(key, "Reference") && !im->noted_refs)
         {
@@ -618,7 +635,7 @@ struct _fout_t
     VBImport *im;
     const char *file;
     SList names;   /* given so far */
-    SList dialogs; /* the CommonDialogs: objects of the form's code */
+    SList dialogs; /* the CommonDialogs' and Winsocks' declarations: objects of the form's code */
     int noted_frx;
 };
 
@@ -748,6 +765,16 @@ static void i_color(XfmObj *o, const Ctl *c, const char *key, const char *name)
     else
         snprintf(b, sizeof(b), "$%08lX", n);
     xfm_set(o, name, b);
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* A control that is an object of the form's code: its declaration */
+static void i_declare(FOut *f, const char *format, const char *name)
+{
+    char b[400];
+    snprintf(b, sizeof(b), format, name);
+    i_add(&f->dialogs, i_strdup(b));
 }
 
 /*---------------------------------------------------------------------------*/
@@ -882,8 +909,19 @@ static void i_controls(FOut *f, XfmObj *parent, Ctl **items, int n)
         else if (gx_eq(c->type, "MSComDlg.CommonDialog"))
         {
             /* Not a control: gxBasic's CommonDialog object, declared in the form's code */
-            i_add(&f->dialogs, i_strdup(c->name));
+            i_declare(f, "Private %s As New CommonDialog", c->name);
             i_note(f->im, "%s: %s: the CommonDialog is gxBasic's object (Private %s As New CommonDialog)", f->file, c->name, c->name);
+        }
+        else if (gx_eq(c->type, "MSWinsockLib.Winsock") && i_prop(c, "Index") == NULL)
+        {
+            /* (A13 V6) Nor is it one here: the run time's Winsock, its events the form's code's */
+            static const char *const props[] = {"Protocol", "RemoteHost", "RemotePort", "LocalPort", NULL};
+            int k;
+            i_declare(f, "Private WithEvents %s As New Winsock", c->name);
+            i_note(f->im, "%s: %s: the Winsock is gxBasic's object (Private WithEvents %s As New Winsock)", f->file, c->name, c->name);
+            for (k = 0; props[k] != NULL; ++k)
+                if (i_prop(c, props[k]) != NULL)
+                    i_note(f->im, "%s: %s: set its %s in Form_Load (%s)", f->file, c->name, props[k], i_prop(c, props[k]));
         }
         else
         {
@@ -996,7 +1034,7 @@ static void i_timers(FOut *f, XfmObj *form, Ctl *c)
 
 /*---------------------------------------------------------------------------*/
 
-/* The form's code, its CommonDialogs declared after its Attribute and Option lines */
+/* The form's code, its CommonDialogs and Winsocks declared after its Attribute and Option lines */
 static void i_dialogs(Buf *out, const char *code, const SList *dialogs)
 {
     const char *at = code, *nl = strstr(code, "\r\n") != NULL ? "\r\n" : "\n";
@@ -1013,7 +1051,7 @@ static void i_dialogs(Buf *out, const char *code, const SList *dialogs)
     }
     buf_addn(out, code, (size_t)(at - code));
     for (i = 0; i < dialogs->n; ++i)
-        buf_printf(out, "Private %s As New CommonDialog%s", dialogs->p[i], nl);
+        buf_printf(out, "%s%s", dialogs->p[i], nl);
     if (dialogs->n > 0)
         buf_add(out, nl);
     buf_add(out, at);

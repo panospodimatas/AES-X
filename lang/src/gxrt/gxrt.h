@@ -460,6 +460,31 @@ extern const GxClass gx_regexp_class;
 extern const GxClass gx_matches_class;
 extern const GxClass gx_match_class;
 extern const GxClass gx_submatches_class;
+/* JSON.Parse, JSON.Stringify (gxjson.c); gx_json: the name JSON alone */
+extern const GxClass gx_json_class;
+GxObj *gx_json(void);
+/* MSXML's DOMDocument and what it gives (gxxml.c) */
+extern const GxClass gx_domdocument_class;
+extern const GxClass gx_domnode_class; /* (every node is one) */
+extern const GxClass gx_domelement_class;
+extern const GxClass gx_domattribute_class;
+extern const GxClass gx_domtext_class;
+extern const GxClass gx_domcdata_class;
+extern const GxClass gx_domcomment_class;
+extern const GxClass gx_dompi_class;
+extern const GxClass gx_domdoctype_class;
+extern const GxClass gx_domfragment_class;
+extern const GxClass gx_domnodelist_class;
+extern const GxClass gx_domselection_class;
+extern const GxClass gx_domnamednodemap_class;
+extern const GxClass gx_domparseerror_class;
+/* XMLHTTP, ServerXMLHTTP, WinHttpRequest (gxhttp.c) */
+extern const GxClass gx_http_class;
+/* Winsock, Socket (gxwinsock.c). gx_sockets_poll raises the events of those there are, and says how many; a program with
+ * forms calls it from its loop while gx_sockets_fn's last on was 1 */
+extern const GxClass gx_winsock_class;
+int32_t gx_sockets_poll(void);
+extern void (*gx_sockets_fn)(int32_t on);
 GxObj *gx_font_of(GxObj *ctl);              /* a control's Font: its FontName, FontSize ..., read and set there */
 void gx_font_give(GxObj *font, GxObj *ctl); /* Set ctl.Font = font: 13 when it is no font */
 
@@ -664,6 +689,7 @@ void gx_oset(GxObj **dst, GxObj *src);
 void gx_omove(GxObj **dst, GxObj **src);
 GxObj *gx_ochk(GxObj *o);
 GxObj *gx_oauto(GxObj **o, const GxClass *cls);
+GxObj *gx_oautow(GxObj **o, const GxClass *cls, void (*wire)(GxObj **, GxObj *)); /* (A13 V6) WithEvents x As New C */
 GxObj *gx_ocast(GxObj *o, const GxClass *cls);
 gxbool gx_typeof(GxObj *o, const GxClass *cls);
 gxbool gx_typeofs(GxObj *o, const char *name); /* VB6's own kinds: "TextBox", "Control", "Form", "Picture" ... */

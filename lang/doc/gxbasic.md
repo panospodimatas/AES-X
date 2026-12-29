@@ -8,7 +8,8 @@ FreeBSD, NetBSD, the web, GemX and Atari TOS too: the sections near the end say
 what differs there.
 There is no COM, now or later: no OCX controls, no `CreateObject`, no type
 libraries. The classes VB6 programs used most through it, `Dictionary`,
-`FileSystemObject` and `RegExp`, are gxBasic's own.
+`FileSystemObject`, `RegExp`, `DOMDocument`, `XMLHTTP` and `Winsock`, are
+gxBasic's own.
 
 It is one IDE and one bundle: the same AESBuilder folder builds C and BASIC
 projects, for x64, x86 and arm64.
@@ -53,8 +54,9 @@ gxBasic compiles VB6 code as it is. Among what it has:
   defaults, `ParamArray`, `ByVal` and `ByRef`, named arguments (`unit:="cm"`).
 - **Classes:** `.cls` modules, `New`, `Set`, `Nothing`, `Is`, `TypeOf`,
   `Class_Initialize` / `Class_Terminate`, events (`Event`, `RaiseEvent`,
-  `WithEvents`), `Implements`, the `Collection`, and `Dictionary`,
-  `FileSystemObject` and `RegExp` (below).
+  `WithEvents`, `As New` too), `Implements`, the `Collection`, and `Dictionary`,
+  `FileSystemObject`, `RegExp`, `JSON`, `DOMDocument`, `XMLHTTP` and `Winsock`
+  (below).
 - **Files:** `Open` for Input, Output, Append, Binary and Random; `Print #`,
   `Write #`, `Input #`, `Line Input #`, `Width #`, `Get` and `Put` (records of
   Types too), `Lock` and `Unlock`, `Seek`, `EOF`, `LOF`, `Dir`, `Kill`, `Name`,
@@ -504,6 +506,101 @@ Debug.Print re.Replace("ann@example.org", "$2: $1")
   to 5021. As there, a repeat inside a repeat (`(a+)+$`) can take very long on a
   text that does not match.
 
+## JSON, XML, the web and sockets
+
+VB6 programs took these from MSXML, WinHTTP and the Winsock control. In gxBasic
+they are part of the language, on every system, and need nothing installed.
+
+```vb
+Dim o As Dictionary, item As Variant
+Set o = JSON.Parse("{""name"": ""Ann"", ""tags"": [1, 2.5, null]}")
+Debug.Print o("name")
+For Each item In o("tags")
+    Debug.Print TypeName(item)
+Next
+o("age") = 31
+Debug.Print JSON.Stringify(o, 2)        ' indented by 2; without it, on one line
+```
+
+- **`JSON`** (VB6 had none): `Parse` gives a `Dictionary` for `{}` (its keys in
+  their order), a `Collection` for `[]`, a String, a Long, LongLong or Double,
+  a Boolean or Null. `Stringify` takes those, arrays and dates. A text that is wrong is an error that says where.
+
+```vb
+Dim doc As New DOMDocument, e As IXMLDOMElement
+If Not doc.loadXML("<shop><item price='3'>tea</item></shop>") Then Debug.Print doc.parseError.reason
+For Each e In doc.selectNodes("//item[@price < 5]")
+    Debug.Print e.Text & ": " & e.getAttribute("price")
+Next
+Set e = doc.createElement("item")
+e.setAttribute "price", 4
+e.Text = "coffee"
+doc.documentElement.appendChild e
+doc.Save "shop.xml"
+```
+
+- **`DOMDocument`** (`DOMDocument60` and MSXML's other names too) and its nodes,
+  `IXMLDOMNode`, `IXMLDOMElement`, `IXMLDOMNodeList` and the rest, with MSXML 6's
+  members, results and error texts: `loadXML`, `Load` (a file, an http or https
+  address, bytes), `Save`, `xml`, `create...`, `appendChild`, `insertBefore`,
+  `selectNodes` and `selectSingleNode` with all of XPath 1.0 (`SelectionNamespaces`
+  by `setProperty`), `parseError`. Files in UTF-8, UTF-16, the Windows, ISO and
+  KOI8 sets are read and written.
+- There are no DTDs (MSXML 6 refuses them as well: `ProhibitDTD`), schemas or
+  XSLT, and a document is read at once: `async` is there, its events are not.
+
+```vb
+Dim http As New XMLHTTP
+http.Open "GET", "https://example.org/data.json", False
+http.setRequestHeader "Accept", "application/json"
+http.send
+If http.Status = 200 Then Set o = JSON.Parse(http.responseText)
+```
+
+- **`XMLHTTP`, `ServerXMLHTTP` and `WinHttpRequest`** are one class, with the
+  members of all three. A request is made as `send` is called, and `send` ends
+  with the answer: an `Open` for later (`True`) waits too, and there is no
+  `onreadystatechange`. It follows redirects (never from https to http), keeps
+  the cookies a server gives this object, and takes a user and password, or
+  `SetCredentials`. `responseBody` is a Byte array, `responseXML` a
+  `DOMDocument`. `SetTimeouts` is in milliseconds.
+- For https a server's certificate is always checked, by Windows, and elsewhere
+  by the system's OpenSSL with its certificates: there is no way to turn that
+  off, and `Option(4)` is refused.
+
+```vb
+Private WithEvents ws As New Winsock
+
+Private Sub Form_Load()
+    ws.Connect "example.org", 7
+End Sub
+
+Private Sub ws_Connect()
+    ws.SendData "hello"
+End Sub
+
+Private Sub ws_DataArrival(ByVal bytesTotal As Long)
+    Dim s As String
+    ws.GetData s                ' a String, a Byte array or a number: what the variable is
+    Debug.Print s
+End Sub
+```
+
+- **`Winsock`** (`Socket` is another name) is the control's object without a
+  control: `WithEvents ws As New Winsock` in a form or a class, with `Connect`,
+  `Listen`, `Accept`, `Bind`, `Close`, `SendData`, `GetData`, `PeekData`, `State`
+  and the rest, TCP and UDP, and its events. They come while the window waits,
+  and in a program without one as it calls `DoEvents`. There are no control
+  arrays of them: a server keeps a class with a `WithEvents` each, in a
+  Collection.
+- `Listen` answers on every network the computer has, and Windows' firewall asks
+  about it; after `ws.Bind 1001, "127.0.0.1"` only this computer can connect.
+- **Text goes and comes as UTF-8** (VB6's as ANSI); a character that arrives in
+  two halves waits for its other half. Send a Byte array for anything else.
+- On the web, requests go the browser's way (the other site must allow the page's,
+  by CORS), and there are no sockets. An Atari has no network here: both are an
+  error that says so.
+
 ## VB6's toolbox in gxBasic
 
 The 20 controls of VB6's toolbox, and what gxBasic has for each (its own members;
@@ -571,8 +668,9 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (dst As Any,
   have them, two to a character. Bytes that make half a character are kept as
   `ChrB` gives them.
 - **No COM:** no OCX controls, `CreateObject`, `GetObject` or type libraries.
-  The importer leaves them out and says so (`Dictionary`, `FileSystemObject` and
-  `RegExp` need none of it: write `New` for `CreateObject`). `CallByName` calls the program's own
+  The importer leaves them out and says so (`Dictionary`, `FileSystemObject`,
+  `RegExp`, `DOMDocument`, `XMLHTTP` and `Winsock` need none of it: write `New`
+  for `CreateObject`). `CallByName` calls the program's own
   classes, forms and controls.
 - **Decimal** (`CDec`) adds, subtracts, multiplies, divides and compares with
   VB6's 28 digits; `Format`, `Round`, `Int` and the other functions of numbers
@@ -717,7 +815,8 @@ the debugger. What it does there, where it differs from Windows:
 - each `.frm` becomes a `.xfm` (its controls where VB6 had them, twips as
   pixels) and a `.frm` with its code;
 - modules and classes are copied as they are;
-- menus, timers, control arrays and CommonDialogs come over, and PictureBoxes,
+- menus, timers, control arrays, CommonDialogs and Winsocks (as objects of the
+  form's code) come over, and PictureBoxes,
   Images, Shapes, DriveListBoxes, DirListBoxes and FileListBoxes with their
   colours, Shape, Stretch and Pattern (a PictureBox that holds controls becomes
   a layout);

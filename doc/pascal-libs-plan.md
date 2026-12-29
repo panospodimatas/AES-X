@@ -195,7 +195,7 @@ Google and Office APIs, GTK, the MySQL, PostgreSQL and Oracle units.
   `lang\src\third\third.py` (lang\build.ps1 has the same for Windows). Tests that print FPC's `sLineBreak`
   (CR LF on Windows, LF elsewhere) show it as `<EOL>` or count it as one LF, so one `.out` serves every target.
 - 2026-12-24: `sockets` and `ssockets` (TInetSocket, TInetServer, TUnixSocket, TUnixServer, TSocketHandler), their C in
-  `lang\src\nprt\npsock.c` (Winsock loaded at the first call: no program's link line changes). The numbers are in
+  `lang\src\gxrt\gxsock.c` (Winsock loaded at the first call: no program's link line changes). The numbers are in
   `lang\rtl\sockconst.inc`, made by `lang\tools\sockconst.py` from every kit's own C headers, because they differ:
   32-bit Linux with 64-bit time alone (riscv32, GemX's musl) has its own SO_RCVTIMEO, and FPC's NetBSD table is an
   older NetBSD's. Tests sockaddr1, sockets1, ssockets1 print what FPC prints; the address routines read 120,000
@@ -209,7 +209,7 @@ Google and Office APIs, GTK, the MySQL, PostgreSQL and Oracle units.
   All of it run on Windows (134), Linux x64 (153), the web (141), TOS (144); the six new tests also on FreeBSD x64,
   NetBSD riscv64 and Linux riscv32.
 - 2026-12-26: `fphttpclient` with `sslsockets`, `opensslsockets`, `sslbase`, `httpdefs` (EHTTP alone), `uriparser` and
-  `httpprotocol`; the TLS in `lang\src\nprt\nptls.c` (Schannel, or OpenSSL 1.1 and 3 through dlopen; memory buffers, so
+  `httpprotocol`; the TLS in `lang\src\gxrt\gxtls.c` (Schannel, or OpenSSL 1.1 and 3 through dlopen; memory buffers, so
   time limits and MSG_NOSIGNAL stay SSockets'). Not WinHTTP as planned: one client behaves alike on every system.
   Certificates are checked unless VerifySSLCertificate is False (FPC checks none); what else differs is in
   fphttpclient.pas's head. Tests httpclient1, uri1, httpprotocol1, classesmore1 print what FPC prints; httpclient2 is

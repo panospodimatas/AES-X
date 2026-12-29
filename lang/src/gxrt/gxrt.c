@@ -4,6 +4,7 @@
  */
 
 #include "gxrt.h"
+#include "gxnet.h"
 #include "gxrt.inl"
 #include <math.h>
 #include <stdio.h>
@@ -422,7 +423,13 @@ int16_t (*gx_doevents_fn)(void);
 /* DoEvents: what waits is handled (a program with forms); the number of forms shown */
 int16_t gx_doevents(void)
 {
-    return gx_doevents_fn != NULL ? gx_doevents_fn() : 0;
+    /* (A13 V6) A Winsock's events. A program without forms waits in a loop of DoEvents: not at full speed */
+    int32_t n = gx_sockets_poll();
+    if (gx_doevents_fn != NULL)
+        return gx_doevents_fn();
+    if (n > 0)
+        i_net_pause(1);
+    return 0;
 }
 
 /*---------------------------------------------------------------------------*/

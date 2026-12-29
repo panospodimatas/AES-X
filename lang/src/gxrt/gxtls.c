@@ -1,6 +1,6 @@
 /*
  * AES-X
- * nprt: TLS for gxPascal's SSLSockets unit (https) -- the client's side.
+ * gxrt: TLS for gxBasic's HTTP class and gxPascal's SSLSockets unit (https) -- the client's side.
  *
  * Windows: Schannel, part of Windows (secur32.dll, crypt32.dll). Linux, BSD,
  * GemX: the system's OpenSSL (libssl, libcrypto). Both are loaded when the
@@ -13,7 +13,7 @@
  * them (so the time limits, and no SIGPIPE, are as without TLS).
  *
  * The other side's certificate is always checked in the handshake; what came
- * of it is np_tls_verified, and the unit decides before anything is sent.
+ * of it is np_tls_verified, and the caller decides before anything is sent.
  */
 
 #if defined(_WIN32)
@@ -29,7 +29,7 @@
 #include <security.h>
 #endif
 
-#include "nprt.h"
+#include "gxnet.h"
 #include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -47,29 +47,10 @@
 #include <unistd.h>
 #endif
 
-intptr_t np_sock_recv(int32_t s, void *buf, intptr_t len, int32_t flags);
-intptr_t np_sock_send(int32_t s, const void *buf, intptr_t len, int32_t flags);
-int32_t np_sock_error(void);
+static GxStr i_gstr(const char *s) { return gx_snew(s, (int32_t)strlen(s)); }
 
 #define TLS_BLOCK 16384     /* (the most plain bytes a TLS record has) */
 
-typedef struct NpTls NpTls;
-
-NpTls *np_tls_new(void);
-void np_tls_free(NpTls *t);
-void np_tls_host(NpTls *t, GxStr host, int32_t sni);
-void np_tls_ciphers(NpTls *t, GxStr list);
-void np_tls_version(NpTls *t, int32_t least, int32_t most);
-int32_t np_tls_trust(NpTls *t, const void *data, int32_t len);
-int32_t np_tls_connect(NpTls *t, int32_t sock);
-int32_t np_tls_verified(NpTls *t);
-int32_t np_tls_recv(NpTls *t, void *buf, int32_t len);
-int32_t np_tls_send(NpTls *t, const void *buf, int32_t len);
-int32_t np_tls_avail(NpTls *t);
-int32_t np_tls_close(NpTls *t);
-int32_t np_tls_code(NpTls *t);
-GxStr np_tls_error(NpTls *t);
-GxStr np_tls_protocol(NpTls *t);
 
 #if defined(NP_NO_TLS)
 /*---------------------------------------------------------------------------*/
@@ -89,7 +70,7 @@ int32_t np_tls_send(NpTls *t, const void *buf, int32_t len) { U(t), U(buf), U(le
 int32_t np_tls_avail(NpTls *t) { U(t); return 0; }
 int32_t np_tls_close(NpTls *t) { U(t); return 0; }
 int32_t np_tls_code(NpTls *t) { U(t); return 38; }
-GxStr np_tls_error(NpTls *t) { U(t); return np_pchar2s((const uint8_t *)"There is no TLS on this system"); }
+GxStr np_tls_error(NpTls *t) { U(t); return i_gstr("There is no TLS on this system"); }
 GxStr np_tls_protocol(NpTls *t) { U(t); return NULL; }
 
 #else
@@ -174,7 +155,7 @@ static int i_is_ip(const char *s, uint8_t *ip)
 
 static char *i_dup(GxStr s)
 {
-    int32_t n = np_slen(s);
+    int32_t n = s != NULL ? s->len : 0;
     char *p;
     if (n == 0 || (p = malloc((size_t)n + 1)) == NULL)
         return NULL;
@@ -705,7 +686,7 @@ GxStr np_tls_protocol(NpTls *t)
     case SP_PROT_TLS1_2_CLIENT: s = "TLSv1.2"; break;
     case 0x00002000: s = "TLSv1.3"; break;
     }
-    return np_pchar2s((const uint8_t *)s);
+    return i_gstr(s);
 }
 
 #else
@@ -1055,7 +1036,7 @@ int32_t np_tls_close(NpTls *t)
 
 GxStr np_tls_protocol(NpTls *t)
 {
-    return t != NULL && t->ssl != NULL ? np_pchar2s((const uint8_t *)SSLC(SSL_get_version)(t->ssl)) : NULL;
+    return t != NULL && t->ssl != NULL ? i_gstr(SSLC(SSL_get_version)(t->ssl)) : NULL;
 }
 
 #endif
@@ -1104,6 +1085,6 @@ int32_t np_tls_trust(NpTls *t, const void *data, int32_t len)
 
 int32_t np_tls_verified(NpTls *t) { return t != NULL && t->verified; }
 int32_t np_tls_code(NpTls *t) { return t != NULL ? t->code : -1; }
-GxStr np_tls_error(NpTls *t) { return np_pchar2s((const uint8_t *)(t != NULL ? t->error : "Out of memory")); }
+GxStr np_tls_error(NpTls *t) { return i_gstr(t != NULL ? t->error : "Out of memory"); }
 
 #endif
