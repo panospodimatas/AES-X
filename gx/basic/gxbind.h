@@ -75,6 +75,11 @@ GxDraw *gxdraw_form(AxControl *form);       /* (A13 V3) a form's: what a picture
 void gxdraw_like(GxDraw *g, const GxDraw *of);  /* (A13 V4) what of has set beyond its AESXCL control's (Load's copy) */
 void gxdraw_destroy(GxDraw **gfx);
 double gxdraw_pixels(const GxDraw *g, double v, int across);  /* a place in a form's coordinates */
+/* (A13 V7) what is in it, and its mouse, is in its coordinates: a ScaleMode other than pixels, or its own Scale */
+int gxdraw_scaled(const GxDraw *g);         /* NULL: no */
+double gxdraw_topx(const GxDraw *g, double v, int across, int size);
+double gxdraw_toscale(const GxDraw *g, double px, int across, int size);
+void gxdraw_mouse(const GxDraw *g, int x, int y, int16_t args[8]);  /* a mouse event's X and Y (gx_evt_xy's) */
 
 /* A member of the control's kind: 0 when it has none of that name; *change: the program changed the drive */
 int gxdraw_invoke(GxDraw *gfx, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result, int *change);

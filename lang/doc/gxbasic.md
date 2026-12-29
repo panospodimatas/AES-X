@@ -245,7 +245,13 @@ before them.
   inches ...) count 96 pixels an inch everywhere. `Scale (x1, y1)-(x2, y2)`, or
   `ScaleLeft`, `ScaleTop`, `ScaleWidth`, `ScaleHeight`, make coordinates of the
   program's own; `Scale` alone goes back to pixels. `ScaleX` and `ScaleY` turn
-  a size from one unit into another. The mouse events' X and Y stay pixels.
+  a size from one unit into another.
+- As in VB6, the controls on it are placed and sized in the same coordinates
+  (`Left`, `Top`, `Width`, `Height`, `Move`, a Line's `X1` to `Y2`), and its
+  mouse events' X and Y are in them; a `UserControl`'s too. Those of controls in
+  a frame, and of the mouse on a control without a ScaleMode, are pixels.
+- What `Form_Paint` and `Picture1_Paint` draw is replaced the next time they
+  draw; what is drawn elsewhere stays. `Refresh` calls Paint.
 
 A form also has Caption, Show and Hide, and the events `Form_Load`, `Form_Initialize`,
 `Form_Resize`, `Form_Unload(Cancel)` and `Form_LanguageChange`. `Unload Me`
@@ -949,7 +955,9 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (dst As Any,
 - **`String * n` in a file** is n bytes of its UTF-8, cut at a character or
   filled with spaces.
 - **Places and sizes are in pixels**, not twips (but Screen's `TwipsPerPixelX`
-  and `TwipsPerPixelY`): a VB6 program that moves its controls divides by them.
+  and `TwipsPerPixelY`): a VB6 program that moves its controls divides by them,
+  or says `ScaleMode = vbTwips` in `Form_Load`, for what is on the form (the
+  form's own place and size are pixels always).
 - **Drawing is in pixels and always kept:** a form's and a picture box's
   `ScaleMode` starts as vbPixels, not vbTwips, what is drawn stays whatever
   `AutoRedraw` says (Paint's drawing is what is not kept), and a Picture's

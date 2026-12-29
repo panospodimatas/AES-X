@@ -37,6 +37,7 @@ struct _ctl_t
     int nkids;
     int cap;
     int left, top, width, height; /* twips */
+    int ends[4];                  /* a Line's X1, Y1, X2, Y2 */
 };
 
 struct _vbimport_t
@@ -624,13 +625,47 @@ static Ctl *i_parse_form(VBImport *im, const char *file, const char *text, const
 
 /*---------------------------------------------------------------------------*/
 
-/* Where the control is, in twips (a Line by its ends) */
-static void i_geometry(Ctl *c)
+static double i_real(const Ctl *c, const char *key, double def)
+{
+    const char *v = i_prop(c, key);
+    return v != NULL && *v != '\0' ? atof(v) : def;
+}
+
+/* What has a ScaleMode */
+static int i_has_scale(const Ctl *c)
+{
+    return gx_eq(c->type, "VB.Form") || gx_eq(c->type, "VB.UserControl") || gx_eq(c->type, "VB.PictureBox");
+}
+
+/* A place on it in its ScaleMode's units, in twips */
+static int i_place(const Ctl *on, const char *key, const Ctl *c, int down)
+{
+    /* twips, points, pixels, characters (120 by 240 twips), inches, millimetres, centimetres */
+    static const double units[] = {0, 1, 20, 15, 120, 1440, 1440 / 25.4, 1440 / 2.54};
+    double v = i_real(c, key, 0);
+    int mode = on != NULL && i_has_scale(on) ? i_num(on, "ScaleMode", 1) : 1;
+    if (mode > 0 && mode <= 7)
+        v *= mode == 4 && down ? 240 : units[mode];
+    else if (mode == 0)
+    {
+        /* its own: so many units inside its border (a picture box's is 2 pixels, a flat one's 1) */
+        int box = gx_eq(on->type, "VB.PictureBox"), border = !box || i_num(on, "BorderStyle", 1) == 0 ? 0 : i_num(on, "Appearance", 1) == 0 ? 30 : 60;
+        double size = box ? (down ? on->height : on->width) - border : i_num(on, down ? "ClientHeight" : "ClientWidth", down ? on->height : on->width);
+        double n = i_real(on, down ? "ScaleHeight" : "ScaleWidth", 0);
+        v = (v - i_real(on, down ? "ScaleTop" : "ScaleLeft", 0)) * (n != 0 && size > 0 ? size / n : 1);
+    }
+    return (int)(v < 0 ? v - 0.5 : v + 0.5);
+}
+
+/* Where the control is, in twips (a Line by its ends): VB6 keeps places and sizes in twips whatever the ScaleMode of
+ * what they are on, but a Line's ends in its units */
+static void i_geometry(Ctl *c, const Ctl *on)
 {
     int i;
     if (gx_eq(c->type, "VB.Line"))
     {
-        int x1 = i_num(c, "X1", 0), y1 = i_num(c, "Y1", 0), x2 = i_num(c, "X2", 0), y2 = i_num(c, "Y2", 0);
+        int x1 = c->ends[0] = i_place(on, "X1", c, 0), y1 = c->ends[1] = i_place(on, "Y1", c, 1);
+        int x2 = c->ends[2] = i_place(on, "X2", c, 0), y2 = c->ends[3] = i_place(on, "Y2", c, 1);
         c->left = x1 < x2 ? x1 : x2;
         c->top = y1 < y2 ? y1 : y2;
         c->width = abs(x2 - x1);
@@ -644,7 +679,7 @@ static void i_geometry(Ctl *c)
         c->height = i_num(c, "Height", 0);
     }
     for (i = 0; i < c->nkids; ++i)
-        i_geometry(c->kids[i]);
+        i_geometry(c->kids[i], c);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -812,6 +847,26 @@ static void i_declare(FOut *f, const char *format, const char *name)
 
 static void i_controls(FOut *f, XfmObj *parent, Ctl **items, int n);
 
+/* A ScaleMode that gxBasic does not start with (pixels) and that is not VB6's own (twips: the guide says so) */
+static void i_scale_notes(FOut *f, const Ctl *c, const Ctl *root)
+{
+    int i, mode = i_num(c, "ScaleMode", 1);
+    if (i_has_scale(c) && mode != 1 && mode != 3 && mode >= 0 && mode <= 7 && (c == root || c->nkids == 0))
+    {
+        char to[160];
+        const char *own = c == root ? "" : c->name, *dot = c == root ? "" : ".";
+        double x = i_real(c, "ScaleLeft", 0), y = i_real(c, "ScaleTop", 0);
+        if (mode == 0)
+            snprintf(to, sizeof(to), "%.60s%sScale (%g, %g)-(%g, %g)", own, dot, x, y, x + i_real(c, "ScaleWidth", 1), y + i_real(c, "ScaleHeight", 1));
+        else
+            snprintf(to, sizeof(to), "%.60s%sScaleMode = %d", own, dot, mode);
+        i_note(f->im, "%s: %s: its coordinates start in pixels: put %s in %s", f->file, c->name, to,
+               gx_eq(root->type, "VB.UserControl") ? "UserControl_Initialize" : "Form_Load");
+    }
+    for (i = 0; i < c->nkids; ++i)
+        i_scale_notes(f, c->kids[i], root);
+}
+
 /* One control: its object in parent, where VB6 had it (pixels), its properties */
 static void i_control(FOut *f, XfmObj *parent, Ctl *c)
 {
@@ -832,7 +887,7 @@ static void i_control(FOut *f, XfmObj *parent, Ctl *c)
         int i;
         for (i = 0; i < 4; ++i)
         {
-            int t = i_num(c, ends[i], 0);
+            int t = c->ends[i];
             xfm_set_int(o, ends[i], t < 0 ? -i_px(-t) : i_px(t));
         }
         i_color(o, c, "BorderColor", "Pen.Color");
@@ -1263,7 +1318,8 @@ static void i_form(VBImport *im, const char *file, const char *text, char **vbna
     memset(&f, 0, sizeof(f));
     f.im = im;
     f.file = i_filename(file);
-    i_geometry(root);
+    i_geometry(root, NULL);
+    i_scale_notes(&f, root, root);
 
     form = xfm_new("TForm", i_reserved(root->name) ? "vbform" : root->name);
     if (i_prop(root, "Caption") != NULL && !uc)

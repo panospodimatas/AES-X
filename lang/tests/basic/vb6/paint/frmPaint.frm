@@ -56,17 +56,17 @@ Begin VB.Form frmPaint
    Begin VB.Line linCorner
       BorderColor     =   &H000000FF&
       BorderWidth     =   2
-      X1              =   3300
-      X2              =   4650
-      Y1              =   2340
-      Y2              =   1800
+      X1              =   220
+      X2              =   310
+      Y1              =   156
+      Y2              =   120
    End
    Begin VB.Line linDots
       BorderStyle     =   3  'Dot
-      X1              =   3300
-      X2              =   4650
-      Y1              =   1800
-      Y2              =   2340
+      X1              =   220
+      X2              =   310
+      Y1              =   120
+      Y2              =   156
    End
    Begin VB.DirListBox dirPick
       Height          =   1215

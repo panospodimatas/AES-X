@@ -223,6 +223,7 @@ void gx_try(GxFrame *f)
     f->inhandler = 0;
     f->err_st = 0;
     f->line = 0;
+    f->leaves = gx_leaves;
     i_FRAMES = f;
 }
 
@@ -242,6 +243,7 @@ static GxStr i_lit(const char *s)
 
 /*---------------------------------------------------------------------------*/
 
+GxLeave *gx_leaves = NULL;
 static i_Hold *i_HOLDS = NULL;
 
 void i_hold(i_Hold *h, GxVar v)
@@ -285,28 +287,58 @@ GX_NORETURN void i_errf(int32_t number, const char *fmt, ...)
     gx_errtext(number, t);
 }
 
-/* What was held since the frame to came: released, Err as it is (a Class_Terminate may change it) */
+/* Err as it is, while something is released whose Class_Terminate may change it */
+typedef struct
+{
+    int32_t number, context;
+    GxStr source, description, helpfile;
+} i_Err;
+
+static i_Err i_keep(void)
+{
+    i_Err e;
+    e.number = i_NUMBER;
+    e.context = i_HELPCONTEXT;
+    e.source = gx_sref(i_SOURCE);
+    e.description = gx_sref(i_DESCRIPTION);
+    e.helpfile = gx_sref(i_HELPFILE);
+    return e;
+}
+
+static void i_putback(i_Err *e)
+{
+    i_NUMBER = e->number;
+    i_HELPCONTEXT = e->context;
+    gx_smove(&i_SOURCE, &e->source);
+    gx_smove(&i_DESCRIPTION, &e->description);
+    gx_smove(&i_HELPFILE, &e->helpfile);
+}
+
+/* What was held since the frame to came: released; then the locals of the procedures between, the innermost first */
 static void i_letgo(const GxFrame *to)
 {
     while (i_HOLDS != NULL)
     {
         i_Hold *h = i_HOLDS;
         const GxFrame *f = i_FRAMES;
-        GxStr source, description, helpfile;
-        int32_t number = i_NUMBER, context = i_HELPCONTEXT;
+        i_Err e;
         while (f != NULL && f != to && f != h->frame)
             f = f->prev;
         if (f == NULL || f != h->frame)
-            return;
-        source = gx_sref(i_SOURCE);
-        description = gx_sref(i_DESCRIPTION);
-        helpfile = gx_sref(i_HELPFILE);
+            break;
+        e = i_keep();
         i_unhold(h);
-        i_NUMBER = number;
-        i_HELPCONTEXT = context;
-        gx_smove(&i_SOURCE, &source);
-        gx_smove(&i_DESCRIPTION, &description);
-        gx_smove(&i_HELPFILE, &helpfile);
+        i_putback(&e);
+    }
+    while (gx_leaves != to->leaves && gx_leaves != NULL)
+    {
+        const GxLeave *l = gx_leaves;
+        i_Err e = i_keep();
+        int32_t i;
+        gx_leaves = l->prev;
+        for (i = 0; i < l->n; ++i)
+            l->fn[i](l->at[i]);
+        i_putback(&e);
     }
 }
 

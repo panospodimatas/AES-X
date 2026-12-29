@@ -1,0 +1,17 @@
+pixels 40  30  80  24 
+Long 10  200  110  260 
+twips 600  450  1200  360 
+Single 150  3000  1650  3900 
+a user control 3000  1800  1350  900 
+in a frame 10  20  50  20 
+0.6042  .25 
+characters 7.25  1.25  12.5  1.5 
+pixels 58  20  100  24 
+ 12  10  190  200  260 
+its own 25  50  25  10 
+ 2.5  0 
+pixels 100  150  100  30 
+ 10  300 FF F0F0F0
+ 380  380 True
+inside 6  9  24  15  67.5  45 
+inside 4  8  82  20  90  60 

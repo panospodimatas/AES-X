@@ -1,0 +1,12 @@
+object scalebox: TForm
+  ClientWidth = 90
+  ClientHeight = 60
+  object cmdOk: TButton
+    Left = 8
+    Top = 12
+    Width = 32
+    Height = 20
+    TabOrder = 0
+    Caption = 'OK'
+  end
+end

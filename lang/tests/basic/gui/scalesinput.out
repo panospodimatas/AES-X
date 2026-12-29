@@ -1,0 +1,10 @@
+form 1  450  2550 
+FF
+form up .3125  1.770833 
+pic .25  .5 
+also .25  .5 
+box 45  36 
+a button's: pixels 10  5 
+form 1  1  2 
+FF
+form up 1  2 

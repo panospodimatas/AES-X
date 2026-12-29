@@ -1434,6 +1434,7 @@ static const char *i_utemp(Ctx *ctx, Udt *u)
     buf_printf(&ctx->decls, "    %s%s %s = {0};\n", i_vq(ctx), u->cname, t);
     vec_push(ctx->nb, &ctx->utemps, u);
     vec_push(ctx->nb, &ctx->utemps, (void *)t);
+    buf_printf(&ctx->epilogue, "    %s__free(&%s);\n", u->cname, t);  /* (again, for an error between) */
     return t;
 }
 
@@ -5022,6 +5023,57 @@ static int i_has_onerror(Vec *body)
 
 /*---------------------------------------------------------------------------*/
 
+/* What is released as text says, "FREE(&NAME);" each: said to the run time (gx_enter), for an error that leaves the
+ * procedure.  0 when there is nothing */
+static int i_enter(Buf *out, const char *text, const char *indent)
+{
+    Buf fn = {NULL, 0, 0}, at = {NULL, 0, 0};
+    int n = 0;
+    const char *s = text;
+    while (s != NULL && *s != '\0')
+    {
+        const char *open, *end = strchr(s, ';');
+        if (end == NULL)
+            break;
+        while (*s == ' ' || *s == '\n')
+            ++s;
+        open = strchr(s, '(');
+        if (open != NULL && open < end)
+        {
+            buf_add(&fn, n > 0 ? ", (GxLeaveFn)" : "(GxLeaveFn)");
+            buf_addn(&fn, s, (int)(open - s));
+            buf_add(&at, n > 0 ? ", (void *)" : "(void *)");
+            buf_addn(&at, open + 1, (int)(end - open) - 2);
+            ++n;
+        }
+        s = end + 1;
+        while (*s == '\n')
+            ++s;
+    }
+    if (n > 0)
+        buf_printf(out, "%sstatic const GxLeaveFn _lf[] = {%s};\n%svoid *const _lv[] = {%s};\n%sGxLeave _l;\n%sgx_enter(&_l, _lf, _lv, %d);\n", indent, fn.p, indent, at.p,
+                   indent, indent, n);
+    buf_free(&fn);
+    buf_free(&at);
+    return n > 0;
+}
+
+/* And the arguments _iFIRST ... that a call through a name or an event made for procedure p */
+static int i_enter_args(Buf *out, const Proc *p, int first, const char *indent)
+{
+    Buf b = {NULL, 0, 0};
+    int k, entered;
+    for (k = 0; k < p->params.n; ++k)
+    {
+        const Param *pm = p->params.p[k];
+        if (pm->ty.k == TY_STRING || pm->ty.k == TY_VARIANT || pm->ty.k == TY_OBJECT)
+            buf_printf(&b, "%s(&_i%d);\n", pm->ty.k == TY_STRING ? "gx_sfree" : pm->ty.k == TY_VARIANT ? "gx_vfree" : "gx_ofree", first + k);
+    }
+    entered = i_enter(out, b.p, indent);
+    buf_free(&b);
+    return entered;
+}
+
 /* After the body: where an error goes, and where Resume and Resume Next go back to */
 static void i_onerr_dispatch(Ctx *ctx, Buf *out)
 {
@@ -5208,7 +5260,7 @@ static void i_proc(NBasic *nb, Module *mod, Proc *p, Buf *out, Buf *lits, int *n
 {
     Ctx ctx;
     const char *vq;
-    int i, ok = 1;
+    int i, ok = 1, entered;
     size_t head = 0, tail = 0;
     if (p->lib != NULL)
     {
@@ -5338,6 +5390,33 @@ static void i_proc(NBasic *nb, Module *mod, Proc *p, Buf *out, Buf *lits, int *n
         buf_add(out, "    GxFrame _fr;\n    volatile int _st = 0;\n");
     if (ctx.prologue.p != NULL)
         buf_add(out, ctx.prologue.p);
+    for (i = 1; i <= ctx.ts_max; ++i)
+        buf_printf(&ctx.epilogue, "    gx_sfree(&_t%d);\n", i);
+    for (i = 1; i <= ctx.ta_max; ++i)
+        buf_printf(&ctx.epilogue, "    gx_afree(&_a%d);\n", i);
+    for (i = 1; i <= ctx.tv_max; ++i)
+        buf_printf(&ctx.epilogue, "    gx_vfree(&_v%d);\n", i);
+    for (i = 1; i <= ctx.to_max; ++i)
+        buf_printf(&ctx.epilogue, "    gx_ofree(&_o%d);\n", i);
+    {
+        /* (its result too, which its own end gives back) */
+        Buf all = {NULL, 0, 0};
+        const char *ret = i_cname(nb, p->name);
+        if (ctx.epilogue.p != NULL)
+            buf_add(&all, ctx.epilogue.p);
+        if (p->is_func && p->ret.arr)
+            buf_printf(&all, "    gx_afree(&%s);\n", ret);
+        else if (p->is_func && p->ret.k == TY_STRING)
+            buf_printf(&all, "    gx_sfree(&%s);\n", ret);
+        else if (p->is_func && p->ret.k == TY_VARIANT)
+            buf_printf(&all, "    gx_vfree(&%s);\n", ret);
+        else if (p->is_func && p->ret.k == TY_OBJECT)
+            buf_printf(&all, "    gx_ofree(&%s);\n", ret);
+        else if (p->is_func && p->ret.k == TY_UDT)
+            buf_printf(&all, "    %s__free(&%s);\n", p->ret.udt->cname, ret);
+        entered = i_enter(out, all.p, "    ");
+        buf_free(&all);
+    }
     if (ctx.onerr)
         buf_add(out, "    gx_try(&_fr);\n    if (setjmp(_fr.jb) != 0)\n        goto _onerr;\n");
     /* The function's start on the Sub's line, its end on End Sub's */
@@ -5358,16 +5437,10 @@ static void i_proc(NBasic *nb, Module *mod, Proc *p, Buf *out, Buf *lits, int *n
     buf_add(out, "_exit:;\n");
     if (ctx.onerr)
         buf_add(out, "    gx_untry(&_fr);\n");
+    if (entered)
+        buf_add(out, "    gx_leave(&_l);\n");
     if (ctx.epilogue.p != NULL)
         buf_add(out, ctx.epilogue.p);
-    for (i = 1; i <= ctx.ts_max; ++i)
-        buf_printf(out, "    gx_sfree(&_t%d);\n", i);
-    for (i = 1; i <= ctx.ta_max; ++i)
-        buf_printf(out, "    gx_afree(&_a%d);\n", i);
-    for (i = 1; i <= ctx.tv_max; ++i)
-        buf_printf(out, "    gx_vfree(&_v%d);\n", i);
-    for (i = 1; i <= ctx.to_max; ++i)
-        buf_printf(out, "    gx_ofree(&_o%d);\n", i);
     if (p->is_func)
         buf_printf(out, "    return %s;\n", i_cname(nb, p->name));
     buf_add(out, "}\n");
@@ -6072,9 +6145,10 @@ static void i_handler_fn(NBasic *nb, Module *mod, const Proc *h, const char *hna
         buf_printf(out, "    GxObj *_o%d = NULL;\n", x);
     for (x = 1; x <= ctx.ta_max; ++x)
         buf_printf(out, "    GxArray *_a%d = NULL;\n", x);
+    x = i_enter_args(out, h, 0, "    ");
     if (ctx.body.p != NULL)
         buf_add(out, ctx.body.p);
-    buf_add(out, "}\n");
+    buf_add(out, x ? "    gx_leave(&_l);\n}\n" : "}\n");
     buf_free(&call);
     buf_free(&ctx.decls);
     buf_free(&ctx.body);
@@ -6393,7 +6467,7 @@ static void i_invoke(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits, V
     {
         Proc *p = mod->procs.p[i];
         Buf call = {NULL, 0, 0};
-        int mask, required = 0, ok = 1, k;
+        int mask, required = 0, ok = 1, k, entered;
         int first = nloc;
         if (p->is_private && !i_is_impl(nb, mod, p->name))
             continue;
@@ -6411,6 +6485,7 @@ static void i_invoke(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits, V
         i_out(&ctx, "if (%s && (kind & %d) && nargs >= %d && nargs <= %d)", i_names(nb, mod, p->name), mask, required, p->params.n);
         i_out(&ctx, "{");
         ctx.indent++;
+        entered = i_enter_args(&ctx.body, p, first + 1, "        ");
         buf_printf(&call, "%s(Me", p->cname);
         for (k = 0; k < p->params.n; ++k)
         {
@@ -6489,6 +6564,8 @@ static void i_invoke(NBasic *nb, Module *mod, Buf *out, Buf *lits, int *nlits, V
             i_out(&ctx, "%s;", call.p);
         }
         i_release(&ctx);
+        if (entered)
+            i_out(&ctx, "gx_leave(&_l);");
         for (k = 0; k < p->params.n; ++k)
         {
             Param *pm = p->params.p[k];
@@ -6687,7 +6764,8 @@ static void i_handler_call(NBasic *nb, const Proc *p, const i_Event *ev, int arr
             buf_printf(post, "    gx_ofree(&_a%d);\n", n);
             continue;
         }
-        const char *value = a < 0 ? "index" : ar_printf(nb, "args[%d]", a);
+        /* (a mouse event's X and Y are Singles, behind the whole pixels) */
+        const char *value = a < 0 ? "index" : ar_printf(nb, ev->nargs == 4 && a >= 2 ? "gx_evt_xy(args, %d)" : "args[%d]", ev->nargs == 4 && a >= 2 ? a - 2 : a);
         if (pm->byval)
         {
             buf_printf(call, ", (%s)%s", ct, value);

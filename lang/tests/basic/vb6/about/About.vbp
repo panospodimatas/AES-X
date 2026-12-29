@@ -1,0 +1,4 @@
+Type=Exe
+Form=frmAbout.frm
+Startup="frmAbout"
+Name="About"

@@ -14,6 +14,7 @@
  * shapes and the file system's lists have more members (gxdraw.c).
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
+#include <math.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -403,9 +404,10 @@ static void i_FormKeyPress(AxControl *s, uint32_t *key, void *data)
 
 static void i_form_mouse(GxForm *f, int32_t event, int button, unsigned shift, int x, int y)
 {
-    int16_t a[4];
+    int16_t a[8];
     a[0] = (int16_t)(button == AX_MBLEFT ? 1 : button == AX_MBRIGHT ? 2 : button == AX_MBMIDDLE ? 4 : 0);
-    a[1] = i_vbshift(shift), a[2] = (int16_t)x, a[3] = (int16_t)y;
+    a[1] = i_vbshift(shift);
+    gxdraw_mouse(i_ext(f)->draw, x, y, a);
     i_form_event(f, event, a);
 }
 
@@ -1531,7 +1533,7 @@ static void i_raise(i_Ctl *c, int32_t event, int16_t *key)
         default: break;
         }
     for (int32_t i = 0; i < n; ++i)
-        a[i] = n == 4 && i >= 2 ? gx_vfromd(key[i], GXV_SINGLE) : gx_vfromi(key[i], GXV_INTEGER);
+        a[i] = n == 4 && i >= 2 ? gx_vfromd(gx_evt_xy(key, i - 2), GXV_SINGLE) : gx_vfromi(key[i], GXV_INTEGER);
     if (event == GXE_ITEMCLICK || event == GXE_COLUMNCLICK)
     {
         GxObj *row = key != NULL ? gxitems_event(&c->items, &c->b, event, key[0]) : NULL;
@@ -1916,6 +1918,56 @@ static int32_t i_hwnd(GxForm *f)
     h = h > 0 ? (int32_t)(intptr_t)aesw_window_hwnd(h, NULL, NULL) : 0;
 #endif
     return h;
+}
+
+/* (A13 V7) Its place and size, or a line's ends, on what has a scale of its own (a form, a user control or a picture box
+ * with a ScaleMode other than pixels): in that scale, as VB6's.  A frame has none: pixels */
+static int i_scaled(i_Ctl *c, const char *name, int32_t kind, int32_t nargs, GxVar *args, GxVar *result)
+{
+    static const char *const places[] = {"Left", "Top", "Width", "Height"}, *const ends[] = {"X1", "Y1", "X2", "Y2"};
+    AxControl *a = nctl_control(&c->b.nc), *p;
+    const char *cls = ax_class_name(a);
+    const GxDraw *g;
+    int line = cls != NULL && strcmp(cls, "TLine") == 0, move = gx_ieq(name, "Move"), at[4], i;
+    i_Ctl *in = NULL;
+    for (i = 0; i < 4 && !gx_ieq(name, places[i]) && !(line && gx_ieq(name, ends[i])); ++i)
+        ;
+    if ((i == 4 && !move) || !i_shown_kind(a))
+        return 0;
+    for (p = ax_parent(a); p != NULL && p != i_form(c->form) && in == NULL; p = ax_parent(p))
+        in = i_ctl_of(c->form, p);
+    g = in != NULL ? in->b.gfx : i_ext(c->form)->draw;
+    if (!gxdraw_scaled(g))
+        return 0;
+    if (!move && gx_ieq(name, ends[i]))
+    {
+        AxValue v = {AXV_REAL, 0, 0, NULL};
+        if ((kind & GX_GET) && nargs == 0)
+        {
+            i_axerr(ax_member_get(a, ends[i], NULL, 0, &v));
+            *result = gx_vfromd(gxdraw_toscale(g, v.type == AXV_REAL ? v.r : (double)v.i, i % 2 == 0, 0), GXV_SINGLE);
+            return 1;
+        }
+        if (!(kind & GX_LET) || nargs != 1)
+            return 0;
+        v.i = i_pixels(gx_vfromd(round(gxdraw_topx(g, gx_v2d(args[0]), i % 2 == 0, 0)), GXV_DOUBLE), -32768);
+        v.r = (double)v.i;
+        i_axerr(ax_member_set(a, ends[i], NULL, 0, &v));
+        return 1;
+    }
+    at[0] = ax_left(a), at[1] = ax_top(a), at[2] = ax_width(a), at[3] = ax_height(a);
+    if (!move && (kind & GX_GET) && nargs == 0)
+    {
+        *result = gx_vfromd(gxdraw_toscale(g, at[i], i % 2 == 0, i >= 2), GXV_SINGLE);
+        return 1;
+    }
+    if (move ? !(kind & GX_METHOD) || nargs < 1 || nargs > 4 : !(kind & GX_LET) || nargs != 1)
+        return 0;
+    for (int k = 0; k < 4; ++k)
+        if (move ? i_given(nargs, args, k) : k == i)
+            at[k] = i_pixels(gx_vfromd(round(gxdraw_topx(g, gx_v2d(args[move ? k : 0]), k % 2 == 0, k >= 2)), GXV_DOUBLE), k < 2 ? -32768 : 0);
+    ax_set_bounds(a, at[0], at[1], at[2], at[3]);
+    return 1;
 }
 
 /* A member the control's own component has not: every control's (Tag and Parent a menu item's and a timer's too) */
@@ -2663,6 +2715,8 @@ static int i_ctl_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs,
     }
     if (gx_data_fns != NULL && gx_data_fns->invoke(o, name, kind, nargs, args, result))
         return 1;
+    if (i_scaled(c, name, kind, nargs, args, result))
+        return 1;
     if (c->b.kind != GXK_MENUITEM && c->b.kind != GXK_TIMER && c->b.kind != GXK_LAYOUT && c->b.kind != GXK_NONVISUAL && c->b.kind != GXK_SHAPE && c->b.kind != GXK_HLINE && c->b.kind != GXK_VLINE && !i_isdata(c) && i_is(name, kind, GX_METHOD, nargs, 0, "SetFocus", NULL))
     {
         if (!i_HIDDEN)
@@ -2690,6 +2744,13 @@ static int i_ctl_invoke(GxObj *o, const char *name, int32_t kind, int32_t nargs,
         }
     }
     return i_member(c, name, kind, nargs, args, result) || i_common(c, name, kind, nargs, args, result);
+}
+
+float gx_evt_xy(const int16_t *args, int32_t i)
+{
+    float at[2];
+    memcpy(at, args + 4, sizeof(at));       /* (gxdraw_mouse's) */
+    return at[i];
 }
 
 GxObj *gx_ctl_eventobj(GxObj *ctl, int32_t event, int32_t at)

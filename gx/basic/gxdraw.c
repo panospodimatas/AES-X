@@ -8,7 +8,8 @@
  * Step, X, Y; what is left out missing; Line's B 1 and BF 2): their points are made here from CurrentX, CurrentY,
  * and drawn by AESXCL's Line, Circle, PSet and Print.  (A13 V3) A form has the same, on its ground (gxdraw_form).
  * Coordinates are pixels (ScaleMode 3) until the program has another ScaleMode or a Scale of its own: a unit is as
- * wide as at 96 pixels an inch (15 twips a pixel), a Scale's part of what the box is wide now.
+ * wide as at 96 pixels an inch (15 twips a pixel), a Scale's part of what the box is wide now.  (A13 V7) So are the
+ * places and sizes of the controls on it (gxgui.c's i_scaled) and its mouse events' X and Y.
  *
  * A shape keeps VB6's Shape, BorderColor, BorderWidth, BorderStyle, FillColor, FillStyle, BackColor and BackStyle
  * (their checks), AESXCL's TShape draws them.  An image's and a picture box's Picture is a Picture object (pixels).
@@ -942,6 +943,32 @@ static double i_units(const GxDraw *g, double px, int across)
 {
     double u = i_unit(g, g->mode, across);
     return (u != 0 ? px / u : 0) + (across ? g->sl : g->st);
+}
+
+int gxdraw_scaled(const GxDraw *g)
+{
+    return g != NULL && g->kind == GXK_PICTURE && g->mode != 3;
+}
+
+double gxdraw_topx(const GxDraw *g, double v, int across, int size)
+{
+    return size ? v * fabs(i_unit(g, g->mode, across)) : i_px(g, v, across);
+}
+
+double gxdraw_toscale(const GxDraw *g, double px, int across, int size)
+{
+    double u = fabs(i_unit(g, g->mode, across));
+    return !size ? i_units(g, px, across) : u != 0 ? px / u : 0;
+}
+
+/* (whole pixels for who reads only those, then both as Singles) */
+void gxdraw_mouse(const GxDraw *g, int x, int y, int16_t args[8])
+{
+    float at[2] = {(float)x, (float)y};
+    if (gxdraw_scaled(g))
+        at[0] = (float)i_units(g, x, 1), at[1] = (float)i_units(g, y, 0);
+    args[2] = (int16_t)x, args[3] = (int16_t)y;
+    memcpy(args + 4, at, sizeof(at));
 }
 
 /* A point of a graphics method (Step, x, y), in pixels: from CurrentX, CurrentY with Step; x, y missing: there */

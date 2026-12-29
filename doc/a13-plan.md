@@ -291,7 +291,15 @@ fixed: a PictureBox's Paint that drew with Line or Print asked for the next Pain
 now drawn once and kept nowhere), and an object of a class did not go to a `ByVal ... As Object` parameter. Tests:
 `gui\uctest`, `gui\ucerror`, `gui\ucinput` (Windows), `errors\uc*`, the importer's `vb6\gauge` (a control as VB6's wizard writes one),
 gxlsp's, `gx\sdktest.ps1`.
-Left of V7: ScaleMode beyond PictureBox's.
+V7's last part done 2026-12-30: ScaleMode. A form's, a user control's and a picture box's scale is that of the controls on
+it (Left ... Height, Move, a Line's ends) and of its mouse events, as VB6's (`i_scaled` in `gxgui.c`); a mouse event's X and
+Y come as Singles too (`gx_evt_xy`). They start in pixels as before, a frame's are pixels always. The importer read a
+Line's ends as twips: VB6 keeps those in the container's units, places and sizes in twips (seen in published forms).
+With it, two faults: what `Form_Paint` drew was added to itself at each painting (a form has it in a layer of its own now,
+`ax_form_onpaint`, and Refresh calls Paint), and an error that left procedures without a handler lost their locals, so an
+object's Class_Terminate never came (`gx_enter`, `gx_leaves`: what a procedure releases, known to the run time; no
+slower that can be measured). Tests: `gui\scalestest`, `gui\scalesinput`, `gui\repaintinput`, `errorleaves`, `vb6\about`.
+V7 is complete.
 
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what

@@ -185,7 +185,35 @@ typedef struct nbframe_s
     int32_t inhandler; /* in the handler: errors go to the caller */
     int32_t err_st;    /* the statement that failed */
     int32_t line;      /* (A13 V5) the last line number passed, Erl's */
+    struct gxleave_s *leaves; /* gx_leaves as it began */
 } GxFrame;
+
+/* What a procedure has to release: its locals, its result, its temporaries.  An error that leaves the procedure for a
+ * handler further up does it (gxerr.c), as its own end does otherwise */
+typedef void (*GxLeaveFn)(void *at);
+typedef struct gxleave_s
+{
+    struct gxleave_s *prev;
+    const GxLeaveFn *fn;
+    void *const *at;
+    int32_t n;
+} GxLeave;
+
+extern GxLeave *gx_leaves;
+
+static inline void gx_enter(GxLeave *l, const GxLeaveFn *fn, void *const *at, int32_t n)
+{
+    l->prev = gx_leaves;
+    l->fn = fn;
+    l->at = at;
+    l->n = n;
+    gx_leaves = l;
+}
+
+static inline void gx_leave(const GxLeave *l)
+{
+    gx_leaves = l->prev;
+}
 
 /* VB6's App, Clipboard and Screen (gxapp.c), Shell and Beep */
 GxStr gx_app_path(void);
@@ -598,7 +626,8 @@ typedef enum _gxkind_t
 /* The events a handler takes: Click (OnClick, and OnSelect of lists), Change (OnChange, OnMoved, an updown's OnClick).
  * A handler's arguments come in an int16_t array (GxEvtDef's args), by event: KeyPress KeyAscii; KeyDown and KeyUp
  * KeyCode (VB6's vbKey numbers: Windows' virtual keys), Shift (1 Shift, 2 Ctrl, 4 Alt); MouseDown, MouseMove, MouseUp
- * Button (1 left, 2 right, 4 middle; MouseMove's: those held, 0 none), Shift, X, Y (pixels, in the control); ItemClick
+ * Button (1 left, 2 right, 4 middle; MouseMove's: those held, 0 none), Shift, X, Y (pixels, in the control) and both
+ * again as two floats in its own scale (gx_evt_xy); ItemClick
  * the row (from 1); a form's QueryUnload Cancel, UnloadMode.  KeyAscii, KeyCode and Cancel may be changed: 0 takes the
  * key back */
 typedef enum _gxevent_t
@@ -646,6 +675,9 @@ typedef enum _gxformevent_t
     GXF_QUERYUNLOAD, /* args: Cancel, UnloadMode (vbFormControlMenu 0: the user closed it, vbFormCode 1: Unload) */
     GXF_PAINT
 } gxformevent_t;
+
+/* (A13 V7) A mouse event's X (0) and Y (1), in the ScaleMode of the form or picture box it is on */
+float gx_evt_xy(const int16_t *args, int32_t i);
 
 typedef struct gxform_s GxForm;
 

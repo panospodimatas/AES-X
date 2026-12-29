@@ -1,0 +1,49 @@
+object scales: TForm
+  Caption = 'Scales'
+  ClientWidth = 400
+  ClientHeight = 300
+  object cmd: TButton
+    Left = 40
+    Top = 30
+    Width = 80
+    Height = 24
+    TabOrder = 0
+    Caption = 'One'
+  end
+  object fra: TGroupBox
+    Left = 200
+    Top = 20
+    Width = 100
+    Height = 80
+    TabOrder = 1
+    Caption = 'Frame'
+    object cmdIn: TButton
+      Left = 10
+      Top = 20
+      Width = 50
+      Height = 20
+      TabOrder = 0
+      Caption = 'In'
+    end
+  end
+  object pic: TPictureBox
+    Left = 20
+    Top = 100
+    Width = 100
+    Height = 50
+  end
+  object ln: TLine
+    X1 = 10
+    Y1 = 200
+    X2 = 110
+    Y2 = 260
+  end
+  object box: TUserControl
+    Left = 200
+    Top = 120
+    Width = 90
+    Height = 60
+    TabOrder = 2
+    ControlClass = 'scalebox'
+  end
+end

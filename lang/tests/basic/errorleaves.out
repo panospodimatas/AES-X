@@ -1,0 +1,14 @@
+gone 1 
+ 1001 src one 1|computed one 1!ONE 1
+gone 2 
+gone 12 
+[none]
+ 1002 computed result 2element 2wo 2!RESULT 2ELEMENT 2WO 2
+gone 0 
+ 5 Invalid procedure call or argument
+gone 3 
+gone 13 
+ 1004 computed result 3element 3wo 3!RESULT 3ELEMENT 3WO 3; again
+ 11  7 
+ 1100 no: a text 7
+gone 7 

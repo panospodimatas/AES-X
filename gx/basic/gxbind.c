@@ -109,11 +109,12 @@ static void i_OnKeyUp(AxControl *s, uint16_t *key, unsigned shift, void *bind) {
 /* MouseDown, MouseMove, MouseUp: Button (1 left, 2 right, 4 middle; 0 none held), Shift, X, Y */
 static void i_mouse(GxBind *b, int32_t event, int button, unsigned shift, int x, int y)
 {
-    int16_t a[4];
+    int16_t a[8];
     if (!i_wants(b, event))
         return;
     a[0] = (int16_t)(button == AX_MBLEFT ? 1 : button == AX_MBRIGHT ? 2 : button == AX_MBMIDDLE ? 4 : 0);
-    a[1] = i_shift(shift), a[2] = (int16_t)x, a[3] = (int16_t)y;
+    a[1] = i_shift(shift);
+    gxdraw_mouse(b->gfx, x, y, a);
     i_fire(b, event, a);
 }
 
