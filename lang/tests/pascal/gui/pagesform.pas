@@ -37,7 +37,6 @@ begin
   WriteLn(ControlCount, ' controls, ', ComponentCount, ' components');
   for I := 0 to ControlCount - 1 do
     WriteLn(Controls[I].Name, ' ', Controls[I].Left, ' ', Controls[I].Top, ' ', Controls[I].Parent = Self);
-  { (its page is no object yet: the page control holds it) }
   WriteLn(inside.Parent.Name, ' ', first.Parent.Name, ' ', side.ControlCount);
   for I := 0 to tabs.PageCount - 1 do
     WriteLn(tabs.Pages[I].Caption, ' ', tabs.Pages[I].ControlCount);

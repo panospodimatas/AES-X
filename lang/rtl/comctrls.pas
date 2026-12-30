@@ -223,6 +223,9 @@ type
   TToolButton = class(TGraphicControl)
   private
     FDropdownMenu: TPopupMenu;
+    FMenuItem: TMenuItem;
+    FMarked, FIndeterminate, FWrap: Boolean;
+    procedure SetMenuItem(Value: TMenuItem);
     function GetStyle: TToolButtonStyle;
     procedure SetStyle(Value: TToolButtonStyle);
     procedure SetDropdownMenu(Value: TPopupMenu);
@@ -231,6 +234,13 @@ type
   public
     class function NCWord: string; override;
     procedure Notification(AComponent: TComponent; Operation: TOperation); override;
+    procedure Click; override;
+    { has the item's Caption, Hint, ImageIndex and Enabled, and does what it does when it has no OnClick }
+    property MenuItem: TMenuItem read FMenuItem write SetMenuItem;
+    { kept }
+    property Marked: Boolean read FMarked write FMarked;
+    property Indeterminate: Boolean read FIndeterminate write FIndeterminate;
+    property Wrap: Boolean read FWrap write FWrap;
     { which of its bar's it is }
     property Index: Integer read GetIndex;
     property ToolBar: TToolBar read GetToolBar;
@@ -882,12 +892,35 @@ end;
 procedure TToolButton.Notification(AComponent: TComponent; Operation: TOperation);
 begin
   inherited Notification(AComponent, Operation);
+  if (Operation = opRemove) and (AComponent = FMenuItem) then
+    FMenuItem := nil;
   if (Operation = opRemove) and (AComponent = FDropdownMenu) then
   begin
     FDropdownMenu := nil;
     if not (csDestroying in ComponentState) then
       ax_set_drop_down_menu(Handle, nil);
   end;
+end;
+
+procedure TToolButton.SetMenuItem(Value: TMenuItem);
+begin
+  FMenuItem := Value;
+  if Value = nil then
+    Exit;
+  Value.FreeNotification(Self);
+  Caption := Value.Caption;
+  Hint := Value.Hint;
+  Enabled := Value.Enabled;
+  if Value.ImageIndex >= 0 then
+    ImageIndex := Value.ImageIndex;
+end;
+
+procedure TToolButton.Click;
+begin
+  if (FMenuItem <> nil) and not Assigned(OnClick) then
+    FMenuItem.Click
+  else
+    inherited Click;
 end;
 
 procedure TToolButton.SetDropdownMenu(Value: TPopupMenu);

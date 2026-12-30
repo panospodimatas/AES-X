@@ -207,6 +207,13 @@ short ax_form_wkind(const AxControl *form)
 {
     const struct ax_form *f = form->f;
     short k = ax_wkind(f->border_style);
+    int icons = ax_more(form, AM_BORDERICONS);
+    if (!(icons & 1))
+        k = (short)(k & ~(CLOSER | SMALLER | FULLER));
+    if (!(icons & 2))
+        k = (short)(k & ~SMALLER);
+    if (!(icons & 4))
+        k = (short)(k & ~FULLER);
     if (k && f->wbar[AX_SBVERTICAL])        /* its own sliders (ax_form_scrollbar) */
         k = (short)(k | UPARROW | DNARROW | VSLIDE);
     if (k && f->wbar[AX_SBHORIZONTAL])
@@ -822,6 +829,120 @@ int ax_mouse_clicks(void)
     return g_clicks;
 }
 
+/* ---- drag and drop (A13): the VCL's.  A press on a control whose DragMode is automatic, or whose handler called
+ * ax_begin_drag, moved far enough: the program is told where it goes (EV_DRAG: the source's) until it is let go;
+ * Escape: nothing dropped.  drag_go: 1 it was dragged, the press is over */
+static struct { AxControl *c; int threshold, on, stop; } g_drag;
+
+void ax_begin_drag(AxControl *c, int threshold)
+{
+    short mx, my, b, ks;
+    graf_mkstate(&mx, &my, &b, &ks);
+    if (c && c->ev[EV_DRAG].fn && (b & 3) && !g_drag.on)
+        g_drag.c = c, g_drag.threshold = threshold;
+}
+
+/* 1: dropped where it is, if it may be; 0: not */
+void ax_end_drag(int drop)
+{
+    if (g_drag.on)
+        g_drag.stop = drop ? 2 : 1;
+    else
+        g_drag.c = NULL;
+}
+
+int ax_dragging(const AxControl *c) { return g_drag.on && g_drag.c == c; }
+
+static int drag_tell(AxControl *c, int what, AxControl *target, short mx, short my)
+{
+    short x = 0, y = 0;
+    if (!alive(c) || !c->ev[EV_DRAG].fn)
+        return 0;
+    if (target)
+        ax_abs_xy(target, &x, &y);
+    return ((AxDragEvent)c->ev[EV_DRAG].fn)(c, what, target, mx - x, my - y, c->ev[EV_DRAG].data);
+}
+
+static int drag_go(short mask, short px, short py, int press)
+{
+    AxControl *c = g_drag.c, *over = NULL;
+    int far = g_drag.threshold, takes = 0, moved = 1, was = g_screen_cursor, drop = 0;
+    short mx, my, b, ks, key, clk, msg[16];
+    if (!alive(c)) {                        /* (the handler that began it has freed it) */
+        g_drag.c = NULL;
+        return 0;
+    }
+    graf_mkstate(&mx, &my, &b, &ks);
+    while (far > 0 && abs(mx - px) < far && abs(my - py) < far) {
+        if (!(b & mask) || !alive(c) || g_drag.c != c) {    /* let go where it was: a click */
+            g_drag.c = NULL;
+            return 0;
+        }
+        if (evnt_multi(MU_BUTTON | MU_M1 | MU_TIMER, 1, mask, 0, 1, mx, my, 1, 1, 0, 0, 0, 0, 0, msg, 50, &mx, &my, &b,
+                       &ks, &key, &clk) & MU_BUTTON)
+            b = 0;
+        run_timers(1);
+    }
+    if (press && c->cls && c->cls->mouse &&     /* a list's row is chosen first, as the VCL's */
+        (c->kind == AX_LISTBOX || c->kind == AX_LISTVIEW || c->kind == AX_TREEVIEW || c->kind == AX_STRINGGRID)) {
+        short x, y;
+        ax_abs_xy(c, &x, &y);
+        c->cls->mouse(c, AXM_DOWN, px - x, py - y, 1, ks);
+        if (alive(c))
+            c->cls->mouse(c, AXM_UP, px - x, py - y, 1, ks);
+        if (!alive(c)) {
+            g_drag.c = NULL;
+            return 1;
+        }
+    }
+    tip_hide(1);
+    g_drag.on = 1, g_drag.stop = 0;
+    int cursor = ax_more(c, AM_DRAGCURSOR);
+    drag_tell(c, AX_DRAGSTART, NULL, mx, my);
+    while (alive(c) && !g_drag.stop) {
+        if (moved) {
+            AxControl *form = form_at(mx, my);
+            AxControl *t = form && !(g_nmodal && form != modal_top()) ? control_at(form, mx, my) : NULL;
+            if (t != over) {
+                if (over && alive(over))
+                    drag_tell(c, AX_DRAGLEAVE, over, mx, my);
+                over = t;
+                takes = t ? drag_tell(c, AX_DRAGENTER, t, mx, my) : 0;
+            } else if (t)
+                takes = drag_tell(c, AX_DRAGMOVE, t, mx, my);
+            g_screen_cursor = takes ? cursor : AX_CRNODROP;
+            hot_pointer(g_under);
+        }
+        if (!(b & mask)) {
+            drop = 1;
+            break;
+        }
+        short ev = evnt_multi(MU_BUTTON | MU_M1 | MU_TIMER | MU_KEYBD, 1, mask, 0, 1, mx, my, 1, 1, 0, 0, 0, 0, 0, msg,
+                              50, &mx, &my, &b, &ks, &key, &clk);
+        moved = (ev & (MU_M1 | MU_BUTTON)) != 0;
+        if ((ev & MU_KEYBD) && (key & 0xFF) == 0x1B)
+            break;
+        if (ev & MU_BUTTON)
+            b = 0;
+        run_timers(1);
+    }
+    if (g_drag.stop)
+        drop = g_drag.stop == 2;
+    g_screen_cursor = was;
+    hot_pointer(g_under);
+    if (over && !alive(over))
+        over = NULL;
+    if (over && !(drag_tell(c, AX_DRAGLEAVE, over, mx, my) && drop && alive(over)))
+        over = NULL;                        /* (left before a drop too, as the VCL: its answer says whether) */
+    g_drag.on = 0, g_drag.c = NULL;
+    if (over)
+        drag_tell(c, AX_DRAGDROP, over, mx, my);
+    drag_tell(c, AX_DRAGEND, over && alive(over) ? over : NULL, mx, my);
+    if (b & mask)                           /* (ended with the button still down) */
+        ax_wait_release();
+    return 1;
+}
+
 /* a self-drawn component's mouse: pressed, held (moved, or every 50 ms: its repeats), let go (the left button, or
  * the right: BUTTON) */
 static void ud_mouse(AxControl *c, short mx, short my, short clicks, short ks, int button)
@@ -834,7 +955,11 @@ static void ud_mouse(AxControl *c, short mx, short my, short clicks, short ks, i
     c->cls->mouse(c, AXM_DOWN, mx - x, my - y, clicks, ks);
     g_clicks = 1;
     for (;;) {
-        if (!c->form->f->whandle)
+        if (g_drag.c) {                     /* (its handler began to drag it) */
+            if (drag_go(mask, mx, my, 0))
+                break;
+        }
+        if (!alive(c) || !c->form->f->whandle)
             break;
         short ev = evnt_multi(MU_BUTTON | MU_M1 | MU_TIMER, 1, mask, 0, 1, mx, my, 1, 1, 0, 0, 0, 0, 0, msg, 50, &mx,
                               &my, &mb, &ks, &key, &clk);
@@ -866,11 +991,19 @@ static int right_to_paintbox(AxControl *c)
 /* the right button: the control's PopupMenu, or its parent's, at the mouse */
 static void context_menu(AxControl *c, short mx, short my)
 {
-    for (; c; c = c->parent)
+    for (; c; c = c->parent) {
+        AxContextEvent fn = (AxContextEvent)c->ev[EV_CONTEXT].fn;
+        if (fn) {                           /* OnContextPopup: its own */
+            short x, y;
+            ax_abs_xy(c, &x, &y);
+            if (fn(c, mx - x, my - y, c->ev[EV_CONTEXT].data) || !alive(c))
+                return;
+        }
         if (c->popup) {
             ax_popup(c->popup, mx, my);
             return;
         }
+    }
 }
 
 static void click_do(short mx, short my, short mb, short clicks, short ks)
@@ -955,6 +1088,12 @@ static void click(short mx, short my, short mb, short clicks, short ks)
         return;                             /* (A13 V7: a child's title, border or button) */
     if (form && !(g_nmodal && form != modal_top()))
         c = control_at(form, mx, my);
+    g_drag.c = NULL;
+    if (c && (mb & 1) && clicks < 2 && ax_more(c, AM_DRAGMODE) && c->ev[EV_DRAG].fn && ax_effectively_enabled(c)) {
+        g_drag.c = c, g_drag.threshold = 5;
+        if (drag_go(1, mx, my, 1))
+            return;
+    }
     if (!c || ax_fires_own_mouse(c) || !ax_effectively_enabled(c) ||
         !(c->ev[EV_MOUSEDOWN].fn || c->ev[EV_MOUSEMOVE].fn || c->ev[EV_MOUSEUP].fn)) {
         click_do(mx, my, mb, clicks, ks);
@@ -968,7 +1107,7 @@ static void click(short mx, short my, short mb, short clicks, short ks)
     if (c->ev[EV_MOUSEDOWN].fn)
         fire_mouse(c, EV_MOUSEDOWN, button, ks, mx, my);
     g_clicks = 1;
-    if (!alive(c))
+    if (!alive(c) || (g_drag.c && drag_go(mask, mx, my, 1)))
         return;
     if (!plain) {
         g_mup = c, g_mup_button = button;
@@ -982,6 +1121,8 @@ static void click(short mx, short my, short mb, short clicks, short ks)
             break;
         if ((ev & MU_M1) && alive(c) && c->ev[EV_MOUSEMOVE].fn)
             fire_mouse(c, EV_MOUSEMOVE, button, ks, mx, my);
+        if (g_drag.c && drag_go(mask, mx, my, 0))
+            return;
         run_timers(1);
     }
     if (!plain) {
@@ -1002,6 +1143,7 @@ void aesw_tooltip(const char *s, short x, short y);     /* (the shell's: tip_win
 long long ax_now_ms(void);
 static AxControl *g_tipc;                   /* the control whose hint the mouse is on */
 static long long g_tip_since;               /* since when (shown: since then) */
+static int g_tip_pause = 600, g_tip_time = 5000;
 static int g_tip_state;                     /* 0 waiting, 1 shown, 2 done (a click, a key, its time over) */
 
 static AxControl *hinted(AxControl *c)
@@ -1022,6 +1164,8 @@ static void tip_hide(int done)
 static void tip_at(AxControl *form, short mx, short my)
 {
     AxControl *c = form && form->f->tree && (!g_nmodal || form == modal_top()) ? hinted(control_at(form, mx, my)) : NULL;
+    if (c && (!ax_hints() || !ax_shows_hint(c)))
+        c = NULL;
     if (c == g_tipc)
         return;
     tip_hide(0);
@@ -1035,7 +1179,7 @@ static void tip_tick(void)
     if (!g_tipc || g_tip_state == 2)
         return;
     long long now = ax_now_ms();
-    if (g_tip_state == 0 && now - g_tip_since >= 600) {
+    if (g_tip_state == 0 && now - g_tip_since >= g_tip_pause) {
         char t[512];
         snprintf(t, sizeof(t), "%s", g_tipc->hint);
         char *bar = strchr(t, '|');
@@ -1046,9 +1190,20 @@ static void tip_tick(void)
         aesw_tooltip(t, mx, (short)(my + 22));
         ax_trace("hint %s %s at %d,%d", ax_trace_name(g_tipc), ax_trace_q(t), mx, my + 22);
         g_tip_state = 1, g_tip_since = now;
-    } else if (g_tip_state == 1 && now - g_tip_since >= 5000)
+    } else if (g_tip_state == 1 && now - g_tip_since >= g_tip_time)
         tip_hide(1);
 }
+
+void ax_set_hint_times(int pause, int hide)
+{
+    if (pause >= 0)
+        g_tip_pause = pause;
+    if (hide >= 0)
+        g_tip_time = hide;
+}
+
+int ax_hint_pause(void) { return g_tip_pause; }
+int ax_hint_hide_pause(void) { return g_tip_time; }
 
 /* c goes (freed, hidden): its tip, or one of its controls', with it */
 void ax_hint_forget(AxControl *c)
@@ -1287,6 +1442,9 @@ static void key_do(short key, short ks)
             ax_mdi_set_state(form, AX_WSNORMAL);
         return;
     }
+    if (form->ev[EV_SHORTCUT].fn &&         /* OnShortCut: before all others */
+        ((AxShortCutEvent)form->ev[EV_SHORTCUT].fn)(form, k, (unsigned)ks, form->ev[EV_SHORTCUT].data))
+        return;
     if ((f->key_preview || !a) && !key_down(form, &k, ks))    /* (A13: a form with no control focused: its own) */
         return;
     if (a && !key_down(a, &k, ks))
@@ -1464,9 +1622,8 @@ static void wheel(AxControl *form, short mx, short my, int lines, int ks)
             ((AxMouseWheelEvent)c->ev[EV_MOUSEWHEEL].fn)(c, (unsigned)(ks & (0xFF | AX_SSHWHEEL)), lines, mx - x,
                                                           my - y, &handled,
                                                           c->ev[EV_MOUSEWHEEL].data);
-            if (handled)
-                return;
-            break;
+            if (handled || !alive(c) || !alive(under))
+                return;                     /* (else its parents' are asked, as the VCL does) */
         }
     for (AxControl *c = under; c; c = c->parent)
         if (c->cls && c->cls->wheel && ax_effectively_enabled(c)) {
@@ -1567,6 +1724,11 @@ static int message(short *m)
             f->sized = 0;
             if (m[0] == WM_SIZED && m[6] == f->sized_w && m[7] == f->sized_h && form->width == m[6] && form->height == m[7])
                 break;
+        }
+        if (form->more || form->ev[EV_CONSTRAIN].fn) {
+            int w = m[6], h = m[7];
+            ax_constrain(form, &w, &h);
+            m[6] = (short)w, m[7] = (short)h;
         }
         wind_set(f->whandle, WF_CURRXYWH, m[4], m[5], m[6], m[7]);
         form->left = m[4], form->top = m[5], form->width = m[6], form->height = m[7];

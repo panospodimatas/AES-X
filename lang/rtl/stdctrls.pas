@@ -107,6 +107,9 @@ type
   TEdit = class(TCustomEdit)
   private
     FPasswordChar: Char;
+    FNotAuto: Boolean;
+    function GetAutoSize: Boolean;
+    procedure SetAutoSize(Value: Boolean);
     FSetting: Boolean;
     FModified: Boolean;
     function GetMaxLength: Integer;
@@ -144,6 +147,8 @@ type
     property NumbersOnly: Boolean index nmNumbersOnly read NPBool write NPSetBool;
     property BorderStyle: TBorderStyle read GetBorderStyle write SetBorderStyle;
     property HideSelection: Boolean index nmHideSelection read NPBool write NPSetBool;
+    { kept: it is as high as it is made }
+    property AutoSize: Boolean read GetAutoSize write SetAutoSize;
     { #0: the text as it is }
     property PasswordChar: Char read FPasswordChar write SetPasswordChar;
     { its texts' places, in characters }
@@ -825,6 +830,16 @@ end;
 procedure TEdit.SetTextHint(const Value: string);
 begin
   npg_prop_set(Handle, 'TextHint', Value);
+end;
+
+function TEdit.GetAutoSize: Boolean;
+begin
+  Result := not FNotAuto;
+end;
+
+procedure TEdit.SetAutoSize(Value: Boolean);
+begin
+  FNotAuto := not Value;
 end;
 
 procedure TEdit.Clear;

@@ -846,13 +846,27 @@ static const NComp *i_comp(const DObj *o)
 
 /* What the units' classes have beyond the descriptors' events; "": every control */
 static const char *const i_CLASSEVENTS[][2] = {
-    {"", "OnClick OnDblClick OnMouseDown OnMouseMove OnMouseUp OnResize"},
+    {"", "OnClick OnDblClick OnMouseDown OnMouseMove OnMouseUp OnResize"
+         " OnCanResize OnConstrainedResize OnContextPopup OnMouseEnter OnMouseLeave OnMouseWheel OnMouseWheelUp"
+         " OnMouseWheelDown OnStartDrag OnDragOver OnDragDrop OnEndDrag"},
     {"TTreeView", "OnAddition OnChange OnChanging OnCollapsed OnCollapsing OnCompare OnDeletion OnExpanded OnExpanding"
                   " OnEnter OnExit OnKeyDown OnKeyPress OnKeyUp"},
     {"TListView", "OnChange OnColumnClick OnCompare OnDeletion OnInsert OnItemChecked OnSelectItem"
                   " OnEnter OnExit OnKeyDown OnKeyPress OnKeyUp"},
     {"TActionList", "OnExecute OnUpdate OnChange"},
     {"TPopupMenu", "OnPopup"},
+    {"TComboBox", "OnChange OnCloseUp OnDrawItem OnDropDown OnMeasureItem OnSelect"},
+    {"TListBox", "OnDrawItem OnMeasureItem"},
+    {"TCheckListBox", "OnClickCheck OnDrawItem OnMeasureItem"},
+    {"TScrollBar", "OnChange OnScroll"},
+    {"TSplitter", "OnMoved"},
+    {"TPageControl", "OnChange OnChanging"},
+    {"TTabControl", "OnChange OnChanging"},
+    {"TUpDown", "OnChanging"},
+    {"TOpenDialog", "OnShow OnClose OnSelectionChange"},
+    {"TSaveDialog", "OnShow OnClose OnSelectionChange"},
+    {"TColorDialog", "OnShow OnClose"},
+    {"TFontDialog", "OnShow OnClose"},
 };
 
 /* The units' classes that are not the descriptors' (forms.c makes them of AESXCL's component of a class they come from,
@@ -863,11 +877,13 @@ static const char *const i_UNITCLASSES[][2] = {
     {"TDBNavigator", "+BeforeAction OnClick"},
     {"TDBEdit", "+OnChange"},
     {"TDBMemo", "+OnChange"},
+    {"TTabSheet", "+OnShow OnHide"},
+    {"TToolButton", "+"},
     {"TDBText", "+"},
     {"TDBCheckBox", "+"},
     {"TDBRadioGroup", "+OnChange"},
     {"TDBListBox", "+"},
-    {"TDBComboBox", "+OnChange"},
+    {"TDBComboBox", "+OnChange OnCloseUp OnDrawItem OnDropDown OnMeasureItem OnSelect"},
     {"TDBLookupComboBox", "+"},
     {"TDBLookupListBox", "+"},
     {"TDBImage", "+"},
@@ -876,8 +892,8 @@ static const char *const i_UNITCLASSES[][2] = {
     {"TButtonedEdit", "+OnChange OnLeftButtonClick OnRightButtonClick"},
     {"TLinkLabel", "+OnClick OnLinkClick"},
     {"TTrayIcon", "OnClick OnDblClick OnMouseDown OnMouseMove OnMouseUp OnBalloonClick OnAnimate"},
-    {"TOpenPictureDialog", ""},
-    {"TSavePictureDialog", ""},
+    {"TOpenPictureDialog", "OnShow OnClose OnSelectionChange"},
+    {"TSavePictureDialog", "OnShow OnClose OnSelectionChange"},
     {"TAction", "OnExecute OnUpdate OnHint"},
     {"TEditCut", "OnExecute OnUpdate OnHint"},
     {"TEditCopy", "OnExecute OnUpdate OnHint"},
@@ -912,7 +928,7 @@ static const char *i_unitclass(const DObj *o)
 /* Whether the .xfm keeps an object */
 static int i_kept(const DObj *o)
 {
-    return (i_comp(o) != NULL || i_unitclass(o) != NULL || dfm_eq(o->cls, "TMainMenu") || dfm_eq(o->cls, "TTabSheet"));
+    return (i_comp(o) != NULL || i_unitclass(o) != NULL || dfm_eq(o->cls, "TMainMenu"));
 }
 
 /* A dataset's field */
@@ -978,12 +994,19 @@ static int i_bound(const NComp *c, const char *prop)
 }
 
 static const char *const i_CONTROLEVENTS = "OnClick OnDblClick OnMouseDown OnMouseMove OnMouseUp OnResize OnEnter OnExit OnKeyDown"
-                                           " OnKeyPress OnKeyUp";
+                                           " OnKeyPress OnKeyUp OnCanResize OnConstrainedResize OnContextPopup OnMouseEnter OnMouseLeave"
+                                           " OnMouseWheel OnMouseWheelUp OnMouseWheelDown OnStartDrag OnDragOver OnDragDrop OnEndDrag";
 
 static const char *const i_MODULEEVENTS[] = {"OnCreate", "OnDestroy", NULL};
-static const char *const i_FRAMEEVENTS[] = {"OnClick", "OnDblClick", "OnMouseDown", "OnMouseMove", "OnMouseUp", "OnResize", "OnEnter", "OnExit", NULL};
+static const char *const i_FRAMEEVENTS[] = {"OnClick", "OnDblClick", "OnMouseDown", "OnMouseMove", "OnMouseUp", "OnResize", "OnEnter", "OnExit",
+                                            "OnKeyDown", "OnKeyUp", "OnKeyPress", "OnCanResize", "OnConstrainedResize", "OnContextPopup",
+                                            "OnMouseEnter", "OnMouseLeave", "OnMouseWheel", "OnMouseWheelUp", "OnMouseWheelDown",
+                                            "OnStartDrag", "OnDragOver", "OnDragDrop", "OnEndDrag", NULL};
 static const char *const i_FORMEVENTS[] = {"OnCreate", "OnShow", "OnHide", "OnClose", "OnCloseQuery", "OnDestroy", "OnPaint", "OnClick",
-                                           "OnDblClick", "OnMouseDown", "OnMouseMove", "OnMouseUp", "OnKeyDown", "OnKeyUp", "OnKeyPress", "OnResize", NULL};
+                                           "OnDblClick", "OnMouseDown", "OnMouseMove", "OnMouseUp", "OnKeyDown", "OnKeyUp", "OnKeyPress", "OnResize",
+                                           "OnActivate", "OnDeactivate", "OnShortCut", "OnCanResize", "OnConstrainedResize", "OnContextPopup",
+                                           "OnMouseEnter", "OnMouseLeave", "OnMouseWheel", "OnMouseWheelUp", "OnMouseWheelDown",
+                                           "OnStartDrag", "OnDragOver", "OnDragDrop", "OnEndDrag", NULL};
 
 /*---------------------------------------------------------------------------*/
 
@@ -1077,7 +1100,6 @@ static void i_objects(FOut *f, XfmObj *parent, const DObj *o, int64_t dx, int64_
             x->inherited = k->inherited ? 1 : k->isinline ? 2 : 0;
             i_props(f, x, k, c, 0, dx, dy);
             xfm_add(parent, x, -1);
-            /* a tab sheet: AESXCL's, no field of gxPascal's (its controls are) */
             i_field(f, k->name, c != NULL || i_unitclass(k) != NULL || dfm_eq(k->cls, "TMainMenu") ? k->name : NULL, NULL);
             i_objects(f, x, k, 0, 0);
         }

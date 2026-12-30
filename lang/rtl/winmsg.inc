@@ -1060,16 +1060,7 @@ type
   TWMChangeUIState = TWMUIState;
   TWMUpdateUIState = TWMUIState;
 
-  TWMKey = record
-    Msg: UINT;
-    MsgFiller: TDWordFiller;
-    CharCode: Word;
-    Unused: Word;
-    WParamFiller: TDWordFiller;
-    KeyData: LongInt;
-    LParamFiller: TDWordFiller;
-    Result: LRESULT;
-  end;
+  TWMKey = Types.TWMKey;
   TWMKeyDown = TWMKey;
   TWMKeyUp = TWMKey;
   TWMChar = TWMKey;

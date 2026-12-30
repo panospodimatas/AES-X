@@ -46,4 +46,4 @@ cut popCut
 timers: 20 TRUE 5000
 mine: Mine All|*.* 1
 timer: 250 TRUE TRUE
-components: 56 TPanel TActionList
+components: 58 TPanel TActionList

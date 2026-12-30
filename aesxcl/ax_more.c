@@ -18,7 +18,10 @@ static int dflt(int which)
     case AM_SHOWACCEL: case AM_BEVELWIDTH: case AM_SHOWCAPTION: case AM_NUMGLYPHS: case AM_AUTOSELECT:
     case AM_EXTSELECT: case AM_TICKSTYLE: case AM_THOUSANDS: case AM_ARROWKEYS: case AM_WRAPABLE: return 1;
     case AM_EDGES: return -1;
-    case AM_FIXEDCOLOR: return -1;
+    case AM_FIXEDCOLOR: case AM_SHOWHINT: return -1;
+    case AM_MARLEFT: case AM_MARTOP: case AM_MARRIGHT: case AM_MARBOTTOM: return 3;
+    case AM_BORDERICONS: return 7;
+    case AM_DRAGCURSOR: return AX_CRDRAG;
     case AM_GRIDLINE: return 1;
     case AM_GRIDBARS: return 3;
     case AM_LIVE: return 2;
@@ -58,6 +61,14 @@ void ax_more_set(AxControl *c, int which, int v)
         ax_realign(c);
     if ((which >= AM_TABPOS && which <= AM_TABWIDTH) || (which >= AM_WRAPABLE && which <= AM_LIST))    /* (its pages' or buttons' place) */
         ax_realign(c);
+    if (which >= AM_WITHMARGINS && which <= AM_MARBOTTOM && c->parent)
+        ax_realign(c->parent);
+    if (which >= AM_MINW && which <= AM_MAXH) {     /* (it keeps to them at once) */
+        int w = c->width, h = c->height;
+        ax_constrain(c, &w, &h);
+        if (w != c->width || h != c->height)
+            ax_set_bounds(c, c->left, c->top, w, h);
+    }
     if (which == AM_TRANSPARENT && c->kind == AX_IMAGE)
         ax_image_again(c);
     if (which == AM_ALIGNLEFT)
@@ -387,5 +398,41 @@ int ax_more_draw(AxControl *c, short x, short y, short w, short h)
     case AX_BUTTON: push_draw(c, x, y, w, h); break;
     default: check_draw(c, x, y, w, h); break;
     }
+    return 1;
+}
+
+/* ---- Constraints (TSizeConstraints), OnCanResize, OnConstrainedResize ---------------------------------------- */
+
+int ax_constrain(AxControl *c, int *w, int *h)
+{
+    int lim[4] = { ax_more(c, AM_MINW), ax_more(c, AM_MINH), ax_more(c, AM_MAXW), ax_more(c, AM_MAXH) };
+    AxConstrainEvent fn = (AxConstrainEvent)c->ev[EV_CONSTRAIN].fn;
+    if (fn && (*w != c->width || *h != c->height) && !fn(c, w, h, lim, c->ev[EV_CONSTRAIN].data)) {
+        *w = c->width, *h = c->height;
+        return 0;
+    }
+    if (lim[2] > 0 && *w > lim[2])
+        *w = lim[2];
+    if (lim[3] > 0 && *h > lim[3])
+        *h = lim[3];
+    if (*w < lim[0])
+        *w = lim[0];
+    if (*h < lim[1])
+        *h = lim[1];
+    return 1;
+}
+
+/* ---- ShowHint: its own, or its parent's; the program's for all (Application.ShowHint) ------------------------- */
+
+static int g_hints = 1;
+
+void ax_set_hints(int on) { g_hints = on != 0; }
+int ax_hints(void) { return g_hints; }
+
+int ax_shows_hint(const AxControl *c)
+{
+    for (; c; c = c->parent)
+        if (ax_more(c, AM_SHOWHINT) >= 0)
+            return ax_more(c, AM_SHOWHINT) != 0;
     return 1;
 }

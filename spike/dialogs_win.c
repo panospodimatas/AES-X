@@ -162,7 +162,8 @@ static UINT_PTR CALLBACK pic_hook(HWND page, UINT m, WPARAM wp, LPARAM lp)
 int aesw_file_dialog(int save, const char *title, const char *filter, int *filter_index, const char *initial_dir,
                      const char *def_ext, int options, char *path, int room)
 {
-    wchar_t wfilter[1024], wfile[4096], wdir[MAX_PATH], wtitle[256], wext[32];
+    static wchar_t wfile[32768];
+    wchar_t wfilter[1024], wdir[MAX_PATH], wtitle[256], wext[32];
     filter_of(filter, wfilter, 1024);
     wide(path, wfile, 4096);
     wide(initial_dir, wdir, MAX_PATH);
@@ -175,7 +176,7 @@ int aesw_file_dialog(int save, const char *title, const char *filter, int *filte
     ofn.lpstrFilter = wfilter;
     ofn.nFilterIndex = filter_index && *filter_index > 0 ? (DWORD)*filter_index : 1;
     ofn.lpstrFile = wfile;
-    ofn.nMaxFile = 4096;
+    ofn.nMaxFile = 32768;
     ofn.lpstrInitialDir = wdir[0] ? wdir : NULL;
     ofn.lpstrTitle = wtitle[0] ? wtitle : NULL;
     ofn.lpstrDefExt = wext[0] ? wext : NULL;
@@ -186,6 +187,8 @@ int aesw_file_dialog(int save, const char *title, const char *filter, int *filte
         ofn.Flags |= OFN_FILEMUSTEXIST;
     if (options & 4)
         ofn.Flags |= OFN_PATHMUSTEXIST;
+    if (options & 8)
+        ofn.Flags |= OFN_ALLOWMULTISELECT;
     if (options & 0x100) {
         ofn.Flags |= OFN_ENABLEHOOK | OFN_ENABLETEMPLATEHANDLE | OFN_ENABLESIZING;
         ofn.lpfnHook = pic_hook;
@@ -196,7 +199,21 @@ int aesw_file_dialog(int save, const char *title, const char *filter, int *filte
     g_pic = NULL;
     if (!ok)
         return 0;
-    utf8(wfile, path, room);
+    if ((options & 8) && ofn.nFileOffset > 0 && !wfile[ofn.nFileOffset - 1]) {
+        int n = 0;                          /* many: the folder, then each one's name -- each one's path, a line each */
+        for (const wchar_t *w = wfile + ofn.nFileOffset; *w; w += wcslen(w) + 1) {
+            char dir[4096], name[1024];
+            utf8(wfile, dir, sizeof(dir)), utf8(w, name, sizeof(name));
+            size_t dl = strlen(dir);
+            int k = snprintf(path + n, (size_t)(room - n), "%s%s%s%s", n ? "\n" : "", dir, dl && dir[dl - 1] == '\\' ? "" : "\\", name);
+            if (k < 0 || k >= room - n) {
+                path[n] = 0;
+                break;
+            }
+            n += k;
+        }
+    } else
+        utf8(wfile, path, room);
     if (filter_index)
         *filter_index = (int)ofn.nFilterIndex;
     return 1;
@@ -239,23 +256,35 @@ int aesw_folder_dialog(const char *title, const char *initial_dir, char *path, i
     return ok;
 }
 
+uint32_t aesw_custom_colors[16];             /* 0xRRGGBB; 0xFF000000 and above: none */
+int aesw_color_options = 1;                  /* 1 opened out, 2 not to be */
+
 int aesw_color_dialog(uint32_t *rgb)
 {
     static COLORREF custom[16];
+    for (int i = 0; i < 16; i++) {
+        uint32_t c = aesw_custom_colors[i];
+        custom[i] = c >> 24 ? RGB(255, 255, 255) : RGB((c >> 16) & 255, (c >> 8) & 255, c & 255);
+    }
     CHOOSECOLORW cc;
     memset(&cc, 0, sizeof(cc));
     cc.lStructSize = sizeof(cc);
     cc.hwndOwner = aesw_owner();
     cc.rgbResult = RGB((*rgb >> 16) & 255, (*rgb >> 8) & 255, *rgb & 255);
     cc.lpCustColors = custom;
-    cc.Flags = CC_RGBINIT | CC_FULLOPEN;
+    cc.Flags = CC_RGBINIT | (aesw_color_options & 1 ? CC_FULLOPEN : 0) | (aesw_color_options & 2 ? CC_PREVENTFULLOPEN : 0);
     if (!ChooseColorW(&cc))
         return 0;
+    for (int i = 0; i < 16; i++)
+        if (custom[i] != RGB(255, 255, 255) || !(aesw_custom_colors[i] >> 24))
+            aesw_custom_colors[i] = (uint32_t)GetRValue(custom[i]) << 16 | (uint32_t)GetGValue(custom[i]) << 8 | GetBValue(custom[i]);
     *rgb = (uint32_t)GetRValue(cc.rgbResult) << 16 | (uint32_t)GetGValue(cc.rgbResult) << 8 | GetBValue(cc.rgbResult);
     return 1;
 }
 
 /* name in and out, *size in points, *style AX_FS* (1 bold, 2 italic, 4 underline, 8 strike out) */
+int aesw_font_least, aesw_font_greatest, aesw_font_effects = 1;
+
 int aesw_font_dialog(char *name, int room, int *size, int *style, int mono)
 {
     LOGFONTW lf;
@@ -273,7 +302,11 @@ int aesw_font_dialog(char *name, int room, int *size, int *style, int mono)
     cf.lStructSize = sizeof(cf);
     cf.hwndOwner = aesw_owner();
     cf.lpLogFont = &lf;
-    cf.Flags = CF_INITTOLOGFONTSTRUCT | CF_SCREENFONTS | CF_EFFECTS | (mono ? CF_FIXEDPITCHONLY : 0);   /* (B14a) */
+    if (aesw_font_least > 0 || aesw_font_greatest > 0) {
+        cf.Flags = CF_LIMITSIZE;
+        cf.nSizeMin = aesw_font_least, cf.nSizeMax = aesw_font_greatest > 0 ? aesw_font_greatest : 999;
+    }
+    cf.Flags |= CF_INITTOLOGFONTSTRUCT | CF_SCREENFONTS | (aesw_font_effects ? CF_EFFECTS : 0) | (mono ? CF_FIXEDPITCHONLY : 0);   /* (B14a) */
     if (!ChooseFontW(&cf))
         return 0;
     utf8(lf.lfFaceName, name, room);

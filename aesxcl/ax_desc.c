@@ -2003,6 +2003,13 @@ static int more_prop(AxControl *c, const char *m, const AxValue *in, AxValue *ou
         { "GridLineWidth", AM_GRIDLINE, NULL, KD_GRIDS },
         { "Padding.Left", AM_PADLEFT, NULL, KD_SEEN }, { "Padding.Top", AM_PADTOP, NULL, KD_SEEN },
         { "Padding.Right", AM_PADRIGHT, NULL, KD_SEEN }, { "Padding.Bottom", AM_PADBOTTOM, NULL, KD_SEEN },
+        { "AlignWithMargins", AM_WITHMARGINS, NULL, KD_SEEN },
+        { "Margins.Left", AM_MARLEFT, NULL, KD_SEEN }, { "Margins.Top", AM_MARTOP, NULL, KD_SEEN },
+        { "Margins.Right", AM_MARRIGHT, NULL, KD_SEEN }, { "Margins.Bottom", AM_MARBOTTOM, NULL, KD_SEEN },
+        { "Constraints.MinWidth", AM_MINW, NULL, KD_SEEN }, { "Constraints.MinHeight", AM_MINH, NULL, KD_SEEN },
+        { "Constraints.MaxWidth", AM_MAXW, NULL, KD_SEEN }, { "Constraints.MaxHeight", AM_MAXH, NULL, KD_SEEN },
+        { "DragMode", AM_DRAGMODE, "manual|automatic", KD_SEEN },
+        { "BorderIcons", AM_BORDERICONS, NULL, KD(AX_FORM) },
         { "Layout", AM_GLYPHLAYOUT, "glyphleft|glyphright|glyphtop|glyphbottom", KD(AX_BITBTN) | KD(AX_SPEEDBUTTON) },
         { "Margin", AM_MARGIN, NULL, KD(AX_BITBTN) | KD(AX_SPEEDBUTTON) },
         { "Spacing", AM_SPACING, NULL, KD(AX_BITBTN) | KD(AX_SPEEDBUTTON) },
@@ -2010,6 +2017,8 @@ static int more_prop(AxControl *c, const char *m, const AxValue *in, AxValue *ou
     };
     static const struct { const char *n; int dflt; } kept[] = {
         { "HideSelection", 1 }, { "AutoComplete", 1 }, { "AutoDropDown", 0 }, { "ParentBackground", 1 }, { "FullRepaint", 1 }, { "DoubleBuffered", 0 }, { "HelpContext", 0 }, { "BiDiMode", 0 }, { "Smooth", 0 }, { "Tracking", 1 }, { "IncrementalDisplay", 0 }, { "AutoHint", 0 }, { "ThumbLength", 20 },
+        { "ParentDoubleBuffered", 1 }, { "ParentBiDiMode", 1 }, { "DragKind", 0 }, { "HelpType", 1 }, { "AlphaBlend", 0 }, { "AlphaBlendValue", 255 }, { "TransparentColor", 0 },
+        { "Scaled", 1 },
     };
     /* Delphi's words for some of them */
     static const struct { const char *n, *is; unsigned long long kinds; } nots[] = {
@@ -2027,6 +2036,24 @@ static int more_prop(AxControl *c, const char *m, const AxValue *in, AxValue *ou
             out_bool(out, !v.i);
             return r;
         }
+    if (kd && (ieq(m, "ShowHint") || ieq(m, "ParentShowHint"))) {
+        int parent = m[0] == 'P' || m[0] == 'p';
+        if (in)
+            ax_more_put(c, AM_SHOWHINT, !parent ? v_bool(in) : v_bool(in) ? -1 : ax_shows_hint(c));
+        else
+            out_bool(out, parent ? ax_more(c, AM_SHOWHINT) < 0 : ax_shows_hint(c));
+        return AX_MEMBER_OK;
+    }
+    if (kd && ieq(m, "HelpKeyword"))
+        return kept_member(c, "HelpKeyword", NULL, in, out);
+    if (kd && ieq(m, "HelpType") && in && in->type == AXV_STR) {
+        kept_set(c, "HelpType", v_enum(in, "keyword|context") ? "1" : "0");
+        return AX_MEMBER_KEPT;
+    }
+    if (ieq(m, "BorderIcons") && c->kind == AX_FORM && in && in->type == AXV_STR) {
+        ax_more_set(c, AM_BORDERICONS, set_bits(in, "systemmenu|minimize|maximize|help", NULL));
+        return AX_MEMBER_OK;
+    }
     if (ieq(m, "EdgeBorders") && c->kind == AX_TOOLBAR && in && in->type == AXV_STR) {
         ax_more_set(c, AM_EDGES, set_bits(in, "ebleft|ebtop|ebright|ebbottom", NULL));
         return AX_MEMBER_OK;
@@ -2219,12 +2246,12 @@ static int vcl_prop(AxControl *c, const char *m, const AxValue *in, AxValue *out
             out_int(out, wide ? ax_button_width(c) : ax_button_height(c));
         return AX_MEMBER_OK;
     }
-    if (IS("Cursor") && !AX_NONVISUAL(k)) {     /* a number, or Delphi's name */
+    if ((IS("Cursor") || IS("DragCursor")) && !AX_NONVISUAL(k)) {     /* a number, or Delphi's name */
         static const struct { const char *n; int v; } crs[] = {
             { "crDefault", AX_CRDEFAULT }, { "crArrow", AX_CRARROW }, { "crCross", AX_CRCROSS }, { "crIBeam", AX_CRIBEAM },
             { "crSizeNESW", AX_CRSIZENESW }, { "crSizeNS", AX_CRSIZENS }, { "crSizeNWSE", AX_CRSIZENWSE },
             { "crSizeWE", AX_CRSIZEWE }, { "crUpArrow", AX_CRUPARROW }, { "crHourGlass", AX_CRHOURGLASS },
-            { "crHSplit", AX_CRHSPLIT }, { "crVSplit", AX_CRVSPLIT }, { "crNo", AX_CRNO }, { "crNoDrop", AX_CRNO },
+            { "crHSplit", AX_CRHSPLIT }, { "crVSplit", AX_CRVSPLIT }, { "crNo", AX_CRNO }, { "crNoDrop", AX_CRNODROP }, { "crDrag", AX_CRDRAG }, { "crMultiDrag", -16 }, { "crSQLWait", -17 },
             { "crAppStart", AX_CRAPPSTART }, { "crHelp", AX_CRHELP }, { "crHandPoint", AX_CRHANDPOINT },
             { "crSize", AX_CRSIZEALL }, { "crSizeAll", AX_CRSIZEALL } };
         int n = in ? (int)v_int(in) : 0;
@@ -2232,7 +2259,9 @@ static int vcl_prop(AxControl *c, const char *m, const AxValue *in, AxValue *out
             for (size_t i = 0; i < sizeof(crs) / sizeof(crs[0]); i++)
                 if (ieq(v_str(in), crs[i].n))
                     n = crs[i].v;
-        if (in)
+        if (IS("DragCursor"))
+            in ? ax_more_put(c, AM_DRAGCURSOR, n) : (out_int(out, ax_more(c, AM_DRAGCURSOR)), 0);
+        else if (in)
             ax_set_cursor(c, n);
         else
             out_int(out, ax_cursor(c));
@@ -2321,6 +2350,13 @@ static int surface_word(const char *m)
     return 0;
 }
 
+static void font_limits(AxControl *c)       /* a font dialog's, with its Options' limitsize */
+{
+    int bits = atoi(kept_or(c, "Options", "4")), on = bits & 0x2000;
+    ax_set_font_limits(c, on ? atoi(kept_or(c, "MinFontSize", "0")) : 0, on ? atoi(kept_or(c, "MaxFontSize", "0")) : 0,
+                       (bits & 4) != 0);
+}
+
 static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue *args, int nargs, const AxValue *in,
                 AxValue *out)
 {
@@ -2375,7 +2411,7 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
         }
         return AX_MEMBER_OK;
     }
-    if (IS("Left") || IS("Top") || IS("Width") || IS("Height") || IS("Length")) {
+    if ((IS("Left") || IS("Top") || IS("Width") || IS("Height") || IS("Length")) && k != AX_IMAGELIST) {
         if (AX_NONVISUAL(k))
             return AX_MEMBER_NONE;
         int len = IS("Length"), w = IS("Width") || (len && v == VAR_HLINE), h = IS("Height") || (len && v == VAR_VLINE);
@@ -3529,6 +3565,48 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
                 out_int(out, ax_filter_index(c));
             return AX_MEMBER_OK;
         }
+        if (IS("Options") && k != AX_FINDDIALOG && k != AX_REPLACEDIALOG) {  /* Delphi's set, or its bits */
+            static const char *const words[] = {
+                "readonly|overwriteprompt|hidereadonly|nochangedir|showhelp|novalidate|allowmultiselect|extensiondifferent|"
+                "pathmustexist|filemustexist|createprompt|shareaware|noreadonlyreturn|notestfilecreate|nonetworkbutton|"
+                "nolongnames|oldstyledialog|nodereferencelinks|enableincludenotify|enablesizing|dontaddtorecent|forceshowhidden",
+                "fullopen|preventfullopen|showhelp|solidcolor|anycolor",
+                "ansionly|truetypeonly|effects|fixedpitchonly|forcefontexist|nofacesel|nooemfonts|nosimulations|nosizesel|"
+                "nostylesel|novectorfonts|showhelp|wysiwyg|limitsize|scalableonly|applybutton" };
+            int w = k == AX_COLORDIALOG ? 1 : k == AX_FONTDIALOG ? 2 : 0, o = ax_options(c);
+            int bits = atoi(kept_or(c, "Options", w == 1 ? "1" : w == 2 ? "4" : "524292"));
+            if (in) {
+                bits = in->type == AXV_STR ? set_bits(in, words[w], NULL) : (int)v_int(in);
+                char n[16];
+                snprintf(n, sizeof(n), "%d", bits);
+                kept_set(c, "Options", n);
+                if (w == 1)
+                    ax_set_options(c, bits & (AX_CDFULLOPEN | AX_CDPREVENTFULLOPEN));
+                else if (w == 2) {
+                    ax_set_options(c, bits & 8 ? AX_FDFIXEDPITCHONLY : 0);
+                    font_limits(c);
+                } else
+                    ax_set_options(c, (o & AX_OFPREVIEW) | AX_OFASK | (bits & 2 ? AX_OFOVERWRITEPROMPT : 0) |
+                                      (bits & 0x40 ? AX_OFALLOWMULTISELECT : 0) | (bits & 0x100 ? AX_OFPATHMUSTEXIST : 0) |
+                                      (bits & 0x200 ? AX_OFFILEMUSTEXIST : 0));
+                return AX_MEMBER_OK;
+            }
+            if (w == 0)                     /* (a program's ax_set_options too) */
+                bits = (bits & ~0x342) | (o & AX_OFOVERWRITEPROMPT ? 2 : 0) | (o & AX_OFALLOWMULTISELECT ? 0x40 : 0) |
+                       (o & AX_OFPATHMUSTEXIST ? 0x100 : 0) | (o & AX_OFFILEMUSTEXIST ? 0x200 : 0);
+            out_int(out, bits);
+            return AX_MEMBER_OK;
+        }
+        if (k == AX_FONTDIALOG && (IS("MinFontSize") || IS("MaxFontSize"))) {
+            if (in) {
+                char n[16];
+                snprintf(n, sizeof(n), "%d", (int)v_int(in));
+                kept_set(c, IS("MinFontSize") ? "MinFontSize" : "MaxFontSize", n);
+                font_limits(c);
+            } else
+                out_int(out, atoi(kept_or(c, m, "0")));
+            return AX_MEMBER_OK;
+        }
         if (IS("Color") && k == AX_COLORDIALOG) {
             if (in && bad_color(in))
                 return AX_MEMBER_BADVALUE;
@@ -3590,6 +3668,21 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
 
     /* an image list */
     if (k == AX_IMAGELIST) {
+        if (IS("Width") || IS("Height")) {
+            int w, h, *one = IS("Width") ? &w : &h;
+            ax_images_size(c, &w, &h);
+            if (in) {
+                if ((int)v_int(in) < 1)
+                    return AX_MEMBER_BADVALUE;
+                if (*one != (int)v_int(in)) {               /* (the VCL's: another size clears it) */
+                    *one = (int)v_int(in);
+                    ax_images_clear(c);
+                    ax_set_image_size(c, w, h);
+                }
+            } else
+                out_int(out, *one);
+            return AX_MEMBER_OK;
+        }
         if (IS("Images")) {
             if (in) {
                 ax_images_clear(c);

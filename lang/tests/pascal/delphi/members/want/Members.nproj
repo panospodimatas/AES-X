@@ -1,0 +1,7 @@
+project Members {
+    target x64
+    config debug
+    file "Members.dpr"
+    file "Main.pas"
+    file "Main.xfm"
+}

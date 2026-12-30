@@ -1,0 +1,23 @@
+least 300x200
+icons: yes
+form TRUE 200 800 FALSE
+margins TRUE 12 4 3 at 12,4
+hints: yes
+title: yes
+panel: yes
+edit ABC 1
+button: yes
+list: yes
+shape: yes
+open: yes
+fonts: yes
+images 24x20 FALSE 6
+colors: yes
+tools 3 Go TRUE 1 TRUE
+tool Go
+menu tool An item TRUE FALSE
+item An item
+events: yes
+sheets First 1 TRUE TRUE TRUE
+hidden First
+shown Second

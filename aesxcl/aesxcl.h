@@ -574,6 +574,33 @@ int ax_min_size(const AxControl *c);
 /* a splitter's OnCanResize: *size what it will make its neighbour, changed at will; 0: not */
 typedef int (*AxCanResizeEvent)(AxControl *splitter, int *size, void *data);
 void ax_on_can_resize(AxControl *c, AxCanResizeEvent fn, void *data);
+/* a control's or a form's new size, before it has it (its Constraints: the members Constraints.MinWidth ...): w and h
+ * and the limits (the least width, the least height, the greatest ones; 0 none) changed at will; 0: not resized */
+typedef int (*AxConstrainEvent)(AxControl *c, int *w, int *h, int limits[4], void *data);
+void ax_on_constrain(AxControl *c, AxConstrainEvent fn, void *data);
+/* OnContextPopup: the right button on it, or on one of its controls with no menu; 1: done, no PopupMenu */
+typedef int (*AxContextEvent)(AxControl *c, int x, int y, void *data);
+void ax_on_context_popup(AxControl *c, AxContextEvent fn, void *data);
+/* a form's OnShortCut: every key before its controls and menus have it; 1: taken */
+typedef int (*AxShortCutEvent)(AxControl *form, uint16_t key, unsigned ks, void *data);
+void ax_on_short_cut(AxControl *form, AxShortCutEvent fn, void *data);
+/* drag and drop: the VCL's.  A control whose member DragMode is "automatic" is dragged by a press that moves; else its
+ * OnMouseDown or OnMouseMove calls ax_begin_drag (after so many pixels; 0 at once).  The source's OnDrag is told all of
+ * it: AX_DRAGSTART (no target); ENTER, MOVE: 1 the target would take it (the pointer shows it: DragCursor); LEAVE, also
+ * before a drop: 1 it may be dropped; DROP;
+ * END, target NULL: dropped nowhere (Escape too).  x, y: the target's coordinates */
+enum { AX_DRAGSTART, AX_DRAGENTER, AX_DRAGLEAVE, AX_DRAGMOVE, AX_DRAGDROP, AX_DRAGEND };
+typedef int (*AxDragEvent)(AxControl *source, int what, AxControl *target, int x, int y, void *data);
+void ax_on_drag(AxControl *source, AxDragEvent fn, void *data);
+void ax_begin_drag(AxControl *source, int threshold);
+void ax_end_drag(int drop);
+int ax_dragging(const AxControl *c);
+/* tool tips: all of the program's (a control's: its member ShowHint); how long the mouse rests, how long one is shown */
+void ax_set_hints(int on);
+int ax_hints(void);
+void ax_set_hint_times(int pause_ms, int hide_ms);  /* -1: as it is */
+int ax_hint_pause(void);
+int ax_hint_hide_pause(void);
 void ax_set_min_size(AxControl *c, int n);          /* the splitter's neighbour is never smaller (30) */
 enum { AX_SHBOX, AX_SHFRAME, AX_SHTOPLINE, AX_SHBOTTOMLINE, AX_SHLEFTLINE, AX_SHRIGHTLINE, AX_SHSPACER };   /* TBevelShape */
 void ax_set_shape(AxControl *c, int shape);
@@ -789,7 +816,19 @@ void ax_set_title(AxControl *d, const char *title);
 #define AX_OFPATHMUSTEXIST    0x0004
 #define AX_OFALLOWMULTISELECT 0x0008
 #define AX_OFPREVIEW          0x0100        /* (A13) the file chosen shown, a picture (Windows; the others' as they are) */
+#define AX_OFASK              0x0200        /* AESXCL asks what the system's dialog does not (the AES's selector): the file
+                                             * is there, over it?; it is not there */
 void ax_set_options(AxControl *d, int options);
+int ax_options(const AxControl *d);
+int ax_file_count(const AxControl *d);      /* the files chosen (AX_OFALLOWMULTISELECT, on Windows; elsewhere one) */
+const char *ax_file_at(const AxControl *d, int i);
+/* a colour dialog's 16 own colours (0xRRGGBB; AX_CLNONE none), opened out or not (AX_CD*); a font dialog's least and
+ * greatest size (0: any) and whether it offers effects -- Windows' dialogs' */
+#define AX_CDFULLOPEN         0x0001
+#define AX_CDPREVENTFULLOPEN  0x0002
+void ax_set_custom_color(AxControl *d, int i, uint32_t rgb);
+uint32_t ax_custom_color(const AxControl *d, int i);
+void ax_set_font_limits(AxControl *d, int least, int greatest, int effects);
 void ax_set_color(AxControl *d, uint32_t rgb);            /* a colour dialog's Color (in and out); another
                                                            * control's Color (A6b: its ground; AX_CLNONE the theme's) */
 uint32_t ax_color(const AxControl *d);
@@ -931,6 +970,8 @@ void ax_on_mouse_wheel(AxControl *c, AxMouseWheelEvent fn, void *data);
 #define AX_CRSIZEWE     (-9)
 #define AX_CRUPARROW    (-10)
 #define AX_CRHOURGLASS  (-11)
+#define AX_CRDRAG       (-12)
+#define AX_CRNODROP     (-13)
 #define AX_CRHSPLIT     (-14)
 #define AX_CRVSPLIT     (-15)
 #define AX_CRNO         (-18)

@@ -70,6 +70,10 @@ enum
     NPG_E_DEACTIVATE = 136,
     NPG_E_SHOW = 137,                       /* a page's */
     NPG_E_HIDE = 138,
+    NPG_E_CONSTRAIN = 139,     /* int32[7]: the new width and height, the least ones, the greatest ones, answer: it may */
+    NPG_E_CONTEXT = 140,       /* int32[3]: x, y, answer: done */
+    NPG_E_SHORTCUT = 141,      /* int32[3]: the key (VK_), Alt held, answer: taken */
+    NPG_E_DRAG = 142,          /* a NpgDrag */
     NPG_E_GRIDQUERY = 112                   /* a grid's: key is int32_t[4]: AX_GQ*, the column, the row, the answer */
 };
 
@@ -210,6 +214,7 @@ void npg_invalidate(void *bind);
 void npg_view_size(void *bind, int32_t *width, int32_t *height);
 
 void *npg_surface(void *layout, void *obj);
+void npg_surface_need(void *surface);                  /* it draws on itself, controls or not */
 void npg_surface_free(void *surface);
 void npg_surface_window(void *surface, void *window);
 void npg_surface_focus(void *surface);
@@ -218,7 +223,7 @@ int32_t npg_surface_begin(void *surface);
 void npg_surface_end(void *surface);
 void npg_surface_mouse(void *surface, int32_t *button, int32_t *shift, int32_t *x, int32_t *y);
 int32_t npg_surface_shift(void *surface);
-void npg_surface_color(void *surface, int32_t color);
+int32_t npg_surface_color(void *surface, int32_t color);
 void npg_surface_invalidate(void *surface);
 void npg_client_size(void *surface, void *window, int32_t *width, int32_t *height);
 void npg_set_client_size(void *surface, void *window, int32_t width, int32_t height);

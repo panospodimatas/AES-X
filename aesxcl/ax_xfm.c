@@ -223,13 +223,12 @@ static int designers(const char *n)
                 return 1;
     }
     static const char *names[] = { "PixelsPerInch", "TextHeight", "OldCreateOrder", "DesignSize", "ExplicitLeft",
-                                   "ExplicitTop", "ExplicitWidth", "ExplicitHeight", "Font.Charset", "ParentShowHint",
-                                   "ParentBiDiMode", "Ctl3D", "ParentCtl3D", "ShowHint", "StyleElements",
-                                   "AlignWithMargins", "Version", "TabOrder" , NULL };
+                                   "ExplicitTop", "ExplicitWidth", "ExplicitHeight", "Font.Charset",
+                                   "ParentBiDiMode", "Ctl3D", "ParentCtl3D", "StyleElements", "Version", "TabOrder" , NULL };
     for (int i = 0; names[i]; i++)
         if (!strcmp(n, names[i]))
             return 1;
-    return !strncmp(n, "Margins.", 8) || !strncmp(n, "Constraints.", 12) || !strncmp(n, "Touch.", 6);
+    return !strncmp(n, "Touch.", 6);
 }
 
 struct ref {

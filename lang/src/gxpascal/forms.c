@@ -278,9 +278,27 @@ static void i_over(Scan *s, XfmObj *o, FCtl *frame, Over *up)
     }
 }
 
+/* ComCtrls' classes with no descriptor: a tool button (AESXCL's, bound with TSpeedButton's events), a page (TPanel's) */
+static const NComp *i_comctl(const char *cls)
+{
+    static NComp tool, sheet;
+    int is = strcmp(cls, "TToolButton") == 0 ? 1 : strcmp(cls, "TTabSheet") == 0 ? 2 : 0;
+    NComp *c = is == 1 ? &tool : &sheet;
+    const NComp *like = is != 0 ? ncomp_find(is == 1 ? "TSpeedButton" : "TPanel") : NULL;
+    if (like == NULL)
+        return NULL;
+    *c = *like;
+    c->name = is == 1 ? "TToolButton" : "TTabSheet";
+    c->unit = "ComCtrls";
+    c->nevents = 0;                         /* (its class's: i_classevent) */
+    return c;
+}
+
 static void i_object(Scan *s, const XfmObj *o)
 {
     const NComp *comp = ncomp_find(o->cls);
+    if (comp == NULL && o->name[0] != '\0')
+        comp = i_comctl(o->cls);
     if (o->inherited == 1 && s->in != NULL)
     {
         i_over(s, (XfmObj *)o, s->in, NULL);
@@ -293,7 +311,7 @@ static void i_object(Scan *s, const XfmObj *o)
         i_menu(s, o);
         return;
     }
-    if (comp == NULL && o->name[0] != '\0' && strcmp(o->cls, "TTabSheet") != 0)
+    if (comp == NULL && o->name[0] != '\0')
     {
         /* a class of the units' (i_ownclass finds it) */
         FCtl *was = s->in, *c = i_ctl(s, o, NC_KIND_NONVISUAL, NULL);
@@ -306,7 +324,7 @@ static void i_object(Scan *s, const XfmObj *o)
     }
     if (comp == NULL || o->name[0] == '\0' || (comp->kind == NC_KIND_LAYOUT && strcmp(comp->nform, "layout") == 0))
     {
-        /* a tab sheet, a plain layout: its controls are the form's */
+        /* a tab sheet without a name, a plain layout: its controls are the form's */
         i_kids(s, o);
         return;
     }
@@ -1211,11 +1229,38 @@ static void i_overset(OwnSet *w, Over *v)
 }
 
 /* The lines that set them all, once they are made */
-static void i_ownset(G *g, Scan *s, Type *ct, const char *cls, Vec *uses)
+/* What a component's class keeps itself, its AESXCL control knows nothing of: set in Pascal */
+static int i_keptset(OwnSet *w, FCtl *c, const char *path)
+{
+    static const char *const kept[][2] = {
+        {"TToolButton", "Marked"}, {"TToolButton", "Indeterminate"}, {"TToolButton", "Wrap"}, {"TToolButton", "MenuItem"},
+        {"TImageList", "Masked"}, {"TImageList", "ColorDepth"}, {"TImageList", "BkColor"},
+        {"TColorDialog", "CustomColors.Strings"}, {"TEdit", "AutoSize"}};
+    NPascal *np = w->g->np;
+    int n = 0;
+    size_t k;
+    for (k = 0; k < sizeof(kept) / sizeof(kept[0]); k++)
+    {
+        const char *v = strcmp(c->comp->name, kept[k][0]) == 0 ? xfm_get(c->src, kept[k][1]) : NULL;
+        Type *t = v != NULL && c->comp->unit != NULL ? i_unitclass(np, c->comp->unit, c->comp->name, c->pos, path) : NULL;
+        Pos at;
+        if (t == NULL)
+            continue;
+        at = i_proppos(w->s, c->pos, kept[k][1]);
+        i_adduse(np, w->uses, c->comp->unit);
+        i_ownprop(w, &at, ar_printf(np, "%s(%s)", i_classname(np, t, w->uses), c->expr), t, c->comp->name, kept[k][1], v);
+        xfm_set(c->src, kept[k][1], NULL);
+        n++;
+    }
+    return n;
+}
+
+/* How many it took out of the form's text */
+static int i_ownset(G *g, Scan *s, Type *ct, const char *cls, Vec *uses, const char *path)
 {
     NPascal *np = g->np;
     OwnSet w;
-    int i, j, sets;
+    int i, j, sets, taken = 0;
     memset(&w, 0, sizeof(w));
     w.g = g, w.s = s, w.ct = ct, w.cls = cls, w.uses = uses;
     for (i = 0; i < s->ctls.n; i++)
@@ -1250,6 +1295,8 @@ static void i_ownset(G *g, Scan *s, Type *ct, const char *cls, Vec *uses)
     for (i = 0; i < s->ctls.n; i++)
     {
         FCtl *c = s->ctls.p[i];
+        if (c->comp != NULL && c->expr != NULL && c->own == NULL)
+            taken += i_keptset(&w, c, path);
         if (c->comp != NULL && c->expr != NULL)
             i_links(&w, c->src, &c->pos, c->expr, c->kind == NC_KIND_MENUITEM);
     }
@@ -1263,6 +1310,7 @@ static void i_ownset(G *g, Scan *s, Type *ct, const char *cls, Vec *uses)
             if (c->own != NULL && i_isa(c->own, "TDataSet") == sets)
                 i_line(g, &c->pos, "  NPLoaded(%s);", c->expr);
         }
+    return taken;
 }
 
 /* The form's text for AESXCL: without them, or as the components they come from */
@@ -1577,7 +1625,7 @@ static void i_binder(NPascal *np, Unit *u)
             }
         }
     }
-    i_ownset(&g, &s, ct, cls, &uses);
+    far |= i_ownset(&g, &s, ct, cls, &uses, u->path) > 0;
     /* the form's own: the .xfm's OnCreate = FormCreate ..., then Delphi's IDE's names for the rest */
     for (j = 0; j < s.nfev; j++)
     {

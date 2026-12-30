@@ -48,6 +48,34 @@ type
   TBorderStyle = Controls.TBorderStyle;
   TIdleEvent = procedure(Sender: TObject; var Done: Boolean) of object;
 
+  TBorderIcon = (biSystemMenu, biMinimize, biMaximize, biHelp);
+  TBorderIcons = set of TBorderIcon;
+  { Msg.CharCode: the key (VK_); Handled: nothing else has it }
+  TShortCutEvent = procedure(var Msg: TWMKey; var Handled: Boolean) of object;
+
+  { a scroll box's or a form's bar: there while it is needed (Visible False: never); Position 0 is the top }
+  TControlScrollBar = class(TPersistent)
+  private
+    FControl: TWinControl;
+    FKind: TScrollBarKind;
+    function GetN(Index: Integer): Integer;
+    procedure SetN(Index, Value: Integer);
+    function GetVisible: Boolean;
+    procedure SetVisible(Value: Boolean);
+  public
+    constructor Create(AControl: TWinControl; AKind: TScrollBarKind);
+    procedure Assign(Source: TPersistent); override;
+    { it is there now }
+    function IsScrollBarVisible: Boolean;
+    property Kind: TScrollBarKind read FKind;
+    property Position: Integer index 0 read GetN write SetN;
+    { how far there is to see: as far as the controls go, at least }
+    property Range: Integer index 1 read GetN write SetN;
+    { an arrow's step }
+    property Increment: Integer index 2 read GetN write SetN;
+    property Visible: Boolean read GetVisible write SetVisible;
+  end;
+
   TForm = class;
   TCustomForm = TForm;
   TFormClass = class of TForm;
@@ -76,7 +104,25 @@ type
     FSurface: Pointer;
     FCanvas: TCanvas;
     FColor: TColor;
-    FKeyPreview: Boolean;
+    FIcon: TIcon;
+    FHelpFile: string;
+    FTransparentColorValue: TColor;
+    FHorz, FVert: TControlScrollBar;
+    FOnActivate, FOnDeactivate: TNotifyEvent;
+    FOnShortCut: TShortCutEvent;
+    function GetIcon: TIcon;
+    procedure SetIcon(Value: TIcon);
+    function GetBorderIcons: TBorderIcons;
+    procedure SetBorderIcons(Value: TBorderIcons);
+    function GetBar(Index: Integer): TControlScrollBar;
+    procedure SetBar(Index: Integer; Value: TControlScrollBar);
+    function GetAutoScroll: Boolean;
+    procedure SetAutoScroll(Value: Boolean);
+    function GetKeyPreview: Boolean;
+    procedure SetKeyPreview(Value: Boolean);
+    procedure SetOnPaint(const Value: TNotifyEvent);
+    function GetAlphaBlendValue: Byte;
+    procedure SetAlphaBlendValue(Value: Byte);
     FOnLanguageChange: TNotifyEvent;
     FTileMode: TTileMode;
     FBinding: Boolean;
@@ -116,6 +162,8 @@ type
     procedure DoCreate; virtual;
     procedure DoDestroy; virtual;
     procedure DoShow; virtual;
+    procedure Activate; virtual;
+    procedure Deactivate; virtual;
     procedure DoHide; virtual;
     procedure DoClose(var Action: TCloseAction); virtual;
   public
@@ -129,6 +177,8 @@ type
     procedure Close;
     function ShowModal: Integer; virtual;
     function CloseQuery: Boolean; virtual;
+    { OnShortCut, for a key }
+    function IsShortCut(var Message: TWMKey): Boolean; virtual;
     { freed once the event that asks it is over }
     procedure Release;
     { an MDI form's: its children one over the other, side by side (TileMode), the minimized ones in a row, the next one
@@ -170,8 +220,27 @@ type
     property BorderStyle: TFormBorderStyle read GetBorderStyle write SetBorderStyle;
     { a menu item (TMenuItem): the list of the children goes under what it has }
     property WindowMenu: TNCComponent read GetWindowMenu write SetWindowMenu;
-    property KeyPreview: Boolean read FKeyPreview write FKeyPreview;
-    property OnPaint: TNotifyEvent read FOnPaint write FOnPaint;
+    property KeyPreview: Boolean read GetKeyPreview write SetKeyPreview;
+    { its title's buttons, before it is shown; without biSystemMenu it has none }
+    property BorderIcons: TBorderIcons read GetBorderIcons write SetBorderIcons;
+    { its controls scroll when it is made too small for them }
+    property AutoScroll: Boolean read GetAutoScroll write SetAutoScroll;
+    property HorzScrollBar: TControlScrollBar index 0 read GetBar write SetBar;
+    property VertScrollBar: TControlScrollBar index 1 read GetBar write SetBar;
+    { kept: the window has the program's icon, and is not seen through }
+    property Icon: TIcon read GetIcon write SetIcon;
+    property HelpFile: string read FHelpFile write FHelpFile;
+    property TransparentColorValue: TColor read FTransparentColorValue write FTransparentColorValue;
+    property AlphaBlend: Boolean index nmAlphaBlend read NPBool write NPSetBool;
+    property AlphaBlendValue: Byte read GetAlphaBlendValue write SetAlphaBlendValue;
+    property TransparentColor: Boolean index nmTransparentColor read NPBool write NPSetBool;
+    property Scaled: Boolean index nmScaled read NPBool write NPSetBool;
+    { it is the window on top, it no longer is }
+    property OnActivate: TNotifyEvent read FOnActivate write FOnActivate;
+    property OnDeactivate: TNotifyEvent read FOnDeactivate write FOnDeactivate;
+    property OnShortCut: TShortCutEvent read FOnShortCut write FOnShortCut;
+    { it draws on its Canvas, under its controls }
+    property OnPaint: TNotifyEvent read FOnPaint write SetOnPaint;
     property OnClick: TNotifyEvent read FOnClick write FOnClick;
     property OnDblClick: TNotifyEvent read FOnDblClick write FOnDblClick;
     property OnMouseDown: TMouseEvent read FOnMouseDown write FOnMouseDown;
@@ -322,6 +391,18 @@ type
   TApplication = class(TComponent)
   private
     FHint: string;
+    FHelpFile: string;
+    FIcon: TIcon;
+    FHintColor: TColor;
+    FHintShortPause: Integer;
+    function GetIcon: TIcon;
+    procedure SetIcon(Value: TIcon);
+    function GetHintPause: Integer;
+    procedure SetHintPause(Value: Integer);
+    function GetHintHidePause: Integer;
+    procedure SetHintHidePause(Value: Integer);
+    function GetShowHint: Boolean;
+    procedure SetShowHint(Value: Boolean);
     FActive: Boolean;
     FMinimized: Boolean;
     FShowMainForm: Boolean;
@@ -379,6 +460,16 @@ type
     property ExeName: string read GetExeName;
     { the Hint where the mouse is, the part after a |; OnHint as it changes }
     property Hint: string read FHint write SetHint;
+    { False: no control shows its Hint }
+    property ShowHint: Boolean read GetShowHint write SetShowHint;
+    { milliseconds: the mouse at rest before a Hint shows, and how long it does }
+    property HintPause: Integer read GetHintPause write SetHintPause;
+    property HintHidePause: Integer read GetHintHidePause write SetHintHidePause;
+    { kept: the system's colour, the program's own icon }
+    property HintColor: TColor read FHintColor write FHintColor;
+    property HintShortPause: Integer read FHintShortPause write FHintShortPause;
+    property Icon: TIcon read GetIcon write SetIcon;
+    property HelpFile: string read FHelpFile write FHelpFile;
     { False before Run: the main form waits for its Show }
     property ShowMainForm: Boolean read FShowMainForm write FShowMainForm;
     property OnActionExecute: TActionEvent read FOnActionExecute write FOnActionExecute;
@@ -397,29 +488,6 @@ type
 {$I ncforms.inc}
 
 type
-  { a scroll box's or a form's bar: there while it is needed (Visible False: never); Position 0 is the top }
-  TControlScrollBar = class(TPersistent)
-  private
-    FControl: TWinControl;
-    FKind: TScrollBarKind;
-    function GetN(Index: Integer): Integer;
-    procedure SetN(Index, Value: Integer);
-    function GetVisible: Boolean;
-    procedure SetVisible(Value: Boolean);
-  public
-    constructor Create(AControl: TWinControl; AKind: TScrollBarKind);
-    procedure Assign(Source: TPersistent); override;
-    { it is there now }
-    function IsScrollBarVisible: Boolean;
-    property Kind: TScrollBarKind read FKind;
-    property Position: Integer index 0 read GetN write SetN;
-    { how far there is to see: as far as the controls go, at least }
-    property Range: Integer index 1 read GetN write SetN;
-    { an arrow's step }
-    property Increment: Integer index 2 read GetN write SetN;
-    property Visible: Boolean read GetVisible write SetVisible;
-  end;
-
   { its controls scroll in it: their Left and Top are where they are now }
   TScrollBox = class(TCustomScrollBox)
   private
@@ -513,6 +581,25 @@ procedure npg_terminate; external;
 procedure npg_set_dispatch(Fn: TNPGDispatch); external;
 procedure npg_set_destroy(Fn: TNPGDestroy); external;
 function npg_msgbox(const Text: string; Flags: Integer; const Title: string): Integer; external;
+procedure ax_set_auto_scroll(C: Pointer; AOn: Integer); cdecl; external;
+function ax_auto_scroll(C: Pointer): Integer; cdecl; external;
+procedure ax_set_scroll_range(C: Pointer; Vert, N: Integer); cdecl; external;
+function ax_scroll_range(C: Pointer; Vert: Integer): Integer; cdecl; external;
+procedure ax_set_scroll_pos(C: Pointer; Vert, N: Integer); cdecl; external;
+function ax_scroll_pos(C: Pointer; Vert: Integer): Integer; cdecl; external;
+procedure ax_set_scroll_visible(C: Pointer; Vert, AOn: Integer); cdecl; external;
+function ax_scroll_visible(C: Pointer; Vert: Integer): Integer; cdecl; external;
+function ax_scroll_shown(C: Pointer; Vert: Integer): Integer; cdecl; external;
+procedure ax_set_scroll_increment(C: Pointer; Vert, N: Integer); cdecl; external;
+function ax_scroll_increment(C: Pointer; Vert: Integer): Integer; cdecl; external;
+procedure ax_scroll_in_view(C: Pointer); cdecl; external;
+procedure ax_set_key_preview(C: Pointer; AOn: Integer); cdecl; external;
+function ax_key_preview(C: Pointer): Integer; cdecl; external;
+procedure ax_set_hints(AOn: Integer); cdecl; external;
+function ax_hints: Integer; cdecl; external;
+procedure ax_set_hint_times(Pause, Hide: Integer); cdecl; external;
+function ax_hint_pause: Integer; cdecl; external;
+function ax_hint_hide_pause: Integer; cdecl; external;
 function npg_surface(Layout, Obj: Pointer): Pointer; external;
 procedure npg_surface_free(Surface: Pointer); external;
 procedure npg_surface_window(Surface, Window: Pointer); external;
@@ -522,7 +609,8 @@ function npg_surface_begin(Surface: Pointer): Integer; external;
 procedure npg_surface_end(Surface: Pointer); external;
 procedure npg_surface_mouse(Surface: Pointer; var Button, Shift, X, Y: Integer); external;
 function npg_surface_shift(Surface: Pointer): Integer; external;
-procedure npg_surface_color(Surface: Pointer; Color: Integer); external;
+function npg_surface_color(Surface: Pointer; Color: Integer): Integer; external;
+procedure npg_surface_need(Surface: Pointer); external;
 procedure npg_surface_invalidate(Surface: Pointer); external;
 procedure npg_client_size(Surface, Window: Pointer; var W, H: Integer); external;
 procedure npg_set_client_size(Surface, Window: Pointer; W, H: Integer); external;
@@ -652,6 +740,9 @@ begin
   FSurface := nil;
   FCanvas.Free;
   FCanvas := nil;
+  FIcon.Free;
+  FHorz.Free;
+  FVert.Free;
   npg_free(FNF);
   FNF := nil;
   npg_forget(Self);
@@ -671,6 +762,8 @@ begin
   npg_surface_window(FSurface, FWindow);
   if FSurface <> nil then
     npg_surface_canvas(FSurface, FCanvas.Handle);
+  if Assigned(FOnPaint) then
+    npg_surface_need(FSurface);
 end;
 
 type
@@ -1040,12 +1133,18 @@ begin
   ax_set_screen_cursor(Value);
 end;
 
+type
+  TInt3 = array[0..2] of LongInt;
+  PInt3 = ^TInt3;
+
 function TForm.NPEvent(Event: Integer; Key: Pointer = nil): Integer;
 var
   MB, MS, MX, MY: Integer;
   P: ^SmallInt;
   W: Word;
   K: Char;
+  Q: PInt3;
+  M: TWMKey;
 begin
   Result := 0;
   case Event of
@@ -1054,6 +1153,18 @@ begin
       if Assigned(FOnLanguageChange) then
         FOnLanguageChange(Self);
     neResize: Resize;
+    neActivate: Activate;
+    neDeactivate: Deactivate;
+    neShortCut:
+      if Key <> nil then
+      begin
+        Q := Key;
+        FillChar(M, SizeOf(M), 0);
+        M.Msg := $100;                      { WM_KEYDOWN }
+        M.CharCode := Q^[0];
+        M.KeyData := Q^[1] shl 29;
+        Q^[2] := Ord(IsShortCut(M));
+      end;
     nePaint: Paint;
     neClick: Click;
     neDblClick: DblClick;
@@ -1089,7 +1200,120 @@ begin
           P^ := Ord(K);
         end;
       end;
+  else
+    { what all controls have }
+    if (Event >= neWheel) and (Event <> neShow) and (Event <> neHide) then
+      Result := inherited NPEvent(Event, Key);
   end;
+end;
+
+function TForm.GetAlphaBlendValue: Byte;
+begin
+  Result := Byte(NPInt(nmAlphaBlendValue));
+end;
+
+procedure TForm.SetAlphaBlendValue(Value: Byte);
+begin
+  NPSetInt(nmAlphaBlendValue, Ord(Value));
+end;
+procedure TForm.Activate;
+begin
+  if Assigned(FOnActivate) then
+    FOnActivate(Self);
+end;
+
+procedure TForm.Deactivate;
+begin
+  if Assigned(FOnDeactivate) then
+    FOnDeactivate(Self);
+end;
+
+function TForm.IsShortCut(var Message: TWMKey): Boolean;
+begin
+  Result := False;
+  if Assigned(FOnShortCut) then
+    FOnShortCut(Message, Result);
+end;
+
+function TForm.GetIcon: TIcon;
+begin
+  if FIcon = nil then
+    FIcon := TIcon.Create;
+  Result := FIcon;
+end;
+
+procedure TForm.SetIcon(Value: TIcon);
+begin
+  GetIcon.Assign(Value);
+end;
+
+function TForm.GetBorderIcons: TBorderIcons;
+var
+  I: TBorderIcon;
+  N: Integer;
+begin
+  Result := [];
+  N := NPInt(nmBorderIcons);
+  for I := biSystemMenu to biHelp do
+    if N and (1 shl Ord(I)) <> 0 then
+      Include(Result, I);
+end;
+
+procedure TForm.SetBorderIcons(Value: TBorderIcons);
+var
+  I: TBorderIcon;
+  N: Integer;
+begin
+  N := 0;
+  for I := biSystemMenu to biHelp do
+    if I in Value then
+      N := N or (1 shl Ord(I));
+  NPSetInt(nmBorderIcons, N);
+end;
+
+function TForm.GetBar(Index: Integer): TControlScrollBar;
+begin
+  if FHorz = nil then
+  begin
+    FHorz := TControlScrollBar.Create(Self, sbHorizontal);
+    FVert := TControlScrollBar.Create(Self, sbVertical);
+  end;
+  if Index = 0 then
+    Result := FHorz
+  else
+    Result := FVert;
+end;
+
+procedure TForm.SetBar(Index: Integer; Value: TControlScrollBar);
+begin
+  GetBar(Index).Assign(Value);
+end;
+
+function TForm.GetAutoScroll: Boolean;
+begin
+  Result := ax_auto_scroll(FWindow) <> 0;
+end;
+
+procedure TForm.SetAutoScroll(Value: Boolean);
+begin
+  ax_set_auto_scroll(FWindow, Ord(Value));
+end;
+
+function TForm.GetKeyPreview: Boolean;
+begin
+  Result := ax_key_preview(FWindow) <> 0;
+end;
+
+procedure TForm.SetKeyPreview(Value: Boolean);
+begin
+  ax_set_key_preview(FWindow, Ord(Value));
+end;
+
+procedure TForm.SetOnPaint(const Value: TNotifyEvent);
+begin
+  FOnPaint := Value;
+  if Assigned(Value) then
+    npg_surface_need(FSurface);
 end;
 
 procedure TForm.Paint;
@@ -1137,9 +1361,7 @@ end;
 procedure TForm.SetColor(Value: TColor);
 begin
   FColor := Value;
-  if FSurface <> nil then
-    npg_surface_color(FSurface, Value)
-  else
+  if npg_surface_color(FSurface, Value) = 0 then
     inherited SetColor(Value);
 end;
 
@@ -1433,7 +1655,51 @@ begin
   FReleased := TList.Create;
   FEvents := TList.Create;
   FShowMainForm := True;
+  FHintColor := clInfoBk;
+  FHintShortPause := 50;
   FTitle := ChangeFileExt(ExtractFileName(ParamStr(0)), '');
+end;
+
+function TApplication.GetIcon: TIcon;
+begin
+  if FIcon = nil then
+    FIcon := TIcon.Create;
+  Result := FIcon;
+end;
+
+procedure TApplication.SetIcon(Value: TIcon);
+begin
+  GetIcon.Assign(Value);
+end;
+
+function TApplication.GetHintPause: Integer;
+begin
+  Result := ax_hint_pause;
+end;
+
+procedure TApplication.SetHintPause(Value: Integer);
+begin
+  ax_set_hint_times(Value, -1);
+end;
+
+function TApplication.GetHintHidePause: Integer;
+begin
+  Result := ax_hint_hide_pause;
+end;
+
+procedure TApplication.SetHintHidePause(Value: Integer);
+begin
+  ax_set_hint_times(-1, Value);
+end;
+
+function TApplication.GetShowHint: Boolean;
+begin
+  Result := ax_hints <> 0;
+end;
+
+procedure TApplication.SetShowHint(Value: Boolean);
+begin
+  ax_set_hints(Ord(Value));
 end;
 
 destructor TApplication.Destroy;
@@ -1442,6 +1708,7 @@ begin
   DestroyComponents;
   FReleased.Free;
   FEvents.Free;
+  FIcon.Free;
   inherited Destroy;
 end;
 
@@ -1822,19 +2089,6 @@ begin
 end;
 
 {$I ncforms_imp.inc}
-
-procedure ax_set_auto_scroll(C: Pointer; AOn: Integer); cdecl; external;
-function ax_auto_scroll(C: Pointer): Integer; cdecl; external;
-procedure ax_set_scroll_range(C: Pointer; Vert, N: Integer); cdecl; external;
-function ax_scroll_range(C: Pointer; Vert: Integer): Integer; cdecl; external;
-procedure ax_set_scroll_pos(C: Pointer; Vert, N: Integer); cdecl; external;
-function ax_scroll_pos(C: Pointer; Vert: Integer): Integer; cdecl; external;
-procedure ax_set_scroll_visible(C: Pointer; Vert, AOn: Integer); cdecl; external;
-function ax_scroll_visible(C: Pointer; Vert: Integer): Integer; cdecl; external;
-function ax_scroll_shown(C: Pointer; Vert: Integer): Integer; cdecl; external;
-procedure ax_set_scroll_increment(C: Pointer; Vert, N: Integer); cdecl; external;
-function ax_scroll_increment(C: Pointer; Vert: Integer): Integer; cdecl; external;
-procedure ax_scroll_in_view(C: Pointer); cdecl; external;
 
 { TControlScrollBar }
 

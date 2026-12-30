@@ -8,6 +8,18 @@ unit Types;
 interface
 
 type
+  { a key's message, Forms' OnShortCut's: Messages' too }
+  TWMKey = record
+    Msg: LongWord;
+    MsgFiller: array[0..3] of Byte;
+    CharCode: Word;                         { VK_ }
+    Unused: Word;
+    WParamFiller: array[0..3] of Byte;
+    KeyData: LongInt;                       { bit 29: Alt held }
+    LParamFiller: array[0..3] of Byte;
+    Result: PtrInt;
+  end;
+
   TPoint = record
     X: Longint;
     Y: Longint;

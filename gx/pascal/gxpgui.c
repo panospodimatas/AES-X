@@ -304,6 +304,9 @@ static int32_t i_shift(unsigned ks);
 static void i_OnActivate(AxControl *s, void *data) { (void)s; i_send(data, NPG_E_ACTIVATE, NULL); }
 static void i_OnDeactivate(AxControl *s, void *data) { (void)s; i_send(data, NPG_E_DEACTIVATE, NULL); }
 
+static void i_alike(AxControl *c, i_Hook *hook);
+static int i_OnShortCut(AxControl *s, uint16_t key, unsigned ks, void *data);
+
 static void i_OnFormWheel(AxControl *s, unsigned ks, int lines, int x, int y, int *handled, void *data)
 {
     int32_t q[5] = {lines, x, y, i_shift(ks), 0};
@@ -327,6 +330,8 @@ void *npg_window(void *obj, void *layout, GxStr title, void *menubar)
     ax_on_activate(form, i_OnActivate, i_hook(obj));
     ax_on_deactivate(form, i_OnDeactivate, i_hook(obj));
     ax_on_mouse_wheel(form, i_OnFormWheel, i_hook(obj));
+    ax_on_short_cut(form, i_OnShortCut, i_hook(obj));
+    i_alike(form, i_hook(obj));
     i_own(form, obj);
     return form;
 }
@@ -588,6 +593,65 @@ static void i_OnWheel(AxControl *s, unsigned ks, int lines, int x, int y, int *h
     *handled = q[4] != 0;
 }
 
+/* what a control and a form have alike: HOOK the object's */
+typedef struct
+{
+    int32_t what, x, y, answer;
+    void *target;                           /* the object under it; NULL none */
+} NpgDrag;
+
+static int i_constrain(i_Hook *hook, int *w, int *h, int *limits)
+{
+    int32_t q[7] = {*w, *h, limits[0], limits[1], limits[2], limits[3], 1};
+    i_send(hook, NPG_E_CONSTRAIN, (int16_t *)q);
+    *w = q[0], *h = q[1];
+    for (int i = 0; i < 4; i++)
+        limits[i] = q[2 + i];
+    return q[6] != 0;
+}
+
+static int i_OnConstrain(AxControl *s, int *w, int *h, int limits[4], void *data) { (void)s; return i_constrain(data, w, h, limits); }
+
+static int i_OnContext(AxControl *s, int x, int y, void *data)
+{
+    int32_t q[3] = {x, y, 0};
+    (void)s;
+    i_send(data, NPG_E_CONTEXT, (int16_t *)q);
+    return q[2] != 0;
+}
+
+static int i_OnShortCut(AxControl *s, uint16_t key, unsigned ks, void *data)
+{
+    int32_t q[3] = {gxbind_vk(key), (ks & AX_SSALT) != 0, 0};
+    (void)s;
+    if (q[0] != 0)
+        i_send(data, NPG_E_SHORTCUT, (int16_t *)q);
+    return q[2] != 0;
+}
+
+static int i_OnDrag(AxControl *s, int what, AxControl *target, int x, int y, void *data)
+{
+    NpgDrag q = {what, x, y, 0, NULL};
+    (void)s;
+    while (target != NULL && i_obj(target) == NULL)     /* (a part of a control's: the control) */
+    {
+        q.x += ax_left(target), q.y += ax_top(target);
+        target = ax_parent(target);
+    }
+    q.target = i_obj(target);
+    if (target == NULL && what != AX_DRAGSTART && what != AX_DRAGEND)
+        return 0;
+    i_send(data, NPG_E_DRAG, (int16_t *)&q);
+    return q.answer != 0;
+}
+
+static void i_alike(AxControl *c, i_Hook *hook)
+{
+    ax_on_constrain(c, i_OnConstrain, hook);
+    ax_on_context_popup(c, i_OnContext, hook);
+    ax_on_drag(c, i_OnDrag, hook);
+}
+
 static void i_OnScroll(AxControl *s, void *data) { (void)s; i_fire(data, NPG_E_SCROLL, NULL); }
 static void i_OnMoved(AxControl *s, void *data) { (void)s; i_fire(data, NPG_E_MOVED, NULL); }
 static void i_OnSheetShow(AxControl *s, void *data) { (void)s; i_fire(data, NPG_E_SHOW, NULL); }
@@ -749,6 +813,7 @@ static void i_listen(i_PBind *p)
         ax_on_resize(c, i_OnResize, p->hook);
         ax_on_mouse_over(c, i_OnOver, p);
         ax_on_mouse_wheel(c, i_OnWheel, p);
+        i_alike(c, p->hook);
     }
     if (seen && ax_kind(c) == AX_SCROLLBAR)
         ax_on_scroll(c, i_OnScroll, p);
@@ -851,8 +916,13 @@ void *npg_bind(const void *defs, int32_t index, void *nf, void *layout, void *wi
     const GxCtlDef *d = &((const GxCtlDef *)defs)[index];
     (void)window;
     p->hook = i_hook(obj);
-    if (nf != NULL)
-        gxbind_made(&p->b, d, i_made(nf, d), i_fire, p);
+    AxControl *made = nf != NULL ? i_made(nf, d) : layout != NULL ? ax_find(layout, d->name) : NULL;
+    if (made != NULL && ax_kind(made) == AX_TABSHEET)
+        gxbind_sheet(&p->b, made, i_fire, p);
+    else if (made != NULL && ax_kind(made) == AX_TOOLBUTTON)
+        gxbind_tool(&p->b, made, i_fire, p);
+    else if (nf != NULL)
+        gxbind_made(&p->b, d, made, i_fire, p);
     else
         gxbind_init(&p->b, d, nf, layout, i_fire, p);
     i_listen(p);
@@ -1764,18 +1834,41 @@ static int i_has_controls(AxControl *form)
     return 0;
 }
 
-void *npg_surface(void *layout, void *obj)
+/* its keys, those KeyPreview lets it see before its controls (the surface's own are i_SurfaceKey's) */
+static void i_formkey(i_Surface *s, int32_t event, uint16_t *key, unsigned shift)
 {
-    AxControl *form = layout;
-    if (form == NULL || i_has_controls(form))
-        return NULL;
-    i_Surface *s = calloc(1, sizeof(i_Surface));
-    s->form = form;
-    s->hook = i_hook(obj);
-    s->back = (int32_t)0xFF00000F;          /* clBtnFace */
-    s->box = ax_create(AX_PAINTBOX, form, "gx_surface");
-    ax_set_align(s->box, AX_ALCLIENT);
-    ax_set_tab_stop(s->box, 1);
+    int16_t k = (int16_t)gxbind_vk(*key);
+    if (k == 0 || (s->box != NULL && ax_active_control(s->form) == s->box))
+        return;
+    s->key = k, s->kshift = i_shift(shift);
+    i_send(s->hook, event, &k);
+    if (k == 0)
+        *key = 0;
+}
+
+static void i_FormKeyDown(AxControl *c, uint16_t *key, unsigned shift, void *data) { (void)c; i_formkey(data, NPG_E_KEYDOWN, key, shift); }
+static void i_FormKeyUp(AxControl *c, uint16_t *key, unsigned shift, void *data) { (void)c; i_formkey(data, NPG_E_KEYUP, key, shift); }
+
+static void i_FormKeyPress(AxControl *c, uint32_t *ch, void *data)
+{
+    i_Surface *s = data;
+    int16_t k = (int16_t)*ch;
+    (void)c;
+    if (*ch > 0x7FFF || (s->box != NULL && ax_active_control(s->form) == s->box))
+        return;
+    i_send(s->hook, NC_EV_KEYPRESS, &k);
+    if (k != (int16_t)*ch)
+        *ch = (uint16_t)k;
+}
+
+/* the ground it draws on, under its controls */
+static void i_ground(i_Surface *s, int stop)
+{
+    s->box = ax_create(AX_PAINTBOX, s->form, "gx_surface");
+    ax_set_bounds(s->box, 0, 0, ax_client_width(s->form), ax_client_height(s->form));
+    ax_set_anchors(s->box, AX_AKLEFT | AX_AKTOP | AX_AKRIGHT | AX_AKBOTTOM);
+    ax_send_to_back(s->box);
+    ax_set_tab_stop(s->box, stop);
     ax_on_paint(s->box, i_SurfacePaint, s);
     ax_on_click(s->box, i_SurfaceClick, s);
     ax_on_mouse_down(s->box, i_SurfaceDown, s);
@@ -1783,6 +1876,41 @@ void *npg_surface(void *layout, void *obj)
     ax_on_mouse_over(s->box, i_SurfaceOver, s);
     ax_on_mouse_up(s->box, i_SurfaceUp, s);
     ax_on_key_down(s->box, i_SurfaceKey, s);
+}
+
+/* OnPaint: a form with controls has a ground from now on */
+void npg_surface_need(void *surface)
+{
+    i_Surface *s = surface;
+    if (s == NULL || s->box != NULL)
+        return;
+    i_ground(s, 0);
+    if (s->canvas != NULL)
+        npg_surface_canvas(s, s->canvas);
+}
+
+void *npg_surface(void *layout, void *obj)
+{
+    AxControl *form = layout;
+    if (form == NULL)
+        return NULL;
+    i_Surface *s = calloc(1, sizeof(i_Surface));
+    s->form = form;
+    s->hook = i_hook(obj);
+    s->back = (int32_t)0xFF00000F;          /* clBtnFace */
+    ax_on_key_down(form, i_FormKeyDown, s);
+    ax_on_key_press(form, i_FormKeyPress, s);
+    ax_on_key_up(form, i_FormKeyUp, s);
+    if (i_has_controls(form))               /* its own mouse events; it draws nothing yet */
+    {
+        ax_on_click(form, i_SurfaceClick, s);
+        ax_on_mouse_down(form, i_SurfaceDown, s);
+        ax_on_mouse_move(form, i_SurfaceMove, s);
+        ax_on_mouse_over(form, i_SurfaceOver, s);
+        ax_on_mouse_up(form, i_SurfaceUp, s);
+    }
+    else
+        i_ground(s, 1);
     return s;
 }
 
@@ -1803,7 +1931,7 @@ void npg_surface_window(void *surface, void *window)
 void npg_surface_focus(void *surface)
 {
     i_Surface *s = surface;
-    if (s != NULL && !i_HIDDEN)
+    if (s != NULL && s->box != NULL && ax_tab_stop(s->box) && !i_HIDDEN)
         ax_set_focus(s->box);
 }
 
@@ -1813,6 +1941,8 @@ void npg_surface_canvas(void *surface, void *canvas)
     if (s == NULL || canvas == NULL)
         return;
     s->canvas = canvas;
+    if (s->box == NULL)
+        return;
     npc_back(canvas, s->back, 1);
     npc_size(canvas, ax_client_width(s->form), ax_client_height(s->form));
     npc_changed(canvas, i_repaint, s->box);
@@ -1843,15 +1973,19 @@ int32_t npg_surface_shift(void *surface)
     return s != NULL ? s->kshift : 0;
 }
 
-void npg_surface_color(void *surface, int32_t color)
+/* 0: it has no ground, the color is the form's own */
+int32_t npg_surface_color(void *surface, int32_t color)
 {
     i_Surface *s = surface;
     if (s == NULL)
-        return;
+        return 0;
     s->back = color;
+    if (s->box == NULL)
+        return 0;
     if (s->canvas != NULL)
         npc_back(s->canvas, color, 1);
     i_repaint(s->box);
+    return 1;
 }
 
 void npg_surface_invalidate(void *surface)
@@ -1876,7 +2010,8 @@ void npg_set_client_size(void *surface, void *window, int32_t width, int32_t hei
         ax_set_client_size(window, width, height);
     if (s != NULL)
     {
-        ax_set_bounds(s->box, 0, 0, width, height);
+        if (s->box != NULL)
+            ax_set_bounds(s->box, 0, 0, width, height);
         if (s->canvas != NULL)
             npc_size(s->canvas, width, height);
     }

@@ -93,6 +93,10 @@ const
   neDeactivate = 136;
   neShow = 137;
   neHide = 138;
+  neConstrain = 139;
+  neContext = 140;
+  neShortCut = 141;
+  neDrag = 142;
 
   { the keys' codes (Windows' virtual keys, Delphi's from its Windows unit): OnKeyDown's Key }
   VK_BACK = 8;
@@ -172,6 +176,8 @@ const
   crSizeWE = -9;
   crUpArrow = -10;
   crHourGlass = -11;
+  crDrag = -12;
+  crNoDrop = -13;
   crHSplit = -14;
   crVSplit = -15;
   crNo = -18;
@@ -179,6 +185,31 @@ const
   crHelp = -20;
   crHandPoint = -21;
   crSizeAll = -22;
+
+{ np-names }
+const
+  nmAlignment = 0; nmLayout = 1; nmAutoSize = 2; nmWordWrap = 3; nmTransparent = 4; nmShowAccelChar = 5;
+  nmDefault = 6; nmCancel = 7; nmImageIndex = 8; nmCaption = 9; nmVerticalAlignment = 10; nmShowCaption = 11;
+  nmBevelOuter = 12; nmBevelInner = 13; nmBevelWidth = 14; nmBorderWidth = 15; nmBorderStyle = 16;
+  nmParentBackground = 17; nmFullRepaint = 18; nmKind = 19; nmMargin = 20; nmSpacing = 21; nmNumGlyphs = 22;
+  nmDown = 23; nmGroupIndex = 24; nmAllowAllUp = 25; nmFlat = 26; nmAutoSelect = 27; nmCharCase = 28;
+  nmNumbersOnly = 29; nmHideSelection = 30; nmScrollBars = 31; nmWantReturns = 32; nmWantTabs = 33; nmStyle = 34;
+  nmSorted = 35; nmExtendedSelect = 36; nmColumns = 37; nmTopIndex = 38; nmItemHeight = 39; nmAutoComplete = 40;
+  nmDropDownCount = 41; nmMaxLength = 42; nmDroppedDown = 43; nmAutoDropDown = 44; nmTextHint = 45; nmStep = 46;
+  nmOrientation = 47; nmSmooth = 48; nmState = 49; nmFrequency = 50; nmLineSize = 51; nmPageSize = 52;
+  nmTickMarks = 53; nmTickStyle = 54; nmSelStart = 55; nmSelEnd = 56; nmTabVisible = 57; nmMultiLine = 58;
+  nmHotTrack = 59; nmTabHeight = 60; nmTabWidth = 61; nmTabPosition = 62; nmMin = 63; nmMax = 64; nmPosition = 65;
+  nmIncrement = 66; nmWrap = 67; nmThousands = 68; nmArrowKeys = 69; nmAlignButton = 70; nmGrouped = 71;
+  nmShowCaptions = 72; nmButtonWidth = 73; nmButtonHeight = 74; nmList = 75; nmWrapable = 76; nmEdgeBorders = 77;
+  nmMinDate = 78; nmMaxDate = 79; nmEndDate = 80; nmMultiSelect = 81; nmShowToday = 82; nmShowTodayCircle = 83;
+  nmWeekNumbers = 84; nmFirstDayOfWeek = 85; nmFormat = 86; nmShowCheckbox = 87; nmChecked = 88; nmDateMode = 89;
+  nmReadOnly = 90; nmGridLineWidth = 91; nmCenter = 92; nmProportional = 93; nmIncrementalDisplay = 94;
+  nmBeveled = 95; nmMinSize = 96; nmAutoSnap = 97; nmResizeStyle = 98; nmShape = 99; nmPenStyle = 100;
+  nmBrushStyle = 101; nmFixedColor = 102; nmAlphaBlend = 103; nmAlphaBlendValue = 104; nmTransparentColor = 105;
+  nmScaled = 106; nmBorderIcons = 107; nmAlignWithMargins = 108; nmBiDiMode = 109; nmDoubleBuffered = 110;
+  nmDragCursor = 111; nmDragKind = 112; nmDragMode = 113; nmHelpContext = 114; nmHelpKeyword = 115; nmHelpType = 116;
+  nmParentBiDiMode = 117; nmParentDoubleBuffered = 118; nmParentShowHint = 119; nmShowHint = 120;
+{ np-names end }
 
 type
   TCursor = -32768..32767;
@@ -293,6 +324,56 @@ type
   TWinControl = class;
   TControl = class;
 
+  THelpContext = -MaxLongint..MaxLongint;
+  THelpType = (htKeyword, htContext);
+  TBiDiMode = (bdLeftToRight, bdRightToLeft, bdRightToLeftNoAlign, bdRightToLeftReadingOnly);
+  TDragMode = (dmManual, dmAutomatic);
+  TDragKind = (dkDrag, dkDock);
+  TDragState = (dsDragEnter, dsDragLeave, dsDragMove);
+  { what is dragged, when it is not the control itself: OnStartDrag's }
+  TDragObject = class(TObject)
+  private
+    FDragTarget: TObject;
+    FDragPos: TPoint;
+  public
+    property DragTarget: TObject read FDragTarget;
+    property DragPos: TPoint read FDragPos;
+  end;
+  TDragControlObject = class(TDragObject)
+  private
+    FControl: TControl;
+  public
+    constructor Create(AControl: TControl);
+    property Control: TControl read FControl;
+  end;
+  TDragOverEvent = procedure(Sender, Source: TObject; X, Y: Integer; State: TDragState; var Accept: Boolean) of object;
+  TDragDropEvent = procedure(Sender, Source: TObject; X, Y: Integer) of object;
+  TStartDragEvent = procedure(Sender: TObject; var DragObject: TDragObject) of object;
+  TEndDragEvent = procedure(Sender, Target: TObject; X, Y: Integer) of object;
+  TContextPopupEvent = procedure(Sender: TObject; MousePos: TPoint; var Handled: Boolean) of object;
+  TMouseWheelEvent = procedure(Sender: TObject; Shift: TShiftState; WheelDelta: Integer; MousePos: TPoint; var Handled: Boolean) of object;
+  TMouseWheelUpDownEvent = procedure(Sender: TObject; Shift: TShiftState; MousePos: TPoint; var Handled: Boolean) of object;
+  TCanResizeEvent = procedure(Sender: TObject; var NewWidth, NewHeight: Integer; var Resize: Boolean) of object;
+  TConstrainedResizeEvent = procedure(Sender: TObject; var MinWidth, MinHeight, MaxWidth, MaxHeight: Integer) of object;
+
+  TConstraintSize = 0..MaxInt;
+  { the least and the greatest size a control or a form may have; 0: any }
+  TSizeConstraints = class(TPersistent)
+  private
+    FControl: TControl;
+    FOnChange: TNotifyEvent;
+    function GetSize(Index: Integer): TConstraintSize;
+    procedure SetSize(Index: Integer; Value: TConstraintSize);
+  public
+    constructor Create(Control: TControl);
+    procedure Assign(Source: TPersistent); override;
+    property OnChange: TNotifyEvent read FOnChange write FOnChange;
+    property MaxHeight: TConstraintSize index 0 read GetSize write SetSize;
+    property MaxWidth: TConstraintSize index 1 read GetSize write SetSize;
+    property MinHeight: TConstraintSize index 2 read GetSize write SetSize;
+    property MinWidth: TConstraintSize index 3 read GetSize write SetSize;
+  end;
+
   { a control's Padding, its Margins: pixels at its four sides }
   TMargins = class(TPersistent)
   private
@@ -314,6 +395,31 @@ type
   { a form, and what is on it }
   TControl = class(TNCComponent)
   private
+    FMargins: TMargins;
+    FConstraints: TSizeConstraints;
+    FOnCanResize: TCanResizeEvent;
+    FOnConstrainedResize: TConstrainedResizeEvent;
+    FOnContextPopup: TContextPopupEvent;
+    FOnMouseEnter, FOnMouseLeave: TNotifyEvent;
+    FOnMouseWheel: TMouseWheelEvent;
+    FOnMouseWheelUp, FOnMouseWheelDown: TMouseWheelUpDownEvent;
+    FOnStartDrag: TStartDragEvent;
+    FOnDragOver: TDragOverEvent;
+    FOnDragDrop: TDragDropEvent;
+    FOnEndDrag: TEndDragEvent;
+    function GetMargins: TMargins;
+    procedure SetMargins(Value: TMargins);
+    function GetConstraints: TSizeConstraints;
+    procedure SetConstraints(Value: TSizeConstraints);
+    procedure NPDrag(Key: Pointer);
+    function GetDragMode: TDragMode;
+    procedure SetDragMode(Value: TDragMode);
+    function GetDragKind: TDragKind;
+    procedure SetDragKind(Value: TDragKind);
+    function GetHelpType: THelpType;
+    procedure SetHelpType(Value: THelpType);
+    function GetBiDiMode: TBiDiMode;
+    procedure SetBiDiMode(Value: TBiDiMode);
     FFont: TFont;
     FFontTold: Boolean;
     FOnResize: TNotifyEvent;
@@ -364,10 +470,29 @@ type
     procedure SetVisible(Value: Boolean); virtual;
     function GetColor: TColor; virtual;
     procedure SetColor(Value: TColor); virtual;
+    { may it have this size; the limits it keeps to }
+    function CanResize(var NewWidth, NewHeight: Integer): Boolean; virtual;
+    procedure ConstrainedResize(var MinWidth, MinHeight, MaxWidth, MaxHeight: Integer); virtual;
+    procedure DoContextPopup(MousePos: TPoint; var Handled: Boolean); virtual;
+    procedure DoStartDrag(var DragObject: TDragObject); virtual;
+    procedure DoEndDrag(Target: TObject; X, Y: Integer); virtual;
+    procedure DragOver(Source: TObject; X, Y: Integer; State: TDragState; var Accept: Boolean); virtual;
+    procedure MouseEnter; virtual;
+    procedure MouseLeave; virtual;
+    { WheelDelta: 120 a notch, above 0 away from the user; MousePos: the screen's }
+    function DoMouseWheel(Shift: TShiftState; WheelDelta: Integer; MousePos: TPoint): Boolean; virtual;
+    function DoMouseWheelUp(Shift: TShiftState; MousePos: TPoint): Boolean; virtual;
+    function DoMouseWheelDown(Shift: TShiftState; MousePos: TPoint): Boolean; virtual;
     procedure Resize; virtual;
     procedure DoOther(Event: Integer); override;
     procedure Notification(AComponent: TComponent; Operation: TOperation); override;
   public
+    function NPEvent(Event: Integer; Key: Pointer = nil): Integer; override;
+    { in OnMouseDown: what the mouse takes to another control, at once or once it has moved Threshold pixels }
+    procedure BeginDrag(Immediate: Boolean; Threshold: Integer = -1);
+    procedure EndDrag(Drop: Boolean);
+    function Dragging: Boolean;
+    procedure DragDrop(Source: TObject; X, Y: Integer); virtual;
     destructor Destroy; override;
     function NPHandle: Pointer; override;
     procedure SetFocus;
@@ -405,6 +530,38 @@ type
     property Align: TAlign read GetAlign write SetAlign;
     property Anchors: TAnchors read GetAnchors write SetAnchors;
     property Cursor: TCursor read GetCursor write SetCursor;
+    property AlignWithMargins: Boolean index nmAlignWithMargins read NPBool write NPSetBool;
+    property ShowHint: Boolean index nmShowHint read NPBool write NPSetBool;
+    property ParentShowHint: Boolean index nmParentShowHint read NPBool write NPSetBool;
+    property DragMode: TDragMode read GetDragMode write SetDragMode;
+    property DragCursor: TCursor index nmDragCursor read NPInt write NPSetInt;
+    property DragKind: TDragKind read GetDragKind write SetDragKind;
+    property HelpContext: THelpContext index nmHelpContext read NPInt write NPSetInt;
+    property HelpKeyword: string index nmHelpKeyword read NPStr write NPSetStr;
+    property HelpType: THelpType read GetHelpType write SetHelpType;
+    property BiDiMode: TBiDiMode read GetBiDiMode write SetBiDiMode;
+    property ParentBiDiMode: Boolean index nmParentBiDiMode read NPBool write NPSetBool;
+    { pixels kept free around it, inside its Parent, when it has an Align and AlignWithMargins }
+    property Margins: TMargins read GetMargins write SetMargins;
+    property Constraints: TSizeConstraints read GetConstraints write SetConstraints;
+    { where the designer had it: where it is }
+    property ExplicitLeft: Integer index 1 read GetInt;
+    property ExplicitTop: Integer index 2 read GetInt;
+    property ExplicitWidth: Integer index 3 read GetInt;
+    property ExplicitHeight: Integer index 4 read GetInt;
+    property OnCanResize: TCanResizeEvent read FOnCanResize write FOnCanResize;
+    property OnConstrainedResize: TConstrainedResizeEvent read FOnConstrainedResize write FOnConstrainedResize;
+    { the right button; Handled: its PopupMenu does not show }
+    property OnContextPopup: TContextPopupEvent read FOnContextPopup write FOnContextPopup;
+    property OnMouseEnter: TNotifyEvent read FOnMouseEnter write FOnMouseEnter;
+    property OnMouseLeave: TNotifyEvent read FOnMouseLeave write FOnMouseLeave;
+    property OnMouseWheel: TMouseWheelEvent read FOnMouseWheel write FOnMouseWheel;
+    property OnMouseWheelUp: TMouseWheelUpDownEvent read FOnMouseWheelUp write FOnMouseWheelUp;
+    property OnMouseWheelDown: TMouseWheelUpDownEvent read FOnMouseWheelDown write FOnMouseWheelDown;
+    property OnStartDrag: TStartDragEvent read FOnStartDrag write FOnStartDrag;
+    property OnDragOver: TDragOverEvent read FOnDragOver write FOnDragOver;
+    property OnDragDrop: TDragDropEvent read FOnDragDrop write FOnDragDrop;
+    property OnEndDrag: TEndDragEvent read FOnEndDrag write FOnEndDrag;
     { shown as the mouse rests on it }
     property Hint: string read GetHint write SetHint;
     property Color: TColor read GetColor write SetColor;
@@ -427,6 +584,11 @@ type
   private
     FOnKeyDown: TKeyEvent;
     FOnKeyUp: TKeyEvent;
+    FBrush: TBrush;
+    function GetBrush: TBrush;
+    procedure SetBrush(Value: TBrush);
+    procedure BrushChanged(Sender: TObject);
+    function GetShowing: Boolean;
     FPadding: TPadding;
     function GetPadding: TPadding;
     procedure SetPadding(Value: TPadding);
@@ -452,6 +614,12 @@ type
     property Handle: Pointer read GetHandle;
     property Controls[Index: Integer]: TControl read GetControl;
     property ControlCount: Integer read GetControlCount;
+    property DoubleBuffered: Boolean index nmDoubleBuffered read NPBool write NPSetBool;
+    property ParentDoubleBuffered: Boolean index nmParentDoubleBuffered read NPBool write NPSetBool;
+    { it and all it is on are visible, in a form that shows }
+    property Showing: Boolean read GetShowing;
+    { its ground: its Color }
+    property Brush: TBrush read GetBrush write SetBrush;
     property TabOrder: Integer index 10 read GetInt write SetInt;
     property TabStop: Boolean read GetTabStop write SetTabStop;
     { kept free at its sides, inside, for those with an Align }
@@ -502,8 +670,14 @@ type
   { the mouse: where its pointer is on the screen }
   TMouse = class
   private
+    FDragImmediate: Boolean;
+    FDragThreshold: Integer;
     function GetCursorPos: TPoint;
   public
+    constructor Create;
+    { BeginDrag's Threshold where it gives none }
+    property DragImmediate: Boolean read FDragImmediate write FDragImmediate;
+    property DragThreshold: Integer read FDragThreshold write FDragThreshold;
     property CursorPos: TPoint read GetCursorPos;
   end;
 
@@ -511,6 +685,10 @@ var
   Mouse: TMouse;
   { Forms': a button's ModalResult to its form }
   NPModalHook: procedure(AOwner: TComponent; R: TModalResult);
+
+{ the drag that is on, ended with nothing dropped }
+procedure CancelDrag;
+function IsDragObject(Sender: TObject): Boolean;
 
 { a member of the component by its Delphi name (VB6's where Delphi has none); a component
   with nothing bound gives 0, False or '' and does nothing }
@@ -571,29 +749,33 @@ var
   NPHintBars: TList;
   NPHintText: string;
 
-{ np-names }
-const
-  nmAlignment = 0; nmLayout = 1; nmAutoSize = 2; nmWordWrap = 3; nmTransparent = 4; nmShowAccelChar = 5;
-  nmDefault = 6; nmCancel = 7; nmImageIndex = 8; nmCaption = 9; nmVerticalAlignment = 10; nmShowCaption = 11;
-  nmBevelOuter = 12; nmBevelInner = 13; nmBevelWidth = 14; nmBorderWidth = 15; nmBorderStyle = 16;
-  nmParentBackground = 17; nmFullRepaint = 18; nmKind = 19; nmMargin = 20; nmSpacing = 21; nmNumGlyphs = 22;
-  nmDown = 23; nmGroupIndex = 24; nmAllowAllUp = 25; nmFlat = 26; nmAutoSelect = 27; nmCharCase = 28;
-  nmNumbersOnly = 29; nmHideSelection = 30; nmScrollBars = 31; nmWantReturns = 32; nmWantTabs = 33; nmStyle = 34;
-  nmSorted = 35; nmExtendedSelect = 36; nmColumns = 37; nmTopIndex = 38; nmItemHeight = 39; nmAutoComplete = 40;
-  nmDropDownCount = 41; nmMaxLength = 42; nmDroppedDown = 43; nmAutoDropDown = 44; nmTextHint = 45; nmStep = 46;
-  nmOrientation = 47; nmSmooth = 48; nmState = 49; nmFrequency = 50; nmLineSize = 51; nmPageSize = 52;
-  nmTickMarks = 53; nmTickStyle = 54; nmSelStart = 55; nmSelEnd = 56; nmTabVisible = 57; nmMultiLine = 58;
-  nmHotTrack = 59; nmTabHeight = 60; nmTabWidth = 61; nmTabPosition = 62; nmMin = 63; nmMax = 64; nmPosition = 65;
-  nmIncrement = 66; nmWrap = 67; nmThousands = 68; nmArrowKeys = 69; nmAlignButton = 70; nmGrouped = 71;
-  nmShowCaptions = 72; nmButtonWidth = 73; nmButtonHeight = 74; nmList = 75; nmWrapable = 76; nmEdgeBorders = 77;
-  nmMinDate = 78; nmMaxDate = 79; nmEndDate = 80; nmMultiSelect = 81; nmShowToday = 82; nmShowTodayCircle = 83;
-  nmWeekNumbers = 84; nmFirstDayOfWeek = 85; nmFormat = 86; nmShowCheckbox = 87; nmChecked = 88; nmDateMode = 89;
-  nmReadOnly = 90; nmGridLineWidth = 91; nmCenter = 92; nmProportional = 93; nmIncrementalDisplay = 94;
-  nmBeveled = 95; nmMinSize = 96; nmAutoSnap = 97; nmResizeStyle = 98; nmShape = 99; nmPenStyle = 100;
-  nmBrushStyle = 101; nmFixedColor = 102;
-{ np-names end }
-
+{$DEFINE NC_OWN_TImageList}
 {$I nccontrols.inc}
+
+type
+  TColorDepth = (cdDefault, cdDevice, cd4Bit, cd8Bit, cd16Bit, cd24Bit, cd32Bit);
+
+  { Masked, ColorDepth and BkColor are kept: its pictures have 32 bits, with what is seen through }
+  TImageList = class(TCustomImageList)
+  private
+    FNotMasked: Boolean;
+    FColorDepth: TColorDepth;
+    FBkColor: TColor;
+    FBkSet: Boolean;
+    function GetMasked: Boolean;
+    procedure SetMasked(Value: Boolean);
+    function GetBkColor: TColor;
+    procedure SetBkColor(Value: TColor);
+    function GetSize(Index: Integer): Integer;
+    procedure SetSize(Index, Value: Integer);
+  public
+    { its pictures' size; another clears it }
+    property Width: Integer index 0 read GetSize write SetSize;
+    property Height: Integer index 1 read GetSize write SetSize;
+    property Masked: Boolean read GetMasked write SetMasked;
+    property ColorDepth: TColorDepth read FColorDepth write FColorDepth;
+    property BkColor: TColor read GetBkColor write SetBkColor;
+  end;
 
 implementation
 
@@ -949,6 +1131,10 @@ const
 
 destructor TControl.Destroy;
 begin
+  FMargins.Free;
+  FMargins := nil;
+  FConstraints.Free;
+  FConstraints := nil;
   FFont.Free;
   FFont := nil;
   inherited Destroy;
@@ -1069,7 +1255,7 @@ end;
 
 const
 { np-table }
-  NPNames: array[0..102] of string = (
+  NPNames: array[0..120] of string = (
     'Alignment', 'Layout', 'AutoSize', 'WordWrap', 'Transparent', 'ShowAccelChar', 'Default', 'Cancel', 'ImageIndex',
     'Caption', 'VerticalAlignment', 'ShowCaption', 'BevelOuter', 'BevelInner', 'BevelWidth', 'BorderWidth',
     'BorderStyle', 'ParentBackground', 'FullRepaint', 'Kind', 'Margin', 'Spacing', 'NumGlyphs', 'Down', 'GroupIndex',
@@ -1082,7 +1268,9 @@ const
     'Wrapable', 'EdgeBorders', 'MinDate', 'MaxDate', 'EndDate', 'MultiSelect', 'ShowToday', 'ShowTodayCircle',
     'WeekNumbers', 'FirstDayOfWeek', 'Format', 'ShowCheckbox', 'Checked', 'DateMode', 'ReadOnly', 'GridLineWidth',
     'Center', 'Proportional', 'IncrementalDisplay', 'Beveled', 'MinSize', 'AutoSnap', 'ResizeStyle', 'Shape',
-    'Pen.Style', 'Brush.Style', 'FixedColor');
+    'Pen.Style', 'Brush.Style', 'FixedColor', 'AlphaBlend', 'AlphaBlendValue', 'TransparentColor', 'Scaled',
+    'BorderIcons', 'AlignWithMargins', 'BiDiMode', 'DoubleBuffered', 'DragCursor', 'DragKind', 'DragMode',
+    'HelpContext', 'HelpKeyword', 'HelpType', 'ParentBiDiMode', 'ParentDoubleBuffered', 'ParentShowHint', 'ShowHint');
 { np-table end }
 
 function TControl.NPInt(Index: Integer): Integer;
@@ -1434,6 +1622,8 @@ end;
 
 destructor TWinControl.Destroy;
 begin
+  FBrush.Free;
+  FBrush := nil;
   { (a form's own go as its components, those that are not at its end) }
   if (FBind <> nil) and (npg_ctl_going(npg_bind_control(FBind)) = 0) then
     DestroyControls;
@@ -1631,6 +1821,428 @@ begin
     SetBounds(TMargins(Source).Left, TMargins(Source).Top, TMargins(Source).Right, TMargins(Source).Bottom)
   else
     inherited Assign(Source);
+end;
+
+procedure ax_begin_drag(C: Pointer; Threshold: Integer); cdecl; external;
+procedure ax_end_drag(Drop: Integer); cdecl; external;
+function ax_dragging(C: Pointer): Integer; cdecl; external;
+
+type
+  TInt7 = array[0..6] of LongInt;
+  PInt7 = ^TInt7;
+  { gxpgui.c's NpgDrag }
+  TNPDrag = record
+    What, X, Y, Answer: LongInt;
+    Target: Pointer;
+  end;
+  PNPDrag = ^TNPDrag;
+
+var
+  { the control that is dragged, and what goes for it (itself, or OnStartDrag's object) }
+  DragOne: TControl;
+  DragSource: TObject;
+
+procedure CancelDrag;
+begin
+  ax_end_drag(0);
+end;
+
+function IsDragObject(Sender: TObject): Boolean;
+begin
+  Result := Sender is TDragObject;
+end;
+
+constructor TDragControlObject.Create(AControl: TControl);
+begin
+  inherited Create;
+  FControl := AControl;
+end;
+
+constructor TMouse.Create;
+begin
+  inherited Create;
+  FDragImmediate := True;
+  FDragThreshold := 5;
+end;
+
+constructor TSizeConstraints.Create(Control: TControl);
+begin
+  inherited Create;
+  FControl := Control;
+end;
+
+const
+  Limits: array[0..3] of string = ('Constraints.MaxHeight', 'Constraints.MaxWidth', 'Constraints.MinHeight', 'Constraints.MinWidth');
+
+function TSizeConstraints.GetSize(Index: Integer): TConstraintSize;
+var
+  N: Integer;
+begin
+  N := 0;
+  npg_ctl_member(FControl.GetHandle, Limits[Index], 0, @N, nil);
+  Result := N;
+end;
+
+procedure TSizeConstraints.SetSize(Index: Integer; Value: TConstraintSize);
+var
+  N, M: Integer;
+begin
+  N := Value;
+  if N = GetSize(Index) then
+    Exit;
+  { the least size is not above the greatest }
+  M := GetSize(Index xor 2);
+  if (N > 0) and (M > 0) and ((Index < 2) = (N < M)) then
+    npg_ctl_member(FControl.GetHandle, Limits[Index xor 2], 1, @N, nil);
+  npg_ctl_member(FControl.GetHandle, Limits[Index], 1, @N, nil);
+  if Assigned(FOnChange) then
+    FOnChange(Self);
+end;
+
+procedure TSizeConstraints.Assign(Source: TPersistent);
+begin
+  if Source is TSizeConstraints then
+  begin
+    MinHeight := TSizeConstraints(Source).MinHeight;
+    MinWidth := TSizeConstraints(Source).MinWidth;
+    MaxHeight := TSizeConstraints(Source).MaxHeight;
+    MaxWidth := TSizeConstraints(Source).MaxWidth;
+  end
+  else
+    inherited Assign(Source);
+end;
+
+function TControl.GetDragMode: TDragMode;
+begin
+  Result := TDragMode(NPInt(nmDragMode));
+end;
+
+procedure TControl.SetDragMode(Value: TDragMode);
+begin
+  NPSetInt(nmDragMode, Ord(Value));
+end;
+
+function TControl.GetDragKind: TDragKind;
+begin
+  Result := TDragKind(NPInt(nmDragKind));
+end;
+
+procedure TControl.SetDragKind(Value: TDragKind);
+begin
+  NPSetInt(nmDragKind, Ord(Value));
+end;
+
+function TControl.GetHelpType: THelpType;
+begin
+  Result := THelpType(NPInt(nmHelpType));
+end;
+
+procedure TControl.SetHelpType(Value: THelpType);
+begin
+  NPSetInt(nmHelpType, Ord(Value));
+end;
+
+function TControl.GetBiDiMode: TBiDiMode;
+begin
+  Result := TBiDiMode(NPInt(nmBiDiMode));
+end;
+
+procedure TControl.SetBiDiMode(Value: TBiDiMode);
+begin
+  NPSetInt(nmBiDiMode, Ord(Value));
+end;
+function TControl.GetMargins: TMargins;
+begin
+  if FMargins = nil then
+    FMargins := TMargins.Create(Self, 'Margins');
+  Result := FMargins;
+end;
+
+procedure TControl.SetMargins(Value: TMargins);
+begin
+  GetMargins.Assign(Value);
+end;
+
+function TControl.GetConstraints: TSizeConstraints;
+begin
+  if FConstraints = nil then
+    FConstraints := TSizeConstraints.Create(Self);
+  Result := FConstraints;
+end;
+
+procedure TControl.SetConstraints(Value: TSizeConstraints);
+begin
+  GetConstraints.Assign(Value);
+end;
+
+function TControl.CanResize(var NewWidth, NewHeight: Integer): Boolean;
+begin
+  Result := True;
+  if Assigned(FOnCanResize) then
+    FOnCanResize(Self, NewWidth, NewHeight, Result);
+end;
+
+procedure TControl.ConstrainedResize(var MinWidth, MinHeight, MaxWidth, MaxHeight: Integer);
+begin
+  if Assigned(FOnConstrainedResize) then
+    FOnConstrainedResize(Self, MinWidth, MinHeight, MaxWidth, MaxHeight);
+end;
+
+procedure TControl.DoContextPopup(MousePos: TPoint; var Handled: Boolean);
+begin
+  if Assigned(FOnContextPopup) then
+    FOnContextPopup(Self, MousePos, Handled);
+end;
+
+procedure TControl.MouseEnter;
+begin
+  if Assigned(FOnMouseEnter) then
+    FOnMouseEnter(Self);
+end;
+
+procedure TControl.MouseLeave;
+begin
+  if Assigned(FOnMouseLeave) then
+    FOnMouseLeave(Self);
+end;
+
+function TControl.DoMouseWheel(Shift: TShiftState; WheelDelta: Integer; MousePos: TPoint): Boolean;
+begin
+  Result := False;
+  if Assigned(FOnMouseWheel) then
+    FOnMouseWheel(Self, Shift, WheelDelta, MousePos, Result);
+  if not Result then
+    if WheelDelta > 0 then
+      Result := DoMouseWheelUp(Shift, MousePos)
+    else
+      Result := DoMouseWheelDown(Shift, MousePos);
+end;
+
+function TControl.DoMouseWheelUp(Shift: TShiftState; MousePos: TPoint): Boolean;
+begin
+  Result := False;
+  if Assigned(FOnMouseWheelUp) then
+    FOnMouseWheelUp(Self, Shift, MousePos, Result);
+end;
+
+function TControl.DoMouseWheelDown(Shift: TShiftState; MousePos: TPoint): Boolean;
+begin
+  Result := False;
+  if Assigned(FOnMouseWheelDown) then
+    FOnMouseWheelDown(Self, Shift, MousePos, Result);
+end;
+
+procedure TControl.BeginDrag(Immediate: Boolean; Threshold: Integer = -1);
+begin
+  if Immediate then
+    Threshold := 0
+  else if Threshold < 0 then
+    Threshold := Mouse.DragThreshold;
+  ax_begin_drag(GetHandle, Threshold);
+end;
+
+procedure TControl.EndDrag(Drop: Boolean);
+begin
+  if DragOne = Self then
+    ax_end_drag(Ord(Drop));
+end;
+
+function TControl.Dragging: Boolean;
+begin
+  Result := (DragOne = Self) and (ax_dragging(GetHandle) <> 0);
+end;
+
+procedure TControl.DoStartDrag(var DragObject: TDragObject);
+begin
+  if Assigned(FOnStartDrag) then
+    FOnStartDrag(Self, DragObject);
+end;
+
+procedure TControl.DoEndDrag(Target: TObject; X, Y: Integer);
+begin
+  if Assigned(FOnEndDrag) then
+    FOnEndDrag(Self, Target, X, Y);
+end;
+
+procedure TControl.DragOver(Source: TObject; X, Y: Integer; State: TDragState; var Accept: Boolean);
+begin
+  Accept := False;
+  if Assigned(FOnDragOver) then
+  begin
+    Accept := True;
+    FOnDragOver(Self, Source, X, Y, State, Accept);
+  end;
+end;
+
+procedure TControl.DragDrop(Source: TObject; X, Y: Integer);
+begin
+  if Assigned(FOnDragDrop) then
+    FOnDragDrop(Self, Source, X, Y);
+end;
+
+{ the source's, all of a drag (AX_DRAGSTART ... AX_DRAGEND) }
+procedure TControl.NPDrag(Key: Pointer);
+const
+  States: array[1..3] of TDragState = (dsDragEnter, dsDragLeave, dsDragMove);
+var
+  D: PNPDrag;
+  O: TDragObject;
+  T: TControl;
+  Accept: Boolean;
+begin
+  D := Key;
+  if D^.What = 0 then
+  begin
+    O := nil;
+    DragOne := Self;
+    DoStartDrag(O);
+    if O <> nil then
+      DragSource := O
+    else
+      DragSource := Self;
+    Exit;
+  end;
+  T := TControl(D^.Target);
+  if DragSource is TDragObject then
+  begin
+    TDragObject(DragSource).FDragTarget := T;
+    TDragObject(DragSource).FDragPos := Mouse.CursorPos;
+  end;
+  case D^.What of
+    1..3:
+      begin
+        Accept := False;
+        T.DragOver(DragSource, D^.X, D^.Y, States[D^.What], Accept);
+        D^.Answer := Ord(Accept);
+      end;
+    4: T.DragDrop(DragSource, D^.X, D^.Y);
+    5:
+      begin
+        DragOne := nil;
+        DragSource := nil;
+        DoEndDrag(T, D^.X, D^.Y);
+      end;
+  end;
+end;
+
+function TControl.NPEvent(Event: Integer; Key: Pointer = nil): Integer;
+var
+  Q: PInt7;
+  Done: Boolean;
+begin
+  Result := 1;
+  Q := Key;
+  case Event of
+    neConstrain:
+      begin
+        Q^[6] := Ord(CanResize(Q^[0], Q^[1]));
+        if Q^[6] <> 0 then
+          ConstrainedResize(Q^[2], Q^[3], Q^[4], Q^[5]);
+      end;
+    neContext:
+      begin
+        Done := False;
+        DoContextPopup(Point(Q^[0], Q^[1]), Done);
+        Q^[2] := Ord(Done);
+      end;
+    neDrag: NPDrag(Key);
+    neMouseEnter: MouseEnter;
+    neMouseLeave: MouseLeave;
+    neWheel:
+      if Q <> nil then
+        { three lines a notch }
+        Q^[4] := Ord(DoMouseWheel(NPShiftState(Q^[3]), -Q^[0] * 40, Mouse.CursorPos));
+  else
+    Result := inherited NPEvent(Event, Key);
+  end;
+end;
+
+procedure ax_images_size(C: Pointer; var W, H: Integer); cdecl; external;
+procedure ax_set_image_size(C: Pointer; W, H: Integer); cdecl; external;
+
+function TImageList.GetSize(Index: Integer): Integer;
+var
+  W, H: Integer;
+begin
+  ax_images_size(NPHandle, W, H);
+  if Index = 0 then
+    Result := W
+  else
+    Result := H;
+end;
+
+procedure TImageList.SetSize(Index, Value: Integer);
+var
+  W, H: Integer;
+begin
+  ax_images_size(NPHandle, W, H);
+  if (Value < 1) or ((Index = 0) and (Value = W)) or ((Index = 1) and (Value = H)) then
+    Exit;
+  Clear;
+  if Index = 0 then
+    W := Value
+  else
+    H := Value;
+  ax_set_image_size(NPHandle, W, H);
+end;
+
+function TImageList.GetMasked: Boolean;
+begin
+  Result := not FNotMasked;
+end;
+
+procedure TImageList.SetMasked(Value: Boolean);
+begin
+  FNotMasked := not Value;
+end;
+
+function TImageList.GetBkColor: TColor;
+begin
+  if FBkSet then
+    Result := FBkColor
+  else
+    Result := clNone;
+end;
+
+procedure TImageList.SetBkColor(Value: TColor);
+begin
+  FBkColor := Value;
+  FBkSet := True;
+end;
+
+function TWinControl.GetShowing: Boolean;
+var
+  C: TControl;
+begin
+  C := Self;
+  while (C <> nil) and C.Visible do
+  begin
+    if C.Parent = nil then
+      Exit(Pointer(C) = npg_ctl_form(NPHandle));
+    C := C.Parent;
+  end;
+  Result := False;
+end;
+
+function TWinControl.GetBrush: TBrush;
+begin
+  if FBrush = nil then
+  begin
+    FBrush := TBrush.Create;
+    FBrush.Color := Color;
+    FBrush.OnChange := BrushChanged;
+  end;
+  Result := FBrush;
+end;
+
+procedure TWinControl.SetBrush(Value: TBrush);
+begin
+  GetBrush.Assign(Value);
+end;
+
+procedure TWinControl.BrushChanged(Sender: TObject);
+begin
+  Color := FBrush.Color;
 end;
 
 function TWinControl.GetPadding: TPadding;

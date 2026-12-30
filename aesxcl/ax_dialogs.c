@@ -18,6 +18,9 @@
 int aesw_file_dialog(int save, const char *title, const char *filter, int *filter_index, const char *initial_dir,
                      const char *def_ext, int options, char *path, int room);
 int aesw_color_dialog(uint32_t *rgb);
+extern uint32_t aesw_custom_colors[16];     /* the colour dialog's own; how it opens (AX_CD*) */
+extern int aesw_color_options;
+extern int aesw_font_least, aesw_font_greatest, aesw_font_effects;
 int aesw_folder_dialog(const char *title, const char *initial_dir, char *path, int room);
 int aesw_font_dialog(char *name, int room, int *size, int *style, int mono);
 int aesw_message_box(const char *text, const char *caption, int type, int buttons);
@@ -43,6 +46,9 @@ struct dlgdata {
     char font_name[64];
     int font_size, font_style;
     int font_mono;                          /* (B14a) fixed-pitch fonts only */
+    char *files;                            /* those chosen, one a line, when more than one may be */
+    uint32_t custom[16];
+    int font_least, font_greatest, font_effects;
     char *find_text, *replace_text;
     int find_options;
     AxControl *form;                        /* a find or replace dialog's */
@@ -71,7 +77,11 @@ void ax_nonvisual_init(AxControl *c)
         struct dlgdata *d = calloc(1, sizeof(*d));
         d->file_name = ax_strdup(""), d->filter = ax_strdup(""), d->initial_dir = ax_strdup("");
         d->def_ext = ax_strdup(""), d->title = ax_strdup(""), d->find_text = ax_strdup(""), d->replace_text = ax_strdup("");
-        d->filter_index = 1, d->find_options = AX_FRDOWN;
+        d->filter_index = 1, d->find_options = AX_FRDOWN, d->font_effects = 1;
+        for (int i = 0; i < 16; i++)
+            d->custom[i] = AX_CLNONE;
+        if (c->kind == AX_COLORDIALOG)
+            d->options = AX_CDFULLOPEN;
         short pts;
         ax_ui_font(&pts);
         snprintf(d->font_name, sizeof(d->font_name), "%s", look()->font[TF_UI].family);
@@ -90,7 +100,7 @@ void ax_nonvisual_fini(AxControl *c)
     struct dlgdata *d = dlg(c);
     if (d) {
         free(d->file_name), free(d->filter), free(d->initial_dir), free(d->def_ext), free(d->title);
-        free(d->find_text), free(d->replace_text);
+        free(d->find_text), free(d->replace_text), free(d->files);
         /* (a find dialog's form goes with the forms, ax_done) */
         free(d);
         c->ud = NULL;
@@ -323,8 +333,8 @@ int ax_execute(AxControl *c)
     case AX_OPENDIALOG:
     case AX_SAVEDIALOG: {
 #ifdef AESXCL_GDI
-        char path[4096];
-        snprintf(path, sizeof(path), "%s", d->file_name);
+        static char path[65536];            /* (many files: a line each) */
+        snprintf(path, 4096, "%s", d->file_name);
         if (c->variant == VAR_FOLDERDIALOG) {   /* TSelectDirectoryDialog (ax_desc.c): a folder */
             if (!aesw_folder_dialog(d->title, d->initial_dir, path, sizeof(path)))
                 return 0;
@@ -335,6 +345,10 @@ int ax_execute(AxControl *c)
         if (!aesw_file_dialog(c->kind == AX_SAVEDIALOG, d->title, d->filter, &d->filter_index, d->initial_dir,
                               d->def_ext, d->options, path, sizeof(path)))
             return 0;
+        if (d->options & AX_OFALLOWMULTISELECT) {
+            set_str(&d->files, path);
+            path[strcspn(path, "\n")] = 0;
+        }
         set_str(&d->file_name, path);
         return 1;
 #else
@@ -371,16 +385,44 @@ int ax_execute(AxControl *c)
             return 1;
         }
 #endif
-        return fsel_dialog(d, c->kind == AX_SAVEDIALOG);
+        while (fsel_dialog(d, c->kind == AX_SAVEDIALOG)) {
+            char ask[1200];
+            struct stat st;
+            int save = c->kind == AX_SAVEDIALOG, there;
+            if (!(d->options & AX_OFASK) || !(d->options & (save ? AX_OFOVERWRITEPROMPT : AX_OFFILEMUSTEXIST)))
+                return 1;
+            there = stat(d->file_name, &st) == 0;
+            if (there != save)
+                return 1;
+            if (save) {
+                snprintf(ask, sizeof(ask), ax_tr("AX_OVERWRITE"), d->file_name);
+                if (ax_message_dlg(ask, AX_MTCONFIRMATION, AX_MBYES | AX_MBNO) == AX_MRYES)
+                    return 1;
+            } else {
+                snprintf(ask, sizeof(ask), ax_tr("AX_NO_FILE"), d->file_name);
+                ax_message_dlg(ask, AX_MTWARNING, AX_MBOK);
+            }
+        }
+        return 0;
 #endif
     }
     case AX_COLORDIALOG:
-#ifdef AX_SHELL_DIALOGS
+#ifdef AESXCL_GDI
+        memcpy(aesw_custom_colors, d->custom, sizeof(d->custom));
+        aesw_color_options = d->options;
+        if (!aesw_color_dialog(&d->color))
+            return 0;
+        memcpy(d->custom, aesw_custom_colors, sizeof(d->custom));
+        return 1;
+#elif defined(AX_SHELL_DIALOGS)
         return aesw_color_dialog(&d->color);
 #else
         return 0;
 #endif
     case AX_FONTDIALOG:
+#ifdef AESXCL_GDI
+        aesw_font_least = d->font_least, aesw_font_greatest = d->font_greatest, aesw_font_effects = d->font_effects;
+#endif
 #ifdef AX_SHELL_DIALOGS
         return aesw_font_dialog(d->font_name, sizeof(d->font_name), &d->font_size, &d->font_style,
                                 d->font_mono || (d->options & AX_FDFIXEDPITCHONLY));
@@ -405,6 +447,49 @@ void ax_set_initial_dir(AxControl *c, const char *s) { struct dlgdata *d = dlg(c
 void ax_set_default_ext(AxControl *c, const char *s) { struct dlgdata *d = dlg(c); if (d) set_str(&d->def_ext, s); }
 void ax_set_title(AxControl *c, const char *s) { struct dlgdata *d = dlg(c); if (d) set_str(&d->title, s); }
 void ax_set_options(AxControl *c, int o) { struct dlgdata *d = dlg(c); if (d) d->options = o; }
+int ax_options(const AxControl *c) { struct dlgdata *d = dlg(c); return d ? d->options : 0; }
+
+/* the files chosen: the lines, or the one there is */
+static const char *files(const AxControl *c)
+{
+    struct dlgdata *d = dlg(c);
+    if (!d)
+        return "";
+    size_t n = strlen(d->file_name);        /* (FileName set since: that one) */
+    int same = d->files && !strncmp(d->files, d->file_name, n) && (d->files[n] == '\n' || !d->files[n]);
+    return (d->options & AX_OFALLOWMULTISELECT) && same ? d->files : d->file_name;
+}
+
+int ax_file_count(const AxControl *c)
+{
+    const char *s = files(c);
+    int n = *s != 0;
+    for (; *s; s++)
+        n += *s == '\n';
+    return n;
+}
+
+const char *ax_file_at(const AxControl *c, int i)
+{
+    static char one[4096];
+    const char *s = files(c);
+    while (i-- > 0 && *s) {
+        s += strcspn(s, "\n");
+        s += *s == '\n';
+    }
+    snprintf(one, sizeof(one), "%.*s", (int)strcspn(s, "\n"), s);
+    return one;
+}
+
+void ax_set_custom_color(AxControl *c, int i, uint32_t rgb) { struct dlgdata *d = dlg(c); if (d && i >= 0 && i < 16) d->custom[i] = rgb; }
+uint32_t ax_custom_color(const AxControl *c, int i) { struct dlgdata *d = dlg(c); return d && i >= 0 && i < 16 ? d->custom[i] : AX_CLNONE; }
+
+void ax_set_font_limits(AxControl *c, int least, int greatest, int effects)
+{
+    struct dlgdata *d = dlg(c);
+    if (d)
+        d->font_least = least, d->font_greatest = greatest, d->font_effects = effects;
+}
 /* a colour dialog's Color; another control's (A6b: ax_font.c) */
 void ax_set_color(AxControl *c, uint32_t rgb) { struct dlgdata *d = dlg(c); if (d) d->color = rgb & 0xFFFFFF; else ax_ctl_set_color(c, rgb); }
 uint32_t ax_color(const AxControl *c) { struct dlgdata *d = dlg(c); return d ? d->color : ax_ctl_color(c); }

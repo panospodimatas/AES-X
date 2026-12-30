@@ -1,0 +1,50 @@
+a limit is set
+a limit is set
+a limit is set
+held: 200,10 60x40
+held: 200,10 200x40
+a limit is set
+the greatest follows: 250 200,10 250x40
+a limit is set
+a limit is set
+a limit is set
+refused: 100
+changed: 90
+limited: 120
+margins 3333
+without: 0,0
+with: 10,5 30
+the next: 7
+off: 0 0
+hints shown: yes
+not its own: yes
+the parent's: yes
+hint times 300 2500
+drag as made: yes
+drag set: yes
+threshold 5 TRUE
+help 12 ok 0 1
+buffered: yes
+showing: yes
+not showing: yes
+the brush is its color: yes
+icons as made: yes
+icons set: yes
+blend FALSE 255 TRUE
+key preview: yes
+the form's least: TRUE
+the form scrolls: yes
+images 16x16 TRUE 0
+images 32x24
+tool An item
+the item is chosen
+edit: yes
+open as made: yes
+save as made: yes
+options set: yes
+files 0
+files 1 one.txt
+colors as made: yes
+colors set: yes
+fonts as made: yes
+fonts set: yes

@@ -4,7 +4,7 @@ unit Messages;
 
 interface
 
-uses Windows;
+uses Windows, Types;
 
 {$PACKRECORDS C}
 

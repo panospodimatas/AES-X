@@ -1504,7 +1504,7 @@ void aesw_cursor(int which)
 {
     static const struct { int cr; LPCTSTR id; } t[] = {     /* AX_CR* (the VCL's numbers) */
         { -3, IDC_CROSS }, { -4, IDC_IBEAM }, { -6, IDC_SIZENESW }, { -7, IDC_SIZENS }, { -8, IDC_SIZENWSE },
-        { -9, IDC_SIZEWE }, { -10, IDC_UPARROW }, { -11, IDC_WAIT }, { -14, IDC_SIZEWE }, { -15, IDC_SIZENS },
+        { -9, IDC_SIZEWE }, { -10, IDC_UPARROW }, { -11, IDC_WAIT }, { -12, IDC_HAND }, { -13, IDC_NO }, { -14, IDC_SIZEWE }, { -15, IDC_SIZENS },
         { -18, IDC_NO }, { -19, IDC_APPSTARTING }, { -20, IDC_HELP }, { -21, IDC_HAND }, { -22, IDC_SIZEALL } };
     g_over = which ? LoadCursor(NULL, IDC_ARROW) : NULL;
     for (size_t i = 0; i < sizeof(t) / sizeof(t[0]); i++)

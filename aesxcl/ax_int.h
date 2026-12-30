@@ -21,7 +21,8 @@ enum { EV_CLICK, EV_DBLCLICK, EV_CHANGE, EV_ENTER, EV_EXIT, EV_KEYPRESS, EV_KEYD
        EV_CLOSE, EV_CLOSEQUERY, EV_TIMER, EV_SELECT, EV_DROPDOWN, EV_CLOSEUP, EV_CLICKCHECK, EV_SCROLL, EV_POPUP, EV_MOVED,
        EV_COLUMNCLICK, EV_SECTIONRESIZE, EV_EXPANDED, EV_COLLAPSED, EV_STATUS, EV_FIND, EV_REPLACE, EV_EXECUTE,
        EV_UPDATE, EV_PAINT, EV_MOUSEDOWN, EV_MOUSEMOVE, EV_MOUSEUP, EV_DRAWCELL, EV_DRAWITEM, EV_MEASUREITEM, EV_LANGUAGE, EV_MOUSEWHEEL,
-       EV_MOUSEOVER, EV_KEYUP, EV_ACTIVATE, EV_DEACTIVATE, EV_CANRESIZE, EV_CHANGING, EV_COUNT };
+       EV_MOUSEOVER, EV_KEYUP, EV_ACTIVATE, EV_DEACTIVATE, EV_CANRESIZE, EV_CHANGING, EV_CONSTRAIN, EV_CONTEXT, EV_SHORTCUT,
+       EV_DRAG, EV_COUNT };
 
 int ax_fires_own_mouse(const AxControl *c);   /* (A13) a paint box, shape or picture box: pb_mouse fires its mouse */
 /* the button a self-drawn component's mouse is about (AX_MBLEFT, AX_MBRIGHT): ax_form.c's, as it calls it */
@@ -318,6 +319,11 @@ enum { AM_LAYOUT,                           /* a label's Layout, a panel's Verti
        AM_WRAPABLE, AM_EDGES, AM_LIST, AM_GRIDBARS, AM_FIXEDCOLOR, AM_GRIDLINE,      /* a tool bar's */
        AM_MINDATE, AM_MAXDATE,              /* y * 10000 + m * 100 + d; 0 none */
        AM_ENDDATE, AM_MULTISELECT, AM_NOTODAY, AM_NOTODAYCIRCLE, AM_WEEKNUMBERS, AM_SHOWCHECK, AM_UNCHECKED, AM_UPDOWN,
+       AM_WITHMARGINS, AM_MARLEFT, AM_MARTOP, AM_MARRIGHT, AM_MARBOTTOM,  /* its Margins, when aligned with them */
+       AM_MINW, AM_MINH, AM_MAXW, AM_MAXH,  /* its Constraints; 0 none */
+       AM_SHOWHINT,                         /* -1 as its parent */
+       AM_BORDERICONS,                      /* a form's: 1 the system menu (and the closer), 2 minimize, 4 maximize, 8 help */
+       AM_DRAGMODE, AM_DRAGCURSOR,          /* 1: a press moved drags it */
        AM_COUNT };
 struct ax_more {
     int v[AM_COUNT];
@@ -364,7 +370,6 @@ uint32_t ax_rgb(uint32_t color);            /* a colour as 0xRRGGBB, the system'
 void ax_font_init(void);
 void ax_font_applied(AxControl *c);         /* (ax_core.c: labels sized again) */
 void ax_hint_forget(AxControl *c);          /* (ax_form.c: c going, its tool tip with it) */
-void ax_label_wrap_draw(AxControl *c, short x, short y);   /* a WordWrap label (ax_canvas.c) */
 int ax_label_wrap_height(AxControl *c);     /* its lines' height at its width */
 void ax_edit_font(void *tree, short obj, const AxControl *c);
 void ax_ctl_set_font(AxControl *c, const char *name, int size, int style);
@@ -489,6 +494,8 @@ void ax_scroll_free(AxControl *form);
 void ax_panel_draw(AxControl *c, int x, int y, int w, int h);       /* ax_more.c: a panel's ground, bevels, border and caption */
 void ax_image_again(AxControl *c);           /* ax_tools.c: its Transparent is another */
 void ax_updown_show(AxControl *updown);     /* its number in its associate again */
+int ax_constrain(AxControl *c, int *w, int *h);    /* a new size within its Constraints; 0: not (OnCanResize) */
+int ax_shows_hint(const AxControl *c);
 int ax_updown_pos(AxControl *updown);      /* its number, what was typed into its edit too */
 void ax_updown_place(AxControl *updown);    /* beside its associate */
 int ax_updown_key(AxControl *edit, uint16_t key);   /* an associate's Up and Down: 1 taken */

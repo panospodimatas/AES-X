@@ -526,6 +526,10 @@ void ax_on_click_check(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, E
 void ax_on_scroll(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_SCROLL, (void (*)(void))fn, d); }
 void ax_on_popup(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_POPUP, (void (*)(void))fn, d); }
 void ax_on_changing(AxControl *c, AxChangingEvent fn, void *d) { ax_set_ev(c, EV_CHANGING, (void (*)(void))fn, d); }
+void ax_on_constrain(AxControl *c, AxConstrainEvent fn, void *d) { ax_set_ev(c, EV_CONSTRAIN, (void (*)(void))fn, d); }
+void ax_on_context_popup(AxControl *c, AxContextEvent fn, void *d) { ax_set_ev(c, EV_CONTEXT, (void (*)(void))fn, d); }
+void ax_on_short_cut(AxControl *c, AxShortCutEvent fn, void *d) { ax_set_ev(c, EV_SHORTCUT, (void (*)(void))fn, d); }
+void ax_on_drag(AxControl *c, AxDragEvent fn, void *d) { ax_set_ev(c, EV_DRAG, (void (*)(void))fn, d); }
 void ax_on_can_resize(AxControl *c, AxCanResizeEvent fn, void *d) { ax_set_ev(c, EV_CANRESIZE, (void (*)(void))fn, d); }
 void ax_on_moved(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_MOVED, (void (*)(void))fn, d); }
 void ax_on_column_click(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_COLUMNCLICK, (void (*)(void))fn, d); }
@@ -687,6 +691,10 @@ void ax_realign(AxControl *p)
             qsort(list, (size_t)n, sizeof(*list), by_left);
         for (int j = 0; j < n; j++) {
             AxControl *k = list[pass == AX_ALBOTTOM || pass == AX_ALRIGHT ? n - 1 - j : j];
+            int ml = 0, mt = 0, mr = 0, mb = 0;     /* AlignWithMargins: its Margins kept free around it */
+            if (k->more && k->more->v[AM_WITHMARGINS])
+                ml = k->more->v[AM_MARLEFT], mt = k->more->v[AM_MARTOP], mr = k->more->v[AM_MARRIGHT], mb = k->more->v[AM_MARBOTTOM];
+            l += ml, t += mt, r -= mr, b -= mb;
             switch (pass) {
             case AX_ALTOP:
                 k->left = l, k->top = t, k->width = r - l;
@@ -708,6 +716,8 @@ void ax_realign(AxControl *p)
                 k->left = l, k->top = t, k->width = r - l, k->height = b - t;
                 break;
             }
+            l -= pass == AX_ALLEFT ? -mr : ml, t -= pass == AX_ALTOP ? -mb : mt;
+            r += pass == AX_ALRIGHT ? -ml : mr, b += pass == AX_ALBOTTOM ? -mt : mb;
             if (k->width < 0)
                 k->width = 0;
             if (k->height < 0)
@@ -1047,6 +1057,8 @@ static void parent_base(AxControl *c)
 
 void ax_set_bounds(AxControl *c, int l, int t, int w, int h)
 {
+    if (c->more || c->ev[EV_CONSTRAIN].fn)
+        ax_constrain(c, &w, &h);
     c->left = l, c->top = t, c->width = w < 0 ? 0 : w, c->height = h < 0 ? 0 : h;
     if (c->kind == AX_LABEL && c->auto_size)
         c->auto_size = 0, auto_size(c), c->auto_size = 1;      /* (a label's size is its text's) */

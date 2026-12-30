@@ -1,0 +1,30 @@
+active
+enter First
+leave First
+wheel First 120
+wheel up First
+enter First
+wheel First -120
+wheel Main -120
+wheel Main -120
+leave First
+right button Right 50,20
+the form at 300,230
+the form's key 65
+typed a
+F1
+drag starts From1
+over Target From1 0
+over Target From1 1
+dropped From1 on Target at 70,30
+ended From1 on Target
+drag starts From1
+ended From1 on nothing
+over Target From2 0
+over Target From2 1
+dropped From2 on Target at 50,25
+ended From2 on Target
+clicked From1
+gone Gone1
+gone Gone2
+painted TRUE

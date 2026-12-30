@@ -334,7 +334,7 @@ property the program or the form's file sets of its own stays (`ax_link_action`)
 actions. `Menus`: `TMainMenu`, `Items` as a tree the program can make and change, `ShortCut` as Delphi's number,
 `TPopupMenu.OnPopup`. A form's main menu and its named separators are components now, as Delphi's. What changed for a program:
 `TActionList.OnExecute` has Delphi's parameters (Action, Handled); gxPascal's own with a Sender is `OnNotify`, and a form
-file's `OnExecute` takes either. Not in it: visual form inheritance, `OnMessage`, `OnShortCut`. The Delphi importer keeps
+file's `OnExecute` takes either. Not in it: visual form inheritance, `OnMessage`. The Delphi importer keeps
 frames, data modules, actions, main menus and application events. Tests: `gui\actions`, `gui\actionsinput`, `gui\frames`,
 `delphi\shop`.
 
@@ -345,8 +345,25 @@ without a form). `WinXCtrls`: `TSearchBox`. `ExtDlgs`: `TOpenPictureDialog`, `TS
 .ico files, the largest picture; writes none). `TEdit.TextHint`. In AESXCL: `ax_set_edit_button` ..., `ax_set_spin` ...,
 `ax_link_label`, `ax_tray_new` ..., `AX_OFPREVIEW`. Windows alone has the tray icon (elsewhere there is none, and nothing goes
 wrong) and the picture shown in the dialog. Tests: `gui\smallctls`, `gui\smallinput`, `gui\trayinput`, `delphi\finder`. Not
-yet: `TNumberBox`, `TSpinButton`; many of the usual controls' lesser properties (`TLabel.Alignment`, `TButton.Default`,
-`TListBox.MultiSelect`, `TComboBox.OnDropDown` ...) can be set in a form's file but not by the program.
+yet: `TNumberBox`, `TSpinButton`.
+
+gxPascal's everyday properties done 2026-12-30: 231 members of some 40 classes that Delphi programs use and gxPascal's code
+could not (many a form's file could set). Labels, buttons, edits, memos, list and combo boxes, bars, pages, tool bars, dates,
+scroll boxes, shapes, splitters; for every control `Constraints`, `Margins`, `ShowHint`, drag and drop (`DragMode`,
+`BeginDrag`, `OnDragOver` ...), the wheel, `OnMouseEnter`, `OnMouseLeave`, `OnContextPopup`, `OnCanResize`; for a form
+`BorderIcons`, its scroll bars, `OnShortCut`, `OnActivate`; the dialogs' `Options`, `Files`, `CustomColors`. A form with
+controls has its own mouse events, `KeyPreview` works, and with an `OnPaint` it draws under its controls. A form file's tool
+buttons and tab sheets are the program's objects now, with their events. In AESXCL: `ax_more.c` (what a control has by name
+alone), `ax_scroll.c`, `ax_on_constrain`, `ax_on_context_popup`, `ax_on_short_cut`, `ax_on_drag`, `ax_set_hints`.
+What changed for a program: a date is a `TDateTime`, no string; `TShape.Shape`, `TBevel.Shape` and `Style`, `TColorBox.Style`
+are Delphi's types, no words; `TShape` has `Pen` and `Brush`; an up-down's `OnClick` is the mouse's alone; the wheel goes on
+to a control's parents when its handler does not take it. Ours, not Delphi's: a hint shows unless `ShowHint` is False; hints
+wait 600 ms and stay 5 s; a splitter moves what is beside it at once (`rsUpdate`).
+Kept, with no effect: `AlphaBlend`, `TransparentColor`, `Scaled`, `DoubleBuffered`, `BiDiMode`, `HelpContext`, a form's
+`Icon`, `TToolButton.Marked`, `Indeterminate` and `Wrap`, `TEdit.AutoSize`, `TImageList.Masked`, `ColorDepth` and `BkColor`,
+`HintColor`, a file dialog's `OnSelectionChange` and its other options. Windows alone chooses several files, has a colour
+dialog's own colours and a font dialog's limits. Not in it: `TEdit.CanUndo` (it has no undo). Tests: `gui\moreprops`,
+`gui\listprops`, `gui\propsinput`, `gui\barprops`, `gui\barinput`, `gui\commonprops`, `gui\draginput`, `gui\membersfile`.
 
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what
