@@ -36,7 +36,14 @@ enum
     NPG_E_KEYDOWN = 101,                    /* a form's surface's keys: Delphi's virtual key (VK_), which OnKeyDown may change */
     NPG_E_KEYUP = 102,
     NPG_E_LANGUAGE = 103,                   /* A6d: the program's language changed (its .xfm words already are) */
-    NPG_E_RESIZE = 104                      /* (A13 V7) a form's or a control's size changed */
+    NPG_E_RESIZE = 104,                     /* (A13 V7) a form's or a control's size changed */
+    NPG_E_SELECT = 105,                     /* a list view's: the rows selected changed */
+    NPG_E_CHECKED = 106,                    /* ... a row's check box */
+    NPG_E_COLUMN = 107,                     /* ... a column's header clicked */
+    NPG_E_COLUMNSIZED = 108,
+    NPG_E_EXPANDED = 109,                   /* a tree's node (ax_event_node) */
+    NPG_E_COLLAPSED = 110,
+    NPG_E_NODEQUERY = 111                   /* may it: key is int32_t[3]: the node, AX_NQ*, the answer */
 };
 
 /* (A13 V7) npg_ctl_get's and npg_ctl_set's */

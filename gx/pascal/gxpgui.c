@@ -431,6 +431,21 @@ static void i_keyed(i_PBind *p, int32_t event, uint16_t *key, unsigned ks)
 static void i_OnKeyDown(AxControl *s, uint16_t *key, unsigned ks, void *data) { (void)s; i_keyed(data, NPG_E_KEYDOWN, key, ks); }
 static void i_OnKeyUp(AxControl *s, uint16_t *key, unsigned ks, void *data) { (void)s; i_keyed(data, NPG_E_KEYUP, key, ks); }
 
+static void i_OnSelect(AxControl *s, void *data) { (void)s; i_fire(data, NPG_E_SELECT, NULL); }
+static void i_OnChecked(AxControl *s, void *data) { (void)s; i_fire(data, NPG_E_CHECKED, NULL); }
+static void i_OnColumn(AxControl *s, void *data) { (void)s; i_fire(data, NPG_E_COLUMN, NULL); }
+static void i_OnColumnSized(AxControl *s, void *data) { (void)s; i_fire(data, NPG_E_COLUMNSIZED, NULL); }
+static void i_OnExpanded(AxControl *s, void *data) { (void)s; i_fire(data, NPG_E_EXPANDED, NULL); }
+static void i_OnCollapsed(AxControl *s, void *data) { (void)s; i_fire(data, NPG_E_COLLAPSED, NULL); }
+
+static int i_OnNodeQuery(AxControl *s, AxNode n, int what, void *data)
+{
+    int32_t q[3] = {n, what, 1};
+    (void)s;
+    i_fire(data, NPG_E_NODEQUERY, (int16_t *)q);
+    return q[2] != 0;
+}
+
 static void i_listen(i_PBind *p)
 {
     static const int32_t all[] = {NC_EV_CLICK, NC_EV_CHANGE, NC_EV_DBLCLICK, NC_EV_GOTFOCUS, NC_EV_LOSTFOCUS, NC_EV_KEYPRESS};
@@ -448,6 +463,19 @@ static void i_listen(i_PBind *p)
         ax_on_key_down(c, i_OnKeyDown, p);
         ax_on_key_up(c, i_OnKeyUp, p);
         ax_on_resize(c, i_OnResize, p->hook);
+    }
+    if (seen && ax_kind(c) == AX_LISTVIEW)
+    {
+        ax_on_select(c, i_OnSelect, p);
+        ax_on_click_check(c, i_OnChecked, p);
+        ax_on_column_click(c, i_OnColumn, p);
+        ax_on_section_resize(c, i_OnColumnSized, p);
+    }
+    if (seen && ax_kind(c) == AX_TREEVIEW)
+    {
+        ax_on_expanded(c, i_OnExpanded, p);
+        ax_on_collapsed(c, i_OnCollapsed, p);
+        ax_on_node_query(c, i_OnNodeQuery, p);
     }
     if (c != NULL)
         i_own(c, p->hook->obj), (*i_own_at(c))->bind = p;

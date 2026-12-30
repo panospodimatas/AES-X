@@ -1,5 +1,4 @@
 note: Main.pas: uses: Winapi.Windows, Winapi.Messages left out (Delphi's, for Windows)
-note: Main.dfm: the form's OnResize (FormResize) is not called: gxPascal's forms have no such event
 note: About.pas: uses: Windows left out (Delphi's, for Windows)
 note: Contacts.dpr: uses: Vcl.Themes, Vcl.Styles left out (Delphi's, for Windows)
 note: Contacts.dpr: {$R *.res} left out (Windows' resources: the icon, the version)

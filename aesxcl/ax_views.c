@@ -184,6 +184,7 @@ struct lvdata {
     int style, checks, row_sel, grid;
     struct ax_sb hsb;
     int hsb_on, drag;                       /* drag: 0 rows, 1 the header, 2 the vertical bar, 3 the horizontal */
+    int ticked;                             /* the row whose check box the user changed */
 };
 
 /* a list view row's own: its sub-items (first: sub_of reads them as the list), its picture (+1; 0 none) */
@@ -389,6 +390,7 @@ static void lv_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
         return;
     if (d->checks && x - rx + (d->hsb_on ? d->hsb.pos : 0) < 4 + 17) {     /* the check box */
         d->l.it.fl[i] ^= AXI_CHECKED;
+        d->ticked = i;
         ax_invalidate(c);
         ax_fire(c, EV_CLICKCHECK);
     }
@@ -422,6 +424,7 @@ static int lv_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
     }
     if (to == -2 && ch == ' ' && d->checks && at >= 0) {
         d->l.it.fl[at] ^= AXI_CHECKED;
+        d->ticked = at;
         ax_invalidate(c);
         ax_fire(c, EV_CLICKCHECK);
         return 1;
@@ -649,6 +652,7 @@ struct tnode {
     char *text;
     int parent, first, last, next, prev;
     int expanded, used, image;              /* image: an image list's picture, -1 none */
+    int sel_image, kids;                    /* the picture while it is selected, -1 the same; kids: it says it has some */
     intptr_t data;
 };
 
@@ -659,6 +663,9 @@ struct tvdata {
     struct ax_sb sb;
     int sb_on, drag;
     int *vis, nvis;                         /* the rows shown: the nodes whose parents are all expanded */
+    int count, at_i, at_n;                  /* its nodes; ax_node_at's last one: its place and it (-1 none) */
+    AxNodeQueryEvent query;
+    void *query_data;
 };
 
 static int tv_ih(void)
@@ -671,7 +678,7 @@ static int tv_ih(void)
 static void tv_init(AxControl *c)
 {
     struct tvdata *d = calloc(1, sizeof(*d));
-    d->first = d->last = d->sel = d->evnode = -1;
+    d->first = d->last = d->sel = d->evnode = d->at_n = -1;
     d->sb.vert = 1, d->sb.small = 1;
     c->ud = d;
     c->tab_stop = 1;
@@ -695,6 +702,18 @@ static struct tvdata *tv(const AxControl *c)
 static int ok(const struct tvdata *d, int i)
 {
     return i >= 0 && i < d->cap && d->n[i].used;
+}
+
+/* a node to open: it has children, or says so (they come as it is opened) */
+static int has_kids(const struct tvdata *d, int i)
+{
+    return d->n[i].first >= 0 || d->n[i].kids;
+}
+
+/* may it (AX_NQ*)? The program's answer; it may change the tree meanwhile */
+static int may(AxControl *c, struct tvdata *d, int i, int what)
+{
+    return !d->query || d->query(c, i, what, d->query_data);
 }
 
 static int depth_of(const struct tvdata *d, int i)
@@ -767,13 +786,13 @@ static void tv_draw(AxControl *c, short x, short y, short w, short h)
         int i = d->vis[r];
         short yy = (short)(y + 2 + (r - d->top) * ih), gx = (short)(x + 2 + depth_of(d, i) * TV_INDENT);
         short ink = row_select(i == d->sel, foc, dis, (short)(x + 2), yy, rw, (short)ih);
-        if (d->n[i].first >= 0)
+        if (has_kids(d, i))
             ax_part(AXP_TREE_GLYPH, d->n[i].expanded ? AXS_OPEN : 0, gx, yy, TV_INDENT, (short)ih);
         short tx = (short)(gx + TV_INDENT + 2);
         if (c->images && d->n[i].image >= 0) {   /* its picture */
             int iw, ihh;
             ax_images_size(c->images, &iw, &ihh);
-            ax_images_draw(c->images, d->n[i].image, tx, (short)(yy + (ih - ihh) / 2), dis);
+            ax_images_draw(c->images, i == d->sel && d->n[i].sel_image >= 0 ? d->n[i].sel_image : d->n[i].image, tx, (short)(yy + (ih - ihh) / 2), dis);
             tx = (short)(tx + iw + 4);
         }
         ax_draw_text_in(tx, yy, (short)(x + 2 + rw - tx), (short)ih, d->n[i].text, ink, AX_TALEFTJUSTIFY);
@@ -785,11 +804,8 @@ static void tv_draw(AxControl *c, short x, short y, short w, short h)
         ax_sb_draw(&d->sb, x, y);
 }
 
-static void tv_select(AxControl *c, struct tvdata *d, int i, int user)
+static void tv_show(AxControl *c, struct tvdata *d, int i)
 {
-    if (i == d->sel || (i >= 0 && !ok(d, i)))
-        return;
-    d->sel = i;
     for (int p = i >= 0 ? d->n[i].parent : -1; p >= 0; p = d->n[p].parent)
         d->n[p].expanded = 1;               /* shown: its parents open */
     tv_layout(c, d);
@@ -799,19 +815,36 @@ static void tv_select(AxControl *c, struct tvdata *d, int i, int user)
     if (r >= d->top + rows)
         d->top = r - rows + 1;
     ax_invalidate(c);
-    (void)user;
+}
+
+/* gone: the one selected was deleted, nobody is asked */
+static void tv_select(AxControl *c, struct tvdata *d, int i, int gone)
+{
+    if (i == d->sel || (i >= 0 && !ok(d, i)))
+        return;
+    if (!gone && (!may(c, d, i, AX_NQCHANGE) || i == d->sel || (i >= 0 && !ok(d, i))))
+        return;
+    d->sel = i;
+    tv_show(c, d, i);
     ax_fire(c, EV_CHANGE);
 }
 
 static void tv_expand(AxControl *c, struct tvdata *d, int i, int on)
 {
-    if (!ok(d, i) || d->n[i].first < 0 || d->n[i].expanded == (on != 0))
+    if (!ok(d, i) || !has_kids(d, i) || d->n[i].expanded == (on != 0))
         return;
+    if (!may(c, d, i, on ? AX_NQEXPAND : AX_NQCOLLAPSE) || !ok(d, i) || d->n[i].expanded == (on != 0))
+        return;
+    if (d->n[i].first < 0) {                /* (it said it had some; none came) */
+        d->n[i].kids = 0;
+        ax_invalidate(c);
+        return;
+    }
     d->n[i].expanded = on != 0;
     if (!on && d->sel >= 0) {               /* the selection inside goes to the node closed */
         for (int p = d->n[d->sel].parent; p >= 0; p = d->n[p].parent)
             if (p == i) {
-                tv_select(c, d, i, 0);
+                tv_select(c, d, i, 1);
                 break;
             }
     }
@@ -840,12 +873,12 @@ static void tv_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
     if (r >= d->nvis)
         return;
     int i = d->vis[r], gx = 2 + depth_of(d, i) * TV_INDENT;
-    if (d->n[i].first >= 0 && x >= gx && x < gx + TV_INDENT) {     /* its button */
+    if (has_kids(d, i) && x >= gx && x < gx + TV_INDENT) {     /* its button */
         tv_expand(c, d, i, !d->n[i].expanded);
         return;
     }
-    tv_select(c, d, i, 1);
-    if (clicks >= 2 && d->n[i].first >= 0)
+    tv_select(c, d, i, 0);
+    if (clicks >= 2 && ok(d, i) && has_kids(d, i))
         tv_expand(c, d, i, !d->n[i].expanded);
 }
 
@@ -857,27 +890,27 @@ static int tv_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
     if (!d->nvis)
         return 0;
     switch (key >> 8) {
-    case 0x48: tv_select(c, d, d->vis[r > 0 ? r - 1 : 0], 1); return 1;
-    case 0x50: tv_select(c, d, d->vis[r < d->nvis - 1 ? r + 1 : d->nvis - 1], 1); return 1;
-    case 0x49: tv_select(c, d, d->vis[r - rows > 0 ? r - rows : 0], 1); return 1;
-    case 0x51: tv_select(c, d, d->vis[r + rows < d->nvis ? r + rows : d->nvis - 1], 1); return 1;
-    case 0x47: tv_select(c, d, d->vis[0], 1); return 1;
-    case 0x4F: tv_select(c, d, d->vis[d->nvis - 1], 1); return 1;
+    case 0x48: tv_select(c, d, d->vis[r > 0 ? r - 1 : 0], 0); return 1;
+    case 0x50: tv_select(c, d, d->vis[r < d->nvis - 1 ? r + 1 : d->nvis - 1], 0); return 1;
+    case 0x49: tv_select(c, d, d->vis[r - rows > 0 ? r - rows : 0], 0); return 1;
+    case 0x51: tv_select(c, d, d->vis[r + rows < d->nvis ? r + rows : d->nvis - 1], 0); return 1;
+    case 0x47: tv_select(c, d, d->vis[0], 0); return 1;
+    case 0x4F: tv_select(c, d, d->vis[d->nvis - 1], 0); return 1;
     case 0x4B:                              /* left: closed, or to the parent */
         if (i < 0)
             return 1;
         if (d->n[i].expanded && d->n[i].first >= 0)
             tv_expand(c, d, i, 0);
         else if (d->n[i].parent >= 0)
-            tv_select(c, d, d->n[i].parent, 1);
+            tv_select(c, d, d->n[i].parent, 0);
         return 1;
     case 0x4D:                              /* right: opened, or to the first child */
         if (i < 0)
             return 1;
-        if (d->n[i].first >= 0 && !d->n[i].expanded)
+        if (has_kids(d, i) && !d->n[i].expanded)
             tv_expand(c, d, i, 1);
         else if (d->n[i].first >= 0)
-            tv_select(c, d, d->n[i].first, 1);
+            tv_select(c, d, d->n[i].first, 0);
         return 1;
     }
     if (i >= 0 && (ch == '+' || ch == '-')) {
@@ -888,7 +921,7 @@ static int tv_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
         for (int k = 1; k <= d->nvis; k++) {
             int n = d->vis[(r + k + d->nvis) % d->nvis];
             if (tolower((unsigned char)d->n[n].text[0]) == tolower((int)ch)) {
-                tv_select(c, d, n, 1);
+                tv_select(c, d, n, 0);
                 return 1;
             }
         }
@@ -906,48 +939,25 @@ static void tv_wheel(AxControl *c, int lines, int ks)
 
 const struct ax_class ax_treeview_class = { tv_init, tv_fini, tv_draw, tv_mouse, tv_key, tv_wheel, any_focus, 1 };
 
-AxNode ax_node_add(AxControl *c, AxNode parent, const char *text)
+/* node i among parent's children, in front of before (-1: the last) */
+static void node_link(struct tvdata *d, int i, int parent, int before)
 {
-    struct tvdata *d = tv(c);
-    if (!d || (parent >= 0 && !ok(d, parent)))
-        return -1;
-    int i = 0;
-    while (i < d->cap && d->n[i].used)
-        i++;
-    if (i == d->cap) {
-        d->cap = d->cap ? d->cap * 2 : 32;
-        d->n = realloc(d->n, (size_t)d->cap * sizeof(*d->n));
-        memset(d->n + i, 0, (size_t)(d->cap - i) * sizeof(*d->n));
-    }
     struct tnode *n = &d->n[i];
-    memset(n, 0, sizeof(*n));
-    n->used = 1, n->text = ax_strdup(text), n->parent = parent, n->first = n->last = n->next = -1, n->image = -1;
     int *first = parent >= 0 ? &d->n[parent].first : &d->first, *last = parent >= 0 ? &d->n[parent].last : &d->last;
-    n->prev = *last;
-    if (*last >= 0)
-        d->n[*last].next = i;
+    n->parent = parent, n->next = before, n->prev = before >= 0 ? d->n[before].prev : *last;
+    if (n->prev >= 0)
+        d->n[n->prev].next = i;
     else
         *first = i;
-    *last = i;
-    ax_invalidate(c);
-    return i;
+    if (before >= 0)
+        d->n[before].prev = i;
+    else
+        *last = i;
+    d->at_n = -1;
 }
 
-static void node_free(struct tvdata *d, int i)
+static void node_unlink(struct tvdata *d, int i)
 {
-    for (int k = d->n[i].first, nx; k >= 0; k = nx) {
-        nx = d->n[k].next;
-        node_free(d, k);
-    }
-    free(d->n[i].text);
-    d->n[i].used = 0;
-}
-
-void ax_node_delete(AxControl *c, AxNode i)
-{
-    struct tvdata *d = tv(c);
-    if (!d || !ok(d, i))
-        return;
     struct tnode *n = &d->n[i];
     int *first = n->parent >= 0 ? &d->n[n->parent].first : &d->first;
     int *last = n->parent >= 0 ? &d->n[n->parent].last : &d->last;
@@ -959,15 +969,92 @@ void ax_node_delete(AxControl *c, AxNode i)
         d->n[n->next].prev = n->prev;
     else
         *last = n->prev;
+    if (n->parent >= 0 && d->n[n->parent].first < 0)
+        d->n[n->parent].expanded = d->n[n->parent].kids = 0;    /* (its last child: nothing to open) */
+    d->at_n = -1;
+}
+
+AxNode ax_node_add(AxControl *c, AxNode parent, const char *text)
+{
+    return ax_node_insert(c, parent, -1, text);
+}
+
+AxNode ax_node_insert(AxControl *c, AxNode parent, AxNode before, const char *text)
+{
+    struct tvdata *d = tv(c);
+    if (parent < 0)
+        parent = -1;
+    if (!d || (parent >= 0 && !ok(d, parent)) || (before >= 0 && (!ok(d, before) || d->n[before].parent != parent)))
+        return -1;
+    int i = 0;
+    while (i < d->cap && d->n[i].used)
+        i++;
+    if (i == d->cap) {
+        d->cap = d->cap ? d->cap * 2 : 32;
+        d->n = realloc(d->n, (size_t)d->cap * sizeof(*d->n));
+        memset(d->n + i, 0, (size_t)(d->cap - i) * sizeof(*d->n));
+    }
+    struct tnode *n = &d->n[i];
+    memset(n, 0, sizeof(*n));
+    n->used = 1, n->text = ax_strdup(text), n->first = n->last = n->image = n->sel_image = -1;
+    node_link(d, i, parent, before >= 0 ? before : -1);
+    d->count++;
+    ax_invalidate(c);
+    return i;
+}
+
+int ax_node_move(AxControl *c, AxNode i, AxNode parent, AxNode before)
+{
+    struct tvdata *d = tv(c);
+    if (parent < 0)
+        parent = -1;
+    if (before < 0)
+        before = -1;
+    if (!d || !ok(d, i) || (parent >= 0 && !ok(d, parent)) || (before >= 0 && (!ok(d, before) || d->n[before].parent != parent)))
+        return 0;
+    if (before == i)                        /* (where it is) */
+        return 1;
+    for (int p = parent; p >= 0; p = d->n[p].parent)
+        if (p == i)                         /* (into itself) */
+            return 0;
+    int from = d->n[i].parent, open = from >= 0 && d->n[from].expanded, kids = from >= 0 && d->n[from].kids;
+    node_unlink(d, i);
+    node_link(d, i, parent, before);
+    if (from >= 0 && from == parent)        /* (its only child, back again) */
+        d->n[from].expanded = open, d->n[from].kids = kids;
+    ax_invalidate(c);
+    return 1;
+}
+
+static void node_free(struct tvdata *d, int i)
+{
+    for (int k = d->n[i].first, nx; k >= 0; k = nx) {
+        nx = d->n[k].next;
+        node_free(d, k);
+    }
+    free(d->n[i].text);
+    d->n[i].used = 0;
+    d->count--;
+}
+
+void ax_node_delete(AxControl *c, AxNode i)
+{
+    struct tvdata *d = tv(c);
+    if (!d || !ok(d, i))
+        return;
+    int to = d->n[i].parent;
+    node_unlink(d, i);
     int sel_gone = 0;
     for (int p = d->sel; p >= 0; p = d->n[p].parent)
         if (p == i)
             sel_gone = 1;
-    int to = n->parent;
     node_free(d, i);
     if (sel_gone) {
         d->sel = -1;
-        tv_select(c, d, to, 0);
+        if (to >= 0)
+            tv_select(c, d, to, 1);
+        else
+            ax_fire(c, EV_CHANGE);          /* (none is) */
     }
     ax_invalidate(c);
 }
@@ -980,8 +1067,8 @@ void ax_nodes_clear(AxControl *c)
     for (int i = 0; i < d->cap; i++)
         if (d->n[i].used)
             free(d->n[i].text), d->n[i].used = 0;
-    d->first = d->last = d->sel = -1;
-    d->top = 0;
+    d->first = d->last = d->sel = d->at_n = -1;
+    d->top = d->count = 0;
     ax_invalidate(c);
 }
 
@@ -1021,6 +1108,123 @@ AxNode ax_node_child(const AxControl *c, AxNode i, int at)
     return -1;
 }
 
+static int node_after(const struct tvdata *d, int i)
+{
+    if (d->n[i].first >= 0)
+        return d->n[i].first;
+    while (i >= 0 && d->n[i].next < 0)
+        i = d->n[i].parent;
+    return i >= 0 ? d->n[i].next : -1;
+}
+
+AxNode ax_node_near(const AxControl *c, AxNode i, int which)
+{
+    struct tvdata *d = tv(c);
+    if (!d || (i >= 0 && !ok(d, i)))
+        return -1;
+    switch (which) {
+    case AX_NNFIRST: return i >= 0 ? d->n[i].first : d->first;
+    case AX_NNLAST: return i >= 0 ? d->n[i].last : d->last;
+    case AX_NNNEXT: return i >= 0 ? d->n[i].next : -1;
+    case AX_NNPREV: return i >= 0 ? d->n[i].prev : -1;
+    case AX_NNAFTER: return i >= 0 ? node_after(d, i) : d->first;
+    case AX_NNBEFORE:
+        if (i < 0 || d->n[i].prev < 0)
+            return i >= 0 ? d->n[i].parent : -1;
+        for (i = d->n[i].prev; d->n[i].last >= 0;)
+            i = d->n[i].last;
+        return i;
+    }
+    return -1;
+}
+
+int ax_nodes_count(const AxControl *c) { struct tvdata *d = tv(c); return d ? d->count : 0; }
+
+AxNode ax_node_at(const AxControl *c, int at)
+{
+    struct tvdata *d = tv(c);
+    if (!d || at < 0 || at >= d->count)
+        return -1;
+    int k = 0, n = d->first;
+    if (d->at_n >= 0 && d->at_i <= at)
+        k = d->at_i, n = d->at_n;
+    for (; k < at && n >= 0; k++)
+        n = node_after(d, n);
+    d->at_i = at, d->at_n = n;
+    return n;
+}
+
+int ax_node_place(const AxControl *c, AxNode i)
+{
+    struct tvdata *d = tv(c);
+    int k = 0;
+    if (!d || !ok(d, i))
+        return -1;
+    if (d->at_n == i)
+        return d->at_i;
+    for (int n = d->first; n >= 0 && n != i; n = node_after(d, n))
+        k++;
+    return k;
+}
+
+void ax_node_set_has_children(AxControl *c, AxNode i, int on)
+{
+    struct tvdata *d = tv(c);
+    if (d && ok(d, i)) {
+        d->n[i].kids = on != 0;
+        ax_invalidate(c);
+    }
+}
+
+int ax_node_has_children(const AxControl *c, AxNode i) { struct tvdata *d = tv(c); return d && ok(d, i) && has_kids(d, i); }
+
+void ax_node_set_selected_image(AxControl *c, AxNode i, int image)
+{
+    struct tvdata *d = tv(c);
+    if (d && ok(d, i)) {
+        d->n[i].sel_image = image;
+        ax_invalidate(c);
+    }
+}
+
+void ax_node_show(AxControl *c, AxNode i) { struct tvdata *d = tv(c); if (d && ok(d, i)) tv_show(c, d, i); }
+
+AxNode ax_node_at_pos(AxControl *c, int x, int y)
+{
+    struct tvdata *d = tv(c);
+    if (!d || x < 2 || y < 2 || x >= c->width - 2 || y >= c->height - 2)
+        return -1;
+    tv_layout(c, d);
+    int r = d->top + (y - 2) / tv_ih();
+    return r < d->nvis && !(d->sb_on && x >= d->sb.x) ? d->vis[r] : -1;
+}
+
+AxNode ax_top_node(AxControl *c)
+{
+    struct tvdata *d = tv(c);
+    if (!d)
+        return -1;
+    tv_layout(c, d);
+    return d->top < d->nvis ? d->vis[d->top] : -1;
+}
+
+void ax_set_top_node(AxControl *c, AxNode i)
+{
+    struct tvdata *d = tv(c);
+    if (!d || !ok(d, i))
+        return;
+    tv_show(c, d, i);
+    d->top = row_of(d, i);
+    ax_invalidate(c);
+}
+
+void ax_on_node_query(AxControl *c, AxNodeQueryEvent fn, void *data)
+{
+    struct tvdata *d = tv(c);
+    if (d)
+        d->query = fn, d->query_data = data;
+}
+
 void ax_node_expand(AxControl *c, AxNode i, int on) { struct tvdata *d = tv(c); if (d) tv_expand(c, d, i, on); }
 int ax_node_expanded(const AxControl *c, AxNode i) { struct tvdata *d = tv(c); return d && ok(d, i) && d->n[i].expanded; }
 void ax_node_select(AxControl *c, AxNode i) { struct tvdata *d = tv(c); if (d) tv_select(c, d, i, 0); }
@@ -1028,6 +1232,21 @@ AxNode ax_selected_node(const AxControl *c) { struct tvdata *d = tv(c); return d
 void ax_node_set_data(AxControl *c, AxNode i, intptr_t v) { struct tvdata *d = tv(c); if (d && ok(d, i)) d->n[i].data = v; }
 intptr_t ax_node_data(const AxControl *c, AxNode i) { struct tvdata *d = tv(c); return d && ok(d, i) ? d->n[i].data : 0; }
 AxNode ax_event_node(const AxControl *c) { struct tvdata *d = tv(c); return d ? d->evnode : -1; }
+
+int ax_ticked_item(const AxControl *c)
+{
+    struct lvdata *d = lv(c);
+    return d && d->ticked < d->l.it.n ? d->ticked : -1;
+}
+
+int ax_item_image(const AxControl *c, int item)
+{
+    struct lvdata *d = lv(c);
+    struct tvdata *t = tv(c);
+    if (d && item >= 0 && item < d->l.it.n && d->l.it.obj[item])
+        return ((struct lvrow *)d->l.it.obj[item])->image - 1;
+    return t && ok(t, item) ? t->n[item].image : -1;
+}
 
 void ax_set_item_image(AxControl *c, int item, int image)
 {

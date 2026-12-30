@@ -110,45 +110,51 @@ static void collection(AxControl *c, const XfmObj *o, const char *prop, const ch
         skip_note(o, prop);
         return;
     }
-    const char *p = text;
-    while ((p = strstr(p, "item")) != NULL) {
-        const char *end = strstr(p, "end");
-        if (!end)
-            break;
-        char cap[256] = "";
-        int width = panels ? 50 : 80;
-        for (const char *l = p + 4; l < end;) {
-            while (l < end && (*l == ' ' || *l == '\r' || *l == '\n'))
-                l++;
-            const char *eol = l;
-            while (eol < end && *eol != '\r' && *eol != '\n')
-                eol++;
-            char line[512];
-            snprintf(line, sizeof(line), "%.*s", (int)(eol - l), l);
-            char *eq = strchr(line, '=');
-            if (eq) {
-                *eq = 0;
-                char *name = line, *val = eq + 1;
-                for (char *e = name + strlen(name); e > name && e[-1] == ' ';)
-                    *--e = 0;
-                while (*val == ' ')
-                    val++;
-                if (ieq(name, "Width"))
-                    width = atoi(val);
-                else if (ieq(name, "Text") || ieq(name, "Caption")) {
-                    char *s = xfm_unquote(val);
-                    snprintf(cap, sizeof(cap), "%s", s ? s : "");
-                    free(s);
-                }
+    char cap[256] = "";
+    int width = 0, align = 0, bevel = 1;
+    for (const char *l = text; *l;) {
+        while (*l == ' ' || *l == '\r' || *l == '\n' || *l == '<')
+            l++;
+        const char *eol = l;
+        while (*eol && *eol != '\r' && *eol != '\n')
+            eol++;
+        char line[512];
+        snprintf(line, sizeof(line), "%.*s", (int)(eol - l), l);
+        l = eol;
+        char *eq = strchr(line, '=');
+        size_t wl = strcspn(line, " \t>");
+        if (!eq && wl == 4 && !strncmp(line, "item", 4)) {
+            *cap = 0, width = panels ? 50 : 80, align = AX_TALEFTJUSTIFY, bevel = 1;
+        } else if (!eq && wl == 3 && !strncmp(line, "end", 3)) {
+            int i;
+            if (panels) {
+                i = ax_panels_add(c, width);
+                ax_set_panel_text(c, i, cap);
+                ax_set_panel_alignment(c, i, align);
+                ax_set_panel_bevel(c, i, bevel);
+            } else {
+                i = ax_sections_add(c, cap, width);
+                ax_set_section_alignment(c, i, align);
             }
-            l = eol;
+        } else if (eq) {
+            *eq = 0;
+            char *name = line, *val = eq + 1;
+            for (char *e = name + strlen(name); e > name && e[-1] == ' ';)
+                *--e = 0;
+            while (*val == ' ')
+                val++;
+            if (ieq(name, "Width"))
+                width = atoi(val);
+            else if (ieq(name, "Alignment"))
+                align = ieq(val, "taRightJustify") ? AX_TARIGHTJUSTIFY : ieq(val, "taCenter") ? AX_TACENTER : AX_TALEFTJUSTIFY;
+            else if (ieq(name, "Bevel"))
+                bevel = !ieq(val, "pbNone");
+            else if (ieq(name, "Text") || ieq(name, "Caption")) {
+                char *s = xfm_unquote(val);
+                snprintf(cap, sizeof(cap), "%s", s ? s : "");
+                free(s);
+            }
         }
-        if (panels) {
-            int i = ax_panels_add(c, width);
-            ax_set_panel_text(c, i, cap);
-        } else
-            ax_sections_add(c, cap, width);
-        p = end + 3;
     }
 }
 

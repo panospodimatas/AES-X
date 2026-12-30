@@ -840,6 +840,35 @@ static const NComp *i_comp(const DObj *o)
     return c != NULL && c->unit != NULL && !(c->kind == NC_KIND_LAYOUT && strcmp(c->nform, "layout") == 0) ? c : NULL;
 }
 
+/* What the units' classes have beyond the descriptors' events; "": every control */
+static const char *const i_CLASSEVENTS[][2] = {
+    {"", "OnClick OnDblClick OnMouseDown OnMouseMove OnMouseUp OnResize"},
+    {"TTreeView", "OnAddition OnChange OnChanging OnCollapsed OnCollapsing OnCompare OnDeletion OnExpanded OnExpanding"
+                  " OnEnter OnExit OnKeyDown OnKeyPress OnKeyUp"},
+    {"TListView", "OnChange OnColumnClick OnCompare OnDeletion OnInsert OnItemChecked OnSelectItem"
+                  " OnEnter OnExit OnKeyDown OnKeyPress OnKeyUp"},
+};
+
+/* a word of a list of words */
+static int i_listed(const char *words, const char *word)
+{
+    size_t n = strlen(word);
+    const char *p;
+    for (p = words; *p != 0; p += strcspn(p, " "), p += *p == ' ')
+    {
+        char w[40];
+        size_t k = strcspn(p, " ");
+        if (k == n && k < sizeof(w))
+        {
+            memcpy(w, p, k);
+            w[k] = 0;
+            if (dfm_eq(w, word))
+                return 1;
+        }
+    }
+    return 0;
+}
+
 /* Whether gxPascal binds an event of a component (forms.c's i_hasevent) */
 static int i_bound(const NComp *c, const char *prop)
 {
@@ -855,11 +884,18 @@ static int i_bound(const NComp *c, const char *prop)
         if (dfm_eq(c->events[k].name, prop))
             return 1;
     }
+    for (k = 0; k < sizeof(i_CLASSEVENTS) / sizeof(i_CLASSEVENTS[0]); k++)
+    {
+        const char *cls = i_CLASSEVENTS[k][0];
+        if ((*cls != 0 ? dfm_eq(c->name, cls) : c->kind < NC_KIND_MENUITEM) &&
+            i_listed(i_CLASSEVENTS[k][1], prop))
+            return 1;
+    }
     return 0;
 }
 
 static const char *const i_FORMEVENTS[] = {"OnCreate", "OnShow", "OnHide", "OnClose", "OnCloseQuery", "OnDestroy", "OnPaint", "OnClick",
-                                           "OnDblClick", "OnMouseDown", "OnMouseMove", "OnMouseUp", "OnKeyDown", "OnKeyUp", "OnKeyPress", NULL};
+                                           "OnDblClick", "OnMouseDown", "OnMouseMove", "OnMouseUp", "OnKeyDown", "OnKeyUp", "OnKeyPress", "OnResize", NULL};
 
 /*---------------------------------------------------------------------------*/
 

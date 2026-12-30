@@ -1,0 +1,79 @@
+form: Fruit .Apple .Pear Nuts
+TRUE TRUE Apple 2 4 1 1 3
+added: All Fruit .Apple ..Pippin .Banana .Pear Nuts Herbs Roots .Beet .Carrot
+Nuts All Apple Pear - Nuts Herbs TRUE FALSE 0 -1
+  expanding Fruit TRUE
+  expanded Fruit 3
+TRUE TRUE FALSE Banana
+TRUE 0
+  expanding Later TRUE
+  expanded Later 2
+  expanding Shut FALSE
+TRUE FALSE
+  changing Pippin TRUE
+  change Pippin
+Pippin TRUE TRUE
+  changing Never FALSE
+Pippin
+  change Apple
+  collapsed Apple
+Apple
+moved: All Nuts Herbs Roots .Beet .Carrot Later .Apple ..Pippin .One .Two Shut .Never Fruit .Banana .Pear
+sorted: All Fruit .Banana .Pear Herbs Later .Apple ..Pippin .One .Two Nuts Roots .Beet .Carrot Shut .Never
+backwards: Shut .Never Roots .Beet .Carrot Nuts Later .Apple ..Pippin .One .Two Herbs Fruit .Banana .Pear All
+  changing Pippin TRUE
+  change Pippin
+  gone Pippin 2
+  gone Apple
+  gone One
+  gone Two
+  gone Later
+  change -
+- 11
+  gone Never
+  gone Shut
+deleted: All Fruit .Banana .Pear Herbs Nuts Roots .Beet .Carrot
+All|Fruit|>Banana|>Pear|Herbs|Nuts|Roots|>Beet|>Carrot|
+loaded: All Fruit .Banana .Pear Herbs Nuts Roots .Beet .Carrot
+kept sorted: All Fruit .Banana .Pear Grain Herbs Nuts Roots .Beet .Carrot
+renamed: Fruit .Banana .Pear Grain Herbs Nuts Roots .Beet .Carrot Zucchini
+List index out of bounds (99)
+2 Calendar Weekend end 70 1 TRUE
+rows: 0e/7/s1 1d/4/s2 2c/1/s3 3b/8/s4 4a/5/s5
+changed: 0z 1e/7/s1 2d/42 3c/1/s3 4b/8/s4 5a/5/s5
+2 2 2 TRUE
+  gone z
+  select d TRUE
+  select d FALSE
+  select b TRUE
+b 3 1 FALSE
+sorted: 0a/5/s5 1b/8/s4 2c/1/s3 3d/42 4e/7/s1
+b 1
+by second: 0c/1/s3 1a/5/s5 2e/7/s1 3b/8/s4 4d/42
+by OnCompare: 0e/7/s1 1d/42 2c/1/s3 3b/8/s4 4a/5/s5
+  select e TRUE
+  select a TRUE
+3 b
+  select e FALSE
+  select b FALSE
+  select a FALSE
+0 TRUE
+TRUE FALSE 4 TRUE c
+3 TRUE 2
+2 Third Calendar 90
+  gone e
+0 TRUE
+3 Send item 100 Pending 2 x = 1 TRUE TRUE
+Ready 100; New 33; Pending 60; FALSE
+TRUE Busy
+TRUE Banana
+  gone Grain
+  gone Carrot
+  gone Beet
+  gone Roots
+  gone Nuts
+  gone Herbs
+  gone Pear
+  gone Banana
+  gone Fruit
+  gone Zucchini

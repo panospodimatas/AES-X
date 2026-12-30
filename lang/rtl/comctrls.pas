@@ -13,7 +13,7 @@ unit ComCtrls;
 interface
 
 uses
-  Classes, Graphics, Controls;
+  SysUtils, Classes, Graphics, Controls;
 
 type
   TProgressBarStyle = (pbstNormal, pbstMarquee);
@@ -23,6 +23,9 @@ type
 {$DEFINE NC_OWN_TProgressBar}
 {$DEFINE NC_OWN_TUpDown}
 {$DEFINE NC_OWN_TPageControl}
+{$DEFINE NC_OWN_TTreeView}
+{$DEFINE NC_OWN_TListView}
+{$DEFINE NC_OWN_TStatusBar}
 {$I nccomctrls.inc}
 
 type
@@ -93,6 +96,8 @@ type
     property OnChange: TNotifyEvent read FOnChange write FOnChange;
   end;
 
+{$I comctrlsx.inc}
+
 procedure npg_progress_undefined(Ctl: Pointer; On: Integer); external;
 
 implementation
@@ -103,6 +108,10 @@ function npg_bind_sheet(Pages: Pointer; Index: Integer; Obj: Pointer): Pointer; 
 function npg_sheet(Pages: Pointer; Index: Integer): Pointer; external;
 function npg_sheet_index(Sheet: Pointer): Integer; external;
 function npg_ctl_member(Ctl: Pointer; const Name: string; ASet: Integer; Num, Str: Pointer): Integer; external;
+function npg_bind_control(Bind: Pointer): Pointer; external;
+function npg_cstr(S: PAnsiChar): string; external;
+
+{$I comctrlsx_imp.inc}
 
 { TTabSheet }
 

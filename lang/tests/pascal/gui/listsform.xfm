@@ -1,0 +1,59 @@
+object Listed: TListed
+  Caption = 'Lists'
+  ClientWidth = 420
+  ClientHeight = 300
+  OnCreate = FormCreate
+  object tree: TTreeView
+    Left = 8
+    Top = 8
+    Width = 180
+    Height = 200
+    Items.Strings = (
+      'Fruit'
+      'Fruit/Apple'
+      'Fruit/Pear'
+      'Nuts')
+    OnChange = treeChange
+    OnChanging = treeChanging
+    OnExpanding = treeExpanding
+    OnExpanded = treeExpanded
+    OnCollapsed = treeCollapsed
+    OnDeletion = treeDeletion
+  end
+  object list: TListView
+    Left = 200
+    Top = 8
+    Width = 210
+    Height = 200
+    Columns = <
+      item
+        Caption = 'Calendar'
+        Width = 90
+      end
+      item
+        Caption = 'Weekend end'
+        Alignment = taRightJustify
+        Width = 70
+      end>
+    OnSelectItem = listSelectItem
+    OnDeletion = listDeletion
+    OnColumnClick = listColumnClick
+  end
+  object bar: TStatusBar
+    Panels = <
+      item
+        Text = 'Send item'
+        Width = 100
+      end
+      item
+        Alignment = taCenter
+        Text = 'Pending'
+        Width = 60
+      end
+      item
+        Bevel = pbNone
+        Text = 'x = 1'
+        Width = 50
+      end>
+  end
+end

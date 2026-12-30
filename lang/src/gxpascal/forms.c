@@ -408,10 +408,19 @@ static const char *i_evprop(const NComp *comp, const char *word)
 
 /*---------------------------------------------------------------------------*/
 
-/* Whether gxPascal binds an event property of a component */
-static int i_hasevent(const FCtl *c, const char *prop)
+/* Whether a class of gxPascal's units has an event of that name: a property that holds a method */
+static int i_classevent(NPascal *np, Type *cls, const char *prop)
+{
+    Sym *s = cls != NULL ? class_find(cls, np_lower(np, prop)) : NULL;
+    return s != NULL && s->k == SK_PROPERTY && s->visibility != 1 && s->visibility != 2 && s->ty != NULL && s->ty->k == T_PROC && s->ty->ofobject;
+}
+
+/* Whether gxPascal binds an event property of a component: its descriptor's, or its class's */
+static int i_hasevent(NPascal *np, const FCtl *c, Type *cls, const char *prop)
 {
     uint32_t k;
+    if (i_classevent(np, cls, prop))
+        return 1;
     if (c->comp == NULL)
         return 0;
     if (c->kind == NC_KIND_TIMER && strcmp(prop, "OnTimer") == 0)
@@ -576,7 +585,7 @@ static void i_binder(NPascal *np, Unit *u)
     static const char *const formevents[][2] = {{"FormCreate", "OnCreate"}, {"FormShow", "OnShow"}, {"FormHide", "OnHide"}, {"FormClose", "OnClose"}, {"FormCloseQuery", "OnCloseQuery"}, {"FormDestroy", "OnDestroy"},
                                                 {"FormPaint", "OnPaint"}, {"FormClick", "OnClick"}, {"FormDblClick", "OnDblClick"}, {"FormMouseDown", "OnMouseDown"},
                                                 {"FormMouseMove", "OnMouseMove"}, {"FormMouseUp", "OnMouseUp"}, {"FormKeyDown", "OnKeyDown"}, {"FormKeyUp", "OnKeyUp"},
-                                                {"FormKeyPress", "OnKeyPress"}, {"FormLanguageChange", "OnLanguageChange"}};
+                                                {"FormKeyPress", "OnKeyPress"}, {"FormLanguageChange", "OnLanguageChange"}, {"FormResize", "OnResize"}};
 
     u->nformdone = 1;
     /* '*': the unit's own file name */
@@ -716,7 +725,7 @@ static void i_binder(NPascal *np, Unit *u)
         {
             FEvent *e = &c->ev[j];
             Sym *m;
-            if (!i_hasevent(c, e->prop))
+            if (!i_hasevent(np, c, kt, e->prop))
             {
                 np_error(np, e->pos, "gxPascal has no '%s' event for a %s yet", e->prop, c->cls);
                 continue;
@@ -777,7 +786,7 @@ static void i_binder(NPascal *np, Unit *u)
         int known = 0;
         for (i = 0; i < (int)(sizeof(formevents) / sizeof(formevents[0])); i++)
             known |= strcmp(formevents[i][1], e->prop) == 0;
-        if (!known)
+        if (!known && !i_classevent(np, tform, e->prop))
         {
             np_error(np, e->pos, "gxPascal has no '%s' event for a form yet", e->prop);
             continue;

@@ -414,7 +414,7 @@ void ax_set_associate(AxControl *u, AxControl *edit)
 
 struct statusdata {
     struct ax_strings panels;               /* their texts */
-    int *width;
+    struct sbpanel { int width, align, flat; } *p;
     int simple, grip;
     char *simple_text;
 };
@@ -433,7 +433,7 @@ static void sb_fini(AxControl *c)
 {
     struct statusdata *d = c->ud;
     ax_strings_clear(&d->panels);
-    free(d->panels.s), free(d->panels.fl), free(d->panels.obj), free(d->width), free(d->simple_text);
+    free(d->panels.s), free(d->panels.fl), free(d->panels.obj), free(d->p), free(d->simple_text);
     free(d);
 }
 
@@ -455,10 +455,12 @@ static void sb_draw(AxControl *c, short x, short y, short w, short h)
     } else {
         short px = x;
         for (int i = 0; i < d->panels.n; i++) {
-            short pw = (short)(i == d->panels.n - 1 ? x + w - px : d->width[i]);
-            ax_part(AXP_STATUS_PANE, 0, px, y, pw, h);
+            short pw = (short)(i == d->panels.n - 1 ? x + w - px : d->p[i].width);
+            if (!d->p[i].flat)
+                ax_part(AXP_STATUS_PANE, 0, px, y, pw, h);
             ax_clip_push((short)(px + 4), y, (short)(pw - 8), h);
-            ax_draw_text_in((short)(px + 4), y, (short)(pw - 8), h, d->panels.s[i], ink, AX_TALEFTJUSTIFY);
+            ax_draw_text_in((short)(px + 4), y, (short)(pw - 8 - (i == d->panels.n - 1 && d->p[i].align ? gw : 0)), h, d->panels.s[i],
+                            ink, d->p[i].align);
             ax_clip_pop();
             px = (short)(px + pw);
         }
@@ -476,14 +478,66 @@ static struct statusdata *sd(const AxControl *c)
 
 int ax_panels_add(AxControl *c, int width)
 {
+    return ax_panels_insert(c, ax_panels_count(c), width);
+}
+
+int ax_panels_insert(AxControl *c, int i, int width)
+{
     struct statusdata *d = sd(c);
-    if (!d)
+    if (!d || i < 0 || i > d->panels.n)
         return -1;
-    int i = ax_strings_insert(&d->panels, d->panels.n, "");
-    d->width = realloc(d->width, (size_t)d->panels.n * sizeof(int));
-    d->width[i] = width > 0 ? width : 50;
+    ax_strings_insert(&d->panels, i, "");
+    d->p = realloc(d->p, (size_t)d->panels.n * sizeof(*d->p));
+    memmove(d->p + i + 1, d->p + i, (size_t)(d->panels.n - 1 - i) * sizeof(*d->p));
+    d->p[i] = (struct sbpanel){ width > 0 ? width : 50, AX_TALEFTJUSTIFY, 0 };
     ax_invalidate(c);
     return i;
+}
+
+void ax_panels_delete(AxControl *c, int i)
+{
+    struct statusdata *d = sd(c);
+    if (!d || i < 0 || i >= d->panels.n)
+        return;
+    ax_strings_delete(&d->panels, i);
+    memmove(d->p + i, d->p + i + 1, (size_t)(d->panels.n - i) * sizeof(*d->p));
+    ax_invalidate(c);
+}
+
+void ax_panels_clear(AxControl *c)
+{
+    while (ax_panels_count(c))
+        ax_panels_delete(c, ax_panels_count(c) - 1);
+}
+
+static struct sbpanel *panel_of(const AxControl *c, int i)
+{
+    struct statusdata *d = sd(c);
+    return d && i >= 0 && i < d->panels.n ? &d->p[i] : NULL;
+}
+
+int ax_panel_width(const AxControl *c, int i) { struct sbpanel *p = panel_of(c, i); return p ? p->width : 0; }
+int ax_panel_alignment(const AxControl *c, int i) { struct sbpanel *p = panel_of(c, i); return p ? p->align : 0; }
+int ax_panel_bevel(const AxControl *c, int i) { struct sbpanel *p = panel_of(c, i); return p && !p->flat; }
+int ax_simple_panel(const AxControl *c) { struct statusdata *d = sd(c); return d && d->simple; }
+int ax_size_grip(const AxControl *c) { struct statusdata *d = sd(c); return d && d->grip; }
+
+void ax_set_panel_alignment(AxControl *c, int i, int align)
+{
+    struct sbpanel *p = panel_of(c, i);
+    if (p) {
+        p->align = align;
+        ax_invalidate(c);
+    }
+}
+
+void ax_set_panel_bevel(AxControl *c, int i, int on)
+{
+    struct sbpanel *p = panel_of(c, i);
+    if (p) {
+        p->flat = !on;
+        ax_invalidate(c);
+    }
 }
 
 int ax_panels_count(const AxControl *c)
@@ -512,7 +566,7 @@ void ax_set_panel_width(AxControl *c, int i, int width)
 {
     struct statusdata *d = sd(c);
     if (d && i >= 0 && i < d->panels.n) {
-        d->width[i] = width;
+        d->p[i].width = width;
         ax_invalidate(c);
     }
 }

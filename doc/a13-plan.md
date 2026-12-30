@@ -307,6 +307,12 @@ page, with polygons and clipping as new steps of the PDF writer, Windows's print
 too. `gx\pascal\gxpprint.c` is the printer, `lang\rtl\printers.pas` the unit. Tests: `gui\prntest`, `demo\print.c`; the
 same pages looked at through Windows's own PDF driver.
 
+gxPascal's lists and trees done 2026-12-30: `ComCtrls`' `TTreeNodes`/`TTreeNode`, `TListItems`/`TListItem`,
+`TListColumns`/`TListColumn` and `TStatusPanels`/`TStatusPanel` as Delphi's objects, tied to AESXCL's nodes and rows, with their
+events (`lang\rtl\comctrlsx.inc`). `TTreeView.Selected` is a `TTreeNode` now (it was a number). A form file may name every
+event the component's class has. Also: a form's collection (`Items = <...>`) no longer stops at a caption with "end" or "item" in it.
+Tests: `gui\lists`, `gui\listsinput`.
+
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what
 changed.

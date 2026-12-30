@@ -163,7 +163,7 @@ begin
   phone.Text := '12';
   WriteLn('strip: ', strip.TabIndex, ' ', phone.IsComplete, ' ', phone.EditMask);
   WriteLn('board: ', board.ColCount, ' ', Round(board.CellWidth), ' ', tree.Count, ' ', tree.ItemText[1], ' ', tree.ParentIndex[3]);
-  tree.Selected := 2;
+  tree.Selected := tree.Items.GetNode(2);
   WriteLn('tree: ', tree.SelectedPath, ' ', tree.AddChild(3, 'Walnut'), ' ', tree.Count);
   rich.SelAttributes.Bold := True;
   rich.Append(' more');

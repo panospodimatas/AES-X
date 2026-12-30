@@ -467,10 +467,20 @@ AxControl *ax_page(const AxControl *pages, int i);
 /* ---- a status bar ------------------------------------------------------------------------------------- */
 
 int ax_panels_add(AxControl *c, int width);         /* a TStatusPanel: its index; the last one takes what is left */
+int ax_panels_insert(AxControl *c, int i, int width);       /* before panel i */
+void ax_panels_delete(AxControl *c, int i);
+void ax_panels_clear(AxControl *c);
 int ax_panels_count(const AxControl *c);
 void ax_set_panel_text(AxControl *c, int i, const char *s);
 const char *ax_panel_text(const AxControl *c, int i);
 void ax_set_panel_width(AxControl *c, int i, int width);
+int ax_panel_width(const AxControl *c, int i);
+void ax_set_panel_alignment(AxControl *c, int i, int align);        /* AX_TA* */
+int ax_panel_alignment(const AxControl *c, int i);
+void ax_set_panel_bevel(AxControl *c, int i, int on);               /* its frame (pbNone: 0) */
+int ax_panel_bevel(const AxControl *c, int i);
+int ax_simple_panel(const AxControl *c);
+int ax_size_grip(const AxControl *c);
 void ax_set_simple_panel(AxControl *c, int on);     /* SimplePanel: SimpleText across the whole bar */
 void ax_set_simple_text(AxControl *c, const char *s);
 void ax_set_size_grip(AxControl *c, int on);
@@ -520,6 +530,7 @@ int ax_view_style(const AxControl *c);
 int ax_check_boxes(const AxControl *c);
 int ax_row_select(const AxControl *c);
 int ax_grid_lines(const AxControl *c);
+int ax_ticked_item(const AxControl *c);     /* OnClickCheck's: the row whose check box it was */
 
 /* ---- a tree view: its nodes by number (TTreeNode); -1 none, or the top as a parent ------------------------- */
 
@@ -539,6 +550,27 @@ AxNode ax_selected_node(const AxControl *c);
 void ax_node_set_data(AxControl *c, AxNode n, intptr_t data);
 intptr_t ax_node_data(const AxControl *c, AxNode n);
 AxNode ax_event_node(const AxControl *c);           /* OnExpanded's, OnCollapsed's */
+/* (A13) a node in front of another child of parent (-1: the last); moved with its children: 0 it cannot be (into itself) */
+AxNode ax_node_insert(AxControl *c, AxNode parent, AxNode before, const char *text);
+int ax_node_move(AxControl *c, AxNode n, AxNode parent, AxNode before);
+/* its first, last child (-1: the top's), its next, previous sibling, the one after, before it as they are listed */
+enum { AX_NNFIRST, AX_NNLAST, AX_NNNEXT, AX_NNPREV, AX_NNAFTER, AX_NNBEFORE };
+AxNode ax_node_near(const AxControl *c, AxNode n, int which);
+int ax_nodes_count(const AxControl *c);             /* all of them */
+AxNode ax_node_at(const AxControl *c, int at);      /* by its place in the list of them all, as they are listed */
+int ax_node_place(const AxControl *c, AxNode n);
+void ax_node_set_has_children(AxControl *c, AxNode n, int on);  /* HasChildren: to open, though it has none yet */
+int ax_node_has_children(const AxControl *c, AxNode n);
+void ax_node_set_selected_image(AxControl *c, AxNode n, int image); /* SelectedIndex; -1 its ImageIndex */
+void ax_node_show(AxControl *c, AxNode n);          /* MakeVisible: its parents opened, scrolled into sight */
+AxNode ax_node_at_pos(AxControl *c, int x, int y);  /* GetNodeAt */
+AxNode ax_top_node(AxControl *c);                   /* TopItem: the first row shown */
+void ax_set_top_node(AxControl *c, AxNode n);
+/* OnChanging, OnExpanding, OnCollapsing: 0 it may not (AX_NQCHANGE: n is to be the one selected, -1 none) */
+enum { AX_NQCHANGE, AX_NQEXPAND, AX_NQCOLLAPSE };
+typedef int (*AxNodeQueryEvent)(AxControl *sender, AxNode n, int what, void *data);
+void ax_on_node_query(AxControl *c, AxNodeQueryEvent fn, void *data);
+int ax_item_image(const AxControl *c, int item);    /* ax_set_item_image's: a row's, a node's; -1 none */
 /* OnChange: the selection changed (the user's or the program's) */
 
 /* ---- a string grid, a draw grid ------------------------------------------------------------------------- */
