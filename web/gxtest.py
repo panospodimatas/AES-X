@@ -158,6 +158,10 @@ def run_page(c):
 def run_case(c, env, node):
     """its output as a target's run brings it back: NAME.stdout, .stderr, .code, .screen"""
     e = dict(env, GXRT_LOCALE=c.locale, GXRT_LEAKS='1')
+    # its own: node's readdir gives up when another program deletes a file of the PC's TEMP meanwhile
+    temp = os.path.join(c.dir, 'temp')
+    os.makedirs(temp, exist_ok=True)
+    e.update(TEMP=temp, TMP=temp, TMPDIR=temp)
     screen = os.path.join(c.dir, 'screen.txt')
     if os.path.exists(screen):
         os.remove(screen)
