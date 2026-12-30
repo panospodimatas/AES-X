@@ -46,7 +46,8 @@ function IconFile: TMemoryStream;
 const
   Head: array[0..61] of Byte = (0, 0, 1, 0, 1, 0, 4, 2, 0, 0, 1, 0, 4, 0, 120, 0, 0, 0, 22, 0, 0, 0,
     40, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-  Colors: array[0..3] of LongInt = ($FF0000, $00FF00, $0000FF, $FFFFFF);
+  { blue, green, red, 0: bytes, the same on a big-endian machine }
+  Colors: array[0..3, 0..3] of Byte = ((0, 0, 255, 0), (0, 255, 0, 0), (255, 0, 0, 0), (255, 255, 255, 0));
 var
   I, Z: LongInt;
   B: array[0..3] of Byte;
