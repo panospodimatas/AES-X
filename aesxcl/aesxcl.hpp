@@ -37,7 +37,8 @@
 #include <string>
 #include <vector>
 
-#if !defined(_WIN32) && !defined(__fastcall)
+#ifndef _WIN32                              /* (FreeBSD's sys/cdefs.h has one of its own, i386's calling convention) */
+#undef __fastcall
 #define __fastcall
 #endif
 #ifndef __published
