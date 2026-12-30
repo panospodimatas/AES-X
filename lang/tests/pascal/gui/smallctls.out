@@ -1,0 +1,24 @@
+a new one: 0 "0"
+changed Spin1 to 12
+changed Spin1 to 20
+changed Spin1 to -5
+changed Spin1 to none
+not a number: -5
+changed Spin1 to 1000000
+no limits: 1000000, typing TRUE, step 5
+arrows alone: read only TRUE
+the form has 1 control
+hint: Find a name
+search for "Anna"
+the key is taken: TRUE
+icon 4 x 2: 0000FF 00FF00 FF0000 FFFFFF
+button of Edit1
+still as wide: 160, and 3 controls
+it takes its size: TRUE
+two lines: TRUE
+Read <a href="notes.html">the notes</a> or <a id="help">the help</a>.
+tray icon: TRUE 4 10000 1000
+no picture of its own: TRUE
+TRUE TRUE
+Mine|*.png
+left: 2

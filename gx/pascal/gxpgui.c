@@ -50,6 +50,28 @@ static void (*i_BODY)(void);
 static i_Hook *i_HOOKS;
 static int i_HIDDEN, i_HIDDEN_MS, i_RUN;
 static int32_t i_SHOWN;                     /* forms shown (hidden ones too) */
+static void *i_TRAY[16];                    /* the tray icons there are on the screen: with one the program goes on without a form */
+
+static int i_trays(void)
+{
+    int n = 0;
+    for (int i = 0; i < 16; ++i)
+        n += i_TRAY[i] != NULL;
+    return n;
+}
+
+static void i_tray_keep(void *tray, int on)
+{
+    int i, at = -1;
+    for (i = 0; i < 16; ++i)
+        if (i_TRAY[i] == tray)
+            at = i;
+    if (!on && at >= 0)
+        i_TRAY[at] = NULL;
+    for (i = 0; on && at < 0 && i < 16; ++i)
+        if (i_TRAY[i] == NULL)
+            i_TRAY[i] = tray, at = i;
+}
 
 static i_Hook *i_hook(void *obj)
 {
@@ -117,7 +139,7 @@ static void *i_create(void)
     gx_gui_init();                          /* (MsgBox and InputBox: the system's, the console's when hidden) */
     np_sync_wakehook(i_wake);
     i_BODY();
-    if (!i_RUN || i_SHOWN == 0 || (i_HIDDEN && i_HIDDEN_MS == 0))
+    if (!i_RUN || (i_SHOWN == 0 && i_trays() == 0) || (i_HIDDEN && i_HIDDEN_MS == 0))
         osapp_finish();
     else if (i_HIDDEN)
         gx_osmain_until(i_HIDDEN_MS);
@@ -394,7 +416,7 @@ void npg_window_hide(void *window)
         i_SHOWN--;
     if (!i_HIDDEN && window != NULL)
         ax_hide(window);
-    if (i_SHOWN == 0 && i_RUN)              /* (no form left: the program ends, as Delphi's when its main form closes) */
+    if (i_SHOWN == 0 && i_RUN && i_trays() == 0)    /* (no form left: the program ends, as Delphi's when its main form closes) */
         osapp_finish();
 }
 
@@ -782,6 +804,58 @@ void *npg_action_new(void *obj)
     i_own(a, obj);
     return a;
 }
+
+static void i_OnEdge(AxControl *c, int side, void *data)
+{
+    (void)c;
+    i_fire(data, side == AX_EBLEFT ? NPG_E_BUTTONLEFT : NPG_E_BUTTONRIGHT, NULL);
+}
+
+static void i_OnLink(AxControl *c, const char *ref, int is_id, void *data)
+{
+    NPGLink k = {ref, is_id};
+    (void)c;
+    i_fire(data, NPG_E_LINK, (int16_t *)&k);
+}
+
+void npg_edge_events(void *bind) { ax_on_edit_button(npg_bind_control(bind), i_OnEdge, bind); }
+void npg_link_events(void *bind) { ax_on_link(npg_bind_control(bind), i_OnLink, bind); }
+
+static void i_OnTray(AxTray *t, int what, int button, int x, int y, void *data)
+{
+    int32_t k[4] = {what, button, x, y};
+    (void)t;
+    i_send(data, NPG_E_TRAY, (int16_t *)k);
+}
+
+void *npg_tray_new(void *obj) { return ax_tray_new(i_OnTray, i_hook(obj)); }
+void npg_tray_free(void *tray) { i_tray_keep(tray, 0), ax_tray_free(tray); }
+int32_t npg_tray_show(void *tray, int32_t on)
+{
+    int ok = i_HIDDEN ? 0 : ax_tray_show(tray, on);
+    i_tray_keep(tray, on && ok);
+    return ok;
+}
+void npg_tray_hint(void *tray, GxStr hint) { ax_tray_set_hint(tray, gx_cstr(hint)); }
+
+void npg_tray_picture(void *tray, void *canvas, void *images, int32_t index)
+{
+    int w = 0, h = 0;
+    const uint32_t *px = images != NULL ? ax_images_pixels(images, index, &w, &h) : NULL;
+    if (px == NULL && canvas != NULL)
+        px = gx_canvas_pixels(canvas, &w, &h);
+    ax_tray_set_picture(tray, w > 0 && h > 0 ? px : NULL, w, h);
+}
+
+int32_t npg_tray_balloon(void *tray, GxStr title, GxStr text, int32_t icon, int32_t ms)
+{
+    char *t = strdup(gx_cstr(title));    /* (gx_cstr's text may go with the next) */
+    int32_t ok = ax_tray_balloon(tray, t, gx_cstr(text), icon, ms);
+    free(t);
+    return ok;
+}
+
+void npg_tray_menu(void *menu, int32_t x, int32_t y) { ax_popup(menu, x, y); }
 
 /* a menu item's, a menu's, an action's: its object is freed.  It leaves its menu now, and goes when no event is under
  * way: the event may be its own */

@@ -261,6 +261,13 @@ type
     constructor Create(AOwner: TNCComponent; const APrefix: string);
   end;
 
+  { a component AESXCL does not have (a notification icon): npgui's events come to it all the same }
+  TNPComponent = class(TComponent)
+  public
+    destructor Destroy; override;
+    function NPEvent(Event: Integer; Key: Pointer): Integer; virtual;
+  end;
+
   TWinControl = class;
 
   { a form, and what is on it }
@@ -815,6 +822,19 @@ begin
   end;
   if Assigned(E) then
     E(Self);
+end;
+
+{ TNPComponent }
+
+destructor TNPComponent.Destroy;
+begin
+  npg_forget(Self);
+  inherited Destroy;
+end;
+
+function TNPComponent.NPEvent(Event: Integer; Key: Pointer): Integer;
+begin
+  Result := 1;
 end;
 
 { TNCSub }

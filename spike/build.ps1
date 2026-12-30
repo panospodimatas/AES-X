@@ -213,6 +213,7 @@ if ($Gfx -eq 'gdi') {
     Compile "$here\look_win.c" "look_win" "-I$(Join-Path (Split-Path -Parent $here) 'aesxcl')"
     Compile "$here\dialogs_win.c" "dialogs_win"
     Compile "$here\tip_win.c" "tip_win"            # (A6b: a Hint's tool tip)
+    Compile "$here\tray_win.c" "tray_win"          # (A13: a notification area icon)
 }
 # AESXCL (A2): the components, in the same library
 $repo = Split-Path -Parent $here

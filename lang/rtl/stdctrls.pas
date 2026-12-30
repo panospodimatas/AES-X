@@ -71,6 +71,8 @@ type
     procedure SetPasswordChar(Value: Char);
     function GetEditText: string;
     procedure SetEditText(const Value: string);
+    function GetTextHint: string;
+    procedure SetTextHint(const Value: string);
   public
     procedure Change; override;
     procedure Clear;
@@ -80,6 +82,8 @@ type
     procedure PasteFromClipboard;
     procedure ClearSelection;
     property Text: string read GetEditText write SetEditText;
+    { shown greyed while it is empty }
+    property TextHint: string read GetTextHint write SetTextHint;
     { #0: the text as it is }
     property PasswordChar: Char read FPasswordChar write SetPasswordChar;
     { its texts' places, in characters }
@@ -315,6 +319,19 @@ begin
     FSetting := False;
   end;
   FModified := False;
+end;
+
+function npg_prop_set(C: Pointer; const Name, Value: string): Integer; external;
+function npg_prop(C: Pointer; const Name: string): string; external;
+
+function TEdit.GetTextHint: string;
+begin
+  Result := npg_prop(Handle, 'TextHint');
+end;
+
+procedure TEdit.SetTextHint(const Value: string);
+begin
+  npg_prop_set(Handle, 'TextHint', Value);
 end;
 
 procedure TEdit.Clear;

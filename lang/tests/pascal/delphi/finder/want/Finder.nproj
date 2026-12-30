@@ -1,0 +1,7 @@
+project Finder {
+    target x64
+    config debug
+    file "Finder.dpr"
+    file "Main.pas"
+    file "Main.xfm"
+}

@@ -105,6 +105,8 @@ static char *bitmap_data(const uint32_t *px, int w, int h, int with_class)
 
 static int is_buddy_label(const AxControl *c)
 {
+    if (ax_is_edge(c))
+        return 1;
     for (int i = 0; c->parent && i < c->parent->nkids; i++)
         if (c->parent->kids[i]->buddy_label == c)
             return 1;

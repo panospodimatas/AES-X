@@ -57,11 +57,11 @@ static const char *i_RTL[] = {"SysUtils", "Classes", "Math", "StrUtils", "DateUt
                               "ExtCtrls", "ComCtrls", "Menus", "Generics.Collections", "Generics.Defaults", "Variants", "Graphics", "Clipbrd",
                               "Buttons", "Mask", "CheckLst", "Grids", "ActnList", "ValEdit", "FileCtrl", "Types", "TypInfo", "Rtti",
                               "SyncObjs", "Printers", "Windows", "Messages", "Contnrs", "DB", "DBCtrls", "DBGrids", "StdActns",
-                              "AppEvnts", NULL};
-static const char *i_DROP[] = {"ExtDlgs", "Spin", "ShellAPI", "ImgList", "ToolWin", "Jpeg", "PngImage", "XPMan",
+                              "AppEvnts", "Spin", "ExtDlgs", "WinXCtrls", NULL};
+static const char *i_DROP[] = {"ShellAPI", "ImgList", "ToolWin", "Jpeg", "PngImage", "XPMan",
                                "AppEvnts", "CommCtrl", "MMSystem", "Themes", "Styles", "UITypes", "ShlObj",
                                "ActiveX", "ComObj", "OleCtrls", "SHDocVw", "Registry", "ImageList", "BaseImageCollection",
-                               "ImageCollection", "VirtualImageList", "WinXCtrls", "Samples.Spin", "Imaging.jpeg", "Imaging.pngimage",
+                               "ImageCollection", "VirtualImageList", "Imaging.jpeg", "Imaging.pngimage",
                                "Imaging.GIFImg", "DBClient", "MidasLib", "ADODB", "DBTables", "SqlExpr", NULL};
 
 /*---------------------------------------------------------------------------*/
@@ -490,14 +490,14 @@ static char *i_apply(const char *text, PEdits *e)
 static const char *i_unit_map(const char *name, int *dropped)
 {
     static char buf[128];
-    const char *prefixes[] = {"Vcl.", "Winapi.", "System.", "Data.", "Xml.", "Web.", "Datasnap.", "FireDAC.", NULL};
+    const char *prefixes[] = {"Vcl.Samples.", "Samples.", "Vcl.", "Winapi.", "System.", "Data.", "Xml.", "Web.", "Datasnap.", "FireDAC.", NULL};
     const char *base = name;
     int i, prefixed = 0;
     *dropped = 0;
     for (i = 0; prefixes[i] != NULL; ++i)
     {
         size_t n = strlen(prefixes[i]);
-        if (strlen(name) > n && strncmp(name, prefixes[i], n) == 0)
+        if (base == name && strlen(name) > n && strncmp(name, prefixes[i], n) == 0)
         {
             base = name + n;
             prefixed = dfm_eq(prefixes[i], "System.") ? 1 : 2;
@@ -871,6 +871,13 @@ static const char *const i_UNITCLASSES[][2] = {
     {"TDBLookupComboBox", "+"},
     {"TDBLookupListBox", "+"},
     {"TDBImage", "+"},
+    {"TSpinEdit", "+OnChange"},
+    {"TSearchBox", "+OnChange OnInvokeSearch"},
+    {"TButtonedEdit", "+OnChange OnLeftButtonClick OnRightButtonClick"},
+    {"TLinkLabel", "+OnClick OnLinkClick"},
+    {"TTrayIcon", "OnClick OnDblClick OnMouseDown OnMouseMove OnMouseUp OnBalloonClick OnAnimate"},
+    {"TOpenPictureDialog", ""},
+    {"TSavePictureDialog", ""},
     {"TAction", "OnExecute OnUpdate OnHint"},
     {"TEditCut", "OnExecute OnUpdate OnHint"},
     {"TEditCopy", "OnExecute OnUpdate OnHint"},

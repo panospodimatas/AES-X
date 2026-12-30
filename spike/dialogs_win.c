@@ -10,6 +10,7 @@
 #include <shobjidl.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 void *aesw_owner(void);                     /* the top AES window's (aes_win.c) */
@@ -35,6 +36,126 @@ static void filter_of(const char *f, wchar_t *out, int n)
         if (out[i] == L'|')
             out[i] = 0;
     out[len] = 0, out[len + 1] = 0;
+}
+
+/* ---- (A13) the file chosen shown, a picture: at the dialog's right, its size under it ---- */
+
+uint32_t *(*aesw_picture)(const char *path, int *w, int *h);
+#define PIC_BOX  0x7101
+#define PIC_SIZE 0x7102
+static uint32_t *g_pic;
+static int g_picw, g_pich;
+
+static WORD *dlg_item(WORD *p, DWORD style, int x, int y, int w, int h, int id)
+{
+    p = (WORD *)(((uintptr_t)p + 3) & ~(uintptr_t)3);
+    DLGITEMTEMPLATE t = { style | WS_CHILD | WS_VISIBLE, 0, (short)x, (short)y, (short)w, (short)h, (WORD)id };
+    memcpy(p, &t, sizeof(t));
+    p += sizeof(t) / sizeof(WORD);
+    *p++ = 0xFFFF, *p++ = 0x0082;           /* a static */
+    *p++ = 0, *p++ = 0;                     /* no text, no data */
+    return p;
+}
+
+static const DLGTEMPLATE *pic_template(void)
+{
+    static DWORD room[64];
+    DLGTEMPLATE t = { WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | DS_3DLOOK | DS_CONTROL | DS_SETFONT, 0, 3, 0, 0, 340, 170 };
+    WORD *p = (WORD *)room;
+    memcpy(p, &t, sizeof(t));
+    p += sizeof(t) / sizeof(WORD);
+    *p++ = 0, *p++ = 0, *p++ = 0;           /* no menu, no class of its own, no title */
+    *p++ = 8;
+    static const wchar_t font[] = L"MS Shell Dlg";
+    memcpy(p, font, sizeof(font));
+    p += sizeof(font) / sizeof(WORD);
+    p = dlg_item(p, SS_LEFT, 0, 0, 230, 168, 0x045F);           /* where Windows's own controls go (stc32) */
+    p = dlg_item(p, SS_OWNERDRAW, 236, 14, 98, 98, PIC_BOX);
+    dlg_item(p, SS_CENTER, 236, 116, 98, 10, PIC_SIZE);
+    return (const DLGTEMPLATE *)room;
+}
+
+static void pic_draw(const DRAWITEMSTRUCT *d)
+{
+    RECT r = d->rcItem;
+    FillRect(d->hDC, &r, GetSysColorBrush(COLOR_WINDOW));
+    FrameRect(d->hDC, &r, GetSysColorBrush(COLOR_3DSHADOW));
+    int w = r.right - r.left - 8, h = r.bottom - r.top - 8, pw = g_picw, ph = g_pich;
+    if (!g_pic || w < 1 || h < 1)
+        return;
+    if (pw > w || ph > h) {                 /* smaller to fit, never larger */
+        if ((long long)pw * h > (long long)ph * w)
+            ph = (int)((long long)ph * w / pw), pw = w;
+        else
+            pw = (int)((long long)pw * h / ph), ph = h;
+    }
+    BITMAPINFO bi;
+    memset(&bi, 0, sizeof(bi));
+    bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
+    bi.bmiHeader.biWidth = g_picw, bi.bmiHeader.biHeight = -g_pich;
+    bi.bmiHeader.biPlanes = 1, bi.bmiHeader.biBitCount = 32;
+    SetStretchBltMode(d->hDC, HALFTONE);
+    SetBrushOrgEx(d->hDC, 0, 0, NULL);
+    StretchDIBits(d->hDC, r.left + 4 + (w - pw) / 2, r.top + 4 + (h - ph) / 2, pw > 0 ? pw : 1, ph > 0 ? ph : 1, 0, 0, g_picw, g_pich,
+                  g_pic, &bi, DIB_RGB_COLORS, SRCCOPY);
+}
+
+static void pic_take(HWND page)
+{
+    wchar_t wpath[4096] = L"", size[64] = L"";
+    char path[4096];
+    free(g_pic);
+    g_pic = NULL;
+    LRESULT n = SendMessageW(GetParent(page), CDM_GETFILEPATH, 4096, (LPARAM)wpath);
+    DWORD a = n > 0 ? GetFileAttributesW(wpath) : INVALID_FILE_ATTRIBUTES;
+    if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY)) {       /* (none chosen in the list: the name in the box) */
+        wchar_t name[MAX_PATH] = L"";
+        size_t k = wcslen(wpath);
+        GetDlgItemTextW(GetParent(page), 1148, name, MAX_PATH);                 /* cmb13 */
+        if (name[0] && k + wcslen(name) + 2 < 4096) {
+            wpath[k] = L'\\';
+            wcscpy(wpath + k + 1, name);
+            a = GetFileAttributesW(wpath);
+        }
+    }
+    if (a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY) && aesw_picture) {
+        utf8(wpath, path, sizeof(path));
+        g_pic = aesw_picture(path, &g_picw, &g_pich);
+    }
+    if (g_pic) {
+        COLORREF bg = GetSysColor(COLOR_WINDOW);        /* over the box's ground */
+        for (int i = 0; i < g_picw * g_pich; i++) {
+            uint32_t p = g_pic[i], k = p >> 24;
+            if (k < 255)
+                g_pic[i] = (((p >> 16 & 255) * k + GetRValue(bg) * (255 - k)) / 255) << 16 |
+                           (((p >> 8 & 255) * k + GetGValue(bg) * (255 - k)) / 255) << 8 | ((p & 255) * k + GetBValue(bg) * (255 - k)) / 255;
+        }
+        wsprintfW(size, L"%d x %d", g_picw, g_pich);
+    }
+    SetDlgItemTextW(page, PIC_SIZE, size);
+    InvalidateRect(GetDlgItem(page, PIC_BOX), NULL, FALSE);
+}
+
+static UINT_PTR CALLBACK pic_hook(HWND page, UINT m, WPARAM wp, LPARAM lp)
+{
+    (void)wp;
+    if (m == WM_DRAWITEM) {
+        pic_draw((const DRAWITEMSTRUCT *)lp);
+        return 1;
+    }
+    static int ticks;
+    if (m == WM_NOTIFY && ((NMHDR *)lp)->code == CDN_INITDONE)      /* (the name to begin with comes into its box later) */
+        ticks = 0, SetTimer(page, 1, 100, NULL);
+    if (m == WM_TIMER) {
+        if (GetWindowTextLengthW(GetDlgItem(GetParent(page), 1148)) > 0)
+            pic_take(page), ticks = 20;
+        if (++ticks > 20)
+            KillTimer(page, 1);
+        return 1;
+    }
+    if (m == WM_NOTIFY && (((NMHDR *)lp)->code == CDN_SELCHANGE || ((NMHDR *)lp)->code == CDN_FOLDERCHANGE))
+        pic_take(page);
+    return 0;
 }
 
 /* 1 chosen: path the file (in: the name to begin with), *filter_index the filter chosen (1 the first) */
@@ -65,7 +186,14 @@ int aesw_file_dialog(int save, const char *title, const char *filter, int *filte
         ofn.Flags |= OFN_FILEMUSTEXIST;
     if (options & 4)
         ofn.Flags |= OFN_PATHMUSTEXIST;
+    if (options & 0x100) {
+        ofn.Flags |= OFN_ENABLEHOOK | OFN_ENABLETEMPLATEHANDLE | OFN_ENABLESIZING;
+        ofn.lpfnHook = pic_hook;
+        ofn.hInstance = (HINSTANCE)pic_template();
+    }
     BOOL ok = save ? GetSaveFileNameW(&ofn) : GetOpenFileNameW(&ofn);
+    free(g_pic);
+    g_pic = NULL;
     if (!ok)
         return 0;
     utf8(wfile, path, room);

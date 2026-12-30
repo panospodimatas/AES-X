@@ -255,6 +255,7 @@ static void free_one(AxControl *c)
     free(c->kids);
     if (c->xe)
         edit_delete(c->xe);
+    ax_edges_free(c);
     free(c->ebuf);
     free(c->caption);
     free(c->shown);
@@ -272,6 +273,7 @@ void ax_free(AxControl *c)
         c->buddy_label = NULL;
         ax_free(l);
     }
+    ax_edges_drop(c);
     ax_hints_forget(c);                     /* (the look's hot and focused controls, if c or within c) */
     if (c->kind == AX_FORM) {
         ax_form_free(c);
@@ -431,6 +433,7 @@ void ax_set_parent(AxControl *c, AxControl *parent)
     c->tab_order = parent->nkids;
     add_kid(parent, c);
     set_form(c, parent->form);
+    ax_edges_parent(c);
     if (c->kind == AX_TABSHEET)
         ax_pages_layout(parent);
     if (AX_NONVISUAL(c->kind))
@@ -788,6 +791,8 @@ void ax_obj_sync(AxControl *c)
     if (c->kind != AX_FORM) {
         o->ob_x = (short)c->left, o->ob_y = (short)c->top;
         o->ob_width = (short)c->width, o->ob_height = (short)c->height;
+        if (c->edges)
+            ax_edges_place(c, o);
     } else {
         int x, y, w, h;
         ax_client_area(c, &x, &y, &w, &h);
@@ -974,7 +979,7 @@ static void auto_size(AxControl *c)
 void ax_font_applied(AxControl *c)
 {
     auto_size(c);
-    const struct ax_class *k = ax_class_of(c->kind);
+    const struct ax_class *k = c->cls ? c->cls : ax_class_of(c->kind);
     if (k && k->font)
         k->font(c);
     for (int i = 0; i < c->nkids; i++)

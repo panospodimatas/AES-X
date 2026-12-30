@@ -477,10 +477,312 @@ static void db_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
 
 const struct ax_class ax_databar_class = { db_init, db_fini, db_draw, db_mouse, NULL, NULL, NULL, 0 };
 
+/* ---- (A13) an edit field's buttons -------------------------------------------------------------------------- *
+ * Siblings of the edit the program does not see: placed with it (ax_obj_sync), gone with it. */
+
+struct ax_edges {
+    AxControl *b[2];                        /* AX_EBLEFT, AX_EBRIGHT; NULL none */
+    AxEditButtonEvent fn;
+    void *data;
+    int spin, min, max, inc, typing;
+};
+
+struct edgebtn {
+    AxControl *edit;                        /* NULL: it goes */
+    int side, glyph, pressed, over, off;    /* pressed: 1, a spin's lower arrow -1 */
+    AxControl *images;
+    int image;
+};
+
+static void eb_init(AxControl *c)
+{
+    c->ud = calloc(1, sizeof(struct edgebtn));
+}
+
+static void eb_fini(AxControl *c)
+{
+    struct edgebtn *d = c->ud;
+    if (d->edit && d->edit->edges)
+        d->edit->edges->b[d->side] = NULL;
+    free(d);
+    c->ud = NULL;
+}
+
+static void eb_draw(AxControl *c, short x, short y, short w, short h)
+{
+    struct edgebtn *d = c->ud;
+    int dis = ax_effectively_enabled(c) ? 0 : AXS_DISABLED;
+    if (d->glyph == AX_EBSPIN) {
+        short h1 = (short)(h / 2);
+        ax_part(AXP_SPIN, AXS_UP | dis | (d->pressed > 0 && d->over ? AXS_PRESSED : 0), x, y, w, h1);
+        ax_part(AXP_SPIN, AXS_DOWN | dis | (d->pressed < 0 && d->over ? AXS_PRESSED : 0), x, (short)(y + h1), w, (short)(h - h1));
+        return;
+    }
+    ax_part(AXP_PUSHBUTTON, dis | (d->pressed && d->over ? AXS_PRESSED : 0), x, y, w, h);
+    int cx = x + w / 2, cy = y + h / 2, s = (w < h ? w : h) / 4;
+    short ink = ax_pen(dis ? TC_MENU_DISABLED : TC_INK);
+    if (s < 3)
+        s = 3;
+    switch (d->glyph) {
+    case AX_EBSEARCH:                       /* a glass: a ring and its handle */
+        for (int i = -s; i <= s; i++)
+            for (int j = -s; j <= s; j++) {
+                int r = i * i + j * j;
+                if (r <= s * s + 1 && r > (s - 1) * (s - 1) - (s > 4))
+                    ax_fill((short)(cx - 1 + i), (short)(cy - 1 + j), 1, 1, ink);
+            }
+        nav_line(cx - 1 + s * 3 / 4, cy - 1 + s * 3 / 4, cx + s + 1, cy + s + 1, ink);
+        break;
+    case AX_EBCLEAR:
+        nav_glyph(AX_DBCANCEL, cx, cy, s, ink);
+        break;
+    case AX_EBDOTS:
+        for (int i = -1; i <= 1; i++)
+            ax_fill((short)(cx - 1 + i * 4), (short)(cy + s / 2), 2, 2, ink);
+        break;
+    case AX_EBIMAGE:
+        if (d->images) {
+            int iw, ih;
+            ax_images_size(d->images, &iw, &ih);
+            ax_images_draw(d->images, d->image, (short)(cx - iw / 2),
+                           (short)(cy - ih / 2), dis != 0);
+        }
+        break;
+    }
+}
+
+int ax_spin_value(const AxControl *e)
+{
+    const struct ax_edges *d = e ? e->edges : NULL;
+    char *end;
+    long v = strtol(e ? ax_text(e) : "", &end, 10);
+    if (*end || end == ax_text(e))
+        v = d ? d->min : 0;
+    return (int)v;
+}
+
+static int eb_limit(const struct ax_edges *d, long long v)
+{
+    if (d->min != d->max)
+        v = v < d->min ? d->min : v > d->max ? d->max : v;
+    return (int)(v < -2147483647LL - 1 ? -2147483647LL - 1 : v > 2147483647LL ? 2147483647LL : v);
+}
+
+void ax_set_spin_value(AxControl *e, int value)
+{
+    char t[16];
+    if (!e || !e->edges)
+        return;
+    snprintf(t, sizeof(t), "%d", eb_limit(e->edges, value));
+    if (strcmp(t, ax_text(e)))
+        ax_set_text(e, t);
+}
+
+static void eb_step(AxControl *e, int dir)
+{
+    char t[16];
+    const struct ax_edges *d = e->edges;
+    if (e->read_only && d->typing)
+        return;
+    snprintf(t, sizeof(t), "%d", eb_limit(d, (long long)ax_spin_value(e) + (long long)dir * d->inc));
+    if (strcmp(t, ax_text(e))) {
+        ax_set_text(e, t);
+        ax_set_sel_start(e, (int)strlen(t));
+    }
+}
+
+static void eb_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
+{
+    (void)clicks, (void)ks;
+    static long long next;
+    struct edgebtn *d = c->ud;
+    AxControl *e = d->edit;
+    int in = x >= 0 && x < c->width && y >= 0 && y < c->height, was = d->over;
+    int dir = d->glyph == AX_EBSPIN && y >= c->height / 2 ? -1 : 1;
+    if (!e)
+        return;
+    if (ev == AXM_DOWN) {
+        d->pressed = dir, d->over = 1;
+        ax_invalidate(c);
+        if (ax_can_focus(e))
+            ax_set_focus(e);
+        if (d->glyph == AX_EBSPIN) {
+            next = ax_now_ms() + 400;
+            eb_step(e, dir);
+        }
+        return;
+    }
+    d->over = d->pressed && in && dir == d->pressed;
+    if (was != d->over)
+        ax_invalidate(c);
+    if (ev == AXM_HOLD && d->glyph == AX_EBSPIN && d->over && ax_now_ms() >= next) {        /* held: it repeats */
+        next = ax_now_ms() + 80;
+        eb_step(e, dir);
+    } else if (ev == AXM_UP) {
+        int hit = d->over;
+        d->pressed = d->over = 0;
+        ax_invalidate(c);
+        if (hit && e->edges->fn)
+            e->edges->fn(e, d->side, e->edges->data);       /* (it may be freed there) */
+    }
+}
+
+static const struct ax_class ax_edge_class = { eb_init, eb_fini, eb_draw, eb_mouse, NULL, NULL, NULL, 0 };
+
+int ax_is_edge(const AxControl *c)
+{
+    return c && c->cls == &ax_edge_class;
+}
+
+static struct ax_edges *edges_of(AxControl *e)
+{
+    if (!e || e->kind != AX_EDIT)
+        return NULL;
+    if (!e->edges) {
+        e->edges = calloc(1, sizeof(*e->edges));
+        e->edges->inc = 1, e->edges->typing = 1;
+    }
+    return e->edges;
+}
+
+void ax_set_edit_button(AxControl *e, int side, int glyph)
+{
+    struct ax_edges *d = edges_of(e);
+    if (!d || side < 0 || side > 1 || glyph == ax_edit_button(e, side))
+        return;
+    AxControl *b = d->b[side];
+    if (glyph == AX_EBNONE) {
+        ax_free(b);
+    } else {
+        if (!b) {
+            b = ax_create(AX_PANEL, e->parent, "");
+            if (!b)
+                return;
+            b->cls = &ax_edge_class;
+            b->cls->init(b);
+            b->bevel_outer = AX_BVNONE;
+            b->tab_stop = 0;
+            struct edgebtn *n = b->ud;
+            n->edit = e, n->side = side;
+            d->b[side] = b;
+            b->left = e->left, b->top = e->top, b->width = b->height = 1;
+        }
+        ((struct edgebtn *)b->ud)->glyph = glyph;
+    }
+    ax_changed(e);
+}
+
+int ax_edit_button(const AxControl *e, int side)
+{
+    const AxControl *b = e && e->edges && side >= 0 && side <= 1 ? e->edges->b[side] : NULL;
+    return b ? ((const struct edgebtn *)b->ud)->glyph : AX_EBNONE;
+}
+
+void ax_set_edit_button_image(AxControl *e, int side, AxControl *images, int index)
+{
+    AxControl *b = e && e->edges && side >= 0 && side <= 1 ? e->edges->b[side] : NULL;
+    if (!b)
+        return;
+    ((struct edgebtn *)b->ud)->images = images, ((struct edgebtn *)b->ud)->image = index;
+    ax_invalidate(b);
+}
+
+void ax_set_edit_button_enabled(AxControl *e, int side, int on)
+{
+    AxControl *b = e && e->edges && side >= 0 && side <= 1 ? e->edges->b[side] : NULL;
+    if (!b)
+        return;
+    ((struct edgebtn *)b->ud)->off = !on;
+    ax_changed(e);
+}
+
+void ax_on_edit_button(AxControl *e, AxEditButtonEvent fn, void *data)
+{
+    struct ax_edges *d = edges_of(e);
+    if (d)
+        d->fn = fn, d->data = data;
+}
+
+void ax_set_spin(AxControl *e, int min, int max, int increment)
+{
+    struct ax_edges *d = edges_of(e);
+    if (!d)
+        return;
+    d->spin = 1, d->min = min, d->max = max, d->inc = increment;
+    ax_set_edit_button(e, AX_EBRIGHT, AX_EBSPIN);
+}
+
+void ax_set_spin_typing(AxControl *e, int on)
+{
+    struct ax_edges *d = edges_of(e);
+    if (d) {
+        d->typing = on != 0;
+        ax_set_read_only(e, !on);
+    }
+}
+
+void ax_edges_place(AxControl *e, OBJECT *o)
+{
+    struct ax_edges *d = e->edges;
+    for (int i = 0; i < 2; i++) {
+        AxControl *b = d->b[i];
+        if (!b)
+            continue;
+        const struct edgebtn *k = b->ud;
+        int w = k->glyph == AX_EBSPIN ? ax_sb_size() + 2 : e->height, most = e->width / 3;
+        if (w > most)
+            w = most;
+        b->left = i == AX_EBLEFT ? e->left : e->left + e->width - w;
+        b->top = e->top, b->width = w, b->height = e->height;
+        b->visible = e->visible, b->enabled = e->enabled && !k->off;
+        o->ob_width = (short)(o->ob_width - w);
+        if (i == AX_EBLEFT)
+            o->ob_x = (short)(o->ob_x + w);
+        ax_obj_sync(b);
+    }
+}
+
+void ax_edges_parent(AxControl *e)
+{
+    for (int i = 0; e->edges && i < 2; i++)
+        if (e->edges->b[i])
+            ax_set_parent(e->edges->b[i], e->parent);
+}
+
+void ax_edges_drop(AxControl *e)
+{
+    for (int i = 0; e->edges && i < 2; i++)
+        ax_free(e->edges->b[i]);            /* (eb_fini: b[i] NULL) */
+}
+
+void ax_edges_free(AxControl *e)
+{
+    for (int i = 0; e->edges && i < 2; i++)
+        if (e->edges->b[i])                 /* (it goes with their form) */
+            ((struct edgebtn *)e->edges->b[i]->ud)->edit = NULL;
+    free(e->edges);
+    e->edges = NULL;
+}
+
+void ax_edges_leave(AxControl *e)
+{
+    if (e->edges->spin)
+        ax_set_spin_value(e, ax_spin_value(e));
+}
+
+int ax_edges_char(const AxControl *e, uint32_t ch)
+{
+    return !e->edges->spin || (ch >= '0' && ch <= '9') || ch == '-' || ch == '+';
+}
+
 int ax_updown_key(AxControl *edit, uint16_t key)
 {
     AxControl *u = edit ? edit->buddy : NULL;
     int scan = key >> 8;
+    if (edit && edit->edges && edit->edges->spin && (scan == 0x48 || scan == 0x50)) {
+        eb_step(edit, scan == 0x48 ? 1 : -1);
+        return 1;
+    }
     if (!u || (scan != 0x48 && scan != 0x50) || !ax_effectively_enabled(u))
         return 0;
     ud_step(u, scan == 0x48 ? 1 : -1);

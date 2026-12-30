@@ -47,6 +47,10 @@ enum
     NPG_E_EXECUTE = 113,                    /* an action's (TAction): run, looked at while the program is idle */
     NPG_E_UPDATE = 114,
     NPG_E_POPUP = 115,                      /* a pop-up menu's, before it shows (npg_popup_control) */
+    NPG_E_BUTTONLEFT = 116,                 /* an edit field's button (npg_edge_events) */
+    NPG_E_BUTTONRIGHT = 117,
+    NPG_E_LINK = 118,                       /* a link label's link: key is an NPGLink */
+    NPG_E_TRAY = 119,                       /* a notification icon's: key is int32_t[4]: AX_TR*, the button, x, y */
     NPG_E_IDLE = 120,                       /* the program's (npg_app): all that came is handled; the answer 0: go on */
     NPG_E_ACTIVEFORM = 121,                 /* another form is on top (npg_active_form), another control has the keys */
     NPG_E_ACTIVECONTROL = 122,
@@ -200,6 +204,19 @@ void npg_surface_color(void *surface, int32_t color);
 void npg_surface_invalidate(void *surface);
 void npg_client_size(void *surface, void *window, int32_t *width, int32_t *height);
 void npg_set_client_size(void *surface, void *window, int32_t width, int32_t height);
+
+/* (A13) an edit field's buttons, a link label's links: their clicks to the control's object */
+typedef struct { const char *ref; int32_t id; } NPGLink;
+void npg_edge_events(void *bind);
+void npg_link_events(void *bind);
+/* an icon in the system's notification area: none shown when hidden */
+void *npg_tray_new(void *obj);
+void npg_tray_free(void *tray);
+int32_t npg_tray_show(void *tray, int32_t on);
+void npg_tray_hint(void *tray, GxStr hint);
+void npg_tray_picture(void *tray, void *canvas, void *images, int32_t index);   /* neither: the program's icon */
+int32_t npg_tray_balloon(void *tray, GxStr title, GxStr text, int32_t icon, int32_t ms);
+void npg_tray_menu(void *menu, int32_t x, int32_t y);
 
 int32_t npg_msgbox(GxStr text, int32_t flags, GxStr title);
 GxStr npg_inputbox(GxStr prompt, GxStr title, GxStr def, int32_t *ok);

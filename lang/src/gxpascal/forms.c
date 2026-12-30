@@ -978,6 +978,31 @@ static void i_ownprop(OwnSet *w, const Pos *pos, const char *lhs, Type *of, cons
             return;
         }
     }
+    if (n > 5 && np_eq(name + n - 5, ".Data") && *v == '{')     /* (an icon's file, in hexadecimal digits) */
+    {
+        char *base = ar_strndup(np, name, n - 5);
+        t = i_path(np, of, base, &last);
+        if (t != NULL && i_isa(t, "TIcon"))
+        {
+            char hex[2001];
+            size_t k = 0;
+            i_adduse(np, w->uses, "Graphics");
+            for (v++; *v != '\0' && *v != '}'; v++)
+            {
+                if (*v == ' ' || *v == '\t' || *v == '\r' || *v == '\n')
+                    continue;
+                hex[k++] = *v;
+                if (k == sizeof(hex) - 1)
+                {
+                    hex[k] = '\0', k = 0;
+                    i_line(w->g, pos, "  Graphics.NPIconData(%s%s%s, '%s', False);", lhs, dot, base, hex);
+                }
+            }
+            hex[k] = '\0';
+            i_line(w->g, pos, "  Graphics.NPIconData(%s%s%s, '%s', True);", lhs, dot, base, hex);
+            return;
+        }
+    }
     t = i_path(np, of, name, &last);
     if (t == NULL)
     {

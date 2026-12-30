@@ -52,6 +52,7 @@ static const MFORM g_split_forms[2] = {
 
 static AxControl *g_under;                  /* the control under the mouse, hot or not: hot_pointer's */
 static int g_edge;                          /* (A13 V7) the mouse is on an MDI child's border: AX_CR* */
+static int g_link;                          /* (A13) the mouse is on a link label's link */
 static int g_screen_cursor;                 /* (A13) the whole program's, over every control's own; 0 none */
 
 /* the mouse's form over the control under it: its Cursor or its parents' (the VCL's), a splitter's the sizing pointer
@@ -62,6 +63,8 @@ static void hot_pointer(AxControl *c)
     static int now;                         /* AX_CR*; 0 the program's form */
     int want = g_screen_cursor ? g_screen_cursor : c ? 0 : g_edge;
     g_under = c;
+    if (!want && c && g_link)
+        want = AX_CRHANDPOINT;
     for (const AxControl *a = c; a && !want; a = a->parent)
         want = a->cursor ? a->cursor : a->kind != AX_SPLITTER ? 0
              : a->align == AX_ALTOP || a->align == AX_ALBOTTOM ? AX_CRVSPLIT : AX_CRHSPLIT;
@@ -590,6 +593,8 @@ void ax_focus_to(AxControl *form, AxControl *c, int by_key)
         invalidate_defaults(form);
         ax_end_update(form);
     }
+    if (old && old->edges)
+        ax_edges_leave(old);
     if (old && !within(c, old))
         ax_fire(old, EV_EXIT);
     fire_around(old, c, EV_EXIT);
@@ -1155,6 +1160,10 @@ static void hot_at(short mx, short my)
             c = NULL;
     }
     g_edge = under || g_nmodal ? 0 : ax_mdi_cursor(mx, my);
+    short ux = 0, uy = 0;
+    if (under)
+        ax_abs_xy(under, &ux, &uy);
+    g_link = under && ax_link_over(under, mx - ux, my - uy);
     hot_pointer(under);
     if (c == g_hot)
         return;
@@ -1316,6 +1325,8 @@ static void key_do(short key, short ks)
             ascii = (int)ch;
         }
     }
+    if (a && a->edges && ch >= ' ' && ch != 0x7F && !(ks & (AX_SSCTRL | AX_SSALT)) && !ax_edges_char(a, ch))
+        return;                             /* (a spin edit: digits and a sign) */
     if (scan == 0x0F && (ks & AX_SSCTRL)) { /* Ctrl+Tab: the page control's next page (Shift: the previous) */
         ax_pages_key(form, a, (ks & AX_SSSHIFT) != 0);
         return;
@@ -1471,6 +1482,7 @@ static int message(short *m)
     if (m[0] == AX_WM_NATIVE) {             /* a native component's news (TCodeEdit: changed, the caret moved) */
         if (ax_native_msg)
             ax_native_msg(m);
+        ax_tray_deliver();
         return 1;
     }
 #ifdef AP_LANG
@@ -2243,6 +2255,7 @@ void ax_done(void)
 {
     if (getenv("AXSTATS"))
         fprintf(stderr, "AXSTATS: %ld whole forms painted, %ld parts\n", ax_nfull, ax_npart);
+    ax_tray_done();
     while (ax_nforms)
         ax_free(ax_forms[ax_nforms - 1]);
     if (g_ready) {

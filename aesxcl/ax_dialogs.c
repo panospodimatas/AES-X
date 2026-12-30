@@ -21,6 +21,7 @@ int aesw_color_dialog(uint32_t *rgb);
 int aesw_folder_dialog(const char *title, const char *initial_dir, char *path, int room);
 int aesw_font_dialog(char *name, int room, int *size, int *style, int mono);
 int aesw_message_box(const char *text, const char *caption, int type, int buttons);
+extern uint32_t *(*aesw_picture)(const char *path, int *w, int *h);     /* (A13) what the file dialog's preview reads with */
 #endif
 #ifdef AESXCL_X11                           /* (A8 L5) the desktop portal's file chooser: 1, 0 cancelled, -1 none */
 int aesx_file_dialog(int kind, const char *title, const char *filter, int *filter_index, const char *file_name,
@@ -330,6 +331,7 @@ int ax_execute(AxControl *c)
             set_str(&d->file_name, path);
             return 1;
         }
+        aesw_picture = ax_load_argb;
         if (!aesw_file_dialog(c->kind == AX_SAVEDIALOG, d->title, d->filter, &d->filter_index, d->initial_dir,
                               d->def_ext, d->options, path, sizeof(path)))
             return 0;

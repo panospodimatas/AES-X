@@ -168,6 +168,7 @@ struct AxControl {
     USERBLK ub;
     AxControl *popup;               /* PopupMenu */
     AxControl *buddy;               /* an edit field's up-down (Associate) */
+    struct ax_edges *edges;         /* (A13) an edit field's buttons at its ends */
     AxControl *action;              /* its TAction (A3d) */
     unsigned char act_own;          /* what the program set of it since: its own, no more the action's (AXO_*) */
     AxControl *images;              /* its TImageList */
@@ -477,6 +478,17 @@ void ax_images_draw(AxControl *list, int i, short x, short y, int disabled);   /
 void ax_images_size(const AxControl *list, int *w, int *h);
 void ax_actions_idle(void);                 /* the actions' OnUpdate, and their state into their controls */
 void ax_action_click(AxControl *c);         /* a control's or a menu item's click: its action's Execute */
+/* (A13, ax_bars.c) an edit field's buttons */
+void ax_edges_place(AxControl *edit, OBJECT *o);    /* its object made narrower, they beside it */
+void ax_edges_parent(AxControl *edit);              /* where it is now */
+void ax_edges_drop(AxControl *edit);                /* gone with it */
+void ax_edges_free(AxControl *edit);
+void ax_edges_leave(AxControl *edit);               /* the focus goes */
+int ax_edges_char(const AxControl *edit, uint32_t ch);      /* 0: not one a number has */
+int ax_is_edge(const AxControl *c);                 /* such a button */
+int ax_link_over(AxControl *c, int x, int y);       /* (ax_link.c) a link of a link label's is there */
+void ax_tray_deliver(void);                         /* (ax_tray.c) */
+void ax_tray_done(void);
 extern AxControl *ax_no_click;              /* a check box that takes its action's Checked: no OnClick */
 void ax_action_changed(AxControl *a);       /* its properties into the controls linked to it */
 int ax_actions_key(AxControl *form, uint16_t key, int ks);      /* an action's shortcut: 1 executed */

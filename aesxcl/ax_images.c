@@ -80,9 +80,86 @@ int ax_images_add_rgba(AxControl *c, const uint32_t *px, int w, int h)
     return d->n++;
 }
 
+/* (A13) an icon file (.ico): its largest picture of the most colours, as a PNG in it or a bitmap with a mask */
+static unsigned le(const unsigned char *b, int n)
+{
+    unsigned v = 0;
+    while (n--)
+        v = v << 8 | b[n];
+    return v;
+}
+
+static uint32_t *icon_argb(const unsigned char *b, unsigned size, int *w, int *h)
+{
+    if (size < 22 || le(b, 2) != 0 || le(b + 2, 2) != 1 || !le(b + 4, 2))
+        return NULL;
+    const unsigned char *best = NULL;
+    unsigned n = le(b + 4, 2), top = 0;
+    for (unsigned i = 0; i < n && 6 + 16 * (i + 1) <= size; i++) {
+        const unsigned char *e = b + 6 + 16 * i;
+        unsigned at = le(e + 12, 4), k = le(e + 8, 4);
+        unsigned score = (e[0] ? e[0] : 256) * 256 + le(e + 6, 2);
+        if (at < size && k <= size - at && k >= 40 && score > top)
+            top = score, best = e;
+    }
+    if (!best)
+        return NULL;
+    const unsigned char *d = b + le(best + 12, 4);
+    unsigned room = le(best + 8, 4);
+    if (d[0] == 0x89 && d[1] == 'P')
+        return ax_decode_picture(d, (int)room, w, h);
+    unsigned head = le(d, 4), iw = le(d + 4, 4), ih = le(d + 8, 4) / 2, bits = le(d + 14, 2), used = le(d + 32, 4);
+    if (head < 40 || !iw || !ih || iw > 1024 || ih > 1024 || (bits != 1 && bits != 4 && bits != 8 && bits != 24 && bits != 32) ||
+        le(d + 16, 4))
+        return NULL;
+    unsigned colors = bits > 8 ? 0 : used && used < 1u << bits ? used : 1u << bits;
+    unsigned row = (iw * bits + 31) / 32 * 4, mrow = (iw + 31) / 32 * 4, pal = head, px = head + colors * 4;
+    if (px + row * ih > room)
+        return NULL;
+    int masked = px + row * ih + mrow * ih <= room, alpha = 0;
+    uint32_t *out = calloc((size_t)iw * ih, sizeof(*out));
+    for (unsigned y = 0; y < ih; y++) {
+        const unsigned char *s = d + px + row * (ih - 1 - y), *m = d + px + row * ih + mrow * (ih - 1 - y);
+        for (unsigned x = 0; x < iw; x++) {
+            uint32_t c;
+            if (bits == 32)
+                c = le(s + 4 * x, 4), alpha |= c >> 24 != 0;
+            else if (bits == 24)
+                c = le(s + 3 * x, 3);
+            else {
+                unsigned v = s[x * bits / 8] >> (8 - bits - x * bits % 8) & ((1u << bits) - 1);
+                c = v < colors ? le(d + pal + 4 * v, 3) : 0;
+            }
+            if (bits != 32)
+                c |= masked && (m[x / 8] >> (7 - x % 8) & 1) ? 0 : 0xFF000000u;
+            out[y * iw + x] = c;
+        }
+    }
+    for (unsigned y = 0; bits == 32 && !alpha && y < ih; y++)   /* (32 bits without its alpha: the mask's) */
+        for (unsigned x = 0; x < iw; x++)
+            if (!masked || !(d[px + row * ih + mrow * (ih - 1 - y) + x / 8] >> (7 - x % 8) & 1))
+                out[y * iw + x] |= 0xFF000000u;
+    *w = (int)iw, *h = (int)ih;
+    return out;
+}
+
 /* a picture file read as 0xAARRGGBB pixels (malloc'd), NULL when it cannot be */
 uint32_t *ax_load_argb(const char *path, int *w, int *h)
 {
+    size_t k = path ? strlen(path) : 0;
+    if (k > 4 && path[k - 4] == '.' && (path[k - 3] | 32) == 'i' && (path[k - 2] | 32) == 'c' && (path[k - 1] | 32) == 'o') {
+        FILE *f = stbi__fopen(path, "rb");
+        unsigned char *b = NULL;
+        size_t have = 0, got;
+        while (f && have < (16u << 20) && (b = realloc(b, have + 65536)) != NULL && (got = fread(b + have, 1, 65536, f)) > 0)
+            have += got;
+        if (f)
+            fclose(f);
+        uint32_t *px = b ? icon_argb(b, (unsigned)have, w, h) : NULL;
+        free(b);
+        if (px)
+            return px;
+    }
     int n;
     unsigned char *rgba = path ? stbi_load(path, w, h, &n, 4) : NULL;
     if (!rgba)
@@ -97,6 +174,9 @@ uint32_t *ax_load_argb(const char *path, int *w, int *h)
 /* a picture file's bytes in memory (a PNG, a BMP...: one a program carries) as 0xAARRGGBB pixels, malloc'd; NULL none */
 uint32_t *ax_decode_picture(const void *data, int size, int *w, int *h)
 {
+    uint32_t *icon = data && size > 22 && !((const char *)data)[0] ? icon_argb(data, (unsigned)size, w, h) : NULL;
+    if (icon)
+        return icon;
     int n;
     unsigned char *rgba = data && size > 0 ? stbi_load_from_memory(data, size, w, h, &n, 4) : NULL;
     if (!rgba)
@@ -171,6 +251,15 @@ void ax_images_size(const AxControl *c, int *w, int *h)
 {
     struct imgdata *d = idt(c);
     *w = d ? d->w : 0, *h = d ? d->h : 0;
+}
+
+const uint32_t *ax_images_pixels(const AxControl *c, int i, int *w, int *h)
+{
+    struct imgdata *d = idt(c);
+    if (!d || i < 0 || i >= d->n)
+        return NULL;
+    *w = d->w, *h = d->h;
+    return d->px[i];
 }
 
 void ax_images_draw(AxControl *c, int i, short x, short y, int disabled)

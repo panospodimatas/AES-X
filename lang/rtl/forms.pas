@@ -1744,6 +1744,8 @@ begin
       else if Event = neActionUpdate then
         TBasicAction(Obj).Update;
     end
+    else if TObject(Obj) is TNPComponent then
+      Result := TNPComponent(Obj).NPEvent(Event, Key)
     else if TObject(Obj) = Application then
       Result := Application.NPEvent(Event, Key);
   except

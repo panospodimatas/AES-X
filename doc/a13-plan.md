@@ -338,6 +338,16 @@ file's `OnExecute` takes either. Not in it: visual form inheritance, `OnMessage`
 frames, data modules, actions, main menus and application events. Tests: `gui\actions`, `gui\actionsinput`, `gui\frames`,
 `delphi\shop`.
 
+gxPascal's small missing controls done 2026-12-30. `Spin`: `TSpinEdit`. `ExtCtrls`: `TButtonedEdit` (its two buttons'
+pictures from `Images`, a menu under one), `TLinkLabel` (`<a href="...">` and `<a id="...">` in its Caption; the keyboard goes
+through its links), `TTrayIcon` (icon, hint, menu, balloon, its pictures in turn; while it is shown the program goes on
+without a form). `WinXCtrls`: `TSearchBox`. `ExtDlgs`: `TOpenPictureDialog`, `TSavePictureDialog`. `Graphics`: `TIcon` (reads
+.ico files, the largest picture; writes none). `TEdit.TextHint`. In AESXCL: `ax_set_edit_button` ..., `ax_set_spin` ...,
+`ax_link_label`, `ax_tray_new` ..., `AX_OFPREVIEW`. Windows alone has the tray icon (elsewhere there is none, and nothing goes
+wrong) and the picture shown in the dialog. Tests: `gui\smallctls`, `gui\smallinput`, `gui\trayinput`, `delphi\finder`. Not
+yet: `TNumberBox`, `TSpinButton`; many of the usual controls' lesser properties (`TLabel.Alignment`, `TButton.Default`,
+`TListBox.MultiSelect`, `TComboBox.OnDropDown` ...) can be set in a form's file but not by the program.
+
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what
 changed.

@@ -546,19 +546,29 @@ static VOID CALLBACK pick_now(HWND hw, UINT msg, UINT_PTR id, DWORD t)
     EndMenu();
 }
 
+void *aesw_popup_owner;                     /* (A13) a notification area icon's (tray_win.c), for its menu; NULL none */
+
+void aesw_origin(int *x, int *y) { *x = g_ox, *y = g_oy; }
+
 int aesw_menu_popup(const struct aesw_mitem *it, int n, short x, short y)
 {
-    if (!norder || n <= 0)
+    HWND tray = aesw_popup_owner;
+    if ((!norder && !tray) || n <= 0)
         return -2;                          /* no window of ours to own it: the AES's own */
     int i = 0;
     HMENU m = pop_build(it, n, &i, 0);
-    HWND owner = W[order[0]].hwnd;
+    HWND owner = tray ? tray : W[order[0]].hwnd;
+    aesw_popup_owner = NULL;
+    if (tray)
+        SetForegroundWindow(tray);          /* (else the menu stays when another program is clicked) */
     g_picked = -1;
     if (g_pick >= 0)
         SetTimer(owner, 0xA5E1, 300, pick_now);
     UINT r = (UINT)TrackPopupMenuEx(m, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN | TPM_LEFTBUTTON,
                                     x + g_ox, y + g_oy, owner, NULL);
     DestroyMenu(m);
+    if (tray)
+        PostMessageW(tray, WM_NULL, 0, 0);
     g_mb = 0;                               /* the menu took the button's release */
     if (G)
         G->mbutton = 0;
@@ -1798,6 +1808,9 @@ again:;
         flush_dirty();
         aesw_png(step + 5);
         fprintf(stderr, "AESW: shot %s\n", step + 5);
+    } else if (!strncmp(step, "tray:", 5)) {   /* tray:left, right, dbl, balloon: on the program's notification icon */
+        extern void aesw_tray_inject(const char *what);
+        aesw_tray_inject(step + 5);
     } else if (!strncmp(step, "file:", 5)) {
         start_file_answer(step + 5);
     } else if (!strncmp(step, "dlg:", 4)) {

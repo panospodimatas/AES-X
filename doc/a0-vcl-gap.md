@@ -121,7 +121,7 @@ component exists and has its characteristic members", not "source compatible wit
 |---|---|---|---|---|---|---|---|
 | TOpenDialog | Dialogs | have | opendialog | NV (AES `fsel_exinput` or the native Windows dialog) | S | core | Title, Filter, FilterIndex, InitialDir, DefaultExt, FileName, FileTitle, Execute. No Options (ofAllowMultiSelect, ofOverwritePrompt, ofFileMustExist...), Files (TStrings), HistoryList, OnCanClose, OnTypeChange, OnSelectionChange |
 | TSaveDialog | Dialogs | have | savedialog | NV | S | core | as TOpenDialog |
-| TOpenPictureDialog, TSavePictureDialog | Dialogs | missing | | NV (file selector plus preview) | S | rare | |
+| TOpenPictureDialog, TSavePictureDialog | Dialogs | have (2026-12-30) | | NV (file selector plus preview) | S | rare | gxPascal's `ExtDlgs`, `AX_OFPREVIEW`; the picture on Windows alone |
 | TFontDialog | Dialogs | have | fontdialog | NV (own AES form: list boxes, preview) | M | common | Font.Name/Size/Bold/Italic/Underline/StrikeOut/Color. Pascal: no `Font` as TFont. No Options, Device, MinFontSize, MaxFontSize, OnApply |
 | TColorDialog | Dialogs | have | colordialog | NV (own AES form; AES has none) | M | common | Color. No CustomColors, Options (cdFullOpen...) |
 | TPrintDialog, TPrinterSetupDialog | Dialogs | done | | NV | M | common | gxPascal's, with Printers (A13, 2026-12-30) |
@@ -137,10 +137,10 @@ component exists and has its characteristic members", not "source compatible wit
 |---|---|---|---|---|---|---|
 | TGridPanel | D2006 | missing | UD container with column/row definitions | M | common | the VCL's own grid layout; replaces TLayout cells; part of G1 |
 | TFlowPanel | D2006 | missing | UD container | S | common | wraps controls; part of G1 |
-| TButtonedEdit | D2007 | missing | comp: G_EDIT plus image buttons | M | common | also the base of TSearchBox |
-| TSearchBox | XE | missing | comp (TButtonedEdit with search glyph) | S | common | |
-| TLinkLabel | D2007 | missing | UD (text with clickable parts) | M | common | |
-| TNumberBox | XE | missing | comp (edit with spin) | S | common | TSpinEdit (Samples) is the old one; same widget |
+| TButtonedEdit | D2007 | have (2026-12-30) | comp: G_EDIT plus image buttons | M | common | gxPascal, `ax_set_edit_button`. HotImageIndex and PressedImageIndex are kept only |
+| TSearchBox | XE | have (2026-12-30) | comp (an edit with the search glyph) | S | common | gxPascal; no spoken search |
+| TLinkLabel | D2007 | have (2026-12-30) | UD (text with clickable parts) | M | common | gxPascal, `ax_link_label` |
+| TNumberBox | XE | missing | comp (edit with spin) | S | common | TSpinEdit (Samples) is there |
 | TCategoryPanelGroup, TCategoryPanel | D2007 | missing | UD container | M | rare | |
 | TToggleSwitch | XE | missing | UD | S | rare | |
 | TCalendarView, TCalendarPicker | XE | missing | UD | M | rare | TMonthCalendar covers the need |
@@ -148,12 +148,12 @@ component exists and has its characteristic members", not "source compatible wit
 | TRelativePanel, TStackPanel | XE | missing | UD container | M | rare | |
 | TSplitView | XE | missing | UD container | M | rare | |
 | TActivityIndicator | XE | missing | UD | S | rare | |
-| TTrayIcon | D2006 | missing | NV (Windows shell; GemX: menu bar status area) | S | common on Windows | |
+| TTrayIcon | D2006 | have (2026-12-30) | NV (Windows shell; GemX: menu bar status area) | S | common on Windows | gxPascal, `ax_tray_new`; on Windows alone |
 | TBalloonHint / THintWindow | D2006 | partial | UD (small window) | S | core | Hint is a design property of many controls here; there is no tooltip window, no ShowHint, no HintPause (G3) |
-| TSpinEdit (Samples) | Samples | missing | comp | S | common | |
+| TSpinEdit (Samples) | Samples | have (2026-12-30) | comp | S | common | gxPascal, `ax_set_spin` |
 | TDBGrid, TDBNavigator, TDBEdit, TDBText, TDBMemo, TDBCheckBox, TDBRadioGroup, TDBListBox, TDBComboBox, TDBLookupComboBox, TDBLookupListBox, TDBImage | Data | have (2026-12-30) | the plain controls' | the plain controls' | L | rare | gxPascal's `DBCtrls`, `DBGrids`, on `DB`'s TDataSource and any TDataSet (TSQLQuery, TBufDataset). TDBGrid without dgMultiSelect, columns moved with the mouse, a pick list in the cell. TDBRichEdit, TDBCtrlGrid, TDBChart: none |
 
-Counts of rows above (89 rows, some grouping several components): have 39, partial 16, missing 34.
+Counts of rows above (89 rows, some grouping several components): have 45, partial 16, missing 28.
 
 ## 2. Non-visual components and VCL infrastructure
 

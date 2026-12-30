@@ -1,0 +1,10 @@
+spin 50 of 10..200 by 10
+now 200
+search: Find a program, gem
+searching for gem
+buttons: FALSE TRUE 1 Clear it TRUE
+cleared old words
+More on <a href="https://example.org">its page</a>
+tray: Finder of programs, icon 4 x 2 0080FF, Finder 1 TRUE
+Pictures|*.png
+png

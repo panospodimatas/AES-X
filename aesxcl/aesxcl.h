@@ -458,6 +458,36 @@ void ax_step_it(AxControl *c);
 void ax_step_by(AxControl *c, int n);
 void ax_set_increment(AxControl *c, int n);         /* an up-down's */
 void ax_set_wrap(AxControl *c, int on);
+/* (A13) an edit field's buttons, at its left and right within its bounds: Delphi's TButtonedEdit, TSearchBox, TSpinEdit */
+enum { AX_EBLEFT, AX_EBRIGHT };
+enum { AX_EBNONE, AX_EBSEARCH, AX_EBCLEAR, AX_EBDOTS, AX_EBIMAGE, AX_EBSPIN };
+typedef void (*AxEditButtonEvent)(AxControl *edit, int side, void *data);
+void ax_set_edit_button(AxControl *edit, int side, int glyph);          /* AX_EBNONE: no button there */
+int ax_edit_button(const AxControl *edit, int side);
+void ax_set_edit_button_image(AxControl *edit, int side, AxControl *images, int index);     /* AX_EBIMAGE's */
+void ax_set_edit_button_enabled(AxControl *edit, int side, int on);
+void ax_on_edit_button(AxControl *edit, AxEditButtonEvent fn, void *data);      /* clicked */
+/* a whole number with two arrows at its right: they, and the keys Up and Down, change it by increment, from min to max
+ * (the same: no limits); what is not a number, or outside them, is put right as the focus goes */
+void ax_set_spin(AxControl *edit, int min, int max, int increment);
+int ax_spin_value(const AxControl *edit);
+void ax_set_spin_value(AxControl *edit, int value);
+void ax_set_spin_typing(AxControl *edit, int on);                       /* 0: the arrows alone change it */
+/* a panel made a text with links in it, its Caption: "Read <a href=\"notes.html\">the notes</a> first." (or id="...") */
+typedef void (*AxLinkEvent)(AxControl *label, const char *ref, int is_id, void *data);
+void ax_link_label(AxControl *panel);
+void ax_link_fit(AxControl *label, int on);                             /* it takes its text's size, now and as its font changes */
+void ax_on_link(AxControl *label, AxLinkEvent fn, void *data);
+/* an icon in the system's notification area (Windows; elsewhere there is none: ax_tray_show 0) */
+typedef struct AxTray AxTray;
+enum { AX_TRCLICK, AX_TRDBLCLICK, AX_TRDOWN, AX_TRUP, AX_TRMOVE, AX_TRBALLOON };
+typedef void (*AxTrayEvent)(AxTray *tray, int what, int button, int x, int y, void *data);  /* x, y: the screen's */
+AxTray *ax_tray_new(AxTrayEvent fn, void *data);
+void ax_tray_free(AxTray *tray);
+int ax_tray_show(AxTray *tray, int on);
+void ax_tray_set_hint(AxTray *tray, const char *s);
+void ax_tray_set_picture(AxTray *tray, const uint32_t *argb, int width, int height);    /* NULL: the program's icon */
+int ax_tray_balloon(AxTray *tray, const char *title, const char *text, int icon, int ms);   /* icon: 1 information, 2 warning, 3 error */
 void ax_set_associate(AxControl *updown, AxControl *edit);  /* Associate: the edit field shows the position, its
                                                              * Up and Down keys move it; the up-down beside it */
 
@@ -689,6 +719,7 @@ void ax_set_title(AxControl *d, const char *title);
 #define AX_OFFILEMUSTEXIST    0x0002
 #define AX_OFPATHMUSTEXIST    0x0004
 #define AX_OFALLOWMULTISELECT 0x0008
+#define AX_OFPREVIEW          0x0100        /* (A13) the file chosen shown, a picture (Windows; the others' as they are) */
 void ax_set_options(AxControl *d, int options);
 void ax_set_color(AxControl *d, uint32_t rgb);            /* a colour dialog's Color (in and out); another
                                                            * control's Color (A6b: its ground; AX_CLNONE the theme's) */
@@ -774,6 +805,7 @@ int ax_images_add_file(AxControl *c, const char *path);   /* a PNG, a BMP, a JPE
 int ax_images_add_name(AxControl *c, const char *path);   /* the same, a file not read kept by its name (clear) */
 int ax_images_add_rgba(AxControl *c, const uint32_t *pixels, int width, int height);  /* 0xAARRGGBB */
 int ax_images_count(const AxControl *c);
+const uint32_t *ax_images_pixels(const AxControl *c, int i, int *width, int *height);  /* a picture of it; NULL none */
 void ax_images_delete(AxControl *c, int i);
 void ax_images_clear(AxControl *c);
 void ax_set_images(AxControl *c, AxControl *image_list);  /* a list view's, a tree view's, a menu's Images */

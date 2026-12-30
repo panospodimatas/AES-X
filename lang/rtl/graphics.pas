@@ -300,6 +300,14 @@ type
   TPngImage = class(TBitmap);
   TJPEGImage = class(TBitmap);
 
+  { an icon: an .ico file's picture, its largest, with what shows through it (or any picture's) }
+  TIcon = class(TBitmap)
+  public
+    { it is read only }
+    procedure SaveToFile(const FileName: string); override;
+    procedure SaveToStream(Stream: TStream); override;
+  end;
+
   TPicture = class(TPersistent)
   private
     FBitmap: TBitmap;
@@ -326,6 +334,8 @@ type
   end;
 
   EInvalidGraphic = class(Exception);
+
+procedure NPIconData(Icon: TIcon; const Hex: string; Last: Boolean);
 
 function RGB(R, G, B: Byte): TColor;
 function GetRValue(Color: TColor): Byte;
@@ -1015,6 +1025,47 @@ procedure TBitmap.SaveToFile(const FileName: string);
 begin
   if npc_save(FCanvas.Handle, FileName) = 0 then
     raise EInvalidGraphic.CreateFmt('Cannot save the picture %s', [FileName]);
+end;
+
+{ TIcon }
+
+procedure TIcon.SaveToFile(const FileName: string);
+begin
+  raise EInvalidGraphic.Create('gxPascal writes no icon files');
+end;
+
+procedure TIcon.SaveToStream(Stream: TStream);
+begin
+  raise EInvalidGraphic.Create('gxPascal writes no icon files');
+end;
+
+{ a form file's Icon.Data, a piece at a time, in hexadecimal digits }
+var
+  IconData: string;
+
+procedure NPIconData(Icon: TIcon; const Hex: string; Last: Boolean);
+var
+  S: TMemoryStream;
+  I: Integer;
+  B: Byte;
+begin
+  IconData := IconData + Hex;
+  if not Last then
+    Exit;
+  S := TMemoryStream.Create;
+  try
+    for I := 1 to Length(IconData) div 2 do
+    begin
+      B := StrToInt('$' + Copy(IconData, 2 * I - 1, 2));
+      S.WriteBuffer(B, 1);
+    end;
+    IconData := '';
+    S.Position := 0;
+    if S.Size > 0 then
+      Icon.LoadFromStream(S);
+  finally
+    S.Free;
+  end;
 end;
 
 { TPicture }
