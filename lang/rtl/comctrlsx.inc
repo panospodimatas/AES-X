@@ -527,6 +527,8 @@
   TStatusBar = class(TCustomStatusBar)
   private
     FPanels: TStatusPanels;
+    FAutoHint: Boolean;
+    procedure SetAutoHint(Value: Boolean);
     function GetPanels: TStatusPanels;
     procedure SetPanels(Value: TStatusPanels);
     function GetSimplePanel: Boolean;
@@ -539,6 +541,9 @@
     { SimpleText across the whole bar }
     property SimplePanel: Boolean read GetSimplePanel write SetSimplePanel;
     property SizeGrip: Boolean read GetSizeGrip write SetSizeGrip;
+    { shows the Hint where the mouse is (unless Application.OnHint has a handler) }
+    property AutoHint: Boolean read FAutoHint write SetAutoHint;
+    function NPEvent(Event: Integer; Key: Pointer = nil): Integer; override;
   end;
 
 const

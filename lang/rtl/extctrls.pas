@@ -20,11 +20,19 @@ interface
 uses
   Classes, Graphics, Controls, StdCtrls, Menus;
 
+type
+  TPanelBevel = TBevelCut;
+
+{$DEFINE NC_OWN_TPanel}
 {$DEFINE NC_OWN_TTimer}
 {$DEFINE NC_OWN_TPaintBox}
 {$DEFINE NC_OWN_TPictureBox}
 {$DEFINE NC_OWN_TImage}
 {$DEFINE NC_OWN_TRadioGroup}
+{$DEFINE NC_OWN_TSplitter}
+{$DEFINE NC_OWN_TShape}
+{$DEFINE NC_OWN_TBevel}
+{$DEFINE NC_OWN_TColorBox}
 {$I ncextctrls.inc}
 
 type
@@ -32,6 +40,31 @@ type
   public
     { one the program makes ticks from now on (a form's: the form's) }
     constructor Create(AOwner: TComponent); override;
+  end;
+
+  { its Caption in its middle; two bevels, BorderWidth pixels between them; ParentBackground and FullRepaint are kept }
+  TPanel = class(TCustomPanel)
+  private
+    function GetVerticalAlignment: TVerticalAlignment;
+    procedure SetVerticalAlignment(Value: TVerticalAlignment);
+    function GetBevelOuter: TPanelBevel;
+    procedure SetBevelOuter(Value: TPanelBevel);
+    function GetBevelInner: TPanelBevel;
+    procedure SetBevelInner(Value: TPanelBevel);
+    function GetBorderStyle: TBorderStyle;
+    procedure SetBorderStyle(Value: TBorderStyle);
+  public
+    property Caption: string index nmCaption read NPStr write NPSetStr;
+    property Alignment: TAlignment read NPAlignment write NPSetAlignment;
+    property VerticalAlignment: TVerticalAlignment read GetVerticalAlignment write SetVerticalAlignment;
+    property ShowCaption: Boolean index nmShowCaption read NPBool write NPSetBool;
+    property BevelOuter: TPanelBevel read GetBevelOuter write SetBevelOuter;
+    property BevelInner: TPanelBevel read GetBevelInner write SetBevelInner;
+    property BevelWidth: TBevelWidth index nmBevelWidth read NPInt write NPSetInt;
+    property BorderWidth: TBorderWidth index nmBorderWidth read NPInt write NPSetInt;
+    property BorderStyle: TBorderStyle read GetBorderStyle write SetBorderStyle;
+    property ParentBackground: Boolean index nmParentBackground read NPBool write NPSetBool;
+    property FullRepaint: Boolean index nmFullRepaint read NPBool write NPSetBool;
   end;
 
   TRadioGroup = class(TCustomRadioGroup)
@@ -43,6 +76,8 @@ type
   public
     destructor Destroy; override;
     property Items: TStrings read GetRadioItems write SetRadioItems;
+    { its buttons down the first, then the next }
+    property Columns: Integer index nmColumns read NPInt write NPSetInt;
   end;
 
   TPaintBox = class(TCustomPaintBox)
@@ -88,6 +123,88 @@ type
     procedure NPAttach(ABind: Pointer); override;
     property Picture: TPicture read FPicture write SetPicture;
     property Canvas: TCanvas read GetCanvas;
+    { AutoSize: as large as its picture; Proportional: made smaller (Stretch: or larger) with its shape kept; Transparent:
+      the colour of its bottom left corner is seen through, in a picture with no transparency of its own;
+      IncrementalDisplay is kept }
+    property AutoSize: Boolean index nmAutoSize read NPBool write NPSetBool;
+    property Center: Boolean index nmCenter read NPBool write NPSetBool;
+    property Proportional: Boolean index nmProportional read NPBool write NPSetBool;
+    property Transparent: Boolean index nmTransparent read NPBool write NPSetBool;
+    property IncrementalDisplay: Boolean index nmIncrementalDisplay read NPBool write NPSetBool;
+  end;
+
+  TResizeStyle = (rsNone, rsLine, rsUpdate, rsPattern);
+  TCanResizeEvent = procedure(Sender: TObject; var NewSize: Integer; var Accept: Boolean) of object;
+  TShapeType = (stRectangle, stSquare, stRoundRect, stRoundSquare, stEllipse, stCircle);
+  TBevelShape = (bsBox, bsFrame, bsTopLine, bsBottomLine, bsLeftLine, bsRightLine, bsSpacer);
+  TBevelStyle = (bsLowered, bsRaised);
+  TColorBoxStyles = (cbStandardColors, cbExtendedColors, cbSystemColors, cbIncludeNone, cbIncludeDefault, cbCustomColor,
+    cbPrettyNames, cbCustomColors);
+  TColorBoxStyle = set of TColorBoxStyles;
+
+  TSplitter = class(TCustomSplitter)
+  private
+    FOnMoved: TNotifyEvent;
+    FOnCanResize: TCanResizeEvent;
+    function GetResizeStyle: TResizeStyle;
+    procedure SetResizeStyle(Value: TResizeStyle);
+  public
+    procedure NPAttach(ABind: Pointer); override;
+    function NPEvent(Event: Integer; Key: Pointer = nil): Integer; override;
+    function CanResize(var NewSize: Integer): Boolean; virtual;
+    { the neighbour made another size; before it is: NewSize may be changed, Accept False: not }
+    property OnMoved: TNotifyEvent read FOnMoved write FOnMoved;
+    property OnCanResize: TCanResizeEvent read FOnCanResize write FOnCanResize;
+    property Beveled: Boolean index nmBeveled read NPBool write NPSetBool;
+    property MinSize: Integer index nmMinSize read NPInt write NPSetInt;
+    property AutoSnap: Boolean index nmAutoSnap read NPBool write NPSetBool;
+    property ResizeStyle: TResizeStyle read GetResizeStyle write SetResizeStyle;
+  end;
+
+  TShape = class(TCustomShape)
+  private
+    FPen: TPen;
+    FBrush: TBrush;
+    FReading: Boolean;
+    function GetShape: TShapeType;
+    procedure SetShape(Value: TShapeType);
+    function GetPen: TPen;
+    procedure SetPen(Value: TPen);
+    function GetBrush: TBrush;
+    procedure SetBrush(Value: TBrush);
+    procedure Load;
+  public
+    destructor Destroy; override;
+    property Shape: TShapeType read GetShape write SetShape;
+    { they tell it of a change: a form file's are in them as they are first asked for }
+    procedure StyleChanged(Sender: TObject);
+    property Pen: TPen read GetPen write SetPen;
+    { its Style: bsClear, or solid }
+    property Brush: TBrush read GetBrush write SetBrush;
+
+  end;
+
+  TBevel = class(TCustomBevel)
+  private
+    function GetShape: TBevelShape;
+    procedure SetShape(Value: TBevelShape);
+    function GetStyle: TBevelStyle;
+    procedure SetStyle(Value: TBevelStyle);
+  public
+    property Shape: TBevelShape read GetShape write SetShape;
+    property Style: TBevelStyle read GetStyle write SetStyle;
+  end;
+
+  TColorBox = class(TCustomColorBox)
+  private
+    FStyle: TColorBoxStyle;
+    procedure SetStyle(Value: TColorBoxStyle);
+  public
+    constructor Create(AOwner: TComponent); override;
+    procedure NPAttach(ABind: Pointer); override;
+    { cbExtendedColors: more of them; the others are kept }
+    property Style: TColorBoxStyle read FStyle write SetStyle;
+    property DropDownCount: Integer index nmDropDownCount read NPInt write NPSetInt;
   end;
 
   TCustomButtonedEdit = class;
@@ -434,6 +551,52 @@ begin
   end;
 end;
 
+{ TPanel }
+
+const
+  AlignV: array[0..2] of TVerticalAlignment = (taAlignTop, taVerticalCenter, taAlignBottom);
+  AlignN: array[TVerticalAlignment] of Integer = (0, 2, 1);
+
+function TPanel.GetVerticalAlignment: TVerticalAlignment;
+begin
+  Result := AlignV[NPInt(nmVerticalAlignment)];
+end;
+
+procedure TPanel.SetVerticalAlignment(Value: TVerticalAlignment);
+begin
+  NPSetInt(nmVerticalAlignment, AlignN[Value]);
+end;
+
+function TPanel.GetBevelOuter: TPanelBevel;
+begin
+  Result := TPanelBevel(NPInt(nmBevelOuter));
+end;
+
+procedure TPanel.SetBevelOuter(Value: TPanelBevel);
+begin
+  NPSetInt(nmBevelOuter, Ord(Value));
+end;
+
+function TPanel.GetBevelInner: TPanelBevel;
+begin
+  Result := TPanelBevel(NPInt(nmBevelInner));
+end;
+
+procedure TPanel.SetBevelInner(Value: TPanelBevel);
+begin
+  NPSetInt(nmBevelInner, Ord(Value));
+end;
+
+function TPanel.GetBorderStyle: TBorderStyle;
+begin
+  Result := TBorderStyle(NPInt(nmBorderStyle));
+end;
+
+procedure TPanel.SetBorderStyle(Value: TBorderStyle);
+begin
+  NPSetInt(nmBorderStyle, Ord(Value));
+end;
+
 { TImage }
 
 constructor TImage.Create(AOwner: TComponent);
@@ -462,6 +625,188 @@ end;
 function TImage.GetCanvas: TCanvas;
 begin
   Result := FPicture.Bitmap.Canvas;
+end;
+
+{ TSplitter }
+
+function TSplitter.GetResizeStyle: TResizeStyle;
+begin
+  Result := TResizeStyle(NPInt(nmResizeStyle));
+end;
+
+procedure TSplitter.SetResizeStyle(Value: TResizeStyle);
+begin
+  NPSetInt(nmResizeStyle, Ord(Value));
+end;
+
+procedure TSplitter.NPAttach(ABind: Pointer);
+begin
+  inherited NPAttach(ABind);
+  { Delphi's: smaller than MinSize it closes, unless the form file says not }
+  if NPInt(nmAutoSnap) < 0 then
+    AutoSnap := True;
+end;
+
+function TSplitter.CanResize(var NewSize: Integer): Boolean;
+begin
+  Result := True;
+  if Assigned(FOnCanResize) then
+    FOnCanResize(Self, NewSize, Result);
+end;
+
+function TSplitter.NPEvent(Event: Integer; Key: Pointer = nil): Integer;
+type
+  TInt2 = array[0..1] of LongInt;
+  PInt2 = ^TInt2;
+var
+  N: Integer;
+begin
+  Result := 1;
+  if (Event = neCanResize) and (Key <> nil) then
+  begin
+    N := PInt2(Key)^[0];
+    PInt2(Key)^[1] := Ord(CanResize(N));
+    PInt2(Key)^[0] := N;
+  end
+  else if Event = neMoved then
+  begin
+    if Assigned(FOnMoved) then
+      FOnMoved(Self);
+  end
+  else
+    Result := inherited NPEvent(Event, Key);
+end;
+
+{ TShape }
+
+
+{ AESXCL's order: a rectangle, a square, an oval, a circle, a round rectangle, a round square }
+function TShape.GetShape: TShapeType;
+const
+  Types: array[0..5] of TShapeType = (stRectangle, stSquare, stEllipse, stCircle, stRoundRect, stRoundSquare);
+begin
+  Result := Types[NPInt(nmShape)];
+end;
+
+procedure TShape.SetShape(Value: TShapeType);
+const
+  Numbers: array[TShapeType] of Integer = (0, 1, 4, 5, 2, 3);
+begin
+  NPSetInt(nmShape, Numbers[Value]);
+end;
+
+destructor TShape.Destroy;
+begin
+  inherited Destroy;
+  FPen.Free;
+  FBrush.Free;
+end;
+
+procedure TShape.Load;
+begin
+  FReading := True;
+  FPen := TPen.Create;
+  FPen.Color := inherited Pen.Color;
+  FPen.Width := inherited Pen.Width;
+  FPen.Style := TPenStyle(NPInt(nmPenStyle));
+  FPen.OnChange := StyleChanged;
+  FBrush := TBrush.Create;
+  FBrush.Color := inherited Brush.Color;
+  FBrush.Style := TBrushStyle(NPInt(nmBrushStyle));
+  FBrush.OnChange := StyleChanged;
+  FReading := False;
+end;
+
+function TShape.GetPen: TPen;
+begin
+  if FPen = nil then
+    Load;
+  Result := FPen;
+end;
+
+procedure TShape.SetPen(Value: TPen);
+begin
+  Pen.Assign(Value);
+end;
+
+function TShape.GetBrush: TBrush;
+begin
+  if FBrush = nil then
+    Load;
+  Result := FBrush;
+end;
+
+procedure TShape.SetBrush(Value: TBrush);
+begin
+  Brush.Assign(Value);
+end;
+
+procedure TShape.StyleChanged(Sender: TObject);
+begin
+  if FReading then
+    Exit;
+  if Sender = FPen then
+  begin
+    inherited Pen.Color := FPen.Color;
+    inherited Pen.Width := FPen.Width;
+    NPSetInt(nmPenStyle, Ord(FPen.Style));
+  end
+  else
+  begin
+    inherited Brush.Color := FBrush.Color;
+    NPSetInt(nmBrushStyle, Ord(FBrush.Style));
+  end;
+end;
+
+{ TBevel }
+
+function TBevel.GetShape: TBevelShape;
+begin
+  Result := TBevelShape(NPInt(nmShape));
+end;
+
+procedure TBevel.SetShape(Value: TBevelShape);
+begin
+  NPSetInt(nmShape, Ord(Value));
+end;
+
+function TBevel.GetStyle: TBevelStyle;
+begin
+  Result := TBevelStyle(NPInt(nmStyle));
+end;
+
+procedure TBevel.SetStyle(Value: TBevelStyle);
+begin
+  NPSetInt(nmStyle, Ord(Value));
+end;
+
+
+{ TColorBox }
+
+
+constructor TColorBox.Create(AOwner: TComponent);
+begin
+  inherited Create(AOwner);
+  FStyle := [cbStandardColors, cbExtendedColors, cbSystemColors];
+end;
+
+procedure TColorBox.NPAttach(ABind: Pointer);
+begin
+  inherited NPAttach(ABind);
+  if inherited Style = 'extended' then
+    Include(FStyle, cbExtendedColors)
+  else
+    FStyle := [cbStandardColors];
+end;
+
+procedure TColorBox.SetStyle(Value: TColorBoxStyle);
+begin
+  if (cbExtendedColors in Value) <> (inherited Style = 'extended') then
+    if cbExtendedColors in Value then
+      inherited Style := 'extended'
+    else
+      inherited Style := 'standard';
+  FStyle := Value;
 end;
 
 { TEditButton }

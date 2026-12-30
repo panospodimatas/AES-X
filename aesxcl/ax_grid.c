@@ -140,11 +140,16 @@ static int row_y(const struct griddata *d, int row)
 static void layout(AxControl *c, struct griddata *d, int *aw, int *ah)
 {
     short sw = ax_sb_size();
+    int bars = ax_more(c, AM_GRIDBARS);     /* TScrollStyle: 1 across, 2 upright */
     *aw = c->width - 4, *ah = c->height - 4;
     int need_w = fixed_w(d);
     for (int k = d->fcols; k < d->cols; k++)
         need_w += d->colw[k];
     int need_h = d->ext_max >= 0 ? (d->ext_max > 0 ? *ah + 1 : 0) : d->rows * d->defh;
+    if (!(bars & 1))
+        need_w = 0;
+    if (!(bars & 2))
+        need_h = 0;
     d->vsb_on = need_h > *ah, d->hsb_on = need_w > *aw;
     if (d->vsb_on)
         *aw -= sw;
@@ -311,6 +316,7 @@ static void grid_draw(AxControl *c, short x, short y, short w, short h)
     int dis = !ax_effectively_enabled(c), foc = ax_has_keys(c);
     ax_part(AXP_FIELD, (foc ? AXS_FOCUSED : 0) | (dis ? AXS_DISABLED : 0), x, y, w, h);
     short line = ax_pen(TC_SCROLL_LINE), ink = ax_pen(dis ? TC_MENU_DISABLED : TC_INK);
+    int fixedc = ax_more(c, AM_FIXEDCOLOR), lw = ax_more(c, AM_GRIDLINE);
     ax_clip_push((short)(x + 2), (short)(y + 2), (short)aw, (short)ah);
     for (int r = 0; r < d->rows; r++) {
         int ry = row_y(d, r);
@@ -328,7 +334,11 @@ static void grid_draw(AxControl *c, short x, short y, short w, short h)
             int fixed = k < d->fcols || r < d->frows;
             short pen = ink;
             if (fixed) {
-                ax_part(AXP_HEADER, d->tcol == k && d->trow == r ? AXS_PRESSED : 0, sx, sy, cw, ch);
+                if (fixedc != -1) {         /* FixedColor: a face of the program's */
+                    ax_fill(sx, sy, cw, ch, ax_rgb_pen((uint32_t)fixedc));
+                    ax_frame(sx, sy, cw, ch, line);
+                } else
+                    ax_part(AXP_HEADER, d->tcol == k && d->trow == r ? AXS_PRESSED : 0, sx, sy, cw, ch);
                 if (d->mark && k == 0 && d->fcols && r == d->mark_row)
                     draw_mark(d->mark, (short)(sx + cw / 2), (short)(sy + ch / 2), ink);
             } else {
@@ -342,9 +352,9 @@ static void grid_draw(AxControl *c, short x, short y, short w, short h)
                     pen = ax_pen(foc ? TC_SELECTED_TEXT : TC_INK);
                 }
                 if ((d->options & AX_GOVERTLINE))
-                    ax_fill((short)(sx + cw - 1), sy, 1, ch, line);
+                    ax_fill((short)(sx + cw - lw), sy, (short)lw, ch, line);
                 if ((d->options & AX_GOHORZLINE))
-                    ax_fill(sx, (short)(sy + ch - 1), cw, 1, line);
+                    ax_fill(sx, (short)(sy + ch - lw), cw, (short)lw, line);
             }
             if (c->kind == AX_STRINGGRID && !(d->editing && k == d->col && r == d->row)) {
                 ax_clip_push((short)(sx + 3), sy, (short)(cw - 6), ch);

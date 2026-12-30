@@ -39,7 +39,7 @@ static const struct { const char *name; int ev; } g_events[] = {
     { "OnSectionResize", EV_SECTIONRESIZE }, { "OnExpanded", EV_EXPANDED }, { "OnCollapsed", EV_COLLAPSED },
     { "OnFind", EV_FIND }, { "OnReplace", EV_REPLACE }, { "OnExecute", EV_EXECUTE }, { "OnUpdate", EV_UPDATE },
     { "OnPaint", EV_PAINT }, { "OnMouseDown", EV_MOUSEDOWN }, { "OnMouseMove", EV_MOUSEMOVE }, { "OnMouseUp", EV_MOUSEUP },
-    { "OnSetEditText", EV_CHANGE }, { "OnDrawCell", EV_DRAWCELL }, { "OnLanguageChange", EV_LANGUAGE },
+    { "OnSetEditText", EV_CHANGE }, { "OnDrawCell", EV_DRAWCELL }, { "OnDrawItem", EV_DRAWITEM }, { "OnLanguageChange", EV_LANGUAGE },
     { "OnKeyUp", EV_KEYUP }, { "OnActivate", EV_ACTIVATE }, { "OnDeactivate", EV_DEACTIVATE },
 };
 
@@ -189,7 +189,7 @@ static int picture_data(AxControl *c, const char *prop, const char *text)
     if (!px)
         return 0;
     if (glyph)
-        ax_set_glyph_rgba(c, px, w, h);
+        ax_glyph_key(px, w, h), ax_set_glyph_rgba(c, px, w, h);
     else
         ax_set_picture_rgba(c, px, w, h);
     free(px);
@@ -200,7 +200,7 @@ static int picture_data(AxControl *c, const char *prop, const char *text)
 static int is_late(const char *n)
 {
     static const char *names[] = { "Position", "ItemIndex", "Value", "Selected", "Row", "Col", "ActivePageIndex",
-                                   "TabIndex", "FilterIndex", "SelStart", "SelLength", NULL };
+                                   "TabIndex", "FilterIndex", "SelStart", "SelLength", "SelEnd", "Date", "Time", "EndDate", NULL };
     for (int i = 0; names[i]; i++)
         if (!strcmp(n, names[i]))
             return 1;
@@ -261,7 +261,7 @@ static int own_of(const XfmObj *o)
 static int is_ref(const char *n)
 {
     static const char *names[] = { "Associate", "FocusControl", "PopupMenu", "Images", "Action", "Menu", "ActivePage",
-                                   "WindowMenu", NULL };
+                                   "WindowMenu", "DropdownMenu", "DropDownMenu", NULL };
     for (int i = 0; names[i]; i++)
         if (!strcmp(n, names[i]))
             return 1;
@@ -422,6 +422,8 @@ static void resolve_refs(AxControl *form)
             ax_set_focus_control(r->c, t);
         else if (!strcmp(r->prop, "PopupMenu"))
             ax_set_popup_menu(r->c, t);
+        else if (!strcmp(r->prop, "DropdownMenu") || !strcmp(r->prop, "DropDownMenu"))
+            ax_set_drop_down_menu(r->c, t);
         else if (!strcmp(r->prop, "Images"))
             ax_set_images(r->c, t);
         else if (!strcmp(r->prop, "Action"))

@@ -52,6 +52,12 @@ type
     FOnSelectCell: TSelectCellEvent;
     FOnFixedCellClick: TFixedCellClickEvent;
     FOnTopLeftChanged: TNotifyEvent;
+    function GetScrollBars: TScrollStyle;
+    procedure SetScrollBars(Value: TScrollStyle);
+    function GetBorderStyle: TBorderStyle;
+    procedure SetBorderStyle(Value: TBorderStyle);
+    function GetFixedColor: TColor;
+    procedure SetFixedColor(Value: TColor);
     function GetOptions: TGridOptions;
     procedure SetOptions(Value: TGridOptions);
     function GetColWidth(ACol: Longint): Integer;
@@ -109,6 +115,11 @@ type
     property VisibleRowCount: Integer read GetVisibleRows;
     property EditorMode: Boolean read GetEditorMode write SetEditorMode;
     property Selection: TGridRect read GetSelection write SetSelection;
+    property GridLineWidth: Integer index nmGridLineWidth read NPInt write NPSetInt;
+    property ScrollBars: TScrollStyle read GetScrollBars write SetScrollBars;
+    property BorderStyle: TBorderStyle read GetBorderStyle write SetBorderStyle;
+    { clBtnFace: the system's own }
+    property FixedColor: TColor read GetFixedColor write SetFixedColor;
     property DefaultDrawing: Boolean read FDefaultDrawing write FDefaultDrawing default True;
   end;
 
@@ -193,6 +204,38 @@ const
   neSelect = 105;
 
 { TCustomGrid }
+
+function TCustomGrid.GetScrollBars: TScrollStyle;
+begin
+  Result := TScrollStyle(NPInt(nmScrollBars));
+end;
+
+procedure TCustomGrid.SetScrollBars(Value: TScrollStyle);
+begin
+  NPSetInt(nmScrollBars, Ord(Value));
+end;
+
+function TCustomGrid.GetBorderStyle: TBorderStyle;
+begin
+  Result := TBorderStyle(NPInt(nmBorderStyle));
+end;
+
+procedure TCustomGrid.SetBorderStyle(Value: TBorderStyle);
+begin
+  NPSetInt(nmBorderStyle, Ord(Value));
+end;
+
+function TCustomGrid.GetFixedColor: TColor;
+begin
+  Result := TColor(NPInt(nmFixedColor));
+  if Result < 0 then                        { (Windows's number of a system colour) }
+    Result := TColor($FF000000 or (LongWord(Result) and $FF));
+end;
+
+procedure TCustomGrid.SetFixedColor(Value: TColor);
+begin
+  NPSetInt(nmFixedColor, Integer(Value));
+end;
 
 constructor TCustomGrid.Create(AOwner: TComponent);
 begin

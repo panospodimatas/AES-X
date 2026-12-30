@@ -105,7 +105,7 @@ static void parse_caption(AxControl *c)
     c->accel = 0;
     size_t k = 0;
     for (size_t i = 0; i < n; i++) {
-        if (s[i] == '&' && c->kind != AX_FORM && c->kind != AX_EDIT) {
+        if (s[i] == '&' && c->kind != AX_FORM && c->kind != AX_EDIT && ax_more(c, AM_SHOWACCEL)) {
             if (s[i + 1] == '&') {
                 c->shown[k++] = '&';
                 i++;
@@ -119,6 +119,12 @@ static void parse_caption(AxControl *c)
         c->shown[k++] = s[i];
     }
     c->shown[k] = 0;
+}
+
+void ax_caption_again(AxControl *c)
+{
+    if (c->caption)
+        parse_caption(c);
 }
 
 /* ---- made, freed ------------------------------------------------------------------------------------------- */
@@ -184,17 +190,17 @@ AxControl *ax_create(AxKind kind, AxControl *parent, const char *name)
         c->width = 0, c->height = ax_line_height();
         break;
     case AX_BUTTON:
-        c->width = 75, c->height = 25, c->tab_stop = 1;
+        c->width = 75, c->height = 25, c->tab_stop = 1, c->image_index = -1;
         break;
     case AX_EDIT:
         c->width = 121, c->height = 23, c->tab_stop = 1;
         c->ebuf = calloc(1, AX_EDIT_ROOM);
         break;
     case AX_CHECKBOX:
-        c->width = 97, c->height = 17, c->tab_stop = 1;
+        c->width = 97, c->height = 17, c->tab_stop = 1, c->alignment = AX_TARIGHTJUSTIFY;
         break;
     case AX_RADIOBUTTON:
-        c->width = 113, c->height = 17, c->tab_stop = 1;
+        c->width = 113, c->height = 17, c->tab_stop = 1, c->alignment = AX_TARIGHTJUSTIFY;
         break;
     case AX_PANEL:
         c->width = 185, c->height = 41;
@@ -248,6 +254,7 @@ static void free_one(AxControl *c)
         ax_nonvisual_fini(c);
     ax_menu_free(c);
     ax_kept_free(c);
+    ax_more_free(c);
     ax_cv_release(c->canvas);              /* (freed as its paint ends if it paints now) */
     free(c->hint);
     free(c->hint_text);
@@ -285,6 +292,7 @@ void ax_free(AxControl *c)
                 break;
             }
         ax_lang_forget(c);
+        ax_scroll_free(c);
         free(c->f->tree);
         free(c->f->objctl);
         ax_surface_free(c);
@@ -517,6 +525,8 @@ void ax_on_close_up(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_C
 void ax_on_click_check(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_CLICKCHECK, (void (*)(void))fn, d); }
 void ax_on_scroll(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_SCROLL, (void (*)(void))fn, d); }
 void ax_on_popup(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_POPUP, (void (*)(void))fn, d); }
+void ax_on_changing(AxControl *c, AxChangingEvent fn, void *d) { ax_set_ev(c, EV_CHANGING, (void (*)(void))fn, d); }
+void ax_on_can_resize(AxControl *c, AxCanResizeEvent fn, void *d) { ax_set_ev(c, EV_CANRESIZE, (void (*)(void))fn, d); }
 void ax_on_moved(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_MOVED, (void (*)(void))fn, d); }
 void ax_on_column_click(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_COLUMNCLICK, (void (*)(void))fn, d); }
 void ax_on_section_resize(AxControl *c, AxNotifyEvent fn, void *d) { ax_set_ev(c, EV_SECTIONRESIZE, (void (*)(void))fn, d); }
@@ -575,12 +585,15 @@ int ax_tell_sizes(AxControl *form)
 void ax_client_area(const AxControl *c, int *x, int *y, int *w, int *h)
 {
     int l = 0, t = 0, r = 0, b = 0;
-    if (c->kind == AX_PANEL && c->bevel_outer != AX_BVNONE)
-        l = t = r = b = 1;
+    if (c->kind == AX_PANEL)
+        l = t = r = b = ax_panel_edge(c);
     else if (c->kind == AX_GROUPBOX)
         l = r = b = 2, t = ax_line_height();
     else if (c->kind == AX_TABCONTROL || c->kind == AX_PAGECONTROL)
-        l = r = 3, b = 3, t = ax_tab_height() + 2;
+        ax_tabs_edges(c, &l, &t, &r, &b);
+    if (c->more && c->kind != AX_FORM)      /* (Padding) */
+        l += c->more->v[AM_PADLEFT], t += c->more->v[AM_PADTOP], r += c->more->v[AM_PADRIGHT], b += c->more->v[AM_PADBOTTOM];
+    ax_scroll_bars_room(c, &r, &b);
     *x = l, *y = t;
     *w = c->width - l - r;
     *h = c->height - t - b;
@@ -616,6 +629,7 @@ static int by_left(const void *a, const void *b) { return (*(AxControl *const *)
 void ax_realign(AxControl *p)
 {
     int x, y, w, h;
+    ax_scroll_layout(p);
     ax_client_area(p, &x, &y, &w, &h);
     int cw = w, ch = h;                     /* the children's coordinates are the control's, not its client's */
     if (p->kind == AX_PAGECONTROL)          /* its pages: its client, the active one alone shown */
@@ -657,6 +671,7 @@ void ax_realign(AxControl *p)
         }
         k->base_w = cw, k->base_h = ch;
     }
+    ax_scroll_origin(p, &x, &y, &w, &h);
     /* Align: top ones from the top, bottom ones from the bottom, left, right, then the client */
     AxControl *list[256];
     int n;
@@ -802,6 +817,17 @@ void ax_obj_sync(AxControl *c)
         flags |= OF_HIDETREE;
     if (!c->enabled && c->kind != AX_FORM)
         state |= OS_DISABLED;
+    if (ax_more_drawn(c)) {                 /* (A6b, A13: what the AES's kind does not do, ax_more.c) */
+        if (c->kind == AX_BUTTON)
+            state |= o->ob_state & OS_SELECTED;
+        o->ob_type = G_USERDEF;
+        c->ub.ub_code = ax_ud_draw;
+        c->ub.ub_parm = (intptr_t)c;
+        o->ob_spec.userblk = &c->ub;
+        o->ob_flags = (unsigned short)(flags | last);
+        o->ob_state = state;
+        return;
+    }
     switch (c->kind) {
     case AX_FORM:
         o->ob_type = G_BOX;
@@ -815,12 +841,7 @@ void ax_obj_sync(AxControl *c)
         }
         break;
     case AX_LABEL:
-        if (c->word_wrap) {                 /* (A6b: its lines wrapped, drawn by ax_canvas.c) */
-            o->ob_type = G_USERDEF;
-            c->ub.ub_code = ax_ud_draw;
-            c->ub.ub_parm = (intptr_t)c;
-            o->ob_spec.userblk = &c->ub;
-        } else if (c->ul >= 0 && c->ul < 16 && c->alignment == AX_TALEFTJUSTIFY) {
+        if (c->ul >= 0 && c->ul < 16 && c->alignment == AX_TALEFTJUSTIFY) {
             o->ob_type = G_STRING;
             o->ob_spec.free_string = c->shown;
             state |= styled((unsigned)c->ul);
@@ -918,6 +939,8 @@ void ax_obj_sync(AxControl *c)
         c->ted.te_color = 0x1100;
         c->ted.te_thickness = 0;
         c->ted.te_txtlen = (short)(strlen(c->shown) + 1);
+        if (!ax_more(c, AM_SHOWCAPTION))
+            c->ted.te_ptext = "", c->ted.te_txtlen = 1;
         o->ob_spec.tedinfo = &c->ted;
         if (c->bevel_outer == AX_BVRAISED || c->bevel_outer == AX_BVLOWERED)
             flags |= OF_FL3DBAK;
@@ -955,7 +978,7 @@ void ax_edit_setup(AxControl *c)
         ax_edit_font(t, c->obj, c);         /* (A6b: its Font, Color as they are now) */
     edit_x_hint(t, c->obj, c->hint_text);   /* A6b: TextHint, Alignment */
     edit_x_align(t, c->obj, (short)(c->alignment == AX_TACENTER ? 1 : c->alignment == AX_TARIGHTJUSTIFY ? 2 : 0));
-    short mode = EDIT_X_SINGLE | EDIT_X_FRAME;
+    short mode = (short)(EDIT_X_SINGLE | (ax_more(c, AM_BORDER) ? EDIT_X_FRAME : 0));
     if (c->read_only)
         mode |= EDIT_X_READONLY;
     if (!ax_effectively_enabled(c))
@@ -1123,6 +1146,7 @@ void ax_set_text(AxControl *c, const char *s)
         snprintf(c->ebuf, AX_EDIT_ROOM, "%s", s);
         c->want_sel = c->want_len = 0;
     }
+    ax_case_fix(c);
     ax_invalidate(c);
     ax_fire(c, EV_CHANGE);                  /* the VCL's: OnChange when the program sets Text too */
 }
@@ -1252,6 +1276,7 @@ void ax_set_checked(AxControl *c, int on) { ax_set_state(c, on ? AX_CBCHECKED : 
 int ax_checked(const AxControl *c) { return c->checked == AX_CBCHECKED; }
 int ax_state(const AxControl *c) { return c->checked; }
 void ax_set_allow_grayed(AxControl *c, int on) { c->allow_grayed = on != 0; }
+int ax_allow_grayed(const AxControl *c) { return c->allow_grayed; }
 
 /* ---- an edit field -------------------------------------------------------------------------------------------- */
 
@@ -1384,6 +1409,16 @@ const char *ax_sel_text(AxControl *c)
     return c->seltext;
 }
 
+char *ax_edit_chars(AxControl *c) { return edit_buf(c); }
+OBJECT *ax_edit_object(AxControl *c, short *obj) { return edit_tree(c, obj); }
+
+void ax_edit_seen(AxControl *c)
+{
+    short o; OBJECT *t = edit_tree(c, &o);
+    if (t)
+        *(c->kind == AX_COMBOBOX ? ax_combo_changes(c) : &c->changes) = edit_x_changes(t, o);
+}
+
 static void after_edit(AxControl *c)
 {
     short o; OBJECT *t = edit_tree(c, &o);
@@ -1392,6 +1427,7 @@ static void after_edit(AxControl *c)
     long n = edit_x_changes(t, o), *last = c->kind == AX_COMBOBOX ? ax_combo_changes(c) : &c->changes;
     if (n != *last) {
         *last = n;
+        ax_case_fix(c);
         ax_fire(c, EV_CHANGE);
     }
 }
@@ -1418,6 +1454,36 @@ void ax_set_sel_text(AxControl *c, const char *s)
     ax_set_text(c, whole);
     free(whole);
     c->want_sel = at + to_chars(s, (long)k), c->want_len = 0;
+}
+
+void ax_caret_pos(AxControl *c, int *x, int *y)
+{
+    short o; OBJECT *t = edit_tree(c, &o);
+    const char *buf = edit_buf(c);
+    long b = 0, e = 0, at = 0, line = 0;
+    *x = *y = 0;
+    if (!buf)
+        return;
+    if (t)
+        edit_x_get_select(t, o, &b, &e, &at);
+    else
+        at = to_byte(buf, (long)c->want_sel + c->want_len);
+    for (long i = 0; i < at && buf[i]; i++)
+        if (buf[i] == '\n')
+            ++*y, line = i + 1;
+    *x = (int)to_chars(buf + line, at - line);
+}
+
+void ax_set_caret_pos(AxControl *c, int x, int y)
+{
+    const char *buf = edit_buf(c), *p = buf, *q;
+    if (!buf)
+        return;
+    while (y-- > 0 && (q = strchr(p, '\n')) != NULL)
+        p = q + 1;
+    long line = (long)strcspn(p, "\n"), n = to_chars(p, line);
+    ax_set_sel_start(c, (int)(to_chars(buf, (long)(p - buf)) + (x < 0 ? 0 : x > n ? n : x)));
+    ax_set_sel_length(c, 0);
 }
 
 void ax_clear(AxControl *c) { ax_set_text(c, ""); }
@@ -1449,12 +1515,26 @@ void ax_paste_from_clipboard(AxControl *c)
 
 /* ---- a label, a panel, a form -------------------------------------------------------------------------------- */
 
-void ax_set_alignment(AxControl *c, int a) { c->alignment = a; ax_changed(c); }
+void ax_set_alignment(AxControl *c, int a)
+{
+    c->alignment = a;
+    if ((c->kind == AX_CHECKBOX || c->kind == AX_RADIOBUTTON) && c->form->f)
+        c->form->f->dirty = 1;              /* (its object another kind: the tree again) */
+    ax_changed(c);
+}
 int ax_alignment(const AxControl *c) { return c->alignment; }
-void ax_set_auto_size(AxControl *c, int on) { c->auto_size = on != 0; ax_changed(c); }
+void ax_set_auto_size(AxControl *c, int on)
+{
+    c->auto_size = on != 0;
+    if (c->kind == AX_IMAGE)
+        ax_image_again(c);
+    else
+        ax_changed(c);
+}
 void ax_set_word_wrap(AxControl *c, int on)
 {
-    if (c->kind != AX_LABEL || (on != 0) == c->word_wrap)
+    if ((c->kind != AX_LABEL && c->kind != AX_BUTTON && c->kind != AX_CHECKBOX && c->kind != AX_RADIOBUTTON) ||
+        (on != 0) == c->word_wrap)
         return;
     c->word_wrap = on != 0;
     if (c->form->f)
@@ -1464,7 +1544,7 @@ void ax_set_word_wrap(AxControl *c, int on)
 int ax_word_wrap(const AxControl *c) { return c->word_wrap; }
 int ax_auto_size(const AxControl *c) { return c->auto_size; }
 void ax_set_focus_control(AxControl *label, AxControl *c) { label->focus_control = c; }
-void ax_set_bevel_outer(AxControl *c, int b) { c->bevel_outer = b; ax_changed(c); }
+void ax_set_bevel_outer(AxControl *c, int b) { c->bevel_outer = b; ax_realign(c); ax_changed(c); }
 int ax_bevel_outer(const AxControl *c) { return c->bevel_outer; }
 /* (its client size stays while it has no window, whatever frame the style gives it: a form file may have its
  * ClientWidth before its BorderStyle) */

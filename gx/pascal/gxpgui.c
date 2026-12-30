@@ -299,6 +299,20 @@ static void i_OnResize(AxControl *sender, void *data)
     i_send(data, NPG_E_RESIZE, NULL);
 }
 
+static int32_t i_shift(unsigned ks);
+
+static void i_OnActivate(AxControl *s, void *data) { (void)s; i_send(data, NPG_E_ACTIVATE, NULL); }
+static void i_OnDeactivate(AxControl *s, void *data) { (void)s; i_send(data, NPG_E_DEACTIVATE, NULL); }
+
+static void i_OnFormWheel(AxControl *s, unsigned ks, int lines, int x, int y, int *handled, void *data)
+{
+    int32_t q[5] = {lines, x, y, i_shift(ks), 0};
+    (void)s;
+    if (!(ks & AX_SSHWHEEL))
+        i_send(data, NPG_E_WHEEL, (int16_t *)q);
+    *handled = q[4] != 0;
+}
+
 void *npg_window(void *obj, void *layout, GxStr title, void *menubar)
 {
     AxControl *form = layout;
@@ -310,6 +324,9 @@ void *npg_window(void *obj, void *layout, GxStr title, void *menubar)
     ax_on_close_query(form, i_OnCloseQuery, i_hook(obj));
     ax_on_language_change(form, i_OnLanguageChange, i_hook(obj));
     ax_on_resize(form, i_OnResize, i_hook(obj));
+    ax_on_activate(form, i_OnActivate, i_hook(obj));
+    ax_on_deactivate(form, i_OnDeactivate, i_hook(obj));
+    ax_on_mouse_wheel(form, i_OnFormWheel, i_hook(obj));
     i_own(form, obj);
     return form;
 }
@@ -470,6 +487,7 @@ typedef struct
     int32_t button, shift, x, y, held;      /* a view's mouse as its last event left it (TShiftState's bits) */
     long long down_time;
     int32_t down_x, down_y;
+    int over;                               /* it is over the control, no button held */
 } i_Mouse;
 
 typedef struct _pbind_t i_PBind;
@@ -489,6 +507,7 @@ static void i_fire(void *data, int32_t event, int16_t *key)
 }
 
 long long ax_now_ms(void);
+int ax_alive(const AxControl *c);
 
 /* GEM's keyboard state as TShiftState's: 1 Shift, 2 Alt, 4 Ctrl */
 static int32_t i_shift(unsigned ks)
@@ -532,6 +551,63 @@ static void i_OnMove(AxControl *s, int b, unsigned ks, int x, int y, void *data)
     (void)s;
     i_mouse(&p->mouse, 0, 0, b, ks, x, y, &dbl);
     i_fire(p, NC_EV_MOUSEMOVE, NULL);
+}
+
+/* with no button held: Delphi's OnMouseEnter, OnMouseMove, OnMouseLeave */
+static void i_OnOver(AxControl *s, int b, unsigned ks, int x, int y, void *data)
+{
+    i_PBind *p = data;
+    int dbl;
+    if (x == -1 && y == -1)
+    {
+        p->mouse.over = 0;
+        i_fire(p, NPG_E_MOUSELEAVE, NULL);
+        return;
+    }
+    if (!p->mouse.over)
+    {
+        i_Hook *h = p->hook;
+        p->mouse.over = 1;
+        i_fire(p, NPG_E_MOUSEENTER, NULL);
+        if (!ax_alive(s) || h->obj == NULL)
+            return;
+    }
+    i_mouse(&p->mouse, 0, 0, b, ks, x, y, &dbl);
+    p->mouse.button = 0;
+    i_fire(p, NC_EV_MOUSEMOVE, NULL);
+}
+
+static void i_OnWheel(AxControl *s, unsigned ks, int lines, int x, int y, int *handled, void *data)
+{
+    int32_t q[5] = {lines, x, y, i_shift(ks), 0};
+    (void)s;
+    *handled = 0;
+    if (ks & AX_SSHWHEEL)
+        return;
+    i_fire(data, NPG_E_WHEEL, (int16_t *)q);
+    *handled = q[4] != 0;
+}
+
+static void i_OnScroll(AxControl *s, void *data) { (void)s; i_fire(data, NPG_E_SCROLL, NULL); }
+static void i_OnMoved(AxControl *s, void *data) { (void)s; i_fire(data, NPG_E_MOVED, NULL); }
+static void i_OnSheetShow(AxControl *s, void *data) { (void)s; i_fire(data, NPG_E_SHOW, NULL); }
+static void i_OnSheetHide(AxControl *s, void *data) { (void)s; i_fire(data, NPG_E_HIDE, NULL); }
+
+static int i_OnCanResize(AxControl *s, int *size, void *data)
+{
+    int32_t q[2] = {*size, 1};
+    (void)s;
+    i_fire(data, NPG_E_CANRESIZE, (int16_t *)q);
+    *size = q[0];
+    return q[1] != 0;
+}
+
+static int i_OnChanging(AxControl *s, void *data)
+{
+    int32_t q[2] = {0, 1};
+    (void)s;
+    i_fire(data, NPG_E_CHANGING, (int16_t *)q);
+    return q[1] != 0;
 }
 
 static void i_OnUp(AxControl *s, int b, unsigned ks, int x, int y, void *data)
@@ -609,6 +685,40 @@ void npg_grid_draws(void *bind, int32_t on)
         ax_on_draw_cell(c, on ? i_OnDrawCell : NULL, p);
 }
 
+static void i_OnChosen(AxControl *s, void *data) { (void)s; i_fire(data, NC_EV_CLICK, NULL); }
+static void i_OnDropDown(AxControl *s, void *data) { (void)s; i_fire(data, NPG_E_DROPDOWN, NULL); }
+static void i_OnCloseUp(AxControl *s, void *data) { (void)s; i_fire(data, NPG_E_CLOSEUP, NULL); }
+
+static void i_OnDrawItem(AxControl *s, int index, int x1, int y1, int x2, int y2, int state, void *data)
+{
+    (void)s, (void)index, (void)x1, (void)y1, (void)x2, (void)y2, (void)state;
+    i_fire(data, NPG_E_DRAWITEM, NULL);
+}
+
+static int i_OnMeasureItem(AxControl *s, int index, int height, void *data)
+{
+    int32_t q[2] = {index, height};
+    (void)s;
+    i_fire(data, NPG_E_MEASUREITEM, (int16_t *)q);
+    return q[1];
+}
+
+static int i_islist(const AxControl *c)
+{
+    AxKind k = ax_kind(c);
+    return k == AX_LISTBOX || k == AX_CHECKLISTBOX || k == AX_COMBOBOX;
+}
+
+void npg_draws_items(void *bind, int32_t on, int32_t measures)
+{
+    i_PBind *p = bind;
+    AxControl *c = p != NULL ? nctl_control(&p->b.nc) : NULL;
+    if (c == NULL || !i_islist(c))
+        return;
+    ax_on_draw_item(c, on ? i_OnDrawItem : NULL, p);
+    ax_on_measure_item(c, measures ? i_OnMeasureItem : NULL, p);
+}
+
 static int i_isgrid(const AxControl *c)
 {
     return ax_kind(c) == AX_DRAWGRID || ax_kind(c) == AX_STRINGGRID;
@@ -637,7 +747,17 @@ static void i_listen(i_PBind *p)
         ax_on_key_down(c, i_OnKeyDown, p);
         ax_on_key_up(c, i_OnKeyUp, p);
         ax_on_resize(c, i_OnResize, p->hook);
+        ax_on_mouse_over(c, i_OnOver, p);
+        ax_on_mouse_wheel(c, i_OnWheel, p);
     }
+    if (seen && ax_kind(c) == AX_SCROLLBAR)
+        ax_on_scroll(c, i_OnScroll, p);
+    if (seen && ax_kind(c) == AX_SPLITTER)
+        ax_on_moved(c, i_OnMoved, p), ax_on_can_resize(c, i_OnCanResize, p);
+    if (seen && (ax_kind(c) == AX_PAGECONTROL || ax_kind(c) == AX_TABCONTROL || ax_kind(c) == AX_UPDOWN))
+        ax_on_changing(c, i_OnChanging, p);
+    if (seen && ax_kind(c) == AX_TABSHEET)
+        ax_on_show(c, i_OnSheetShow, p), ax_on_hide(c, i_OnSheetHide, p);
     if (c != NULL && ax_kind(c) == AX_POPUPMENU)
         ax_on_popup(c, i_OnPopup, p);
     if (seen && ax_kind(c) == AX_LISTVIEW)
@@ -647,6 +767,14 @@ static void i_listen(i_PBind *p)
         ax_on_column_click(c, i_OnColumn, p);
         ax_on_section_resize(c, i_OnColumnSized, p);
     }
+    if (seen && ax_kind(c) == AX_COMBOBOX)
+    {
+        ax_on_select(c, i_OnChosen, p);     /* (an item chosen: OnClick, OnSelect) */
+        ax_on_drop_down(c, i_OnDropDown, p);
+        ax_on_close_up(c, i_OnCloseUp, p);
+    }
+    if (seen && ax_kind(c) == AX_CHECKLISTBOX)
+        ax_on_click_check(c, i_OnChecked, p);
     if (seen && i_isgrid(c))
     {
         ax_on_grid_query(c, i_OnGridQuery, p);
@@ -906,6 +1034,8 @@ void *npg_bind_alone(GxStr word, void *obj)
     p->hook = i_hook(obj);
     if (gx_cstr(word) != NULL && strcmp(gx_cstr(word), "TTabSheet") == 0)
         gxbind_sheet(&p->b, NULL, i_fire, p);
+    else if (gx_cstr(word) != NULL && strcmp(gx_cstr(word), "TToolButton") == 0)
+        gxbind_tool(&p->b, NULL, i_fire, p);
     else if (gx_cstr(word) != NULL && strcmp(gx_cstr(word), "item") == 0)
         i_menuitem(p, ax_create(AX_MENUITEM, i_alone(AX_POPUPMENU), ""));
     else if (gx_cstr(word) != NULL && strcmp(gx_cstr(word), "TMainMenu") == 0)
@@ -939,6 +1069,8 @@ void *npg_sheet(void *pages, int32_t index)
     return i_obj(index < 0 ? ax_active_page(pages) : ax_page(pages, index));
 }
 
+void npg_sheet_move(void *sheet, int32_t index) { ax_set_page_index(sheet, index); }
+
 int32_t npg_sheet_index(void *sheet)
 {
     const AxControl *pages = sheet != NULL ? ax_parent(sheet) : NULL;
@@ -950,7 +1082,7 @@ int32_t npg_sheet_index(void *sheet)
 
 static AxControl *i_nowhere(const AxControl *c)
 {
-    return ax_kind(c) == AX_TABSHEET ? gxbind_nowhere_sheet() : gxbind_nowhere();
+    return ax_kind(c) == AX_TABSHEET ? gxbind_nowhere_sheet() : ax_kind(c) == AX_TOOLBUTTON ? gxbind_nowhere_tools() : gxbind_nowhere();
 }
 
 static int i_going(const AxControl *c)
@@ -1393,6 +1525,34 @@ static void i_OnCanvasPaint(AxControl *c, void *data)
     free(px);
 }
 
+void npg_glyph(void *ctl, void *canvas, int32_t set)
+{
+    int w = 0, h = 0, cw, ch;
+    const uint32_t *px;
+    if (ctl == NULL || canvas == NULL)
+        return;
+    px = set ? gx_canvas_pixels(canvas, &w, &h) : ax_picture_pixels(ctl, &w, &h);
+    if (px != NULL && w > 0 && h > 0)
+    {
+        size_t n = sizeof(uint32_t) * (size_t)w * (size_t)h;
+        uint32_t *copy = malloc(n);
+        memcpy(copy, px, n);
+        if (set)
+        {
+            ax_glyph_key(copy, w, h);
+            ax_set_glyph_rgba(ctl, copy, w, h);
+        }
+        else
+        {
+            npc_size(canvas, w, h);
+            memcpy((uint32_t *)gx_canvas_pixels(canvas, &cw, &ch), copy, n);
+        }
+        free(copy);
+    }
+    else if (set)
+        ax_set_glyph_rgba(ctl, NULL, 0, 0);
+}
+
 void npg_canvas_attach(void *bind, void *canvas)
 {
     i_PBind *p = bind;
@@ -1440,6 +1600,15 @@ int32_t npg_canvas_begin(void *bind, int32_t *col, int32_t *row, int32_t *rect)
     if (c != NULL && i_isgrid(c))
     {
         if (!ax_drawing_cell(c, &k, &r, &x1, &y1, &x2, &y2))
+            return 0;
+        *col = k, *row = r;
+        rect[0] = x1, rect[1] = y1, rect[2] = x2, rect[3] = y2;
+        gx_canvas_lend(p->canvas, ax_canvas(c));
+        return 1;
+    }
+    if (c != NULL && i_islist(c))
+    {
+        if (!ax_drawing_item(c, &k, &x1, &y1, &x2, &y2, &r))
             return 0;
         *col = k, *row = r;
         rect[0] = x1, rect[1] = y1, rect[2] = x2, rect[3] = y2;
@@ -1522,6 +1691,21 @@ static void i_SurfaceDown(AxControl *c, int b, unsigned ks, int x, int y, void *
     i_send(s->hook, NC_EV_MOUSEDOWN, NULL);
 }
 
+static void i_SurfaceOver(AxControl *c, int b, unsigned ks, int x, int y, void *data)
+{
+    i_Surface *s = data;
+    int dbl, was = s->mouse.over;
+    (void)c;
+    s->mouse.over = !(x == -1 && y == -1);
+    if (was != s->mouse.over)
+        i_send(s->hook, was ? NPG_E_MOUSELEAVE : NPG_E_MOUSEENTER, NULL);
+    if (was && x == -1 && y == -1)
+        return;
+    i_mouse(&s->mouse, 0, 0, b, ks, x, y, &dbl);
+    s->mouse.button = 0;
+    i_send(s->hook, NC_EV_MOUSEMOVE, NULL);
+}
+
 static void i_SurfaceMove(AxControl *c, int b, unsigned ks, int x, int y, void *data)
 {
     i_Surface *s = data;
@@ -1596,6 +1780,7 @@ void *npg_surface(void *layout, void *obj)
     ax_on_click(s->box, i_SurfaceClick, s);
     ax_on_mouse_down(s->box, i_SurfaceDown, s);
     ax_on_mouse_move(s->box, i_SurfaceMove, s);
+    ax_on_mouse_over(s->box, i_SurfaceOver, s);
     ax_on_mouse_up(s->box, i_SurfaceUp, s);
     ax_on_key_down(s->box, i_SurfaceKey, s);
     return s;

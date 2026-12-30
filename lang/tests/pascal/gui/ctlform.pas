@@ -77,10 +77,7 @@ begin
   Done.StepBy(100);
   WriteLn('done: ', Done.Position, ' of ', Done.Max);
   Spin.Max := 2;
-  Spin.NPEvent(neClick);
-  Spin.NPEvent(neClick);
-  Spin.NPEvent(neClick);
-  Spin.NPEvent(neChange);
+  Spin.Position := 3;
   WriteLn('spin: ', Spin.Position);
   { memo }
   Log.Lines.Add('one');

@@ -2220,8 +2220,35 @@ end;
 
 { TStatusBar }
 
+procedure TStatusBar.SetAutoHint(Value: Boolean);
+begin
+  if Value = FAutoHint then
+    Exit;
+  FAutoHint := Value;
+  if Value then
+    NPHintBars.Add(Self)
+  else
+    NPHintBars.Remove(Self);
+end;
+
+function TStatusBar.NPEvent(Event: Integer; Key: Pointer = nil): Integer;
+begin
+  if Event <> neHint then
+  begin
+    Result := inherited NPEvent(Event, Key);
+    Exit;
+  end;
+  Result := 1;
+  if SimplePanel or (Panels.Count = 0) then
+    SimpleText := NPHintText
+  else
+    Panels[0].Text := NPHintText;
+end;
+
 destructor TStatusBar.Destroy;
 begin
+  if NPHintBars <> nil then
+    NPHintBars.Remove(Self);
   if FPanels <> nil then
     FPanels.FBar := nil;
   FPanels.Free;

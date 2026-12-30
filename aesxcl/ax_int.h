@@ -20,8 +20,8 @@
 enum { EV_CLICK, EV_DBLCLICK, EV_CHANGE, EV_ENTER, EV_EXIT, EV_KEYPRESS, EV_KEYDOWN, EV_RESIZE, EV_SHOW, EV_HIDE,
        EV_CLOSE, EV_CLOSEQUERY, EV_TIMER, EV_SELECT, EV_DROPDOWN, EV_CLOSEUP, EV_CLICKCHECK, EV_SCROLL, EV_POPUP, EV_MOVED,
        EV_COLUMNCLICK, EV_SECTIONRESIZE, EV_EXPANDED, EV_COLLAPSED, EV_STATUS, EV_FIND, EV_REPLACE, EV_EXECUTE,
-       EV_UPDATE, EV_PAINT, EV_MOUSEDOWN, EV_MOUSEMOVE, EV_MOUSEUP, EV_DRAWCELL, EV_LANGUAGE, EV_MOUSEWHEEL,
-       EV_MOUSEOVER, EV_KEYUP, EV_ACTIVATE, EV_DEACTIVATE, EV_COUNT };
+       EV_UPDATE, EV_PAINT, EV_MOUSEDOWN, EV_MOUSEMOVE, EV_MOUSEUP, EV_DRAWCELL, EV_DRAWITEM, EV_MEASUREITEM, EV_LANGUAGE, EV_MOUSEWHEEL,
+       EV_MOUSEOVER, EV_KEYUP, EV_ACTIVATE, EV_DEACTIVATE, EV_CANRESIZE, EV_CHANGING, EV_COUNT };
 
 int ax_fires_own_mouse(const AxControl *c);   /* (A13) a paint box, shape or picture box: pb_mouse fires its mouse */
 /* the button a self-drawn component's mouse is about (AX_MBLEFT, AX_MBRIGHT): ax_form.c's, as it calls it */
@@ -96,7 +96,7 @@ void ax_wait_release(void);
 /* a list of strings and their flags: Items, Lines */
 struct ax_strings {
     char **s;
-    unsigned char *fl;              /* AXI_ */
+    unsigned short *fl;             /* AXI_ */
     void **obj;                     /* each item's object (TStrings.Objects): a list view's sub-items */
     intptr_t *data;                 /* the program's own number of each (ax_set_item_data); NULL: none has one */
     int n, cap;
@@ -104,6 +104,9 @@ struct ax_strings {
 };
 #define AXI_SELECTED    1
 #define AXI_CHECKED     2
+#define AXI_GRAYED      4           /* (A13) a check list's: grayed, not enabled, a header */
+#define AXI_OFF         8
+#define AXI_HEADER      16
 
 /* a scroll bar: AESXCL's own and every scrolling component's */
 struct ax_sb {
@@ -170,6 +173,7 @@ struct AxControl {
     AxControl *buddy;               /* an edit field's up-down (Associate) */
     struct ax_edges *edges;         /* (A13) an edit field's buttons at its ends */
     AxControl *action;              /* its TAction (A3d) */
+    struct ax_more *more;           /* (A13) the properties of ax_more.c it has not as they are by default; NULL none */
     unsigned char act_own;          /* what the program set of it since: its own, no more the action's (AXO_*) */
     AxControl *images;              /* its TImageList */
     int image_index;                /* a menu item's, an action's ImageIndex; -1 none */
@@ -206,6 +210,7 @@ struct ax_form {
     AxControl *active, *hot;
     int placed;                     /* its place chosen once */
     AxControl *menu;                /* its TMainMenu */
+    struct ax_scroll *scroll;       /* its AutoScroll (ax_scroll.c); NULL none */
     int locked, pending;            /* ax_begin_update's count; a paint held (pending 2: the whole form's) */
     GRECT pend;                     /* the held paints' area (pending 1) */
     short exit_obj;                 /* a resource's form: the EXIT button's object it closed with; -1 */
@@ -295,6 +300,44 @@ int ax_mdi_key(AxControl *form, uint16_t key, int ks);
 /* ax_form.c, for ax_mdi.c */
 int ax_form_message(short *m);
 void ax_native_sync(AxControl *form, int open);
+
+/* ax_more.c (A13): AM_*, a number each; ax_more_set lays the form out and draws it again */
+enum { AM_LAYOUT,                           /* a label's Layout, a panel's VerticalAlignment: 0 top, 1 middle, 2 bottom; -1 not said */
+       AM_TRANSPARENT, AM_SHOWACCEL,        /* a label's */
+       AM_BEVELINNER, AM_BEVELWIDTH, AM_BORDERWIDTH, AM_SHOWCAPTION, AM_PADLEFT, AM_PADTOP, AM_PADRIGHT, AM_PADBOTTOM,
+       AM_BORDER,                           /* BorderStyle: 1 bsSingle, 0 bsNone; -1 as its kind has it */
+       AM_GLYPHLAYOUT, AM_MARGIN, AM_SPACING, AM_NUMGLYPHS,     /* a bitmap button's, a speed button's */
+       AM_AUTOSELECT, AM_CHARCASE, AM_NUMBERSONLY,              /* an edit's (CharCase: 0 as typed, 1 upper, 2 lower) */
+       AM_AUTOCOMPLETE,                     /* a combo box's: what is typed finished from its list; -1 not said (it is not) */
+       AM_EXTSELECT, AM_COLUMNS, AM_OWNERDRAW,                  /* a list box's (OwnerDraw: 1 each row the program's) */
+       AM_TICKMARKS, AM_TICKSTYLE, AM_SELSTART, AM_SELEND,      /* a track bar's */
+       AM_PBSTATE,                          /* a progress bar's: 0 normal, 1 an error, 2 paused */
+       AM_THOUSANDS, AM_ALIGNLEFT, AM_ARROWKEYS,                /* an up-down's */
+       AM_BEVELED, AM_AUTOSNAP, AM_LIVE,    /* a splitter's (LIVE: ResizeStyle, 0 none, 1 line, 2 update, 3 pattern) */
+       AM_TABPOS, AM_TABSTYLE, AM_MULTILINE, AM_HOTTRACK, AM_TABHEIGHT, AM_TABWIDTH, AM_TABHIDDEN,
+       AM_WRAPABLE, AM_EDGES, AM_LIST, AM_GRIDBARS, AM_FIXEDCOLOR, AM_GRIDLINE,      /* a tool bar's */
+       AM_MINDATE, AM_MAXDATE,              /* y * 10000 + m * 100 + d; 0 none */
+       AM_ENDDATE, AM_MULTISELECT, AM_NOTODAY, AM_NOTODAYCIRCLE, AM_WEEKNUMBERS, AM_SHOWCHECK, AM_UNCHECKED, AM_UPDOWN,
+       AM_COUNT };
+struct ax_more {
+    int v[AM_COUNT];
+};
+int ax_more(const AxControl *c, int which);
+int ax_more_put(AxControl *c, int which, int v);
+void ax_more_set(AxControl *c, int which, int v);
+void ax_more_free(AxControl *c);
+int ax_more_drawn(const AxControl *c);      /* its object is drawn by ax_more_draw, not by the AES */
+int ax_more_draw(AxControl *c, short x, short y, short w, short h);
+int ax_panel_edge(const AxControl *c);      /* a panel's border and bevels, pixels */
+short ax_ink_of(const AxControl *c);        /* its text's pen: disabled, its Font.Color, the theme's */
+void ax_text_box(const AxControl *c, short x, short y, short w, short h, int just, int layout, int wrap, short ink);
+void ax_text_box_size(const AxControl *c, int wrap, int *w, int *h);
+void ax_case_fix(AxControl *c);             /* its text as its CharCase has it */
+char *ax_edit_chars(AxControl *c);          /* (ax_core.c) an edit's, a memo's, a combo box's text itself; NULL none */
+OBJECT *ax_edit_object(AxControl *c, short *obj);       /* its editor, once it has one */
+void ax_edit_seen(AxControl *c);            /* its text's changes until now are known: no OnChange for them */
+void ax_caption_again(AxControl *c);        /* (ax_core.c) its Caption read again: ShowAccelChar */
+void ax_edges_draw(short x, short y, short w, short h, int sunk);      /* (ax_draw.c) one pixel of 3D around */
 
 /* ax_core.c */
 void ax_tree_build(AxControl *form);
@@ -425,10 +468,29 @@ struct ax_strings *ax_items_of(const AxControl *c);             /* NULL: none */
 struct ax_range {
     int min, max, pos, page, line, step, freq, vert, wrap, inc;
     AxControl *associate;
+    int *ticks, nticks;             /* a track bar's SetTick (TickStyle tsManual) */
+    int dir;                        /* an up-down's last step: 1 up, -1 down */
     int grab, grab_pos, pressed;    /* the mouse: the thumb dragged, a button held (1 up/right, -1 down/left) */
 };
 struct ax_range *ax_range_of(const AxControl *c);   /* NULL: not one of those */
 void ax_range_moved(AxControl *c);  /* drawn again, the associate's text, OnChange */
+void ax_date_limits(AxControl *c);          /* ax_dates.c: its MinDate or MaxDate is another */
+void ax_check_mark(AxControl *c, int x, int y, int size, int on);    /* ax_more.c: a check box alone */
+/* ax_scroll.c (A13): what scrolls */
+void ax_scroll_box(AxControl *panel);       /* a panel made a TScrollBox */
+void ax_scroll_bars_room(const AxControl *c, int *r, int *b);
+void ax_scroll_origin(const AxControl *c, int *x, int *y, int *w, int *h);
+void ax_scroll_layout(AxControl *c);
+void ax_scroll_open(AxControl *form);
+void ax_scroll_draw(AxControl *form, const GRECT *r);
+short ax_scroll_find(AxControl *form, short x, short y);
+int ax_scroll_shows(AxControl *c);
+void ax_scroll_free(AxControl *form);
+void ax_panel_draw(AxControl *c, int x, int y, int w, int h);       /* ax_more.c: a panel's ground, bevels, border and caption */
+void ax_image_again(AxControl *c);           /* ax_tools.c: its Transparent is another */
+void ax_updown_show(AxControl *updown);     /* its number in its associate again */
+int ax_updown_pos(AxControl *updown);      /* its number, what was typed into its edit too */
+void ax_updown_place(AxControl *updown);    /* beside its associate */
 int ax_updown_key(AxControl *edit, uint16_t key);   /* an associate's Up and Down: 1 taken */
 
 /* ax_tabs.c */
@@ -436,6 +498,7 @@ extern const struct ax_class ax_databar_class;      /* TDataControl (VB6's Data;
 extern const struct ax_class ax_trackbar_class, ax_progress_class, ax_updown_class, ax_statusbar_class,
     ax_splitter_class, ax_bevel_class, ax_tabs_class;
 int ax_tab_height(void);
+void ax_tabs_edges(const AxControl *c, int *l, int *t, int *r, int *b);     /* its pane's insides from its edges */
 void ax_pages_layout(AxControl *pages);     /* its sheets: the client's size, the active one alone shown */
 void ax_page_gone(AxControl *c, int i);      /* page i left it: the page that shows stays the same one */
 int ax_pages_key(AxControl *form, AxControl *active, int back);   /* Ctrl+Tab: 1 a page changed */
@@ -456,10 +519,12 @@ struct listdata {
     char *buf;
     int pt_ready;
     long changes;
+    int measured;                           /* the items OnMeasureItem was asked of */
+    int drawn, dstate, dx, dy, dw, dh;      /* the row OnDrawItem draws now, 1 the first; 0 none */
     uint32_t ink[63];                       /* the rows' own colours: an item's flags >> AXI_INK_SHIFT, 1 the first */
     int nink;
 };
-#define AXI_INK_SHIFT   2
+#define AXI_INK_SHIFT   8
 /* the pen a row is written in: its own colour (a pen tuned to it), else PEN */
 short ax_list_ink(struct listdata *d, int i, short pen);
 OBJECT *ax_combo_tree(AxControl *c);         /* a combo box's editable part: its editor (NULL not made yet), */

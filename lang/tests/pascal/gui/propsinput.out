@@ -1,0 +1,22 @@
+change E1 A
+change E1 AB
+change E1 ABC
+change E2 1
+change E2 12
+chosen X1 item 2
+chosen X1 item 2 item 5
+chosen X1 item 5
+check 00010
+check 01010
+check 01020
+change O1 banana
+click O1
+list shown O1
+change O1 apple
+click O1
+list gone O1
+click C2
+click S0
+click S1
+click B1
+click B2

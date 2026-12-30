@@ -380,7 +380,7 @@ static void native_sync(AxControl *p, int open)
             continue;
         if (c->cls && c->cls->sync) {
             short x = 0, y = 0;
-            int shown = !open ? -1 : ax_effectively_visible(c);     /* -1: the window goes */
+            int shown = !open ? -1 : ax_effectively_visible(c) && ax_scroll_shows(c);     /* -1: the window goes */
             if (shown > 0)
                 ax_abs_xy(c, &x, &y);
             c->cls->sync(c, shown, x, y);
@@ -437,7 +437,7 @@ void ax_form_paint(AxControl *form, const GRECT *clip)
     wind_get(f->whandle, WF_FIRSTXYWH, &r.g_x, &r.g_y, &r.g_w, &r.g_h);
     while (r.g_w > 0 && r.g_h > 0) {
         if (inter(&r, &area, &part))
-            objc_draw(f->tree, ROOT, AX_DEPTH, part.g_x, part.g_y, part.g_w, part.g_h);
+            ax_scroll_draw(form, &part);
         wind_get(f->whandle, WF_NEXTXYWH, &r.g_x, &r.g_y, &r.g_w, &r.g_h);
     }
     wind_update(END_UPDATE);
@@ -568,12 +568,14 @@ void ax_focus_to(AxControl *form, AxControl *c, int by_key)
     if (old == c)
         return;
     f->active = c;
+    if (c)
+        ax_scroll_in_view(c);
     OBJECT *t = f->tree;
     if (old && old->kind == AX_EDIT && t && old->xe_ready && !f->keys_off)
         edit_close(t, old->obj);
     if (c && c->kind == AX_EDIT && t && c->xe_ready && !f->keys_off) {
         edit_open(t, c->obj);
-        if (by_key)                         /* TEdit.AutoSelect: the text selected when Tab brings the focus */
+        if (by_key && ax_more(c, AM_AUTOSELECT))        /* TEdit.AutoSelect: the text selected when Tab brings the focus */
             edit_x_select(t, c->obj, 0, (long)strlen(c->ebuf));
     }
     if (!g_nmodal || modal_top() == form)
@@ -706,7 +708,7 @@ static AxControl *control_at(AxControl *form, short mx, short my)
     AxControl *c, *line[32];
     int n = 0;
     for (;;) {                              /* (a TLine takes no mouse: what is under its box does) */
-        short obj = objc_find(f->tree, ROOT, AX_DEPTH, mx, my);
+        short obj = ax_scroll_find(form, mx, my);
         c = obj >= 0 && obj < f->nobj ? f->objctl[obj] : NULL;
         if (!c || c->variant != VAR_LINE || n == 32)
             break;
@@ -1325,6 +1327,9 @@ static void key_do(short key, short ks)
             ascii = (int)ch;
         }
     }
+    if (a && a->kind == AX_EDIT && ax_more(a, AM_NUMBERSONLY) && ch >= ' ' && ch != 0x7F && !(ks & (AX_SSCTRL | AX_SSALT)) &&
+        !(ch >= '0' && ch <= '9'))
+        return;                             /* (A13: NumbersOnly) */
     if (a && a->edges && ch >= ' ' && ch != 0x7F && !(ks & (AX_SSCTRL | AX_SSALT)) && !ax_edges_char(a, ch))
         return;                             /* (a spin edit: digits and a sign) */
     if (scan == 0x0F && (ks & AX_SSCTRL)) { /* Ctrl+Tab: the page control's next page (Shift: the previous) */
@@ -1367,6 +1372,7 @@ static void key_do(short key, short ks)
             long n = edit_x_changes(f->tree, a->obj);
             if (n != a->changes) {
                 a->changes = n;
+                ax_case_fix(a);
                 ax_fire(a, EV_CHANGE);
             }
             return;
@@ -2031,6 +2037,7 @@ void ax_show(AxControl *c)
     }
     if (ax_form_open_hook)                  /* (a component's: the window's own sliders asked for now) */
         ax_form_open_hook(c);
+    ax_scroll_open(c);
     place(c);
     short kind = ax_form_wkind(c), dx, dy, dw, dh;
     wind_get(0, WF_WORKXYWH, &dx, &dy, &dw, &dh);

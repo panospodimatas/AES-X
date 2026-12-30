@@ -37,7 +37,11 @@ static void range_init(AxControl *c)
 
 static void range_fini(AxControl *c)
 {
-    free(c->ud);
+    struct ax_range *r = c->ud;
+    if (r->associate)
+        r->associate->buddy = NULL;
+    free(r->ticks);
+    free(r);
 }
 
 static int clamp(const struct ax_range *r, int v)
@@ -45,13 +49,55 @@ static int clamp(const struct ax_range *r, int v)
     return v < r->min ? r->min : v > r->max ? r->max : v;
 }
 
+static char g_thousands = ',';
+
+void ax_set_thousands_separator(char c) { g_thousands = c; }
+
+/* its number in its edit: Thousands: 1,234 */
+static void ud_show(AxControl *c)
+{
+    struct ax_range *r = c->ud;
+    char d[16], t[32];
+    int n = snprintf(d, sizeof(d), "%d", r->pos), at = 0;
+    for (int i = 0; i < n; i++) {
+        t[at++] = d[i];
+        if (d[i] != '-' && i < n - 1 && (n - 1 - i) % 3 == 0 && ax_more(c, AM_THOUSANDS) && g_thousands)
+            t[at++] = g_thousands;
+    }
+    t[at] = 0;
+    if (strcmp(t, ax_text(r->associate)))
+        ax_set_text(r->associate, t);
+}
+
+/* what the user typed into its edit is its number too */
+static void ud_read(AxControl *c)
+{
+    struct ax_range *r = c->ud;
+    char d[16];
+    size_t n = 0;
+    if (!r->associate)
+        return;
+    for (const char *s = ax_text(r->associate); *s && n < sizeof(d) - 1; s++)
+        if (*s != g_thousands || !g_thousands)
+            d[n++] = *s;
+    d[n] = 0;
+    char *end;
+    long v = strtol(d, &end, 10);
+    if (n && !*end)
+        r->pos = clamp(r, (int)v);
+}
+
+int ax_updown_pos(AxControl *c)            /* (what the user typed counts) */
+{
+    ud_read(c);
+    return ((struct ax_range *)c->ud)->pos;
+}
+
 void ax_range_moved(AxControl *c)
 {
     struct ax_range *r = c->ud;
     if (r->associate) {                     /* the up-down's edit shows its number */
-        char t[32];
-        snprintf(t, sizeof(t), "%d", r->pos);
-        ax_set_text(r->associate, t);
+        ud_show(c);
     }
     ax_invalidate(c);
     ax_fire(c, EV_CHANGE);
@@ -85,6 +131,53 @@ static int tb_at(AxControl *c, int v)       /* a value's place along the channel
     return c0 + (span > 0 ? (int)((long long)(v - r->min) * clen / span) : 0);
 }
 
+/* a tick at v, on the sides TickMarks says: off from the channel's middle */
+static void tb_tick(AxControl *c, short x, short y, int mid, int off, int v, short ink)
+{
+    int at = tb_at(c, v), marks = ax_more(c, AM_TICKMARKS), vert = ((struct ax_range *)c->ud)->vert;
+    for (int side = 0; side < 2; side++) {
+        if (side ? marks == 0 : marks == 1)
+            continue;
+        int p = side ? mid - off - 3 : mid + off;
+        if (vert)
+            ax_fill((short)p, (short)(y + at), 4, 1, ink);
+        else
+            ax_fill((short)(x + at), (short)p, 1, 4, ink);
+    }
+}
+
+static void tb_ticks(AxControl *c, short x, short y, int mid, int off, int dis)
+{
+    struct ax_range *r = c->ud;
+    int style = ax_more(c, AM_TICKSTYLE), c0, clen;
+    short ink = ax_pen(dis ? TC_MENU_DISABLED : TC_INK), tw, th;
+    tb_geometry(c, &c0, &clen, &tw, &th);
+    if (style == 0)
+        return;
+    if (style == 1) {
+        long long step = r->freq;           /* (no closer than two pixels) */
+        if (step > 0 && (long long)clen * step < 2LL * (r->max - r->min))
+            step *= (2LL * (r->max - r->min) + clen * step - 1) / (clen * step);
+        for (long long v = r->min; step > 0 && v <= r->max; v += step)
+            tb_tick(c, x, y, mid, off, (int)v, ink);
+        return;
+    }
+    tb_tick(c, x, y, mid, off, r->min, ink), tb_tick(c, x, y, mid, off, r->max, ink);
+    for (int i = 0; i < r->nticks; i++)
+        if (r->ticks[i] > r->min && r->ticks[i] < r->max)
+            tb_tick(c, x, y, mid, off, r->ticks[i], ink);
+}
+
+void ax_set_tick(AxControl *c, int v)
+{
+    struct ax_range *r = ax_range_of(c);
+    if (!r || c->kind != AX_TRACKBAR)
+        return;
+    r->ticks = realloc(r->ticks, (size_t)(r->nticks + 1) * sizeof(int));
+    r->ticks[r->nticks++] = v;
+    ax_invalidate(c);
+}
+
 static void tb_draw(AxControl *c, short x, short y, short w, short h)
 {
     struct ax_range *r = c->ud;
@@ -94,18 +187,21 @@ static void tb_draw(AxControl *c, short x, short y, short w, short h)
     int at = tb_at(c, r->pos);
     int st = (dis ? AXS_DISABLED : 0) | (ax_is_hot(c) ? AXS_HOT : 0) | (r->grab ? AXS_PRESSED : 0) |
              (foc ? AXS_FOCUSED : 0) | (r->vert ? AXS_VERT : 0);
-    short ink = ax_pen(dis ? TC_MENU_DISABLED : TC_INK);
+    int s0 = ax_more(c, AM_SELSTART), s1 = ax_more(c, AM_SELEND), other = ax_more(c, AM_TICKMARKS) ? 8 : 0;
+    s0 = tb_at(c, clamp(r, s0)), s1 = s1 > ax_more(c, AM_SELSTART) ? tb_at(c, clamp(r, s1)) : s0;
     if (r->vert) {
-        short cx = (short)(x + (w - th) / 2 + th / 2);
+        short cx = (short)(x + 4 + other + tw / 2);
         ax_part(AXP_TRACK, AXS_VERT, (short)(cx - 2), (short)(y + c0), 4, (short)clen);
-        for (int v = r->min; r->freq > 0 && v <= r->max; v += r->freq)
-            ax_fill((short)(cx + th / 2 + 3), (short)(y + tb_at(c, v)), 4, 1, ink);
+        if (s1 > s0)
+            ax_fill((short)(cx - 1), (short)(y + s0), 2, (short)(s1 - s0), ax_pen(TC_SELECTED));
+        tb_ticks(c, x, y, cx, tw / 2 + 3, dis);
         ax_part(AXP_TRACK_THUMB, st, (short)(cx - tw / 2), (short)(y + at - th / 2), tw, th);
     } else {
-        short cy = (short)(y + 4 + th / 2);
+        short cy = (short)(y + 4 + other + th / 2);
         ax_part(AXP_TRACK, 0, (short)(x + c0), (short)(cy - 2), (short)clen, 4);
-        for (int v = r->min; r->freq > 0 && v <= r->max; v += r->freq)
-            ax_fill((short)(x + tb_at(c, v)), (short)(cy + th / 2 + 3), 1, 4, ink);
+        if (s1 > s0)
+            ax_fill((short)(x + s0), (short)(cy - 1), (short)(s1 - s0), 2, ax_pen(TC_SELECTED));
+        tb_ticks(c, x, y, cy, th / 2 + 3, dis);
         ax_part(AXP_TRACK_THUMB, st, (short)(x + at - tw / 2), (short)(cy - th / 2), tw, th);
     }
     if (foc)
@@ -198,15 +294,19 @@ const struct ax_class ax_trackbar_class = { range_init, range_fini, tb_draw, tb_
 static void pb_draw(AxControl *c, short x, short y, short w, short h)
 {
     struct ax_range *r = c->ud;
-    int v = r->vert ? AXS_VERT : 0, span = r->max - r->min;
+    int v = r->vert ? AXS_VERT : 0, span = r->max - r->min, state = ax_more(c, AM_PBSTATE);
     ax_part(AXP_PROGRESS, v, x, y, w, h);
     long long done = span > 0 ? (long long)(clamp(r, r->pos) - r->min) : 0;
     if (r->vert) {
         short fh = (short)(span > 0 ? done * (h - 2) / span : 0);
         ax_part(AXP_PROGRESS_FILL, v, (short)(x + 1), (short)(y + h - 1 - fh), (short)(w - 2), fh);
+        if (state)
+            ax_fill((short)(x + 1), (short)(y + h - 1 - fh), (short)(w - 2), fh, ax_rgb_pen(state == 1 ? 0xDA2626 : 0xDACB26));
     } else {
         short fw = (short)(span > 0 ? done * (w - 2) / span : 0);
         ax_part(AXP_PROGRESS_FILL, v, (short)(x + 1), (short)(y + 1), fw, (short)(h - 2));
+        if (state)
+            ax_fill((short)(x + 1), (short)(y + 1), fw, (short)(h - 2), ax_rgb_pen(state == 1 ? 0xDA2626 : 0xDACB26));
     }
 }
 
@@ -259,6 +359,11 @@ static void ud_draw(AxControl *c, short x, short y, short w, short h)
 static void ud_step(AxControl *c, int dir)
 {
     struct ax_range *r = c->ud;
+    ud_read(c);
+    r->dir = dir;
+    AxChangingEvent ask = (AxChangingEvent)c->ev[EV_CHANGING].fn;
+    if (ask && !ask(c, c->ev[EV_CHANGING].data))
+        return;
     int v = r->pos + dir * r->inc;
     if (v > r->max)
         v = r->wrap ? r->min : r->max;
@@ -783,7 +888,7 @@ int ax_updown_key(AxControl *edit, uint16_t key)
         eb_step(edit, scan == 0x48 ? 1 : -1);
         return 1;
     }
-    if (!u || (scan != 0x48 && scan != 0x50) || !ax_effectively_enabled(u))
+    if (!u || (scan != 0x48 && scan != 0x50) || !ax_effectively_enabled(u) || !ax_more(u, AM_ARROWKEYS))
         return 0;
     ud_step(u, scan == 0x48 ? 1 : -1);
     ax_set_sel_start(edit, (int)strlen(ax_text(edit)));
@@ -801,11 +906,34 @@ void ax_set_associate(AxControl *u, AxControl *edit)
     if (!edit)
         return;
     edit->buddy = u;
-    /* beside it, its height, as the VCL places it */
-    ax_set_bounds(u, edit->left + edit->width, edit->top, u->width, edit->height);
-    char t[32];
-    snprintf(t, sizeof(t), "%d", r->pos);
-    ax_set_text(edit, t);
+    ax_updown_place(u);
+    ud_show(u);
+}
+
+void ax_updown_show(AxControl *u)
+{
+    if (ax_associate(u))
+        ud_show(u);
+}
+
+/* beside its edit, its height, as the VCL places it (AlignButton) */
+void ax_updown_place(AxControl *u)
+{
+    struct ax_range *r = u->ud;
+    if (r->associate)
+        ax_set_bounds(u, ax_more(u, AM_ALIGNLEFT) ? r->associate->left - u->width : r->associate->left + r->associate->width,
+                      r->associate->top, u->width, r->associate->height);
+}
+
+AxControl *ax_associate(const AxControl *u)
+{
+    return u && u->kind == AX_UPDOWN ? ((struct ax_range *)u->ud)->associate : NULL;
+}
+
+/* 1: its last step was up, -1 down */
+int ax_updown_dir(const AxControl *u)
+{
+    return u && u->kind == AX_UPDOWN ? ((struct ax_range *)u->ud)->dir : 0;
 }
 
 /* ---- the status bar --------------------------------------------------------------------------------------- */
@@ -1006,7 +1134,7 @@ void ax_set_size_grip(AxControl *c, int on)
 /* ---- the splitter: it resizes the control aligned before it ---------------------------------------------- */
 
 struct splitdata {
-    int min, grab_at, size0, moved;
+    int min, grab_at, size0, moved, to;
     AxControl *target;
 };
 
@@ -1033,6 +1161,10 @@ static void sp_draw(AxControl *c, short x, short y, short w, short h)
     if (thick < 3 || len < 24)
         return;
     short light = ax_pen(TC_LIGHT), dark = ax_pen(TC_DARK);
+    if (ax_more(c, AM_BEVELED)) {           /* its two long edges raised */
+        ax_fill(x, y, (short)(horz ? 1 : w), (short)(horz ? h : 1), light);
+        ax_fill((short)(horz ? x + w - 1 : x), (short)(horz ? y : y + h - 1), (short)(horz ? 1 : w), (short)(horz ? h : 1), dark);
+    }
     int across = (thick - 3) / 2;           /* the dot's light pixels; its dark ones one right and one down */
     for (int i = -2; i <= 2; i++) {
         int along = len / 2 + i * 4 - 1;
@@ -1070,7 +1202,7 @@ static void sp_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
     int at = horz ? ax + x : ay + y;          /* the screen's: the splitter moves under the mouse */
     if (ev == AXM_DOWN) {
         d->target = ax_splitter_target(c);
-        d->grab_at = at, d->moved = 0;
+        d->grab_at = at, d->moved = 0, d->to = -1;
         if (d->target)
             d->size0 = horz ? d->target->width : d->target->height;
         return;
@@ -1082,12 +1214,18 @@ static void sp_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
         if (c->align == AX_ALRIGHT || c->align == AX_ALBOTTOM)
             delta = -delta;
         int size = d->size0 + delta, room = horz ? ax_client_width(c->parent) : ax_client_height(c->parent);
-        if (size < d->min)
-            size = d->min;
         if (size > room - d->min)
             size = room - d->min;
-        int now = horz ? d->target->width : d->target->height;
+        if (size < d->min)                  /* (AutoSnap: made smaller than that it closes) */
+            size = ax_more(c, AM_AUTOSNAP) > 0 ? 0 : d->min;
+        int now = d->to >= 0 ? d->to : d->size0;
         if (size != now) {
+            AxCanResizeEvent fn = (AxCanResizeEvent)c->ev[EV_CANRESIZE].fn;
+            if (fn && !fn(c, &size, c->ev[EV_CANRESIZE].data))
+                return;
+            d->to = size;
+            if (ax_more(c, AM_LIVE) == 0)   /* (rsNone: as it is let go) */
+                return;
             if (horz)
                 d->target->width = size;
             else
@@ -1098,6 +1236,11 @@ static void sp_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
         return;
     }
     if (ev == AXM_UP) {
+        if (!d->moved && d->to >= 0 && d->to != d->size0) {
+            horz ? (d->target->width = d->to) : (d->target->height = d->to);
+            d->moved = 1;
+            ax_changed(c->parent);
+        }
         if (d->moved)
             ax_fire(c, EV_MOVED);
         d->target = NULL;
@@ -1111,6 +1254,8 @@ void ax_set_min_size(AxControl *c, int n)
     if (c && c->kind == AX_SPLITTER)
         ((struct splitdata *)c->ud)->min = n;
 }
+
+int ax_min_size(const AxControl *c) { return c && c->kind == AX_SPLITTER ? ((struct splitdata *)c->ud)->min : 0; }
 
 /* ---- the bevel ---------------------------------------------------------------------------------------------- */
 
@@ -1208,6 +1353,12 @@ void ax_set_frequency(AxControl *c, int n)
         ax_invalidate(c);
     }
 }
+
+int ax_frequency(const AxControl *c) { struct ax_range *r = ax_range_of(c); return r ? r->freq : 0; }
+int ax_line_size(const AxControl *c) { struct ax_range *r = ax_range_of(c); return r ? r->line : 0; }
+int ax_increment(const AxControl *c) { struct ax_range *r = ax_range_of(c); return r ? r->inc : 0; }
+int ax_wrap(const AxControl *c) { struct ax_range *r = ax_range_of(c); return r ? r->wrap : 0; }
+int ax_step(const AxControl *c) { struct ax_range *r = ax_range_of(c); return r ? r->step : 0; }
 
 void ax_set_line_size(AxControl *c, int n)
 {

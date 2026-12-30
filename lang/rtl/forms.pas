@@ -44,7 +44,8 @@ type
 
   TPosition = (poDesigned, poDefault, poDefaultPosOnly, poDefaultSizeOnly, poScreenCenter, poDesktopCenter,
     poMainFormCenter, poOwnerFormCenter);
-  TFormBorderStyle = (bsNone, bsSingle, bsSizeable, bsDialog, bsToolWindow, bsSizeToolWin);
+  TFormBorderStyle = Controls.TFormBorderStyle;
+  TBorderStyle = Controls.TBorderStyle;
   TIdleEvent = procedure(Sender: TObject; var Done: Boolean) of object;
 
   TForm = class;
@@ -392,7 +393,54 @@ type
     property OnException: TExceptionEvent read FOnException write FOnException;
   end;
 
+{$DEFINE NC_OWN_TScrollBox}
 {$I ncforms.inc}
+
+type
+  { a scroll box's or a form's bar: there while it is needed (Visible False: never); Position 0 is the top }
+  TControlScrollBar = class(TPersistent)
+  private
+    FControl: TWinControl;
+    FKind: TScrollBarKind;
+    function GetN(Index: Integer): Integer;
+    procedure SetN(Index, Value: Integer);
+    function GetVisible: Boolean;
+    procedure SetVisible(Value: Boolean);
+  public
+    constructor Create(AControl: TWinControl; AKind: TScrollBarKind);
+    procedure Assign(Source: TPersistent); override;
+    { it is there now }
+    function IsScrollBarVisible: Boolean;
+    property Kind: TScrollBarKind read FKind;
+    property Position: Integer index 0 read GetN write SetN;
+    { how far there is to see: as far as the controls go, at least }
+    property Range: Integer index 1 read GetN write SetN;
+    { an arrow's step }
+    property Increment: Integer index 2 read GetN write SetN;
+    property Visible: Boolean read GetVisible write SetVisible;
+  end;
+
+  { its controls scroll in it: their Left and Top are where they are now }
+  TScrollBox = class(TCustomScrollBox)
+  private
+    FHorz, FVert: TControlScrollBar;
+    function GetBar(Index: Integer): TControlScrollBar;
+    procedure SetBar(Index: Integer; Value: TControlScrollBar);
+    function GetAutoScroll: Boolean;
+    procedure SetAutoScroll(Value: Boolean);
+    function GetBorderStyle: TBorderStyle;
+    procedure SetBorderStyle(Value: TBorderStyle);
+  public
+    destructor Destroy; override;
+    { scrolled so that the control is seen (the focus does it) }
+    procedure ScrollInView(AControl: TControl);
+    procedure ScrollBy(DeltaX, DeltaY: Integer);
+    property HorzScrollBar: TControlScrollBar index 0 read GetBar write SetBar;
+    property VertScrollBar: TControlScrollBar index 1 read GetBar write SetBar;
+    { as far as its controls go; False: as the bars' Range says }
+    property AutoScroll: Boolean read GetAutoScroll write SetAutoScroll;
+    property BorderStyle: TBorderStyle read GetBorderStyle write SetBorderStyle;
+  end;
 
 var
   Application: TApplication;
@@ -1527,11 +1575,18 @@ begin
 end;
 
 procedure TApplication.SetHint(const Value: string);
+var
+  I: Integer;
 begin
   if Value = FHint then
     Exit;
   FHint := Value;
   Tell(aeHint);
+  if Assigned(FOnHint) then
+    Exit;
+  NPHintText := Value;
+  for I := NPHintBars.Count - 1 downto 0 do
+    TNCComponent(NPHintBars[I]).NPEvent(neHint);
 end;
 
 { the main form's window minimized, or shown again }
@@ -1767,6 +1822,135 @@ begin
 end;
 
 {$I ncforms_imp.inc}
+
+procedure ax_set_auto_scroll(C: Pointer; AOn: Integer); cdecl; external;
+function ax_auto_scroll(C: Pointer): Integer; cdecl; external;
+procedure ax_set_scroll_range(C: Pointer; Vert, N: Integer); cdecl; external;
+function ax_scroll_range(C: Pointer; Vert: Integer): Integer; cdecl; external;
+procedure ax_set_scroll_pos(C: Pointer; Vert, N: Integer); cdecl; external;
+function ax_scroll_pos(C: Pointer; Vert: Integer): Integer; cdecl; external;
+procedure ax_set_scroll_visible(C: Pointer; Vert, AOn: Integer); cdecl; external;
+function ax_scroll_visible(C: Pointer; Vert: Integer): Integer; cdecl; external;
+function ax_scroll_shown(C: Pointer; Vert: Integer): Integer; cdecl; external;
+procedure ax_set_scroll_increment(C: Pointer; Vert, N: Integer); cdecl; external;
+function ax_scroll_increment(C: Pointer; Vert: Integer): Integer; cdecl; external;
+procedure ax_scroll_in_view(C: Pointer); cdecl; external;
+
+{ TControlScrollBar }
+
+constructor TControlScrollBar.Create(AControl: TWinControl; AKind: TScrollBarKind);
+begin
+  inherited Create;
+  FControl := AControl;
+  FKind := AKind;
+end;
+
+procedure TControlScrollBar.Assign(Source: TPersistent);
+begin
+  if Source is TControlScrollBar then
+  begin
+    Visible := TControlScrollBar(Source).Visible;
+    Range := TControlScrollBar(Source).Range;
+    Increment := TControlScrollBar(Source).Increment;
+    Position := TControlScrollBar(Source).Position;
+  end
+  else
+    inherited Assign(Source);
+end;
+
+function TControlScrollBar.GetN(Index: Integer): Integer;
+begin
+  case Index of
+    0: Result := ax_scroll_pos(FControl.Handle, Ord(FKind));
+    1: Result := ax_scroll_range(FControl.Handle, Ord(FKind));
+  else
+    Result := ax_scroll_increment(FControl.Handle, Ord(FKind));
+  end;
+end;
+
+procedure TControlScrollBar.SetN(Index, Value: Integer);
+begin
+  case Index of
+    0: ax_set_scroll_pos(FControl.Handle, Ord(FKind), Value);
+    1: ax_set_scroll_range(FControl.Handle, Ord(FKind), Value);
+  else
+    ax_set_scroll_increment(FControl.Handle, Ord(FKind), Value);
+  end;
+end;
+
+function TControlScrollBar.GetVisible: Boolean;
+begin
+  Result := ax_scroll_visible(FControl.Handle, Ord(FKind)) <> 0;
+end;
+
+procedure TControlScrollBar.SetVisible(Value: Boolean);
+begin
+  ax_set_scroll_visible(FControl.Handle, Ord(FKind), Ord(Value));
+end;
+
+function TControlScrollBar.IsScrollBarVisible: Boolean;
+begin
+  Result := ax_scroll_shown(FControl.Handle, Ord(FKind)) <> 0;
+end;
+
+{ TScrollBox }
+
+destructor TScrollBox.Destroy;
+begin
+  inherited Destroy;
+  FHorz.Free;
+  FVert.Free;
+end;
+
+function TScrollBox.GetBar(Index: Integer): TControlScrollBar;
+begin
+  if FHorz = nil then
+  begin
+    FHorz := TControlScrollBar.Create(Self, sbHorizontal);
+    FVert := TControlScrollBar.Create(Self, sbVertical);
+  end;
+  if Index = 0 then
+    Result := FHorz
+  else
+    Result := FVert;
+end;
+
+procedure TScrollBox.SetBar(Index: Integer; Value: TControlScrollBar);
+begin
+  GetBar(Index).Assign(Value);
+end;
+
+function TScrollBox.GetAutoScroll: Boolean;
+begin
+  Result := ax_auto_scroll(Handle) <> 0;
+end;
+
+procedure TScrollBox.SetAutoScroll(Value: Boolean);
+begin
+  ax_set_auto_scroll(Handle, Ord(Value));
+end;
+
+function TScrollBox.GetBorderStyle: TBorderStyle;
+begin
+  Result := TBorderStyle(Ord(NPInt(nmBevelOuter) <> 0));
+end;
+
+procedure TScrollBox.SetBorderStyle(Value: TBorderStyle);
+begin
+  NPSetInt(nmBevelOuter, Ord(Value = bsSingle));
+end;
+
+procedure TScrollBox.ScrollInView(AControl: TControl);
+begin
+  if AControl <> nil then
+    ax_scroll_in_view(AControl.NPHandle);
+end;
+
+procedure TScrollBox.ScrollBy(DeltaX, DeltaY: Integer);
+begin
+  HorzScrollBar.Position := HorzScrollBar.Position - DeltaX;
+  VertScrollBar.Position := VertScrollBar.Position - DeltaY;
+end;
 
 procedure NPModal(AOwner: TComponent; R: TModalResult);
 begin

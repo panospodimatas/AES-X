@@ -1,0 +1,24 @@
+AutoSize at first: yes
+wider: yes
+higher when wrapped: yes
+its place its own: yes
+1 1 TRUE FALSE FALSE
+2 2 FALSE TRUE Save && go
+FocusControl: yes
+1,1 2 2
+5,5 10 10
+8,8 16 16
+7,8 16 18
+A panel 1 0 FALSE FALSE TRUE 0 1 2 3 1 4
+FALSE FALSE -1 FALSE 0
+TRUE TRUE 2 TRUE 2
+one default: FALSE TRUE
+1 FALSE 1
+0 TRUE 0
+Cancel 2 TRUE FALSE 2
+no picture yet: yes
+32x16 2 -1 4 0
+5 0 2
+clicked S2
+One 1 TRUE FALSE FALSE FALSE
+TRUE FALSE TRUE

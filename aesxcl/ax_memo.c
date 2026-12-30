@@ -7,6 +7,7 @@
 #include <string.h>
 #include "ax_int.h"
 #include "aes_int.h"
+#include "look.h"
 
 struct memodata {
     OBJECT pt[1];
@@ -98,7 +99,10 @@ static void memo_draw(AxControl *c, short x, short y, short w, short h)
 {
     struct memodata *d = c->ud;
     int st = (ax_has_keys(c) ? AXS_FOCUSED : 0) | (ax_effectively_enabled(c) ? 0 : AXS_DISABLED);
-    ax_part(AXP_FIELD, st, x, y, w, h);
+    if (ax_more(c, AM_BORDER))              /* (A13: BorderStyle) */
+        ax_part(AXP_FIELD, st, x, y, w, h);
+    else
+        ax_fill(x, y, w, h, ax_pen(TC_WINDOW));
     place(c, d);
     short cx, cy, cw, ch;
     aes_objc_clip(&cx, &cy, &cw, &ch);
@@ -165,6 +169,7 @@ static int memo_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
     long n = edit_x_changes(d->pt, 0);
     if (n != c->changes) {
         c->changes = n;
+        ax_case_fix(c);
         ax_fire(c, EV_CHANGE);
     }
     if (d->sb_on)
@@ -337,6 +342,10 @@ void ax_set_scroll_bars(AxControl *c, int ss)
         ax_invalidate(c);
     }
 }
+
+int ax_want_tabs(const AxControl *c) { struct memodata *d = md(c); return d && d->want_tabs; }
+int ax_want_returns(const AxControl *c) { struct memodata *d = md(c); return d && d->want_returns; }
+int ax_scroll_bars(const AxControl *c) { struct memodata *d = md(c); return d ? d->ss : 0; }
 
 void ax_set_want_tabs(AxControl *c, int on)
 {

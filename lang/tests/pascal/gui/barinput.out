@@ -1,0 +1,18 @@
+scroll 2 70
+bar at 70
+scroll 2 60
+bar at 60
+scroll 1 61
+bar at 61
+changing from One TRUE
+changing from Two FALSE
+changing from Two TRUE
+may it?
+up-down 0 12 12
+may it?
+up-down 1 7 7
+tool Go FALSE
+tool Check TRUE
+tool Drop FALSE
+menu of the tool button
+picked An item

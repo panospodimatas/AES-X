@@ -62,10 +62,13 @@ static void pict_draw(struct pict *p, short x, short y, int w, int h, int dis)
 /* ---- data ---------------------------------------------------------------------------------------------------- */
 
 struct tooldata {
-    int bw, bh, captions;                   /* a tool bar's */
+    int bw, bh, captions, rows;             /* a tool bar's */
+    AxControl *drop;                        /* a tool button's DropDownMenu */
+    int in_arrow;                           /* the press was on its arrow */
     int style, down, grouped, group, allow_all_up, flat, kind, pressed;  /* a button's */
     struct pict glyph;                      /* a speed button's, a bitmap button's; an image's picture */
     int stretch, proportional, center;      /* an image's */
+    struct pict keyed;                      /* its picture with its Transparent colour clear */
 };
 
 static struct tooldata *td(const AxControl *c)
@@ -103,7 +106,7 @@ static void tool_init(AxControl *c)
 static void tool_fini(AxControl *c)
 {
     struct tooldata *d = c->ud;
-    pict_free(&d->glyph);
+    pict_free(&d->glyph), pict_free(&d->keyed);
     free(d);
 }
 
@@ -114,33 +117,58 @@ static int sep_width(const AxControl *c)
     return c->kind == AX_TOOLBUTTON && ((struct tooldata *)c->ud)->style >= AX_TBSSEPARATOR;
 }
 
+#define DROP_W  14                          /* tbsDropDown's arrow, at the button's right */
+
+static int btn_width(const AxControl *k, int bw)
+{
+    return sep_width(k) ? 8 : ((struct tooldata *)k->ud)->style == AX_TBSDROPDOWN ? bw + DROP_W : bw;
+}
+
 void ax_toolbar_layout(AxControl *bar)
 {
     struct tooldata *d = bar->ud;
     int x = 2, iw = 16, ih = 16;
     if (bar->images)
         ax_images_size(bar->images, &iw, &ih);
-    int bw = d->bw, bh = d->bh;
-    if (d->captions) {                      /* the picture over the caption: as wide as the widest caption */
+    int bw = d->bw, bh = d->bh, list = ax_more(bar, AM_LIST), y = 3, rows = 1, room = bar->width;
+    if (bar->parent && (bar->align == AX_ALTOP || bar->align == AX_ALBOTTOM)) {
+        int cx, cy, cw, ch;                 /* (the width it is about to have) */
+        ax_client_area(bar->parent, &cx, &cy, &cw, &ch);
+        room = cw;
+    }
+    if (d->captions) {                      /* the picture over the caption (List: before it): as wide as the widest */
         for (int i = 0; i < bar->nkids; i++)
             if (bar->kids[i]->kind == AX_TOOLBUTTON && !sep_width(bar->kids[i])) {
-                int tw = ax_text_width(bar->kids[i]->shown) + 12;
+                int tw = ax_text_width(bar->kids[i]->shown) + 12 + (list ? iw + 4 : 0);
                 if (tw > bw)
                     bw = tw;
             }
-        bh = ih + ax_line_height() + 10;
+        bh = list ? (d->bh > ih + 8 ? d->bh : ih + 8) : ih + ax_line_height() + 10;
     }
-    if (bar->height < bh + 6)
-        bar->height = bh + 6;
+    if (ax_more(bar, AM_WRAPABLE) && room > 0)      /* the rows its buttons take */
+        for (int i = 0, at = 2; i < bar->nkids; i++) {
+            AxControl *k = bar->kids[i];
+            if (!k->visible || AX_NONVISUAL(k->kind))
+                continue;
+            int w = k->kind == AX_TOOLBUTTON ? btn_width(k, bw) : k->width;
+            if (at > 2 && at + w > room)
+                rows++, at = 2;
+            at += w;
+        }
+    if (bar->height < rows * bh + 6 || (d->rows > 1 && rows != d->rows))
+        bar->height = rows * bh + 6;
+    d->rows = rows;
     for (int i = 0; i < bar->nkids; i++) {
         AxControl *k = bar->kids[i];
         if (!k->visible || AX_NONVISUAL(k->kind))
             continue;
         if (k->kind == AX_TOOLBUTTON) {
-            k->width = sep_width(k) ? 8 : bw;
+            k->width = btn_width(k, bw);
             k->height = bh;
         }
-        k->left = x, k->top = (bar->height - k->height) / 2;
+        if (rows > 1 && x > 2 && x + k->width > room)
+            x = 2, y += bh;
+        k->left = x, k->top = rows > 1 ? y + (bh - k->height) / 2 : (bar->height - k->height) / 2;
         x += k->width;
         k->base_w = -1;                     /* (placed by the bar, not by anchors) */
     }
@@ -148,12 +176,55 @@ void ax_toolbar_layout(AxControl *bar)
 
 static void bar_draw(AxControl *c, short x, short y, short w, short h)
 {
-    (void)c;
-    ax_fill(x, y, w, h, ax_pen(TC_PAPER));
-    ax_fill(x, (short)(y + h - 1), w, 1, ax_pen(TC_LIGHT));
+    int e = ax_more(c, AM_EDGES);
+    short a = ax_pen(TC_DARK), b = ax_pen(TC_LIGHT);
+    ax_fill(x, y, w, h, c->own_back && c->back_color != AX_CLNONE ? ax_rgb_pen(c->back_color) : ax_pen(TC_PAPER));
+    if (e < 0) {
+        ax_fill(x, (short)(y + h - 1), w, 1, b);
+        return;
+    }
+    if (e & 1)                              /* EdgeBorders: a line and its light */
+        ax_fill(x, y, 1, h, a), ax_fill((short)(x + 1), y, 1, h, b);
+    if (e & 2)
+        ax_fill(x, y, w, 1, a), ax_fill(x, (short)(y + 1), w, 1, b);
+    if (e & 4)
+        ax_fill((short)(x + w - 2), y, 1, h, a), ax_fill((short)(x + w - 1), y, 1, h, b);
+    if (e & 8)
+        ax_fill(x, (short)(y + h - 2), w, 1, a), ax_fill(x, (short)(y + h - 1), w, 1, b);
 }
 
 const struct ax_class ax_toolbar_class = { tool_init, tool_fini, bar_draw, NULL, NULL, NULL, NULL, 0 };
+
+/* a glyph of NumGlyphs pictures side by side: the one for the state -- up, disabled, clicked, down -- at (x, y) */
+static void glyph_draw(AxControl *c, struct pict *g, short x, short y, int w, int h, int dis)
+{
+    struct tooldata *d = c->ud;
+    int n = ax_more(c, AM_NUMGLYPHS);
+    if (n <= 1) {
+        pict_draw(g, x, y, w, h, dis);
+        return;
+    }
+    int at = dis ? 1 : d->pressed && n > 2 ? 2 : d->down && n > 3 ? 3 : 0;
+    uint32_t *px = malloc((size_t)w * h * sizeof(uint32_t));
+    for (int i = 0; i < h; i++)
+        memcpy(px + (size_t)i * w, g->px + (size_t)i * g->w + (size_t)at * w, (size_t)w * sizeof(uint32_t));
+    ax_look_image(px, w, h, x, y, 0);
+    free(px);
+}
+
+/* Delphi's glyphs: a picture with no transparency of its own is seen through where it has its bottom left corner's
+ * colour */
+void ax_glyph_key(uint32_t *px, int w, int h)
+{
+    size_t n = (size_t)w * h;
+    for (size_t i = 0; i < n; i++)
+        if (px[i] >> 24 != 255)
+            return;
+    uint32_t key = px[(size_t)(h - 1) * w];
+    for (size_t i = 0; i < n; i++)
+        if (px[i] == key)
+            px[i] = 0;
+}
 
 /* ---- the buttons: a tool button, a speed button, a bitmap button ----------------------------------------------- */
 
@@ -181,6 +252,12 @@ static void button_face(AxControl *c, short x, short y, short w, short h)
             ax_part(AXP_TOOL_BUTTON, (dis ? AXS_DISABLED : 0) | (d->pressed ? AXS_PRESSED : 0) | (hot ? AXS_HOT : 0) |
                                      (d->down ? AXS_SELECTED : 0), x, y, w, h);
     }
+    if (c->kind == AX_TOOLBUTTON && d->style == AX_TBSDROPDOWN && w > DROP_W) {
+        w -= DROP_W;
+        if (hot || pressed)
+            ax_fill((short)(x + w), (short)(y + 3), 1, (short)(h - 6), ax_pen(TC_DARK));
+        ax_arrow((short)(x + w + 1), y, DROP_W - 1, h, AXS_DOWN, ink);
+    }
     /* the picture and the caption: side by side (a bitmap button, a speed button), or the picture over the
      * caption (a tool bar's with ShowCaptions) */
     int iw = 0, ih = 0, off = pressed && c->kind != AX_TOOLBUTTON ? 1 : 0;
@@ -189,24 +266,39 @@ static void button_face(AxControl *c, short x, short y, short w, short h)
     if (imgs && index >= 0)
         ax_images_size(imgs, &iw, &ih);
     else if (g->px)
-        iw = g->w, ih = g->h;
+        iw = g->w / (ax_more(c, AM_NUMGLYPHS) > 1 ? ax_more(c, AM_NUMGLYPHS) : 1), ih = g->h;
     const char *cap = c->shown;
     int show_cap = cap[0] && (c->kind != AX_TOOLBUTTON || (c->parent && ((struct tooldata *)c->parent->ud)->captions));
-    if (c->kind == AX_TOOLBUTTON && show_cap) {
+    if (c->kind == AX_TOOLBUTTON && show_cap && !ax_more(c->parent, AM_LIST)) {
         short ix = (short)(x + (w - iw) / 2 + off), iy = (short)(y + 4 + off);
         if (imgs && index >= 0)
             ax_images_draw(imgs, index, ix, iy, dis);
         ax_draw_text_in(x, (short)(iy + ih + 2), w, (short)ax_line_height(), cap, ink, AX_TACENTER);
         return;
     }
-    int tw = show_cap ? ax_text_width(cap) : 0, gap = iw && tw ? 4 : 0;
-    short ix = (short)(x + (w - iw - gap - tw) / 2 + off), iy = (short)(y + (h - ih) / 2 + off);
+    /* Layout: the picture at the caption's left, right, over or under it, Spacing between them (-1: as much on each
+     * side); Margin from the button's edge (-1: both in the middle) */
+    int lay = ax_more(c, AM_GLYPHLAYOUT), margin = ax_more(c, AM_MARGIN), gap = iw && show_cap ? ax_more(c, AM_SPACING) : 0;
+    int tw = w - 8, th = 0, upright = lay >= 2;
+    if (show_cap)
+        ax_text_box_size(c, 0, &tw, &th);
+    else
+        tw = 0;
+    int room = upright ? h : w, a = upright ? ih : iw, b = upright ? th : tw;
+    if (gap < 0)
+        gap = margin < 0 ? (room - a - b) / 3 : (room - margin - a - b) / 2;
+    if (gap < 0)
+        gap = 0;
+    int first = margin < 0 ? (room - a - gap - b) / 2 : lay & 1 ? room - margin - a - gap - b : margin;
+    int ga = lay & 1 ? first + b + gap : first, ta = lay & 1 ? first : first + a + gap;
+    short ix = (short)(x + (upright ? (w - iw) / 2 : ga) + off), iy = (short)(y + (upright ? ga : (h - ih) / 2) + off);
     if (imgs && index >= 0)
         ax_images_draw(imgs, index, ix, iy, dis);
     else if (g->px)
-        pict_draw(g, ix, iy, iw, ih, dis);
+        glyph_draw(c, g, ix, iy, iw, ih, dis);
     if (show_cap)
-        ax_draw_text_in((short)(ix + iw + gap), (short)(y + off), (short)tw, h, cap, ink, AX_TALEFTJUSTIFY);
+        ax_text_box(c, (short)(x + (upright ? (w - tw) / 2 : ta) + off), (short)(y + (upright ? ta : (h - th) / 2) + off), (short)tw,
+                    (short)th, AX_TALEFTJUSTIFY, 0, 0, ax_ink_of(c));
     if (foc)
         ax_focus_rect((short)(x + 3), (short)(y + 3), (short)(w - 6), (short)(h - 6));
 }
@@ -224,6 +316,22 @@ static void button_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
     if (c->kind == AX_TOOLBUTTON && d->style >= AX_TBSSEPARATOR)
         return;
     int inside = x >= 0 && y >= 0 && x < c->width && y < c->height;
+    if (ev == AXM_DOWN)
+        d->in_arrow = d->style == AX_TBSDROPDOWN && x >= c->width - DROP_W;
+    if (ev == AXM_DOWN && c->kind == AX_TOOLBUTTON && d->drop && (d->style != AX_TBSDROPDOWN || d->in_arrow)) {
+        short sx, sy;                       /* its menu under it, as it is pressed */
+        ax_abs_xy(c, &sx, &sy);
+        d->pressed = 1;
+        ax_invalidate(c);
+        ax_popup(d->drop, sx, sy + c->height);
+        if (ax_alive(c)) {
+            d->pressed = 0, d->in_arrow = -1;
+            ax_invalidate(c);
+        }
+        return;
+    }
+    if (d->in_arrow == -1 && c->kind == AX_TOOLBUTTON)     /* (the press was the menu's) */
+        return;
     if (ev == AXM_DOWN || ev == AXM_HOLD) {
         if (d->pressed != inside) {
             d->pressed = inside;
@@ -330,6 +438,13 @@ static void image_draw(AxControl *c, short x, short y, short w, short h)
     struct pict *p = &d->glyph;
     if (!p->px)
         return;
+    if (ax_more(c, AM_TRANSPARENT)) {
+        if (!d->keyed.px) {
+            pict_set(&d->keyed, p->px, p->w, p->h);
+            ax_glyph_key(d->keyed.px, p->w, p->h);
+        }
+        p = &d->keyed;
+    }
     int pw = p->w, ph = p->h;
     if (d->stretch) {
         if (d->proportional) {              /* as large as fits, its shape kept */
@@ -357,6 +472,19 @@ static void image_draw(AxControl *c, short x, short y, short w, short h)
 const struct ax_class ax_image_class = { tool_init, tool_fini, image_draw, NULL, NULL, NULL, NULL, 0 };
 
 /* ---- the calls ------------------------------------------------------------------------------------------------ */
+
+void ax_set_drop_down_menu(AxControl *c, AxControl *menu)
+{
+    struct tooldata *d = td(c);
+    if (d && c->kind == AX_TOOLBUTTON)
+        d->drop = menu;
+}
+
+AxControl *ax_drop_down_menu(const AxControl *c)
+{
+    struct tooldata *d = td(c);
+    return d ? d->drop : NULL;
+}
 
 void ax_set_button_style(AxControl *c, int style)
 {
@@ -402,12 +530,36 @@ void ax_set_show_captions(AxControl *c, int on)
     }
 }
 
+/* its picture is another: AutoSize takes its size */
+static void picture_new(AxControl *c)
+{
+    struct tooldata *d = c->ud;
+    pict_free(&d->keyed);
+    if (c->kind == AX_IMAGE && c->auto_size && d->glyph.px && (c->width != d->glyph.w || c->height != d->glyph.h))
+        ax_set_bounds(c, c->left, c->top, d->glyph.w, d->glyph.h);
+    else
+        ax_invalidate(c);
+}
+
+void ax_image_again(AxControl *c)
+{
+    if (td(c))
+        picture_new(c);
+}
+
+int ax_button_width(const AxControl *c) { struct tooldata *d = td(c); return d ? d->bw : 0; }
+int ax_button_height(const AxControl *c) { struct tooldata *d = td(c); return d ? d->bh : 0; }
+int ax_show_captions(const AxControl *c) { struct tooldata *d = td(c); return d && d->captions; }
+int ax_button_style(const AxControl *c) { struct tooldata *d = td(c); return d ? d->style : 0; }
+int ax_grouped(const AxControl *c) { struct tooldata *d = td(c); return d && d->grouped; }
+int ax_allow_all_up(const AxControl *c) { struct tooldata *d = td(c); return d && d->allow_all_up; }
+
 int ax_set_glyph(AxControl *c, const char *path)
 {
     struct tooldata *d = td(c);
     if (!d || !pict_load(&d->glyph, path))
         return 0;
-    ax_invalidate(c);
+    picture_new(c);
     return 1;
 }
 
@@ -416,7 +568,7 @@ void ax_set_glyph_rgba(AxControl *c, const uint32_t *px, int w, int h)
     struct tooldata *d = td(c);
     if (d) {
         pict_set(&d->glyph, px, w, h);
-        ax_invalidate(c);
+        picture_new(c);
     }
 }
 

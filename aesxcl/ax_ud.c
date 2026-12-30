@@ -84,9 +84,9 @@ short ax_ud_draw(PARMBLK *pb)
         ax_clip_pop();
     } else if (c && c->kind == AX_FORM) {
         ax_surface_draw(c, pb->pb_x, pb->pb_y, pb->pb_w, pb->pb_h);
-    } else if (c && c->kind == AX_LABEL && c->word_wrap) {
+    } else if (c && ax_more_drawn(c)) {
         ax_clip_push(pb->pb_x, pb->pb_y, pb->pb_w, pb->pb_h);
-        ax_label_wrap_draw(c, pb->pb_x, pb->pb_y);
+        ax_more_draw(c, pb->pb_x, pb->pb_y, pb->pb_w, pb->pb_h);
         ax_clip_pop();
     }
     return 0;
@@ -398,6 +398,13 @@ void ax_set_max(AxControl *c, int v)
     else if (r) range_set(c, r->min, v, r->pos);
 }
 
+int ax_track_page(const AxControl *c)
+{
+    struct ax_sb *s = sb_of(c);
+    struct ax_range *r = ax_range_of(c);
+    return s ? s->page : r ? r->page : 0;
+}
+
 void ax_set_page_size(AxControl *c, int v)
 {
     struct ax_sb *s = sb_of(c);
@@ -458,6 +465,8 @@ int ax_position(const AxControl *c)
 {
     struct ax_sb *s = sb_of(c);
     struct ax_range *r = ax_range_of(c);
+    if (c && c->kind == AX_UPDOWN && r)
+        return ax_updown_pos((AxControl *)c);
     return s ? sb_pos(s) : r ? r->pos : 0;
 }
 
@@ -500,7 +509,7 @@ int ax_strings_insert(struct ax_strings *l, int i, const char *s)
     if (l->n == l->cap) {
         l->cap = l->cap ? l->cap * 2 : 16;
         l->s = realloc(l->s, (size_t)l->cap * sizeof(*l->s));
-        l->fl = realloc(l->fl, (size_t)l->cap);
+        l->fl = realloc(l->fl, (size_t)l->cap * sizeof(*l->fl));
         l->obj = realloc(l->obj, (size_t)l->cap * sizeof(*l->obj));
         if (l->data)
             l->data = realloc(l->data, (size_t)l->cap * sizeof(*l->data));
@@ -508,7 +517,7 @@ int ax_strings_insert(struct ax_strings *l, int i, const char *s)
     if (i < 0 || i > l->n)
         i = l->n;
     memmove(&l->s[i + 1], &l->s[i], (size_t)(l->n - i) * sizeof(*l->s));
-    memmove(&l->fl[i + 1], &l->fl[i], (size_t)(l->n - i));
+    memmove(&l->fl[i + 1], &l->fl[i], (size_t)(l->n - i) * sizeof(*l->fl));
     memmove(&l->obj[i + 1], &l->obj[i], (size_t)(l->n - i) * sizeof(*l->obj));
     if (l->data) {
         memmove(&l->data[i + 1], &l->data[i], (size_t)(l->n - i) * sizeof(*l->data));
@@ -529,7 +538,7 @@ void ax_strings_delete(struct ax_strings *l, int i)
     if (l->obj[i] && l->free_obj)
         l->free_obj(l->obj[i]);
     memmove(&l->s[i], &l->s[i + 1], (size_t)(l->n - i - 1) * sizeof(*l->s));
-    memmove(&l->fl[i], &l->fl[i + 1], (size_t)(l->n - i - 1));
+    memmove(&l->fl[i], &l->fl[i + 1], (size_t)(l->n - i - 1) * sizeof(*l->fl));
     memmove(&l->obj[i], &l->obj[i + 1], (size_t)(l->n - i - 1) * sizeof(*l->obj));
     if (l->data)
         memmove(&l->data[i], &l->data[i + 1], (size_t)(l->n - i - 1) * sizeof(*l->data));

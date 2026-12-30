@@ -55,6 +55,21 @@ enum
     NPG_E_ACTIVEFORM = 121,                 /* another form is on top (npg_active_form), another control has the keys */
     NPG_E_ACTIVECONTROL = 122,
     NPG_E_HINT = 123,                       /* the mouse is where another Hint is (npg_hint_here) */
+    NPG_E_DRAWITEM = 124,                   /* a list's row (npg_canvas_begin: the column its index, the row its state) */
+    NPG_E_MEASUREITEM = 125,                /* key is int32_t[2]: the index, its height (the answer) */
+    NPG_E_DROPDOWN = 126,                   /* a combo box's list */
+    NPG_E_CLOSEUP = 127,
+    NPG_E_SCROLL = 128,                     /* a scroll bar's, as it moves */
+    NPG_E_MOVED = 129,                      /* a splitter's, moved */
+    NPG_E_CANRESIZE = 130,                  /* ... may it: key is int32_t[2]: the size, the answer */
+    NPG_E_CHANGING = 131,                   /* a tab control's, may the user: key is int32_t[2]: 0, the answer */
+    NPG_E_WHEEL = 132,                      /* the mouse's wheel: key is int32_t[5]: lines, x, y, shift, the answer: taken */
+    NPG_E_MOUSEENTER = 133,
+    NPG_E_MOUSELEAVE = 134,
+    NPG_E_ACTIVATE = 135,                   /* a form's */
+    NPG_E_DEACTIVATE = 136,
+    NPG_E_SHOW = 137,                       /* a page's */
+    NPG_E_HIDE = 138,
     NPG_E_GRIDQUERY = 112                   /* a grid's: key is int32_t[4]: AX_GQ*, the column, the row, the answer */
 };
 
@@ -117,6 +132,7 @@ void *npg_bind_alone(GxStr word, void *obj);
 void *npg_bind_sheet(void *pages, int32_t index, void *obj);    /* (A13 V7) an .xfm's page, first asked for */
 void *npg_sheet(void *pages, int32_t index);        /* its object; index < 0: the page that shows */
 int32_t npg_sheet_index(void *sheet);
+void npg_sheet_move(void *sheet, int32_t index);
 void npg_unbind(void *bind);
 enum { NPG_GET = 1, NPG_SET = 2, NPG_CALL = 3 };
 int32_t npg_member(void *bind, GxStr name, int32_t op, const void *args, int32_t nargs, void *out);
@@ -173,6 +189,8 @@ int32_t npc_load(void *canvas, GxStr path);
 int32_t npc_load_memory(void *canvas, const void *data, int32_t size);
 int32_t npc_save(void *canvas, GxStr path);
 void npc_assign(void *canvas, void *source);
+void npg_draws_items(void *bind, int32_t on, int32_t measures);  /* a list's OnDrawItem, OnMeasureItem */
+void npg_glyph(void *ctl, void *canvas, int32_t set);    /* a button's Glyph from the canvas, or into it */
 void npg_canvas_attach(void *bind, void *canvas);
 int32_t npg_canvas_begin(void *bind, int32_t *col, int32_t *row, int32_t *rect);
 void npg_canvas_end(void *bind);

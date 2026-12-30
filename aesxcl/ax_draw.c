@@ -148,7 +148,7 @@ void ax_focus_rect(short x, short y, short w, short h)
     (void)vh;
 }
 
-static void edges(short x, short y, short w, short h, int sunk)
+void ax_edges_draw(short x, short y, short w, short h, int sunk)
 {
     short lit = ax_pen(TC_LIGHT), dark = ax_pen(TC_DARK);
     ax_fill(x, y, w, 1, sunk ? dark : lit);
@@ -218,7 +218,7 @@ void ax_part(int part, int st, short x, short y, short w, short h)
     case AXP_TOOL_BUTTON:
         if (part == AXP_TRACK_THUMB || hot || prs || (st & AXS_SELECTED)) {
             ax_fill(x, y, w, h, ax_pen(prs || (st & AXS_SELECTED) ? TC_BUTTON_SELECTED : TC_BUTTON));
-            edges(x, y, w, h, prs || (st & AXS_SELECTED));
+            ax_edges_draw(x, y, w, h, prs || (st & AXS_SELECTED));
         }
         break;
     case AXP_TREE_GLYPH: {
@@ -248,7 +248,7 @@ void ax_part(int part, int st, short x, short y, short w, short h)
     case AXP_PUSHBUTTON:
         ax_fill(x, y, w, h, ax_pen(prs ? TC_BUTTON_SELECTED : TC_BUTTON));
         ax_frame(x, y, w, h, ax_pen((st & AXS_SELECTED) ? TC_BUTTON_DEFAULT_FRAME : TC_BUTTON_FRAME));
-        edges((short)(x + 1), (short)(y + 1), (short)(w - 2), (short)(h - 2), prs);
+        ax_edges_draw((short)(x + 1), (short)(y + 1), (short)(w - 2), (short)(h - 2), prs);
         break;
     case AXP_CHECKBOX:
         ax_fill(x, y, w, h, ax_pen(TC_WINDOW));

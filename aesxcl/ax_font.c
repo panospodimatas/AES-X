@@ -217,7 +217,7 @@ static int obfont(void *tree, short obj, struct aes_obfont *f)
         }
         any = 1;
     }
-    if (c->own_back && c->back_color != AX_CLNONE) {
+    if (c->own_back && c->back_color != AX_CLNONE && !ax_more(c, AM_TRANSPARENT)) {
         f->back = ax_rgb_pen(c->back_color);
         f->back_rgb = (long)ax_rgb(c->back_color);
         any = 1;
@@ -345,7 +345,8 @@ uint32_t ax_ctl_color(const AxControl *c)
 {
     if (c && c->own_back)
         return c->back_color;
-    return c && (c->kind == AX_EDIT || c->kind == AX_MEMO || c->kind == AX_LISTBOX) ? AX_CLWINDOW : AX_CLBTNFACE;
+    return c && (c->kind == AX_EDIT || c->kind == AX_MEMO || c->kind == AX_LISTBOX ||
+                 c->kind == AX_CHECKLISTBOX || c->kind == AX_COMBOBOX || c->kind == AX_LISTVIEW || c->kind == AX_TREEVIEW) ? AX_CLWINDOW : AX_CLBTNFACE;
 }
 
 /* an editor object's font and colours: its control's (an edit's, a memo's) */

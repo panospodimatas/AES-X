@@ -305,7 +305,7 @@ static void describe(struct buf *b, const AxControl *c)
             put(b, "]", 1);
         }
         if (c->kind == AX_COMBOBOX)
-            kstr(b, "style", ax_style(c) == AX_CSDROPDOWNLIST ? "csDropDownList" : "csDropDown");
+            kstr(b, "style", ax_style(c) >= AX_CSDROPDOWNLIST ? "csDropDownList" : "csDropDown");
         break;
     }
     case AX_TRACKBAR:
@@ -683,7 +683,7 @@ int ax_act(const char *path, const char *action, const char *value)
     if (!strcmp(action, "set_text")) {      /* typed into an edit field, a memo, an editable combo box */
         if ((c->kind != AX_EDIT && c->kind != AX_MEMO && c->kind != AX_COMBOBOX) || c->read_only)
             return AX_ACT_BADACTION;
-        if (c->kind == AX_COMBOBOX && ax_style(c) == AX_CSDROPDOWNLIST)
+        if (c->kind == AX_COMBOBOX && ax_style(c) >= AX_CSDROPDOWNLIST)
             return AX_ACT_BADACTION;
         ax_set_text(c, value);
         return AX_ACT_OK;

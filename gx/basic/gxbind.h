@@ -37,6 +37,8 @@ void gxbind_init(GxBind *b, const GxCtlDef *d, void *base, AxControl *form, GxFi
 /* a control a program makes, no form's yet (gxPascal's: its Parent puts it on one); 0: not a control's word */
 void gxbind_sheet(GxBind *b, AxControl *sheet, GxFire fire, void *data);    /* a page control's page; NULL: a new one */
 AxControl *gxbind_nowhere_sheet(void);      /* ... and where those of no page control are */
+AxControl *gxbind_nowhere_tools(void);      /* ... and tool buttons */
+void gxbind_tool(GxBind *b, AxControl *button, GxFire fire, void *data);
 AxControl *gxbind_nowhere(void);            /* where those with no Parent are: a form never shown */
 int gxbind_new(GxBind *b, const char *word, GxFire fire, void *data);
 void gxbind_made(GxBind *b, const GxCtlDef *d, AxControl *c, GxFire fire, void *data);

@@ -426,6 +426,7 @@ enum { SH_RECT, SH_SQUARE, SH_OVAL, SH_CIRCLE, SH_ROUNDRECT, SH_ROUNDSQUARE };
 struct shapedata {
     int lx, ly, button;                     /* (the paint box's, in its order: struct paintdata) */
     int shape, pen_w, fill_style, back_style;   /* fill_style: VB6's FillStyle (0 solid, 1 none); back_style 1 opaque */
+    int pen_style, brush_style;             /* Delphi's TPenStyle (5 clear), TBrushStyle (1 clear; the hatches: solid) */
     uint32_t pen, brush, back;
 };
 
@@ -454,13 +455,24 @@ static void shape_draw(AxControl *c, short x, short y, short w, short h)
         int m = w < h ? w : h;
         sx = x + (w - m) / 2, sy = y + (h - m) / 2, sw = sh = m;
     }
-    int solid = d->fill_style == 0, pw = d->pen_w < 0 ? 0 : d->pen_w;
+    int solid = d->fill_style == 0, pw = d->pen_w < 0 || d->pen_style == 5 ? 0 : d->pen_w;
+    static const short dashes[] = { 1, 5, 3, 4, 6, 1, 1 };  /* the VDI's: 3 dots, 4 dash dot, 5 dashes, 6 dash dot dot */
+    short dash = d->pen_w <= 1 ? dashes[d->pen_style] : 1;  /* (a wide pen is solid, as Windows's) */
     short brush = pen_of(d->brush), pen = pen_of(d->pen);
     switch (d->shape) {
     case SH_RECT:
     case SH_SQUARE:
         if (solid)
             ax_fill((short)sx, (short)sy, (short)sw, (short)sh, brush);
+        if (pw && dash != 1) {
+            short p[10] = { (short)sx, (short)sy, (short)(sx + sw - 1), (short)sy, (short)(sx + sw - 1), (short)(sy + sh - 1),
+                            (short)sx, (short)(sy + sh - 1), (short)sx, (short)sy };
+            line_style(vh, pen, 1);
+            vsl_type(vh, dash);
+            v_pline(vh, 5, p);
+            vsl_type(vh, 1);
+            break;
+        }
         for (int k = 0; k < pw && 2 * k < sw && 2 * k < sh; k++)
             ax_frame((short)(sx + k), (short)(sy + k), (short)(sw - 2 * k), (short)(sh - 2 * k), pen);
         break;
@@ -472,10 +484,12 @@ static void shape_draw(AxControl *c, short x, short y, short w, short h)
             v_rfbox(vh, p);
         }
         line_style(vh, pen, 1);
+        vsl_type(vh, dash);
         for (int k = 0; k < pw && 2 * k < sw && 2 * k < sh; k++) {
             short q[4] = { (short)(p[0] + k), (short)(p[1] + k), (short)(p[2] - k), (short)(p[3] - k) };
             v_rbox(vh, q);
         }
+        vsl_type(vh, 1);
         break;
     }
     default: {                              /* an oval, a circle */
@@ -485,8 +499,10 @@ static void shape_draw(AxControl *c, short x, short y, short w, short h)
             v_ellipse(vh, cx, cy, rx, ry);
         }
         line_style(vh, pen, 1);
+        vsl_type(vh, dash);
         for (int k = 0; k < pw && k < rx && k < ry; k++)
             v_ellarc(vh, cx, cy, (short)(rx - k), (short)(ry - k), 0, 3600);
+        vsl_type(vh, 1);
         break;
     }
     }
@@ -1249,12 +1265,25 @@ static void rg_click(AxControl *s, void *data)
     ax_fire((AxControl *)data, EV_CLICK);
 }
 
+/* a TDateTime's day as yyyymmdd; 0 none */
+static int day_ymd(long long day)
+{
+    long long z = day - 25569 + 719468, era = (z >= 0 ? z : z - 146096) / 146097;     /* (25569: 1970-01-01) */
+    int doe = (int)(z - era * 146097), yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    int doy = doe - (365 * yoe + yoe / 4 - yoe / 100), mp = (5 * doy + 2) / 153;
+    int d = doy - (153 * mp + 2) / 5 + 1, m = mp < 10 ? mp + 3 : mp - 9;
+    long long y = yoe + era * 400 + (m <= 2);
+    return y < 1 || y > 9999 ? 0 : (int)y * 10000 + m * 100 + d;
+}
+
 static void rg_layout(AxControl *g)
 {
     int lh = ax_line_height() + 6;
     int w = g->width - 20, top = ax_line_height() + 2;     /* (below its caption) */
+    int cols = ax_more(g, AM_COLUMNS) > 1 ? ax_more(g, AM_COLUMNS) : 1, rows = (g->nkids + cols - 1) / cols;    /* (down, then across) */
+    w /= cols;
     for (int i = 0; i < g->nkids; i++)
-        ax_set_bounds(g->kids[i], 8, top + i * lh, w < 20 ? 20 : w, lh - 4);
+        ax_set_bounds(g->kids[i], 8 + i / (rows ? rows : 1) * w, top + i % (rows ? rows : 1) * lh, w < 20 ? 20 : w, lh - 4);
 }
 
 static void rg_items(AxControl *g, const char *text)
@@ -1573,7 +1602,7 @@ AxControl *ax_create_component(const char *class_name, AxControl *parent, const 
         ax_layout_init(c, 1, 1);
         break;
     case VAR_SCROLLBOX:
-        ax_set_bevel_outer(c, AX_BVLOWERED);
+        ax_scroll_box(c);
         break;
     case VAR_PICTUREBOX:
         if (c->cls && c->cls->fini)
@@ -1917,6 +1946,135 @@ static int shadow_int(AxControl *c, const char *m, const AxValue *in, AxValue *o
     return AX_MEMBER_OK;
 }
 
+/* (A13) the members of ax_more.c: of the kinds KD, a number, or a word of its words; and those nothing here shows, kept
+ * as they are said (dflt: what they are till then) */
+#define KD(k) (1ull << (k))
+#define KD_TEXT (KD(AX_EDIT) | KD(AX_MEMO))
+#define KD_LIST (KD(AX_LISTBOX) | KD(AX_CHECKLISTBOX))
+#define KD_TABS (KD(AX_TABCONTROL) | KD(AX_PAGECONTROL))
+#define KD_GRIDS (KD(AX_STRINGGRID) | KD(AX_DRAWGRID))
+#define KD_DATES (KD(AX_MONTHCALENDAR) | KD(AX_DATETIMEPICKER))
+#define KD_SEEN ((1ull << AX_TIMER) - 1)
+static int more_prop(AxControl *c, const char *m, const AxValue *in, AxValue *out)
+{
+    static const struct { const char *n; int which; const char *words; unsigned long long kinds; } t[] = {
+        { "Layout", AM_LAYOUT, "top|center|bottom", KD(AX_LABEL) },
+        { "VerticalAlignment", AM_LAYOUT, "aligntop|verticalcenter|alignbottom", KD(AX_PANEL) },
+        { "Transparent", AM_TRANSPARENT, NULL, KD(AX_LABEL) },
+        { "ShowAccelChar", AM_SHOWACCEL, NULL, KD(AX_LABEL) },
+        { "BevelInner", AM_BEVELINNER, "none|lowered|raised|space", KD(AX_PANEL) },
+        { "BevelWidth", AM_BEVELWIDTH, NULL, KD(AX_PANEL) },
+        { "BorderWidth", AM_BORDERWIDTH, NULL, KD(AX_PANEL) },
+        { "BorderStyle", AM_BORDER, "none|single", KD(AX_PANEL) | KD_TEXT | KD_LIST },
+        { "AutoSelect", AM_AUTOSELECT, NULL, KD(AX_EDIT) },
+        { "CharCase", AM_CHARCASE, "normal|uppercase|lowercase", KD_TEXT | KD(AX_COMBOBOX) },
+        { "NumbersOnly", AM_NUMBERSONLY, NULL, KD(AX_EDIT) },
+        { "AutoComplete", AM_AUTOCOMPLETE, NULL, KD(AX_COMBOBOX) },
+        { "ExtendedSelect", AM_EXTSELECT, NULL, KD_LIST },
+        { "Columns", AM_COLUMNS, NULL, KD(AX_LISTBOX) },
+        { "Style", AM_OWNERDRAW, "standard|ownerdrawfixed|ownerdrawvariable|virtual|virtualownerdraw", KD_LIST },
+        { "ShowCaption", AM_SHOWCAPTION, NULL, KD(AX_PANEL) },
+        { "TickMarks", AM_TICKMARKS, "bottomright|topleft|both", KD(AX_TRACKBAR) },
+        { "TickStyle", AM_TICKSTYLE, "none|auto|manual", KD(AX_TRACKBAR) },
+        { "SelStart", AM_SELSTART, NULL, KD(AX_TRACKBAR) }, { "SelEnd", AM_SELEND, NULL, KD(AX_TRACKBAR) },
+        { "State", AM_PBSTATE, "normal|error|paused", KD(AX_PROGRESSBAR) },
+        { "Thousands", AM_THOUSANDS, NULL, KD(AX_UPDOWN) },
+        { "AlignButton", AM_ALIGNLEFT, "right|left", KD(AX_UPDOWN) },
+        { "ArrowKeys", AM_ARROWKEYS, NULL, KD(AX_UPDOWN) },
+        { "Beveled", AM_BEVELED, NULL, KD(AX_SPLITTER) },
+        { "AutoSnap", AM_AUTOSNAP, NULL, KD(AX_SPLITTER) },
+        { "ResizeStyle", AM_LIVE, "none|line|update|pattern", KD(AX_SPLITTER) },
+        { "TabPosition", AM_TABPOS, "top|bottom|left|right", KD_TABS },
+        { "Style", AM_TABSTYLE, "tabs|buttons|flatbuttons", KD_TABS },
+        { "MultiLine", AM_MULTILINE, NULL, KD_TABS },
+        { "HotTrack", AM_HOTTRACK, NULL, KD_TABS },
+        { "TabHeight", AM_TABHEIGHT, NULL, KD_TABS }, { "TabWidth", AM_TABWIDTH, NULL, KD_TABS },
+        { "TabHidden", AM_TABHIDDEN, NULL, KD(AX_TABSHEET) },
+        { "Wrapable", AM_WRAPABLE, NULL, KD(AX_TOOLBAR) }, { "List", AM_LIST, NULL, KD(AX_TOOLBAR) },
+        { "EdgeBorders", AM_EDGES, NULL, KD(AX_TOOLBAR) },
+        { "MinDate", AM_MINDATE, NULL, KD_DATES }, { "MaxDate", AM_MAXDATE, NULL, KD_DATES },
+        { "EndDate", AM_ENDDATE, NULL, KD(AX_MONTHCALENDAR) }, { "MultiSelect", AM_MULTISELECT, NULL, KD(AX_MONTHCALENDAR) },
+        { "NoToday", AM_NOTODAY, NULL, KD_DATES }, { "NoTodayCircle", AM_NOTODAYCIRCLE, NULL, KD_DATES },
+        { "WeekNumbers", AM_WEEKNUMBERS, NULL, KD_DATES },
+        { "ShowCheckbox", AM_SHOWCHECK, NULL, KD(AX_DATETIMEPICKER) }, { "Unchecked", AM_UNCHECKED, NULL, KD(AX_DATETIMEPICKER) },
+        { "DateMode", AM_UPDOWN, "combobox|updown", KD(AX_DATETIMEPICKER) },
+        { "Transparent", AM_TRANSPARENT, NULL, KD(AX_IMAGE) },
+        { "ScrollBars", AM_GRIDBARS, "none|horizontal|vertical|both", KD_GRIDS },
+        { "GridLineWidth", AM_GRIDLINE, NULL, KD_GRIDS },
+        { "Padding.Left", AM_PADLEFT, NULL, KD_SEEN }, { "Padding.Top", AM_PADTOP, NULL, KD_SEEN },
+        { "Padding.Right", AM_PADRIGHT, NULL, KD_SEEN }, { "Padding.Bottom", AM_PADBOTTOM, NULL, KD_SEEN },
+        { "Layout", AM_GLYPHLAYOUT, "glyphleft|glyphright|glyphtop|glyphbottom", KD(AX_BITBTN) | KD(AX_SPEEDBUTTON) },
+        { "Margin", AM_MARGIN, NULL, KD(AX_BITBTN) | KD(AX_SPEEDBUTTON) },
+        { "Spacing", AM_SPACING, NULL, KD(AX_BITBTN) | KD(AX_SPEEDBUTTON) },
+        { "NumGlyphs", AM_NUMGLYPHS, NULL, KD(AX_BITBTN) | KD(AX_SPEEDBUTTON) },
+    };
+    static const struct { const char *n; int dflt; } kept[] = {
+        { "HideSelection", 1 }, { "AutoComplete", 1 }, { "AutoDropDown", 0 }, { "ParentBackground", 1 }, { "FullRepaint", 1 }, { "DoubleBuffered", 0 }, { "HelpContext", 0 }, { "BiDiMode", 0 }, { "Smooth", 0 }, { "Tracking", 1 }, { "IncrementalDisplay", 0 }, { "AutoHint", 0 }, { "ThumbLength", 20 },
+    };
+    /* Delphi's words for some of them */
+    static const struct { const char *n, *is; unsigned long long kinds; } nots[] = {
+        { "TabVisible", "TabHidden", KD(AX_TABSHEET) }, { "ShowToday", "NoToday", KD_DATES },
+        { "ShowTodayCircle", "NoTodayCircle", KD_DATES }, { "Checked", "Unchecked", KD(AX_DATETIMEPICKER) } };
+    unsigned long long kd = (unsigned)c->kind < 64 ? KD(c->kind) : 0;
+    for (size_t i = 0; i < sizeof(nots) / sizeof(nots[0]); i++)
+        if ((nots[i].kinds & kd) && ieq(m, nots[i].n)) {
+            AxValue v = { 0 };
+            if (in) {
+                v.type = AXV_INT, v.i = !v_bool(in);
+                return more_prop(c, nots[i].is, &v, NULL);
+            }
+            int r = more_prop(c, nots[i].is, NULL, &v);
+            out_bool(out, !v.i);
+            return r;
+        }
+    if (ieq(m, "EdgeBorders") && c->kind == AX_TOOLBAR && in && in->type == AXV_STR) {
+        ax_more_set(c, AM_EDGES, set_bits(in, "ebleft|ebtop|ebright|ebbottom", NULL));
+        return AX_MEMBER_OK;
+    }
+    for (size_t i = 0; i < sizeof(t) / sizeof(t[0]); i++) {
+        if (!(t[i].kinds & kd) || !ieq(m, t[i].n))
+            continue;
+        if (in) {
+            int v = t[i].words ? v_enum(in, t[i].words) : in->type == AXV_STR ? v_bool(in) : (int)v_int(in);
+            if (t[i].which == AM_MINDATE || t[i].which == AM_MAXDATE || t[i].which == AM_ENDDATE) {
+                int a = 0, b = 0, e = 0;    /* 20261230, "2026-12-30", or a TDateTime: 46386 */
+                if (in->type == AXV_STR)
+                    v = sscanf(v_str(in), "%d-%d-%d", &a, &b, &e) == 3 ? a * 10000 + b * 100 + e : 0;
+                else if (v < 1000000)
+                    v = v ? day_ymd(v) : 0;
+            }
+            if (v < 0 && (t[i].words || (t[i].which != AM_MARGIN && t[i].which != AM_SELSTART && t[i].which != AM_SELEND)))
+                return AX_MEMBER_BADVALUE;
+            ax_more_set(c, t[i].which, v);
+        } else {
+            int v = ax_more(c, t[i].which);
+            if (t[i].which == AM_AUTOCOMPLETE)      /* (not said: the VCL's True, but nothing is finished) */
+                v = v != 0;
+            if (v < 0 && t[i].words)        /* (not said: a panel's caption is in its middle, a panel has no border) */
+                v = t[i].which == AM_LAYOUT && c->kind == AX_PANEL ? 1 : t[i].which == AM_BORDER && c->kind != AX_PANEL ? 1 : 0;
+            if (t[i].words)
+                out_enum(out, v, t[i].words);
+            else
+                out_int(out, v);
+        }
+        return AX_MEMBER_OK;
+    }
+    for (size_t i = 0; kd && i < sizeof(kept) / sizeof(kept[0]); i++) {
+        if (!ieq(m, kept[i].n))
+            continue;
+        char s[24];
+        if (in) {
+            snprintf(s, sizeof(s), "%d", in->type == AXV_STR ? v_bool(in) : (int)v_int(in));
+            kept_set(c, kept[i].n, s);
+            return AX_MEMBER_KEPT;
+        }
+        snprintf(s, sizeof(s), "%d", kept[i].dflt);
+        out_int(out, strtol(kept_or(c, kept[i].n, s), NULL, 10));
+        return AX_MEMBER_OK;
+    }
+    return AX_MEMBER_NONE;
+}
+
 static int vcl_prop(AxControl *c, const char *m, const AxValue *in, AxValue *out)
 {
 #define IS(n) ieq(m, n)
@@ -1936,24 +2094,26 @@ static int vcl_prop(AxControl *c, const char *m, const AxValue *in, AxValue *out
         { "Position", ax_set_form_position, ax_form_position,
           "designed|default|defaultposonly|defaultsizeonly|screencenter|desktopcenter|mainformcenter|ownerformcenter", 1 },
         { "KeyPreview", ax_set_key_preview, NULL, NULL, 1 },
-        { "Style", ax_set_style, ax_style, "dropdown|simple|dropdownlist", 2 },
-        { "DropDownCount", ax_set_drop_down_count, NULL, NULL, 2 },
-        { "Sorted", ax_set_sorted, NULL, NULL, 3 },
+        { "Style", ax_set_style, ax_style, "dropdown|simple|dropdownlist|ownerdrawfixed|ownerdrawvariable", 2 },
+        { "DropDownCount", ax_set_drop_down_count, ax_drop_down_count, NULL, 2 },
+        { "DroppedDown", ax_set_dropped_down, ax_dropped_down, NULL, 2 },
+        { "Sorted", ax_set_sorted, ax_sorted, NULL, 3 },
         { "ItemHeight", ax_set_item_height, ax_item_height, NULL, 3 },
         { "TopIndex", ax_set_top_index, ax_top_index, NULL, 3 },
         { "Orientation", ax_set_orientation, ax_orientation, "horizontal|vertical", 4 },
-        { "Frequency", ax_set_frequency, NULL, NULL, 4 },
-        { "Increment", ax_set_increment, NULL, NULL, 4 },
-        { "Wrap", ax_set_wrap, NULL, NULL, 4 },
-        { "LineSize", ax_set_line_size, NULL, NULL, 4 },
-        { "PageSize", ax_set_page_size, NULL, NULL, 4 },
+        { "Frequency", ax_set_frequency, ax_frequency, NULL, 4 },
+        { "Increment", ax_set_increment, ax_increment, NULL, 4 },
+        { "Wrap", ax_set_wrap, ax_wrap, NULL, 4 },
+        { "LineSize", ax_set_line_size, ax_line_size, NULL, 4 },
+        { "PageSize", ax_set_page_size, ax_track_page, NULL, 4 },
         { "SmallChange", ax_set_small_change, ax_small_change, NULL, 4 },
         { "LargeChange", ax_set_large_change, ax_large_change, NULL, 4 },
-        { "Step", ax_set_step, NULL, NULL, 4 },
+        { "Step", ax_set_step, ax_step, NULL, 4 },
+        { "MinSize", ax_set_min_size, ax_min_size, NULL, 14 },
         { "Down", ax_set_down, ax_down, NULL, 5 },
         { "GroupIndex", ax_set_group_index, NULL, NULL, 5 },
-        { "Grouped", ax_set_grouped, NULL, NULL, 5 },
-        { "AllowAllUp", ax_set_allow_all_up, NULL, NULL, 5 },
+        { "Grouped", ax_set_grouped, ax_grouped, NULL, 5 },
+        { "AllowAllUp", ax_set_allow_all_up, ax_allow_all_up, NULL, 5 },
         { "Flat", ax_set_flat, NULL, NULL, 5 },
         { "ViewStyle", ax_set_view_style, NULL, "icon|smallicon|list|report", 6 },
         { "RowSelect", ax_set_row_select, NULL, NULL, 6 },
@@ -1963,12 +2123,15 @@ static int vcl_prop(AxControl *c, const char *m, const AxValue *in, AxValue *out
         { "Kind", ax_set_bitbtn_kind, NULL, "custom|ok|cancel|help|yes|no|close|abort|retry|ignore|all", 8 },
         { "Kind", ax_set_sb_kind, ax_orientation, "horizontal|vertical", 9 },
         { "State", ax_set_state, ax_state, "unchecked|checked|grayed", 10 },
-        { "AllowGrayed", ax_set_allow_grayed, NULL, NULL, 10 },
+        { "AllowGrayed", ax_set_allow_grayed, ax_allow_grayed, NULL, 10 },
         { "RadioItem", ax_set_radio_item, NULL, NULL, 11 },
-        { "ShowCaptions", ax_set_show_captions, NULL, NULL, 12 },
-        { "ImageIndex", ax_set_image_index, NULL, NULL, 0 },
+        { "Style", ax_set_button_style, ax_button_style, "button|check|dropdown|separator|divider", 15 },
+        { "ShowCaptions", ax_set_show_captions, ax_show_captions, NULL, 12 },
+        { "ImageIndex", ax_set_image_index, ax_image_index, NULL, 0 },
         { "MaxLength", ax_set_max_length, ax_max_length, NULL, 0 },
-        { "ScrollBars", ax_set_scroll_bars, NULL, "none|horizontal|vertical|both", 13 },
+        { "ScrollBars", ax_set_scroll_bars, ax_scroll_bars, "none|horizontal|vertical|both", 13 },
+        { "WantTabs", ax_set_want_tabs, ax_want_tabs, NULL, 13 },
+        { "WantReturns", ax_set_want_returns, ax_want_returns, NULL, 13 },
     };
     for (size_t i = 0; i < sizeof(t) / sizeof(t[0]); i++) {
         if (!IS(t[i].n))
@@ -1977,8 +2140,8 @@ static int vcl_prop(AxControl *c, const char *m, const AxValue *in, AxValue *out
             (kinds == 2 && k == AX_COMBOBOX) || (kinds == 3 && is_list(c)) || (kinds == 4 && is_range(c)) ||
             (kinds == 5 && (k == AX_TOOLBUTTON || k == AX_SPEEDBUTTON)) || (kinds == 6 && k == AX_LISTVIEW) ||
             (kinds == 7 && k == AX_STATUSBAR) || (kinds == 8 && k == AX_BITBTN) || (kinds == 9 && k == AX_SCROLLBAR) ||
-            (kinds == 10 && k == AX_CHECKBOX) || (kinds == 11 && k == AX_MENUITEM) || (kinds == 12 && k == AX_TOOLBAR) ||
-            (kinds == 13 && k == AX_MEMO);
+            (kinds == 10 && (k == AX_CHECKBOX || (k == AX_CHECKLISTBOX && t[i].set == ax_set_allow_grayed))) || (kinds == 11 && k == AX_MENUITEM) || (kinds == 12 && k == AX_TOOLBAR) ||
+            (kinds == 13 && k == AX_MEMO) || (kinds == 14 && k == AX_SPLITTER) || (kinds == 15 && k == AX_TOOLBUTTON);
         if (!ok)
             continue;
         if (in) {
@@ -1996,6 +2159,64 @@ static int vcl_prop(AxControl *c, const char *m, const AxValue *in, AxValue *out
                 out_int(out, v);
         } else
             shadow_int(c, m, NULL, out, 0);
+        return AX_MEMBER_OK;
+    }
+    if (IS("Format") && k == AX_DATETIMEPICKER) {
+        if (in)
+            ax_set_date_format(c, v_str(in));
+        else
+            out_str(out, ax_date_format(c));
+        return AX_MEMBER_OK;
+    }
+    if (IS("Columns") && c->variant == VAR_RADIOGROUP) {
+        if (in) {
+            if (v_int(in) < 1)
+                return AX_MEMBER_BADVALUE;
+            ax_more_put(c, AM_COLUMNS, (int)v_int(in));
+            rg_layout(c);
+        } else
+            out_int(out, ax_more(c, AM_COLUMNS) > 1 ? ax_more(c, AM_COLUMNS) : 1);
+        return AX_MEMBER_OK;
+    }
+    if (IS("FixedColor") && (k == AX_STRINGGRID || k == AX_DRAWGRID)) {
+        if (in)                             /* (clBtnFace: the system's own header) */
+            ax_more_set(c, AM_FIXEDCOLOR, v_color(in) == AX_CLBTNFACE || v_color(in) == AX_CLNONE ? -1 : (int)v_color(in));
+        else
+            out_color(out, ax_more(c, AM_FIXEDCOLOR) == -1 ? AX_CLBTNFACE : (uint32_t)ax_more(c, AM_FIXEDCOLOR));
+        return AX_MEMBER_OK;
+    }
+    if (IS("AutoScroll") && (k == AX_FORM || c->variant == VAR_SCROLLBOX)) {
+        if (in)
+            ax_set_auto_scroll(c, v_bool(in));
+        else
+            out_bool(out, ax_auto_scroll(c));
+        return AX_MEMBER_OK;
+    }
+    if ((k == AX_FORM || c->variant == VAR_SCROLLBOX) && (!strncasecmp(m, "HorzScrollBar.", 14) || !strncasecmp(m, "VertScrollBar.", 14))) {
+        const char *w = m + 14;
+        int vert = m[0] == 'V' || m[0] == 'v', n = in ? (in->type == AXV_STR ? v_bool(in) : (int)v_int(in)) : 0;
+        if (ieq(w, "Position"))
+            in ? ax_set_scroll_pos(c, vert, n) : out_int(out, ax_scroll_pos(c, vert));
+        else if (ieq(w, "Range"))
+            in ? ax_set_scroll_range(c, vert, n) : out_int(out, ax_scroll_range(c, vert));
+        else if (ieq(w, "Visible"))
+            in ? ax_set_scroll_visible(c, vert, n) : out_bool(out, ax_scroll_visible(c, vert));
+        else if (ieq(w, "Increment"))
+            in ? ax_set_scroll_increment(c, vert, n) : out_int(out, ax_scroll_increment(c, vert));
+        else if (ieq(w, "IsScrollBarVisible")) {
+            if (in)
+                return AX_MEMBER_READONLY;
+            out_bool(out, ax_scroll_shown(c, vert));
+        } else
+            return kept_member(c, m, NULL, in, out);
+        return AX_MEMBER_OK;
+    }
+    if (k == AX_TOOLBAR && (IS("ButtonWidth") || IS("ButtonHeight"))) {
+        int wide = IS("ButtonWidth");
+        if (in)
+            ax_set_button_size(c, wide ? (int)v_int(in) : ax_button_width(c), wide ? ax_button_height(c) : (int)v_int(in));
+        else
+            out_int(out, wide ? ax_button_width(c) : ax_button_height(c));
         return AX_MEMBER_OK;
     }
     if (IS("Cursor") && !AX_NONVISUAL(k)) {     /* a number, or Delphi's name */
@@ -2106,6 +2327,9 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
 #define IS(n) ieq(m, n)
     AxKind k = c->kind;
     int v = c->variant;
+    int more = more_prop(c, m, in, out);
+    if (more != AX_MEMBER_NONE)
+        return more;
 
     /* every control's */
     if (IS("Name")) {
@@ -2218,7 +2442,7 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
         return AX_MEMBER_OK;
     }
     if (IS("Alignment")) {
-        if (k == AX_LABEL || k == AX_PANEL || k == AX_EDIT || k == AX_COMBOBOX) {   /* (an edit's, a combo's: A6b) */
+        if (k == AX_LABEL || k == AX_PANEL || k == AX_EDIT || k == AX_COMBOBOX || k == AX_CHECKBOX || k == AX_RADIOBUTTON) {   /* (an edit's, a combo's: A6b) */
             if (in)
                 ax_set_alignment(c, align_to_ax(v_enum(in, "left|center|right")));
             else
@@ -2747,6 +2971,24 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
                 d->shape = i;
             } else
                 out_enum(out, d->shape, SHAPES);
+        } else if (IS("Pen.Style")) {
+            static const char *ps = "solid|dash|dot|dashdot|dashdotdot|clear|insideframe";
+            if (in) {
+                int i = v_enum(in, ps);
+                if (i < 0 || i > 6)
+                    return AX_MEMBER_BADVALUE;
+                d->pen_style = i;
+            } else
+                out_enum(out, d->pen_style, ps);
+        } else if (IS("Brush.Style")) {
+            static const char *bs = "solid|clear|horizontal|vertical|fdiagonal|bdiagonal|cross|diagcross";
+            if (in) {
+                int i = v_enum(in, bs);
+                if (i < 0 || i > 7)
+                    return AX_MEMBER_BADVALUE;
+                d->brush_style = i, d->fill_style = i == 1;
+            } else
+                out_enum(out, d->brush_style, bs);
         } else if (IS("Pen.Color") || IS("Brush.Color") || IS("BackColor")) {
             uint32_t *p = IS("Pen.Color") ? &d->pen : IS("Brush.Color") ? &d->brush : &d->back;
             if (in)
@@ -2868,7 +3110,7 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
     }
 
     /* sections, columns */
-    if (IS("Sections") || IS("Columns")) {
+    if (IS("Sections") || (IS("Columns") && v != VAR_RADIOGROUP)) {
         if (k != AX_HEADERCONTROL && k != AX_LISTVIEW)
             return AX_MEMBER_NONE;
         if (in) {
@@ -3053,7 +3295,25 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
         ax_date(c, &y, &mo, &d);
         if (k == AX_DATETIMEPICKER)
             ax_time(c, &h, &mi, &s);
-        if (IS("Date") || IS("Time")) {
+        if (IS("Date") || IS("Time") || IS("DateTime")) {
+            if (in && in->type != AXV_STR) {    /* a TDateTime: days since 1899-12-30 */
+                double t = v_real(in);
+                long long days = (long long)floor(t);
+                int secs = (int)((t - (double)days) * 86400 + .5);
+                if (secs >= 86400)
+                    secs = 0, days++;
+                if (!IS("Time")) {
+                    int n = day_ymd(days);
+                    if (!n)
+                        return AX_MEMBER_BADVALUE;
+                    ax_set_date(c, n / 10000, n / 100 % 100, n % 100);
+                }
+                if (!IS("Date") && k == AX_DATETIMEPICKER)
+                    ax_set_time(c, secs / 3600, secs / 60 % 60, secs % 60);
+                return AX_MEMBER_OK;
+            }
+            if (IS("DateTime"))
+                return AX_MEMBER_NONE;
             if (in) {
                 int a = 0, b = 0, e = 0;
                 if (sscanf(v_str(in), IS("Date") ? "%d-%d-%d" : "%d:%d:%d", &a, &b, &e) < (IS("Date") ? 3 : 2))
@@ -3523,7 +3783,7 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
         return AX_MEMBER_OK;
     }
 
-    if (IS("WordWrap") && k == AX_LABEL) {  /* (A6b; a memo's: kept, the editor's wrapping waits) */
+    if (IS("WordWrap") && (k == AX_LABEL || k == AX_BUTTON || k == AX_CHECKBOX || k == AX_RADIOBUTTON)) {  /* (A6b; a memo's: kept, the editor's wrapping waits) */
         if (in)
             ax_set_word_wrap(c, v_bool(in));
         else

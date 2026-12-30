@@ -265,6 +265,7 @@ int ax_checked(const AxControl *c);
 void ax_set_state(AxControl *c, int state);         /* AX_CB*: a check box's State */
 int ax_state(const AxControl *c);
 void ax_set_allow_grayed(AxControl *c, int on);
+int ax_allow_grayed(const AxControl *c);
 
 /* ---- an edit field ---------------------------------------------------------------------------------------- */
 
@@ -280,6 +281,8 @@ void ax_set_sel_length(AxControl *c, int n);
 int ax_sel_length(const AxControl *c);
 void ax_select_all(AxControl *c);
 const char *ax_sel_text(AxControl *c);              /* good until the next call */
+void ax_caret_pos(AxControl *c, int *x, int *y);     /* (A13) the cursor: its character in its line, 0 the first */
+void ax_set_caret_pos(AxControl *c, int x, int y);
 void ax_set_sel_text(AxControl *c, const char *s);
 void ax_clear(AxControl *c);
 void ax_copy_to_clipboard(AxControl *c);
@@ -386,6 +389,12 @@ void ax_set_top_index(AxControl *c, int i);
 int ax_top_index(const AxControl *c);
 void ax_set_item_height(AxControl *c, int h);
 int ax_item_height(const AxControl *c);
+void ax_set_item_state(AxControl *c, int i, int state);     /* (A13) a check list's: AX_CB*; one not enabled, a header (no box) */
+int ax_item_state(const AxControl *c, int i);
+void ax_set_item_enabled(AxControl *c, int i, int on);
+int ax_item_enabled(const AxControl *c, int i);
+void ax_set_item_header(AxControl *c, int i, int on);
+int ax_item_header(const AxControl *c, int i);
 void ax_set_item_checked(AxControl *c, int i, int on);    /* a check list box's Checked[i] */
 /* a list box's, a check list box's, a list view's row i in its own colour (0xRRGGBB; AX_CLNONE the theme's ink)
  * while it is not selected; up to 63 colours in one list */
@@ -405,7 +414,7 @@ uint32_t ax_item_color(const AxControl *c, int i);          /* AX_CLNONE: the th
 
 /* ---- a combo box -------------------------------------------------------------------------------------- */
 
-enum { AX_CSDROPDOWN, AX_CSSIMPLE, AX_CSDROPDOWNLIST };    /* TComboBoxStyle (csSimple shows as csDropDown) */
+enum { AX_CSDROPDOWN, AX_CSSIMPLE, AX_CSDROPDOWNLIST, AX_CSOWNERDRAWFIXED, AX_CSOWNERDRAWVARIABLE };    /* TComboBoxStyle (csSimple shows as csDropDown) */
 void ax_set_style(AxControl *c, int style);
 int ax_style(const AxControl *c);
 void ax_set_drop_down_count(AxControl *c, int n);
@@ -414,8 +423,11 @@ void ax_set_dropped_down(AxControl *c, int on);
 /* ---- a memo ------------------------------------------------------------------------------------------- */
 
 enum { AX_SSNONE, AX_SSHORIZONTAL, AX_SSVERTICAL, AX_SSBOTH };   /* TScrollStyle */
+int ax_scroll_bars(const AxControl *c);
 void ax_set_scroll_bars(AxControl *c, int ss);
+int ax_want_tabs(const AxControl *c);
 void ax_set_want_tabs(AxControl *c, int on);
+int ax_want_returns(const AxControl *c);
 void ax_set_want_returns(AxControl *c, int on);     /* (True by default) */
 void ax_append_text(AxControl *c, const char *s);   /* at the end, the cursor after it and shown; no OnChange */
 
@@ -444,6 +456,24 @@ void ax_set_sb_vb(AxControl *c, int on);
  * program's own TScrollBars there) */
 AxControl *ax_form_scrollbar(AxControl *form, int kind);
 
+/* ---- a scroll box, and a form with AutoScroll ------------------------------------------------------------- *
+ * TScrollBox (ax_create_component): its children scroll within it, its bars come as they are needed; their Left and Top
+ * are where they are now.  A form scrolls once its AutoScroll is set (or a Range), with its window's sliders, which it has
+ * from its opening on if it needs them then (none where the AES's windows have none: ax_form_scrollbar).  vert:
+ * AX_HORIZONTAL, AX_VERTICAL */
+void ax_set_auto_scroll(AxControl *c, int on);      /* 1: as far as its children go; 0: as Range says */
+int ax_auto_scroll(const AxControl *c);
+void ax_set_scroll_range(AxControl *c, int vert, int range);
+int ax_scroll_range(const AxControl *c, int vert);
+void ax_set_scroll_pos(AxControl *c, int vert, int pos);
+int ax_scroll_pos(const AxControl *c, int vert);
+void ax_set_scroll_visible(AxControl *c, int vert, int on);     /* 0: never a bar there */
+int ax_scroll_visible(const AxControl *c, int vert);
+int ax_scroll_shown(const AxControl *c, int vert);              /* its bar is there now */
+void ax_set_scroll_increment(AxControl *c, int vert, int n);
+int ax_scroll_increment(const AxControl *c, int vert);
+void ax_scroll_in_view(AxControl *c);               /* c's scroll boxes scrolled so that it is seen (the focus does it) */
+
 /* (Min, Max, Position, PageSize: a scroll bar's, and a track bar's, a progress bar's, an up-down's) */
 
 /* ---- a track bar, a progress bar, an up-down (A3b) ---------------------------------------------------- */
@@ -451,6 +481,13 @@ AxControl *ax_form_scrollbar(AxControl *form, int kind);
 enum { AX_HORIZONTAL, AX_VERTICAL };                /* TTrackBarOrientation, TProgressBarOrientation, TUDOrientation */
 void ax_set_orientation(AxControl *c, int o);       /* (an up-down is vertical by default) */
 int ax_orientation(const AxControl *c);
+int ax_frequency(const AxControl *c);
+int ax_line_size(const AxControl *c);
+int ax_step(const AxControl *c);
+int ax_increment(const AxControl *c);
+int ax_wrap(const AxControl *c);
+int ax_track_page(const AxControl *c);              /* a track bar's PageSize */
+void ax_set_tick(AxControl *c, int v);              /* a track bar's tick at v (its TickStyle "manual") */
 void ax_set_frequency(AxControl *c, int n);         /* a track bar's ticks: one every n (0 none) */
 void ax_set_line_size(AxControl *c, int n);         /* a track bar's arrow keys' step */
 void ax_set_step(AxControl *c, int n);              /* a progress bar's StepIt */
@@ -491,6 +528,10 @@ int ax_tray_balloon(AxTray *tray, const char *title, const char *text, int icon,
 void ax_set_associate(AxControl *updown, AxControl *edit);  /* Associate: the edit field shows the position, its
                                                              * Up and Down keys move it; the up-down beside it */
 
+AxControl *ax_associate(const AxControl *updown);
+int ax_updown_dir(const AxControl *updown);         /* its last step: 1 up, -1 down */
+void ax_set_thousands_separator(char c);            /* in the edits of up-downs with Thousands: "," if not said; 0: none */
+
 /* ---- tabs: a tab control's Tabs are its items (ax_items_*); a page control's pages are its TTabSheets ------- */
 
 void ax_set_tab_index(AxControl *c, int i);         /* a tab control's TabIndex; a page control's ActivePageIndex */
@@ -499,6 +540,11 @@ void ax_set_active_page(AxControl *pages, AxControl *sheet);
 AxControl *ax_active_page(const AxControl *pages);
 int ax_page_count(const AxControl *pages);
 AxControl *ax_page(const AxControl *pages, int i);
+void ax_set_page_index(AxControl *sheet, int i);     /* its PageIndex: moved among its page control's */
+/* a page control's, a tab control's OnChanging: the user chose another; 0: not.  A page's OnShow and OnHide: ax_on_show,
+ * ax_on_hide of its TTabSheet */
+typedef int (*AxChangingEvent)(AxControl *c, void *data);
+void ax_on_changing(AxControl *c, AxChangingEvent fn, void *data);
 /* Ctrl+Tab and Ctrl+Shift+Tab: the next and the previous page of the page control the focus is in */
 
 /* ---- a status bar ------------------------------------------------------------------------------------- */
@@ -524,6 +570,10 @@ void ax_set_size_grip(AxControl *c, int on);
 
 /* ---- a splitter, a bevel ------------------------------------------------------------------------------- */
 
+int ax_min_size(const AxControl *c);
+/* a splitter's OnCanResize: *size what it will make its neighbour, changed at will; 0: not */
+typedef int (*AxCanResizeEvent)(AxControl *splitter, int *size, void *data);
+void ax_on_can_resize(AxControl *c, AxCanResizeEvent fn, void *data);
 void ax_set_min_size(AxControl *c, int n);          /* the splitter's neighbour is never smaller (30) */
 enum { AX_SHBOX, AX_SHFRAME, AX_SHTOPLINE, AX_SHBOTTOMLINE, AX_SHLEFTLINE, AX_SHRIGHTLINE, AX_SHSPACER };   /* TBevelShape */
 void ax_set_shape(AxControl *c, int shape);
@@ -658,6 +708,21 @@ int ax_row(const AxControl *c);
 typedef void (*AxDrawCellEvent)(AxControl *sender, int col, int row, int x1, int y1, int x2, int y2, int state,
                                 void *data);
 void ax_on_draw_cell(AxControl *c, AxDrawCellEvent fn, void *data);
+/* OnDrawItem (A13): a list box's, a combo box's rows drawn by the program on its Canvas (ax_canvas), in its coordinates:
+ * "Style" OwnerDrawFixed, or OwnerDrawVariable, whose rows are all as high as the highest OnMeasureItem gives */
+#define AX_ODSELECTED   1                   /* TOwnerDrawState, a bit each */
+#define AX_ODDISABLED   4
+#define AX_ODCHECKED    8
+#define AX_ODFOCUSED    16
+#define AX_ODCOMBOEDIT  4096                /* a combo box's own row, not its list's */
+typedef void (*AxDrawItemEvent)(AxControl *sender, int index, int x1, int y1, int x2, int y2, int state, void *data);
+void ax_on_draw_item(AxControl *c, AxDrawItemEvent fn, void *data);
+typedef int (*AxMeasureItemEvent)(AxControl *sender, int index, int height, void *data);    /* its height */
+void ax_on_measure_item(AxControl *c, AxMeasureItemEvent fn, void *data);
+int ax_drawing_item(const AxControl *c, int *index, int *x1, int *y1, int *x2, int *y2, int *state);    /* 1: one is drawn now */
+void ax_item_rect(const AxControl *c, int index, int *x1, int *y1, int *x2, int *y2);
+int ax_dropped_down(const AxControl *c);    /* a combo box's list is shown */
+int ax_drop_down_count(const AxControl *c);
 int ax_drawing_cell(const AxControl *c, int *col, int *row, int *x1, int *y1, int *x2, int *y2);  /* 1 while one draws */
 
 /* (A13) what the grid asks: 0 it may not.  The cell to be the current one (OnSelectCell); the current one's editor to
@@ -691,6 +756,10 @@ void ax_set_time(AxControl *c, int hour, int minute, int second);  /* a picker's
 void ax_time(const AxControl *c, int *hour, int *minute, int *second);
 enum { AX_DTKDATE, AX_DTKTIME };            /* TDateTimeKind */
 void ax_set_date_kind(AxControl *c, int kind);
+/* a picker's Format, its parts in Windows's words ("dd/MM/yyyy", "HH:mm", "d MMMM yyyy", 'text' as it is); "" its kind's
+ * own (2026-12-03, 14:05:09) */
+void ax_set_date_format(AxControl *c, const char *format);
+const char *ax_date_format(const AxControl *c);
 void ax_set_first_day_of_week(AxControl *c, int day);   /* 0 Monday ... 6 Sunday (the VCL's dowMonday...) */
 /* OnChange (ax_on_change): the date or the time changed */
 
@@ -1043,6 +1112,9 @@ uint32_t *ax_form_image(AxControl *form, int *width, int *height);
 
 enum { AX_TBSBUTTON, AX_TBSCHECK, AX_TBSDROPDOWN, AX_TBSSEPARATOR, AX_TBSDIVIDER };     /* TToolButtonStyle */
 void ax_set_button_style(AxControl *c, int style);
+/* a tool button's menu: shown under it as it is pressed (AX_TBSDROPDOWN: on its arrow; else it is not clicked) */
+void ax_set_drop_down_menu(AxControl *c, AxControl *popup);
+AxControl *ax_drop_down_menu(const AxControl *c);
 void ax_set_down(AxControl *c, int on);     /* Down: a tool button's, a speed button's */
 int ax_down(const AxControl *c);
 void ax_set_grouped(AxControl *c, int on);  /* a check-style tool button's */
@@ -1051,7 +1123,16 @@ void ax_set_allow_all_up(AxControl *c, int on);
 void ax_set_flat(AxControl *c, int on);     /* a speed button's */
 void ax_set_button_size(AxControl *toolbar, int width, int height);    /* ButtonWidth, ButtonHeight */
 void ax_set_show_captions(AxControl *toolbar, int on);
+int ax_button_width(const AxControl *toolbar);
+int ax_button_height(const AxControl *toolbar);
+int ax_show_captions(const AxControl *toolbar);
+int ax_button_style(const AxControl *toolbutton);
+int ax_grouped(const AxControl *toolbutton);
+int ax_allow_all_up(const AxControl *button);
 int ax_set_glyph(AxControl *c, const char *path);   /* a speed or bitmap button's Glyph, from a file: 1 read */
+/* (A13) a picture with no transparency of its own: seen through where it has its bottom left corner's colour, as
+ * Delphi's glyphs */
+void ax_glyph_key(uint32_t *px, int w, int h);
 void ax_set_glyph_rgba(AxControl *c, const uint32_t *pixels, int width, int height);  /* 0xAARRGGBB */
 enum { AX_BKCUSTOM, AX_BKOK, AX_BKCANCEL, AX_BKHELP, AX_BKYES, AX_BKNO, AX_BKCLOSE, AX_BKABORT, AX_BKRETRY,
        AX_BKIGNORE, AX_BKALL };             /* TBitBtnKind: its caption and ModalResult (bkOK: Default; bkCancel:

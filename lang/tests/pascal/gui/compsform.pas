@@ -136,10 +136,10 @@ begin
   book.ActivePageIndex := 1;
   WriteLn('book: ', book.ActivePageIndex);
   { drawn components }
-  WriteLn('heads: ', heads.SectionCount, ' ', heads.SectionText[1], ' ', heads.ClickedSection, ' ', line.Shape, ' ', line.Style);
+  WriteLn('heads: ', heads.SectionCount, ' ', heads.SectionText[1], ' ', heads.ClickedSection, ' ', Ord(line.Shape), ' ', Ord(line.Style));
   heads.AddSection('Kind');
-  line.Shape := 'frame';
-  WriteLn('heads: ', heads.SectionCount, ' ', line.Shape);
+  line.Shape := bsFrame;
+  WriteLn('heads: ', heads.SectionCount, ' ', Ord(line.Shape));
   grid.SetCell(1, 2, 'B2');
   WriteLn('grid: ', grid.ColCount, ' ', grid.RowCount, ' ', grid.FixedRows, ' ', grid.Cells[1, 2], ' ', grid.Col, ' ', grid.Row);
   grid.Row := 3;
@@ -147,14 +147,14 @@ begin
   props.SetValue('Name', 'Bo');
   props.InsertRow('Kind', 'file');
   WriteLn('props: ', props.Values['Name'], ' ', props.Count, ' ', props.Keys[2]);
-  WriteLn('cal: ', cal.Date, ' ', cal.DayOfWeek, ' ', cal.FirstDayOfWeek);
+  WriteLn('cal: ', FormatDateTime('yyyy-mm-dd', cal.Date), ' ', cal.DayOfWeek, ' ', Ord(cal.FirstDayOfWeek));
   cal.Month := 2;
-  WriteLn('cal: ', cal.Date, ' ', cal.Day);
-  WriteLn('when: ', when.Date, ' ', when.Time, ' ', when.Hour, ' ', when.Kind);
+  WriteLn('cal: ', FormatDateTime('yyyy-mm-dd', cal.Date), ' ', cal.Day);
+  WriteLn('when: ', FormatDateTime('yyyy-mm-dd', when.Date), ' ', FormatDateTime('hh:nn:ss', when.Time), ' ', when.Hour, ' ', Ord(when.Kind));
   when.Year := 2025;
   when.Minute := 45;
-  WriteLn('when: ', when.Date, ' ', when.Time);
-  WriteLn('paint: ', paint.Count, ' ', paint.Style, ' ', paint.Selected, ' ', paint.ItemIndex, ' ', paint.ColorNames[20]);
+  WriteLn('when: ', FormatDateTime('yyyy-mm-dd', when.Date), ' ', FormatDateTime('hh:nn:ss', when.Time));
+  WriteLn('paint: ', paint.Count, ' ', cbExtendedColors in paint.Style, ' ', paint.Selected, ' ', paint.ItemIndex, ' ', paint.ColorNames[20]);
   paint.Selected := $00FFFF;
   paint.AddColor($030201, 'Deep');
   WriteLn('paint: ', paint.ItemIndex, ' ', paint.Count, ' ', paint.Colors[21]);
@@ -227,7 +227,7 @@ end;
 
 procedure TComps.whenChange(Sender: TObject);
 begin
-  WriteLn('date ', when.Date);
+  WriteLn('date ', FormatDateTime('yyyy-mm-dd', when.Date));
 end;
 
 procedure TComps.paintChange(Sender: TObject);

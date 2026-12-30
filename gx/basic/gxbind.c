@@ -261,6 +261,25 @@ void gxbind_sheet(GxBind *b, AxControl *sheet, GxFire fire, void *data)
     nctl_init(&b->nc, NULL, sheet != NULL ? sheet : ax_create(AX_TABSHEET, gxbind_nowhere_sheet(), NULL));
 }
 
+/* a tool button is a tool bar's: where those of none are */
+AxControl *gxbind_nowhere_tools(void)
+{
+    static AxControl *bar;
+    if (bar == NULL)
+        bar = ax_create(AX_TOOLBAR, i_owner(), NULL);
+    return bar;
+}
+
+/* (the component table has none: a speed button's events) */
+void gxbind_tool(GxBind *b, AxControl *button, GxFire fire, void *data)
+{
+    const NComp *comp = ncomp_find("TSpeedButton");
+    GxCtlDef d;
+    memset(&d, 0, sizeof(d));
+    d.name = "", d.kind = (int32_t)comp->kind, d.comp = comp->nform, d.enabled = 1, d.index = -1;
+    gxbind_made(b, &d, button != NULL ? button : ax_create(AX_TOOLBUTTON, gxbind_nowhere_tools(), NULL), fire, data);
+}
+
 AxControl *gxbind_nowhere(void)
 {
     return i_owner();

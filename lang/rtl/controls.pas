@@ -80,6 +80,20 @@ const
   { a form's or a control's size changed: OnResize }
   neResize = 104;
 
+  { a scroll bar's OnScroll, a splitter's OnMoved and OnCanResize, a tab control's OnChanging, the mouse's wheel, over a
+    control and gone from it, a form's OnActivate and OnDeactivate, a page's OnShow and OnHide }
+  neScroll = 128;
+  neMoved = 129;
+  neCanResize = 130;
+  neChanging = 131;
+  neWheel = 132;
+  neMouseEnter = 133;
+  neMouseLeave = 134;
+  neActivate = 135;
+  neDeactivate = 136;
+  neShow = 137;
+  neHide = 138;
+
   { the keys' codes (Windows' virtual keys, Delphi's from its Windows unit): OnKeyDown's Key }
   VK_BACK = 8;
   VK_TAB = 9;
@@ -168,6 +182,14 @@ const
 
 type
   TCursor = -32768..32767;
+  TFormBorderStyle = (bsNone, bsSingle, bsSizeable, bsDialog, bsToolWindow, bsSizeToolWin);
+  TBorderStyle = bsNone..bsSingle;
+  TBorderWidth = 0..MaxInt;
+  TBevelCut = (bvNone, bvLowered, bvRaised, bvSpace);
+  TBevelWidth = 1..MaxInt;
+  TScrollBarKind = (sbHorizontal, sbVertical);
+  TScrollStyle = (ssNone, ssHorizontal, ssVertical, ssBoth);
+  TVerticalAlignment = (taAlignTop, taAlignBottom, taVerticalCenter);
   TAlign = (alNone, alTop, alBottom, alLeft, alRight, alClient);
   TAnchorKind = (akLeft, akTop, akRight, akBottom);
   TAnchors = set of TAnchorKind;
@@ -269,6 +291,25 @@ type
   end;
 
   TWinControl = class;
+  TControl = class;
+
+  { a control's Padding, its Margins: pixels at its four sides }
+  TMargins = class(TPersistent)
+  private
+    FControl: TControl;
+    FWord: string;
+    function GetSide(Index: Integer): Integer;
+    procedure SetSide(Index, Value: Integer);
+  public
+    constructor Create(AControl: TControl; const AWord: string);
+    procedure Assign(Source: TPersistent); override;
+    procedure SetBounds(ALeft, ATop, ARight, ABottom: Integer);
+    property Left: Integer index 0 read GetSide write SetSide;
+    property Top: Integer index 1 read GetSide write SetSide;
+    property Right: Integer index 2 read GetSide write SetSide;
+    property Bottom: Integer index 3 read GetSide write SetSide;
+  end;
+  TPadding = TMargins;
 
   { a form, and what is on it }
   TControl = class(TNCComponent)
@@ -306,6 +347,17 @@ type
   protected
     { AESXCL's control: a form's its window }
     function GetHandle: Pointer; virtual;
+    { a member of it by AESXCL's name for it: a property's index is its place in NPNames (nm...) }
+    function NPBool(Index: Integer): Boolean;
+    procedure NPSetBool(Index: Integer; Value: Boolean);
+    function NPInt(Index: Integer): Integer;
+    procedure NPSetInt(Index: Integer; Value: Integer);
+    function NPStr(Index: Integer): string;
+    procedure NPSetStr(Index: Integer; const Value: string);
+    function NPAlignment: TAlignment;
+    procedure NPSetAlignment(Value: TAlignment);
+    { another control or component as its member (FocusControl, Images, Associate) }
+    procedure NPLink(const AWord: string; Value: TNCComponent);
     function GetEnabled: Boolean; virtual;
     procedure SetEnabled(Value: Boolean); virtual;
     function GetVisible: Boolean; virtual;
@@ -375,6 +427,9 @@ type
   private
     FOnKeyDown: TKeyEvent;
     FOnKeyUp: TKeyEvent;
+    FPadding: TPadding;
+    function GetPadding: TPadding;
+    procedure SetPadding(Value: TPadding);
     function GetControl(Index: Integer): TControl;
     function GetControlCount: Integer;
     function GetTabStop: Boolean;
@@ -399,6 +454,8 @@ type
     property ControlCount: Integer read GetControlCount;
     property TabOrder: Integer index 10 read GetInt write SetInt;
     property TabStop: Boolean read GetTabStop write SetTabStop;
+    { kept free at its sides, inside, for those with an Align }
+    property Padding: TPadding read GetPadding write SetPadding;
     property OnEnter: TNotifyEvent read FOnEnter write FOnEnter;
     property OnExit: TNotifyEvent read FOnExit write FOnExit;
     property OnKeyDown: TKeyEvent read FOnKeyDown write FOnKeyDown;
@@ -504,6 +561,37 @@ procedure npg_canvas_end(Bind: Pointer); external;
 procedure npg_mouse(Bind: Pointer; var Button, Shift, X, Y: Integer); external;
 procedure npg_invalidate(Bind: Pointer); external;
 procedure npg_view_size(Bind: Pointer; var W, H: Integer); external;
+
+const
+  { the Hint where the mouse is, is another }
+  neHint = 123;
+
+var
+  { the status bars that show it (AutoHint), and it }
+  NPHintBars: TList;
+  NPHintText: string;
+
+{ np-names }
+const
+  nmAlignment = 0; nmLayout = 1; nmAutoSize = 2; nmWordWrap = 3; nmTransparent = 4; nmShowAccelChar = 5;
+  nmDefault = 6; nmCancel = 7; nmImageIndex = 8; nmCaption = 9; nmVerticalAlignment = 10; nmShowCaption = 11;
+  nmBevelOuter = 12; nmBevelInner = 13; nmBevelWidth = 14; nmBorderWidth = 15; nmBorderStyle = 16;
+  nmParentBackground = 17; nmFullRepaint = 18; nmKind = 19; nmMargin = 20; nmSpacing = 21; nmNumGlyphs = 22;
+  nmDown = 23; nmGroupIndex = 24; nmAllowAllUp = 25; nmFlat = 26; nmAutoSelect = 27; nmCharCase = 28;
+  nmNumbersOnly = 29; nmHideSelection = 30; nmScrollBars = 31; nmWantReturns = 32; nmWantTabs = 33; nmStyle = 34;
+  nmSorted = 35; nmExtendedSelect = 36; nmColumns = 37; nmTopIndex = 38; nmItemHeight = 39; nmAutoComplete = 40;
+  nmDropDownCount = 41; nmMaxLength = 42; nmDroppedDown = 43; nmAutoDropDown = 44; nmTextHint = 45; nmStep = 46;
+  nmOrientation = 47; nmSmooth = 48; nmState = 49; nmFrequency = 50; nmLineSize = 51; nmPageSize = 52;
+  nmTickMarks = 53; nmTickStyle = 54; nmSelStart = 55; nmSelEnd = 56; nmTabVisible = 57; nmMultiLine = 58;
+  nmHotTrack = 59; nmTabHeight = 60; nmTabWidth = 61; nmTabPosition = 62; nmMin = 63; nmMax = 64; nmPosition = 65;
+  nmIncrement = 66; nmWrap = 67; nmThousands = 68; nmArrowKeys = 69; nmAlignButton = 70; nmGrouped = 71;
+  nmShowCaptions = 72; nmButtonWidth = 73; nmButtonHeight = 74; nmList = 75; nmWrapable = 76; nmEdgeBorders = 77;
+  nmMinDate = 78; nmMaxDate = 79; nmEndDate = 80; nmMultiSelect = 81; nmShowToday = 82; nmShowTodayCircle = 83;
+  nmWeekNumbers = 84; nmFirstDayOfWeek = 85; nmFormat = 86; nmShowCheckbox = 87; nmChecked = 88; nmDateMode = 89;
+  nmReadOnly = 90; nmGridLineWidth = 91; nmCenter = 92; nmProportional = 93; nmIncrementalDisplay = 94;
+  nmBeveled = 95; nmMinSize = 96; nmAutoSnap = 97; nmResizeStyle = 98; nmShape = 99; nmPenStyle = 100;
+  nmBrushStyle = 101; nmFixedColor = 102;
+{ np-names end }
 
 {$I nccontrols.inc}
 
@@ -966,6 +1054,8 @@ var
 begin
   N := clWindow;
   npg_ctl_member(GetHandle, 'Color', 0, @N, nil);
+  if N < 0 then                             { (Windows's number of a system colour) }
+    N := Integer($FF000000 or (LongWord(N) and $FF));
   Result := TColor(N);
 end;
 
@@ -975,6 +1065,88 @@ var
 begin
   N := Integer(Value);
   npg_ctl_member(GetHandle, 'Color', 1, @N, nil);
+end;
+
+const
+{ np-table }
+  NPNames: array[0..102] of string = (
+    'Alignment', 'Layout', 'AutoSize', 'WordWrap', 'Transparent', 'ShowAccelChar', 'Default', 'Cancel', 'ImageIndex',
+    'Caption', 'VerticalAlignment', 'ShowCaption', 'BevelOuter', 'BevelInner', 'BevelWidth', 'BorderWidth',
+    'BorderStyle', 'ParentBackground', 'FullRepaint', 'Kind', 'Margin', 'Spacing', 'NumGlyphs', 'Down', 'GroupIndex',
+    'AllowAllUp', 'Flat', 'AutoSelect', 'CharCase', 'NumbersOnly', 'HideSelection', 'ScrollBars', 'WantReturns',
+    'WantTabs', 'Style', 'Sorted', 'ExtendedSelect', 'Columns', 'TopIndex', 'ItemHeight', 'AutoComplete',
+    'DropDownCount', 'MaxLength', 'DroppedDown', 'AutoDropDown', 'TextHint', 'Step', 'Orientation', 'Smooth',
+    'State', 'Frequency', 'LineSize', 'PageSize', 'TickMarks', 'TickStyle', 'SelStart', 'SelEnd', 'TabVisible',
+    'MultiLine', 'HotTrack', 'TabHeight', 'TabWidth', 'TabPosition', 'Min', 'Max', 'Position', 'Increment', 'Wrap',
+    'Thousands', 'ArrowKeys', 'AlignButton', 'Grouped', 'ShowCaptions', 'ButtonWidth', 'ButtonHeight', 'List',
+    'Wrapable', 'EdgeBorders', 'MinDate', 'MaxDate', 'EndDate', 'MultiSelect', 'ShowToday', 'ShowTodayCircle',
+    'WeekNumbers', 'FirstDayOfWeek', 'Format', 'ShowCheckbox', 'Checked', 'DateMode', 'ReadOnly', 'GridLineWidth',
+    'Center', 'Proportional', 'IncrementalDisplay', 'Beveled', 'MinSize', 'AutoSnap', 'ResizeStyle', 'Shape',
+    'Pen.Style', 'Brush.Style', 'FixedColor');
+{ np-table end }
+
+function TControl.NPInt(Index: Integer): Integer;
+begin
+  Result := 0;
+  npg_ctl_member(GetHandle, NPNames[Index], 0, @Result, nil);
+end;
+
+procedure TControl.NPSetInt(Index: Integer; Value: Integer);
+begin
+  npg_ctl_member(GetHandle, NPNames[Index], 1, @Value, nil);
+end;
+
+function TControl.NPBool(Index: Integer): Boolean;
+begin
+  Result := NPInt(Index) <> 0;
+end;
+
+procedure TControl.NPSetBool(Index: Integer; Value: Boolean);
+begin
+  NPSetInt(Index, Ord(Value));
+end;
+
+function TControl.NPStr(Index: Integer): string;
+begin
+  Result := '';
+  npg_ctl_member(GetHandle, NPNames[Index], 0, nil, @Result);
+end;
+
+procedure TControl.NPSetStr(Index: Integer; const Value: string);
+var
+  S: string;
+begin
+  S := Value;
+  npg_ctl_member(GetHandle, NPNames[Index], 1, nil, @S);
+end;
+
+{ AESXCL's words: left, center, right }
+function TControl.NPAlignment: TAlignment;
+begin
+  case NPInt(nmAlignment) of
+    1: Result := taCenter;
+    2: Result := taRightJustify;
+  else
+    Result := taLeftJustify;
+  end;
+end;
+
+procedure TControl.NPSetAlignment(Value: TAlignment);
+begin
+  case Value of
+    taCenter: NPSetInt(nmAlignment, 1);
+    taRightJustify: NPSetInt(nmAlignment, 2);
+  else
+    NPSetInt(nmAlignment, 0);
+  end;
+end;
+
+procedure TControl.NPLink(const AWord: string; Value: TNCComponent);
+begin
+  if Value <> nil then
+    npg_link(GetHandle, AWord, Value.NPHandle)
+  else
+    npg_link(GetHandle, AWord, nil);
 end;
 
 function TControl.GetFlag(const AName: string): Boolean;
@@ -1421,10 +1593,68 @@ end;
 
 {$I nccontrols_imp.inc}
 
+{ TMargins }
+
+constructor TMargins.Create(AControl: TControl; const AWord: string);
+begin
+  inherited Create;
+  FControl := AControl;
+  FWord := AWord;
+end;
+
+function TMargins.GetSide(Index: Integer): Integer;
+const
+  Sides: array[0..3] of string = ('.Left', '.Top', '.Right', '.Bottom');
+begin
+  Result := 0;
+  npg_ctl_member(FControl.GetHandle, FWord + Sides[Index], 0, @Result, nil);
+end;
+
+procedure TMargins.SetSide(Index, Value: Integer);
+const
+  Sides: array[0..3] of string = ('.Left', '.Top', '.Right', '.Bottom');
+begin
+  npg_ctl_member(FControl.GetHandle, FWord + Sides[Index], 1, @Value, nil);
+end;
+
+procedure TMargins.SetBounds(ALeft, ATop, ARight, ABottom: Integer);
+begin
+  Left := ALeft;
+  Top := ATop;
+  Right := ARight;
+  Bottom := ABottom;
+end;
+
+procedure TMargins.Assign(Source: TPersistent);
+begin
+  if Source is TMargins then
+    SetBounds(TMargins(Source).Left, TMargins(Source).Top, TMargins(Source).Right, TMargins(Source).Bottom)
+  else
+    inherited Assign(Source);
+end;
+
+function TWinControl.GetPadding: TPadding;
+begin
+  if FPadding = nil then
+    FPadding := TPadding.Create(Self, 'Padding');
+  Result := FPadding;
+end;
+
+procedure TWinControl.SetPadding(Value: TPadding);
+begin
+  GetPadding.Assign(Value);
+end;
+
+procedure ax_set_thousands_separator(C: Integer); cdecl; external;
+
 initialization
+  ax_set_thousands_separator(Ord(ThousandSeparator));
   Mouse := TMouse.Create;
+  NPHintBars := TList.Create;
 
 finalization
+  NPHintBars.Free;
+  NPHintBars := nil;
   Mouse.Free;
   Mouse := nil;
 end.
