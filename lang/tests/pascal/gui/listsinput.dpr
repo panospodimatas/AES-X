@@ -1,5 +1,5 @@
 program ListsInput;
-{ inject: wait:1200;clickw:11,13;wait:200;clickw:11,79;wait:200;clickw:60,101;wait:200;clickw:60,123;wait:200;clickw:60,35;wait:200;clickw:11,13;wait:200;key:4D00;wait:200;clickw:240,60;wait:200;clickw:219,82;wait:200;key:3920;wait:200;clickw:240,12;wait:300;wshot:t-lists.png;close }
+{ inject: wait:1200;clickw:11,13;wait:200;clickw:11,79;wait:200;clickw:60,101;wait:200;clickw:60,123;wait:200;clickw:60,35;wait:200;clickw:11,13;wait:200;key:4D00;wait:200;clickw:240,60;wait:200;clickw:219,82;wait:200;key:3920;wait:200;clickw:240,12;wait:300;close }
 { A13: a tree view, a list view and a status bar in the user's hands }
 uses SysUtils, Classes, Controls, ExtCtrls, Forms, ComCtrls;
 type
