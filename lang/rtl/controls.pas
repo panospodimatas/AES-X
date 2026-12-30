@@ -197,7 +197,13 @@ type
   private
     FBind: Pointer;
     FItems: TStrings;
+    FAction: TBasicAction;
   protected
+    { a control's, a menu item's Action (ActnList's TAction): they take its Caption, Enabled, Checked ... as it has
+      them, but what the program sets of theirs after it; a click runs it, unless OnClick has a handler }
+    function GetAction: TBasicAction;
+    procedure SetAction(Value: TBasicAction); virtual;
+    procedure Notification(AComponent: TComponent; Operation: TOperation); override;
     FOnClick: TNotifyEvent;
     FOnChange: TNotifyEvent;
     FOnTimer: TNotifyEvent;
@@ -240,6 +246,10 @@ type
     procedure NPAttach(ABind: Pointer); virtual;
     { an event from npgui (ne...); Key: a KeyPress's key (a 16-bit code point) }
     function NPEvent(Event: Integer; Key: Pointer = nil): Integer; virtual;
+    { AESXCL's control or component }
+    function NPHandle: Pointer; virtual;
+    { a form file's Action; Own: what of it the file says itself (AESXCL's AXO_) }
+    procedure NPSetAction(Value: TBasicAction; Own: Integer);
   end;
 
   { a component's sub-object (a font dialog's Font): its members are the component's, under a prefix }
@@ -259,6 +269,8 @@ type
     FFont: TFont;
     FFontTold: Boolean;
     FOnResize: TNotifyEvent;
+    FPopupMenu: TNCComponent;
+    procedure SetPopupMenu(Value: TNCComponent);
     function GetInt(Index: Integer): Integer;
     procedure SetInt(Index: Integer; Value: Integer);
     function GetParent: TWinControl;
@@ -295,8 +307,10 @@ type
     procedure SetColor(Value: TColor); virtual;
     procedure Resize; virtual;
     procedure DoOther(Event: Integer); override;
+    procedure Notification(AComponent: TComponent; Operation: TOperation); override;
   public
     destructor Destroy; override;
+    function NPHandle: Pointer; override;
     procedure SetFocus;
     { drawn again (a paint box's, a picture box's, a shape's: its OnPaint runs) }
     procedure Invalidate; virtual;
@@ -311,6 +325,10 @@ type
     procedure SendToBack;
     function HasParent: Boolean; override;
     function GetParentComponent: TComponent; override;
+    { its corner's place on the screen, and a point's in it }
+    function ClientOrigin: TPoint;
+    function ClientToScreen(const Point: TPoint): TPoint;
+    function ScreenToClient(const Point: TPoint): TPoint;
     { nform's kind }
     property NPKind: Integer read GetNPKind;
     property Enabled: Boolean read GetEnabled write SetEnabled;
@@ -334,6 +352,9 @@ type
     property Font: TFont read GetFont write SetFont;
     property ParentColor: Boolean read GetParentColor write SetParentColor;
     property ParentFont: Boolean read GetParentFont write SetParentFont;
+    property Action: TBasicAction read GetAction write SetAction;
+    { a TPopupMenu: the right button shows it }
+    property PopupMenu: TNCComponent read FPopupMenu write SetPopupMenu;
     property OnResize: TNotifyEvent read FOnResize write FOnResize;
     property OnClick: TNotifyEvent read FOnClick write FOnClick;
     property OnDblClick: TNotifyEvent read FOnDblClick write FOnDblClick;
@@ -413,7 +434,17 @@ type
   64 a double click's) as a TShiftState }
 function NPShiftState(Bits: Integer): TShiftState;
 
+type
+  { the mouse: where its pointer is on the screen }
+  TMouse = class
+  private
+    function GetCursorPos: TPoint;
+  public
+    property CursorPos: TPoint read GetCursorPos;
+  end;
+
 var
+  Mouse: TMouse;
   { Forms': a button's ModalResult to its form }
   NPModalHook: procedure(AOwner: TComponent; R: TModalResult);
 
@@ -640,7 +671,60 @@ end;
 procedure TNCComponent.Click;
 begin
   if Assigned(FOnClick) then
-    FOnClick(Self);
+    FOnClick(Self)
+  else if FAction <> nil then
+  begin
+    FAction.ActionComponent := Self;
+    try
+      FAction.Execute;
+    finally
+      if FAction <> nil then
+        FAction.ActionComponent := nil;
+    end;
+  end;
+end;
+
+procedure ax_link_action(C, Action: Pointer; Own: Integer); cdecl; external;
+procedure npg_link(C: Pointer; const Prop: string; Target: Pointer); external;
+
+function TNCComponent.NPHandle: Pointer;
+begin
+  Result := npg_bind_control(NCBind);
+end;
+
+procedure TNCComponent.NPSetAction(Value: TBasicAction; Own: Integer);
+var
+  H: Pointer;
+begin
+  if FAction <> nil then
+    FAction.RemoveFreeNotification(Self);
+  FAction := Value;
+  H := nil;
+  if Value <> nil then
+  begin
+    Value.FreeNotification(Self);
+    H := Value.NPHandle;
+  end;
+  if NPHandle <> nil then
+    ax_link_action(NPHandle, H, Own);
+end;
+
+function TNCComponent.GetAction: TBasicAction;
+begin
+  Result := FAction;
+end;
+
+procedure TNCComponent.SetAction(Value: TBasicAction);
+begin
+  if Value <> FAction then
+    NPSetAction(Value, 0);
+end;
+
+procedure TNCComponent.Notification(AComponent: TComponent; Operation: TOperation);
+begin
+  inherited Notification(AComponent, Operation);
+  if (Operation = opRemove) and (AComponent = FAction) then
+    FAction := nil;
 end;
 
 procedure TNCComponent.Change;
@@ -1005,6 +1089,67 @@ begin
   npg_ctl_bounds(GetHandle, ALeft, ATop, AWidth, AHeight);
 end;
 
+function TControl.NPHandle: Pointer;
+begin
+  Result := GetHandle;
+end;
+
+procedure TControl.SetPopupMenu(Value: TNCComponent);
+begin
+  if FPopupMenu <> nil then
+    FPopupMenu.RemoveFreeNotification(Self);
+  FPopupMenu := Value;
+  if Value <> nil then
+  begin
+    Value.FreeNotification(Self);
+    npg_link(GetHandle, 'PopupMenu', Value.NPHandle);
+  end
+  else
+    npg_link(GetHandle, 'PopupMenu', nil);
+end;
+
+procedure TControl.Notification(AComponent: TComponent; Operation: TOperation);
+begin
+  inherited Notification(AComponent, Operation);
+  if (Operation = opRemove) and (AComponent = FPopupMenu) then
+  begin
+    FPopupMenu := nil;
+    if not (csDestroying in ComponentState) then
+      npg_link(GetHandle, 'PopupMenu', nil);
+  end;
+end;
+
+procedure npg_origin(C: Pointer; var X, Y: Integer); external;
+procedure npg_mouse_at(var X, Y: Integer); external;
+
+function TControl.ClientOrigin: TPoint;
+begin
+  npg_origin(GetHandle, Result.X, Result.Y);
+end;
+
+function TControl.ClientToScreen(const Point: TPoint): TPoint;
+var
+  P: TPoint;
+begin
+  P := ClientOrigin;
+  Result.X := P.X + Point.X;
+  Result.Y := P.Y + Point.Y;
+end;
+
+function TControl.ScreenToClient(const Point: TPoint): TPoint;
+var
+  P: TPoint;
+begin
+  P := ClientOrigin;
+  Result.X := Point.X - P.X;
+  Result.Y := Point.Y - P.Y;
+end;
+
+function TMouse.GetCursorPos: TPoint;
+begin
+  npg_mouse_at(Result.X, Result.Y);
+end;
+
 procedure TControl.BringToFront;
 begin
   SetInt(cpFront, 1);
@@ -1256,4 +1401,10 @@ end;
 
 {$I nccontrols_imp.inc}
 
+initialization
+  Mouse := TMouse.Create;
+
+finalization
+  Mouse.Free;
+  Mouse := nil;
 end.

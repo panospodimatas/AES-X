@@ -1,0 +1,11 @@
+project Shop {
+    target x64
+    config debug
+    file "Shop.dpr"
+    file "Main.pas"
+    file "Main.xfm"
+    file "Stock.pas"
+    file "Stock.xfm"
+    file "Address.pas"
+    file "Address.xfm"
+}

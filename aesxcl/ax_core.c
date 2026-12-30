@@ -240,6 +240,8 @@ static void free_one(AxControl *c)
         free_one(c->kids[i]);
     if (g_free_hook)
         g_free_hook(c);
+    if (c->kind == AX_ACTION)
+        ax_action_gone(c);
     if (c->cls && c->cls->fini)
         c->cls->fini(c);
     if (c->kind >= AX_OPENDIALOG)
@@ -347,6 +349,42 @@ static void set_form(AxControl *c, AxControl *form)
     c->form = form;
     for (int i = 0; i < c->nkids; i++)
         set_form(c->kids[i], form);
+}
+
+/* (A13) a component moved, with what is in it: an action to another list, a menu item to another menu or item, a main
+ * menu or an action list to another form; index: its place there, -1 the last.  0: it cannot be there */
+int ax_move_component(AxControl *c, AxControl *parent, int index)
+{
+    AxControl *was = c ? c->parent : NULL;
+    if (!was || !parent || !AX_NONVISUAL(c->kind))
+        return 0;
+    if (c->kind == AX_ACTION ? parent->kind != AX_ACTIONLIST
+        : c->kind == AX_MENUITEM ? parent->kind != AX_MAINMENU && parent->kind != AX_POPUPMENU && parent->kind != AX_MENUITEM
+                                 : parent->kind != AX_FORM)
+        return 0;
+    for (const AxControl *p = parent; p; p = p->parent)
+        if (p == c)
+            return 0;
+    for (int i = 0; i < was->nkids; i++)
+        if (was->kids[i] == c) {
+            memmove(&was->kids[i], &was->kids[i + 1], (size_t)(was->nkids - i - 1) * sizeof(*was->kids));
+            was->nkids--;
+            break;
+        }
+    if (c->form->f->menu == c)
+        ax_set_menu(c->form, NULL);
+    add_kid(parent, c);
+    if (index >= 0 && index < parent->nkids - 1) {
+        memmove(&parent->kids[index + 1], &parent->kids[index], (size_t)(parent->nkids - 1 - index) * sizeof(*parent->kids));
+        parent->kids[index] = c;
+    }
+    c->parent = parent;
+    set_form(c, parent->form);
+    if (c->kind == AX_MENUITEM) {
+        ax_menu_changed(was);
+        ax_menu_changed(c);
+    }
+    return 1;
 }
 
 static int holds(const AxControl *p, AxKind k)        /* may p hold a control of kind k (as ax_create's rules) */
@@ -1035,6 +1073,7 @@ void ax_set_caption(AxControl *c, const char *s)
         ax_set_text(c, s);
         return;
     }
+    ax_action_own(c, AXO_CAPTION);
     free(c->caption);
     c->caption = str_dup(s);
     parse_caption(c);
@@ -1090,6 +1129,7 @@ const char *ax_text(const AxControl *c)
 
 void ax_set_enabled(AxControl *c, int on)
 {
+    ax_action_own(c, AXO_ENABLED);
     c->enabled = on != 0;
     AxControl *form = c->form;
     if (!on && form->f->active)
@@ -1114,6 +1154,7 @@ void ax_set_visible(AxControl *c, int on)
             ax_hide(c);
         return;
     }
+    ax_action_own(c, AXO_VISIBLE);
     c->visible = on != 0;
     AxControl *form = c->form;
     if (!on && form->f->active)
@@ -1198,7 +1239,8 @@ void ax_set_state(AxControl *c, int st)
     }
     ax_obj_sync(c);
     ax_invalidate(c);
-    ax_fire(c, EV_CLICK);                   /* the VCL's: setting Checked clicks */
+    if (c != ax_no_click)
+        ax_fire(c, EV_CLICK);               /* the VCL's: setting Checked clicks */
 }
 
 void ax_set_checked(AxControl *c, int on) { ax_set_state(c, on ? AX_CBCHECKED : AX_CBUNCHECKED); }

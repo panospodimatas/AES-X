@@ -448,7 +448,7 @@ XfmObj *xfm_read(const char *text, char *err, size_t nerr)
         if (!*s)
             continue;
         if (!strncmp(s, "object ", 7) || !strncmp(s, "inherited ", 10) || !strncmp(s, "inline ", 7)) {
-            int inh = s[1] == 'n' && s[2] == 'h';
+            int inh = s[0] != 'i' ? 0 : s[2] == 'h' ? 1 : 2;
             char *nm = strchr(s, ' ') + 1;
             while (*nm == ' ')
                 nm++;
@@ -591,7 +591,7 @@ static void spaces(struct buf *b, int n)
 static void write_obj(struct buf *b, const XfmObj *o, int ind)
 {
     spaces(b, ind);
-    puts_(b, o->inherited ? "inherited " : "object ");
+    puts_(b, o->inherited == 1 ? "inherited " : o->inherited ? "inline " : "object ");
     if (o->name[0]) {
         puts_(b, o->name);
         puts_(b, ": ");

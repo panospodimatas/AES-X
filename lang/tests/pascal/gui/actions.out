@@ -1,0 +1,41 @@
+caption of a new one: Save
+4 Save Cut 1 List
+made: &Save TRUE Save|Saves the file / My own TRUE
+other caption: Save it TRUE Save|Saves the file / My own TRUE
+updated: Save it FALSE Save|Saves the file / My own FALSE
+execute: FALSE
+execute: save, from Save
+TRUE
+again: Save it TRUE Save|Saves the file / My own TRUE
+save, from Save
+bold TRUE TRUE
+TRUETRUE
+bold FALSE FALSE
+bare: the list does Bare
+TRUE TRUE
+bare: FALSE
+0 &Open... [Ctrl+O] FALSE 0 TRUE
+1 Save it [Ctrl+S] FALSE 1 TRUE
+2 - [] TRUE 2 TRUE
+3 Wrap [] FALSE 3 TRUE
+TRUE TRUE TRUE miOpen
+item Wrap TRUE
+item Wrap FALSE
+save, from Save
+item &Open... FALSE
+Wrap -
+3
+2 &Open...
+Menu inserted twice
+List index out of bounds (7)
+0
+1 TRUE
+TRUE
+handles: TRUE FALSE
+cut TRUE
+cut FALSE
+hint: a|b
+ab
+error: oops
+1 Main TRUE TRUE TRUE
+idle five times

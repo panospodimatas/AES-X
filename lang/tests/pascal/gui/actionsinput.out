@@ -1,0 +1,9 @@
+active: TRUE
+form: Main
+control: Edit1
+save: ab
+delete enabled: TRUE, selected: ab
+left: ""
+hint: Deletes the selection
+control: Edit2
+control: Edit1

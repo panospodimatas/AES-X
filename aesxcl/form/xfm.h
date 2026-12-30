@@ -27,7 +27,7 @@ typedef struct XfmProp {
 typedef struct XfmObj {
     char name[64];
     char cls[64];
-    int inherited;                  /* "inherited" (an inherited form's), else "object" */
+    int inherited;                  /* 1 "inherited" (an inherited form's, a frame's control), 2 "inline" (a frame), 0 "object" */
     XfmProp *props;
     int nprops;
     struct XfmObj **kids;

@@ -44,6 +44,13 @@ enum
     NPG_E_EXPANDED = 109,                   /* a tree's node (ax_event_node) */
     NPG_E_COLLAPSED = 110,
     NPG_E_NODEQUERY = 111,                  /* may it: key is int32_t[3]: the node, AX_NQ*, the answer */
+    NPG_E_EXECUTE = 113,                    /* an action's (TAction): run, looked at while the program is idle */
+    NPG_E_UPDATE = 114,
+    NPG_E_POPUP = 115,                      /* a pop-up menu's, before it shows (npg_popup_control) */
+    NPG_E_IDLE = 120,                       /* the program's (npg_app): all that came is handled; the answer 0: go on */
+    NPG_E_ACTIVEFORM = 121,                 /* another form is on top (npg_active_form), another control has the keys */
+    NPG_E_ACTIVECONTROL = 122,
+    NPG_E_HINT = 123,                       /* the mouse is where another Hint is (npg_hint_here) */
     NPG_E_GRIDQUERY = 112                   /* a grid's: key is int32_t[4]: AX_GQ*, the column, the row, the answer */
 };
 
@@ -65,6 +72,30 @@ void npg_terminate(void);
 
 void *npg_window(void *obj, void *layout, GxStr title, void *menubar);
 void *npg_layout_empty(void);
+/* (A13) the program and its screen */
+void npg_app(void *obj);                    /* who hears NPG_E_IDLE and the three after it */
+int32_t npg_process(void);                  /* ProcessMessages */
+void *npg_active_form(void);
+int32_t npg_screen(int32_t what);           /* 0, 1 its width and height; 2 to 5 the desktop's place in it */
+void npg_origin(void *ctl, int32_t *x, int32_t *y);     /* its corner's place on the screen */
+void npg_mouse_at(int32_t *x, int32_t *y);
+GxStr npg_hint_here(void);
+/* (A13) a TAction, a menu item, an action list ...: made alone, moved, freed, linked */
+void *npg_action_new(void *obj);
+void npg_drop(void *ctl);
+void npg_action_out(void *action);          /* out of its list, in none */
+void npg_menu_out(void *item);              /* out of its menu, in none */
+void *npg_obj(void *ctl);                   /* its object; NULL: none */
+void *npg_popup_control(void *menu);        /* the object of the control it is shown for */
+void *npg_menu_child(void *menu, int32_t index);        /* its item's object; NULL: it has none (npg_menu_wrap) */
+int32_t npg_menu_count(void *menu);
+void *npg_menu_wrap(void *menu, int32_t index, void *obj);
+void npg_link(void *ctl, GxStr prop, void *target);
+int32_t npg_is_text(void *ctl);             /* an edit field, a memo, a rich or code editor: it has a selection */
+/* (A13) a frame: its .xfm's text into its place, *nf: in its control, out what was made (npg_bind's nf) */
+void *npg_frame(void **nf, const char *text);
+void npg_frame_size(const void *nf, int32_t *w, int32_t *h);
+int32_t npg_over(void *ctl, GxStr text);
 void npg_window_title(void *window, GxStr title);
 void npg_window_show(void *window);
 void npg_window_hide(void *window);

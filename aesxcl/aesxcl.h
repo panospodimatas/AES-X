@@ -174,6 +174,11 @@ void ax_on_update(AxControl *c, AxNotifyEvent fn, void *data);          /* an ac
 int ax_init(int argc, char **argv);         /* 0: done (the AES there) */
 void ax_run(void);                          /* Application->Run: the main form shown, until it closes */
 int ax_process_messages(void);              /* what has come, handled; 0: the program ends */
+/* (A13) Application's OnIdle: once each time all that came is handled; *done (1) set 0: again at once, the program busy
+ * between the events.  ax_on_round: each round of events, at least four a second, in a modal form's too */
+typedef void (*AxIdleEvent)(int *done, void *data);
+void ax_on_idle(AxIdleEvent fn, void *data);
+void ax_on_round(void (*fn)(void *data), void *data);
 int ax_process_waiting(void);               /* (A13) all that waits, without waiting for more (VB6's DoEvents) */
 void ax_send_key(uint16_t key, int ks, uint32_t ch);    /* (A13) a key for the top form, as if typed there: GEM's code,
                                              * AX_SS*, its character (0: the code's); handled in the next round */
@@ -238,6 +243,8 @@ void ax_repaint(AxControl *c);
  * the program's own.  A splitter's default is the sizing one */
 void ax_set_cursor(AxControl *c, int cursor);
 int ax_cursor(const AxControl *c);
+void ax_set_screen_cursor(int cursor);      /* (A13) the program's everywhere (Screen.Cursor); AX_CRDEFAULT: the controls' again */
+int ax_screen_cursor(void);
 void ax_begin_update(AxControl *c);         /* its form's painting held (counted)... */
 void ax_end_update(AxControl *c);           /* ...and done once, when the last ends */
 
@@ -722,6 +729,7 @@ void ax_colors_reload(void);                               /* files read again (
 const char *ax_colors_theme(void);                         /* the theme's choice (GemX THEME.INF colors=), NULL none */
 void ax_set_hint(AxControl *c, const char *s);            /* Hint (A6b): shown as a tool tip, the mouse resting on it */
 const char *ax_hint(const AxControl *c);
+const char *ax_hint_here(void);                           /* (A13) the one where the mouse is (Application.Hint) */
 AxControl *ax_hint_shown(void);                           /* the control whose tool tip shows; NULL none */
 void ax_set_text_hint(AxControl *c, const char *s);       /* an edit's, a memo's TextHint: grey while it is empty */
 void ax_set_word_wrap(AxControl *c, int on);              /* a label's WordWrap: its lines at its width (AutoSize: its
@@ -769,6 +777,7 @@ int ax_images_count(const AxControl *c);
 void ax_images_delete(AxControl *c, int i);
 void ax_images_clear(AxControl *c);
 void ax_set_images(AxControl *c, AxControl *image_list);  /* a list view's, a tree view's, a menu's Images */
+int ax_image_index(const AxControl *c);
 void ax_set_image_index(AxControl *c, int i);             /* a menu item's, an action's ImageIndex */
 void ax_set_item_image(AxControl *c, int item, int image);   /* a list view row's, a tree node's ImageIndex */
 
@@ -776,8 +785,15 @@ void ax_set_item_image(AxControl *c, int item, int image);   /* a list view row'
  *      Checked, Visible, ShortCut and OnClick from it, and OnUpdate runs while the program is idle ---------- */
 
 void ax_set_action(AxControl *c, AxControl *action);
+/* (A13) the same, but what of it is its own, not the action's: AXO_*.  What the program sets of a linked control
+ * afterwards (its Caption, its Enabled ...) is its own too, as in the VCL */
+void ax_link_action(AxControl *c, AxControl *action, int own);
+enum { AXO_CAPTION = 1, AXO_ENABLED = 2, AXO_VISIBLE = 4, AXO_SHORTCUT = 16, AXO_HINT = 32, AXO_IMAGE = 64 };
 AxControl *ax_action(const AxControl *c);
 void ax_execute_action(AxControl *action);  /* Execute: OnExecute */
+/* (A13) a component moved: an action to another list, a menu item to another menu or item, a menu or a list to another
+ * form; index: its place there, -1 the last.  0: it cannot be there */
+int ax_move_component(AxControl *c, AxControl *parent, int index);
 /* ---- a paint box (TPaintBox): its Canvas while OnPaint runs, in its own coordinates ------------------------ */
 
 typedef void (*AxMouseEvent)(AxControl *sender, int button, unsigned shift, int x, int y, void *data);
@@ -1028,9 +1044,13 @@ int ax_interval(const AxControl *c);
 /* ---- menus: TMainMenu, TPopupMenu and their TMenuItems (children: ax_create(AX_MENUITEM, menu, ...)) ------ */
 
 void ax_set_menu(AxControl *form, AxControl *main_menu);    /* a form's Menu */
+AxControl *ax_menu(const AxControl *form);
 void ax_set_popup_menu(AxControl *c, AxControl *popup);     /* a control's PopupMenu: the right button shows it */
 void ax_set_short_cut(AxControl *item, const char *keys);   /* "Ctrl+O", "Shift+F5", "Alt+X", "Del"... */
 const char *ax_short_cut(const AxControl *item);
+int ax_radio_item(const AxControl *item);
+AxControl *ax_popup_control(const AxControl *popup_menu);   /* (A13) in its OnPopup: the control under the mouse whose
+                                                             * PopupMenu it is, or one it is on; NULL none */
 void ax_set_radio_item(AxControl *item, int on);            /* Checked shown as a dot; one checked in its group */
 void ax_popup(AxControl *popup, int x, int y);              /* Popup(X, Y): the screen's (AES) coordinates */
 void ax_popup_form(AxControl *popup, AxControl *form, const int *x, const int *y);  /* in an open form's client area; NULL: the pointer's */
@@ -1124,6 +1144,7 @@ AxControl *ax_copy_component(AxControl *c, const char *name);
 /* the lines of a list property ("Items") that an object of a .xfm's text has, malloc'd; NULL none */
 int ax_xfm_into(AxControl *c, const char *text, int *w, int *h);    /* (A13 V7) a TUserControl's form into it (ax_xfm.c) */
 AxControl *ax_xfm_made(int i);                      /* what it made, from 0; NULL no more */
+int ax_xfm_set(AxControl *c, const char *text);     /* (A13) an object's properties in text ("object X: TY ... end") set of c */
 char *ax_xfm_lines(const char *text, const char *object, const char *prop);
 const char *ax_xfm_skipped(void);           /* what was not set ("Image1.Picture.Data; ..."), "" nothing */
 int ax_on_event(AxControl *c, const char *event, void (*fn)(void), void *data);   /* by its name ("OnClick"): 1 done */

@@ -394,15 +394,45 @@
     procedure ExecuteTarget(Target: TObject); virtual;
     function Execute: Boolean; virtual;
     function Update: Boolean; virtual;
+    { AESXCL's, a TAction's }
+    function NPHandle: Pointer; virtual;
     property ActionComponent: TComponent read FActionComponent write FActionComponent;
     property OnExecute: TNotifyEvent read FOnExecute write FOnExecute;
     property OnUpdate: TNotifyEvent read FOnUpdate write FOnUpdate;
+  end;
+
+  { Components without a form, for all the program's units: a .xfm's as a form's (object DM: TDM), bound by the
+    compiler; Application.CreateForm makes it, or the program }
+  TDataModule = class(TComponent)
+  private
+    FOnCreate: TNotifyEvent;
+    FOnDestroy: TNotifyEvent;
+    FOldCreateOrder: Boolean;
+  protected
+    procedure DoCreate; virtual;
+    procedure DoDestroy; virtual;
+  public
+    { AESXCL's form its components are on (never shown); Forms' }
+    NPForm: Pointer;
+    constructor Create(AOwner: TComponent); override;
+    { without its .xfm }
+    constructor CreateNew(AOwner: TComponent; Dummy: Integer = 0); virtual;
+    destructor Destroy; override;
+    procedure AfterConstruction; override;
+    procedure BeforeDestruction; override;
+    { kept: OnCreate comes after the constructor, always }
+    property OldCreateOrder: Boolean read FOldCreateOrder write FOldCreateOrder;
+    property OnCreate: TNotifyEvent read FOnCreate write FOnCreate;
+    property OnDestroy: TNotifyEvent read FOnDestroy write FOnDestroy;
   end;
 
   { how text sits in its column or control }
   TAlignment = (taLeftJustify, taRightJustify, taCenter);
 
 var
+  { Forms': a data module's components from its .xfm; the form they are on freed }
+  NPModuleMade: procedure(M: TDataModule) = nil;
+  NPModuleGone: procedure(M: TDataModule) = nil;
   { a program's own way to show an exception that a component handles itself }
   ApplicationHandleException: procedure(Sender: TObject) of object;
 

@@ -1,0 +1,10 @@
+stock ready, 2 actions, Orders
+Address 1 High Street, Athens / Ship to , Patras
+&Order &Order Ctrl+O TRUE 3 E&xit TRUE
+clearing where it goes
+Address ,  / Ship to , 
+rush: TRUE
+ordered, 1 left
+ordered, 0 left
+sold out: FALSE FALSE
+told: nothing left

@@ -8,11 +8,24 @@
 #include <string.h>
 #include "ax_int.h"
 
+static int g_taking;
+AxControl *ax_no_click;
+
+/* A control's own Caption, Enabled ... set by the program after its Action: it keeps it (the VCL's IsCaptionLinked ...) */
+void ax_action_own(AxControl *c, int what)
+{
+    if (c->action && !g_taking)
+        c->act_own |= (unsigned char)what;
+}
+
 /* what an action has, given to a control linked to it */
 static void take(AxControl *c, AxControl *a)
 {
-    int changed = 0;
-    if (strcmp(c->caption, a->caption)) {
+    int changed = 0, own = c->act_own;
+    g_taking++;
+    if (!(own & AXO_CAPTION) && (c->kind == AX_EDIT || c->kind == AX_MEMO || c->kind == AX_COMBOBOX || (c->cls && c->cls->set_text)))
+        own |= AXO_CAPTION;                 /* (its caption is its text) */
+    if (!(own & AXO_CAPTION) && strcmp(c->caption, a->caption)) {
         free(c->caption);
         c->caption = ax_strdup(a->caption);
         free(c->shown);
@@ -20,20 +33,36 @@ static void take(AxControl *c, AxControl *a)
         c->ul = a->ul, c->accel = a->accel;
         changed = 1;
     }
-    if (c->enabled != a->enabled || c->visible != a->visible || (c->kind == AX_MENUITEM && c->checked != a->checked)) {
-        c->enabled = a->enabled, c->visible = a->visible;
-        if (c->kind == AX_MENUITEM)
-            c->checked = a->checked;
-        changed = 1;
+    if (!(own & AXO_ENABLED) && c->enabled != a->enabled) {
+        if (AX_NONVISUAL(c->kind))
+            c->enabled = a->enabled, changed = 1;
+        else
+            ax_set_enabled(c, a->enabled);
     }
-    if (c->kind == AX_MENUITEM && a->shortcut && (!c->shortcut || strcmp(c->shortcut, a->shortcut))) {
+    if (!(own & AXO_VISIBLE) && c->visible != a->visible)
+        c->visible = a->visible, changed = 1;
+    if ((c->checked != 0) != (a->checked != 0)) {
+        if (c->kind == AX_MENUITEM)
+            c->checked = a->checked, changed = 1;
+        else if (c->kind == AX_CHECKBOX || c->kind == AX_RADIOBUTTON) {     /* (no OnClick for it) */
+            ax_no_click = c;
+            ax_set_state(c, a->checked);
+            ax_no_click = NULL;
+        }
+    }
+    if ((c->kind == AX_TOOLBUTTON || c->kind == AX_SPEEDBUTTON) && ax_down(c) != (a->checked != 0))
+        ax_set_down(c, a->checked);
+    if (!(own & AXO_SHORTCUT) && c->kind == AX_MENUITEM && a->shortcut && (!c->shortcut || strcmp(c->shortcut, a->shortcut))) {
         ax_set_short_cut(c, a->shortcut);
         changed = 0;                        /* (ax_set_short_cut has said so) */
     }
-    if (c->image_index != a->image_index)
+    if (!(own & AXO_HINT) && strcmp(ax_hint(c), ax_hint(a)))
+        ax_set_hint(c, ax_hint(a));
+    if (!(own & AXO_IMAGE) && c->image_index != a->image_index)
         c->image_index = a->image_index, changed = 1;
     if (changed)
         ax_changed(c);
+    g_taking--;
 }
 
 static void link_walk(AxControl *p, AxControl *a)
@@ -56,11 +85,33 @@ void ax_action_changed(AxControl *a)
 
 void ax_set_action(AxControl *c, AxControl *a)
 {
+    ax_link_action(c, a, 0);
+}
+
+/* own: what of it is its own (AXO_*), not the action's: a form's text says so (Caption = 'Save now' beside Action) */
+void ax_link_action(AxControl *c, AxControl *a, int own)
+{
     if (!c || (a && a->kind != AX_ACTION))
         return;
     c->action = a;
+    c->act_own = (unsigned char)own;
     if (a)
         take(c, a);
+}
+
+static void unlink_walk(AxControl *p, const AxControl *a)
+{
+    for (int i = 0; i < p->nkids; i++) {
+        if (p->kids[i]->action == a)
+            p->kids[i]->action = NULL;
+        unlink_walk(p->kids[i], a);
+    }
+}
+
+void ax_action_gone(AxControl *a)
+{
+    for (int i = 0; i < ax_nforms; i++)
+        unlink_walk(ax_forms[i], a);
 }
 
 AxControl *ax_action(const AxControl *c)

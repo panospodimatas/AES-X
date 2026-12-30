@@ -75,6 +75,10 @@ type
     procedure Change; override;
     procedure Clear;
     procedure SelectAll;
+    procedure CutToClipboard;
+    procedure CopyToClipboard;
+    procedure PasteFromClipboard;
+    procedure ClearSelection;
     property Text: string read GetEditText write SetEditText;
     { #0: the text as it is }
     property PasswordChar: Char read FPasswordChar write SetPasswordChar;
@@ -146,6 +150,10 @@ type
     procedure Change; override;
     procedure Clear;
     procedure SelectAll;
+    procedure CutToClipboard;
+    procedure CopyToClipboard;
+    procedure PasteFromClipboard;
+    procedure ClearSelection;
     property Text: string read GetText write SetText;
     property Lines: TStrings read GetLines write SetLines;
     { its texts' places, in characters }
@@ -174,6 +182,9 @@ function ax_sel_length(C: Pointer): Integer; cdecl; external;
 function ax_sel_text(C: Pointer): PAnsiChar; cdecl; external;
 procedure ax_set_sel_text(C: Pointer; Text: PAnsiChar); cdecl; external;
 procedure ax_select_all(C: Pointer); cdecl; external;
+procedure ax_cut_to_clipboard(C: Pointer); cdecl; external;
+procedure ax_copy_to_clipboard(C: Pointer); cdecl; external;
+procedure ax_paste_from_clipboard(C: Pointer); cdecl; external;
 function npg_cstr(Text: PAnsiChar): string; external;
 
 { TButton }
@@ -249,6 +260,27 @@ procedure TEdit.SetSelText(const Value: string);
 begin
   ax_set_sel_text(Handle, PAnsiChar(AnsiString(Value)));
   FModified := True;
+end;
+
+procedure TEdit.CutToClipboard;
+begin
+  ax_cut_to_clipboard(Handle);
+end;
+
+procedure TEdit.CopyToClipboard;
+begin
+  ax_copy_to_clipboard(Handle);
+end;
+
+procedure TEdit.PasteFromClipboard;
+begin
+  ax_paste_from_clipboard(Handle);
+end;
+
+procedure TEdit.ClearSelection;
+begin
+  if SelLength > 0 then
+    SelText := '';
 end;
 
 procedure TEdit.SelectAll;
@@ -443,6 +475,27 @@ procedure TMemo.SetSelText(const Value: string);
 begin
   ax_set_sel_text(Handle, PAnsiChar(AnsiString(Value)));
   FModified := True;
+end;
+
+procedure TMemo.CutToClipboard;
+begin
+  ax_cut_to_clipboard(Handle);
+end;
+
+procedure TMemo.CopyToClipboard;
+begin
+  ax_copy_to_clipboard(Handle);
+end;
+
+procedure TMemo.PasteFromClipboard;
+begin
+  ax_paste_from_clipboard(Handle);
+end;
+
+procedure TMemo.ClearSelection;
+begin
+  if SelLength > 0 then
+    SelText := '';
 end;
 
 procedure TMemo.SelectAll;

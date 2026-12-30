@@ -169,6 +169,7 @@ struct AxControl {
     AxControl *popup;               /* PopupMenu */
     AxControl *buddy;               /* an edit field's up-down (Associate) */
     AxControl *action;              /* its TAction (A3d) */
+    unsigned char act_own;          /* what the program set of it since: its own, no more the action's (AXO_*) */
     AxControl *images;              /* its TImageList */
     int image_index;                /* a menu item's, an action's ImageIndex; -1 none */
     /* the descriptors' classes (ax_desc.c) */
@@ -225,6 +226,8 @@ struct ax_form {
 /* the application's */
 extern AxControl *ax_forms[64];
 extern int ax_nforms;
+void ax_action_own(AxControl *c, int what);     /* the program set it: AXO_* (ax_actions.c) */
+void ax_action_gone(AxControl *a);              /* an action is freed: its controls have none */
 int ax_tell_sizes(AxControl *form);         /* OnResize of the controls sized since; 0: a handler closed the form */
 
 #define AX_NONVISUAL(k)  ((k) >= AX_TIMER)
@@ -474,6 +477,7 @@ void ax_images_draw(AxControl *list, int i, short x, short y, int disabled);   /
 void ax_images_size(const AxControl *list, int *w, int *h);
 void ax_actions_idle(void);                 /* the actions' OnUpdate, and their state into their controls */
 void ax_action_click(AxControl *c);         /* a control's or a menu item's click: its action's Execute */
+extern AxControl *ax_no_click;              /* a check box that takes its action's Checked: no OnClick */
 void ax_action_changed(AxControl *a);       /* its properties into the controls linked to it */
 int ax_actions_key(AxControl *form, uint16_t key, int ks);      /* an action's shortcut: 1 executed */
 int ax_shortcut_matches(const AxControl *c, uint16_t key, int ks);

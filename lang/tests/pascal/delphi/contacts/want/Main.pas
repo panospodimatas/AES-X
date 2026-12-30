@@ -10,7 +10,7 @@ uses
 
 type
   TMainForm = class(TForm)
-    // MainMenu1: TMainMenu; (dfmimport: no gxPascal control)
+    MainMenu1: TMainMenu;
     File1: TMenuItem;
     Save1: TMenuItem;
     N1: TMenuItem;

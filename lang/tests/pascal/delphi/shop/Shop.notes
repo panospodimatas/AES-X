@@ -1,0 +1,3 @@
+note: Main.dfm: ApplicationEvents1: OnMessage (ApplicationEvents1Idle) is not called: gxPascal's TApplicationEvents has no such event
+note: Stock.pas: uses: Vcl.ImgList left out (Delphi's, for Windows)
+note: Shop.dpr: {$R *.res} left out (Windows' resources: the icon, the version)

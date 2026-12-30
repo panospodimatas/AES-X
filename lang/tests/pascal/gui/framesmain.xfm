@@ -1,0 +1,99 @@
+object MainForm: TMainForm
+  Left = 40
+  Top = 40
+  Caption = 'Frames'
+  ClientHeight = 380
+  ClientWidth = 560
+  Menu = MainMenu1
+  object SaveButton: TButton
+    Left = 300
+    Top = 10
+    Width = 100
+    Height = 26
+    Action = Data.actSave
+    PopupMenu = Data.Popup
+    TabOrder = 0
+  end
+  object OwnButton: TButton
+    Left = 300
+    Top = 40
+    Width = 100
+    Height = 26
+    Action = Data.actSave
+    Caption = 'My own'
+    TabOrder = 1
+  end
+  object BoldCheck: TCheckBox
+    Left = 300
+    Top = 70
+    Width = 100
+    Height = 20
+    Action = Data.actBold
+    TabOrder = 2
+  end
+  inline First: TPart
+    Left = 10
+    Top = 10
+    Width = 200
+    Height = 60
+    TabOrder = 3
+    OnResize = FirstResize
+  end
+  inline Second: TPart
+    Left = 10
+    Top = 80
+    Width = 250
+    Height = 60
+    TabOrder = 4
+    inherited Label1: TLabel
+      Caption = 'Other'
+    end
+    inherited Edit1: TEdit
+      Left = 60
+      Width = 180
+      Text = 'second'
+      ExplicitLeft = 60
+    end
+    inherited Button1: TButton
+      Caption = 'Start'
+      OnClick = SecondButton1Click
+    end
+  end
+  inline Big: TOuter
+    Left = 10
+    Top = 150
+    Width = 240
+    Height = 120
+    TabOrder = 5
+    inherited Panel1: TPanel
+      inherited Check1: TCheckBox
+        Caption = 'Deep'
+        Checked = True
+        State = cbChecked
+      end
+    end
+    inherited Inner: TPart
+      inherited Edit1: TEdit
+        Text = 'far in'
+      end
+    end
+  end
+  object MainMenu1: TMainMenu
+    Left = 440
+    Top = 10
+    object File1: TMenuItem
+      Caption = '&File'
+      object miSave: TMenuItem
+        Action = Data.actSave
+      end
+      object miWrap: TMenuItem
+        AutoCheck = True
+        Caption = 'Wrap'
+        OnClick = miWrapClick
+      end
+      object N1: TMenuItem
+        Caption = '-'
+      end
+    end
+  end
+end

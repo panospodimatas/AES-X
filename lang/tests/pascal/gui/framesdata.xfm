@@ -1,0 +1,42 @@
+object Data: TData
+  OldCreateOrder = False
+  OnCreate = DataModuleCreate
+  OnDestroy = DataModuleDestroy
+  Height = 240
+  Width = 320
+  object Actions: TActionList
+    Images = Images
+    Left = 24
+    Top = 16
+    object actSave: TAction
+      Category = 'File'
+      Caption = '&Save'
+      Hint = 'Save|Saves it'
+      ShortCut = 16467
+      OnExecute = actSaveExecute
+    end
+    object actBold: TAction
+      Category = 'Format'
+      AutoCheck = True
+      Caption = '&Bold'
+      OnExecute = actBoldExecute
+    end
+  end
+  object Images: TImageList
+    Left = 88
+    Top = 16
+  end
+  object Clock: TTimer
+    Enabled = False
+    Interval = 250
+    Left = 144
+    Top = 16
+  end
+  object Popup: TPopupMenu
+    Left = 200
+    Top = 16
+    object miCopy: TMenuItem
+      Caption = 'Copy'
+    end
+  end
+end

@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "aesxcl.h"
+#include <aes.h>                            /* (wind_get, objc_offset: AESXCL's AES) */
 #include <osapp/osmain.h>
 #include <nprt/nprt.h>
 #include "../basic/gxbind.h"
@@ -34,12 +35,15 @@ struct _own_t
 };
 
 static i_Own *i_OWNS[256];
+static AxControl **i_DROPS;                 /* what npg_drop left */
+static int i_NDROPS, i_ROOMDROPS;
 static struct _pbind_t **i_TRASH;           /* the controls freed by the program, until no event is under way */
 static int i_NTRASH, i_ROOMTRASH;
 static AxControl **i_GOING;                 /* the forms being destroyed: their controls go with them */
 static int i_NGOING;
 static AxControl *i_MOVED;                  /* the form whose controls may have moved: i_placed */
 
+static int i_going(const AxControl *c);
 static NPGDispatch i_DISPATCH;
 static void (*i_DESTROY)(void);
 static void (*i_BODY)(void);
@@ -149,6 +153,106 @@ int npg_main(int argc, char **argv, void (*body)(void))
     i_BODY = body;
     gx_osmain_round(i_round);
     return gx_osmain(argc, argv, i_create, i_destroy);
+}
+
+/* ---- (A13) the program's own events, the screen --------------------------------------------------------------- */
+
+static i_Hook *i_APP;
+
+static void i_OnIdle(int *done, void *data)
+{
+    int16_t on = 1;
+    i_send(data, NPG_E_IDLE, &on);
+    *done = on != 0;
+}
+
+/* each round: what changed since the last */
+static void i_watch(void *data)
+{
+    static const AxControl *form, *control;
+    static char *hint;
+    const AxControl *f = ax_active_form(), *c = f != NULL ? ax_active_control(f) : NULL;
+    const char *h = ax_hint_here();
+    int newform = f != form, newcontrol = c != control;
+    form = f, control = c;
+    if (newform)
+        i_send(data, NPG_E_ACTIVEFORM, NULL);
+    if (newcontrol)
+        i_send(data, NPG_E_ACTIVECONTROL, NULL);
+    if (strcmp(h, hint != NULL ? hint : "") != 0)
+    {
+        free(hint);
+        hint = malloc(strlen(h) + 1);
+        strcpy(hint, h);
+        i_send(data, NPG_E_HINT, NULL);
+    }
+}
+
+void npg_app(void *obj)
+{
+    if (i_APP == NULL)
+        i_APP = i_hook(NULL);
+    i_APP->obj = obj;
+    ax_on_idle(obj != NULL ? i_OnIdle : NULL, i_APP);
+    ax_on_round(obj != NULL && !i_HIDDEN ? i_watch : NULL, i_APP);
+}
+
+int32_t npg_process(void)
+{
+    ax_process_waiting();
+    return 1;
+}
+
+void *npg_active_form(void) { return i_HIDDEN ? NULL : i_obj(ax_active_form()); }
+
+GxStr npg_hint_here(void)
+{
+    const char *h = ax_hint_here();
+    return *h != '\0' ? gx_snew(h, (int32_t)strlen(h)) : NULL;
+}
+
+int32_t npg_screen(int32_t what)
+{
+    short x = 0, y = 0, w = 0, h = 0;
+    wind_get(0, what < 2 ? WF_CURRXYWH : WF_WORKXYWH, &x, &y, &w, &h);
+    switch (what)
+    {
+    case 0: return x + w;
+    case 1: return y + h;
+    case 2: return x;
+    case 3: return y;
+    case 4: return w;
+    default: return h;
+    }
+}
+
+void npg_origin(void *ctl, int32_t *x, int32_t *y)
+{
+    AxControl *c = ctl, *form = c != NULL ? ax_form_of(c) : NULL;
+    short wx = 0, wy = 0, w, h, ox = 0, oy = 0;
+    *x = *y = 0;
+    if (form == NULL)
+        return;
+    if (ax_window(form) > 0)
+        wind_get(ax_window(form), WF_WORKXYWH, &wx, &wy, &w, &h);
+    if (c != form && ax_window(form) > 0 && ax_tree(form) != NULL && ax_object(c) >= 0)
+    {
+        short rx, ry;                       /* (the tree's root: the window's corner) */
+        objc_offset(ax_tree(form), ax_object(c), &ox, &oy);
+        objc_offset(ax_tree(form), 0, &rx, &ry);
+        *x = wx + ox - rx, *y = wy + oy - ry;
+        return;
+    }
+    *x = wx, *y = wy;
+    for (; c != form; c = ax_parent(c))
+        *x += ax_left(c), *y += ax_top(c);
+}
+
+void npg_mouse_at(int32_t *x, int32_t *y)
+{
+    short mx = 0, my = 0, b, k;
+    graf_mkstate(&mx, &my, &b, &k);
+    *x = mx, *y = my;
 }
 
 /* ---- forms --------------------------------------------------------------------------------------------------- */
@@ -488,6 +592,12 @@ static int i_isgrid(const AxControl *c)
     return ax_kind(c) == AX_DRAWGRID || ax_kind(c) == AX_STRINGGRID;
 }
 
+static void i_OnPopup(AxControl *sender, void *data)
+{
+    (void)sender;
+    i_fire(data, NPG_E_POPUP, NULL);
+}
+
 static void i_listen(i_PBind *p)
 {
     static const int32_t all[] = {NC_EV_CLICK, NC_EV_CHANGE, NC_EV_DBLCLICK, NC_EV_GOTFOCUS, NC_EV_LOSTFOCUS, NC_EV_KEYPRESS};
@@ -506,6 +616,8 @@ static void i_listen(i_PBind *p)
         ax_on_key_up(c, i_OnKeyUp, p);
         ax_on_resize(c, i_OnResize, p->hook);
     }
+    if (c != NULL && ax_kind(c) == AX_POPUPMENU)
+        ax_on_popup(c, i_OnPopup, p);
     if (seen && ax_kind(c) == AX_LISTVIEW)
     {
         ax_on_select(c, i_OnSelect, p);
@@ -529,14 +641,189 @@ static void i_listen(i_PBind *p)
         i_own(c, p->hook->obj), (*i_own_at(c))->bind = p;
 }
 
+/* a frame's controls, as its text made them: found by name in it only, two of its kind may be on a form */
+typedef struct
+{
+    int32_t n, w, h;
+    AxControl *c[1];
+} i_Made;
+
+void *npg_frame(void **nf, const char *text)
+{
+    AxControl *c = *nf;
+    i_Made *m;
+    int n = 0, w = 0, h = 0;
+    if (c == NULL || !ax_xfm_into(c, text, &w, &h))
+    {
+        gx_errtext(5, ax_xfm_error()[0] != '\0' ? ax_xfm_error() : "the frame could not be made");
+        return NULL;
+    }
+    while (ax_xfm_made(n) != NULL)
+        n++;
+    m = malloc(sizeof(i_Made) + sizeof(AxControl *) * (size_t)n);
+    m->n = n, m->w = w, m->h = h;
+    for (int i = 0; i < n; i++)
+        m->c[i] = ax_xfm_made(i);
+    if (getenv("GX_DEBUG") && ax_xfm_skipped()[0] != '\0')
+        fprintf(stderr, "gx: a frame's .xfm: not set: %s\n", ax_xfm_skipped());
+    *nf = m;
+    return c;
+}
+
+void npg_frame_size(const void *nf, int32_t *w, int32_t *h)
+{
+    const i_Made *m = nf;
+    *w = m != NULL ? m->w : 0, *h = m != NULL ? m->h : 0;
+}
+
+static AxControl *i_made(const i_Made *m, const GxCtlDef *d)
+{
+    char n[96];
+    if (d->index < 0)
+        snprintf(n, sizeof(n), "%s", d->name);
+    else
+        snprintf(n, sizeof(n), "%s_%d", d->name, (int)d->index);
+    for (int i = 0; i < m->n; i++)
+        if (strcmp(ax_name(m->c[i]), n) == 0)
+            return m->c[i];
+    return NULL;
+}
+
+/* the properties a form gives a control of a frame on it */
+int32_t npg_over(void *ctl, GxStr text)
+{
+    return ctl != NULL && ax_xfm_set(ctl, gx_cstr(text) != NULL ? gx_cstr(text) : "");
+}
+
 void *npg_bind(const void *defs, int32_t index, void *nf, void *layout, void *window, void *obj)
 {
     i_PBind *p = calloc(1, sizeof(i_PBind));
+    const GxCtlDef *d = &((const GxCtlDef *)defs)[index];
     (void)window;
     p->hook = i_hook(obj);
-    gxbind_init(&p->b, &((const GxCtlDef *)defs)[index], nf, layout, i_fire, p);
+    if (nf != NULL)
+        gxbind_made(&p->b, d, i_made(nf, d), i_fire, p);
+    else
+        gxbind_init(&p->b, d, nf, layout, i_fire, p);
     i_listen(p);
     return p;
+}
+
+/* where a menu item or an action the program makes is till it is put in a menu or a list */
+static AxControl *i_alone(AxKind kind)
+{
+    static AxControl *menu, *list;
+    AxControl **a = kind == AX_POPUPMENU ? &menu : &list;
+    if (*a == NULL)
+        *a = ax_create(kind, gxbind_nowhere(), "");
+    return *a;
+}
+
+static void i_menuitem(i_PBind *p, AxControl *c)
+{
+    GxCtlDef d;
+    memset(&d, 0, sizeof(d));
+    d.name = "", d.kind = ax_kind(c) == AX_MENUITEM ? NPG_K_MENUITEM : 0, d.comp = "item", d.enabled = 1, d.index = -1;
+    gxbind_made(&p->b, &d, c, i_fire, p);
+}
+
+/* ---- (A13) menus: an item's place; actions; the links between components --------------------------------------- */
+
+int32_t npg_menu_count(void *menu) { return menu != NULL ? ax_count(menu) : 0; }
+
+void *npg_menu_child(void *menu, int32_t index)
+{
+    return menu != NULL && index >= 0 && index < ax_count(menu) ? i_obj(ax_control(menu, index)) : NULL;
+}
+
+void *npg_menu_wrap(void *menu, int32_t index, void *obj)
+{
+    i_PBind *p = calloc(1, sizeof(i_PBind));
+    p->hook = i_hook(obj);
+    i_menuitem(p, ax_control(menu, index));
+    i_listen(p);
+    return p;
+}
+
+void *npg_obj(void *ctl) { return i_obj(ctl); }
+
+void *npg_popup_control(void *menu) { return i_obj(ax_popup_control(menu)); }
+
+void npg_action_out(void *action)
+{
+    if (action != NULL && !i_going(action))
+        ax_move_component(action, i_alone(AX_ACTIONLIST), -1);
+}
+
+void npg_menu_out(void *item)
+{
+    if (item != NULL)
+        ax_move_component(item, i_alone(AX_POPUPMENU), -1);
+}
+
+static void i_OnExecute(AxControl *sender, void *data)
+{
+    (void)sender;
+    i_send(data, NPG_E_EXECUTE, NULL);
+}
+
+static void i_OnUpdate(AxControl *sender, void *data)
+{
+    (void)sender;
+    i_send(data, NPG_E_UPDATE, NULL);
+}
+
+void *npg_action_new(void *obj)
+{
+    AxControl *a = ax_create(AX_ACTION, i_alone(AX_ACTIONLIST), "");
+    i_Hook *h = i_hook(obj);
+    ax_on_execute(a, i_OnExecute, h);
+    ax_on_update(a, i_OnUpdate, h);
+    i_own(a, obj);
+    return a;
+}
+
+/* a menu item's, a menu's, an action's: its object is freed.  It leaves its menu now, and goes when no event is under
+ * way: the event may be its own */
+void npg_drop(void *ctl)
+{
+    AxControl *c = ctl;
+    if (c == NULL || i_going(c))
+        return;
+    if (ax_kind(c) == AX_ACTION)
+    {
+        ax_on_execute(c, NULL, NULL);
+        ax_on_update(c, NULL, NULL);
+        ax_move_component(c, i_alone(AX_ACTIONLIST), -1);
+    }
+    else if (ax_kind(c) == AX_MENUITEM)
+        ax_move_component(c, i_alone(AX_POPUPMENU), -1);
+    else
+        ax_move_component(c, gxbind_nowhere(), -1);
+    if (i_NDROPS == i_ROOMDROPS)
+        i_DROPS = realloc(i_DROPS, sizeof(AxControl *) * (size_t)(i_ROOMDROPS = i_ROOMDROPS * 2 + 16));
+    i_DROPS[i_NDROPS++] = c;
+}
+
+int32_t npg_is_text(void *ctl)
+{
+    AxKind k = ctl != NULL ? ax_kind(ctl) : AX_FORM;
+    return k == AX_EDIT || k == AX_MEMO || k == AX_CODEEDIT;
+}
+
+void npg_link(void *ctl, GxStr prop, void *target)
+{
+    const char *n = gx_cstr(prop) != NULL ? gx_cstr(prop) : "";
+    if (ctl == NULL)
+        return;
+    if (strcmp(n, "PopupMenu") == 0)
+        ax_set_popup_menu(ctl, target);
+    else if (strcmp(n, "Images") == 0)
+        ax_set_images(ctl, target);
+    else if (strcmp(n, "Associate") == 0)
+        ax_set_associate(ctl, target);
+    else if (strcmp(n, "FocusControl") == 0)
+        ax_set_focus_control(ctl, target);
 }
 
 void *npg_bind_alone(GxStr word, void *obj)
@@ -545,6 +832,10 @@ void *npg_bind_alone(GxStr word, void *obj)
     p->hook = i_hook(obj);
     if (gx_cstr(word) != NULL && strcmp(gx_cstr(word), "TTabSheet") == 0)
         gxbind_sheet(&p->b, NULL, i_fire, p);
+    else if (gx_cstr(word) != NULL && strcmp(gx_cstr(word), "item") == 0)
+        i_menuitem(p, ax_create(AX_MENUITEM, i_alone(AX_POPUPMENU), ""));
+    else if (gx_cstr(word) != NULL && strcmp(gx_cstr(word), "TMainMenu") == 0)
+        i_menuitem(p, ax_create(AX_MAINMENU, gxbind_nowhere(), ""));
     else if (!gxbind_alone(&p->b, gx_cstr(word), i_fire, p) && !gxbind_new(&p->b, gx_cstr(word), i_fire, p))
     {
         p->hook->obj = NULL;
@@ -604,6 +895,8 @@ static void i_unbound(i_PBind *p)
 
 static void i_trash_out(void)
 {
+    while (i_NDROPS > 0)
+        ax_free(i_DROPS[--i_NDROPS]);
     while (i_NTRASH > 0)
     {
         i_PBind *p = i_TRASH[--i_NTRASH];

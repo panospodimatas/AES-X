@@ -235,9 +235,28 @@ static int designers(const char *n)
 struct ref {
     AxControl *c;
     char prop[48], target[64];
+    int own;                                /* an Action's: what the object says of its own (AXO_*) */
 };
 static struct ref *g_refs;
 static int g_nrefs, g_caprefs;
+
+/* What of an action's an object with one has of its own: only what differs from the action's is in a VCL form's text (a
+ * caption that is the object's name is a designer's, nobody's) */
+static int own_of(const XfmObj *o)
+{
+    static const struct { const char *prop; int own; } t[] = {
+        { "Enabled", AXO_ENABLED }, { "Visible", AXO_VISIBLE }, { "ShortCut", AXO_SHORTCUT }, { "Hint", AXO_HINT },
+        { "ImageIndex", AXO_IMAGE } };
+    int own = 0;
+    char *cap = xfm_string(o, "Caption");
+    if (cap && strcmp(cap, o->name))
+        own |= AXO_CAPTION;
+    free(cap);
+    for (size_t i = 0; i < sizeof(t) / sizeof(t[0]); i++)
+        if (xfm_get(o, t[i].prop))
+            own |= t[i].own;
+    return own;
+}
 
 static int is_ref(const char *n)
 {
@@ -342,6 +361,7 @@ static void apply(AxControl *c, const XfmObj *o, AxXfmBinder bind, void *data)
             }
             struct ref *r = &g_refs[g_nrefs++];
             r->c = c;
+            r->own = strcmp(p->name, "Action") ? 0 : own_of(o);
             snprintf(r->prop, sizeof(r->prop), "%s", p->name);
             snprintf(r->target, sizeof(r->target), "%s", v);
             continue;
@@ -405,7 +425,7 @@ static void resolve_refs(AxControl *form)
         else if (!strcmp(r->prop, "Images"))
             ax_set_images(r->c, t);
         else if (!strcmp(r->prop, "Action"))
-            ax_set_action(r->c, t);
+            ax_link_action(r->c, t, r->own);
         else if (!strcmp(r->prop, "Menu"))
             ax_set_menu(r->c, t);
         else if (!strcmp(r->prop, "WindowMenu"))
@@ -423,6 +443,16 @@ void ax_xfm_apply(AxControl *c, const XfmObj *o)
     apply(c, o, NULL, NULL);
     g_as_is = 0;
     resolve_refs(ax_form_of(c));
+}
+
+int ax_xfm_set(AxControl *c, const char *text)
+{
+    XfmObj *o = c ? xfm_read(text ? text : "", g_error, sizeof(g_error)) : NULL;
+    if (!o)
+        return 0;
+    ax_xfm_apply(c, o);
+    xfm_free(o);
+    return 1;
 }
 
 char *ax_xfm_lines(const char *text, const char *object, const char *prop)

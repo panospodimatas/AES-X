@@ -603,6 +603,8 @@ void ax_set_menu(AxControl *form, AxControl *menu)
         ax_menu_bar_show(form);
 }
 
+AxControl *ax_menu(const AxControl *form) { return form && form->f ? form->f->menu : NULL; }
+
 void ax_set_popup_menu(AxControl *c, AxControl *popup)
 {
     if (c)
@@ -694,6 +696,7 @@ void ax_set_short_cut(AxControl *c, const char *s)
 {
     if (!c)
         return;
+    ax_action_own(c, AXO_SHORTCUT);
     free(c->shortcut);
     c->shortcut = ax_strdup(s ? s : "");
     c->sc_key = 0, c->sc_ks = 0;
@@ -718,6 +721,8 @@ void ax_set_short_cut(AxControl *c, const char *s)
             c->sc_key = (uint16_t)(keys[k].scan << 8);
     if (!c->sc_key && p[0] && !p[1])
         c->sc_key = (uint16_t)tolower((unsigned char)p[0]);
+    if (c->kind == AX_ACTION)
+        ax_action_changed(c);
     ax_menu_changed(c);
 }
 
@@ -725,6 +730,8 @@ const char *ax_short_cut(const AxControl *c)
 {
     return c && c->shortcut ? c->shortcut : "";
 }
+
+int ax_radio_item(const AxControl *c) { return c && c->radio; }
 
 void ax_set_radio_item(AxControl *c, int on)
 {

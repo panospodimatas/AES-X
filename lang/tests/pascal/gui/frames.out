@@ -1,0 +1,24 @@
+data module: Data 2 actBold 250 FALSE 1 TRUE File
+1 1
+First: text 101 Go, owner First
+the form's: second
+Second: second 101 Start, owner Second
+Inner: far in 101 Go, owner Inner
+140 180 60 Other Deep TRUE far in
+TRUE TRUE MainForm TRUE 3 TRUE 3
+200x60
+200 text
+Third: text 101 Go, owner Third
+TRUE
+save
+save
+&Save / My own / &Save Ctrl+S
+FALSE FALSE FALSE
+bold: TRUE
+TRUE
+TRUE
+TRUE 1 3 TRUE TRUE
+wrap: TRUE
+wrap: FALSE
+SaveButton OwnButton BoldCheck First Second Big MainMenu1 File1 miSave miWrap N1 
+data module goes, saves: 2

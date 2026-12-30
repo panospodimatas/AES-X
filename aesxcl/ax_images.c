@@ -188,9 +188,12 @@ void ax_set_images(AxControl *c, AxControl *list)
     }
 }
 
+int ax_image_index(const AxControl *c) { return c ? c->image_index : -1; }
+
 void ax_set_image_index(AxControl *c, int i)
 {
     if (c) {
+        ax_action_own(c, AXO_IMAGE);
         c->image_index = i;
         ax_changed(c);
     }

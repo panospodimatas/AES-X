@@ -1,0 +1,32 @@
+object Part: TPart
+  Left = 0
+  Top = 0
+  Width = 200
+  Height = 60
+  TabOrder = 0
+  object Label1: TLabel
+    Left = 4
+    Top = 6
+    Width = 40
+    Height = 16
+    Caption = 'Name'
+  end
+  object Edit1: TEdit
+    Left = 50
+    Top = 4
+    Width = 140
+    Height = 22
+    Anchors = [akLeft, akTop, akRight]
+    TabOrder = 0
+    Text = 'text'
+  end
+  object Button1: TButton
+    Left = 50
+    Top = 32
+    Width = 80
+    Height = 24
+    Caption = 'Go'
+    TabOrder = 1
+    OnClick = Button1Click
+  end
+end

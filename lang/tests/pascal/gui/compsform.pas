@@ -93,7 +93,7 @@ begin
   grid.OnClick := gridClick;
   when.OnChange := whenChange;
   paint.OnChange := paintChange;
-  acts.OnExecute := actsExecute;
+  acts.OnNotify := actsExecute;
   find.OnFind := findFind;
   popCut.OnClick := popCutClick;
   board.OnDrawCell := boardDrawCell;

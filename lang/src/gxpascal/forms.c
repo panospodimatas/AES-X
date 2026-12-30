@@ -32,6 +32,11 @@
  *   - another (a TComponent): the binder makes it, and sets all of it; it is not in the program's text.
  * The binder makes them all first, then sets their properties, then those that name other components, then each is
  * Loaded, as Delphi's streaming does.
+ *
+ * (A13) A .xfm of a TFrame's class is bound the same way, its controls made in the frame's own (npg_frame), and a
+ * TDataModule's, whose components a form never shown has. A frame on a form is one of the units' classes, a TPanel for
+ * AESXCL; its "inherited" controls are the frame's own, and what the form's file says of them is set after (Over). An
+ * action list's TActions are objects of the binder's, linked to what names them as its Action.
  */
 
 #include "np.inl"
@@ -64,11 +69,31 @@ struct _fctl_t
     FEvent ev[16];
     int nev;
     XfmObj *o;         /* a class of the units': its object; NULL one of the descriptors' */
-    struct _fctl_t *in; /* the one of those it is in (a dataset's field) */
+    struct _fctl_t *in; /* the one of those it is in (a dataset's field, a list's action) */
+    XfmObj *src;       /* its object */
+    int action;        /* an action list's */
+    int frame;         /* a TFrame's */
     Type *own;         /* its class, found by the binder */
     Type *upto;        /* the class of the component it comes from, NULL none */
     const char *expr;  /* what the binder calls it */
 };
+
+/* What a form's file says of a control of a frame on it */
+typedef struct _over_t Over;
+struct _over_t
+{
+    FCtl *frame;
+    struct _over_t *up;  /* the one it is in, NULL the frame */
+    XfmObj *o;
+    Pos pos;
+    const char *expr;    /* the binder's */
+    Type *ty;
+    const char *owner;   /* what has it as a component, and that one's class */
+    Type *ownerty;
+};
+
+/* What a .xfm is of */
+enum { ROOT_FORM, ROOT_FRAME, ROOT_MODULE };
 
 typedef struct _scan_t Scan;
 struct _scan_t
@@ -86,6 +111,9 @@ struct _scan_t
     Vec ctls;            /* FCtl * */
     XfmObj *root;
     FCtl *in;            /* the units' object whose objects are being read */
+    Vec overs;           /* Over * */
+    int kind;            /* ROOT_ */
+    const char *add;     /* the call that makes a component, to its class */
 };
 
 /*---------------------------------------------------------------------------*/
@@ -205,6 +233,7 @@ static FCtl *i_ctl(Scan *s, const XfmObj *o, int kind, const NComp *comp)
     }
     c->kind = kind;
     c->comp = comp;
+    c->src = (XfmObj *)o;
     c->disabled = !xfm_bool(o, "Enabled", 1);
     if (kind == NC_KIND_TIMER)
         c->interval = xfm_int(o, "Interval", 1000);
@@ -216,27 +245,51 @@ static FCtl *i_ctl(Scan *s, const XfmObj *o, int kind, const NComp *comp)
 /*---------------------------------------------------------------------------*/
 
 static void i_kids(Scan *s, const XfmObj *o);
+static void i_object(Scan *s, const XfmObj *o);
 
-/* A menu's items: each named one a component of the form (a separator, '-', not) */
+/* A menu's items: each named one a component of the form */
 static void i_menu(Scan *s, const XfmObj *o)
 {
     int i;
     for (i = 0; i < o->nkids; ++i)
     {
         const XfmObj *k = o->kids[i];
-        char *cap = xfm_string(k, "Caption");
-        if (k->name[0] != '\0' && !(cap != NULL && strcmp(cap, "-") == 0))
+        if (k->name[0] != '\0')
             i_ctl(s, k, NC_KIND_MENUITEM, ncomp_of_kind(NC_KIND_MENUITEM));
-        free(cap);
         i_menu(s, k);
+    }
+}
+
+/* A control of a frame's, as the form's file has it, and those in it (one the form adds is the form's) */
+static void i_over(Scan *s, XfmObj *o, FCtl *frame, Over *up)
+{
+    Over *v = ar_alloc(s->np, sizeof(Over));
+    int i;
+    memset(v, 0, sizeof(*v));
+    v->frame = frame, v->up = up, v->o = o;
+    v->pos = i_objpos(s, o->name);
+    vec_push(s->np, &s->overs, v);
+    for (i = 0; i < o->nkids; ++i)
+    {
+        if (o->kids[i]->inherited == 1)
+            i_over(s, o->kids[i], frame, v);
+        else
+            i_object(s, o->kids[i]);
     }
 }
 
 static void i_object(Scan *s, const XfmObj *o)
 {
     const NComp *comp = ncomp_find(o->cls);
+    if (o->inherited == 1 && s->in != NULL)
+    {
+        i_over(s, (XfmObj *)o, s->in, NULL);
+        return;
+    }
     if (strcmp(o->cls, "TMainMenu") == 0)
     {
+        if (o->name[0] != '\0')
+            i_ctl(s, o, NC_KIND_NONVISUAL, ncomp_find("TPopupMenu"));   /* (Menus' TMainMenu: i_compname) */
         i_menu(s, o);
         return;
     }
@@ -259,8 +312,18 @@ static void i_object(Scan *s, const XfmObj *o)
     }
     if (comp->kind == NC_KIND_NONVISUAL)
     {
-        i_ctl(s, o, NC_KIND_NONVISUAL, comp);
-        i_menu(s, o); /* (a popup menu's items) */
+        FCtl *list = i_ctl(s, o, NC_KIND_NONVISUAL, comp);
+        int i;
+        if (strcmp(comp->name, "TActionList") != 0)
+            i_menu(s, o); /* (a popup menu's items) */
+        for (i = 0; i < o->nkids && strcmp(comp->name, "TActionList") == 0; i++)
+            if (o->kids[i]->name[0] != '\0')
+            {
+                FCtl *c = i_ctl(s, o->kids[i], NC_KIND_NONVISUAL, NULL);
+                c->o = o->kids[i];
+                c->in = list;
+                c->action = 1;
+            }
         return;
     }
     i_ctl(s, o, (int)comp->kind, comp);
@@ -531,9 +594,13 @@ static void i_glue(NPascal *np, Unit *u, Scan *s, const char *source)
     if (s->ctls.n > 0)
         buf_printf(&o->text, "\nstatic const GxCtlDef i_CTL[] = {\n%s};\n", tab.p);
     buf_free(&tab);
-    buf_printf(&o->text, "\nvoid *%s__nform(void **nf, void **menubar, const void **defs);\n\n", u->cname);
+    buf_printf(&o->text, "\n%svoid *%s__nform(void **nf, void **menubar, const void **defs);\n\n",
+               s->kind == ROOT_FRAME ? "void *npg_frame(void **nf, const char *text);\n" : "", u->cname);
     buf_printf(&o->text, "void *%s__nform(void **nf, void **menubar, const void **defs)\n{\n", u->cname);
-    buf_printf(&o->text, "    *nf = NULL;\n    *menubar = NULL;\n    *defs = %s;\n    return gx_form_xfm(i_XFM);\n}\n", s->ctls.n > 0 ? "i_CTL" : "NULL");
+    if (s->kind == ROOT_FRAME)
+        buf_printf(&o->text, "    *menubar = NULL;\n    *defs = %s;\n    return npg_frame(nf, i_XFM);\n}\n", s->ctls.n > 0 ? "i_CTL" : "NULL");
+    else
+        buf_printf(&o->text, "    *nf = NULL;\n    *menubar = NULL;\n    *defs = %s;\n    return gx_form_xfm(i_XFM);\n}\n", s->ctls.n > 0 ? "i_CTL" : "NULL");
 }
 
 /*---------------------------------------------------------------------------*/
@@ -599,6 +666,41 @@ static const char *i_classname(NPascal *np, Type *t, Vec *uses)
 /* A component of the units' classes, which the descriptors do not have       */
 /*===========================================================================*/
 
+/* The component of the descriptors that a class of the units' comes from (TDBEdit's TEdit; TCustomEdit is TEdit's too; a
+ * frame is a TPanel), and the class that is its; NULL none */
+static const NComp *i_compof(NPascal *np, Type *t, Type **upto)
+{
+    for (; t != NULL; t = t->parent)
+    {
+        const char *n = t->tsym != NULL ? t->tsym->name : "";
+        const NComp *k = np_eq(n, "TCustomFrame") ? ncomp_find("TPanel") : ncomp_find(n);
+        if (k == NULL && strncmp(n, "TCustom", 7) == 0)
+            k = ncomp_find(ar_printf(np, "T%s", n + 7));
+        if (k != NULL && k->unit != NULL)
+        {
+            *upto = t;
+            return k;
+        }
+    }
+    return NULL;
+}
+
+/* The class a component has by its descriptor: Menus' TMainMenu has none */
+static const char *i_compname(const FCtl *c)
+{
+    return strcmp(c->cls, "TMainMenu") == 0 ? "TMainMenu" : c->comp->name;
+}
+
+/* A list's OnExecute with a Sender alone: gxPascal's own (OnNotify), and its actions are the list's, by name */
+static int i_onnotify(NPascal *np, Type *ct, const FCtl *c, const FEvent *e)
+{
+    Sym *m;
+    if (strcmp(c->cls, "TActionList") != 0 || strcmp(e->prop, "OnExecute") != 0)
+        return 0;
+    m = i_method(ct, np, e->handler);
+    return m != NULL && m->proc != NULL && m->proc->nparams == 1;
+}
+
 /* Its class (the field's, or one of that name in the units the form's uses), and the component's class it comes from.
  * 0: there is none (its controls stay the form's) */
 static int i_ownclass(NPascal *np, Unit *u, Type *ct, FCtl *c)
@@ -608,6 +710,15 @@ static int i_ownclass(NPascal *np, Unit *u, Type *ct, FCtl *c)
     int i;
     if (t != NULL && t->k == T_ARRAY)
         t = t->base;
+    if (c->action && f == NULL)
+    {
+        FEvent named = {"OnExecute", ar_printf(np, "%sExecute", c->in->name), c->pos};
+        for (i = 0; i < c->in->nev; i++)
+            if (strcmp(c->in->ev[i].prop, "OnExecute") == 0)
+                named = c->in->ev[i];
+        if (i_onnotify(np, ct, c->in, &named))
+            return 0;
+    }
     if (t == NULL || t->k != T_CLASS || t->tsym == NULL || !np_eq(t->tsym->name, c->cls))
     {
         /* a field of a class it comes from, or none */
@@ -635,16 +746,11 @@ static int i_ownclass(NPascal *np, Unit *u, Type *ct, FCtl *c)
         return 0;
     }
     c->own = t;
-    /* the component's: TDBEdit's TEdit; TCustomEdit is TEdit's too */
-    for (; t != NULL && c->comp == NULL; t = t->parent)
-    {
-        const char *n = t->tsym != NULL ? t->tsym->name : "";
-        const NComp *k = ncomp_find(n);
-        if (k == NULL && strncmp(n, "TCustom", 7) == 0)
-            k = ncomp_find(ar_printf(np, "T%s", n + 7));
-        if (k != NULL && k->unit != NULL)
-            c->comp = k, c->kind = (int)k->kind, c->upto = t;
-    }
+    c->comp = i_compof(np, t, &c->upto);
+    if (c->comp != NULL)
+        c->kind = (int)c->comp->kind;
+    for (; t != NULL; t = t->parent)
+        c->frame |= t->tsym != NULL && np_eq(t->tsym->name, "TCustomFrame");
     for (t = c->own; t != NULL && !(t->tsym != NULL && np_eq(t->tsym->name, "TComponent")); t = t->parent)
         ;
     if (t == NULL || (c->comp == NULL && i_unitclass(np, "Controls", "TNCComponent", c->pos, u->path) != NULL &&
@@ -658,7 +764,7 @@ static int i_ownclass(NPascal *np, Unit *u, Type *ct, FCtl *c)
 }
 
 /* The lines that make it */
-static void i_ownmake(G *g, Type *ct, FCtl *c, int index, Vec *uses)
+static void i_ownmake(G *g, const char *add, Type *ct, FCtl *c, int index, Vec *uses)
 {
     NPascal *np = g->np;
     Sym *f = class_find(ct, np_lower(np, c->name));
@@ -675,7 +781,7 @@ static void i_ownmake(G *g, Type *ct, FCtl *c, int index, Vec *uses)
             c->expr = ar_printf(np, "F.%s", f->name);
     }
     if (c->comp != NULL)
-        i_line(g, &c->pos, "  C := F.NPAdd(%s, %d, %s);", k, index, i_quote(np, cname));
+        i_line(g, &c->pos, "  C := %s%s, %d, %s);", add, k, index, i_quote(np, cname));
     else
     {
         i_line(g, &c->pos, "  C := %s.Create(F);", k);
@@ -944,12 +1050,139 @@ static void i_ownprop(OwnSet *w, const Pos *pos, const char *lhs, Type *of, cons
         for (i = 0; one[i] != '\0'; i++)
             if (one[i] == '\n' || one[i] == '\r')
                 one[i] = ' ';
+        if (np_eq(name, "ShortCut") && one[0] == '\'')      /* ('Ctrl+S': AESBuilder's; Delphi's is a number) */
+        {
+            i_adduse(np, w->uses, "Menus");
+            one = ar_printf(np, "Menus.TextToShortCut(%s)", one);
+        }
         while (b != NULL && b->base != NULL && b->k != T_ENUM)
             b = b->base;
         if (b != NULL && b->k == T_ENUM && b->unit != NULL && b->unit != np->sysunit)
             i_adduse(np, w->uses, b->unit->name);
         i_line(w->g, pos, "  %s%s%s := %s;", lhs, dot, name, one);
     }
+}
+
+/* What a component names that AESXCL does not have: an action of the binder's, another unit's component; and what a menu
+ * item has in Pascal alone. Each goes from the object's text */
+static void i_links(OwnSet *w, XfmObj *o, const Pos *pos, const char *expr, int item)
+{
+    static const char *const refs[] = {"Action", "Images", "PopupMenu", "Associate", "FocusControl"};
+    static const char *const owns[] = {"Caption", "Enabled", "Visible", "ShortCut", "Hint", "ImageIndex"};
+    static const int bits[] = {1, 2, 4, 16, 32, 64};      /* aesxcl.h's AXO_ */
+    static const char *const items[] = {"AutoCheck", "Default", "GroupIndex"};
+    NPascal *np = w->g->np;
+    size_t i, k;
+    for (i = 0; i < sizeof(refs) / sizeof(refs[0]); i++)
+    {
+        const char *v = xfm_get(o, refs[i]), *dot = v != NULL ? strchr(v, '.') : NULL, *to = NULL;
+        Pos at;
+        int j;
+        if (v == NULL)
+            continue;
+        at = i_proppos(w->s, *pos, refs[i]);
+        if (dot != NULL && np_eq(ar_strndup(np, v, (size_t)(dot - v)), w->s->formname))
+            v = dot + 1, dot = NULL;
+        if (dot != NULL)
+            to = ar_printf(np, "if %.*s <> nil then ", (int)(dot - v), v), v = ar_strdup(np, v);
+        for (j = 0; j < w->s->ctls.n && to == NULL; j++)
+        {
+            const FCtl *c = w->s->ctls.p[j];
+            if (np_eq(c->name, v) && c->own != NULL && c->comp == NULL && c->expr != NULL)
+                to = "", v = c->expr;
+        }
+        if (to == NULL)
+            continue;
+        if (i == 0)
+        {
+            int own = 0;
+            for (k = 0; k < sizeof(owns) / sizeof(owns[0]); k++)
+                if (xfm_get(o, owns[k]) != NULL)
+                    own |= bits[k];
+            if ((own & 1) != 0)
+            {
+                char *cap = xfm_string(o, "Caption");
+                if (cap != NULL && strcmp(cap, o->name) == 0)
+                    own &= ~1;
+                free(cap);
+            }
+            i_line(w->g, &at, "  %sTNCComponent(%s).NPSetAction(%s, %d);", to, expr, v, own);
+        }
+        else
+            i_line(w->g, &at, "  %sNPLink(TNCComponent(%s), '%s', %s);", to, expr, refs[i], v);
+        xfm_set(o, refs[i], NULL);
+    }
+    for (i = 0; item && i < sizeof(items) / sizeof(items[0]); i++)
+    {
+        const char *v = xfm_get(o, items[i]);
+        Pos at;
+        if (v == NULL)
+            continue;
+        at = i_proppos(w->s, *pos, items[i]);
+        i_adduse(np, w->uses, "Menus");
+        i_line(w->g, &at, "  Menus.TMenuItem(%s).%s := %s;", expr, items[i], v);
+        xfm_set(o, items[i], NULL);
+    }
+}
+
+/* What the form's file says of a control of a frame's: its events and what its class adds in Pascal, the rest AESXCL's */
+static void i_overset(OwnSet *w, Over *v)
+{
+    NPascal *np = w->g->np;
+    const NComp *comp;
+    Type *upto = NULL, *t;
+    XfmObj *rest;
+    Sym *f;
+    char *text;
+    int i, more = 0;
+    if (v->frame->own == NULL || (v->up != NULL && v->up->expr == NULL))
+        return;
+    if (v->up == NULL)
+        v->owner = v->frame->expr, v->ownerty = v->frame->own;
+    else if (i_isa(v->up->ty, "TCustomFrame"))
+        v->owner = v->up->expr, v->ownerty = v->up->ty;
+    else
+        v->owner = v->up->owner, v->ownerty = v->up->ownerty;
+    if (v->o->name[0] == '\0')
+        return;
+    f = class_find(v->ownerty, np_lower(np, v->o->name));
+    if (f != NULL && f->k == SK_FIELD && f->ty->k == T_CLASS && f->visibility != 1 && f->visibility != 2)
+    {
+        v->ty = f->ty;
+        v->expr = ar_printf(np, "%s(%s).%s", i_classname(np, v->ownerty, w->uses), v->owner, f->name);
+    }
+    else
+    {
+        comp = ncomp_find(v->o->cls);
+        v->ty = comp != NULL && comp->unit != NULL ? i_unitclass(np, comp->unit, comp->name, v->pos, w->s->path) : NULL;
+        if (v->ty == NULL)
+        {
+            np_warning(np, v->pos, "'%s' of the frame '%s' is not set: gxPascal has no class '%s' here", v->o->name, v->frame->name, v->o->cls);
+            return;
+        }
+        v->expr = ar_printf(np, "%s(%s.FindComponent(%s))", i_classname(np, v->ty, w->uses), v->owner, i_quote(np, v->o->name));
+    }
+    comp = i_compof(np, v->ty, &upto);
+    if (comp != NULL)
+        i_links(w, v->o, &v->pos, v->expr, 0);
+    rest = xfm_new(v->o->cls, v->o->name);
+    for (i = 0; i < v->o->nprops; i++)
+    {
+        const char *name = v->o->props[i].name, *value = v->o->props[i].value;
+        const char *first = np_lower(np, ar_strndup(np, name, strcspn(name, ".")));
+        Pos at = i_proppos(w->s, v->pos, name);
+        for (t = v->ty; t != upto && !(t->members != NULL && scope_find(t->members, first) != NULL); t = t->parent)
+            ;
+        if (t != upto || comp == NULL || (strncmp(name, "On", 2) == 0 && name[2] >= 'A' && name[2] <= 'Z'))
+            i_ownprop(w, &at, v->expr, v->ty, v->o->cls, name, value);
+        else
+            xfm_set(rest, name, value), more = 1;
+    }
+    text = xfm_write(rest);
+    if (more)
+        i_line(w->g, &v->pos, "  NPOver(%s, %s);", v->expr, i_quote(np, text));
+    free(text);
+    xfm_free(rest);
 }
 
 /* The lines that set them all, once they are made */
@@ -984,8 +1217,16 @@ static void i_ownset(G *g, Scan *s, Type *ct, const char *cls, Vec *uses)
                 continue;                  /* (the designer's place for it) */
             i_ownprop(&w, &at, c->expr, c->own, c->cls, name, value);
         }
-        if (c->in != NULL && c->in->own != NULL && c->comp == NULL)
+        if (c->in != NULL && (c->in->own != NULL || c->action) && c->comp == NULL)
             i_line(g, &c->pos, "  NPInto(%s, %s);", c->expr, c->in->expr);
+    }
+    for (i = 0; i < s->overs.n; i++)
+        i_overset(&w, s->overs.p[i]);
+    for (i = 0; i < s->ctls.n; i++)
+    {
+        FCtl *c = s->ctls.p[i];
+        if (c->comp != NULL && c->expr != NULL)
+            i_links(&w, c->src, &c->pos, c->expr, c->kind == NC_KIND_MENUITEM);
     }
     for (i = 0; i < w.late.n; i++)
         i_line(g, w.latepos.p[i], "%s", (const char *)w.late.p[i]);
@@ -1003,6 +1244,21 @@ static void i_ownset(G *g, Scan *s, Type *ct, const char *cls, Vec *uses)
 static char *i_owntext(Scan *s)
 {
     int i, j;
+    for (i = s->overs.n - 1; i >= 0; i--)
+    {
+        /* (a control the form adds in one of the frame's: the frame has it) */
+        Over *v = s->overs.p[i];
+        if (v->frame->own == NULL)
+            continue;
+        while (v->o->nkids > 0)
+        {
+            XfmObj *k = v->o->kids[0];
+            xfm_detach(k);
+            xfm_add(v->frame->o, k, -1);
+        }
+        xfm_detach(v->o);
+        xfm_free(v->o);
+    }
     for (i = s->ctls.n - 1; i >= 0; i--)
     {
         FCtl *c = s->ctls.p[i];
@@ -1026,6 +1282,11 @@ static char *i_owntext(Scan *s)
                     break;
                 }
         }
+        if (c->frame)
+        {
+            xfm_set(c->o, "BevelOuter", "bvNone");
+            xfm_set(c->o, "Caption", "''");
+        }
         snprintf(c->o->cls, sizeof(c->o->cls), "%s", c->comp->name);
     }
     return xfm_write(s->root);
@@ -1040,11 +1301,11 @@ static void i_binder(NPascal *np, Unit *u)
     G g;
     char *path = NULL, *text;
     uint32_t size = 0;
-    int nown = 0;
+    int nown = 0, far = 0;
     const char *file = u->nform, *cls;
     char *fname;
     Sym *cs;
-    Type *ct, *tform;
+    Type *ct;
     Vec uses = {0};
     Buf ub = {0};
     int i, j;
@@ -1054,6 +1315,9 @@ static void i_binder(NPascal *np, Unit *u)
                                                 {"FormPaint", "OnPaint"}, {"FormClick", "OnClick"}, {"FormDblClick", "OnDblClick"}, {"FormMouseDown", "OnMouseDown"},
                                                 {"FormMouseMove", "OnMouseMove"}, {"FormMouseUp", "OnMouseUp"}, {"FormKeyDown", "OnKeyDown"}, {"FormKeyUp", "OnKeyUp"},
                                                 {"FormKeyPress", "OnKeyPress"}, {"FormLanguageChange", "OnLanguageChange"}, {"FormResize", "OnResize"}};
+    static const char *const moduleevents[][2] = {{"DataModuleCreate", "OnCreate"}, {"DataModuleDestroy", "OnDestroy"}};
+    const char *const (*events)[2] = formevents;
+    int nevents = (int)(sizeof(formevents) / sizeof(formevents[0]));
 
     u->nformdone = 1;
     /* '*': the unit's own file name */
@@ -1098,12 +1362,19 @@ static void i_binder(NPascal *np, Unit *u)
     }
     ct = cs->ty;
     cls = cs->name;
-    tform = i_unitclass(np, "Forms", "TForm", u->nformpos, u->path);
-    if (tform == NULL)
+    if (i_unitclass(np, "Forms", "TForm", u->nformpos, u->path) == NULL)
         return;
-    if (!class_descends(ct, tform))
+    s.add = "F.NPAdd(";
+    if (i_isa(ct, "TCustomFrame"))
+        s.kind = ROOT_FRAME, nevents = 0;
+    else if (i_isa(ct, "TDataModule"))
     {
-        np_error(np, s.formpos, "the form's class '%s' must come from TForm", cls);
+        s.kind = ROOT_MODULE, s.add = "NPModuleAdd(F, ";
+        events = moduleevents, nevents = (int)(sizeof(moduleevents) / sizeof(moduleevents[0]));
+    }
+    else if (!i_isa(ct, "TForm"))
+    {
+        np_error(np, s.formpos, "the form's class '%s' must come from TForm, TFrame or TDataModule", cls);
         return;
     }
 
@@ -1129,8 +1400,13 @@ static void i_binder(NPascal *np, Unit *u)
         FCtl *c = s.ctls.p[i];
         if (c->o != NULL && i_ownclass(np, u, ct, c))
             nown++;
+        for (j = 0; j < c->src->nprops; j++)                     /* (Images = DataModule1.ImageList1) */
+        {
+            const char *v = c->src->props[j].value;
+            far |= v != NULL && ((*v >= 'A' && *v <= 'Z') || (*v >= 'a' && *v <= 'z')) && strchr(v, '.') != NULL;
+        }
     }
-    if (nown > 0)
+    if (nown > 0 || far)
     {
         /* (what their properties say: a colour, another unit's component) */
         i_adduse(np, &uses, "Graphics");
@@ -1152,7 +1428,7 @@ static void i_binder(NPascal *np, Unit *u)
     i_line(&g, NULL, "uses %s;", ub.p);
     buf_free(&ub);
     i_line(&g, NULL, "function _NPMake(var NF, MenuBar, Defs: Pointer): Pointer; external name '%s__nform';", u->cname);
-    i_line(&g, NULL, "procedure _NPBind(AForm: TForm);");
+    i_line(&g, NULL, "procedure _NPBind(AForm: TComponent);");
     i_line(&g, NULL, "var");
     i_line(&g, NULL, "  F: %s;", cls);
     i_line(&g, NULL, "  NF, M, D, L: Pointer;");
@@ -1164,12 +1440,16 @@ static void i_binder(NPascal *np, Unit *u)
     i_line(&g, NULL, "  NF := nil;");
     i_line(&g, NULL, "  M := nil;");
     i_line(&g, NULL, "  D := nil;");
+    if (s.kind == ROOT_FRAME)
+        i_line(&g, NULL, "  NF := F.Handle;");
     i_line(&g, NULL, "  L := _NPMake(NF, M, D);");
-    i_line(&g, NULL, "  F.NPSetLayout(L, M, NF, D, %s);", i_quote(np, s.title != NULL ? s.title : ""));
+    i_line(&g, NULL, "  %sL, M, NF, D, %s);", s.kind == ROOT_MODULE ? "NPModuleLayout(F, " : "F.NPSetLayout(", i_quote(np, s.title != NULL ? s.title : ""));
+    if (s.kind != ROOT_FRAME && s.formname[0] != '\0')
+        i_line(&g, NULL, "  NPNamed(F, %s);", i_quote(np, s.formname));
     for (i = 0; i < s.ctls.n; i++)
     {
         FCtl *c = s.ctls.p[i];
-        Type *kt = c->comp != NULL && c->comp->unit != NULL ? i_unitclass(np, c->comp->unit, c->comp->name, c->pos, u->path) : NULL;
+        Type *kt = c->comp != NULL && c->comp->unit != NULL ? i_unitclass(np, c->comp->unit, i_compname(c), c->pos, u->path) : NULL;
         Type *made = kt;
         Sym *f = class_find(ct, np_lower(np, c->name));
         const char *target = NULL, *cname = c->name, *madename, *kname;
@@ -1178,7 +1458,7 @@ static void i_binder(NPascal *np, Unit *u)
         if (c->o != NULL)
         {
             if (c->own != NULL)
-                i_ownmake(&g, ct, c, i, &uses);
+                i_ownmake(&g, s.add, ct, c, i, &uses);
             continue;
         }
         if (kt == NULL)
@@ -1207,9 +1487,12 @@ static void i_binder(NPascal *np, Unit *u)
             madename = i_classname(np, made, &uses);
             kname = madename;
         }
-        i_line(&g, &c->pos, "  X := F.NPAdd(%s, %d, %s);", madename, i, i_quote(np, c->index > 0 && cname == c->name ? ar_printf(np, "%s%d", c->name, c->index - 1) : cname));
+        if (c->index > 0 && cname == c->name)
+            cname = ar_printf(np, "%s%d", c->name, c->index - 1);
+        i_line(&g, &c->pos, "  X := %s%s, %d, %s);", s.add, madename, i, i_quote(np, cname));
         if (target != NULL)
             i_line(&g, &c->pos, "  %s := %s(X);", target, kname);
+        c->expr = target != NULL ? target : ar_printf(np, "F.FindComponent(%s)", i_quote(np, cname));
         /* the .xfm's OnXxx = Method */
         for (j = 0; j < c->nev; j++)
         {
@@ -1226,7 +1509,7 @@ static void i_binder(NPascal *np, Unit *u)
                 np_error(np, e->pos, "%s has no method '%s'", cls, e->handler);
                 continue;
             }
-            i_line(&g, &e->pos, "  %s(X).%s := F.%s;", madename, e->prop, m->name);
+            i_line(&g, &e->pos, "  %s(X).%s := F.%s;", madename, i_onnotify(np, ct, c, e) ? "OnNotify" : e->prop, m->name);
         }
         /* the events the .xfm does not name: <name><Event> (<name>Timer, paintPaint, boardMouseDown), as
          * Delphi's IDE names their handlers */
@@ -1261,26 +1544,26 @@ static void i_binder(NPascal *np, Unit *u)
                 m = bound ? NULL : i_method(ct, np, ar_printf(np, "%s%s", c->name, prop + 2));
                 if (m != NULL)
                 {
-                    i_line(&g, &c->pos, "  %s(X).%s := F.%s;", madename, prop, m->name);
+                    FEvent named = {prop, m->name, c->pos};
+                    i_line(&g, &c->pos, "  %s(X).%s := F.%s;", madename, i_onnotify(np, ct, c, &named) ? "OnNotify" : prop, m->name);
                     if (k == n + 1)
                         break;
                 }
             }
         }
     }
-    if (nown > 0)
-        i_ownset(&g, &s, ct, cls, &uses);
+    i_ownset(&g, &s, ct, cls, &uses);
     /* the form's own: the .xfm's OnCreate = FormCreate ..., then Delphi's IDE's names for the rest */
     for (j = 0; j < s.nfev; j++)
     {
         FEvent *e = &s.fev[j];
         Sym *m;
         int known = 0;
-        for (i = 0; i < (int)(sizeof(formevents) / sizeof(formevents[0])); i++)
-            known |= strcmp(formevents[i][1], e->prop) == 0;
-        if (!known && !i_classevent(np, tform, e->prop))
+        for (i = 0; i < nevents; i++)
+            known |= strcmp(events[i][1], e->prop) == 0;
+        if (!known && !i_classevent(np, ct, e->prop))
         {
-            np_error(np, e->pos, "gxPascal has no '%s' event for a form yet", e->prop);
+            np_error(np, e->pos, "gxPascal has no '%s' event for a %s yet", e->prop, s.kind == ROOT_FORM ? "form" : s.kind == ROOT_FRAME ? "frame" : "data module");
             continue;
         }
         m = i_method(ct, np, e->handler);
@@ -1291,14 +1574,14 @@ static void i_binder(NPascal *np, Unit *u)
         }
         i_line(&g, &e->pos, "  F.%s := F.%s;", e->prop, m->name);
     }
-    for (i = 0; i < (int)(sizeof(formevents) / sizeof(formevents[0])); i++)
+    for (i = 0; i < nevents; i++)
     {
-        Sym *m = i_method(ct, np, formevents[i][0]);
+        Sym *m = i_method(ct, np, events[i][0]);
         int bound = 0;
         for (j = 0; j < s.nfev; j++)
-            bound |= strcmp(s.fev[j].prop, formevents[i][1]) == 0;
+            bound |= strcmp(s.fev[j].prop, events[i][1]) == 0;
         if (m != NULL && !bound)
-            i_line(&g, &m->pos, "  F.%s := F.%s;", formevents[i][1], m->name);
+            i_line(&g, &m->pos, "  F.%s := F.%s;", events[i][1], m->name);
     }
     i_line(&g, NULL, "end;");
     i_line(&g, NULL, "initialization");
@@ -1310,7 +1593,7 @@ static void i_binder(NPascal *np, Unit *u)
         xfm_free(s.root);
         return;
     }
-    if (nown > 0)
+    if (nown > 0 || far)
     {
         char *t = i_owntext(&s);
         s.text = ar_strdup(np, t);

@@ -325,6 +325,19 @@ the properties and collections it adds; another is a component without a picture
 controls and `TDataSource`. Tests: `gui\datactls`, `gui\dataform`, `gui\edits`, `gui\dbgridinput`, `gui\stringgrid`,
 `delphi\orders`.
 
+gxPascal's Screen, frames, data modules and actions done 2026-12-30. `Forms`: `TFrame` (its `.xfm` made in the frame's own
+control, `ax_xfm_into`; a form's `inline` frame with what is different there), `Screen` (forms, data modules, the active form
+and control, the work area, fonts, `Cursor`), `Application`'s `OnIdle`, `OnHint`, `OnActivate`, `OnMinimize` ...,
+`ProcessMessages`; `Classes`: `TDataModule` (its components on a form never shown). `AppEvnts`: `TApplicationEvents`.
+`ActnList`: `TAction` as Delphi's object, linked to buttons, check boxes, tool buttons and menu items by their `Action`: a
+property the program or the form's file sets of its own stays (`ax_link_action`). `StdActns`: the edit, window and file
+actions. `Menus`: `TMainMenu`, `Items` as a tree the program can make and change, `ShortCut` as Delphi's number,
+`TPopupMenu.OnPopup`. A form's main menu and its named separators are components now, as Delphi's. What changed for a program:
+`TActionList.OnExecute` has Delphi's parameters (Action, Handled); gxPascal's own with a Sender is `OnNotify`, and a form
+file's `OnExecute` takes either. Not in it: visual form inheritance, `OnMessage`, `OnShortCut`. The Delphi importer keeps
+frames, data modules, actions, main menus and application events. Tests: `gui\actions`, `gui\actionsinput`, `gui\frames`,
+`delphi\shop`.
+
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what
 changed.

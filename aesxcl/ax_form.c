@@ -52,6 +52,7 @@ static const MFORM g_split_forms[2] = {
 
 static AxControl *g_under;                  /* the control under the mouse, hot or not: hot_pointer's */
 static int g_edge;                          /* (A13 V7) the mouse is on an MDI child's border: AX_CR* */
+static int g_screen_cursor;                 /* (A13) the whole program's, over every control's own; 0 none */
 
 /* the mouse's form over the control under it: its Cursor or its parents' (the VCL's), a splitter's the sizing pointer
  * (crHSplit, crVSplit) unless it has one of its own; the program's own form back when it leaves (M_SAVE, M_RESTORE: a
@@ -59,7 +60,7 @@ static int g_edge;                          /* (A13 V7) the mouse is on an MDI c
 static void hot_pointer(AxControl *c)
 {
     static int now;                         /* AX_CR*; 0 the program's form */
-    int want = c ? 0 : g_edge;
+    int want = g_screen_cursor ? g_screen_cursor : c ? 0 : g_edge;
     g_under = c;
     for (const AxControl *a = c; a && !want; a = a->parent)
         want = a->cursor ? a->cursor : a->kind != AX_SPLITTER ? 0
@@ -92,6 +93,32 @@ static void hot_pointer(AxControl *c)
     else
         ax_trace("pointer %d", want);
     now = want;
+}
+
+/* Screen.Cursor: at once (a program sets its hourglass and works on), till it is AX_CRDEFAULT again */
+void ax_set_screen_cursor(int cursor)
+{
+    g_screen_cursor = cursor;
+    hot_pointer(g_under);
+}
+
+int ax_screen_cursor(void) { return g_screen_cursor; }
+
+AxControl *ax_popup_control(const AxControl *menu)
+{
+    for (AxControl *a = g_under; a; a = a->parent)
+        if (a->popup)
+            return a->popup == menu ? a : NULL;
+    return NULL;
+}
+
+/* the Hint where the mouse is: the control's under it, else the nearest of its parents'; "" none */
+const char *ax_hint_here(void)
+{
+    for (const AxControl *a = g_under; a; a = a->parent)
+        if (a->hint && *a->hint)
+            return a->hint;
+    return "";
 }
 
 void ax_set_cursor(AxControl *c, int cursor)
@@ -1033,6 +1060,9 @@ void ax_set_hint(AxControl *c, const char *s)
         return;
     free(c->hint);
     c->hint = s && *s ? strdup(s) : NULL;
+    ax_action_own(c, AXO_HINT);
+    if (c->kind == AX_ACTION)
+        ax_action_changed(c);
     if (c == g_tipc && !c->hint)
         ax_hint_forget(c);
 }
@@ -1592,6 +1622,8 @@ static void timers(AxControl *p, long long now, long long *soonest)
 
 long (*ax_tick_hook)(int fire);
 
+static int g_busy = 1;                      /* something came since the last OnIdle */
+
 static long long run_timers(int fire)
 {
     long long soonest = -1, now = ax_now_ms();
@@ -1601,6 +1633,7 @@ static long long run_timers(int fire)
         if (!c)
             continue;
         c->due = now + c->interval;
+        g_busy = 1;
         ax_fire(c, EV_TIMER);
         if (alive(c) && c->due)             /* due again from its handler's end: a slow one does not spin */
             c->due = ax_now_ms() + c->interval;
@@ -1686,6 +1719,14 @@ static void activation(void)
         ax_fire(form, EV_ACTIVATE);
 }
 
+static void (*g_watch)(void *data);
+static void *g_watch_data;
+
+void ax_on_round(void (*fn)(void *data), void *data)
+{
+    g_watch = fn, g_watch_data = data;
+}
+
 int ax_evnt(void *evnt)
 {
     EVNT *e = evnt;
@@ -1711,6 +1752,8 @@ int ax_evnt(void *evnt)
     run_timers(1);
     tip_tick();
     ax_actions_idle();                      /* the actions' OnUpdate */
+    if (g_watch)
+        g_watch(g_watch_data);
     ax_mdi_idle();
     while (g_nfree)
         ax_free(g_free[--g_nfree]);
@@ -1789,10 +1832,28 @@ static short round_of(long ms, int *on)
     return came;
 }
 
+static AxIdleEvent g_idle;
+static void *g_idle_data;
+
+void ax_on_idle(AxIdleEvent fn, void *data)
+{
+    g_idle = fn, g_idle_data = data;
+    g_busy = 1;
+}
+
 int ax_process_messages(void)
 {
     int on;
-    round_of(ax_evnt_timeout(), &on);
+    short came = round_of(g_idle && g_busy ? 0 : ax_evnt_timeout(), &on);
+    if ((came & ~MU_TIMER) || g_nsent)
+        g_busy = 1;
+    else if (g_idle && on && g_busy) {      /* all that waited is handled: OnIdle, once -- or again and again (Done := False) */
+        int done = 1;
+        g_busy = 0;
+        g_idle(&done, g_idle_data);
+        if (!done)
+            g_busy = 1;
+    }
     return on;
 }
 

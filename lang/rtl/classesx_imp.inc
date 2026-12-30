@@ -141,6 +141,57 @@ begin
     FOnUpdate(Self);
 end;
 
+function TBasicAction.NPHandle: Pointer;
+begin
+  Result := nil;
+end;
+
+{ ---- TDataModule ---- }
+
+constructor TDataModule.Create(AOwner: TComponent);
+begin
+  inherited Create(AOwner);
+  if Assigned(NPModuleMade) then
+    NPModuleMade(Self);
+end;
+
+constructor TDataModule.CreateNew(AOwner: TComponent; Dummy: Integer = 0);
+begin
+  inherited Create(AOwner);
+end;
+
+destructor TDataModule.Destroy;
+begin
+  DestroyComponents;
+  if Assigned(NPModuleGone) then
+    NPModuleGone(Self);
+  inherited Destroy;
+end;
+
+procedure TDataModule.AfterConstruction;
+begin
+  inherited AfterConstruction;
+  DoCreate;
+end;
+
+procedure TDataModule.BeforeDestruction;
+begin
+  inherited BeforeDestruction;
+  DoDestroy;
+end;
+
+procedure TDataModule.DoCreate;
+begin
+  if Assigned(FOnCreate) then
+    FOnCreate(Self);
+end;
+
+procedure TDataModule.DoDestroy;
+begin
+  if Assigned(FOnDestroy) then
+    FOnDestroy(Self);
+end;
+
 { ---- TStream's components ---- }
 
 procedure TStream.WriteComponent(Instance: TComponent);

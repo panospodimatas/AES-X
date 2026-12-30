@@ -29,7 +29,7 @@ unit Forms;
 interface
 
 uses
-  SysUtils, Classes, Graphics, Controls;
+  SysUtils, Classes, Types, Graphics, Controls, Menus, ActnList;
 
 type
   TCloseAction = (caNone, caHide, caFree, caMinimize);
@@ -42,9 +42,16 @@ type
   TCloseQueryEvent = procedure(Sender: TObject; var CanClose: Boolean) of object;
   TExceptionEvent = procedure(Sender: TObject; E: Exception) of object;
 
+  TPosition = (poDesigned, poDefault, poDefaultPosOnly, poDefaultSizeOnly, poScreenCenter, poDesktopCenter,
+    poMainFormCenter, poOwnerFormCenter);
+  TFormBorderStyle = (bsNone, bsSingle, bsSizeable, bsDialog, bsToolWindow, bsSizeToolWin);
+  TIdleEvent = procedure(Sender: TObject; var Done: Boolean) of object;
+
   TForm = class;
+  TCustomForm = TForm;
   TFormClass = class of TForm;
-  TFormBinder = procedure(AForm: TForm);
+  { a form's, a frame's, a data module's }
+  TFormBinder = procedure(AForm: TComponent);
 
   TForm = class(TWinControl)
   private
@@ -71,6 +78,8 @@ type
     FKeyPreview: Boolean;
     FOnLanguageChange: TNotifyEvent;
     FTileMode: TTileMode;
+    FBinding: Boolean;
+    procedure NPInit(Binder: TFormBinder);
     function GetFormStyle: TFormStyle;
     procedure SetFormStyle(Value: TFormStyle);
     function GetWindowState: TWindowState;
@@ -88,7 +97,14 @@ type
     procedure SetModalResult(Value: TModalResult);
     function GetActiveControl: TWinControl;
     procedure SetActiveControl(Value: TWinControl);
+    function GetMenu: TMainMenu;
+    procedure SetMenu(Value: TMainMenu);
+    function GetPosition: TPosition;
+    procedure SetPosition(Value: TPosition);
+    function GetBorderStyle: TFormBorderStyle;
+    procedure SetBorderStyle(Value: TFormBorderStyle);
   protected
+    procedure Notification(AComponent: TComponent; Operation: TOperation); override;
     function GetHandle: Pointer; override;
     function GetVisible: Boolean; override;
     procedure SetVisible(Value: Boolean); override;
@@ -104,6 +120,8 @@ type
   public
     procedure Paint; override;
     constructor Create(AOwner: TComponent); override;
+    { without its form file }
+    constructor CreateNew(AOwner: TComponent; Dummy: Integer = 0); virtual;
     destructor Destroy; override;
     procedure Show;
     procedure Hide;
@@ -144,6 +162,11 @@ type
     property MDIChildren[I: Integer]: TForm read GetMDIChild;
     property ActiveMDIChild: TForm read GetActiveMDIChild;
     property TileMode: TTileMode read FTileMode write FTileMode;
+    { its menu bar; the first TMainMenu the program makes for it is }
+    property Menu: TMainMenu read GetMenu write SetMenu;
+    { where it opens, before it is shown }
+    property Position: TPosition read GetPosition write SetPosition;
+    property BorderStyle: TFormBorderStyle read GetBorderStyle write SetBorderStyle;
     { a menu item (TMenuItem): the list of the children goes under what it has }
     property WindowMenu: TNCComponent read GetWindowMenu write SetWindowMenu;
     property KeyPreview: Boolean read FKeyPreview write FKeyPreview;
@@ -166,8 +189,155 @@ type
     property OnLanguageChange: TNotifyEvent read FOnLanguageChange write FOnLanguageChange;
   end;
 
+  { Part of a form, with a .xfm of its own (object Frame1: TFrame1), that forms have as one control: made by the form's
+    file (inline Frame11: TFrame1, whose inherited controls say what is different there) or by the program (Create,
+    then Parent). Its controls are its own: two of a kind may be on a form }
+  TCustomFrame = class(TWinControl)
+  private
+    FNF: Pointer;
+    FDefs: Pointer;
+    FMade: Boolean;
+  public
+    constructor Create(AOwner: TComponent); override;
+    destructor Destroy; override;
+    class function NCWord: string; override;
+    procedure NPAttach(ABind: Pointer); override;
+    { what the .xfm's binder calls: see TForm }
+    procedure NPSetLayout(ALayout, AMenuBar, ANF, ADefs: Pointer; const ATitle: string);
+    function NPAdd(AClass: TNCComponentClass; AIndex: Integer; const AName: string): TNCComponent;
+  end;
+  TCustomFrameClass = class of TCustomFrame;
+
+  TFrame = class(TCustomFrame)
+  end;
+
+  { a screen; there is one }
+  TMonitor = class
+  private
+    function GetPart(Index: Integer): Integer;
+    function GetBoundsRect: TRect;
+    function GetWorkareaRect: TRect;
+    function GetPrimary: Boolean;
+  public
+    property Left: Integer index 6 read GetPart;
+    property Top: Integer index 6 read GetPart;
+    property Width: Integer index 0 read GetPart;
+    property Height: Integer index 1 read GetPart;
+    property MonitorNum: Integer index 6 read GetPart;
+    property BoundsRect: TRect read GetBoundsRect;
+    property WorkareaRect: TRect read GetWorkareaRect;
+    property Primary: Boolean read GetPrimary;
+  end;
+
+  TScreen = class(TComponent)
+  private
+    FForms: TList;
+    FModules: TList;
+    FShown: TList;
+    FFonts: TStringList;
+    FMonitor: TMonitor;
+    FCursor: TCursor;
+    FOnActiveFormChange: TNotifyEvent;
+    FOnActiveControlChange: TNotifyEvent;
+    function GetForm(Index: Integer): TForm;
+    function GetFormCount: Integer;
+    function GetDataModule(Index: Integer): TDataModule;
+    function GetDataModuleCount: Integer;
+    function GetActiveForm: TForm;
+    function GetActiveControl: TWinControl;
+    function GetFonts: TStrings;
+    function GetPart(Index: Integer): Integer;
+    function GetMonitor(Index: Integer): TMonitor;
+    function GetWorkAreaRect: TRect;
+    function GetDesktopRect: TRect;
+    procedure SetCursor(Value: TCursor);
+  public
+    constructor Create(AOwner: TComponent); override;
+    destructor Destroy; override;
+    { the form on top, of the program's; its control with the keys }
+    property ActiveForm: TForm read GetActiveForm;
+    property ActiveCustomForm: TForm read GetActiveForm;
+    property ActiveControl: TWinControl read GetActiveControl;
+    { every window's, over the controls' own, till it is crDefault: crHourGlass while the program works }
+    property Cursor: TCursor read FCursor write SetCursor;
+    property FormCount: Integer read GetFormCount;
+    property Forms[Index: Integer]: TForm read GetForm;
+    property CustomFormCount: Integer read GetFormCount;
+    property CustomForms[Index: Integer]: TForm read GetForm;
+    property DataModuleCount: Integer read GetDataModuleCount;
+    property DataModules[Index: Integer]: TDataModule read GetDataModule;
+    property Fonts: TStrings read GetFonts;
+    property Width: Integer index 0 read GetPart;
+    property Height: Integer index 1 read GetPart;
+    { without the menu bar, the task bar }
+    property WorkAreaLeft: Integer index 2 read GetPart;
+    property WorkAreaTop: Integer index 3 read GetPart;
+    property WorkAreaWidth: Integer index 4 read GetPart;
+    property WorkAreaHeight: Integer index 5 read GetPart;
+    property WorkAreaRect: TRect read GetWorkAreaRect;
+    property DesktopLeft: Integer index 6 read GetPart;
+    property DesktopTop: Integer index 6 read GetPart;
+    property DesktopWidth: Integer index 0 read GetPart;
+    property DesktopHeight: Integer index 1 read GetPart;
+    property DesktopRect: TRect read GetDesktopRect;
+    { 96: a form's measures are }
+    property PixelsPerInch: Integer index 7 read GetPart;
+    property MonitorCount: Integer index 8 read GetPart;
+    property Monitors[Index: Integer]: TMonitor read GetMonitor;
+    property PrimaryMonitor: TMonitor read FMonitor;
+    property OnActiveFormChange: TNotifyEvent read FOnActiveFormChange write FOnActiveFormChange;
+    property OnActiveControlChange: TNotifyEvent read FOnActiveControlChange write FOnActiveControlChange;
+  end;
+
+  { AppEvnts' TApplicationEvents }
+  TNPAppEvents = class(TComponent)
+  private
+    FOnException: TExceptionEvent;
+    FOnIdle: TIdleEvent;
+    FOnHint: TNotifyEvent;
+    FOnActivate: TNotifyEvent;
+    FOnDeactivate: TNotifyEvent;
+    FOnMinimize: TNotifyEvent;
+    FOnRestore: TNotifyEvent;
+    FOnActionExecute: TActionEvent;
+    FOnActionUpdate: TActionEvent;
+  protected
+    procedure NPFirst;
+    procedure NPCancel;
+  public
+    constructor Create(AOwner: TComponent); override;
+    destructor Destroy; override;
+    property OnActionExecute: TActionEvent read FOnActionExecute write FOnActionExecute;
+    property OnActionUpdate: TActionEvent read FOnActionUpdate write FOnActionUpdate;
+    property OnActivate: TNotifyEvent read FOnActivate write FOnActivate;
+    property OnDeactivate: TNotifyEvent read FOnDeactivate write FOnDeactivate;
+    property OnException: TExceptionEvent read FOnException write FOnException;
+    property OnHint: TNotifyEvent read FOnHint write FOnHint;
+    property OnIdle: TIdleEvent read FOnIdle write FOnIdle;
+    property OnMinimize: TNotifyEvent read FOnMinimize write FOnMinimize;
+    property OnRestore: TNotifyEvent read FOnRestore write FOnRestore;
+  end;
+
   TApplication = class(TComponent)
   private
+    FHint: string;
+    FActive: Boolean;
+    FMinimized: Boolean;
+    FShowMainForm: Boolean;
+    FEvents: TList;
+    FCancel: Boolean;
+    FOnIdle: TIdleEvent;
+    FOnHint: TNotifyEvent;
+    FOnActivate: TNotifyEvent;
+    FOnDeactivate: TNotifyEvent;
+    FOnMinimize: TNotifyEvent;
+    FOnRestore: TNotifyEvent;
+    FOnActionExecute: TActionEvent;
+    FOnActionUpdate: TActionEvent;
+    function GetExeName: string;
+    procedure SetHint(const Value: string);
+    procedure Tell(What: Integer);
+    procedure WindowState;
     FMainForm: TForm;
     FTitle: string;
     FTerminated: Boolean;
@@ -181,8 +351,21 @@ type
     procedure CreateForm(InstanceClass: TComponentClass; var Reference);
     procedure Run;
     procedure Terminate;
+    { what has come (keys, the mouse, timers), handled now, in the middle of long work }
     procedure ProcessMessages;
+    procedure HandleMessage;
     procedure ShowException(E: Exception);
+    { in an except part: OnException, or its message shown }
+    procedure HandleException(Sender: TObject);
+    { the main form's window }
+    procedure Minimize;
+    procedure Restore;
+    procedure BringToFront;
+    { OnActionExecute, OnActionUpdate: True: one has done it }
+    function ExecuteAction(Action: TBasicAction): Boolean;
+    function UpdateAction(Action: TBasicAction): Boolean;
+    { npgui's events for the program }
+    function NPEvent(Event: Integer; Key: Pointer): Integer;
     function MessageBox(const Text, Caption: string; Flags: Longint): Integer;
     procedure NPFreeReleased;
     property MainForm: TForm read FMainForm;
@@ -190,6 +373,22 @@ type
     { Delphi 2007's, which its programs set: every window is on the taskbar here }
     property MainFormOnTaskbar: Boolean read FMainFormOnTaskbar write FMainFormOnTaskbar;
     property Terminated: Boolean read FTerminated;
+    { one of its windows is on top }
+    property Active: Boolean read FActive;
+    property ExeName: string read GetExeName;
+    { the Hint where the mouse is, the part after a |; OnHint as it changes }
+    property Hint: string read FHint write SetHint;
+    { False before Run: the main form waits for its Show }
+    property ShowMainForm: Boolean read FShowMainForm write FShowMainForm;
+    property OnActionExecute: TActionEvent read FOnActionExecute write FOnActionExecute;
+    property OnActionUpdate: TActionEvent read FOnActionUpdate write FOnActionUpdate;
+    property OnActivate: TNotifyEvent read FOnActivate write FOnActivate;
+    property OnDeactivate: TNotifyEvent read FOnDeactivate write FOnDeactivate;
+    { all that came is handled; Done := False: again at once }
+    property OnIdle: TIdleEvent read FOnIdle write FOnIdle;
+    property OnHint: TNotifyEvent read FOnHint write FOnHint;
+    property OnMinimize: TNotifyEvent read FOnMinimize write FOnMinimize;
+    property OnRestore: TNotifyEvent read FOnRestore write FOnRestore;
     property OnException: TExceptionEvent read FOnException write FOnException;
   end;
 
@@ -197,14 +396,25 @@ type
 
 var
   Application: TApplication;
+  Screen: TScreen;
 
 { The .nform binders: the compiler's, one for each form's class }
 procedure RegisterFormBinder(AClass: TClass; Binder: TFormBinder);
+{ ... what a data module's binder calls: see TForm.NPSetLayout and NPAdd }
+procedure NPModuleLayout(M: TDataModule; ALayout, AMenuBar, ANF, ADefs: Pointer; const ATitle: string);
+function NPModuleAdd(M: TDataModule; AClass: TNCComponentClass; AIndex: Integer; const AName: string): TNCComponent;
+{ ... the Name its file has, for a form or a data module: of two of a class the second is Form1_1 }
+procedure NPNamed(C: TComponent; const AName: string);
+{ ... a component of another unit's as this one's Images, PopupMenu ... }
+procedure NPLink(C: TNCComponent; const AProp: string; Target: TNCComponent);
+{ ... what a form's file gives a control of a frame on it: AText its properties, as the file has them }
+procedure NPOver(C: TNCComponent; const AText: string);
+
+{ of a Hint 'Save|Saves the file': Save, Saves the file }
+function GetShortHint(const Hint: string): string;
+function GetLongHint(const Hint: string): string;
 
 implementation
-
-uses
-  Types;
 
 const
   { npg_mdi's }
@@ -215,6 +425,13 @@ const
   MDI_NEXT = 4;
   MDI_STATE = 5;
   MDI_SETSTATE = 6;
+  { gxpgui.h's NPG_E_: an action's, the program's }
+  neActionExecute = 113;
+  neActionUpdate = 114;
+  neAppIdle = 120;
+  neAppForm = 121;
+  neAppControl = 122;
+  neAppHint = 123;
 
 type
   TNPGDispatch = function(Obj: Pointer; Event: Integer; Key: Pointer): Integer;
@@ -261,6 +478,28 @@ procedure npg_surface_color(Surface: Pointer; Color: Integer); external;
 procedure npg_surface_invalidate(Surface: Pointer); external;
 procedure npg_client_size(Surface, Window: Pointer; var W, H: Integer); external;
 procedure npg_set_client_size(Surface, Window: Pointer; W, H: Integer); external;
+procedure npg_app(Obj: Pointer); external;
+function npg_process: Integer; external;
+function npg_active_form: Pointer; external;
+function npg_screen(What: Integer): Integer; external;
+function npg_hint_here: string; external;
+function npg_obj(C: Pointer): Pointer; external;
+procedure npg_link(C: Pointer; const Prop: string; Target: Pointer); external;
+function npg_over(C: Pointer; const Text: string): Integer; external;
+procedure npg_frame_size(NF: Pointer; var W, H: Integer); external;
+function npg_prop_set(C: Pointer; const Name, Value: string): Integer; external;
+function npg_cstr(P: PAnsiChar): string; external;
+function ax_font_count: Integer; cdecl; external;
+function ax_font_family(I: Integer): PAnsiChar; cdecl; external;
+procedure ax_set_screen_cursor(Cursor: Integer); cdecl; external;
+procedure ax_set_menu(Form, Menu: Pointer); cdecl; external;
+function ax_menu(Form: Pointer): Pointer; cdecl; external;
+function ax_form_of(C: Pointer): Pointer; cdecl; external;
+function ax_move_component(C, Parent: Pointer; Index: Integer): Integer; cdecl; external;
+procedure ax_set_form_position(Form: Pointer; Value: Integer); cdecl; external;
+function ax_form_position(Form: Pointer): Integer; cdecl; external;
+procedure ax_set_border_style(Form: Pointer; Value: Integer); cdecl; external;
+function ax_border_style(Form: Pointer): Integer; cdecl; external;
 
 procedure RegisterFormBinder(AClass: TClass; Binder: TFormBinder);
 var
@@ -292,19 +531,31 @@ end;
 
 { TForm }
 
-constructor TForm.Create(AOwner: TComponent);
-var
-  B: TFormBinder;
+procedure TForm.NPInit(Binder: TFormBinder);
 begin
-  inherited Create(AOwner);
   FCanvas := TCanvas.Create;
   FColor := clBtnFace;
   FEnabled := True;
-  B := FindBinder(ClassType);
-  if Assigned(B) then
-    B(Self);
+  if Screen <> nil then
+    Screen.FForms.Add(Self);
+  FBinding := True;
+  if Assigned(Binder) then
+    Binder(Self);
+  FBinding := False;
   if FWindow = nil then
     NPSetLayout(npg_layout_empty, nil, nil, nil, ClassName);
+end;
+
+constructor TForm.CreateNew(AOwner: TComponent; Dummy: Integer = 0);
+begin
+  inherited Create(AOwner);
+  NPInit(nil);
+end;
+
+constructor TForm.Create(AOwner: TComponent);
+begin
+  inherited Create(AOwner);
+  NPInit(FindBinder(ClassType));
   DoCreate;
   if FormStyle = fsMDIChild then
     Show;
@@ -314,19 +565,13 @@ function ax_active_control(Form: Pointer): Pointer; cdecl; external;
 
 function TForm.GetActiveControl: TWinControl;
 var
-  A: Pointer;
-  I: Integer;
+  A: TObject;
 begin
+  { (a frame's too) }
   Result := nil;
-  A := ax_active_control(FWindow);
-  if A <> nil then
-    for I := 0 to ComponentCount - 1 do
-      if (Components[I] is TWinControl) and (TWinControl(Components[I]).Parent <> nil) and
-        (TWinControl(Components[I]).Handle = A) then
-      begin
-        Result := TWinControl(Components[I]);
-        Exit;
-      end;
+  A := TObject(npg_obj(ax_active_control(FWindow)));
+  if A is TWinControl then
+    Result := TWinControl(A);
 end;
 
 procedure TForm.SetActiveControl(Value: TWinControl);
@@ -342,6 +587,11 @@ begin
     Application.FMainForm := nil;
   if FShown then
     npg_window_hide(FWindow);
+  if Screen <> nil then
+  begin
+    Screen.FForms.Remove(Self);
+    Screen.FShown.Remove(Self);
+  end;
   { another component's controls on it first, then its own, with its window }
   npg_window_going(FWindow);
   DestroyComponents;
@@ -375,11 +625,371 @@ begin
     npg_surface_canvas(FSurface, FCanvas.Handle);
 end;
 
+type
+  { the line of the table for a frame that a form file has: its constructor makes its controls there }
+  TPending = record
+    On: Boolean;
+    Defs, NF, Layout, Window: Pointer;
+    Index: Integer;
+  end;
+
+var
+  Pending: TPending;
+
+{ the component of line AIndex of a table, an object of AClass }
+function AddTo(AOwner: TComponent; ADefs, ANF, ALayout, AWindow: Pointer; AClass: TNCComponentClass; AIndex: Integer;
+  const AName: string): TNCComponent;
+begin
+  if AClass.InheritsFrom(TCustomFrame) then
+  begin
+    Pending.On := True;
+    Pending.Defs := ADefs;
+    Pending.NF := ANF;
+    Pending.Layout := ALayout;
+    Pending.Window := AWindow;
+    Pending.Index := AIndex;
+    Result := AClass.Create(AOwner);
+    Result.Name := AName;
+    Exit;
+  end;
+  Result := AClass.Create(AOwner);
+  Result.Name := AName;
+  Result.NPAttach(npg_bind(ADefs, AIndex, ANF, ALayout, AWindow, Result));
+end;
+
 function TForm.NPAdd(AClass: TNCComponentClass; AIndex: Integer; const AName: string): TNCComponent;
 begin
-  Result := AClass.Create(Self);
-  Result.Name := AName;
-  Result.NPAttach(npg_bind(FDefs, AIndex, FNF, FLayout, FWindow, Result));
+  Result := AddTo(Self, FDefs, FNF, FLayout, FWindow, AClass, AIndex, AName);
+end;
+
+procedure NPLink(C: TNCComponent; const AProp: string; Target: TNCComponent);
+begin
+  if (C <> nil) and (Target <> nil) then
+    if (AProp = 'PopupMenu') and (C is TControl) then
+      TControl(C).PopupMenu := Target
+    else
+      npg_link(C.NPHandle, AProp, Target.NPHandle);
+end;
+
+procedure NPNamed(C: TComponent; const AName: string);
+var
+  N: string;
+  I: Integer;
+
+  function Taken: Boolean;
+  var
+    J: Integer;
+  begin
+    Result := True;
+    for J := 0 to Screen.FForms.Count - 1 do
+      if (Screen.FForms[J] <> Pointer(C)) and SameText(TComponent(Screen.FForms[J]).Name, N) then
+        Exit;
+    for J := 0 to Screen.FModules.Count - 1 do
+      if (Screen.FModules[J] <> Pointer(C)) and SameText(TComponent(Screen.FModules[J]).Name, N) then
+        Exit;
+    Result := False;
+  end;
+
+begin
+  N := AName;
+  I := 0;
+  while (Screen <> nil) and Taken do
+  begin
+    Inc(I);
+    N := AName + '_' + IntToStr(I);
+  end;
+  C.Name := N;
+end;
+
+procedure NPOver(C: TNCComponent; const AText: string);
+begin
+  if C <> nil then
+    npg_over(C.NPHandle, AText);
+end;
+
+{ ---- frames ---- }
+
+constructor TCustomFrame.Create(AOwner: TComponent);
+var
+  P: TPending;
+  W, H: Integer;
+begin
+  inherited Create(AOwner);
+  if Pending.On then
+  begin
+    P := Pending;
+    Pending.On := False;
+    NPAttach(npg_bind(P.Defs, P.Index, P.NF, P.Layout, P.Window, Self));
+  end
+  else
+  begin
+    NCBind;
+    { as large as its design }
+    if FNF <> nil then
+    begin
+      npg_frame_size(FNF, W, H);
+      SetBounds(0, 0, W, H);
+    end;
+  end;
+end;
+
+destructor TCustomFrame.Destroy;
+begin
+  inherited Destroy;
+  npg_free(FNF);
+end;
+
+class function TCustomFrame.NCWord: string;
+begin
+  Result := 'TPanel';
+end;
+
+procedure TCustomFrame.NPAttach(ABind: Pointer);
+var
+  B: TFormBinder;
+begin
+  inherited NPAttach(ABind);
+  if FMade or (ABind = nil) then
+    Exit;
+  FMade := True;
+  npg_prop_set(Handle, 'BevelOuter', 'bvNone');
+  npg_prop_set(Handle, 'Caption', '');
+  B := FindBinder(ClassType);
+  if Assigned(B) then
+    B(Self);
+end;
+
+procedure TCustomFrame.NPSetLayout(ALayout, AMenuBar, ANF, ADefs: Pointer; const ATitle: string);
+begin
+  FNF := ANF;
+  FDefs := ADefs;
+end;
+
+function TCustomFrame.NPAdd(AClass: TNCComponentClass; AIndex: Integer; const AName: string): TNCComponent;
+begin
+  Result := AddTo(Self, FDefs, FNF, Handle, nil, AClass, AIndex, AName);
+end;
+
+{ ---- data modules: a form never shown has their components ---- }
+
+type
+  TModuleRec = record
+    M: TDataModule;
+    Defs: Pointer;
+  end;
+
+var
+  Binding: TModuleRec;
+
+procedure NPModuleLayout(M: TDataModule; ALayout, AMenuBar, ANF, ADefs: Pointer; const ATitle: string);
+begin
+  M.NPForm := ALayout;
+  Binding.M := M;
+  Binding.Defs := ADefs;
+end;
+
+function NPModuleAdd(M: TDataModule; AClass: TNCComponentClass; AIndex: Integer; const AName: string): TNCComponent;
+begin
+  Result := AddTo(M, Binding.Defs, nil, M.NPForm, nil, AClass, AIndex, AName);
+end;
+
+procedure ModuleMade(M: TDataModule);
+var
+  B: TFormBinder;
+  Was: TModuleRec;
+begin
+  if Screen <> nil then
+    Screen.FModules.Add(M);
+  B := FindBinder(M.ClassType);
+  Was := Binding;
+  if Assigned(B) then
+    B(M);
+  Binding := Was;
+end;
+
+procedure ModuleGone(M: TDataModule);
+begin
+  if Screen <> nil then
+    Screen.FModules.Remove(M);
+  if M.NPForm <> nil then
+    npg_window_destroy(M.NPForm);
+  M.NPForm := nil;
+end;
+
+{ ---- TForm's menu, place and border ---- }
+
+procedure TForm.Notification(AComponent: TComponent; Operation: TOperation);
+begin
+  inherited Notification(AComponent, Operation);
+  if (Operation = opInsert) and not FBinding and (AComponent is TMainMenu) and (AComponent.Owner = Self) and
+    (FWindow <> nil) and (ax_menu(FWindow) = nil) then
+    Menu := TMainMenu(AComponent);
+end;
+
+function TForm.GetMenu: TMainMenu;
+var
+  O: TObject;
+begin
+  Result := nil;
+  O := TObject(npg_obj(ax_menu(FWindow)));
+  if O is TMainMenu then
+    Result := TMainMenu(O);
+end;
+
+procedure TForm.SetMenu(Value: TMainMenu);
+begin
+  if Value = nil then
+    ax_set_menu(FWindow, nil)
+  else
+  begin
+    if ax_form_of(Value.NPHandle) <> FWindow then
+      ax_move_component(Value.NPHandle, FWindow, -1);
+    ax_set_menu(FWindow, Value.NPHandle);
+  end;
+end;
+
+function TForm.GetPosition: TPosition;
+begin
+  Result := TPosition(ax_form_position(FWindow));
+end;
+
+procedure TForm.SetPosition(Value: TPosition);
+begin
+  ax_set_form_position(FWindow, Ord(Value));
+end;
+
+function TForm.GetBorderStyle: TFormBorderStyle;
+begin
+  Result := TFormBorderStyle(ax_border_style(FWindow));
+end;
+
+procedure TForm.SetBorderStyle(Value: TFormBorderStyle);
+begin
+  ax_set_border_style(FWindow, Ord(Value));
+end;
+
+{ ---- Screen ---- }
+
+function TMonitor.GetPart(Index: Integer): Integer;
+begin
+  Result := Screen.GetPart(Index);
+end;
+
+function TMonitor.GetBoundsRect: TRect;
+begin
+  Result := Screen.DesktopRect;
+end;
+
+function TMonitor.GetWorkareaRect: TRect;
+begin
+  Result := Screen.WorkAreaRect;
+end;
+
+function TMonitor.GetPrimary: Boolean;
+begin
+  Result := True;
+end;
+
+constructor TScreen.Create(AOwner: TComponent);
+begin
+  inherited Create(AOwner);
+  FForms := TList.Create;
+  FModules := TList.Create;
+  FShown := TList.Create;
+  FMonitor := TMonitor.Create;
+end;
+
+destructor TScreen.Destroy;
+begin
+  FForms.Free;
+  FModules.Free;
+  FShown.Free;
+  FMonitor.Free;
+  FFonts.Free;
+  inherited Destroy;
+end;
+
+function TScreen.GetForm(Index: Integer): TForm;
+begin
+  Result := TForm(FForms[Index]);
+end;
+
+function TScreen.GetFormCount: Integer;
+begin
+  Result := FForms.Count;
+end;
+
+function TScreen.GetDataModule(Index: Integer): TDataModule;
+begin
+  Result := TDataModule(FModules[Index]);
+end;
+
+function TScreen.GetDataModuleCount: Integer;
+begin
+  Result := FModules.Count;
+end;
+
+function TScreen.GetActiveForm: TForm;
+begin
+  { another program's window on top, or windows not shown (tests): the form shown last }
+  Result := TForm(npg_active_form);
+  if (Result = nil) and (FShown.Count > 0) then
+    Result := TForm(FShown.Last);
+end;
+
+function TScreen.GetActiveControl: TWinControl;
+begin
+  Result := nil;
+  if ActiveForm <> nil then
+    Result := ActiveForm.ActiveControl;
+end;
+
+function TScreen.GetFonts: TStrings;
+var
+  I: Integer;
+begin
+  if FFonts = nil then
+  begin
+    FFonts := TStringList.Create;
+    for I := 0 to ax_font_count - 1 do
+      FFonts.Add(npg_cstr(ax_font_family(I)));
+    FFonts.Sorted := True;
+  end;
+  Result := FFonts;
+end;
+
+function TScreen.GetPart(Index: Integer): Integer;
+begin
+  case Index of
+    0..5: Result := npg_screen(Index);
+    7: Result := 96;
+    8: Result := 1;
+  else
+    Result := 0;
+  end;
+end;
+
+function TScreen.GetMonitor(Index: Integer): TMonitor;
+begin
+  if Index <> 0 then
+    raise EListError.CreateFmt('List index out of bounds (%d)', [Index]);
+  Result := FMonitor;
+end;
+
+function TScreen.GetWorkAreaRect: TRect;
+begin
+  Result := Bounds(WorkAreaLeft, WorkAreaTop, WorkAreaWidth, WorkAreaHeight);
+end;
+
+function TScreen.GetDesktopRect: TRect;
+begin
+  Result := Bounds(0, 0, Width, Height);
+end;
+
+procedure TScreen.SetCursor(Value: TCursor);
+begin
+  FCursor := Value;
+  ax_set_screen_cursor(Value);
 end;
 
 function TForm.NPEvent(Event: Integer; Key: Pointer = nil): Integer;
@@ -584,6 +1194,11 @@ begin
   if FShown then
     Exit;
   FShown := True;
+  if Screen <> nil then
+  begin
+    Screen.FShown.Remove(Self);
+    Screen.FShown.Add(Self);
+  end;
   npg_window_show(FWindow);
   npg_surface_focus(FSurface);
   DoShow;
@@ -594,6 +1209,8 @@ begin
   if not FShown then
     Exit;
   FShown := False;
+  if Screen <> nil then
+    Screen.FShown.Remove(Self);
   npg_window_hide(FWindow);
   DoHide;
 end;
@@ -605,6 +1222,8 @@ begin
   FModalResult := mrNone;
   FModal := True;
   FShown := True;
+  if Screen <> nil then
+    Screen.FShown.Add(Self);
   try
     DoShow;
     { OnShow may have answered already }
@@ -622,6 +1241,8 @@ begin
   finally
     FModal := False;
     FShown := False;
+    if Screen <> nil then
+      Screen.FShown.Remove(Self);
   end;
   DoHide;
   Result := FModalResult;
@@ -762,6 +1383,8 @@ constructor TApplication.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
   FReleased := TList.Create;
+  FEvents := TList.Create;
+  FShowMainForm := True;
   FTitle := ChangeFileExt(ExtractFileName(ParamStr(0)), '');
 end;
 
@@ -770,6 +1393,7 @@ begin
   NPFreeReleased;
   DestroyComponents;
   FReleased.Free;
+  FEvents.Free;
   inherited Destroy;
 end;
 
@@ -789,7 +1413,7 @@ end;
 
 procedure TApplication.Run;
 begin
-  if FMainForm <> nil then
+  if (FMainForm <> nil) and FShowMainForm then
     FMainForm.Show;
   npg_run;
 end;
@@ -802,14 +1426,288 @@ end;
 
 procedure TApplication.ProcessMessages;
 begin
+  npg_process;
+end;
+
+procedure TApplication.HandleMessage;
+begin
+  npg_process;
 end;
 
 procedure TApplication.ShowException(E: Exception);
+var
+  I: Integer;
+  Told: Boolean;
 begin
+  Told := False;
+  FCancel := False;
+  for I := FEvents.Count - 1 downto 0 do
+    if (I < FEvents.Count) and not FCancel and Assigned(TNPAppEvents(FEvents[I]).FOnException) then
+    begin
+      Told := True;
+      TNPAppEvents(FEvents[I]).FOnException(Self, E);
+    end;
+  if FCancel then
+    Exit;
   if Assigned(FOnException) then
     FOnException(Self, E)
-  else
+  else if not Told then
     npg_msgbox(E.Message, $10, FTitle);
+end;
+
+procedure TApplication.HandleException(Sender: TObject);
+begin
+  if (ExceptObject is Exception) and not (ExceptObject is EAbort) then
+    ShowException(Exception(ExceptObject));
+end;
+
+procedure TApplication.Minimize;
+begin
+  if FMainForm <> nil then
+    FMainForm.WindowState := wsMinimized;
+  WindowState;
+end;
+
+procedure TApplication.Restore;
+begin
+  if (FMainForm <> nil) and (FMainForm.WindowState = wsMinimized) then
+    FMainForm.WindowState := wsNormal;
+  WindowState;
+end;
+
+procedure TApplication.BringToFront;
+begin
+  if Screen.ActiveForm <> nil then
+    Screen.ActiveForm.BringToFront
+  else if FMainForm <> nil then
+    FMainForm.BringToFront;
+end;
+
+function TApplication.GetExeName: string;
+begin
+  Result := ParamStr(0);
+end;
+
+const
+  aeHint = 0;
+  aeActivate = 1;
+  aeDeactivate = 2;
+  aeMinimize = 3;
+  aeRestore = 4;
+
+{ one of the program's plain events: the components', the last one first, then Application's }
+procedure TApplication.Tell(What: Integer);
+var
+  I: Integer;
+
+  procedure Run(H, A, D, M, R: TNotifyEvent);
+  var
+    E: TNotifyEvent;
+  begin
+    case What of
+      aeHint: E := H;
+      aeActivate: E := A;
+      aeDeactivate: E := D;
+      aeMinimize: E := M;
+    else
+      E := R;
+    end;
+    if Assigned(E) then
+      E(Self);
+  end;
+
+begin
+  FCancel := False;
+  for I := FEvents.Count - 1 downto 0 do
+    if (I < FEvents.Count) and not FCancel then
+      with TNPAppEvents(FEvents[I]) do
+        Run(FOnHint, FOnActivate, FOnDeactivate, FOnMinimize, FOnRestore);
+  if not FCancel then
+    Run(FOnHint, FOnActivate, FOnDeactivate, FOnMinimize, FOnRestore);
+end;
+
+procedure TApplication.SetHint(const Value: string);
+begin
+  if Value = FHint then
+    Exit;
+  FHint := Value;
+  Tell(aeHint);
+end;
+
+{ the main form's window minimized, or shown again }
+procedure TApplication.WindowState;
+var
+  Now: Boolean;
+begin
+  Now := (FMainForm <> nil) and FMainForm.FShown and (FMainForm.WindowState = wsMinimized);
+  if Now = FMinimized then
+    Exit;
+  FMinimized := Now;
+  if Now then
+    Tell(aeMinimize)
+  else
+    Tell(aeRestore);
+end;
+
+function TApplication.ExecuteAction(Action: TBasicAction): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := FEvents.Count - 1 downto 0 do
+    if (I < FEvents.Count) and not Result and Assigned(TNPAppEvents(FEvents[I]).FOnActionExecute) then
+      TNPAppEvents(FEvents[I]).FOnActionExecute(Action, Result);
+  if not Result and Assigned(FOnActionExecute) then
+    FOnActionExecute(Action, Result);
+end;
+
+function TApplication.UpdateAction(Action: TBasicAction): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := FEvents.Count - 1 downto 0 do
+    if (I < FEvents.Count) and not Result and Assigned(TNPAppEvents(FEvents[I]).FOnActionUpdate) then
+      TNPAppEvents(FEvents[I]).FOnActionUpdate(Action, Result);
+  if not Result and Assigned(FOnActionUpdate) then
+    FOnActionUpdate(Action, Result);
+end;
+
+function TApplication.NPEvent(Event: Integer; Key: Pointer): Integer;
+var
+  P: ^SmallInt;
+  Done, D: Boolean;
+  I: Integer;
+begin
+  Result := 1;
+  case Event of
+    neAppIdle:
+      begin
+        P := Key;
+        Done := True;
+        FCancel := False;
+        for I := FEvents.Count - 1 downto 0 do
+          if (I < FEvents.Count) and not FCancel and Assigned(TNPAppEvents(FEvents[I]).FOnIdle) then
+          begin
+            D := True;
+            TNPAppEvents(FEvents[I]).FOnIdle(Self, D);
+            Done := Done and D;
+          end;
+        if not FCancel and Assigned(FOnIdle) then
+        begin
+          D := True;
+          FOnIdle(Self, D);
+          Done := Done and D;
+        end;
+        P^ := Ord(Done);
+        WindowState;
+      end;
+    neAppForm:
+      begin
+        if FActive <> (npg_active_form <> nil) then
+        begin
+          FActive := not FActive;
+          if FActive then
+            Tell(aeActivate)
+          else
+            Tell(aeDeactivate);
+        end;
+        if (npg_active_form <> nil) and Assigned(Screen.FOnActiveFormChange) then
+          Screen.FOnActiveFormChange(Screen);
+      end;
+    neAppControl:
+      if Assigned(Screen.FOnActiveControlChange) then
+        Screen.FOnActiveControlChange(Screen);
+    neAppHint:
+      Hint := GetLongHint(npg_hint_here);
+  end;
+end;
+
+function GetShortHint(const Hint: string): string;
+var
+  I: Integer;
+begin
+  I := Pos('|', Hint);
+  if I = 0 then
+    Result := Hint
+  else
+    Result := Copy(Hint, 1, I - 1);
+end;
+
+function GetLongHint(const Hint: string): string;
+var
+  I: Integer;
+begin
+  I := Pos('|', Hint);
+  if I = 0 then
+    Result := Hint
+  else
+    Result := Copy(Hint, I + 1, Length(Hint));
+end;
+
+{ ---- the program's events as components ---- }
+
+constructor TNPAppEvents.Create(AOwner: TComponent);
+begin
+  inherited Create(AOwner);
+  if Application <> nil then
+    Application.FEvents.Add(Self);
+end;
+
+destructor TNPAppEvents.Destroy;
+begin
+  if Application <> nil then
+    Application.FEvents.Remove(Self);
+  inherited Destroy;
+end;
+
+procedure TNPAppEvents.NPFirst;
+begin
+  Application.FEvents.Remove(Self);
+  Application.FEvents.Add(Self);
+end;
+
+procedure TNPAppEvents.NPCancel;
+begin
+  Application.FCancel := True;
+end;
+
+{ An action with no handler of its own: the program's events, then its target: the control that has the keys, the form on
+  top, the main form }
+function AppAction(Action: TBasicAction; Update: Boolean): Boolean;
+
+  function Target(C: TComponent): Boolean;
+  begin
+    Result := Action.HandlesTarget(C);
+    if Result then
+      if Update then
+        Action.UpdateTarget(C)
+      else
+        Action.ExecuteTarget(C);
+  end;
+
+var
+  C: TWinControl;
+  F: TForm;
+begin
+  if Update then
+    Result := Application.UpdateAction(Action)
+  else
+    Result := Application.ExecuteAction(Action);
+  if Result then
+    Exit;
+  C := Screen.ActiveControl;
+  F := Screen.ActiveForm;
+  Result := (C <> nil) and Target(C);
+  if not Result then
+    Result := Target(F);
+  if not Result and (Application.FMainForm <> nil) and (F <> Application.FMainForm) then
+    Result := Target(Application.FMainForm);
+  if Update and not Result and (Action is TCustomAction) then
+    with TCustomAction(Action) do
+      if DisableIfNoHandler and Enabled and not Assigned(OnExecute) and not Assigned(Application.FOnActionExecute) and
+        ((ActionList = nil) or not Assigned(ActionList.OnExecute)) then
+        Enabled := False;
 end;
 
 function TApplication.MessageBox(const Text, Caption: string; Flags: Longint): Integer;
@@ -838,7 +1736,16 @@ begin
   Result := 1;
   try
     if TObject(Obj) is TNCComponent then
-      Result := TNCComponent(Obj).NPEvent(Event, Key);
+      Result := TNCComponent(Obj).NPEvent(Event, Key)
+    else if TObject(Obj) is TBasicAction then
+    begin
+      if Event = neActionExecute then
+        TBasicAction(Obj).Execute
+      else if Event = neActionUpdate then
+        TBasicAction(Obj).Update;
+    end
+    else if TObject(Obj) = Application then
+      Result := Application.NPEvent(Event, Key);
   except
     on E: EAbort do
       ;
@@ -852,6 +1759,7 @@ end;
 { The loop has ended: the forms go, while NAppGUI is still there }
 procedure NPDestroy;
 begin
+  npg_app(nil);
   Application.Free;
   Application := nil;
 end;
@@ -865,7 +1773,12 @@ begin
 end;
 
 initialization
+  Screen := TScreen.Create(nil);
   Application := TApplication.Create(nil);
+  NPModuleMade := @ModuleMade;
+  NPModuleGone := @ModuleGone;
+  NPAppAction := @AppAction;
+  npg_app(Application);
   npg_set_dispatch(@NPDispatch);
   npg_set_destroy(@NPDestroy);
   NPModalHook := @NPModal;
@@ -873,4 +1786,6 @@ initialization
 finalization
   Application.Free;
   Application := nil;
+  Screen.Free;
+  Screen := nil;
 end.

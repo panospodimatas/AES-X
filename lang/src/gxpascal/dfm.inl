@@ -76,6 +76,7 @@ struct _dobj_t
     char *cls;
     int inherited;
     int isinline;
+    int isframe;            /* (dfmimport) its class is a frame's of the project's */
     DProp *props;
     int nprops;
     int cprops;
