@@ -56,12 +56,12 @@ struct _dfmimport_t
 static const char *i_RTL[] = {"SysUtils", "Classes", "Math", "StrUtils", "DateUtils", "IniFiles", "Controls", "Forms", "Dialogs", "StdCtrls",
                               "ExtCtrls", "ComCtrls", "Menus", "Generics.Collections", "Generics.Defaults", "Variants", "Graphics", "Clipbrd",
                               "Buttons", "Mask", "CheckLst", "Grids", "ActnList", "ValEdit", "FileCtrl", "Types", "TypInfo", "Rtti",
-                              "SyncObjs", "Printers", NULL};
-static const char *i_DROP[] = {"Windows", "Messages", "ExtDlgs", "Spin", "ShellAPI", "ImgList", "ToolWin", "Jpeg", "PngImage", "XPMan",
+                              "SyncObjs", "Printers", "Windows", "Messages", "Contnrs", "DB", "DBCtrls", "DBGrids", NULL};
+static const char *i_DROP[] = {"ExtDlgs", "Spin", "ShellAPI", "ImgList", "ToolWin", "Jpeg", "PngImage", "XPMan",
                                "AppEvnts", "CommCtrl", "MMSystem", "Themes", "Styles", "UITypes", "ShlObj",
                                "ActiveX", "ComObj", "OleCtrls", "SHDocVw", "Registry", "ImageList", "BaseImageCollection",
                                "ImageCollection", "VirtualImageList", "WinXCtrls", "Samples.Spin", "Imaging.jpeg", "Imaging.pngimage",
-                               "Imaging.GIFImg", NULL};
+                               "Imaging.GIFImg", "DBClient", "MidasLib", "ADODB", "DBTables", "SqlExpr", NULL};
 
 /*---------------------------------------------------------------------------*/
 
@@ -489,7 +489,7 @@ static char *i_apply(const char *text, PEdits *e)
 static const char *i_unit_map(const char *name, int *dropped)
 {
     static char buf[128];
-    const char *prefixes[] = {"Vcl.", "Winapi.", "System.", "Data.", "Xml.", "Web.", NULL};
+    const char *prefixes[] = {"Vcl.", "Winapi.", "System.", "Data.", "Xml.", "Web.", "Datasnap.", "FireDAC.", NULL};
     const char *base = name;
     int i, prefixed = 0;
     *dropped = 0;
@@ -725,6 +725,7 @@ struct _fout_t
     FField *fields;
     int nfields;
     int cfields;
+    const DObj *root;
 };
 
 /*---------------------------------------------------------------------------*/
@@ -849,6 +850,56 @@ static const char *const i_CLASSEVENTS[][2] = {
                   " OnEnter OnExit OnKeyDown OnKeyPress OnKeyUp"},
 };
 
+/* The units' classes that are not the descriptors' (forms.c makes them of AESXCL's component of a class they come from,
+ * or as they are): the class, the events it has more than that component; "+": a control */
+static const char *const i_UNITCLASSES[][2] = {
+    {"TDataSource", "OnDataChange OnStateChange OnUpdateData"},
+    {"TDBGrid", "+OnCellClick OnColEnter OnColExit OnDrawColumnCell OnDrawDataCell OnTitleClick"},
+    {"TDBNavigator", "+BeforeAction OnClick"},
+    {"TDBEdit", "+OnChange"},
+    {"TDBMemo", "+OnChange"},
+    {"TDBText", "+"},
+    {"TDBCheckBox", "+"},
+    {"TDBRadioGroup", "+OnChange"},
+    {"TDBListBox", "+"},
+    {"TDBComboBox", "+OnChange"},
+    {"TDBLookupComboBox", "+"},
+    {"TDBLookupListBox", "+"},
+    {"TDBImage", "+"},
+};
+
+static const char *i_unitclass(const DObj *o)
+{
+    size_t k;
+    for (k = 0; k < sizeof(i_UNITCLASSES) / sizeof(i_UNITCLASSES[0]); k++)
+        if (dfm_eq(i_UNITCLASSES[k][0], o->cls))
+            return i_UNITCLASSES[k][1];
+    return NULL;
+}
+
+/* Whether the .xfm keeps an object */
+static int i_kept(const DObj *o)
+{
+    return !o->isinline && (i_comp(o) != NULL || i_unitclass(o) != NULL || dfm_eq(o->cls, "TMainMenu") || dfm_eq(o->cls, "TTabSheet"));
+}
+
+/* A dataset's field */
+static int i_isfield(const DObj *o)
+{
+    size_t n = strlen(o->cls);
+    return n > 6 && dfm_eq(o->cls + n - 5, "Field");
+}
+
+/* Whether the object of a name, in o, is there and left out */
+static int i_gone(const DObj *o, const char *name)
+{
+    int i;
+    for (i = 0; i < o->nkids; ++i)
+        if ((dfm_eq(o->kids[i]->name, name) && !i_kept(o->kids[i])) || i_gone(o->kids[i], name))
+            return 1;
+    return 0;
+}
+
 /* a word of a list of words */
 static int i_listed(const char *words, const char *word)
 {
@@ -894,6 +945,9 @@ static int i_bound(const NComp *c, const char *prop)
     return 0;
 }
 
+static const char *const i_CONTROLEVENTS = "OnClick OnDblClick OnMouseDown OnMouseMove OnMouseUp OnResize OnEnter OnExit OnKeyDown"
+                                           " OnKeyPress OnKeyUp";
+
 static const char *const i_FORMEVENTS[] = {"OnCreate", "OnShow", "OnHide", "OnClose", "OnCloseQuery", "OnDestroy", "OnPaint", "OnClick",
                                            "OnDblClick", "OnMouseDown", "OnMouseMove", "OnMouseUp", "OnKeyDown", "OnKeyUp", "OnKeyPress", "OnResize", NULL};
 
@@ -904,6 +958,7 @@ static const char *const i_FORMEVENTS[] = {"OnCreate", "OnShow", "OnHide", "OnCl
 static void i_props(FOut *f, XfmObj *x, const DObj *o, const NComp *c, int root, int64_t dx, int64_t dy)
 {
     int i, e;
+    const char *cls = c == NULL && !root ? i_unitclass(o) : NULL;
     for (i = 0; i < o->nprops; ++i)
     {
         const char *p = o->props[i].name;
@@ -919,7 +974,8 @@ static void i_props(FOut *f, XfmObj *x, const DObj *o, const NComp *c, int root,
                     ok |= dfm_eq(p, i_FORMEVENTS[e]);
             }
             else
-                ok = c != NULL && i_bound(c, p);
+                ok = c != NULL ? i_bound(c, p) : cls != NULL &&
+                     (i_listed(cls + (*cls == '+'), p) || (*cls == '+' && i_listed(i_CONTROLEVENTS, p)));
             if (!ok)
             {
                 if (root)
@@ -928,6 +984,11 @@ static void i_props(FOut *f, XfmObj *x, const DObj *o, const NComp *c, int root,
                     i_note(f->im, "%s: %s: %s (%s) is not called: gxPascal's %s has no such event", f->file, o->name, p, v->s, o->cls);
                 continue;
             }
+        }
+        if (cls != NULL && v->k == DV_IDENT && i_gone(f->root, v->s))
+        {
+            i_note(f->im, "%s: %s: %s (%s) is not set: it is left out", f->file, o->name, p, v->s);
+            continue;
         }
         if ((dx != 0 && dfm_eq(p, "Left") && v->k == DV_INT) || (dy != 0 && dfm_eq(p, "Top") && v->k == DV_INT))
         {
@@ -953,17 +1014,20 @@ static void i_objects(FOut *f, XfmObj *parent, const DObj *o, int64_t dx, int64_
     {
         const DObj *k = o->kids[i];
         const NComp *c = i_comp(k);
-        int keep = c != NULL || dfm_eq(k->cls, "TMainMenu") || dfm_eq(k->cls, "TTabSheet");
+        int keep = i_kept(k);
         if (k->isinline)
         {
             i_note(f->im, "%s: %s: a frame (%s) is left out", f->file, k->name, k->cls);
             i_field(f, k->name, NULL, NULL);
             continue;
         }
-        if (!keep && k->nkids == 0)
+        if (!keep && (k->nkids == 0 || i_isfield(k->kids[0])))
         {
+            int j;
             i_note(f->im, "%s: %s: a %s is left out (gxPascal has none)", f->file, k->name, k->cls);
             i_field(f, k->name, NULL, NULL);
+            for (j = 0; j < k->nkids; ++j)      /* a dataset's fields with it */
+                i_field(f, k->kids[j]->name, NULL, NULL);
             continue;
         }
         if (!keep)
@@ -980,7 +1044,7 @@ static void i_objects(FOut *f, XfmObj *parent, const DObj *o, int64_t dx, int64_
             i_props(f, x, k, c, 0, dx, dy);
             xfm_add(parent, x, -1);
             /* a main menu or a tab sheet: AESXCL's, no class of gxPascal's (their items and controls are) */
-            i_field(f, k->name, c != NULL ? k->name : NULL, NULL);
+            i_field(f, k->name, c != NULL || i_unitclass(k) != NULL ? k->name : NULL, NULL);
             i_objects(f, x, k, 0, 0);
         }
     }
@@ -993,6 +1057,7 @@ static char *i_form(FOut *f, const DObj *root)
 {
     XfmObj *x = xfm_new(root->cls, root->name);
     char *text;
+    f->root = root;
     x->inherited = root->inherited;
     if (root->inherited)
         i_note(f->im, "%s: an inherited form: only what this .dfm has is imported", f->file);

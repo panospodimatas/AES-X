@@ -21,6 +21,7 @@ uses
 {$DEFINE NC_OWN_TPaintBox}
 {$DEFINE NC_OWN_TPictureBox}
 {$DEFINE NC_OWN_TImage}
+{$DEFINE NC_OWN_TRadioGroup}
 {$I ncextctrls.inc}
 
 type
@@ -28,6 +29,17 @@ type
   public
     { one the program makes ticks from now on (a form's: the form's) }
     constructor Create(AOwner: TComponent); override;
+  end;
+
+  TRadioGroup = class(TCustomRadioGroup)
+  private
+    FItems: TStringList;
+    function GetRadioItems: TStrings;
+    procedure SetRadioItems(Value: TStrings);
+    procedure ItemsChanged(Sender: TObject);
+  public
+    destructor Destroy; override;
+    property Items: TStrings read GetRadioItems write SetRadioItems;
   end;
 
   TPaintBox = class(TCustomPaintBox)
@@ -90,6 +102,51 @@ constructor TTimer.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
   NCBind;
+end;
+
+{ TRadioGroup: its buttons' captions }
+
+function npg_prop_set(C: Pointer; const Name, Value: string): Integer; external;
+function npg_prop(C: Pointer; const Name: string): string; external;
+
+destructor TRadioGroup.Destroy;
+begin
+  FItems.Free;
+  inherited Destroy;
+end;
+
+function TRadioGroup.GetRadioItems: TStrings;
+begin
+  if FItems = nil then
+  begin
+    FItems := TStringList.Create;
+    FItems.Text := npg_prop(Handle, 'Items');
+    FItems.OnChange := ItemsChanged;
+  end;
+  Result := FItems;
+end;
+
+procedure TRadioGroup.SetRadioItems(Value: TStrings);
+begin
+  Items.Assign(Value);
+end;
+
+procedure TRadioGroup.ItemsChanged(Sender: TObject);
+var
+  I: Integer;
+  S: string;
+begin
+  S := '';
+  for I := 0 to FItems.Count - 1 do
+  begin
+    if I > 0 then
+      S := S + #10;
+    S := S + FItems[I];
+  end;
+  I := ItemIndex;
+  npg_prop_set(Handle, 'Items', S);
+  if (I >= 0) and (I < FItems.Count) then
+    ItemIndex := I;
 end;
 
 { TPaintBox }

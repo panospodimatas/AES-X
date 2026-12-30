@@ -15,6 +15,7 @@
 struct griddata {
     int cols, rows, fcols, frows, defw, defh, options;
     int *colw;
+    struct gridcol { int align, title; uint32_t back, ink; } *colx;    /* (A13) as ax_set_col_look says */
     char **cells;                           /* cols * rows (a string grid's) */
     int col, row, top, left;                /* the current cell; the first scrolled row and column shown */
     struct ax_sb vsb, hsb;
@@ -24,6 +25,11 @@ struct griddata {
     char *buf;
     int pt_ready, editing;
     int dcol, drow, dx1, dy1, dx2, dy2;     /* the cell OnDrawCell draws; dcol -1 none */
+    AxGridQueryEvent query;                 /* (A13) may it */
+    void *query_data;
+    int ext_pos, ext_max;                   /* the bar shows other rows than its own (a dataset's): ext_max -1 its own */
+    int mark_row, mark;                     /* the record's sign in the first fixed column */
+    int tcol, trow;                         /* the fixed cell the mouse went down on; tcol -1 none */
 };
 
 static struct griddata *gd(const AxControl *c)
@@ -39,8 +45,14 @@ static void resize_cells(struct griddata *d, int cols, int rows)
         rows = 1;
     char **cells = calloc((size_t)cols * rows, sizeof(char *));
     int *colw = calloc((size_t)cols, sizeof(int));
-    for (int c = 0; c < cols; c++)
+    struct gridcol *colx = calloc((size_t)cols, sizeof(*colx));
+    for (int c = 0; c < cols; c++) {
         colw[c] = c < d->cols && d->colw ? d->colw[c] : d->defw;
+        if (c < d->cols && d->colx)
+            colx[c] = d->colx[c];
+        else
+            colx[c].align = colx[c].title = AX_TALEFTJUSTIFY, colx[c].back = colx[c].ink = AX_CLNONE;
+    }
     for (int r = 0; r < d->rows; r++)
         for (int c = 0; c < d->cols; c++) {
             char *s = d->cells ? d->cells[r * d->cols + c] : NULL;
@@ -49,7 +61,8 @@ static void resize_cells(struct griddata *d, int cols, int rows)
             else
                 free(s);
         }
-    free(d->cells), free(d->colw);
+    free(d->cells), free(d->colw), free(d->colx);
+    d->colx = colx;
     d->cells = cells, d->colw = colw, d->cols = cols, d->rows = rows;
     if (d->fcols >= cols)
         d->fcols = cols - 1;
@@ -68,7 +81,7 @@ static void grid_init(AxControl *c)
     d->options = AX_GOFIXEDVERTLINE | AX_GOFIXEDHORZLINE | AX_GOVERTLINE | AX_GOHORZLINE | AX_GORANGESELECT;
     resize_cells(d, 5, 5);
     d->col = d->row = 1, d->top = 1, d->left = 1;
-    d->dcol = -1;
+    d->dcol = d->tcol = d->ext_max = -1;
     d->vsb.vert = 1, d->vsb.small = 1, d->hsb.small = 1;
     d->buf = calloc(1, AX_EDIT_ROOM);
     c->ud = d;
@@ -81,7 +94,7 @@ static void grid_fini(AxControl *c)
     struct griddata *d = c->ud;
     for (int i = 0; i < d->cols * d->rows; i++)
         free(d->cells[i]);
-    free(d->cells), free(d->colw), free(d->buf);
+    free(d->cells), free(d->colw), free(d->colx), free(d->buf);
     if (d->xe)
         edit_delete(d->xe);
     free(d);
@@ -131,7 +144,7 @@ static void layout(AxControl *c, struct griddata *d, int *aw, int *ah)
     int need_w = fixed_w(d);
     for (int k = d->fcols; k < d->cols; k++)
         need_w += d->colw[k];
-    int need_h = d->rows * d->defh;
+    int need_h = d->ext_max >= 0 ? (d->ext_max > 0 ? *ah + 1 : 0) : d->rows * d->defh;
     d->vsb_on = need_h > *ah, d->hsb_on = need_w > *aw;
     if (d->vsb_on)
         *aw -= sw;
@@ -139,7 +152,7 @@ static void layout(AxControl *c, struct griddata *d, int *aw, int *ah)
         d->hsb_on = 1;
     if (d->hsb_on)
         *ah -= sw;
-    if (!d->vsb_on && need_h > *ah)
+    if (!d->vsb_on && need_h > *ah && d->ext_max < 0)
         d->vsb_on = 1, *aw -= sw;
     int vis_rows = (*ah - d->frows * d->defh) / d->defh;
     if (vis_rows < 1)
@@ -163,6 +176,8 @@ static void layout(AxControl *c, struct griddata *d, int *aw, int *ah)
         d->left = d->fcols;
     d->vsb.x = (short)(c->width - 2 - sw), d->vsb.y = 2, d->vsb.w = sw, d->vsb.h = (short)*ah;
     ax_sb_set(&d->vsb, d->frows, d->rows - 1, vis_rows, d->top);
+    if (d->ext_max >= 0)
+        ax_sb_set(&d->vsb, 0, d->ext_max, 1, d->ext_pos);
     d->vsb.large = vis_rows;
     d->hsb.x = 2, d->hsb.y = (short)(c->height - 2 - sw), d->hsb.w = (short)*aw, d->hsb.h = sw;
     ax_sb_set(&d->hsb, d->fcols, maxleft, 1, d->left);
@@ -175,6 +190,12 @@ static const char *cell(const struct griddata *d, int col, int row)
 {
     const char *s = col >= 0 && col < d->cols && row >= 0 && row < d->rows ? d->cells[row * d->cols + col] : NULL;
     return s ? s : "";
+}
+
+/* the program's answer; 1 when it does not say */
+static int ask(AxControl *c, struct griddata *d, int what, int col, int row)
+{
+    return d->query ? d->query(c, what, col, row, d->query_data) : 1;
 }
 
 /* ---- the editor ----------------------------------------------------------------------------------------------- */
@@ -203,6 +224,8 @@ static void editor_place(AxControl *c, struct griddata *d)
 static void editor_start(AxControl *c, struct griddata *d, const char *with)
 {
     if (c->kind != AX_STRINGGRID || !(d->options & AX_GOEDITING) || col_x(d, d->col) < 0 || row_y(d, d->row) < 0)
+        return;
+    if (d->editing || !ask(c, d, AX_GQEDIT, d->col, d->row))
         return;
     editor_place(c, d);
     edit_x_set_text(d->pt, 0, with ? with : cell(d, d->col, d->row));
@@ -264,6 +287,22 @@ int ax_drawing_cell(const AxControl *c, int *col, int *row, int *x1, int *y1, in
     return 1;
 }
 
+/* the sign of the current record, middle at mx, my: an arrow, being changed, being added */
+static void draw_mark(int kind, short mx, short my, short pen)
+{
+    if (kind == AX_GMARROW)
+        for (int i = 0; i < 5; i++)
+            ax_fill((short)(mx - 2 + i), (short)(my - 4 + i), 1, (short)(9 - 2 * i), pen);
+    else if (kind == AX_GMEDIT) {
+        ax_fill((short)(mx - 2), (short)(my - 5), 5, 1, pen), ax_fill((short)(mx - 2), (short)(my + 5), 5, 1, pen);
+        ax_fill(mx, (short)(my - 4), 1, 9, pen);
+    } else if (kind == AX_GMINSERT) {
+        ax_fill(mx, (short)(my - 4), 1, 9, pen), ax_fill((short)(mx - 4), my, 9, 1, pen);
+        for (int i = -3; i <= 3; i++)
+            ax_fill((short)(mx + i), (short)(my + i), 1, 1, pen), ax_fill((short)(mx + i), (short)(my - i), 1, 1, pen);
+    }
+}
+
 static void grid_draw(AxControl *c, short x, short y, short w, short h)
 {
     struct griddata *d = c->ud;
@@ -289,8 +328,14 @@ static void grid_draw(AxControl *c, short x, short y, short w, short h)
             int fixed = k < d->fcols || r < d->frows;
             short pen = ink;
             if (fixed) {
-                ax_part(AXP_HEADER, 0, sx, sy, cw, ch);
+                ax_part(AXP_HEADER, d->tcol == k && d->trow == r ? AXS_PRESSED : 0, sx, sy, cw, ch);
+                if (d->mark && k == 0 && d->fcols && r == d->mark_row)
+                    draw_mark(d->mark, (short)(sx + cw / 2), (short)(sy + ch / 2), ink);
             } else {
+                if (d->colx[k].back != AX_CLNONE)
+                    ax_fill(sx, sy, cw, ch, ax_rgb_pen(d->colx[k].back));
+                if (d->colx[k].ink != AX_CLNONE && !dis)
+                    pen = ax_rgb_pen(d->colx[k].ink);
                 int cur = r == d->row && (k == d->col || (d->options & AX_GOROWSELECT));
                 if (cur && !(d->editing && k == d->col) && (foc || (d->options & AX_GOROWSELECT))) {
                     ax_fill(sx, sy, cw, ch, ax_pen(foc ? TC_SELECTED : TC_BUTTON_SELECTED));
@@ -303,7 +348,8 @@ static void grid_draw(AxControl *c, short x, short y, short w, short h)
             }
             if (c->kind == AX_STRINGGRID && !(d->editing && k == d->col && r == d->row)) {
                 ax_clip_push((short)(sx + 3), sy, (short)(cw - 6), ch);
-                ax_draw_text_in((short)(sx + 3), sy, (short)(cw - 6), ch, cell(d, k, r), pen, AX_TALEFTJUSTIFY);
+                ax_draw_text_in((short)(sx + 3), sy, (short)(cw - 6), ch, cell(d, k, r), pen,
+                                r < d->frows ? d->colx[k].title : d->colx[k].align);
                 ax_clip_pop();
             }
             if (c->ev[EV_DRAWCELL].fn && !(d->editing && k == d->col && r == d->row))
@@ -352,6 +398,7 @@ static void show_cell(AxControl *c, struct griddata *d)
 
 static void go(AxControl *c, struct griddata *d, int col, int row)
 {
+    int row0 = row;
     if (col < d->fcols)
         col = d->fcols;
     if (col >= d->cols)
@@ -360,9 +407,14 @@ static void go(AxControl *c, struct griddata *d, int col, int row)
         row = d->frows;
     if (row >= d->rows)
         row = d->rows - 1;
-    if (col == d->col && row == d->row)
+    /* (a dataset's grid: the rows above and below are the program's to bring) */
+    if (col == d->col && row == d->row && (d->ext_max < 0 || row0 == row))
         return;
     editor_end(c, d, 1);
+    if (!ask(c, d, AX_GQSELECT, col, d->ext_max < 0 ? row : row0))
+        return;
+    if (col >= d->cols || row >= d->rows || (col == d->col && row == d->row))
+        return;
     d->col = col, d->row = row;
     show_cell(c, d);
     ax_invalidate(c);
@@ -377,6 +429,7 @@ static void grid_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
     layout(c, d, &aw, &ah);
     if (ev == AXM_DOWN) {
         d->drag = 0;
+        d->tcol = -1;
         if (d->vsb_on && ax_sb_hit(&d->vsb, x, y))
             d->drag = 1;
         else if (d->hsb_on && ax_sb_hit(&d->hsb, x, y))
@@ -393,7 +446,10 @@ static void grid_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
         struct ax_sb *s = d->drag == 1 ? &d->vsb : &d->hsb;
         if (ax_sb_mouse(s, ev, x, y) || ev != AXM_HOLD) {
             editor_end(c, d, 1);
-            if (d->drag == 1)
+            if (d->drag == 1 && d->ext_max >= 0) {
+                if (s->pos != d->ext_pos)
+                    ask(c, d, AX_GQSCROLL, 0, s->pos);
+            } else if (d->drag == 1)
                 d->top = s->pos;
             else
                 d->left = s->pos;
@@ -411,6 +467,14 @@ static void grid_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
         }
         return;
     }
+    if (ev == AXM_UP && d->tcol >= 0) {     /* a fixed cell clicked: let go on it */
+        int k = d->tcol, r = d->trow, cx = col_x(d, k), ry = row_y(d, r);
+        d->tcol = -1;
+        ax_invalidate(c);
+        if (cx >= 0 && ry >= 0 && x >= cx && x < cx + d->colw[k] && y >= ry && y < ry + d->defh)
+            ask(c, d, AX_GQTITLE, k, r);
+        return;
+    }
     if (ev != AXM_DOWN)
         return;
     for (int r = 0; r < d->rows; r++) {
@@ -421,17 +485,25 @@ static void grid_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
             int cx = col_x(d, k);
             if (cx < 0 || x < cx || x >= cx + d->colw[k])
                 continue;
-            if (k < d->fcols || r < d->frows)
+            if (k < d->fcols || r < d->frows) {
+                if (d->query) {
+                    d->tcol = k, d->trow = r;
+                    ax_invalidate(c);
+                }
                 return;
+            }
             if (k == d->col && r == d->row && d->editing) {    /* in the editor: its cursor */
                 short ax, ay;
                 ax_abs_xy(c, &ax, &ay);
                 edit_x_point(d->pt, 0, c->form->f->whandle, (short)(ax + x), (short)(ay + y), 0, (short)(clicks >= 2));
                 return;
             }
-            go(c, d, k, r);
-            if (clicks >= 2)
-                editor_start(c, d, NULL);
+            {
+                int was = k == d->col && r == d->row;
+                go(c, d, k, r);
+                if (d->ext_max >= 0 ? was && clicks < 2 : clicks >= 2)     /* (a data grid's: a click on the cell it is on) */
+                    editor_start(c, d, NULL);
+            }
             return;
         }
     }
@@ -450,7 +522,7 @@ static int grid_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
             editor_end(c, d, 0);
             return 1;
         }
-        if (scan == 0x48 || scan == 0x50 || (scan == 0x0F && (d->options & AX_GOTABS))) {
+        if (scan == 0x48 || scan == 0x50 || (d->ext_max >= 0 && (scan == 0x49 || scan == 0x51)) || (scan == 0x0F && (d->options & AX_GOTABS))) {
             editor_end(c, d, 1);                    /* (and the move below) */
         } else {
             editor_place(c, d);
@@ -474,8 +546,8 @@ static int grid_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
     case 0x4D: go(c, d, d->col + 1, d->row); return 1;
     case 0x49: go(c, d, d->col, d->row - page); return 1;
     case 0x51: go(c, d, d->col, d->row + page); return 1;
-    case 0x47: go(c, d, ctrl ? d->fcols : d->fcols, ctrl ? d->frows : d->row); return 1;
-    case 0x4F: go(c, d, d->cols - 1, ctrl ? d->rows - 1 : d->row); return 1;
+    case 0x47: go(c, d, d->fcols, ctrl ? (d->ext_max >= 0 ? -0x10000000 : d->frows) : d->row); return 1;
+    case 0x4F: go(c, d, d->cols - 1, ctrl ? (d->ext_max >= 0 ? 0x10000000 : d->rows - 1) : d->row); return 1;
     case 0x3C: editor_start(c, d, NULL); return 1;          /* F2 */
     case 0x1C: case 0x72:
         if (d->options & AX_GOEDITING) {
@@ -512,6 +584,8 @@ static void grid_wheel(AxControl *c, int lines, int ks)
     editor_end(c, d, 1);
     if (ks & 0x100)
         d->left += lines > 0 ? 1 : -1;
+    else if (d->ext_max >= 0)
+        go(c, d, d->col, d->row + lines);
     else
         d->top += lines;
     ax_invalidate(c);
@@ -591,6 +665,124 @@ const char *ax_cell(const AxControl *c, int col, int row)
 {
     struct griddata *d = gd(c);
     return d ? cell(d, col, row) : "";
+}
+
+/* (A13) ---- what a data grid and Delphi's grids have more ---- */
+
+void ax_on_grid_query(AxControl *c, AxGridQueryEvent fn, void *data)
+{
+    struct griddata *d = gd(c);
+    if (d)
+        d->query = fn, d->query_data = data;
+}
+
+void ax_set_grid_scroll(AxControl *c, int pos, int max)
+{
+    struct griddata *d = gd(c);
+    if (!d || (d->ext_max == max && d->ext_pos == pos))
+        return;
+    d->ext_max = max < 0 ? -1 : max, d->ext_pos = pos < 0 ? 0 : pos > max ? max : pos;
+    ax_invalidate(c);
+}
+
+void ax_set_grid_mark(AxControl *c, int row, int mark)
+{
+    struct griddata *d = gd(c);
+    if (d && (d->mark_row != row || d->mark != mark)) {
+        d->mark_row = row, d->mark = mark;
+        ax_invalidate(c);
+    }
+}
+
+void ax_set_grid_current(AxControl *c, int col, int row)
+{
+    struct griddata *d = gd(c);
+    if (!d || col < d->fcols || col >= d->cols || row < d->frows || row >= d->rows || (col == d->col && row == d->row))
+        return;
+    editor_end(c, d, 0);
+    d->col = col, d->row = row;
+    show_cell(c, d);
+    ax_invalidate(c);
+}
+
+void ax_set_col_look(AxControl *c, int col, int align, int title_align, uint32_t back, uint32_t ink)
+{
+    struct griddata *d = gd(c);
+    if (!d || col < 0 || col >= d->cols)
+        return;
+    d->colx[col].align = align, d->colx[col].title = title_align, d->colx[col].back = back, d->colx[col].ink = ink;
+    ax_invalidate(c);
+}
+
+void ax_grid_edit(AxControl *c, int how)
+{
+    struct griddata *d = gd(c);
+    if (!d)
+        return;
+    if (how == AX_GEOPEN) {
+        show_cell(c, d);
+        editor_start(c, d, NULL);
+    } else
+        editor_end(c, d, how == AX_GEKEEP);
+}
+
+int ax_grid_editing(const AxControl *c) { struct griddata *d = gd(c); return d && d->editing; }
+int ax_grid_left(const AxControl *c) { struct griddata *d = gd(c); return d ? d->left : 0; }
+int ax_grid_top(const AxControl *c) { struct griddata *d = gd(c); return d ? d->top : 0; }
+
+void ax_set_grid_corner(AxControl *c, int left, int top)
+{
+    struct griddata *d = gd(c);
+    int aw, ah;
+    if (!d)
+        return;
+    d->left = left, d->top = top;
+    layout(c, d, &aw, &ah);                 /* (kept within what there is) */
+    ax_invalidate(c);
+}
+
+void ax_grid_visible(AxControl *c, int *cols, int *rows)
+{
+    struct griddata *d = gd(c);
+    int aw, ah;
+    *cols = *rows = 0;
+    if (!d)
+        return;
+    layout(c, d, &aw, &ah);
+    *rows = (ah - d->frows * d->defh) / d->defh;
+    if (*rows > d->rows - d->top && d->ext_max < 0)
+        *rows = d->rows - d->top;
+    if (*rows < 0)
+        *rows = 0;
+    for (int k = d->left, x = 2 + fixed_w(d); k < d->cols && x + d->colw[k] <= 2 + aw; k++)
+        x += d->colw[k], ++*cols;
+}
+
+int ax_grid_cell_rect(const AxControl *c, int col, int row, int *x, int *y, int *w, int *h)
+{
+    struct griddata *d = gd(c);
+    *x = *y = *w = *h = 0;
+    if (!d || col < 0 || col >= d->cols || row < 0 || row >= d->rows || col_x(d, col) < 0 || row_y(d, row) < 0)
+        return 0;
+    *x = col_x(d, col), *y = row_y(d, row), *w = d->colw[col], *h = d->defh;
+    return *x < c->width && *y < c->height;
+}
+
+int ax_grid_cell_at(const AxControl *c, int x, int y, int *col, int *row)
+{
+    struct griddata *d = gd(c);
+    *col = *row = -1;
+    for (int k = 0; d && k < d->cols && *col < 0; k++) {
+        int cx = col_x(d, k);
+        if (cx >= 0 && x >= cx && x < cx + d->colw[k])
+            *col = k;
+    }
+    for (int r = 0; d && r < d->rows && *row < 0; r++) {
+        int ry = row_y(d, r);
+        if (ry >= 0 && y >= ry && y < ry + d->defh)
+            *row = r;
+    }
+    return *col >= 0 && *row >= 0;
 }
 
 /* its fixed columns and rows, default sizes (ax_desc.c) */

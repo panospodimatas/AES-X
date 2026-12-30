@@ -24,8 +24,14 @@
  *
  * A control array (gxPascal's, as gxBasic's): objects <name>_<i> with Index = i, an
  * array field <name>. Menu items are components of the form; a separator ('-') is
- * not, nor a main menu (its items are). A class the descriptors do not have (a tab
- * sheet): its controls are the form's.
+ * not, nor a main menu (its items are). A tab sheet's controls are the form's.
+ *
+ * A class the descriptors do not have is one of the units' (TDBGrid, TDataSource, TSQLQuery, the program's own):
+ *   - one that comes from a component's class (TDBEdit from TEdit): AESXCL makes that component, so the text the program
+ *     carries says TEdit; the properties the class adds (DataField) are set by the binder, in Pascal;
+ *   - another (a TComponent): the binder makes it, and sets all of it; it is not in the program's text.
+ * The binder makes them all first, then sets their properties, then those that name other components, then each is
+ * Loaded, as Delphi's streaming does.
  */
 
 #include "np.inl"
@@ -57,6 +63,11 @@ struct _fctl_t
     Pos pos;
     FEvent ev[16];
     int nev;
+    XfmObj *o;         /* a class of the units': its object; NULL one of the descriptors' */
+    struct _fctl_t *in; /* the one of those it is in (a dataset's field) */
+    Type *own;         /* its class, found by the binder */
+    Type *upto;        /* the class of the component it comes from, NULL none */
+    const char *expr;  /* what the binder calls it */
 };
 
 typedef struct _scan_t Scan;
@@ -73,6 +84,8 @@ struct _scan_t
     FEvent fev[16];      /* the form's own OnXxx */
     int nfev;
     Vec ctls;            /* FCtl * */
+    XfmObj *root;
+    FCtl *in;            /* the units' object whose objects are being read */
 };
 
 /*---------------------------------------------------------------------------*/
@@ -227,6 +240,17 @@ static void i_object(Scan *s, const XfmObj *o)
         i_menu(s, o);
         return;
     }
+    if (comp == NULL && o->name[0] != '\0' && strcmp(o->cls, "TTabSheet") != 0)
+    {
+        /* a class of the units' (i_ownclass finds it) */
+        FCtl *was = s->in, *c = i_ctl(s, o, NC_KIND_NONVISUAL, NULL);
+        c->o = (XfmObj *)o;
+        c->in = was;
+        s->in = c;
+        i_kids(s, o);
+        s->in = was;
+        return;
+    }
     if (comp == NULL || o->name[0] == '\0' || (comp->kind == NC_KIND_LAYOUT && strcmp(comp->nform, "layout") == 0))
     {
         /* a tab sheet, a plain layout: its controls are the form's */
@@ -281,8 +305,8 @@ static int i_scan(Scan *s, const char *text, uint32_t size)
         free(cap);
     }
     s->nfev = i_events(s, root, s->formpos, s->fev, 16);
+    s->root = root;
     i_kids(s, root);
-    xfm_free(root);
     return s->ok;
 }
 
@@ -303,11 +327,16 @@ struct _gen_t
 /* A line of the binder unit, standing for pos */
 static void i_line(G *g, const Pos *pos, const char *fmt, ...)
 {
-    char buf[2048];
+    char *buf;
+    int n;
     Pos *p = ar_alloc(g->np, sizeof(Pos));
     va_list ap;
     va_start(ap, fmt);
-    vsnprintf(buf, sizeof(buf), fmt, ap);
+    n = vsnprintf(NULL, 0, fmt, ap);
+    va_end(ap);
+    buf = ar_alloc(g->np, (size_t)n + 1);
+    va_start(ap, fmt);
+    vsnprintf(buf, (size_t)n + 1, fmt, ap);
     va_end(ap);
     buf_add(&g->text, buf);
     buf_add(&g->text, "\n");
@@ -566,6 +595,444 @@ static const char *i_classname(NPascal *np, Type *t, Vec *uses)
 
 /*---------------------------------------------------------------------------*/
 
+/*===========================================================================*/
+/* A component of the units' classes, which the descriptors do not have       */
+/*===========================================================================*/
+
+/* Its class (the field's, or one of that name in the units the form's uses), and the component's class it comes from.
+ * 0: there is none (its controls stay the form's) */
+static int i_ownclass(NPascal *np, Unit *u, Type *ct, FCtl *c)
+{
+    Sym *f = class_find(ct, np_lower(np, c->name));
+    Type *t = f != NULL && f->k == SK_FIELD ? f->ty : NULL;
+    int i;
+    if (t != NULL && t->k == T_ARRAY)
+        t = t->base;
+    if (t == NULL || t->k != T_CLASS || t->tsym == NULL || !np_eq(t->tsym->name, c->cls))
+    {
+        /* a field of a class it comes from, or none */
+        Type *found = NULL;
+        Sym *s = scope_find(u->iface, np_lower(np, c->cls));
+        if (s != NULL && s->k == SK_TYPE && s->ty->k == T_CLASS)
+            found = s->ty;
+        for (i = u->uses.n - 1; i >= 0 && found == NULL; i--)
+        {
+            s = scope_find(((Unit *)u->uses.p[i])->iface, np_lower(np, c->cls));
+            if (s != NULL && s->k == SK_TYPE && s->ty->k == T_CLASS)
+                found = s->ty;
+        }
+        if (found != NULL && t != NULL && !(t->k == T_CLASS && class_descends(found, t)))
+        {
+            np_error(np, c->pos, "'%s' is a %s in the .xfm: its field must be a %s (or of a class it comes from)", c->name, c->cls, c->cls);
+            return 0;
+        }
+        t = found;
+    }
+    if (t == NULL)
+    {
+        if (f != NULL)
+            np_error(np, c->pos, "gxPascal has no class for the .xfm's %s '%s'", c->cls, c->name);
+        return 0;
+    }
+    c->own = t;
+    /* the component's: TDBEdit's TEdit; TCustomEdit is TEdit's too */
+    for (; t != NULL && c->comp == NULL; t = t->parent)
+    {
+        const char *n = t->tsym != NULL ? t->tsym->name : "";
+        const NComp *k = ncomp_find(n);
+        if (k == NULL && strncmp(n, "TCustom", 7) == 0)
+            k = ncomp_find(ar_printf(np, "T%s", n + 7));
+        if (k != NULL && k->unit != NULL)
+            c->comp = k, c->kind = (int)k->kind, c->upto = t;
+    }
+    for (t = c->own; t != NULL && !(t->tsym != NULL && np_eq(t->tsym->name, "TComponent")); t = t->parent)
+        ;
+    if (t == NULL || (c->comp == NULL && i_unitclass(np, "Controls", "TNCComponent", c->pos, u->path) != NULL &&
+                      class_descends(c->own, i_unitclass(np, "Controls", "TNCComponent", c->pos, u->path))))
+    {
+        np_error(np, c->pos, "a %s cannot be on a form: it comes from no component gxPascal has", c->cls);
+        c->own = NULL;
+        return 0;
+    }
+    return 1;
+}
+
+/* The lines that make it */
+static void i_ownmake(G *g, Type *ct, FCtl *c, int index, Vec *uses)
+{
+    NPascal *np = g->np;
+    Sym *f = class_find(ct, np_lower(np, c->name));
+    const char *cname = c->name, *k = i_classname(np, c->own, uses);
+    if (f != NULL && f->k == SK_FIELD)
+    {
+        cname = f->name;
+        if (c->index > 0 && f->ty->k == T_ARRAY)
+        {
+            c->expr = ar_printf(np, "F.%s[%lld]", f->name, (long long)(f->ty->lo + c->index - 1));
+            cname = ar_printf(np, "%s%d", f->name, c->index - 1);
+        }
+        else
+            c->expr = ar_printf(np, "F.%s", f->name);
+    }
+    if (c->comp != NULL)
+        i_line(g, &c->pos, "  C := F.NPAdd(%s, %d, %s);", k, index, i_quote(np, cname));
+    else
+    {
+        i_line(g, &c->pos, "  C := %s.Create(F);", k);
+        i_line(g, &c->pos, "  C.Name := %s;", i_quote(np, cname));
+    }
+    i_line(g, &c->pos, "  NPLoading(C);");
+    if (c->expr != NULL)
+        i_line(g, &c->pos, "  %s := %s(C);", c->expr, k);
+    else
+        c->expr = ar_printf(np, "%s(F.FindComponent(%s))", k, i_quote(np, cname));
+    if (f != NULL && f->k == SK_FIELD && (f->ty->k == T_ARRAY ? f->ty->base : f->ty) != c->own)
+        c->expr = ar_printf(np, "%s(%s)", k, c->expr);
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* The setting of properties: the lines that name other components wait */
+typedef struct _ownset_t OwnSet;
+struct _ownset_t
+{
+    G *g;
+    Scan *s;
+    Type *ct;
+    const char *cls;
+    Vec *uses;
+    Vec late, latepos;    /* char *, Pos * */
+};
+
+static int i_isa(const Type *t, const char *name)
+{
+    for (; t != NULL; t = t->parent)
+        if (t->tsym != NULL && np_eq(t->tsym->name, name))
+            return 1;
+    return 0;
+}
+
+/* A path's property (Title.Font.Style) of a class: its type; *last: its last name's symbol */
+static Type *i_path(NPascal *np, Type *t, const char *path, Sym **last)
+{
+    char *w = np_lower(np, path);
+    *last = NULL;
+    while (t != NULL && *w != '\0')
+    {
+        size_t n = strcspn(w, ".");
+        Sym *m = NULL;
+        if (t->k == T_CLASS || t->k == T_OBJECT)
+            m = class_find(t, ar_strndup(np, w, n));
+        if (m == NULL || (m->k != SK_PROPERTY && m->k != SK_FIELD) || m->visibility == 1 || m->visibility == 2)
+            return NULL;
+        *last = m;
+        t = m->ty;
+        w += n + (w[n] == '.');
+    }
+    return t;
+}
+
+/* After a value's text: a string's lines ('...' + on the next), a list's, a collection's */
+static const char *i_valueend(const char *p)
+{
+    int deep = 0;
+    char last = 0;
+    for (; *p != '\0'; p++)
+    {
+        if (*p == '\'')
+        {
+            for (p++; *p != '\0' && *p != '\''; p++)
+                ;
+            if (*p == '\0')
+                return p;
+            last = '\'';
+        }
+        else if (*p == '(' || *p == '<' || *p == '[' || *p == '{')
+            deep++, last = *p;
+        else if (*p == ')' || *p == '>' || *p == ']' || *p == '}')
+        {
+            if (deep == 0)
+                return p;
+            deep--, last = *p;
+        }
+        else if (*p == '\n' && deep == 0 && last != '+')
+            return p;
+        else if (*p != ' ' && *p != '\t' && *p != '\r' && *p != '\n')
+            last = *p;
+    }
+    return p;
+}
+
+static void i_ownprop(OwnSet *w, const Pos *pos, const char *lhs, Type *of, const char *cls, const char *name, const char *value);
+
+/* A collection's items: < item ... end item ... end > */
+static void i_ownitems(OwnSet *w, const Pos *pos, const char *lhs, Type *t, const char *v)
+{
+    NPascal *np = w->g->np;
+    /* what its Items are; a class without its own of them: what its Add gives */
+    Sym *add = t->k == T_CLASS ? class_find(t, "add") : NULL, *items = t->k == T_CLASS ? class_find(t, "items") : NULL;
+    Type *it = items != NULL && items->k == SK_PROPERTY ? items->ty : NULL;
+    const char *cls;
+    if (it == NULL || !i_isa(it, "TCollectionItem") || (it->tsym != NULL && np_eq(it->tsym->name, "TCollectionItem")))
+        it = add != NULL && add->k == SK_PROC && add->proc != NULL ? add->proc->result : NULL;
+    if (it == NULL || !i_isa(it, "TCollectionItem") || !i_isa(t, "TCollection"))
+    {
+        np_warning(np, *pos, "'%s' is not set: its class has no Items or Add of a class of items", lhs);
+        return;
+    }
+    i_adduse(np, w->uses, "Classes");
+    cls = i_classname(np, it, w->uses);
+    i_line(w->g, pos, "  %s.Clear;", lhs);
+    v += *v == '<';
+    for (;;)
+    {
+        size_t n;
+        v += strspn(v, " \t\r\n");
+        n = strcspn(v, " \t\r\n>");
+        if (n != 4 || strncmp(v, "item", 4) != 0)
+            break;
+        v += strcspn(v, "\n");
+        i_line(w->g, pos, "  with %s(TCollection(%s).Add) do begin", cls, lhs);
+        for (;;)
+        {
+            const char *eq, *e;
+            char *name, *val;
+            size_t k;
+            v += strspn(v, " \t\r\n");
+            n = strcspn(v, " \t\r\n>=");
+            if (n == 0 || (n == 3 && strncmp(v, "end", 3) == 0))
+            {
+                v += n;
+                break;
+            }
+            name = ar_strndup(np, v, n);
+            eq = v + n + strspn(v + n, " \t");
+            if (*eq != '=')
+                break;
+            eq += 1 + strspn(eq + 1, " \t\r\n");
+            e = i_valueend(eq);
+            val = ar_strndup(np, eq, (size_t)(e - eq));
+            for (k = strlen(val); k > 0 && strchr(" \t\r\n", val[k - 1]) != NULL; k--)
+                val[k - 1] = '\0';
+            i_ownprop(w, pos, "", it, it->tsym != NULL ? it->tsym->name : "item", name, val);
+            v = e;
+        }
+        i_line(w->g, pos, "  end;");
+    }
+}
+
+/* The form's component of that name as the binder calls it, or NULL */
+static const char *i_ownref(OwnSet *w, const char *name)
+{
+    NPascal *np = w->g->np;
+    Sym *f = class_find(w->ct, np_lower(np, name));
+    int i;
+    if (np_eq(name, w->s->formname))
+        return "F";
+    if (f != NULL && f->k == SK_FIELD)
+        return ar_printf(np, "F.%s", f->name);
+    for (i = 0; i < w->s->ctls.n; i++)
+    {
+        FCtl *c = w->s->ctls.p[i];
+        if (np_eq(c->name, name))
+            return c->expr != NULL ? c->expr : ar_printf(np, "F.FindComponent(%s)", i_quote(np, c->name));
+    }
+    return NULL;
+}
+
+/* One property: lhs what it is of (nothing in a collection's item), of its class */
+static void i_ownprop(OwnSet *w, const Pos *pos, const char *lhs, Type *of, const char *cls, const char *name, const char *value)
+{
+    NPascal *np = w->g->np;
+    const char *dot = lhs[0] != '\0' ? "." : "", *v = value + strspn(value, " \t\r\n");
+    size_t n = strlen(name);
+    Sym *last;
+    Type *t;
+    if (n > 8 && np_eq(name + n - 8, ".Strings") && *v == '(')
+    {
+        char *base = ar_strndup(np, name, n - 8);
+        t = i_path(np, of, base, &last);
+        if (t != NULL && i_isa(t, "TStrings"))
+        {
+            XfmObj *tmp = xfm_new("", "");
+            char *lines, *l;
+            xfm_set(tmp, "S", v);
+            lines = xfm_strings(tmp, "S");
+            i_line(w->g, pos, "  %s%s%s.Clear;", lhs, dot, base);
+            for (l = lines; l != NULL && *l != '\0';)
+            {
+                size_t k = strcspn(l, "\r\n");
+                i_line(w->g, pos, "  %s%s%s.Add(%s);", lhs, dot, base, i_quote(np, ar_strndup(np, l, k)));
+                l += k;
+                l += *l == '\r';
+                l += *l == '\n';
+            }
+            free(lines);
+            xfm_free(tmp);
+            return;
+        }
+    }
+    t = i_path(np, of, name, &last);
+    if (t == NULL)
+    {
+        static const char *const left[] = {".Charset", ".Pitch", ".Quality", ".Orientation"};
+        size_t i;
+        for (i = 0; i < sizeof(left) / sizeof(left[0]); i++)    /* a font's that AESXCL's have not */
+            if (n > strlen(left[i]) && np_eq(name + n - strlen(left[i]), left[i]))
+                return;
+        np_warning(np, *pos, "gxPascal's %s has no property '%s': it is not set", cls, name);
+        return;
+    }
+    if (*v == '<')
+    {
+        i_ownitems(w, pos, ar_printf(np, "%s%s%s", lhs, dot, name), t, v);
+        return;
+    }
+    if (*v == '{' || *v == '(')
+    {
+        np_warning(np, *pos, "%s's '%s' is not set: gxPascal does not read such a value", cls, name);
+        return;
+    }
+    if (last->k == SK_PROPERTY && last->prop != NULL && last->prop->write == NULL)
+    {
+        np_warning(np, *pos, "%s's '%s' is read-only: it is not set", cls, name);
+        return;
+    }
+    if (t->k == T_PROC && t->ofobject)
+    {
+        Sym *m = i_method(w->ct, np, v);
+        if (m == NULL)
+            np_error(np, *pos, "%s has no method '%s'", w->cls, v);
+        else
+            i_line(w->g, pos, "  %s%s%s := F.%s;", lhs, dot, name, m->name);
+        return;
+    }
+    if (t->k == T_CLASS)
+    {
+        /* another component, the form's or another unit's (DataModule1.Source1) */
+        const char *d = strchr(v, '.'), *r = d == NULL ? i_ownref(w, v) : NULL, *k = i_classname(np, t, w->uses);
+        char *line;
+        if (np_eq(v, "nil"))
+            return;
+        if (d == NULL && r == NULL)
+        {
+            np_error(np, *pos, "the form has no component '%s'", v);
+            return;
+        }
+        if (d != NULL && np_eq(ar_strndup(np, v, (size_t)(d - v)), w->s->formname))
+            r = i_ownref(w, d + 1);
+        if (r != NULL)
+            line = ar_printf(np, "  %s%s%s := %s(%s);", lhs, dot, name, k, r);
+        else
+            line = ar_printf(np, "  if %.*s <> nil then %s%s%s := %s;", (int)(d - v), v, lhs, dot, name, v);
+        if (lhs[0] == '\0')
+            i_line(w->g, pos, "%s", line);     /* (an item's: now, all of them are made) */
+        else
+        {
+            Pos *at = ar_alloc(np, sizeof(Pos));
+            *at = *pos;
+            vec_push(np, &w->late, line);
+            vec_push(np, &w->latepos, at);
+        }
+        return;
+    }
+    {
+        /* a number, a string, a set, a name: as Pascal has it, on one line */
+        char *one = ar_strdup(np, v);
+        const Type *b = t->k == T_SET ? t->base : t;
+        size_t i;
+        for (i = 0; one[i] != '\0'; i++)
+            if (one[i] == '\n' || one[i] == '\r')
+                one[i] = ' ';
+        while (b != NULL && b->base != NULL && b->k != T_ENUM)
+            b = b->base;
+        if (b != NULL && b->k == T_ENUM && b->unit != NULL && b->unit != np->sysunit)
+            i_adduse(np, w->uses, b->unit->name);
+        i_line(w->g, pos, "  %s%s%s := %s;", lhs, dot, name, one);
+    }
+}
+
+/* The lines that set them all, once they are made */
+static void i_ownset(G *g, Scan *s, Type *ct, const char *cls, Vec *uses)
+{
+    NPascal *np = g->np;
+    OwnSet w;
+    int i, j, sets;
+    memset(&w, 0, sizeof(w));
+    w.g = g, w.s = s, w.ct = ct, w.cls = cls, w.uses = uses;
+    for (i = 0; i < s->ctls.n; i++)
+    {
+        FCtl *c = s->ctls.p[i];
+        if (c->own == NULL)
+            continue;
+        for (j = 0; j < c->o->nprops; j++)
+        {
+            const char *name = c->o->props[j].name, *value = c->o->props[j].value;
+            const char *first = np_lower(np, ar_strndup(np, name, strcspn(name, ".")));
+            Pos at = i_proppos(s, c->pos, name);
+            if (c->comp != NULL && strncmp(name, "On", 2) != 0)
+            {
+                /* what its class adds; the rest AESXCL sets */
+                const Type *t;
+                for (t = c->own; t != c->upto && !(t->members != NULL && scope_find(t->members, first) != NULL); t = t->parent)
+                    ;
+                if (t == c->upto)
+                    continue;
+            }
+            else if (c->comp == NULL && class_find(c->own, first) == NULL &&
+                     (np_eq(name, "Left") || np_eq(name, "Top") || np_eq(name, "Width") || np_eq(name, "Height")))
+                continue;                  /* (the designer's place for it) */
+            i_ownprop(&w, &at, c->expr, c->own, c->cls, name, value);
+        }
+        if (c->in != NULL && c->in->own != NULL && c->comp == NULL)
+            i_line(g, &c->pos, "  NPInto(%s, %s);", c->expr, c->in->expr);
+    }
+    for (i = 0; i < w.late.n; i++)
+        i_line(g, w.latepos.p[i], "%s", (const char *)w.late.p[i]);
+    /* a dataset opens as it is Loaded: its connection first */
+    for (sets = 0; sets < 2; sets++)
+        for (i = 0; i < s->ctls.n; i++)
+        {
+            FCtl *c = s->ctls.p[i];
+            if (c->own != NULL && i_isa(c->own, "TDataSet") == sets)
+                i_line(g, &c->pos, "  NPLoaded(%s);", c->expr);
+        }
+}
+
+/* The form's text for AESXCL: without them, or as the components they come from */
+static char *i_owntext(Scan *s)
+{
+    int i, j;
+    for (i = s->ctls.n - 1; i >= 0; i--)
+    {
+        FCtl *c = s->ctls.p[i];
+        if (c->own == NULL)
+            continue;
+        if (c->comp == NULL)
+        {
+            xfm_detach(c->o);
+            xfm_free(c->o);
+            continue;
+        }
+        for (j = c->o->nprops - 1; j >= 0; j--)
+        {
+            const char *name = c->o->props[j].name;
+            const char *first = np_lower(s->np, ar_strndup(s->np, name, strcspn(name, ".")));
+            const Type *t;
+            for (t = c->own; t != c->upto; t = t->parent)
+                if (t->members != NULL && scope_find(t->members, first) != NULL)
+                {
+                    xfm_set(c->o, ar_strdup(s->np, name), NULL);
+                    break;
+                }
+        }
+        snprintf(c->o->cls, sizeof(c->o->cls), "%s", c->comp->name);
+    }
+    return xfm_write(s->root);
+}
+
+/*---------------------------------------------------------------------------*/
+
 /* The binder unit of u's form */
 static void i_binder(NPascal *np, Unit *u)
 {
@@ -573,6 +1040,7 @@ static void i_binder(NPascal *np, Unit *u)
     G g;
     char *path = NULL, *text;
     uint32_t size = 0;
+    int nown = 0;
     const char *file = u->nform, *cls;
     char *fname;
     Sym *cs;
@@ -656,6 +1124,20 @@ static void i_binder(NPascal *np, Unit *u)
             i_adduse(np, &uses, v->name);
     }
     i_adduse(np, &uses, u->name);
+    for (i = 0; i < s.ctls.n; i++)
+    {
+        FCtl *c = s.ctls.p[i];
+        if (c->o != NULL && i_ownclass(np, u, ct, c))
+            nown++;
+    }
+    if (nown > 0)
+    {
+        /* (what their properties say: a colour, another unit's component) */
+        i_adduse(np, &uses, "Graphics");
+        for (i = u->nifaceuses; i < u->uses.n; i++)
+            if (u->uses.p[i] != np->sysunit)
+                i_adduse(np, &uses, ((Unit *)u->uses.p[i])->name);
+    }
 
     memset(&g, 0, sizeof(g));
     g.np = np;
@@ -675,6 +1157,8 @@ static void i_binder(NPascal *np, Unit *u)
     i_line(&g, NULL, "  F: %s;", cls);
     i_line(&g, NULL, "  NF, M, D, L: Pointer;");
     i_line(&g, NULL, "  X: TNCComponent;");
+    if (nown > 0)
+        i_line(&g, NULL, "  C: TComponent;");
     i_line(&g, NULL, "begin");
     i_line(&g, NULL, "  F := %s(AForm);", cls);
     i_line(&g, NULL, "  NF := nil;");
@@ -691,6 +1175,12 @@ static void i_binder(NPascal *np, Unit *u)
         const char *target = NULL, *cname = c->name, *madename, *kname;
         int isarray = 0;
         int64_t lo = 0;
+        if (c->o != NULL)
+        {
+            if (c->own != NULL)
+                i_ownmake(&g, ct, c, i, &uses);
+            continue;
+        }
         if (kt == NULL)
         {
             np_error(np, c->pos, "gxPascal has no class for the .xfm's %s '%s'", c->cls, c->name);
@@ -778,6 +1268,8 @@ static void i_binder(NPascal *np, Unit *u)
             }
         }
     }
+    if (nown > 0)
+        i_ownset(&g, &s, ct, cls, &uses);
     /* the form's own: the .xfm's OnCreate = FormCreate ..., then Delphi's IDE's names for the rest */
     for (j = 0; j < s.nfev; j++)
     {
@@ -815,8 +1307,16 @@ static void i_binder(NPascal *np, Unit *u)
     if (np->nerrors > 0)
     {
         buf_free(&g.text);
+        xfm_free(s.root);
         return;
     }
+    if (nown > 0)
+    {
+        char *t = i_owntext(&s);
+        s.text = ar_strdup(np, t);
+        free(t);
+    }
+    xfm_free(s.root);
     /* units a class needed, added after the uses line was written */
     if (uses.n > 0)
     {

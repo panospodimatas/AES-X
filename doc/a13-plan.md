@@ -313,6 +313,18 @@ events (`lang\rtl\comctrlsx.inc`). `TTreeView.Selected` is a `TTreeNode` now (it
 event the component's class has. Also: a form's collection (`Items = <...>`) no longer stops at a caption with "end" or "item" in it.
 Tests: `gui\lists`, `gui\listsinput`.
 
+gxPascal's data controls done 2026-12-30: `DBCtrls` and `DBGrids`. Each control is the plain one with a `TFieldDataLink`
+(`TDBEdit` is a `TEdit`), so a program's own can be written the same way. `TDBGrid` is a `TStringGrid` whose rows are the
+dataset's buffers: the grid asks before it moves (`ax_on_grid_query`), the dataset moves, the grid follows; its bar is the
+dataset's (`ax_set_grid_scroll`). `TDBNavigator` is VB6's Data control with more buttons (`ax_set_data_buttons`). With them:
+Delphi's `TStringGrid` and `TDrawGrid` in full (`grids.pas`), `TEdit`'s and `TMemo`'s SelStart, SelText, MaxLength and
+Modified, `TRadioGroup.Items`, `LoadFromStream`/`SaveToStream` of pictures, `ActiveControl`, and components that hear of
+each other's end as Delphi's do (`FreeNotification` both ways, `Notification` to all of an owner's). A form file may have
+any class of the units now, or of the program (`forms.c`): one that comes from a component's class is that component with
+the properties and collections it adds; another is a component without a picture. The Delphi importer keeps the data
+controls and `TDataSource`. Tests: `gui\datactls`, `gui\dataform`, `gui\edits`, `gui\dbgridinput`, `gui\stringgrid`,
+`delphi\orders`.
+
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what
 changed.

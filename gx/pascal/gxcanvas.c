@@ -27,7 +27,20 @@ static uint32_t i_rgb(int32_t c)
         {
         case 5: return 0xFFFFFF;            /* clWindow */
         case 8: case 18: return 0x000000;   /* clWindowText, clBtnText */
-        case 13: return 0x0078D7;           /* clHighlight */
+        case 6: case 7: case 9: case 19: case 23: return 0x000000;  /* frame, menu, caption, clInfoText */
+        case 1: return 0x000000;            /* clBackground */
+        case 2: return 0x99B4D1;            /* clActiveCaption */
+        case 3: return 0xBFCDDB;            /* clInactiveCaption */
+        case 10: return 0xB4B4B4;           /* clActiveBorder */
+        case 12: return 0xABABAB;           /* clAppWorkSpace */
+        case 20: return 0xFFFFFF;           /* clBtnHighlight */
+        case 21: return 0x696969;           /* cl3DDkShadow */
+        case 22: return 0xE3E3E3;           /* cl3DLight */
+        case 24: return 0xFFFFE1;           /* clInfoBk */
+        case 26: return 0x0066CC;           /* clHotLight */
+        case 27: return 0xB9D1EA;           /* clGradientActiveCaption */
+        case 28: return 0xD7E4F2;           /* clGradientInactiveCaption */
+        case 13: case 29: return 0x0078D7;  /* clHighlight, clMenuHighlight */
         case 14: return 0xFFFFFF;           /* clHighlightText */
         case 16: return 0xA0A0A0;           /* clBtnShadow */
         case 17: return 0x6D6D6D;           /* clGrayText */
@@ -162,6 +175,7 @@ int32_t npc_pixel(void *canvas, int32_t x, int32_t y)
 
 void npc_set_pixel(void *canvas, int32_t x, int32_t y, int32_t color) { ax_cv_set_pixel(CV(canvas), x, y, i_rgb(color)); }
 int32_t npc_load(void *canvas, GxStr path) { return ax_cv_load(((i_Canvas *)canvas)->own, gx_cstr(path)); }
+int32_t npc_load_memory(void *canvas, const void *data, int32_t size) { return ax_cv_load_memory(((i_Canvas *)canvas)->own, data, size); }
 int32_t npc_save(void *canvas, GxStr path) { return ax_cv_save(((i_Canvas *)canvas)->own, gx_cstr(path)); }
 
 void npc_assign(void *canvas, void *source)

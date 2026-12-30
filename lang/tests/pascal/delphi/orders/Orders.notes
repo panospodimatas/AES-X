@@ -1,0 +1,3 @@
+note: Main.pas: uses: Datasnap.DBClient left out (Delphi's, for Windows)
+note: Main.dfm: ClientDataSet1: a TClientDataSet is left out (gxPascal has none)
+note: Main.dfm: DataSource1: DataSet (ClientDataSet1) is not set: it is left out

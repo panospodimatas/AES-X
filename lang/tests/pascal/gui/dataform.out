@@ -1,0 +1,24 @@
+loaded WordEdit1 2 1
+found by WordEdit1
+create FALSE People 2
+end 2 2 2
+it's > <item 0 0 0
+first 8 140 Source1 TRUE
+data 0
+data 0
+data 1
+data 0
+data 2
+data 1
+1 Ann Her name PeopleId
+data 2
+2 Bob Her name PeopleId
+data 2
+id 50 Number 2 2 TRUE FALSE 0 FALSE
+name 90 Her name 0 0 TRUE TRUE 2 TRUE
+id 0 id 1 0 FALSE FALSE 0 FALSE
+TRUE FALSE 2 3 Number Bob
+FALSE TRUE Bob TRUE
+data 1
+Navigator1 0 Ann
+title Her name

@@ -997,6 +997,18 @@ int ax_cv_load(AxCanvas *cv, const char *path)
     return 1;
 }
 
+int ax_cv_load_memory(AxCanvas *cv, const void *data, int size)
+{
+    int w, h;
+    uint32_t *px = cv && !cv->page ? ax_decode_picture(data, size, &w, &h) : NULL;
+    if (!px)
+        return 0;
+    free(cv->px);
+    cv->px = px, cv->w = w, cv->h = h;
+    changed(cv);
+    return 1;
+}
+
 void ax_cv_assign(AxCanvas *cv, const AxCanvas *src)
 {
     if (!cv || cv == src || cv->page)

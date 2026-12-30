@@ -56,8 +56,35 @@ type
   end;
 
   TEdit = class(TCustomEdit)
+  private
+    FPasswordChar: Char;
+    FSetting: Boolean;
+    FModified: Boolean;
+    function GetMaxLength: Integer;
+    procedure SetMaxLength(Value: Integer);
+    function GetSelStart: Integer;
+    procedure SetSelStart(Value: Integer);
+    function GetSelLength: Integer;
+    procedure SetSelLength(Value: Integer);
+    function GetSelText: string;
+    procedure SetSelText(const Value: string);
+    procedure SetPasswordChar(Value: Char);
+    function GetEditText: string;
+    procedure SetEditText(const Value: string);
   public
+    procedure Change; override;
     procedure Clear;
+    procedure SelectAll;
+    property Text: string read GetEditText write SetEditText;
+    { #0: the text as it is }
+    property PasswordChar: Char read FPasswordChar write SetPasswordChar;
+    { its texts' places, in characters }
+    property MaxLength: Integer read GetMaxLength write SetMaxLength;
+    property SelStart: Integer read GetSelStart write SetSelStart;
+    property SelLength: Integer read GetSelLength write SetSelLength;
+    property SelText: string read GetSelText write SetSelText;
+    { the user, or SelText, has changed the text since the program set it }
+    property Modified: Boolean read FModified write FModified;
   end;
 
   TComboBox = class(TCustomComboBox)
@@ -97,6 +124,18 @@ type
   { its text with the system's line ends (sLineBreak) }
   TMemo = class(TCustomMemo)
   private
+    FSetting: Boolean;
+    FModified: Boolean;
+    function GetReadOnly: Boolean;
+    procedure SetReadOnly(Value: Boolean);
+    function GetMaxLength: Integer;
+    procedure SetMaxLength(Value: Integer);
+    function GetSelStart: Integer;
+    procedure SetSelStart(Value: Integer);
+    function GetSelLength: Integer;
+    procedure SetSelLength(Value: Integer);
+    function GetSelText: string;
+    procedure SetSelText(const Value: string);
     FLines: TNPMemoLines;
     function GetText: string;
     procedure SetText(const Value: string);
@@ -104,14 +143,38 @@ type
     procedure SetLines(Value: TStrings);
   public
     destructor Destroy; override;
+    procedure Change; override;
     procedure Clear;
+    procedure SelectAll;
     property Text: string read GetText write SetText;
     property Lines: TStrings read GetLines write SetLines;
+    { its texts' places, in characters }
+    property ReadOnly: Boolean read GetReadOnly write SetReadOnly;
+    property MaxLength: Integer read GetMaxLength write SetMaxLength;
+    property SelStart: Integer read GetSelStart write SetSelStart;
+    property SelLength: Integer read GetSelLength write SetSelLength;
+    property SelText: string read GetSelText write SetSelText;
+    { the user, or SelText, has changed the text since the program set it }
+    property Modified: Boolean read FModified write FModified;
   end;
 
 implementation
 
 {$I ncstdctrls_imp.inc}
+
+procedure ax_set_read_only(C: Pointer; AOn: Integer); cdecl; external;
+function ax_read_only(C: Pointer): Integer; cdecl; external;
+procedure ax_set_max_length(C: Pointer; N: Integer); cdecl; external;
+procedure ax_set_password_char(C: Pointer; Ch: Cardinal); cdecl; external;
+procedure ax_set_sel_start(C: Pointer; N: Integer); cdecl; external;
+function ax_max_length(C: Pointer): Integer; cdecl; external;
+function ax_sel_start(C: Pointer): Integer; cdecl; external;
+procedure ax_set_sel_length(C: Pointer; N: Integer); cdecl; external;
+function ax_sel_length(C: Pointer): Integer; cdecl; external;
+function ax_sel_text(C: Pointer): PAnsiChar; cdecl; external;
+procedure ax_set_sel_text(C: Pointer; Text: PAnsiChar); cdecl; external;
+procedure ax_select_all(C: Pointer); cdecl; external;
+function npg_cstr(Text: PAnsiChar): string; external;
 
 { TButton }
 
@@ -146,6 +209,81 @@ begin
 end;
 
 { TEdit }
+
+function TEdit.GetMaxLength: Integer;
+begin
+  Result := ax_max_length(Handle);
+end;
+
+procedure TEdit.SetMaxLength(Value: Integer);
+begin
+  ax_set_max_length(Handle, Value);
+end;
+
+function TEdit.GetSelStart: Integer;
+begin
+  Result := ax_sel_start(Handle);
+end;
+
+procedure TEdit.SetSelStart(Value: Integer);
+begin
+  ax_set_sel_start(Handle, Value);
+end;
+
+function TEdit.GetSelLength: Integer;
+begin
+  Result := ax_sel_length(Handle);
+end;
+
+procedure TEdit.SetSelLength(Value: Integer);
+begin
+  ax_set_sel_length(Handle, Value);
+end;
+
+function TEdit.GetSelText: string;
+begin
+  Result := npg_cstr(ax_sel_text(Handle));
+end;
+
+procedure TEdit.SetSelText(const Value: string);
+begin
+  ax_set_sel_text(Handle, PAnsiChar(AnsiString(Value)));
+  FModified := True;
+end;
+
+procedure TEdit.SelectAll;
+begin
+  ax_select_all(Handle);
+end;
+
+procedure TEdit.Change;
+begin
+  if not FSetting then
+    FModified := True;
+  inherited Change;
+end;
+
+procedure TEdit.SetPasswordChar(Value: Char);
+begin
+  FPasswordChar := Value;
+  ax_set_password_char(Handle, Ord(Value));
+end;
+
+function TEdit.GetEditText: string;
+begin
+  Result := inherited Text;
+end;
+
+procedure TEdit.SetEditText(const Value: string);
+begin
+  FSetting := True;
+  try
+    inherited Text := Value;
+  finally
+    FSetting := False;
+  end;
+  FModified := False;
+end;
 
 procedure TEdit.Clear;
 begin
@@ -256,6 +394,69 @@ end;
 
 { TMemo }
 
+function TMemo.GetReadOnly: Boolean;
+begin
+  Result := ax_read_only(Handle) <> 0;
+end;
+
+procedure TMemo.SetReadOnly(Value: Boolean);
+begin
+  ax_set_read_only(Handle, Ord(Value));
+end;
+
+function TMemo.GetMaxLength: Integer;
+begin
+  Result := ax_max_length(Handle);
+end;
+
+procedure TMemo.SetMaxLength(Value: Integer);
+begin
+  ax_set_max_length(Handle, Value);
+end;
+
+function TMemo.GetSelStart: Integer;
+begin
+  Result := ax_sel_start(Handle);
+end;
+
+procedure TMemo.SetSelStart(Value: Integer);
+begin
+  ax_set_sel_start(Handle, Value);
+end;
+
+function TMemo.GetSelLength: Integer;
+begin
+  Result := ax_sel_length(Handle);
+end;
+
+procedure TMemo.SetSelLength(Value: Integer);
+begin
+  ax_set_sel_length(Handle, Value);
+end;
+
+function TMemo.GetSelText: string;
+begin
+  Result := npg_cstr(ax_sel_text(Handle));
+end;
+
+procedure TMemo.SetSelText(const Value: string);
+begin
+  ax_set_sel_text(Handle, PAnsiChar(AnsiString(Value)));
+  FModified := True;
+end;
+
+procedure TMemo.SelectAll;
+begin
+  ax_select_all(Handle);
+end;
+
+procedure TMemo.Change;
+begin
+  if not FSetting then
+    FModified := True;
+  inherited Change;
+end;
+
 destructor TMemo.Destroy;
 begin
   FLines.Free;
@@ -269,7 +470,13 @@ end;
 
 procedure TMemo.SetText(const Value: string);
 begin
-  NCSet(Self, 'Text', NCArgS(Value));
+  FSetting := True;
+  try
+    NCSet(Self, 'Text', NCArgS(Value));
+  finally
+    FSetting := False;
+  end;
+  FModified := False;
 end;
 
 function TMemo.GetLines: TStrings;

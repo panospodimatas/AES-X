@@ -1,5 +1,3 @@
-note: Main.pas: uses: Winapi.Windows, Winapi.Messages left out (Delphi's, for Windows)
-note: About.pas: uses: Windows left out (Delphi's, for Windows)
 note: Contacts.dpr: uses: Vcl.Themes, Vcl.Styles left out (Delphi's, for Windows)
 note: Contacts.dpr: {$R *.res} left out (Windows' resources: the icon, the version)
 note: Contacts.dpr: VCL styles (TStyleManager) left out

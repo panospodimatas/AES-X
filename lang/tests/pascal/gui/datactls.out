@@ -1,0 +1,113 @@
+no dataset: E= T= M=0 C=0 R=-1 B=-1 O= K=-1 KL=-1 I=0 state 1
+empty: col 1 row 1 of 2
+  [] []
+  [] []
+open: E=name1 T=1.50 M=2 C=0 R=0 B=0 O=A K=1 KL=1 I=7 state 1
+open: col 1 row 1 of 6
+  [] [Id] [Name] [Paid] [Sort] [Town] [Note] [Pic] [Sum]
+  [] [1] [name1] [False] [A] [20] [(MEMO)] [(BLOB)] [1.50]
+  [] [2] [name2] [True] [B] [30] [(MEMO)] [(blob)] [3.00]
+  [] [3] [name3] [False] [C] [10] [(MEMO)] [(blob)] [4.50]
+  [] [4] [name4] [True] [A] [20] [(MEMO)] [(blob)] [6.00]
+  [] [5] [name5] [False] [B] [30] [(MEMO)] [(blob)] [7.50]
+8 columns TRUE Name Name Id
+next: E=name2 T=3.00 M=2 C=1 R=1 B=1 O=B K=2 KL=2 I=0 state 1
+last: E=name12 T=18.00 M=2 C=1 R=2 B=2 O=C K=0 KL=0 I=0 state 1
+last: col 1 row 5 of 6
+  [] [Id] [Name] [Paid] [Sort] [Town] [Note] [Pic] [Sum]
+  [] [8] [name8] [True] [B] [30] [(MEMO)] [(blob)] [12.00]
+  [] [9] [name9] [False] [C] [10] [(MEMO)] [(blob)] [13.50]
+  [] [10] [name10] [True] [A] [20] [(MEMO)] [(blob)] [15.00]
+  [] [11] [name11] [False] [B] [30] [(MEMO)] [(blob)] [16.50]
+  [] [12] [name12] [True] [C] [10] [(MEMO)] [(blob)] [18.00]
+row: E=name2 T=3.00 M=2 C=1 R=1 B=1 O=B K=2 KL=2 I=0 state 1
+2 Paid
+2
+typed: E=Xname2 T=3.00 M=2 C=1 R=1 B=1 O=B K=2 KL=2 I=0 state 2
+name2 TRUE
+  field Name
+posted: E=Xname2 T=3.00 M=2 C=1 R=1 B=1 O=B K=2 KL=2 I=0 state 1
+Xname2 Xname2
+ticked: E=Xname2 T=3.00 M=2 C=0 R=1 B=1 O=B K=2 KL=2 I=0 state 2
+radio: E=Xname2 T=3.00 M=2 C=0 R=2 B=1 O=B K=2 KL=2 I=0 state 2
+  field Paid
+  field Sort
+C FALSE
+  field Town
+lookup: E=Xname2 T=3.00 M=2 C=0 R=2 B=2 O=C K=1 KL=1 I=0 state 2
+20 20
+cancel: E=Xname2 T=3.00 M=2 C=0 R=2 B=2 O=C K=2 KL=2 I=0 state 1
+  field Town
+30
+  field Sort
+B
+  field Note
+TRUE
+  field Pic
+9 FALSE
+read only: E=Xname2 T=3.00 M=3 C=0 R=1 B=1 O=B K=2 KL=2 I=9 state 1
+no auto edit: E=Xname2 T=3.00 M=3 C=0 R=1 B=1 O=B K=2 KL=2 I=9 state 1
+nav 3 at name12
+nav 4 at 
+insert: E= T= M=0 C=2 R=-1 B=-1 O= K=-1 KL=-1 I=0 state 3
+  field Id
+insert: col 2 row 5 of 6
+  [] [Id] [Name] [Paid] [Sort] [Town] [Note] [Pic] [Sum]
+  [] [8] [name8] [True] [B] [30] [(MEMO)] [(blob)] [12.00]
+  [] [9] [name9] [False] [C] [10] [(MEMO)] [(blob)] [13.50]
+  [] [10] [name10] [True] [A] [20] [(MEMO)] [(blob)] [15.00]
+  [] [11] [name11] [False] [B] [30] [(MEMO)] [(blob)] [16.50]
+  [] [99] [] [] [] [] [(memo)] [(blob)] []
+nav 8 at name12
+nav 5 at name11
+deleted: col 2 row 5 of 6
+  [] [Id] [Name] [Paid] [Sort] [Town] [Note] [Pic] [Sum]
+  [] [7] [name7] [False] [A] [20] [(MEMO)] [(blob)] [10.50]
+  [] [8] [name8] [True] [B] [30] [(MEMO)] [(blob)] [12.00]
+  [] [9] [name9] [False] [C] [10] [(MEMO)] [(blob)] [13.50]
+  [] [10] [name10] [True] [A] [20] [(MEMO)] [(blob)] [15.00]
+  [] [11] [name11] [False] [B] [30] [(MEMO)] [(blob)] [16.50]
+bare: col 2 row 5 of 6
+  [6] [name6] [True] [C] [10] [(MEMO)] [(blob)] [9.00]
+  [7] [name7] [False] [A] [20] [(MEMO)] [(blob)] [10.50]
+  [8] [name8] [True] [B] [30] [(MEMO)] [(blob)] [12.00]
+  [9] [name9] [False] [C] [10] [(MEMO)] [(blob)] [13.50]
+  [10] [name10] [True] [A] [20] [(MEMO)] [(blob)] [15.00]
+  [11] [name11] [False] [B] [30] [(MEMO)] [(blob)] [16.50]
+own columns: col 2 row 1 of 6
+  [Number] [Sum] [Town] [Note] [Pic] [Sum]
+  [1] [1.50] [20] [(MEMO)] [(BLOB)] [1.50]
+  [2] [3.00] [30] [(MEMO)] [(BLOB)] [3.00]
+  [3] [4.50] [10] [(MEMO)] [(blob)] [4.50]
+  [4] [6.00] [20] [(MEMO)] [(blob)] [6.00]
+  [5] [7.50] [30] [(MEMO)] [(blob)] [7.50]
+Town TRUE
+added: col 2 row 1 of 6
+  [Number] [Sum] [Town] [Note] [Pic] [Sum] [Name]
+  [1] [1.50] [20] [(MEMO)] [(BLOB)] [1.50] [name1]
+  [2] [3.00] [30] [(MEMO)] [(BLOB)] [3.00] [Xname2]
+  [3] [4.50] [10] [(MEMO)] [(blob)] [4.50] [name3]
+  [4] [6.00] [20] [(MEMO)] [(blob)] [6.00] [name4]
+  [5] [7.50] [30] [(MEMO)] [(blob)] [7.50] [name5]
+50
+Who
+lower: col 2 row 1 of 6
+  [Number] [Sum] [Town] [Note] [Pic] [Sum] [Who]
+  [1] [1.50] [20] [(MEMO)] [(BLOB)] [1.50] [name1]
+  [2] [3.00] [30] [(MEMO)] [(BLOB)] [3.00] [Xname2]
+  [3] [4.50] [10] [(MEMO)] [(blob)] [4.50] [name3]
+  [4] [6.00] [20] [(MEMO)] [(blob)] [6.00] [name4]
+  [5] [7.50] [30] [(MEMO)] [(blob)] [7.50] [name5]
+fewer: col 2 row 1 of 3
+  [Number] [Sum] [Town] [Note] [Pic] [Sum] [Who]
+  [6] [9.00] [10] [(MEMO)] [(blob)] [9.00] [name6]
+  [7] [10.50] [20] [(MEMO)] [(blob)] [10.50] [name7]
+closed: E= T= M=0 C=0 R=-1 B=-1 O= K=-1 KL=-1 I=0 state 0
+closed: col 2 row 1 of 2
+  [Number] [Sum] [Town] [Note] [Pic] [Sum] [Name]
+  [] [] [] [] [] [] []
+gone: col 2 row 1 of 2
+  [Number] [Sum] [Town] [Note] [Pic] [Sum] [Name]
+  [] [] [] [] [] [] []
+TRUE TRUE
+ok

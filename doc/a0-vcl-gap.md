@@ -62,8 +62,8 @@ component exists and has its characteristic members", not "source compatible wit
 | TBitBtn | Additional | have | bitbtn | UD (button with image) | S | common | Glyph, Caption; Pascal TCustomBitBtn only. No Kind (bkOK...), Layout, Margin, Spacing, NumGlyphs, ModalResult, Default, Cancel |
 | TSpeedButton | Additional | have | speedbutton | UD | S | core | Glyph, Value. No GroupIndex, AllowAllUp, Down, Flat, Caption, Layout (toolbars need these) |
 | TMaskEdit | Additional | have | maskedit | UD (or G_FTEXT: AES templates are close, but Delphi's mask letters differ) | M | common | EditMask, ClipText, IsComplete. No MaskedText, IsMasked, ValidateEdit, OnValidate |
-| TStringGrid | Additional | partial | stringgrid | UD (virtual cells) | L | core | ColCount, RowCount, FixedCols/Rows, DefaultColWidth/RowHeight, Col, Row, Cells (get) and SetCell. Missing: ColWidths[], RowHeights[], Options (goEditing, goRowSelect, goColSizing...), Selection, Rows[]/Cols[] (TStrings), Objects[], TopRow, LeftCol, MoveRow/Column, in-place editor, OnSelectCell, OnSetEditText, OnGetEditText, OnColumnMoved, ScrollBars, GridLineWidth |
-| TDrawGrid | Additional | partial | drawgrid | UD | (with TStringGrid) | core | OnDrawCell with Canvas and cell rect is in Pascal (`grids.pas`); same missing members as TStringGrid. Share one grid engine |
+| TStringGrid | Additional | have (2026-12-30) | stringgrid | UD (virtual cells) | L | core | gxPascal's: Cells, Objects, Rows, Cols, ColWidths, Options, LeftCol/TopRow, Selection (one cell or row), EditorMode, CellRect, MouseToCell, Canvas, OnSelectCell, OnGetEditText, OnSetEditText (once, as the editor closes), OnFixedCellClick, OnDrawCell. Missing: a height of its own for a row, moved rows and columns, a range chosen, ScrollBars, GridLineWidth |
+| TDrawGrid | Additional | have (2026-12-30) | drawgrid | UD | (with TStringGrid) | core | the same without cells of its own; OnDrawCell with Canvas and the cell's rect |
 | TImage | Additional | have | imageview | UD (cairo) | S | core | Picture, Stretch; Pascal adds Canvas. No Center, Proportional, Transparent, AutoSize, OnProgress. Also AES G_IMAGE/G_CICON are not enough (1 bit, icon only) |
 | TShape | Additional | have | shape | UD | S | common | Shape, Pen, Brush, border. VCL shapes: stRectangle, stSquare, stRoundRect, stRoundSquare, stEllipse, stCircle: all present (as words) |
 | TBevel | Additional | have | bevel | AES: G_BOX (3D look) or UD | S | common | Shape, Style |
@@ -151,7 +151,7 @@ component exists and has its characteristic members", not "source compatible wit
 | TTrayIcon | D2006 | missing | NV (Windows shell; GemX: menu bar status area) | S | common on Windows | |
 | TBalloonHint / THintWindow | D2006 | partial | UD (small window) | S | core | Hint is a design property of many controls here; there is no tooltip window, no ShowHint, no HintPause (G3) |
 | TSpinEdit (Samples) | Samples | missing | comp | S | common | |
-| Data Controls (TDBGrid, TDBEdit...), TDataSource, TTable, TQuery... | Data | missing | | L | rare | out of scope for AESXCL now |
+| TDBGrid, TDBNavigator, TDBEdit, TDBText, TDBMemo, TDBCheckBox, TDBRadioGroup, TDBListBox, TDBComboBox, TDBLookupComboBox, TDBLookupListBox, TDBImage | Data | have (2026-12-30) | the plain controls' | the plain controls' | L | rare | gxPascal's `DBCtrls`, `DBGrids`, on `DB`'s TDataSource and any TDataSet (TSQLQuery, TBufDataset). TDBGrid without dgMultiSelect, columns moved with the mouse, a pick list in the cell. TDBRichEdit, TDBCtrlGrid, TDBChart: none |
 
 Counts of rows above (89 rows, some grouping several components): have 39, partial 16, missing 34.
 

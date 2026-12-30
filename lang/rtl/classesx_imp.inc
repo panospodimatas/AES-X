@@ -43,6 +43,23 @@ begin
   Result := FOwner;
 end;
 
+procedure NPLoading(C: TComponent);
+begin
+  Include(C.FComponentState, csLoading);
+end;
+
+procedure NPLoaded(C: TComponent);
+begin
+  C.Loaded;
+end;
+
+procedure NPInto(C, AParent: TComponent);
+begin
+  Exclude(C.FComponentState, csLoading);
+  C.SetParentComponent(AParent);
+  Include(C.FComponentState, csLoading);
+end;
+
 procedure TComponent.Loaded;
 begin
   Exclude(FComponentState, csLoading);

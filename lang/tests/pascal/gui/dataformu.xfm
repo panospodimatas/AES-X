@@ -1,0 +1,125 @@
+object Main: TMain
+  Left = 10
+  Top = 10
+  Caption = 'Own'
+  ClientHeight = 200
+  ClientWidth = 300
+  OnCreate = FormCreate
+  object WordEdit1: TWordEdit
+    Left = 8
+    Top = 12
+    Width = 140
+    Height = 24
+    Color = $00FF0000
+    TabOrder = 0
+    Text = 'first'
+    Words = <
+      item
+        Word = 'end'
+        Times = 2
+        Align = taCenter
+        Inner.Strings = (
+          'one'
+          'two')
+      end
+      item
+        Word = 'it''s > <item'
+      end>
+    Source = Source1
+    OnFound = Found
+  end
+  object Edit1: TEdit
+    Left = 8
+    Top = 50
+    Width = 140
+    Height = 24
+    Text = 'second'
+  end
+  object Source1: TDataSource
+    DataSet = People
+    OnDataChange = SourceData
+    Left = 200
+    Top = 10
+  end
+  object People: TBufDataset
+    FieldDefs = <
+      item
+        Name = 'id'
+        DataType = ftInteger
+      end
+      item
+        Name = 'name'
+        DataType = ftString
+        Size = 20
+      end>
+    Left = 200
+    Top = 50
+    object PeopleId: TLongintField
+      FieldName = 'id'
+    end
+    object PeopleName: TStringField
+      DisplayLabel = 'Her name'
+      FieldName = 'name'
+      Size = 20
+    end
+  end
+  object Grid1: TDBGrid
+    Left = 8
+    Top = 80
+    Width = 280
+    Height = 80
+    DataSource = Source1
+    Options = [dgEditing, dgTitles, dgColumnResize, dgColLines, dgRowLines, dgTabs, dgRowSelect]
+    TabOrder = 1
+    TitleFont.Charset = DEFAULT_CHARSET
+    TitleFont.Color = clWindowText
+    TitleFont.Height = -11
+    TitleFont.Name = 'Tahoma'
+    TitleFont.Style = []
+    OnTitleClick = Grid1TitleClick
+    Columns = <
+      item
+        Alignment = taCenter
+        Expanded = False
+        FieldName = 'id'
+        Title.Alignment = taCenter
+        Title.Caption = 'Number'
+        Width = 50
+        Visible = True
+      end
+      item
+        Color = clYellow
+        Expanded = False
+        FieldName = 'name'
+        PickList.Strings = (
+          'Ann'
+          'Bob')
+        ReadOnly = True
+        Width = 90
+        Visible = True
+      end
+      item
+        FieldName = 'id'
+        Visible = False
+      end>
+  end
+  object Navigator1: TDBNavigator
+    Left = 8
+    Top = 168
+    Width = 120
+    Height = 25
+    DataSource = Source1
+    VisibleButtons = [nbFirst, nbPrior, nbNext, nbLast]
+    TabOrder = 2
+    OnClick = Navigator1Click
+  end
+  object NameEdit: TDBEdit
+    Left = 150
+    Top = 168
+    Width = 100
+    Height = 24
+    DataField = 'name'
+    DataSource = Source1
+    TabOrder = 3
+  end
+end

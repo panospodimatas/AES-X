@@ -446,6 +446,48 @@ static int i_OnNodeQuery(AxControl *s, AxNode n, int what, void *data)
     return q[2] != 0;
 }
 
+static int i_OnGridQuery(AxControl *s, int what, int col, int row, void *data)
+{
+    int32_t q[4] = {what, col, row, 1};
+    (void)s;
+    i_fire(data, NPG_E_GRIDQUERY, (int16_t *)q);
+    return q[3] != 0;
+}
+
+static void i_OnDrawCell(AxControl *s, int col, int row, int x1, int y1, int x2, int y2, int state, void *data)
+{
+    (void)s, (void)col, (void)row, (void)x1, (void)y1, (void)x2, (void)y2, (void)state;
+    i_fire(data, NC_EV_DRAWCELL, NULL);     /* (the cell: npg_canvas_begin) */
+}
+
+int32_t npg_prop_set(void *ctl, GxStr name, GxStr value)
+{
+    AxValue v = {AXV_STR, 0, 0, gx_cstr(value) != NULL ? gx_cstr(value) : ""};
+    return ctl != NULL && ax_member_set(ctl, gx_cstr(name), NULL, 0, &v) >= 0;
+}
+
+GxStr npg_prop(void *ctl, GxStr name)
+{
+    AxValue v = {0};
+    if (ctl == NULL || ax_member_get(ctl, gx_cstr(name), NULL, 0, &v) < 0 || v.type != AXV_STR)
+        return npg_cstr("");
+    return npg_cstr(v.s != NULL ? v.s : "");
+}
+
+/* a string grid's cells: the program draws in them too, after the grid */
+void npg_grid_draws(void *bind, int32_t on)
+{
+    i_PBind *p = bind;
+    AxControl *c = p != NULL ? nctl_control(&p->b.nc) : NULL;
+    if (c != NULL && ax_kind(c) == AX_STRINGGRID)
+        ax_on_draw_cell(c, on ? i_OnDrawCell : NULL, p);
+}
+
+static int i_isgrid(const AxControl *c)
+{
+    return ax_kind(c) == AX_DRAWGRID || ax_kind(c) == AX_STRINGGRID;
+}
+
 static void i_listen(i_PBind *p)
 {
     static const int32_t all[] = {NC_EV_CLICK, NC_EV_CHANGE, NC_EV_DBLCLICK, NC_EV_GOTFOCUS, NC_EV_LOSTFOCUS, NC_EV_KEYPRESS};
@@ -469,6 +511,12 @@ static void i_listen(i_PBind *p)
         ax_on_select(c, i_OnSelect, p);
         ax_on_click_check(c, i_OnChecked, p);
         ax_on_column_click(c, i_OnColumn, p);
+        ax_on_section_resize(c, i_OnColumnSized, p);
+    }
+    if (seen && i_isgrid(c))
+    {
+        ax_on_grid_query(c, i_OnGridQuery, p);
+        ax_on_select(c, i_OnSelect, p);
         ax_on_section_resize(c, i_OnColumnSized, p);
     }
     if (seen && ax_kind(c) == AX_TREEVIEW)
@@ -749,7 +797,7 @@ static void i_sized(AxControl *c)
 {
     const i_Own *o = *i_own_at(c);
     const i_PBind *p = o != NULL ? o->bind : NULL;
-    if (p != NULL && p->canvas != NULL && !p->painting && (p->b.kind == NPG_K_VIEW || p->b.kind == NPG_K_PICTURE) && ax_kind(c) != AX_DRAWGRID &&
+    if (p != NULL && p->canvas != NULL && !p->painting && (p->b.kind == NPG_K_VIEW || p->b.kind == NPG_K_PICTURE) && !i_isgrid(c) &&
         (npc_width(p->canvas) != ax_width(c) || npc_height(p->canvas) != ax_height(c)))
         npc_size(p->canvas, ax_width(c), ax_height(c));
 }
@@ -985,7 +1033,7 @@ void npg_canvas_attach(void *bind, void *canvas)
     if (p == NULL || canvas == NULL)
         return;
     p->canvas = canvas;
-    if (c == NULL || ax_kind(c) == AX_DRAWGRID)     /* (a draw grid's: its cells', npg_canvas_begin) */
+    if (c == NULL || i_isgrid(c))     /* (a draw grid's: its cells', npg_canvas_begin) */
         return;
     if (p->b.kind == NPG_K_VIEW || p->b.kind == NPG_K_PICTURE)
     {
@@ -1022,7 +1070,7 @@ int32_t npg_canvas_begin(void *bind, int32_t *col, int32_t *row, int32_t *rect)
     int k, r, x1, y1, x2, y2;
     if (p == NULL || p->canvas == NULL)
         return 0;
-    if (c != NULL && ax_kind(c) == AX_DRAWGRID)
+    if (c != NULL && i_isgrid(c))
     {
         if (!ax_drawing_cell(c, &k, &r, &x1, &y1, &x2, &y2))
             return 0;

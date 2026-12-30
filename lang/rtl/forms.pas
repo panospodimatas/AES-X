@@ -86,6 +86,8 @@ type
     procedure SetClientHeight(Value: Integer);
     procedure SetCaption(const Value: string);
     procedure SetModalResult(Value: TModalResult);
+    function GetActiveControl: TWinControl;
+    procedure SetActiveControl(Value: TWinControl);
   protected
     function GetHandle: Pointer; override;
     function GetVisible: Boolean; override;
@@ -128,6 +130,8 @@ type
     procedure Repaint; override;
     procedure Refresh; override;
     property Handle: Pointer read FWindow;
+    { the control that has the keys, or will as the form shows }
+    property ActiveControl: TWinControl read GetActiveControl write SetActiveControl;
     property Canvas: TCanvas read FCanvas;
     property ClientWidth: Integer read GetClientWidth write SetClientWidth;
     property ClientHeight: Integer read GetClientHeight write SetClientHeight;
@@ -304,6 +308,31 @@ begin
   DoCreate;
   if FormStyle = fsMDIChild then
     Show;
+end;
+
+function ax_active_control(Form: Pointer): Pointer; cdecl; external;
+
+function TForm.GetActiveControl: TWinControl;
+var
+  A: Pointer;
+  I: Integer;
+begin
+  Result := nil;
+  A := ax_active_control(FWindow);
+  if A <> nil then
+    for I := 0 to ComponentCount - 1 do
+      if (Components[I] is TWinControl) and (TWinControl(Components[I]).Parent <> nil) and
+        (TWinControl(Components[I]).Handle = A) then
+      begin
+        Result := TWinControl(Components[I]);
+        Exit;
+      end;
+end;
+
+procedure TForm.SetActiveControl(Value: TWinControl);
+begin
+  if Value <> nil then
+    Value.SetFocus;
 end;
 
 destructor TForm.Destroy;

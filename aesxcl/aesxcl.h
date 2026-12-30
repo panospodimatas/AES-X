@@ -511,6 +511,14 @@ int ax_section_alignment(const AxControl *c, int i);
 #define AX_DBPRIOR  2
 #define AX_DBNEXT   3
 #define AX_DBLAST   4
+#define AX_DBINSERT 5                       /* (A13) and a TDBNavigator's others */
+#define AX_DBDELETE 6
+#define AX_DBEDIT   7
+#define AX_DBPOST   8
+#define AX_DBCANCEL 9
+#define AX_DBREFRESH 10
+/* a bar of buttons alone, no caption: those shown, those that can be clicked (1 << AX_DB...); shown 0: VB6's again */
+void ax_set_data_buttons(AxControl *c, int shown, int enabled);
 int ax_data_button(const AxControl *c);
 void ax_data_click(AxControl *c, int button);      /* as the user's click of it */
 int ax_clicked_section(const AxControl *c);         /* OnColumnClick's, OnSectionResize's: which; -1 none */
@@ -614,6 +622,29 @@ typedef void (*AxDrawCellEvent)(AxControl *sender, int col, int row, int x1, int
                                 void *data);
 void ax_on_draw_cell(AxControl *c, AxDrawCellEvent fn, void *data);
 int ax_drawing_cell(const AxControl *c, int *col, int *row, int *x1, int *y1, int *x2, int *y2);  /* 1 while one draws */
+
+/* (A13) what the grid asks: 0 it may not.  The cell to be the current one (OnSelectCell); the current one's editor to
+ * open; a fixed cell was clicked; the bar of ax_set_grid_scroll was moved: row is where to (the last two only tell) */
+enum { AX_GQSELECT, AX_GQEDIT, AX_GQTITLE, AX_GQSCROLL };
+typedef int (*AxGridQueryEvent)(AxControl *sender, int what, int col, int row, void *data);
+void ax_on_grid_query(AxControl *c, AxGridQueryEvent fn, void *data);
+/* a data grid's: its rows are some of many, its bar at pos of 0..max (-1: its own rows'), and AX_GQSELECT has rows
+ * outside it too (above the first, below the last): the program brings them, and answers 0 */
+void ax_set_grid_scroll(AxControl *c, int pos, int max);
+void ax_set_grid_current(AxControl *c, int col, int row);   /* the current cell, nobody asked or told */
+enum { AX_GMNONE, AX_GMARROW, AX_GMEDIT, AX_GMINSERT };
+void ax_set_grid_mark(AxControl *c, int row, int mark);     /* a sign in the first fixed column */
+/* a column's texts, its fixed cells' (AX_TA...), its ground and ink (0xRRGGBB; AX_CLNONE the theme's) */
+void ax_set_col_look(AxControl *c, int col, int align, int title_align, uint32_t back, uint32_t ink);
+enum { AX_GEOPEN, AX_GEKEEP, AX_GEDROP };
+void ax_grid_edit(AxControl *c, int how);           /* EditorMode: opened; closed, what was typed kept or not */
+int ax_grid_editing(const AxControl *c);
+int ax_grid_left(const AxControl *c);               /* LeftCol, TopRow: the first that scroll */
+int ax_grid_top(const AxControl *c);
+void ax_set_grid_corner(AxControl *c, int left, int top);
+void ax_grid_visible(AxControl *c, int *cols, int *rows);   /* how many of those show whole */
+int ax_grid_cell_rect(const AxControl *c, int col, int row, int *x, int *y, int *w, int *h);    /* 0: not in sight */
+int ax_grid_cell_at(const AxControl *c, int x, int y, int *col, int *row);  /* MouseToCell: -1 none */
 
 /* ---- dates: a month calendar, a date-time picker (A3d) ---------------------------------------------------- */
 
@@ -880,6 +911,7 @@ uint32_t ax_cv_pixel(const AxCanvas *cv, int x, int y);   /* 0xRRGGBB; AX_CLNONE
 void ax_cv_set_pixel(AxCanvas *cv, int x, int y, uint32_t color);
 #define AX_CLNONE       0xFFFFFFFFu
 int ax_cv_load(AxCanvas *cv, const char *path);     /* PNG, JPEG, GIF, BMP: the picture, its size; 0 not read */
+int ax_cv_load_memory(AxCanvas *cv, const void *data, int size);    /* (A13) the same from a file's bytes */
 int ax_cv_save(const AxCanvas *cv, const char *path);   /* PNG, or BMP by the name's extension; 0 not written */
 void ax_cv_assign(AxCanvas *cv, const AxCanvas *src);   /* the same picture */
 uint32_t *ax_cv_pixels(AxCanvas *cv, int *w, int *h);    /* the picture itself (an engine that draws its own) */

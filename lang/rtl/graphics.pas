@@ -62,6 +62,22 @@ const
   clGrayText = TColor($FF000011);
   clBtnText = TColor($FF000012);
   clBtnHighlight = TColor($FF000014);
+  clInactiveCaption = TColor($FF000003);
+  clMenuText = TColor($FF000007);
+  clCaptionText = TColor($FF000009);
+  clActiveBorder = TColor($FF00000A);
+  clInactiveBorder = TColor($FF00000B);
+  clAppWorkSpace = TColor($FF00000C);
+  clInactiveCaptionText = TColor($FF000013);
+  cl3DDkShadow = TColor($FF000015);
+  cl3DLight = TColor($FF000016);
+  clInfoText = TColor($FF000017);
+  clInfoBk = TColor($FF000018);
+  clHotLight = TColor($FF00001A);
+  clGradientActiveCaption = TColor($FF00001B);
+  clGradientInactiveCaption = TColor($FF00001C);
+  clMenuHighlight = TColor($FF00001D);
+  clMenuBar = TColor($FF00001E);
 
   { CopyMode's: GDI's raster operations (source, brush, what is there) }
   cmBlackness = $00000042;
@@ -244,6 +260,9 @@ type
   public
     procedure LoadFromFile(const FileName: string); virtual; abstract;
     procedure SaveToFile(const FileName: string); virtual; abstract;
+    { from the stream's place to its end }
+    procedure LoadFromStream(Stream: TStream); virtual; abstract;
+    procedure SaveToStream(Stream: TStream); virtual; abstract;
     property Width: Integer read GetWidth write SetWidth;
     property Height: Integer read GetHeight write SetHeight;
     property Empty: Boolean read GetEmpty;
@@ -269,6 +288,9 @@ type
     procedure SetSize(AWidth, AHeight: Integer);
     procedure LoadFromFile(const FileName: string); override;
     procedure SaveToFile(const FileName: string); override;
+    { any picture LoadFromFile reads (PNG, JPEG, GIF, BMP); saved as a BMP }
+    procedure LoadFromStream(Stream: TStream); override;
+    procedure SaveToStream(Stream: TStream); override;
     property Canvas: TCanvas read FCanvas;
     property PixelFormat: TPixelFormat read FPixelFormat write FPixelFormat;
     property OnChange: TNotifyEvent read FOnChange write FOnChange;
@@ -294,6 +316,8 @@ type
     procedure Assign(Source: TPersistent); override;
     procedure LoadFromFile(const FileName: string);
     procedure SaveToFile(const FileName: string);
+    procedure LoadFromStream(Stream: TStream);
+    procedure SaveToStream(Stream: TStream);
     property Bitmap: TBitmap read FBitmap write SetBitmap;
     property Graphic: TGraphic read GetGraphic write SetGraphic;
     property Width: Integer read GetWidth;
@@ -326,6 +350,7 @@ procedure npc_draw(C: Pointer; X, Y, W, H: Integer; Source: Pointer); external;
 function npc_pixel(C: Pointer; X, Y: Integer): Integer; external;
 procedure npc_set_pixel(C: Pointer; X, Y, Color: Integer); external;
 function npc_load(C: Pointer; const Path: string): Integer; external;
+function npc_load_memory(C, Data: Pointer; Size: Integer): Integer; external;
 function npc_save(C: Pointer; const Path: string): Integer; external;
 procedure npc_assign(C, Source: Pointer); external;
 procedure npc_modes(C: Pointer; PenMode, CopyMode: Integer); external;
@@ -358,8 +383,18 @@ begin
   if (Color and $FF000000) = $FF000000 then
     case Color and $FF of
       5, 14, 20: Result := $FFFFFF;
-      8, 18: Result := $000000;
-      13: Result := $D77800;
+      1, 6, 7, 8, 9, 18, 19, 23: Result := $000000;
+      2: Result := $D1B499;
+      3: Result := $DBCDBF;
+      10: Result := $B4B4B4;
+      12: Result := $ABABAB;
+      13, 29: Result := $D77800;
+      21: Result := $696969;
+      22: Result := $E3E3E3;
+      24: Result := $E1FFFF;
+      26: Result := $CC6600;
+      27: Result := $EAD1B9;
+      28: Result := $F2E4D7;
       16: Result := $A0A0A0;
       17: Result := $6D6D6D;
     else
@@ -915,6 +950,67 @@ begin
   CanvasChanged(Self);
 end;
 
+procedure TBitmap.LoadFromStream(Stream: TStream);
+var
+  Data: array of Byte;
+  N: Integer;
+begin
+  N := Stream.Size - Stream.Position;
+  SetLength(Data, N + 1);
+  if N > 0 then
+    Stream.ReadBuffer(Data[0], N);
+  if npc_load_memory(FCanvas.Handle, @Data[0], N) = 0 then
+    raise EInvalidGraphic.Create('Bitmap image is not valid');
+  CanvasChanged(Self);
+end;
+
+{ 24 bits a pixel, the rows from the bottom }
+procedure TBitmap.SaveToStream(Stream: TStream);
+var
+  Row: array of Byte;
+  Head: array[0..53] of Byte;
+  X, Y, W, H, Size: Integer;
+  C: TColor;
+
+  procedure Put(At, Value: Integer);
+  begin
+    Head[At] := Value and 255;
+    Head[At + 1] := (Value shr 8) and 255;
+    Head[At + 2] := (Value shr 16) and 255;
+    Head[At + 3] := (Value shr 24) and 255;
+  end;
+
+begin
+  W := Width;
+  H := Height;
+  Size := (W * 3 + 3) and not 3;
+  FillChar(Head, SizeOf(Head), 0);
+  Head[0] := Ord('B');
+  Head[1] := Ord('M');
+  Put(2, 54 + Size * H);
+  Put(10, 54);
+  Put(14, 40);
+  Put(18, W);
+  Put(22, H);
+  Head[26] := 1;
+  Head[28] := 24;
+  Put(34, Size * H);
+  Stream.WriteBuffer(Head, SizeOf(Head));
+  SetLength(Row, Size + 1);
+  for Y := H - 1 downto 0 do
+  begin
+    for X := 0 to W - 1 do
+    begin
+      C := FCanvas.Pixels[X, Y];
+      Row[X * 3] := (C shr 16) and 255;
+      Row[X * 3 + 1] := (C shr 8) and 255;
+      Row[X * 3 + 2] := C and 255;
+    end;
+    if Size > 0 then
+      Stream.WriteBuffer(Row[0], Size);
+  end;
+end;
+
 procedure TBitmap.SaveToFile(const FileName: string);
 begin
   if npc_save(FCanvas.Handle, FileName) = 0 then
@@ -986,6 +1082,16 @@ end;
 procedure TPicture.LoadFromFile(const FileName: string);
 begin
   FBitmap.LoadFromFile(FileName);
+end;
+
+procedure TPicture.LoadFromStream(Stream: TStream);
+begin
+  FBitmap.LoadFromStream(Stream);
+end;
+
+procedure TPicture.SaveToStream(Stream: TStream);
+begin
+  FBitmap.SaveToStream(Stream);
 end;
 
 procedure TPicture.SaveToFile(const FileName: string);

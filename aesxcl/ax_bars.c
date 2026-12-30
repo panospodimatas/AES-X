@@ -299,6 +299,7 @@ const struct ax_class ax_updown_class = { range_init, range_fini, ud_draw, ud_mo
 struct databar {
     int pressed, over;                      /* AX_DB...: the button held, whether the mouse is on it */
     int clicked;                            /* its OnClick's */
+    int shown, enabled;                     /* (A13) a TDBNavigator's: 1 << AX_DB...; shown 0 VB6's four */
 };
 
 static void db_init(AxControl *c)
@@ -318,10 +319,83 @@ static short db_width(const AxControl *c)
     return (short)(w > most ? most : w);
 }
 
+/* where a TDBNavigator's button is: 0 it is not shown */
+static int nav_place(const AxControl *c, int b, int *from, int *to)
+{
+    const struct databar *d = c->ud;
+    int n = 0, at = 0;
+    for (int i = AX_DBFIRST; i <= AX_DBREFRESH; i++) {
+        at += i < b && (d->shown & 1 << i);
+        n += (d->shown & 1 << i) != 0;
+    }
+    if (!(d->shown & 1 << b))
+        return 0;
+    *from = at * c->width / n, *to = (at + 1) * c->width / n;
+    return 1;
+}
+
+/* a line two pixels thick */
+static void nav_line(int x1, int y1, int x2, int y2, short ink)
+{
+    int dx = x2 - x1, dy = y2 - y1, n = abs(dx) > abs(dy) ? abs(dx) : abs(dy);
+    for (int i = 0; i <= n; i++)
+        ax_fill((short)(x1 + (n ? dx * i / n : 0)), (short)(y1 + (n ? dy * i / n : 0)), 2, 2, ink);
+}
+
+static void nav_glyph(int b, int cx, int cy, int s, short ink)
+{
+    int left = b == AX_DBFIRST || b == AX_DBPRIOR;
+    switch (b) {
+    case AX_DBFIRST: case AX_DBPRIOR: case AX_DBNEXT: case AX_DBLAST:
+        if (b == AX_DBFIRST)
+            ax_fill((short)(cx - s / 2 - 2), (short)(cy - s), 2, (short)(2 * s + 1), ink);
+        if (b == AX_DBLAST)
+            ax_fill((short)(cx + s / 2 + 2), (short)(cy - s), 2, (short)(2 * s + 1), ink);
+        for (int i = 0; i <= s; i++) {
+            int x = left ? cx - s / 2 + i : cx + s / 2 - i;
+            ax_fill((short)x, (short)(cy - i), 1, (short)(2 * i + 1), ink);
+        }
+        break;
+    case AX_DBINSERT:
+        ax_fill((short)(cx - 1), (short)(cy - s), 2, (short)(2 * s), ink);  /* and the line across */
+    case AX_DBDELETE:
+        ax_fill((short)(cx - s), (short)(cy - 1), (short)(2 * s), 2, ink);
+        break;
+    case AX_DBEDIT:
+        for (int i = 0; i <= s; i++)
+            ax_fill((short)(cx - i), (short)(cy - s / 2 + i), (short)(2 * i + 1), 1, ink);
+        break;
+    case AX_DBPOST:
+        nav_line(cx - s, cy, cx - s / 3, cy + s * 2 / 3, ink), nav_line(cx - s / 3, cy + s * 2 / 3, cx + s, cy - s, ink);
+        break;
+    case AX_DBCANCEL:
+        nav_line(cx - s + 1, cy - s + 1, cx + s - 1, cy + s - 1, ink), nav_line(cx + s - 1, cy - s + 1, cx - s + 1, cy + s - 1, ink);
+        break;
+    case AX_DBREFRESH:                      /* a ring open at its top right, an arrow head there */
+        for (int i = -s; i <= s; i++)
+            for (int j = -s; j <= s; j++) {
+                int r = i * i + j * j;
+                if (r <= s * s + 1 && r >= (s - 2) * (s - 2) && !(i > 0 && j < 0))
+                    ax_fill((short)(cx + i), (short)(cy + j), 1, 1, ink);
+            }
+        for (int i = 0; i <= s / 2 + 1; i++)
+            ax_fill((short)(cx + i), (short)(cy - s - s / 2 + 1 + i), 1, (short)(2 * (s / 2 + 1 - i) + 1), ink);
+        break;
+    }
+}
+
 static int db_at(const AxControl *c, int x, int y)
 {
+    const struct databar *d = c->ud;
     int bw = db_width(c);
     if (y < 0 || y >= c->height || x < 0 || x >= c->width)
+        return 0;
+    for (int b = AX_DBFIRST; d->shown && b <= AX_DBREFRESH; b++) {
+        int from, to;
+        if (nav_place(c, b, &from, &to) && x >= from && x < to)
+            return d->enabled & 1 << b ? b : 0;
+    }
+    if (d->shown)
         return 0;
     return x < bw ? AX_DBFIRST : x < 2 * bw ? AX_DBPRIOR : x >= c->width - bw ? AX_DBLAST : x >= c->width - 2 * bw ? AX_DBNEXT : 0;
 }
@@ -331,6 +405,18 @@ static void db_draw(AxControl *c, short x, short y, short w, short h)
     const struct databar *d = c->ud;
     int on = ax_effectively_enabled(c);
     short bw = db_width(c), ink = ax_pen(on ? TC_INK : TC_MENU_DISABLED), at[5];
+    if (d->shown) {
+        for (int b = AX_DBFIRST; b <= AX_DBREFRESH; b++) {
+            int from, to, can = on && (d->enabled & 1 << b);
+            if (!nav_place(c, b, &from, &to))
+                continue;
+            int s = (to - from < h ? to - from : h) / 4;
+            ax_part(AXP_PUSHBUTTON, (can ? 0 : AXS_DISABLED) | (d->pressed == b && d->over ? AXS_PRESSED : 0), (short)(x + from), y,
+                    (short)(to - from), h);
+            nav_glyph(b, x + (from + to) / 2, y + h / 2, s < 3 ? 3 : s, ax_pen(can ? TC_INK : TC_MENU_DISABLED));
+        }
+        return;
+    }
     at[AX_DBFIRST] = x, at[AX_DBPRIOR] = (short)(x + bw), at[AX_DBNEXT] = (short)(x + w - 2 * bw), at[AX_DBLAST] = (short)(x + w - bw);
     ax_part(AXP_STATUS_PANE, 0, x, y, w, h);
     ax_clip_push((short)(x + 2 * bw + 4), y, (short)(w - 4 * bw - 8), h);
@@ -352,9 +438,19 @@ int ax_data_button(const AxControl *c)
     return c && c->cls == &ax_databar_class ? ((const struct databar *)c->ud)->clicked : 0;
 }
 
+void ax_set_data_buttons(AxControl *c, int shown, int enabled)
+{
+    struct databar *d = c && c->cls == &ax_databar_class ? c->ud : NULL;
+    if (!d || (d->shown == shown && d->enabled == enabled))
+        return;
+    d->shown = shown, d->enabled = enabled;
+    ax_invalidate(c);
+}
+
 void ax_data_click(AxControl *c, int button)
 {
-    if (!c || c->cls != &ax_databar_class || button < AX_DBFIRST || button > AX_DBLAST)
+    if (!c || c->cls != &ax_databar_class || button < AX_DBFIRST ||
+        button > (((struct databar *)c->ud)->shown ? AX_DBREFRESH : AX_DBLAST))
         return;
     ((struct databar *)c->ud)->clicked = button;
     ax_fire(c, EV_CLICK);                   /* (it may be freed there) */

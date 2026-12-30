@@ -1,0 +1,28 @@
+0 1 2 3 4 
+TRUE FALSE
+30 64 120 20
+x,Name,City,"" TRUE TRUE
+TRUE
+12 n3 1 Rome
+[]
+Cannot insert or delete rows from grid
+32 42 96 62
+1 2
+-1 2
+1 1 8 3
+3 0
+4
+select 1 2 TRUE
+click 1 2
+1 2
+select 3 2 FALSE
+1 2 1 2
+FALSE
+drawn TRUE
+select 1 3 TRUE
+click 1 3
+get 1 3 n3
+set 1 3 ab
+fixed 2 0
+select 1 4 TRUE
+click 1 4

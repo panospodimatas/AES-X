@@ -43,7 +43,8 @@ enum
     NPG_E_COLUMNSIZED = 108,
     NPG_E_EXPANDED = 109,                   /* a tree's node (ax_event_node) */
     NPG_E_COLLAPSED = 110,
-    NPG_E_NODEQUERY = 111                   /* may it: key is int32_t[3]: the node, AX_NQ*, the answer */
+    NPG_E_NODEQUERY = 111,                  /* may it: key is int32_t[3]: the node, AX_NQ*, the answer */
+    NPG_E_GRIDQUERY = 112                   /* a grid's: key is int32_t[4]: AX_GQ*, the column, the row, the answer */
 };
 
 /* (A13 V7) npg_ctl_get's and npg_ctl_set's */
@@ -134,11 +135,16 @@ void npc_copy(void *canvas, int32_t dx1, int32_t dy1, int32_t dx2, int32_t dy2, 
 int32_t npc_pixel(void *canvas, int32_t x, int32_t y);
 void npc_set_pixel(void *canvas, int32_t x, int32_t y, int32_t color);
 int32_t npc_load(void *canvas, GxStr path);
+int32_t npc_load_memory(void *canvas, const void *data, int32_t size);
 int32_t npc_save(void *canvas, GxStr path);
 void npc_assign(void *canvas, void *source);
 void npg_canvas_attach(void *bind, void *canvas);
 int32_t npg_canvas_begin(void *bind, int32_t *col, int32_t *row, int32_t *rect);
 void npg_canvas_end(void *bind);
+void npg_grid_draws(void *bind, int32_t on);
+/* a control's property by its name in AESXCL's descriptors (a radio group's Items): 0 it has none */
+int32_t npg_prop_set(void *ctl, GxStr name, GxStr value);
+GxStr npg_prop(void *ctl, GxStr name);
 /* gxcanvas.c's, for the controls */
 void npc_changed(void *canvas, void (*fn)(void *data), void *data);
 const uint32_t *gx_canvas_pixels(void *canvas, int *w, int *h);

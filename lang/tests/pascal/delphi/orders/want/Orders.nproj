@@ -1,0 +1,7 @@
+project Orders {
+    target x64
+    config debug
+    file "Orders.dpr"
+    file "Main.pas"
+    file "Main.xfm"
+}

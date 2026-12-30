@@ -5,7 +5,8 @@ unit About;
 interface
 
 uses
-  SysUtils, Classes, Graphics, Forms, Controls, StdCtrls, Buttons, ExtCtrls;
+  Windows, SysUtils, Classes, Graphics, Forms, Controls, StdCtrls, Buttons,
+  ExtCtrls;
 
 type
   TAboutBox = class(TForm)

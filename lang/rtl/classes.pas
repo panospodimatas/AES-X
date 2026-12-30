@@ -476,6 +476,12 @@ function InvalidPoint(const At: TSmallPoint): Boolean; overload;
   for something; whether anything ran }
 function CheckSynchronize(Timeout: Integer = 0): Boolean;
 
+{ a form's binder (gxpascal's): what a .xfm has, made in Pascal: it is csLoading till all of it is set, then Loaded;
+  a dataset's field, its dataset's }
+procedure NPLoading(C: TComponent);
+procedure NPLoaded(C: TComponent);
+procedure NPInto(C, AParent: TComponent);
+
 implementation
 
 uses
@@ -1896,15 +1902,17 @@ end;
 
 destructor TComponent.Destroy;
 var
-  I: Integer;
+  C: TComponent;
 begin
-  if FFreeNotifies <> nil then
+  { each is told, and forgets this one as this one forgets it }
+  while (FFreeNotifies <> nil) and (FFreeNotifies.Count > 0) do
   begin
-    for I := FFreeNotifies.Count - 1 downto 0 do
-      TComponent(FFreeNotifies[I]).Notification(Self, opRemove);
-    FFreeNotifies.Free;
-    FFreeNotifies := nil;
+    C := TComponent(FFreeNotifies.Last);
+    FFreeNotifies.Remove(C);
+    C.Notification(Self, opRemove);
   end;
+  FFreeNotifies.Free;
+  FFreeNotifies := nil;
   DestroyComponents;
   if FOwner <> nil then
     FOwner.RemoveComponent(Self);
@@ -1918,7 +1926,14 @@ begin
   while (FComponents <> nil) and (FComponents.Count > 0) do
   begin
     C := TComponent(FComponents.Last);
-    RemoveComponent(C);
+    { (all go: the others are not told of each) }
+    if csDestroying in ComponentState then
+    begin
+      FComponents.Remove(C);
+      C.FOwner := nil;
+    end
+    else
+      RemoveComponent(C);
     C.Free;
   end;
   FComponents.Free;
@@ -1948,8 +1963,24 @@ begin
     Result := FOwner.FComponents.IndexOf(Self);
 end;
 
+{ a component has joined, or leaves: also those this one owns are told }
 procedure TComponent.Notification(AComponent: TComponent; Operation: TOperation);
+var
+  I: Integer;
 begin
+  if (Operation = opRemove) and (FFreeNotifies <> nil) then
+    FFreeNotifies.Remove(AComponent);
+  if FComponents <> nil then
+  begin
+    I := FComponents.Count - 1;
+    while I >= 0 do
+    begin
+      TComponent(FComponents[I]).Notification(AComponent, Operation);
+      Dec(I);
+      if I >= FComponents.Count then
+        I := FComponents.Count - 1;
+    end;
+  end;
 end;
 
 procedure TComponent.SetName(const NewName: TComponentName);
@@ -1971,18 +2002,25 @@ begin
   Result := nil;
 end;
 
+{ both ways: whichever goes first, the other forgets it }
 procedure TComponent.FreeNotification(AComponent: TComponent);
 begin
+  if AComponent = nil then
+    Exit;
   if FFreeNotifies = nil then
     FFreeNotifies := TList.Create;
-  if FFreeNotifies.IndexOf(AComponent) < 0 then
-    FFreeNotifies.Add(AComponent);
+  if FFreeNotifies.IndexOf(AComponent) >= 0 then
+    Exit;
+  FFreeNotifies.Add(AComponent);
+  AComponent.FreeNotification(Self);
 end;
 
 procedure TComponent.RemoveFreeNotification(AComponent: TComponent);
 begin
   if FFreeNotifies <> nil then
     FFreeNotifies.Remove(AComponent);
+  if (AComponent <> nil) and (AComponent.FFreeNotifies <> nil) then
+    AComponent.FFreeNotifies.Remove(Self);
 end;
 
 procedure TComponent.InsertComponent(AComponent: TComponent);
