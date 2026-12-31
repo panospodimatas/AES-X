@@ -172,18 +172,27 @@ static void from_bar(const AxControl *c, struct listdata *d, int rows)
     d->top = columns(c) ? d->sb.pos * rows : d->sb.pos;
 }
 
+uint32_t *ax_list_row_image(AxControl *c, int i, int x, int y, int w, int h, int state, int *pw, int *ph)
+{
+    struct listdata *d = c->ud;
+    if (!c->ev[EV_DRAWITEM].fn || i < 0 || i >= d->it.n)
+        return NULL;
+    AxCanvas *cv = ax_canvas(c);
+    ax_cv_paint_part(cv, x, y, w, h, AX_CLNONE);
+    d->drawn = i + 1, d->dstate = state, d->dx = x, d->dy = y, d->dw = w, d->dh = h;
+    ((AxDrawItemEvent)c->ev[EV_DRAWITEM].fn)(c, i, x, y, x + w, y + h, state, c->ev[EV_DRAWITEM].data);
+    d->drawn = 0;
+    return ax_cv_paint_end(cv, pw, ph);
+}
+
 /* (A13) OnDrawItem: the row the program's own, drawn on the control's Canvas in its coordinates, as a grid's cells */
 static int row_own(AxControl *c, struct listdata *d, int i, short sx, short sy, int cx, int cy, int w, int h, int state)
 {
+    int pw, ph;
+    (void)d;
     if (!ax_more(c, AM_OWNERDRAW) || !c->ev[EV_DRAWITEM].fn)
         return 0;
-    AxCanvas *cv = ax_canvas(c);
-    ax_cv_paint_part(cv, cx, cy, w, h, AX_CLNONE);
-    d->drawn = i + 1, d->dstate = state, d->dx = cx, d->dy = cy, d->dw = w, d->dh = h;
-    ((AxDrawItemEvent)c->ev[EV_DRAWITEM].fn)(c, i, cx, cy, cx + w, cy + h, state, c->ev[EV_DRAWITEM].data);
-    d->drawn = 0;
-    int pw, ph;
-    uint32_t *px = ax_cv_paint_end(cv, &pw, &ph);
+    uint32_t *px = ax_list_row_image(c, i, cx, cy, w, h, state, &pw, &ph);
     if (px) {
         ax_look_image(px, pw, ph, sx, sy, 0);
         free(px);
@@ -408,6 +417,17 @@ static int box_turn(AxControl *c, struct listdata *d, int i)
 static void list_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
 {
     struct listdata *d = c->ud;
+    if (ax_nat_pointed(c, ev == AXM_UP)) {  /* Windows's own list has chosen: its rows are taken */
+        int boxes = checks(c) && x < 2 + 18;
+        if (ev != AXM_DOWN || !boxes) {
+            if (ax_nat_take(c)) {
+                ax_nat_push(c);
+                ax_fire(c, EV_CLICK);
+            }
+            return;
+        }
+        ax_nat_top(c);                      /* (a box: its rows are as high as ours) */
+    }
     int iw, rows = layout(c, d, &iw);
     (void)clicks;
     if (ev == AXM_DOWN && d->sb_on && ax_sb_hit(&d->sb, x, y)) {
@@ -475,6 +495,7 @@ static int by_letter(struct listdata *d, int from, uint32_t ch)
 static int list_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
 {
     struct listdata *d = c->ud;
+    ax_nat_top(c);
     int iw, rows = layout(c, d, &iw), scan = key >> 8, at = d->multi ? d->anchor : d->index, to = -2;
     if (!d->it.n)
         return 0;
@@ -495,7 +516,10 @@ static int list_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
             return 1;
         }
         if (d->multi) {
-            choose(c, d, at, AX_SSCTRL, 1);
+            if (ax_more(c, AM_EXTSELECT) && !(ks & AX_SSCTRL))     /* (it alone, Windows's; Ctrl: one more, or less) */
+                choose(c, d, at, 0, 0);
+            else
+                choose(c, d, at, AX_SSCTRL, 1);
             ax_invalidate(c);
             ax_fire(c, EV_CLICK);
             return 1;
@@ -529,6 +553,7 @@ static void list_wheel(AxControl *c, int lines, int ks)
 {
     (void)ks;
     struct listdata *d = c->ud;
+    ax_nat_top(c);
     int iw, rows = layout(c, d, &iw);
     d->top += columns(c) ? (lines > 0 ? rows : -rows) : lines;
     layout(c, d, &iw);
@@ -710,13 +735,29 @@ static void drop_scroll_to(struct drop *p, int i)
     p->top = p->sb.pos;
 }
 
-int ax_dropped_down(const AxControl *c) { return c && g_drop && g_drop->c == c; }
+int ax_dropped_down(const AxControl *c) { return c && (ax_nat_dropped(c) || (g_drop && g_drop->c == c)); }
+
+void ax_combo_pick(AxControl *c, int i)
+{
+    struct listdata *d = c->ud;
+    if (i != d->index)
+        combo_take(c, d, i, 1);
+}
 
 void ax_set_dropped_down(AxControl *c, int on)
 {
     struct listdata *d = ld(c);
+    if (!on && c && ax_nat_dropped(c)) {
+        ax_nat_drop_list(c, 0);
+        return;
+    }
     if (!on && ax_dropped_down(c))
         g_drop->leave = 1;
+    if (on && c && c->nat && d && !ax_nat_dropped(c) && c->form->f->whandle) {     /* (Windows's: OnCloseUp when it closes) */
+        ax_fire(c, EV_DROPDOWN);
+        ax_nat_drop_list(c, 1);
+        return;
+    }
     if (!d || (c->kind != AX_COMBOBOX && c->kind != AX_COLORBOX) || !on || !d->it.n || g_drop || !c->form->f->whandle)
         return;
     ax_fire(c, EV_DROPDOWN);
@@ -847,6 +888,8 @@ int ax_drop_list(AxControl *c, struct listdata *d, int fx, int fy, int fw, int f
 static void combo_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
 {
     struct listdata *d = c->ud;
+    if (ax_nat_pointed(c, ev == AXM_UP))
+        return;                             /* (in Windows's own edit field) */
     if (ev != AXM_DOWN && !(editable(d) && x < c->width - ax_sb_size() - 1)) {
         return;
     }
@@ -902,8 +945,11 @@ static int combo_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
 {
     struct listdata *d = c->ud;
     int scan = key >> 8;
+    if (!(ks & AX_SSALT) && ax_nat_drop_key(c, key))
+        return 1;
     if ((scan == 0x50 && (ks & AX_SSALT)) || scan == 0x3E) {    /* Alt+Down, F4: the list */
-        ax_set_dropped_down(c, 1);
+        if (!ax_nat_drop_key(c, 0x3E00))    /* (closed again: the row it is at taken) */
+            ax_set_dropped_down(c, 1);
         return 1;
     }
     if (ks & AX_SSALT)
@@ -940,7 +986,7 @@ static int combo_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
     if (!editable(d) || !d->pt_ready)
         return 0;
     combo_edit_place(c, d);
-    if (ax_undo_key(c, key, ks))
+    if (ax_nat_nav(c, key, ks) || ax_undo_key(c, key, ks))
         return 1;
     EVNT ev;
     memset(&ev, 0, sizeof(ev));
@@ -1469,6 +1515,8 @@ void ax_set_top_index(AxControl *c, int i)
 int ax_top_index(const AxControl *c)
 {
     struct listdata *d = ld(c);
+    if (d && c->nat)
+        ax_nat_top((AxControl *)c);
     return d ? d->top : 0;
 }
 

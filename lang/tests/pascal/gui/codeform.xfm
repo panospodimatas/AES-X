@@ -1,0 +1,41 @@
+object EditForm: TEditForm
+  Caption = 'Code'
+  ClientWidth = 420
+  ClientHeight = 260
+  OnCreate = FormCreate
+  object Code: TCodeEdit
+    Left = 0
+    Top = 0
+    Width = 420
+    Height = 230
+    Anchors = [akLeft, akTop, akRight, akBottom]
+    Language = lgPascal
+    TabWidth = 4
+    WindowBars = False
+    Lines.Strings = (
+      'program p;'
+      ''
+      'end.')
+    PopupMenu = Pop
+    OnChange = CodeChange
+    OnStatusChange = CodeStatus
+    OnEnter = CodeEnter
+  end
+  object Where: TLabel
+    Left = 8
+    Top = 236
+    Width = 300
+    Height = 17
+    Caption = '-'
+  end
+  object Pop: TPopupMenu
+    object WordItem: TMenuItem
+      Caption = '&Word'
+      OnClick = WordClick
+    end
+    object AllItem: TMenuItem
+      Caption = '&All'
+      OnClick = AllClick
+    end
+  end
+end

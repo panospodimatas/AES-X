@@ -2323,14 +2323,22 @@ static int vcl_prop(AxControl *c, const char *m, const AxValue *in, AxValue *out
             out_int(out, ax_interval(c));
         return AX_MEMBER_OK;
     }
-    if (IS("ReadOnly") && k == AX_MEMO) {
+    if (AX_EDIT_OPS(c)) {                       /* TCodeEdit's own (ax_code.c) */
+        char s[600] = "";
+        if (AX_EDIT_OPS(c)->prop(c, m, in ? v_str(in) : NULL, s, sizeof(s))) {
+            if (!in)
+                out_str(out, s);
+            return AX_MEMBER_OK;
+        }
+    }
+    if (IS("ReadOnly") && (k == AX_MEMO || k == AX_CODEEDIT)) {
         if (in)
             ax_set_read_only(c, v_bool(in));
         else
             out_bool(out, ax_read_only(c));
         return AX_MEMBER_OK;
     }
-    if (IS("Lines") && (k == AX_MEMO)) {        /* TMemo.Lines: the text, a line each */
+    if (IS("Lines") && (k == AX_MEMO || k == AX_CODEEDIT)) {        /* TMemo.Lines: the text, a line each */
         if (in)
             ax_set_text(c, v_str(in));
         else
@@ -3880,7 +3888,7 @@ static int prop(AxControl *c, const char *m, const NCMember *mem, const AxValue 
         return AX_MEMBER_OK;
     }
 
-    if (IS("WordWrap") && (k == AX_LABEL || k == AX_BUTTON || k == AX_CHECKBOX || k == AX_RADIOBUTTON)) {  /* (A6b; a memo's: kept, the editor's wrapping waits) */
+    if (IS("WordWrap") && (k == AX_LABEL || k == AX_BUTTON || k == AX_CHECKBOX || k == AX_RADIOBUTTON || k == AX_MEMO)) {  /* (A6b; a memo's: Windows's own control wraps) */
         if (in)
             ax_set_word_wrap(c, v_bool(in));
         else

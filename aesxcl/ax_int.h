@@ -88,9 +88,46 @@ struct ax_edit_ops {
     void (*insert)(AxControl *c, const char *s);             /* in the selection's place */
     void (*caret)(AxControl *c, int set, int *x, int *y);    /* from 0 */
     int (*edit)(AxControl *c, int what, int arg);            /* AXE_ */
+    /* its own properties by name (a form file's): VALUE set, or NULL and the value into OUT; 0: it has none so named */
+    int (*prop)(AxControl *c, const char *name, const char *value, char *out, size_t room);
 };
 extern const struct ax_edit_ops *ax_extra_edit;
 void ax_context_menu(AxControl *c, short mx, short my);      /* the right button's, at the AES's place (ax_form.c) */
+/* Windows's own controls over the components (ax_nat_win.c); elsewhere none */
+#ifdef _WIN32
+int ax_nat_kind(const AxControl *c);        /* one of those: ax_nat_sync with each painting */
+void ax_nat_sync(AxControl *c, int shown);
+void ax_nat_drop(AxControl *c);
+void ax_nat_push(AxControl *c);             /* the component changed: shown now, not with the next painting */
+void ax_nat_focus(AxControl *form);         /* the form's focus is another */
+int ax_nat_pointed(AxControl *c, int end);  /* the press is on the control itself, which did it (end: it is over) */
+int ax_nat_nav(AxControl *c, uint16_t key, int ks);      /* the cursor moved by the control: 1 */
+int ax_nat_scroll(AxControl *c, int lines);
+void ax_nat_msg(void);
+int ax_nat_top(AxControl *c);               /* a list's first row shown */
+int ax_nat_take(AxControl *c);              /* a list's rows as the user chose them in the control: 1 others */
+int ax_nat_drop_list(AxControl *c, int on); /* a combo box's list: 1 the control shows (closes) it */
+int ax_nat_dropped(const AxControl *c);
+int ax_nat_drop_key(AxControl *c, uint16_t key);
+int ax_nat_covers(const AxControl *c);      /* it shows, all of it: nothing of the drawing under it is seen */
+#else
+#define ax_nat_covers(c)        0
+#define ax_nat_top(c)           0
+#define ax_nat_take(c)          0
+#define ax_nat_drop_list(c, on) 0
+#define ax_nat_dropped(c)       0
+#define ax_nat_drop_key(c, k)   0
+#define ax_nat_kind(c)          0
+#define ax_nat_sync(c, s)       ((void)0)
+#define ax_nat_drop(c)          ((void)0)
+#define ax_nat_push(c)          ((void)0)
+#define ax_nat_focus(f)         ((void)0)
+#define ax_nat_pointed(c, e)    0
+#define ax_nat_nav(c, k, s)     0
+#define ax_nat_scroll(c, n)     0
+#define ax_nat_msg()            ((void)0)
+#endif
+void ax_edit_done(AxControl *c);            /* its editor's text is another: OnChange */
 #define AX_EDIT_OPS(c) ((c)->kind == AX_CODEEDIT ? ax_extra_edit : NULL)
 /* a message for those components, from the system's side (a native window's news): m[3] the form's window */
 #define AX_WM_NATIVE    0x5A58
@@ -170,6 +207,8 @@ struct AxControl {
     long changes;                   /* edit_x_changes as last seen */
     char *seltext;
     struct ax_undo *undo;           /* (A13) the user's last change of its text: ax_undo.c; NULL none */
+    struct ax_nat *nat;             /* Windows's own control over it (ax_nat.h); NULL AESXCL's drawing alone */
+    int nat_news;                   /* what that control has to tell (AXG_*) */
     int want_sel, want_len;         /* (A13 V3) its selection, in characters, until it has an editor */
     /* A3: a self-drawn component */
     const struct ax_class *cls;
@@ -400,6 +439,7 @@ int ax_ctl_font_size(const AxControl *c);
 int ax_ctl_font_style(const AxControl *c);
 void ax_ctl_set_color(AxControl *c, uint32_t color);
 uint32_t ax_ctl_color(const AxControl *c);
+uint32_t ax_ctl_ink(const AxControl *c);
 int ax_effectively_enabled(const AxControl *c);
 int ax_effectively_visible(const AxControl *c);
 void ax_fire(AxControl *c, int ev);         /* a notify event */
@@ -580,6 +620,9 @@ int ax_drop_list(AxControl *c, struct listdata *d, int x, int y, int w, int h);
 const char *ax_lv_text(const AxControl *c, int i);     /* an OwnerData list's: asked for */
 int ax_lv_item_at(const AxControl *c, int x, int y);
 int ax_list_choose(AxControl *c, struct listdata *d, int i, int ks, int toggle);   /* the user's: 1 changed */
+void ax_combo_pick(AxControl *c, int i);     /* the user's choice in its list */
+/* OnDrawItem's picture of a row (malloc'd; NULL: it draws none) */
+uint32_t *ax_list_row_image(AxControl *c, int i, int x, int y, int w, int h, int state, int *pw, int *ph);
 
 /* ax_dates.c, ax_dialogs.c, ax_actions.c (A3d) */
 extern const struct ax_class ax_calendar_class, ax_picker_class;

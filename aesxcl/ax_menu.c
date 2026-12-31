@@ -664,6 +664,8 @@ void ax_set_popup_menu(AxControl *c, AxControl *popup)
         c->popup = popup && popup->kind == AX_POPUPMENU ? popup : NULL;
 }
 
+AxControl *ax_popup_menu(const AxControl *c) { return c ? c->popup : NULL; }
+
 /* a bar's menu shown as a pop-up: its own tree gone, the bar's made again (the items are its objects) */
 static void popup_done(AxControl *menu)
 {

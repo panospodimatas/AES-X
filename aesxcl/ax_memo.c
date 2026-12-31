@@ -30,7 +30,7 @@ static void memo_init(AxControl *c)
     d->sb.vert = 1, d->sb.small = 1;
     d->mode_set = d->h_set = -1;
     c->ud = d;
-    c->tab_stop = 1;
+    c->tab_stop = 1, c->word_wrap = 1;
     c->width = 185, c->height = 89;
     c->ebuf = calloc(1, AX_MEMO_ROOM);
     c->xe = edit_create();
@@ -125,6 +125,8 @@ static void follow_sb(AxControl *c, struct memodata *d)
 static void memo_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
 {
     struct memodata *d = c->ud;
+    if (ax_nat_pointed(c, ev == AXM_UP))
+        return;                             /* (Windows's own control: it selects) */
     place(c, d);
     if (ev == AXM_DOWN && d->sb_on && ax_sb_hit(&d->sb, x, y))
         d->sb_drag = 1;
@@ -141,6 +143,7 @@ static void memo_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
     ax_abs_xy(c, &ax, &ay);
     edit_x_point(d->pt, 0, c->form->f->whandle, (short)(ax + x), (short)(ay + y),
                  (short)(ev == AXM_HOLD || (ks & AX_SSSHIFT)), (short)(ev == AXM_DOWN && clicks >= 2));
+    ax_nat_push(c);
     if (d->sb_on)
         ax_invalidate(c);                   /* (the scroll bar follows a drag past the edge) */
 }
@@ -157,7 +160,7 @@ static int memo_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
     if (scan == 0x01)
         return 0;
     place(c, d);
-    if (ax_undo_key(c, key, ks))
+    if (ax_nat_nav(c, key, ks) || ax_undo_key(c, key, ks))
         return 1;
     EVNT ev;
     memset(&ev, 0, sizeof(ev));
@@ -173,8 +176,10 @@ static int memo_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
         c->changes = n;
         ax_case_fix(c);
         ax_undo_after(c);
+        ax_nat_push(c);
         ax_fire(c, EV_CHANGE);
-    }
+    } else
+        ax_nat_push(c);
     if (d->sb_on)
         ax_invalidate(c);
     return 1;
@@ -184,6 +189,8 @@ static void memo_wheel(AxControl *c, int lines, int ks)
 {
     (void)ks;
     struct memodata *d = c->ud;
+    if (ax_nat_scroll(c, lines))
+        return;
     place(c, d);
     edit_scroll(d->pt, 0, 0, lines, 0);
     ax_invalidate(c);
@@ -280,6 +287,25 @@ void ax_append_text(AxControl *c, const char *s)
         c->changes = edit_x_changes(d->pt, 0);
     }
     ax_invalidate(c);
+}
+
+int ax_memo_add(AxControl *c, const char *s)
+{
+    if (!md(c))
+        return -1;
+    int at = ax_memo_line_count(c);
+    size_t n = strlen(c->ebuf), k = strlen(s ? s : "");
+    char *t = malloc(k + 3), *p = t;
+    if (n && c->ebuf[n - 1] != '\n')
+        *p++ = '\n';
+    memcpy(p, s ? s : "", k), p += k;
+    if (!k)                                 /* (an empty last line: its end alone says it is there) */
+        *p++ = '\n';
+    *p = 0;
+    ax_append_text(c, t);
+    free(t);
+    ax_fire(c, EV_CHANGE);
+    return at;
 }
 
 int ax_memo_line_count(AxControl *c)

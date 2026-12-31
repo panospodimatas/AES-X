@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <strings.h>
 #include "ax_int.h"
 #include "axcode.h"
 #include "ax_code_int.h"
@@ -503,7 +504,8 @@ static int edit_do(AxControl *c, int what, int arg)
     return what == AXE_UNDO ? could : (int)r;
 }
 
-static const struct ax_edit_ops code_ops = { sel_get, sel_set, sel_str, sel_insert, caret_at, edit_do };
+static int code_prop(AxControl *c, const char *name, const char *value, char *out, size_t room);
+static const struct ax_edit_ops code_ops = { sel_get, sel_set, sel_str, sel_insert, caret_at, edit_do, code_prop };
 
 static const char *code_get_text(AxControl *c)
 {
@@ -517,6 +519,53 @@ static const char *code_get_text(AxControl *c)
 }
 
 /* its font or colours changed (B14a): styled again, the text coloured again, drawn again */
+static int is_true(const char *s)
+{
+    return !strcasecmp(s, "true") || !strcmp(s, "1") || !strcmp(s, "-1");
+}
+
+/* Language by the unit CodeEdit's names or its number, ColorScheme, TabWidth, UseTabs, WindowBars */
+static int code_prop(AxControl *c, const char *name, const char *value, char *out, size_t room)
+{
+    static const char *const langs[] = { "lgText", "lgC", "lgCPP", "lgPascal", "lgBasic", "lgForm" };   /* (AX_LANG_'s order) */
+    const int n = (int)(sizeof(langs) / sizeof(langs[0]));
+    if (!strcasecmp(name, "Language")) {
+        if (!value) {
+            int l = ax_code_language(c);
+            snprintf(out, room, "%s", langs[l >= 0 && l < n ? l : 0]);
+            return 1;
+        }
+        int l = atoi(value);
+        for (int i = 0; i < n; i++)
+            if (!strcasecmp(value, langs[i]))
+                l = i;
+        ax_code_set_language(c, l >= 0 && l < n ? l : 0);
+    } else if (!strcasecmp(name, "ColorScheme")) {
+        if (value)
+            ax_code_set_colors(c, value);
+        else
+            snprintf(out, room, "%s", ax_code_colors(c));
+    } else if (!strcasecmp(name, "WindowBars")) {
+        if (value)
+            ax_code_set_window_bars(c, is_true(value));
+        else
+            snprintf(out, room, "%s", ax_code_window_bars(c) ? "True" : "False");
+    } else if (!strcasecmp(name, "UseTabs")) {
+        if (value)
+            S(SCI_SETUSETABS, is_true(value), 0);
+        else
+            snprintf(out, room, "%s", S(SCI_GETUSETABS, 0, 0) ? "True" : "False");
+    } else if (!strcasecmp(name, "TabWidth")) {
+        int w = value ? atoi(value) : 0;
+        if (value)
+            S(SCI_SETTABWIDTH, w > 0 ? w : 1, 0), S(SCI_SETINDENT, w > 0 ? w : 1, 0);
+        else
+            snprintf(out, room, "%d", (int)S(SCI_GETTABWIDTH, 0, 0));
+    } else
+        return 0;
+    return 1;
+}
+
 static void restyle(AxControl *c)
 {
     struct codedata *d = cd(c);

@@ -1061,6 +1061,7 @@ void *npg_menu_wrap(void *menu, int32_t index, void *obj)
 
 void *npg_obj(void *ctl) { return i_obj(ctl); }
 
+void *npg_popup_of(void *control) { return i_obj(ax_popup_menu(control)); }
 void *npg_popup_control(void *menu) { return i_obj(ax_popup_control(menu)); }
 
 void npg_action_out(void *action)

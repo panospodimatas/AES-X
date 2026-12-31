@@ -1,0 +1,28 @@
+click One 1: 1
+click One 2: 2
+click One 1: 1
+click Many 1: 1
+click Many 2: 2
+click Many 2: 2
+click Checks 1: 1
+check 1 TRUE
+check 1 FALSE
+drop Fixed
+change Fixed "one" 0
+select Fixed 0
+up Fixed 0
+change Fixed "two" 1
+select Fixed 1
+drop Off
+up Off 1
+drop Typed
+change Typed "two" 1
+select Typed 1
+change Typed "three" 2
+select Typed 2
+change Typed "four" 3
+select Typed 3
+up Typed 3
+change Typed "Ελληνικά é" 4
+select Typed 4
+1 2 1 1 1 "Ελληνικά é"

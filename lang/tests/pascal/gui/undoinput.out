@@ -25,7 +25,7 @@
  memo: "fi/new/rst/second" 7,0 TRUE
  action TRUE
  its action: "first/second" 2,0 TRUE
- a line added: "first/second/third" 0,0 FALSE
+ a line added: "first/second/third" 18,0 FALSE
  action FALSE
 two 1
 twox -1

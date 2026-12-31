@@ -443,6 +443,7 @@ void ax_set_want_tabs(AxControl *c, int on);
 int ax_want_returns(const AxControl *c);
 void ax_set_want_returns(AxControl *c, int on);     /* (True by default) */
 void ax_append_text(AxControl *c, const char *s);   /* at the end, the cursor after it and shown; no OnChange */
+int ax_memo_add(AxControl *c, const char *s);       /* Lines.Add: a line at the end, shown; OnChange; its number */
 
 /* ---- a scroll bar ------------------------------------------------------------------------------------- */
 
@@ -1238,11 +1239,17 @@ uint32_t *ax_decode_picture(const void *data, int size, int *width, int *height)
 void ax_set_interval(AxControl *c, int ms);         /* 1000 by default; Enabled starts and stops it */
 int ax_interval(const AxControl *c);
 
+/* Windows's own controls (its edit field, ...) for the components that have one there, as each shows: 0 AESXCL's
+ * drawing instead, 1 those, -1 as it is; it answers what it was.  Before the forms show.  (The environment's
+ * AESXCL_DRAWN=1: 0.)  Elsewhere always 0. */
+int ax_native_controls(int on);
+
 /* ---- menus: TMainMenu, TPopupMenu and their TMenuItems (children: ax_create(AX_MENUITEM, menu, ...)) ------ */
 
 void ax_set_menu(AxControl *form, AxControl *main_menu);    /* a form's Menu */
 AxControl *ax_menu(const AxControl *form);
 void ax_set_popup_menu(AxControl *c, AxControl *popup);     /* a control's PopupMenu: the right button shows it */
+AxControl *ax_popup_menu(const AxControl *c);
 void ax_set_short_cut(AxControl *item, const char *keys);   /* "Ctrl+O", "Shift+F5", "Alt+X", "Del"... */
 const char *ax_short_cut(const AxControl *item);
 int ax_radio_item(const AxControl *item);

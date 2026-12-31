@@ -303,6 +303,8 @@ type
   private
     FControl: TControl;
     FList: TStringList;
+    { the text FList is of }
+    FLoaded: string;
     procedure Load;
     procedure Store;
   protected
@@ -314,6 +316,7 @@ type
   public
     constructor Create(AControl: TControl);
     destructor Destroy; override;
+    function Add(const S: string): Integer; override;
     procedure Clear; override;
     procedure Delete(Index: Integer); override;
     procedure Insert(Index: Integer; const S: string); override;
@@ -395,6 +398,7 @@ implementation
 
 procedure ax_set_read_only(C: Pointer; AOn: Integer); cdecl; external;
 function ax_read_only(C: Pointer): Integer; cdecl; external;
+function ax_memo_add(C: Pointer; S: PAnsiChar): Integer; cdecl; external;
 procedure ax_set_max_length(C: Pointer; N: Integer); cdecl; external;
 procedure ax_set_password_char(C: Pointer; Ch: Cardinal); cdecl; external;
 procedure ax_set_sel_start(C: Pointer; N: Integer); cdecl; external;
@@ -1117,14 +1121,39 @@ begin
 end;
 
 procedure TNPMemoLines.Load;
+var
+  T: string;
 begin
-  FList.Text := TMemo(FControl).Text;
+  T := TMemo(FControl).Text;
+  if T = FLoaded then
+    Exit;
+  FList.Text := T;
+  FLoaded := T;
+end;
+
+{ at the end, the text before it left as it is }
+function TNPMemoLines.Add(const S: string): Integer;
+begin
+  if (Pos(#10, S) > 0) or (Pos(#13, S) > 0) then
+    Exit(inherited Add(S));
+  if FControl is TMemo then
+    TMemo(FControl).FSetting := True;
+  try
+    Result := ax_memo_add(FControl.NPHandle, PAnsiChar(AnsiString(S)));
+  finally
+    if FControl is TMemo then
+    begin
+      TMemo(FControl).FSetting := False;
+      TMemo(FControl).FModified := False;
+    end;
+  end;
 end;
 
 procedure TNPMemoLines.Store;
 var
   S: string;
 begin
+  FLoaded := #0;
   { no line end after the last line, unless it is empty: it would be lost }
   S := FList.Text;
   if (FList.Count > 0) and (FList[FList.Count - 1] <> '') then

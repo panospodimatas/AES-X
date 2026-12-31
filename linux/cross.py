@@ -58,7 +58,7 @@ TARGETS = {     # NAME: its triple (AESBuilder's targets\NAME.ini)
 BUILDROOT = {'linux-riscv32': ('~/br-rv32/buildroot-2026.11/output', 'riscv32-buildroot-linux-gnu')}
 MULTIARCH = {'linux-x64': 'x86_64-linux-gnu', 'linux-x32': 'i386-linux-gnu', 'linux-arm64': 'aarch64-linux-gnu',
              'linux-arm32': 'arm-linux-gnueabihf', 'linux-riscv64': 'riscv64-linux-gnu'}     # (Debian's library folders, /usr/lib/TRIPLET)
-HEADERS = ('aesxcl.h', 'aesxcl.hpp', 'aesxcl_comp.hpp', 'vcl.h', 'form/xfm.h', 'posix/tchar.h')
+HEADERS = ('aesxcl.h', 'axcode.h', 'aesxcl.hpp', 'aesxcl_comp.hpp', 'vcl.h', 'form/xfm.h', 'posix/tchar.h')
 DEMOS = ('form1', 'lists', 'layout', 'views', 'tools', 'bars', 'dates', 'canvas', 'paint', 'fonts', 'lang', 'desc',
          'rsc', 'print', 'order')
 
@@ -119,7 +119,7 @@ class Target:
             self.inc += ['-isystem', e + '/include']
         if self.bsd:    # (L6: what the BSDs lack of Linux, linux/bsd_compat.h)
             self.inc += ['-include', 'linux/bsd_compat.h']
-        self.libs = ['-lcairo', '-lfreetype', '-lfribidi', '-lX11', '-lXext', '-lm']
+        self.libs = ['-lcairo', '-lfreetype', '-lfontconfig', '-lfribidi', '-lX11', '-lXext', '-lm']
         self.ldpath = ['-L' + self.guilib, '-Wl,-rpath-link,' + self.guilib]
         self.cxxlib = []
         if self.freebsd:    # (sysroot-extra's lib: libstdthreads and the rest, every FreeBSD's)
@@ -186,6 +186,22 @@ class Target:
             die('%s: link failed: %s\n%s' % (self.name, out, r.stdout + r.stderr))
         os.remove(rsp)
 
+    def sci(self):
+        """Scintilla's and Lexilla's include folders and switches"""
+        s = ['-Isci/scintilla/include', '-Isci/scintilla/src', '-Isci/lexilla/include', '-Isci/lexilla/lexlib']
+        if self.name == 'netbsd-arm32':     # (its ptrdiff_t a 32-bit long, not int: Scintilla's own switch, Haiku's)
+            s.append('-DPTRDIFF_DOESNT_ALIAS_INT')
+        return s
+
+    def code(self):
+        """TCodeEdit in the library: its C, and Scintilla with the lexers it has -- hidden (a program may have a
+        Scintilla of its own, as Notepad)"""
+        lex = ['sci/lexilla/lexers/%s.cxx' % n for n in ('LexCPP', 'LexNull') + build.CODELEXERS]
+        return (self.compile('code', ['aesxcl/ax_code.c', 'aesxcl/ax_code_ot.c'], self.axinc() + self.sci()) +
+                self.compile('codesci', files('sci/scintilla/src/*.cxx') + files('sci/lexilla/lexlib/*.cxx') + lex +
+                             files('aesxcl/*.cxx'), self.axinc() + self.sci() +
+                             ['-fvisibility=hidden', '-fvisibility-inlines-hidden', '-g0']))
+
     def library(self):
         """targets\\NAME: include\\aesxcl, lib\\libaesxcl.so, fonts"""
         vdi = self.compile('vdi', files('src/lib/vdi/*.c', '/vdiprint.c', '/meta.c') +
@@ -194,7 +210,7 @@ class Target:
                            ['linux/aes_x11.c', 'linux/look_x11.c', 'linux/portal_x11.c'] +
                            ([os.path.join(build.REPO, 'linux', 'nointl.c')] if self.name in NOINTL else []))
         xcl = self.compile('xcl', files('aesxcl/*.c', '_win.c', '/ax_code.c', '/ax_code_ot.c') + files('aesxcl/ncomp/*.c') +
-                           files('aesxcl/form/*.c') + files('aesxcl/cpp/*.cpp'), self.axinc())
+                           files('aesxcl/form/*.c') + files('aesxcl/cpp/*.cpp'), self.axinc()) + self.code()
         shutil.rmtree(self.sdk, ignore_errors=True)
         so = os.path.join(self.sdk, 'lib', 'libaesxcl.so')
         self.link(vdi + aes + xcl, so, ['-shared', '-Wl,-soname,libaesxcl.so', '-Wl,-z,relro,-z,now'] + self.ldpath +
@@ -284,13 +300,10 @@ class Target:
         prog('demo_axfolder', ['web/axfolder.c'], 'demos/axfolder', self.axinc())
         prog('demo_cppdemo', ['aesxcl/demo/cpp/Project1.cpp', 'aesxcl/demo/cpp/Unit1.cpp'], 'demos/axcppdemo',
              self.axinc())
-        # GemX's Notepad (L5): Scintilla and Lexilla in it (not the SDK's), fontconfig for its Scintilla platform
-        sci = ['-Isci/scintilla/include', '-Isci/scintilla/src', '-Isci/lexilla/include', '-Isci/lexilla/lexlib']
-        if self.name == 'netbsd-arm32':     # (its ptrdiff_t a 32-bit long, not int: Scintilla's own switch, Haiku's)
-            sci.append('-DPTRDIFF_DOESNT_ALIAS_INT')
+        # GemX's Notepad (L5): Scintilla and Lexilla in it (not the SDK's: hidden there)
+        sci = self.sci()
         sciobjs = self.compile('sci', files('sci/scintilla/src/*.cxx') + files('sci/lexilla/lexlib/*.cxx') +
-                               files('sci/lexilla/lexers/*.cxx'), self.axinc() + sci)
-        use.append('-lfontconfig')
+                               ['sci/lexilla/lexers/%s.cxx' % n for n in build.LEXERS], self.axinc() + sci)
         prog('notepad', files('apps/notepad/*.c') + files('apps/notepad/*.cxx'), 'apps/Notepad.gbx/Notepad',
              self.axinc() + sci, '../..', sciobjs)
         np = os.path.join(self.out, 'apps', 'Notepad.gbx')

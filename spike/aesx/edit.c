@@ -422,7 +422,9 @@ static int key(XEDITINFO *e, short k, short ks, long *err)
         char b[4];
         int n = u < 0x80 ? (b[0] = (char)u, 1)
               : u < 0x800 ? (b[0] = (char)(0xC0 | u >> 6), b[1] = (char)(0x80 | (u & 0x3F)), 2)
-              : (b[0] = (char)(0xE0 | u >> 12), b[1] = (char)(0x80 | (u >> 6 & 0x3F)), b[2] = (char)(0x80 | (u & 0x3F)), 3);
+              : u < 0x10000 ? (b[0] = (char)(0xE0 | u >> 12), b[1] = (char)(0x80 | (u >> 6 & 0x3F)), b[2] = (char)(0x80 | (u & 0x3F)), 3)
+              : (b[0] = (char)(0xF0 | u >> 18), b[1] = (char)(0x80 | (u >> 12 & 0x3F)), b[2] = (char)(0x80 | (u >> 6 & 0x3F)),
+                 b[3] = (char)(0x80 | (u & 0x3F)), 4);
         if (!insert(e, b, n))
             *err = EDIT_ERANGE;
         return 1;

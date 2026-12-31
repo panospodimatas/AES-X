@@ -248,6 +248,7 @@ static void free_one(AxControl *c)
         g_free_hook(c);
     if (c->kind == AX_ACTION)
         ax_action_gone(c);
+    ax_nat_drop(c);
     if (c->cls && c->cls->fini)
         c->cls->fini(c);
     if (c->kind >= AX_OPENDIALOG)
@@ -1467,7 +1468,7 @@ void ax_edit_seen(AxControl *c)
         *(c->kind == AX_COMBOBOX ? ax_combo_changes(c) : &c->changes) = edit_x_changes(t, o);
 }
 
-static void after_edit(AxControl *c)
+void ax_edit_done(AxControl *c)
 {
     short o; OBJECT *t = edit_tree(c, &o);
     if (!t)
@@ -1477,6 +1478,7 @@ static void after_edit(AxControl *c)
         *last = n;
         ax_case_fix(c);
         ax_undo_after(c);
+        ax_nat_push(c);
         ax_fire(c, EV_CHANGE);
     }
 }
@@ -1488,7 +1490,7 @@ void ax_type_text(AxControl *c, const char *s)
     if (t && !c->read_only) {
         ax_undo_before(c);
         edit_x_insert(t, o, c->form->f->whandle, s);
-        after_edit(c);
+        ax_edit_done(c);
     }
 }
 
@@ -1505,7 +1507,7 @@ void ax_set_sel_text(AxControl *c, const char *s)
         return;
     if (t) {
         edit_x_insert(t, o, c->form->f->whandle, s);
-        after_edit(c);
+        ax_edit_done(c);
         return;
     }
     int at, n;                              /* no editor yet: in the text itself, the cursor after it */
@@ -1571,7 +1573,7 @@ void ax_cut_to_clipboard(AxControl *c)
     if (t) {
         ax_undo_before(c);
         edit_x_cut(t, o, c->form->f->whandle);
-        after_edit(c);
+        ax_edit_done(c);
     } else if (AX_EDIT_OPS(c)) {
         AX_EDIT_OPS(c)->edit(c, AXE_CUT, 0);
     }
@@ -1583,7 +1585,7 @@ void ax_paste_from_clipboard(AxControl *c)
     if (t) {
         ax_undo_before(c);
         edit_x_paste(t, o, c->form->f->whandle);
-        after_edit(c);
+        ax_edit_done(c);
     } else if (AX_EDIT_OPS(c)) {
         AX_EDIT_OPS(c)->edit(c, AXE_PASTE, 0);
     }
@@ -1609,6 +1611,11 @@ void ax_set_auto_size(AxControl *c, int on)
 }
 void ax_set_word_wrap(AxControl *c, int on)
 {
+    if (c->kind == AX_MEMO) {               /* (Windows's control: ax_nat_win.c; the AES's editor has none yet) */
+        c->word_wrap = on != 0;
+        ax_changed(c);
+        return;
+    }
     if ((c->kind != AX_LABEL && c->kind != AX_BUTTON && c->kind != AX_CHECKBOX && c->kind != AX_RADIOBUTTON) ||
         (on != 0) == c->word_wrap)
         return;
@@ -1617,6 +1624,13 @@ void ax_set_word_wrap(AxControl *c, int on)
         c->form->f->dirty = 1;              /* (its object another kind: the tree again) */
     ax_changed(c);
 }
+#ifndef _WIN32
+int ax_native_controls(int on)
+{
+    (void)on;
+    return 0;
+}
+#endif
 int ax_word_wrap(const AxControl *c) { return c->word_wrap; }
 int ax_auto_size(const AxControl *c) { return c->auto_size; }
 void ax_set_focus_control(AxControl *label, AxControl *c) { label->focus_control = c; }

@@ -26,6 +26,7 @@ SRC = os.path.join(TOP, 'stage')
 PKG = os.environ.get('AXL_PKG', r'D:\claudelocal\gemx\src\pkg')     # GemX's unpacked sources (its tools\pkg.py)
 LEXERS = ('LexCPP', 'LexMarkdown', 'LexPython', 'LexMake', 'LexProps', 'LexBash', 'LexBatch', 'LexDiff', 'LexAsm',
           'LexNull')                    # (Notepad's: GemX's tools\axnotepad.py's, as web\build.py's)
+CODELEXERS = ('LexPascal', 'LexVB')     # (TCodeEdit's besides: aesxcl\ax_code_lex.cxx)
 FONTS = ('UNIFONT.OTF', 'NOTOSANS.TTF', 'NOTOSANB.TTF', 'FIRACODE.TTF', 'FIRACODB.TTF',
          'OFL-UNIFONT.TXT', 'OFL-NOTO.TXT', 'OFL-FIRA.TXT')
 COMPAT = ('osbind.h', 'mintbind.h', 'sound.h')  # spike\compat's TOS headers: the calls linux\tos_posix.c makes;
@@ -164,7 +165,7 @@ def vendor():
     for d in ('include', 'lexlib'):
         shutil.copytree(os.path.join(lex, d), os.path.join(SRC, 'sci', 'lexilla', d))
     os.makedirs(os.path.join(SRC, 'sci', 'lexilla', 'lexers'))
-    for n in LEXERS:
+    for n in LEXERS + CODELEXERS:
         shutil.copy(os.path.join(lex, 'lexers', n + '.cxx'), os.path.join(SRC, 'sci', 'lexilla', 'lexers', n + '.cxx'))
     os.makedirs(os.path.join(SRC, 'fonts'))
     for n in FONTS:

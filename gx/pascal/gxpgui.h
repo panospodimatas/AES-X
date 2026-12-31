@@ -116,6 +116,7 @@ void npg_drop(void *ctl);
 void npg_action_out(void *action);          /* out of its list, in none */
 void npg_menu_out(void *item);              /* out of its menu, in none */
 void *npg_obj(void *ctl);                   /* its object; NULL: none */
+void *npg_popup_of(void *control);
 void *npg_popup_control(void *menu);        /* the object of the control it is shown for */
 void *npg_menu_child(void *menu, int32_t index);        /* its item's object; NULL: it has none (npg_menu_wrap) */
 int32_t npg_menu_count(void *menu);

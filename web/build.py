@@ -50,7 +50,7 @@ DEPLIBS = ['-lcairo', '-lpixman-1', '-lfreetype', '-lpng16', '-lz', '-lfribidi']
 CFLAGS = ['-O2', '-g0', '-std=gnu11', '-D_GNU_SOURCE', '-w']
 CXXFLAGS = ['-O2', '-g0', '-std=c++17', '-D_GNU_SOURCE', '-fdeclspec', '-w']
 AX = os.path.join(REPO, 'aesxcl')
-AX_SKIP = ('ax_code.c', 'ax_code_ot.c')  # TCodeEdit: Scintilla (GemX's A7c; the web's later)
+AX_SKIP = ('ax_code.c', 'ax_code_ot.c')  # TCodeEdit: with Scintilla's headers (code_sources)
 AX_INC = ['-I' + AX] + ['-I' + os.path.join(AX, d) for d in ('form', 'ncomp', 'posix')]
 # AESXCL's demos (GemX's tools\aesxcl.py DEMOS; cppdemo the C++Builder project demo\cpp): NAME -> (sources, the files
 # it reads, preloaded: (host path, the page's path))
@@ -71,7 +71,8 @@ DEMOS['axfolder'] = ([os.path.join(HERE, 'axfolder.c')], ((os.path.join(AX, 'dem
 # name (the bundle's, NAME.gbx\NAME.prg) and whether it is Notepad's kind (Scintilla, Lexilla: tools\axnotepad.py)
 APPS = {'notepad': ('Notepad', True)}
 LEXERS = ['LexCPP', 'LexMarkdown', 'LexPython', 'LexMake', 'LexProps', 'LexBash', 'LexBatch', 'LexDiff', 'LexAsm',
-          'LexNull']                    # (tools\axnotepad.py's)
+          'LexNull',                    # (tools\axnotepad.py's)
+          'LexPascal', 'LexVB']         # (and TCodeEdit's: aesxcl\ax_code_lex.cxx)
 SCI_FLAGS = ['-DPTRDIFF_DOESNT_ALIAS_INT']      # (WebAssembly's ptrdiff_t: a long as wide as an int, RunStyles.cxx's case)
 
 
@@ -294,7 +295,7 @@ def sci_library(env):
     srcs += [os.path.join(lex, 'lexlib', f) for f in sorted(os.listdir(os.path.join(lex, 'lexlib'))) if f.endswith('.cxx')]
     srcs += [os.path.join(lex, 'lexers', l + '.cxx') for l in LEXERS]
     lib = os.path.join(OUT, 'lib', 'libaxsci.a')
-    if os.path.exists(lib) and os.path.getmtime(lib) > max(os.path.getmtime(s) for s in srcs):
+    if os.path.exists(lib) and os.path.getmtime(lib) > max(os.path.getmtime(s) for s in srcs + [os.path.abspath(__file__)]):
         return lib
     od = os.path.join(OBJ, 'libaxsci')
     os.makedirs(od, exist_ok=True)
@@ -313,6 +314,11 @@ def sci_library(env):
         die('emar libaxsci')
     print('build: %s (%d objects)' % (lib, len(objs)))
     return lib
+
+
+def code_sources():
+    """TCodeEdit's (its Scintilla: libaxsci), taken by a program that has one"""
+    return [(os.path.join(AX, n), sci_includes()) for n in AX_SKIP + ('ax_code_sci.cxx', 'ax_code_plat.cxx', 'ax_code_lex.cxx')]
 
 
 def sci_includes():
@@ -407,10 +413,10 @@ def main(argv):
                  cfiles(os.path.join(AX, 'ncomp')) + cfiles(os.path.join(AX, 'form')) +
                  [os.path.join(AX, 'cpp', f) for f in sorted(os.listdir(os.path.join(AX, 'cpp'))) if f.endswith('.cpp')] +
                  [os.path.join(HERE, 'files_web.c')],     # (W4: its Open and Save dialogs, the browser's)
-                 AX_INC)
+                 AX_INC, code_sources())
     if not only:
         gx_libraries(env)
-    sci = sci_library(env) if not only or any(APPS[a][1] for a in only if a in APPS) else None
+    sci = sci_library(env)                  # (TCodeEdit's and Notepad's)
     with concurrent.futures.ThreadPoolExecutor(4) as pool:     # (a page's link, ASYNCIFY's, is most of a minute)
         jobs = [pool.submit(page, n, srcs, [ax, aes, vdi], fd, env, AX_INC, files)
                 for n, (srcs, files) in sorted(DEMOS.items()) if not only or n in only]

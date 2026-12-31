@@ -830,6 +830,10 @@ int aesw_set_window_state(int h, int state)
  * is on the AES's screen) and keeps it at its control's place.  Its keys are its own, except those it gives the AES
  * (aesw_child_keys: a menu's shortcut, F-keys, Escape), which go to the AES window as if typed there. */
 int (*aesw_child_keys)(void *hwnd, unsigned vk, int ks);
+/* the native window that has an AES window's keys (its HWND; NULL: the AES itself), asked as it gets them */
+void *(*aesw_focus_child)(int wh);
+static int g_child_mouse;                   /* the mouse message is a native window's, its own too (aesw_child_mouse) */
+static int g_inj_now;                       /* a step of AESW_INJECT is at work: its messages are not the real mouse's */
 
 void *aesw_window_hwnd(int wh, short *wx, short *wy)
 {
@@ -846,6 +850,26 @@ void *aesw_window_hwnd(int wh, short *wx, short *wy)
 void aesw_post(short type, int wh, short a, short b, short c, short d)
 {
     post_msg(type, wh, (struct rect){ a, b, c, d });
+}
+
+static int scripted(void);
+/* the real mouse is not a scripted program's (AESW_INJECT) */
+int aesw_mouse_off(void) { return scripted() && !g_inj_now; }
+
+/* the mouse on a native window: the AES's too (its events, the mouse's place), the capture and the focus stay there */
+void aesw_child_mouse(void *child, unsigned m, uintptr_t wp, intptr_t lp)
+{
+    HWND root = GetAncestor((HWND)child, GA_ROOT);
+    if (!root || root == (HWND)child)
+        return;
+    if (m != WM_MOUSEWHEEL && m != WM_MOUSEHWHEEL) {
+        POINT p = { (short)LOWORD(lp), (short)HIWORD(lp) };
+        MapWindowPoints((HWND)child, root, &p, 1);
+        lp = MAKELPARAM(p.x, p.y);
+    }
+    g_child_mouse++;
+    SendMessageW(root, m, wp, lp);
+    g_child_mouse--;
 }
 
 /* a key for a native child: 1 when the AES should have it (the message retargeted to the AES window) */
@@ -898,7 +922,7 @@ static int scripted(void)
 static LRESULT CALLBACK wproc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
 {
     int h = hwnd_handle(hw);
-    if (scripted() && ((m >= WM_MOUSEMOVE && m <= WM_MBUTTONDBLCLK) || m == WM_MOUSEWHEEL || m == WM_MOUSEHWHEEL))
+    if (scripted() && !g_child_mouse && ((m >= WM_MOUSEMOVE && m <= WM_MBUTTONDBLCLK) || m == WM_MOUSEWHEEL || m == WM_MOUSEHWHEEL))
         return 0;
     switch (m) {
     case WM_ERASEBKGND:
@@ -956,7 +980,15 @@ static LRESULT CALLBACK wproc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
             order_top(h);
             post_msg(AM_NEWTOP, h, (struct rect){ 0, 0, 0, 0 });
         }
+        if (LOWORD(wp) != WA_INACTIVE && win_ok(h) && aesw_focus_child && aesw_focus_child(h))
+            SetFocus((HWND)aesw_focus_child(h));
         return 0;
+    case WM_SETFOCUS: {
+        HWND ch = aesw_focus_child && win_ok(h) ? (HWND)aesw_focus_child(h) : NULL;
+        if (ch)
+            SetFocus(ch);
+        return 0;
+    }
     case WM_SIZE:
         if (win_ok(h) && W[h].open && wp != SIZE_MINIMIZED) {
             struct rect *told = &W[h].told;
@@ -989,18 +1021,20 @@ static LRESULT CALLBACK wproc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
         }
         return 0;
     case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK:
-        if (GetFocus() != hw && IsChild(hw, GetFocus()))
+        if (!g_child_mouse && GetFocus() != hw && IsChild(hw, GetFocus()))
             SetFocus(hw);                   /* a click beside a native component: the keys the AES's again */
         mouse_at(hw, lp);
-        SetCapture(hw);
+        if (!g_child_mouse)
+            SetCapture(hw);
         g_mb |= 1;
         post_button(g_mb, (short)(m == WM_LBUTTONDBLCLK ? 2 : 1));   /* GEM's clicks: 2 the second of a double click */
         return 0;
     case WM_RBUTTONDOWN: case WM_RBUTTONDBLCLK:
-        if (GetFocus() != hw && IsChild(hw, GetFocus()))
+        if (!g_child_mouse && GetFocus() != hw && IsChild(hw, GetFocus()))
             SetFocus(hw);
         mouse_at(hw, lp);
-        SetCapture(hw);
+        if (!g_child_mouse)
+            SetCapture(hw);
         g_mb |= 2;
         post_button(g_mb, 1);
         return 0;
@@ -1008,14 +1042,14 @@ static LRESULT CALLBACK wproc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
         mouse_at(hw, lp);
         g_mb &= ~1;
         post_button(g_mb, 1);
-        if (!g_mb)
+        if (!g_mb && !g_child_mouse)
             ReleaseCapture();
         return 0;
     case WM_RBUTTONUP:
         mouse_at(hw, lp);
         g_mb &= ~2;
         post_button(g_mb, 1);
-        if (!g_mb)
+        if (!g_mb && !g_child_mouse)
             ReleaseCapture();
         return 0;
     case WM_MOUSEMOVE:
@@ -1048,8 +1082,17 @@ static LRESULT CALLBACK wproc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
     case WM_CHAR: case WM_SYSCHAR: {
         unsigned scan = (unsigned)(lp >> 16) & 0xFF;
         uint32_t uc = (uint32_t)wp;
-        if (uc >= 0xD800 && uc < 0xE000)
-            return 0;                       /* surrogates: not yet */
+        static uint32_t high;               /* a character in two halves (an emoji): one */
+        if (uc >= 0xD800 && uc < 0xDC00) {
+            high = uc;
+            return 0;
+        }
+        if (uc >= 0xDC00 && uc < 0xE000) {
+            if (!high)
+                return 0;
+            uc = 0x10000 + ((high - 0xD800) << 10) + (uc - 0xDC00);
+        }
+        high = 0;
         post_key((uint16_t)(scan << 8 | (uc < 0x80 ? uc : 0x7F)), uc);
         return 0;
     }
@@ -1963,7 +2006,7 @@ static HWND inj_focus(void)
     return c;
 }
 
-static void inject_tick(void)
+static void inject_step(void)
 {    if (!inj_at) {
         const char *e = getenv("AESW_INJECT");
         if (!e || !*e)
@@ -2070,6 +2113,14 @@ again:;
         HWND f = inj_focus();
         for (int k = 0; f && k < n - 1; k++)
             SendMessageW(f, WM_CHAR, wt[k], 1);
+    } else if (!strncmp(step, "nchar:", 6)) {  /* nchar:HEX -- a character (an emoji: its two halves) as an input method gives it */
+        unsigned u = (unsigned)strtoul(step + 6, NULL, 16);
+        HWND f = inj_focus();
+        if (f && u >= 0x10000) {
+            SendMessageW(f, WM_CHAR, 0xD800 + ((u - 0x10000) >> 10), 1);
+            SendMessageW(f, WM_CHAR, 0xDC00 + ((u - 0x10000) & 0x3FF), 1);
+        } else if (f)
+            SendMessageW(f, WM_CHAR, u, 1);
     } else if (!strncmp(step, "nkey:", 5)) {
         /* nkey:VK,KSTATE,WORD (hex, decimal, hex) -- a key in the window with the keys: the AES's (as WORD) when
          * that native window gives it the AES, else the window's own WM_KEYDOWN */
@@ -2150,6 +2201,13 @@ again:;
         inj_at++;
         goto again;
     }
+}
+
+static void inject_tick(void)
+{
+    g_inj_now++;
+    inject_step();
+    g_inj_now--;
 }
 
 /* ---- the scrap: a folder of ours; its SCRAP.TXT is the Windows clipboard's text, both ways ---- */

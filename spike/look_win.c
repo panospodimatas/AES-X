@@ -138,6 +138,14 @@ void aes_native_theme(struct theme *t)
     snprintf(t->label, sizeof(t->label), "Windows");
 }
 
+static int styles(void);
+/* the system's font for a control (HFONT) */
+void *aesw_ui_font(void)
+{
+    styles();
+    return ui_font;
+}
+
 /* ---- the visual styles --------------------------------------------------------------------------------------- */
 
 static int styles(void)

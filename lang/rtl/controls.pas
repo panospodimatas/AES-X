@@ -424,6 +424,7 @@ type
     FFontTold: Boolean;
     FOnResize: TNotifyEvent;
     FPopupMenu: TNCComponent;
+    function GetPopupMenu: TNCComponent;
     procedure SetPopupMenu(Value: TNCComponent);
     function GetInt(Index: Integer): Integer;
     procedure SetInt(Index: Integer; Value: Integer);
@@ -570,7 +571,7 @@ type
     property ParentFont: Boolean read GetParentFont write SetParentFont;
     property Action: TBasicAction read GetAction write SetAction;
     { a TPopupMenu: the right button shows it }
-    property PopupMenu: TNCComponent read FPopupMenu write SetPopupMenu;
+    property PopupMenu: TNCComponent read GetPopupMenu write SetPopupMenu;
     property OnResize: TNotifyEvent read FOnResize write FOnResize;
     property OnClick: TNotifyEvent read FOnClick write FOnClick;
     property OnDblClick: TNotifyEvent read FOnDblClick write FOnDblClick;
@@ -1472,6 +1473,17 @@ end;
 function TControl.NPHandle: Pointer;
 begin
   Result := GetHandle;
+end;
+
+function npg_popup_of(C: Pointer): Pointer; external;
+
+{ one a form's file gave it is known to the control alone }
+function TControl.GetPopupMenu: TNCComponent;
+begin
+  if FPopupMenu = nil then
+    Result := TNCComponent(npg_popup_of(GetHandle))
+  else
+    Result := FPopupMenu;
 end;
 
 procedure TControl.SetPopupMenu(Value: TNCComponent);

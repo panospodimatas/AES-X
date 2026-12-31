@@ -27,7 +27,7 @@ sys.path.insert(0, HERE)
 import build  # noqa: E402
 import emenv  # noqa: E402
 
-AXLIBS = ['libaxxcl', 'libaxaes', 'libaxvdi']   # (not libaxsci: TCodeEdit's platform layer is not the web's yet)
+AXLIBS = ['libaxxcl', 'libaxsci', 'libaxaes', 'libaxvdi']   # (libaxsci: TCodeEdit's Scintilla)
 GXLIBS = ['libgxpgui', 'libgxbasic', 'libgx', 'libnprt', 'libgxrt', 'libbgi']
 HEADERS = ('.h', '.hpp', '.hh', '.inc', '.def')
 

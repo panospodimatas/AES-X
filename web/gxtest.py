@@ -107,7 +107,7 @@ def build_page(c, env):
         return
     names = ['libgxbasic', 'libgx', 'libgxrt'] if basic else ['libgxpgui', 'libgxbasic', 'libgx', 'libnprt', 'libgxrt',
                                                                'libbgi']
-    libs = [os.path.join(LIB, n + '.a') for n in names + ['libaxxcl', 'libaxaes', 'libaxvdi']]
+    libs = [os.path.join(LIB, n + '.a') for n in names + ['libaxxcl', 'libaxsci', 'libaxaes', 'libaxvdi']]
     try:
         # (its program's name the case's, as App.EXEName is elsewhere: the page's own file is index.html)
         build.page(c.name, sorted(glob.glob(os.path.join(gen, '*.c'))), libs, os.path.join(build.OUT, 'sysfonts'), env,

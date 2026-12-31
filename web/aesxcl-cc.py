@@ -41,7 +41,7 @@ def main(argv):
     lib = os.path.join(build.OUT, 'lib')
     gx = {None: [], 'basic': ['libgxbasic', 'libgx', 'libgxrt'],
           'pascal': ['libgxpgui', 'libgxbasic', 'libgx', 'libnprt', 'libgxrt', 'libbgi']}[a.gx]
-    libs = [os.path.join(lib, n + '.a') for n in (gx + ['libaxxcl'] + (['libaxsci'] if a.sci else []) + ['libaxaes', 'libaxvdi'])]
+    libs = [os.path.join(lib, n + '.a') for n in (gx + ['libaxxcl', 'libaxsci', 'libaxaes', 'libaxvdi'])]
     missing = [l for l in libs if not os.path.exists(l)]
     if missing or not os.path.isdir(build.SRC):
         build.die('no %s (py -I web\\build.py first)' % (missing[0] if missing else build.SRC))

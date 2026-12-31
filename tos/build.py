@@ -278,7 +278,8 @@ GX_INC = ['include', 'include/aesxcl', 'include/gxcompat']
 # (libaesxcl.a in each: the TOS AES's calls, tos\\inject_tos.c's -- the BGI's window and the run time's use them too)
 GX_LIBS = {'basic': ['-lgxrt', '-laesxcl'], 'basic-gui': ['-lgxbasic', '-lgx', '-lgxrt', '-laesxcl'],
            'pascal': ['-lnprt', '-lgxrt', '-lbgi', '-laesxcl'],
-           'pascal-gui': ['-lgxpgui', '-lgxbasic', '-lgx', '-lnprt', '-lgxrt', '-lbgi', '-laesxcl'],
+           'pascal-gui': ['-lgxpgui', '-lgxbasic', '-lgx', '-lnprt', '-lgxrt', '-lbgi', '-laesxcl',
+                          '-lscintilla', '-lstdc++'],       # (taken by a TCodeEdit alone)
            'c-bgi': ['-lbgi', '-lgxrt', '-laesxcl']}
 
 

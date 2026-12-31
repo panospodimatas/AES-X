@@ -573,6 +573,8 @@ static void native_sync(AxControl *p, int open)
         AxControl *c = p->kids[i];
         if (AX_NONVISUAL(c->kind))
             continue;
+        if (ax_nat_kind(c))
+            ax_nat_sync(c, !open ? -1 : ax_effectively_visible(c) && ax_scroll_shows(c));
         if (c->cls && c->cls->sync) {
             short x = 0, y = 0;
             int shown = !open ? -1 : ax_effectively_visible(c) && ax_scroll_shows(c);     /* -1: the window goes */
@@ -678,6 +680,12 @@ void ax_invalidate(AxControl *c)
     if (c->kind == AX_FORM) {
         ax_form_paint(c, NULL);
         return;
+    }
+    if (ax_nat_covers(c)) {                 /* (Windows's own control shows it: what is under it waits for the form's) */
+        ax_form_place_root(c->form);
+        ax_nat_sync(c, ax_effectively_visible(c) && ax_scroll_shows(c));
+        if (ax_nat_covers(c))
+            return;
     }
     ax_form_place_root(c->form);
     short x, y;
@@ -790,6 +798,8 @@ void ax_focus_to(AxControl *form, AxControl *c, int by_key)
             ax_invalidate(c);
         invalidate_defaults(form);
         ax_end_update(form);
+        ax_nat_push(c);
+        ax_nat_focus(form);
     }
     if (old && old->edges)
         ax_edges_leave(old);
@@ -980,7 +990,10 @@ static void drag_select(AxControl *c)
         short ev = evnt_multi(MU_BUTTON | MU_M1, 1, 1, 0, 1, mx, my, 1, 1, 0, 0, 0, 0, 0, msg, 0, &mx, &my, &mb, &ks,
                               &key, &clk);
         ax_form_place_root(c->form);
-        edit_x_point(f->tree, c->obj, f->whandle, mx, my, 1, 0);
+        if (!ax_nat_pointed(c, 0)) {
+            edit_x_point(f->tree, c->obj, f->whandle, mx, my, 1, 0);
+            ax_nat_push(c);
+        }
         if (ev & MU_BUTTON)
             break;
     }
@@ -1237,9 +1250,14 @@ static void click_do(short mx, short my, short mb, short clicks, short ks)
     case AX_EDIT:
         ax_focus_to(form, c, 0);
         ax_form_place_root(form);
-        edit_x_point(f->tree, c->obj, f->whandle, mx, my, (short)((ks & 3) != 0), (short)(clicks >= 2));
+        if (!ax_nat_pointed(c, 0)) {
+            edit_x_point(f->tree, c->obj, f->whandle, mx, my, (short)((ks & 3) != 0), (short)(clicks >= 2));
+            ax_nat_push(c);
+        }
         if (clicks < 2)
             drag_select(c);
+        if (alive(c))
+            ax_nat_pointed(c, 1);
         break;
     default:
         ax_fire(c, EV_CLICK);
@@ -1687,8 +1705,11 @@ static void key_do(short key, short ks)
         ax_pages_key(form, a, (ks & AX_SSSHIFT) != 0);
         return;
     }
-    if (a && a->cls && a->cls->key && a->cls->key(a, k, ks, ch))
+    if (a && a->cls && a->cls->key && a->cls->key(a, k, ks, ch)) {
+        if (alive(a))
+            ax_nat_push(a);
         return;                             /* a self-drawn component's own keys */
+    }
     if (ks & AX_SSALT)
         return;
     if (a && a->kind == AX_EDIT && ax_updown_key(a, k))
@@ -1715,6 +1736,8 @@ static void key_do(short key, short ks)
         ax_type_text(a, s);
         return;
     }
+    if (a && a->kind == AX_EDIT && ax_nat_nav(a, k, ks))
+        return;
     if (a && a->kind == AX_EDIT && f->tree) {
         EVNT ev;
         memset(&ev, 0, sizeof(ev));
@@ -1726,8 +1749,10 @@ static void key_do(short key, short ks)
                 a->changes = n;
                 ax_case_fix(a);
                 ax_undo_after(a);
+                ax_nat_push(a);
                 ax_fire(a, EV_CHANGE);
-            }
+            } else
+                ax_nat_push(a);
             return;
         }
     }
@@ -1840,6 +1865,7 @@ static int message(short *m)
     if (m[0] == AX_WM_NATIVE) {             /* a native component's news (TCodeEdit: changed, the caret moved) */
         if (ax_native_msg)
             ax_native_msg(m);
+        ax_nat_msg();
         ax_tray_deliver();
         ax_find_deliver();
         return 1;

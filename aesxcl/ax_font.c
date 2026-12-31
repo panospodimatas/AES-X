@@ -341,6 +341,13 @@ void ax_ctl_set_color(AxControl *c, uint32_t color)
     ax_changed(c);
 }
 
+/* the ink its font gives it; AX_CLNONE the system's */
+uint32_t ax_ctl_ink(const AxControl *c)
+{
+    const AxControl *o = owner(c);
+    return o ? o->font_color : AX_CLNONE;
+}
+
 uint32_t ax_ctl_color(const AxControl *c)
 {
     if (c && c->own_back)

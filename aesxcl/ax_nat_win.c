@@ -1,0 +1,406 @@
+/* AESXCL on Windows: the components' side of Windows's own controls (ax_nat.h).
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#ifdef _WIN32
+#include <stdlib.h>
+#include <string.h>
+#include "ax_int.h"
+#include "aes_int.h"
+#include "ax_nat.h"
+
+static int g_off = -1;                      /* AESXCL draws them all (ax_native_controls, AESXCL_DRAWN) */
+
+int ax_native_controls(int on)
+{
+    if (g_off < 0) {
+        const char *e = getenv("AESXCL_DRAWN");
+        g_off = e && *e && *e != '0';
+    }
+    int was = !g_off;
+    if (on >= 0)
+        g_off = !on;
+    return was;
+}
+
+static int kind_of(const AxControl *c)
+{
+    switch (c->kind) {
+    case AX_EDIT: case AX_MEMO: return AXN_EDIT;
+    case AX_LISTBOX: case AX_CHECKLISTBOX: return AXN_LIST;
+    case AX_COMBOBOX: case AX_COLORBOX: return AXN_COMBO;
+    default: return 0;
+    }
+}
+
+int ax_nat_kind(const AxControl *c) { return kind_of(c) && (c->nat || ax_native_controls(-1)); }
+
+void ax_nat_drop(AxControl *c)
+{
+    if (c->nat)
+        axn_free(c->nat);
+    c->nat = NULL;
+}
+
+/* ---- where it is ---- */
+
+struct cuts {
+    short r[48][4];
+    int n;
+};
+
+static int overlap(const short *a, int x, int y, int w, int h)
+{
+    return a[0] < x + w && x < a[0] + a[2] && a[1] < y + h && y < a[1] + a[3];
+}
+
+/* its own place on the screen */
+static void place_of(const AxControl *c, short *r)
+{
+    ax_abs_xy(c, &r[0], &r[1]);
+    OBJECT *t = c->form->f->tree;
+    if (c->kind == AX_EDIT && t && c->obj >= 0)     /* (made narrower for the buttons at its ends) */
+        r[2] = t[c->obj].ob_width, r[3] = t[c->obj].ob_height;
+    else
+        r[2] = (short)c->width, r[3] = (short)c->height;
+}
+
+/* the parts of it other components are drawn over, and the parents' insides it is in */
+static void shows(AxControl *c, const short *at)
+{
+    static struct cuts in, over;
+    GRECT r[32];
+    in.n = over.n = 0;
+    int k = ax_mdi_shows(c, at[0], at[1], at[2], at[3], r, 32), all = k < 0;
+    if (all) {
+        memcpy(in.r[0], at, sizeof(in.r[0]));
+        in.n = 1;
+    }
+    for (int i = 0; i < k; i++) {
+        in.r[i][0] = (short)(at[0] + r[i].g_x), in.r[i][1] = (short)(at[1] + r[i].g_y);
+        in.r[i][2] = r[i].g_w, in.r[i][3] = r[i].g_h, in.n = i + 1;
+    }
+    for (AxControl *p = c; p->parent; p = p->parent) {
+        AxControl *q = p->parent;
+        int after = 0;
+        for (int i = 0; i < q->nkids && over.n < 48; i++) {
+            AxControl *s = q->kids[i];
+            if (s == p)
+                after = 1;
+            else if (after && !AX_NONVISUAL(s->kind) && ax_effectively_visible(s)) {
+                short o[4];
+                place_of(s, o);
+                if (overlap(o, at[0], at[1], at[2], at[3]))
+                    memcpy(over.r[over.n++], o, sizeof(o));
+            }
+        }
+        if (q->kind == AX_FORM)
+            break;
+        short o[4];
+        place_of(q, o);
+        int cut = 0;
+        for (int i = 0; i < in.n; i++) {
+            short *a = in.r[i];
+            int x0 = a[0] > o[0] ? a[0] : o[0], y0 = a[1] > o[1] ? a[1] : o[1];
+            int x1 = a[0] + a[2] < o[0] + o[2] ? a[0] + a[2] : o[0] + o[2], y1 = a[1] + a[3] < o[1] + o[3] ? a[1] + a[3] : o[1] + o[3];
+            if (x0 != a[0] || y0 != a[1] || x1 != a[0] + a[2] || y1 != a[1] + a[3])
+                cut = 1;
+            a[0] = (short)x0, a[1] = (short)y0, a[2] = (short)(x1 > x0 ? x1 - x0 : 0), a[3] = (short)(y1 > y0 ? y1 - y0 : 0);
+        }
+        if (cut)
+            all = 0;
+    }
+    axn_clip(c->nat, at, (const short (*)[4])in.r, all ? -1 : in.n, (const short (*)[4])over.r, over.n);
+}
+
+/* with each painting of its form: SHOWN 1 it shows, 0 it is hidden, -1 its window goes */
+void ax_nat_sync(AxControl *c, int shown)
+{
+    int kind = kind_of(c);
+    if (!kind || (!c->nat && shown <= 0))
+        return;
+    if (shown < 0 || !ax_native_controls(-1)) {
+        ax_nat_drop(c);
+        return;
+    }
+    if (!shown) {
+        axn_place(c->nat, 0, 0, 0, 0, 0, 0);
+        return;
+    }
+    short at[4], h = axg_window(c);
+    int made = !c->nat;
+    if (made && (c->nat = axn_new(c, kind, h)) == NULL)
+        return;
+    place_of(c, at);
+    axn_update(c->nat);
+    if (!c->nat)
+        return;
+    shows(c, at);
+    axn_place(c->nat, h, 1, at[0], at[1], at[2], at[3]);
+    if (made && ax_has_keys(c))
+        axn_focus(h);
+}
+
+void ax_nat_push(AxControl *c)
+{
+    if (c && c->nat)
+        axn_update(c->nat);
+}
+
+void ax_nat_focus(AxControl *form)
+{
+    if (form && form->f->whandle)
+        axn_focus(axw_real(form->f->whandle));
+}
+
+int ax_nat_covers(const AxControl *c) { return c->nat && !c->form->f->locked && axn_covers(c->nat); }
+
+int ax_nat_pointed(AxControl *c, int end) { return c->nat && axn_pointed(c->nat, end); }
+
+int ax_nat_scroll(AxControl *c, int lines)
+{
+    if (!c->nat)
+        return 0;
+    axn_scroll(c->nat, lines);
+    return 1;
+}
+
+/* the keys that move the cursor: by the lines as the control shows them */
+int ax_nat_nav(AxControl *c, uint16_t key, int ks)
+{
+    static const struct { unsigned char scan, vk, many; } k[] = {
+        { 0x4B, 0x25, 0 }, { 0x73, 0x25, 0 }, { 0x4D, 0x27, 0 }, { 0x74, 0x27, 0 }, { 0x48, 0x26, 1 }, { 0x50, 0x28, 1 },
+        { 0x47, 0x24, 0 }, { 0x4F, 0x23, 0 }, { 0x49, 0x21, 1 }, { 0x51, 0x22, 1 } };
+    if (!c->nat || (key & 0xFF) >= ' ' || (ks & AX_SSALT))
+        return 0;
+    for (size_t i = 0; i < sizeof(k) / sizeof(k[0]); i++)
+        if ((key >> 8) == k[i].scan && (!k[i].many || c->kind == AX_MEMO)) {
+            axn_update(c->nat);
+            return axn_nav(c->nat, k[i].vk, ks);
+        }
+    return 0;
+}
+
+/* ---- what the control asks ---- */
+
+short axg_window(AxControl *c) { return c->form && c->form->f ? axw_real(c->form->f->whandle) : 0; }
+int axg_has_keys(AxControl *c) { return ax_has_keys(c); }
+
+static long bgr(uint32_t color)
+{
+    uint32_t v = ax_rgb(color);
+    return (long)((v & 255) << 16 | (v & 0xFF00) | (v >> 16 & 255));
+}
+
+void axg_facts(AxControl *c, struct nat_facts *f)
+{
+    short pts, sty, o;
+    memset(f, 0, sizeof(*f));
+    f->own = ax_font_spec(c, &f->family, &pts, &sty);
+    f->points = pts, f->style = sty;
+    uint32_t ink = ax_ctl_ink(c);
+    f->ink = ink != AX_CLNONE ? bgr(ink) : -1;
+    f->ground = c->own_back && c->back_color != AX_CLNONE ? bgr(c->back_color) : -1;
+    f->enabled = ax_effectively_enabled(c);
+    f->border = ax_more(c, AM_BORDER) != 0;
+    if (kind_of(c) == AXN_LIST || kind_of(c) == AXN_COMBO) {
+        struct listdata *d = c->ud;
+        f->items = d->it.s, f->nitems = d->it.n;
+        f->index = d->index, f->anchor = d->anchor, f->top = d->top;
+        f->item_h = ax_item_height(c), f->count = d->dropcount;
+        f->multi = !d->multi ? 0 : ax_more(c, AM_EXTSELECT) ? 2 : 1;
+        f->columns = c->kind == AX_LISTBOX && ax_more(c, AM_COLUMNS) > 0 ? ax_more(c, AM_COLUMNS) : 0;
+        f->fixed = d->style >= AX_CSDROPDOWNLIST;
+        f->owner = c->kind == AX_CHECKLISTBOX || d->colors || d->nink || (ax_more(c, AM_OWNERDRAW) && c->ev[EV_DRAWITEM].fn);
+    }
+    if (c->kind == AX_EDIT || c->kind == AX_MEMO || (kind_of(c) == AXN_COMBO && !f->fixed)) {
+        OBJECT *t = ax_edit_object(c, &o);
+        f->many = c->kind == AX_MEMO;
+        f->text = ax_edit_chars(c);
+        if (t)
+            edit_x_get_select(t, o, &f->b, &f->e, &f->at);
+        f->hint = c->hint_text;
+        f->read_only = c->read_only;
+        f->align = c->alignment == AX_TACENTER ? 1 : c->alignment == AX_TARIGHTJUSTIFY ? 2 : 0;
+        f->bars = f->many ? ax_scroll_bars(c) : 0;
+        f->wrap = f->many && c->word_wrap && f->bars != AX_SSHORIZONTAL && f->bars != AX_SSBOTH;
+        f->password = f->many ? 0 : c->password_char;
+        f->can_undo = ax_can_undo(c);
+    }
+}
+
+int axg_flags(AxControl *c, int i)
+{
+    struct listdata *d = c->ud;
+    return d->it.fl[i] & 31;                /* (AXI_*: the same numbers) */
+}
+
+void axg_row(AxControl *c, int i, struct nat_row *r)
+{
+    struct listdata *d = c->ud;
+    memset(r, 0, sizeof(*r));
+    r->text = "", r->ink = r->patch = -1;
+    if (i < 0 || i >= d->it.n)
+        return;
+    r->text = d->it.s[i], r->flags = axg_flags(c, i);
+    r->box = c->kind == AX_CHECKLISTBOX;
+    r->own = ax_more(c, AM_OWNERDRAW) && c->ev[EV_DRAWITEM].fn;
+    int k = d->it.fl[i] >> AXI_INK_SHIFT;
+    if (k && k <= d->nink)
+        r->ink = bgr(d->ink[k - 1]);
+    if (d->colors && d->it.obj[i])
+        r->patch = bgr((uint32_t)(uintptr_t)d->it.obj[i] & 0xFFFFFF);
+}
+
+uint32_t *axg_row_image(AxControl *c, int i, int x, int y, int w, int h, int state, int *pw, int *ph)
+{
+    return ax_list_row_image(c, i, x, y, w, h, state, pw, ph);
+}
+
+/* ---- a list's rows: chosen by the user in the control ---- */
+
+void axg_top(AxControl *c, int top) { ((struct listdata *)c->ud)->top = top; }
+
+int ax_nat_top(AxControl *c)
+{
+    struct listdata *d = c->ud;
+    if (c->nat && kind_of(c) == AXN_LIST)
+        axn_list(c->nat, &d->top, NULL, NULL, 0);
+    return d->top;
+}
+
+/* the rows chosen, as the control has them: 1 others than before */
+int ax_nat_take(AxControl *c)
+{
+    struct listdata *d = c->ud;
+    int at = -1, changed = 0;
+    if (!c->nat || !d->it.n)
+        return 0;
+    if (!d->multi) {
+        axn_list(c->nat, &d->top, &at, NULL, 0);
+        return at >= 0 && at < d->it.n && at != d->index && ax_list_choose(c, d, at, 0, 0);
+    }
+    unsigned char *fl = calloc(1, (size_t)d->it.n);
+    axn_list(c->nat, &d->top, &at, fl, d->it.n);
+    for (int i = 0; i < d->it.n; i++)
+        if (!fl[i] != !(d->it.fl[i] & AXI_SELECTED))
+            d->it.fl[i] ^= AXI_SELECTED, changed = 1;
+    free(fl);
+    if (at >= 0 && at < d->it.n)
+        changed |= at != d->index, d->index = d->anchor = at;
+    return changed;
+}
+
+int ax_nat_drop_list(AxControl *c, int on)
+{
+    if (!c->nat)
+        return 0;
+    axn_update(c->nat);
+    axn_drop(c->nat, on);
+    return 1;
+}
+
+int ax_nat_dropped(const AxControl *c) { return c->nat && kind_of(c) == AXN_COMBO && axn_dropped(c->nat); }
+
+/* a key while a combo box's list is dropped: the list's */
+int ax_nat_drop_key(AxControl *c, uint16_t key)
+{
+    static const struct { unsigned char scan, vk; } k[] = { { 0x48, 0x26 }, { 0x50, 0x28 }, { 0x47, 0x24 }, { 0x4F, 0x23 },
+        { 0x49, 0x21 }, { 0x51, 0x22 }, { 0x1C, 0x0D }, { 0x72, 0x0D }, { 0x01, 0x1B }, { 0x3E, 0x73 } };
+    if (!ax_nat_dropped(c))
+        return 0;
+    for (size_t i = 0; i < sizeof(k) / sizeof(k[0]); i++)
+        if ((key >> 8) == k[i].scan)
+            return axn_nav(c->nat, k[i].vk, 0);
+    return 0;
+}
+
+/* ---- what it tells ---- */
+
+void axg_select(AxControl *c, long anchor, long cursor)
+{
+    short o;
+    OBJECT *t = ax_edit_object(c, &o);
+    if (t)
+        edit_x_select(t, o, anchor, cursor);
+}
+
+void axg_later(AxControl *c, int what)
+{
+    int was = c->nat_news;
+    c->nat_news |= what;
+    if (!was)
+        axn_post(axg_window(c));
+}
+
+void axg_changed(AxControl *c, const char *text, long anchor, long cursor)
+{
+    short o;
+    OBJECT *t = ax_edit_object(c, &o);
+    if (!t)
+        return;
+    if (!(c->nat_news & AXG_CHANGED))
+        ax_undo_before(c);
+    edit_x_set_text(t, o, text);
+    edit_x_select(t, o, anchor, cursor);
+    axg_later(c, AXG_CHANGED);
+}
+
+int axg_has_menu(AxControl *c)
+{
+    for (; c; c = c->parent)
+        if (c->popup || c->ev[EV_CONTEXT].fn)
+            return 1;
+    return 0;
+}
+
+static AxControl *news_of(AxControl *p, int *what)
+{
+    for (int i = 0; i < p->nkids; i++) {
+        AxControl *c = p->kids[i], *k;
+        if (c->nat_news) {
+            *what = c->nat_news, c->nat_news = 0;
+            return c;
+        }
+        if (c->nkids && (k = news_of(c, what)) != NULL)
+            return k;
+    }
+    return NULL;
+}
+
+/* the program's loop has them: one component after the other (a handler may free any) */
+void ax_nat_msg(void)
+{
+    for (int i = 0; i < ax_nforms; i++) {
+        int what = 0;
+        AxControl *c = news_of(ax_forms[i], &what);
+        if (!c)
+            continue;
+        i = -1;
+        if (what & AXG_CHANGED)
+            ax_edit_done(c);
+        else if (what & AXG_FOCUS) {
+            if (ax_can_focus(c) && axg_window(c))
+                ax_focus_to(c->form, c, 0);
+        } else if (what & AXG_LIST) {
+            if (ax_nat_take(c))
+                ax_fire(c, EV_CLICK);
+        } else if (what & (AXG_PICK | AXG_CLOSEUP)) {
+            int row = what & AXG_PICK ? axn_picked(c->nat) : -1;
+            if (what & AXG_CLOSEUP)         /* (told after the choice: the next round) */
+                axg_later(c, AXG_CLOSED);
+            if (row >= 0 && row < ((struct listdata *)c->ud)->it.n)
+                ax_combo_pick(c, row);
+        } else if (what & AXG_CLOSED) {
+            ax_nat_push(c);
+            ax_fire(c, EV_CLOSEUP);
+        } else if (what & AXG_UNDO)
+            ax_undo(c);
+        else if (what & AXG_CUT)
+            ax_cut_to_clipboard(c);
+        else if (what & AXG_PASTE)
+            ax_paste_from_clipboard(c);
+        else if ((what & AXG_CLEAR) && !c->read_only)
+            ax_type_text(c, "");
+    }
+}
+#endif

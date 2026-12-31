@@ -69,19 +69,24 @@ for p in web/aestest.c spike/hello.c; do
 done
 echo "build: out/bin/vditest aestest hello"
 
-# L3: libaxxcl.a -- AESXCL: its C (the Windows files *_win.c aside; TCodeEdit's ax_code*.c: Scintilla, later), the
+# L3: libaxxcl.a -- AESXCL: its C (the Windows files *_win.c aside; TCodeEdit's ax_code* with Scintilla's headers), the
 # GemX side (ax_*_gemx.c: GemX's AES's own dialogs, clipboard, look), NappBuilder's descriptors, AESBuilder's form
 # files, the C++Builder layer -- as GemX's tools/aesxcl.py and the web build it
-AXINC="-DAESXCL_X11 -Iaesxcl -Iaesxcl/form -Iaesxcl/ncomp -Iaesxcl/posix"
-objects xcl $(ls aesxcl/*.c | grep -v -e _win.c -e /ax_code.c -e /ax_code_ot.c) aesxcl/ncomp/*.c aesxcl/form/*.c aesxcl/cpp/*.cpp
+SCI="-Isci/scintilla/include -Isci/scintilla/src -Isci/lexilla/include -Isci/lexilla/lexlib"
+AXINC="-DAESXCL_X11 -Iaesxcl -Iaesxcl/form -Iaesxcl/ncomp -Iaesxcl/posix $SCI"
+objects xcl $(ls aesxcl/*.c | grep -v _win.c) aesxcl/*.cxx aesxcl/ncomp/*.c aesxcl/form/*.c aesxcl/cpp/*.cpp
 ar rcs out/lib/libaxxcl.a out/obj/xcl/*.o
 echo "build: out/lib/libaxxcl.a ($(ls out/obj/xcl/*.o | wc -l) objects)"
-# the demos (code.c, TCodeEdit's, later), linked with clang++ (the C++ layer's run time), into out/demos/ as ax* (fonts, lang
+# TCodeEdit's Scintilla and Lexilla, as they are: libaxsci.a (Notepad's too), taken by a program that has one
+objects sci sci/scintilla/src/*.cxx sci/lexilla/lexlib/*.cxx sci/lexilla/lexers/*.cxx
+ar rcs out/lib/libaxsci.a out/obj/sci/*.o
+echo "build: out/lib/libaxsci.a ($(ls out/obj/sci/*.o | wc -l) objects)"
+# the demos, linked with clang++ (the C++ layer's run time), into out/demos/ as ax* (fonts, lang
 # and rsc are also the folders the demos read), fonts/ beside them, the files they read too: lang's lang/, rsc's rsc/
 rm -rf out/demos
 mkdir -p out/demos
-AXLIBS="out/lib/libaxxcl.a out/lib/libaxaes.a out/lib/libaxvdi.a $LIBS"
-for n in form1 lists layout views tools bars dates canvas paint fonts lang desc rsc; do
+AXLIBS="out/lib/libaxxcl.a out/lib/libaxsci.a out/lib/libaxaes.a out/lib/libaxvdi.a $LIBS $(pkg-config --libs fontconfig)"
+for n in code form1 lists layout views tools bars dates canvas paint fonts lang desc rsc; do
     objects demo_$n aesxcl/demo/$n.c
     $CXX out/obj/demo_$n/*.o $AXLIBS -o out/demos/ax$n
 done
@@ -89,18 +94,13 @@ objects demo_axfolder web/axfolder.c          # (L5: the web's folder test, a TS
 $CXX out/obj/demo_axfolder/*.o $AXLIBS -o out/demos/axfolder
 objects demo_cppdemo aesxcl/demo/cpp/Project1.cpp aesxcl/demo/cpp/Unit1.cpp
 $CXX out/obj/demo_cppdemo/*.o $AXLIBS -o out/demos/axcppdemo
-# L5: GemX's Notepad, as GemX's tools\axnotepad.py and the web build it: libaxsci.a (Scintilla and Lexilla, as they
-# are), its C and C++ with AESXCL; its bundle out/apps/Notepad.gbx (the program, its words in lang/ beside it: it
+# L5: GemX's Notepad, as GemX's tools\axnotepad.py and the web build it: its C and
+# C++ with AESXCL and libaxsci.a; its bundle out/apps/Notepad.gbx (the program, its words in lang/ beside it: it
 # finds them by its own path, /proc/self/exe), fonts/ in it
-SCI="-Isci/scintilla/include -Isci/scintilla/src -Isci/lexilla/include -Isci/lexilla/lexlib"
-AXINC="$AXINC $SCI"
-objects sci sci/scintilla/src/*.cxx sci/lexilla/lexlib/*.cxx sci/lexilla/lexers/*.cxx
-ar rcs out/lib/libaxsci.a out/obj/sci/*.o
-echo "build: out/lib/libaxsci.a ($(ls out/obj/sci/*.o | wc -l) objects)"
 objects notepad apps/notepad/*.c apps/notepad/*.cxx
 rm -rf out/apps/Notepad.gbx
 mkdir -p out/apps/Notepad.gbx/lang/po
-$CXX out/obj/notepad/*.o out/lib/libaxsci.a $AXLIBS $(pkg-config --libs fontconfig) -o out/apps/Notepad.gbx/Notepad   # (PlatGemX.cxx: fontconfig)
+$CXX out/obj/notepad/*.o $AXLIBS -o out/apps/Notepad.gbx/Notepad   # (PlatGemX.cxx: fontconfig)
 cp apps/notepad/res/res_notepad/strings.msg out/apps/Notepad.gbx/lang/
 cp apps/notepad/po/*.po out/apps/Notepad.gbx/lang/po/
 cp -r fonts out/apps/Notepad.gbx/fonts
