@@ -202,9 +202,51 @@ static void subs_free(void *p)
 
 static struct lvrow *row_of_item(struct lvdata *d, int i)
 {
+    if (d->l.virt)                          /* (OwnerData's: the row asked for, as it is told) */
+        return d->l.asking && d->l.vat == i + 1 ? d->l.vrow : NULL;
     if (!d->l.it.obj[i])
         d->l.it.obj[i] = calloc(1, sizeof(struct lvrow));
     return d->l.it.obj[i];
+}
+
+/* OwnerData: the program tells row i (ax_set_item, ax_set_sub_item, ax_set_item_image ... in its handler) */
+static int lv_ask(AxControl *c, int what, int first, int last, const char *text)
+{
+    AxItemsQueryEvent fn = (AxItemsQueryEvent)c->ev[EV_ITEMSQUERY].fn;
+    return fn ? fn(c, what, first, last, text, c->ev[EV_ITEMSQUERY].data) : -1;
+}
+
+static void lv_fetch(AxControl *c, struct lvdata *d, int i)
+{
+    struct lvrow *r = d->l.vrow;
+    if (d->l.asking || i < 0 || i >= d->l.it.n)     /* (asked for in its own handler: what it has) */
+        return;
+    ax_strings_clear(&r->subs);
+    r->image = 0;
+    free(d->l.vtext);
+    d->l.vtext = ax_strdup("");
+    d->l.vat = i + 1, d->l.asking = 1;
+    lv_ask(c, AX_IQDATA, i, i, NULL);
+    d->l.asking = 0;
+}
+
+const char *ax_lv_text(const AxControl *c, int i)
+{
+    struct lvdata *d = c->ud;
+    lv_fetch((AxControl *)c, d, i);
+    return d->l.vat == i + 1 && i < d->l.it.n ? d->l.vtext : "";
+}
+
+/* what row i has besides its text: asked for unless it was just now */
+static struct lvrow *row_has(const AxControl *c, struct lvdata *d, int i)
+{
+    if (i < 0 || i >= d->l.it.n)
+        return NULL;
+    if (!d->l.virt)
+        return d->l.it.obj[i];
+    if (d->l.vat != i + 1)
+        lv_fetch((AxControl *)c, d, i);
+    return d->l.vat == i + 1 ? d->l.vrow : NULL;
 }
 
 static void lv_init(AxControl *c)
@@ -224,6 +266,11 @@ static void lv_init(AxControl *c)
 static void lv_fini(AxControl *c)
 {
     struct lvdata *d = c->ud;
+    if (d->l.virt)
+        d->l.it.n = 0;
+    if (d->l.vrow)
+        subs_free(d->l.vrow);
+    free(d->l.vtext);
     ax_strings_clear(&d->l.it);
     free(d->l.it.s), free(d->l.it.fl), free(d->l.it.obj);
     sections_free(&d->cols);
@@ -276,9 +323,9 @@ static int lv_layout(AxControl *c, struct lvdata *d, int *rx, int *ry, int *rw, 
     return rows;
 }
 
-static const char *sub_of(const struct lvdata *d, int i, int sub)
+static const char *sub_of(const struct lvrow *r, int sub)
 {
-    struct ax_strings *s = i >= 0 && i < d->l.it.n ? d->l.it.obj[i] : NULL;
+    const struct ax_strings *s = r ? &r->subs : NULL;
     return s && sub >= 0 && sub < s->n ? s->s[sub] : "";
 }
 
@@ -294,7 +341,13 @@ static void lv_draw(AxControl *c, short x, short y, short w, short h)
     ax_clip_push((short)(x + rx), (short)(y + ry), (short)rw, (short)rh);
     short bw = 13, bh = 13;
     ax_look_size(AXP_CHECKBOX, 0, &bw, &bh);
+    if (d->l.virt && d->l.it.n) {           /* (what it is about to ask for) */
+        int last = d->l.top + rows;
+        lv_ask(c, AX_IQHINT, d->l.top, last < d->l.it.n ? last : d->l.it.n - 1, NULL);
+    }
     for (int i = d->l.top; i < d->l.it.n && i <= d->l.top + rows; i++) {
+        if (d->l.virt)
+            lv_fetch(c, d, i);
         short yy = (short)(y + ry + (i - d->l.top) * ih), x0 = (short)(x + rx - scroll);
         int sel = d->l.multi ? (d->l.it.fl[i] & AXI_SELECTED) != 0 : i == d->l.index;
         int ncols = report(d) ? d->cols.text.n : 1;
@@ -307,7 +360,7 @@ static void lv_draw(AxControl *c, short x, short y, short w, short h)
             ax_part(AXP_CHECKBOX, st | (dis ? AXS_DISABLED : 0), tx, (short)(yy + (ih - bh) / 2), bw, bh);
             tx = (short)(tx + bw + 4);
         }
-        struct lvrow *rw_ = d->l.it.obj[i];
+        struct lvrow *rw_ = d->l.virt ? d->l.vrow : d->l.it.obj[i];
         if (c->images && rw_ && rw_->image > 0) {      /* its picture (an image list's) */
             int iw, ihh;
             ax_images_size(c->images, &iw, &ihh);
@@ -323,7 +376,7 @@ static void lv_draw(AxControl *c, short x, short y, short w, short h)
             short pen = d->row_sel || k == 0 ? ink : ax_pen(dis ? TC_MENU_DISABLED : TC_INK);
             if (!sel && !dis)
                 pen = ax_list_ink(&d->l, i, pen);
-            ax_draw_text_in(ox, yy, room, (short)ih, k == 0 ? d->l.it.s[i] : sub_of(d, i, k - 1), pen,
+            ax_draw_text_in(ox, yy, room, (short)ih, k ? sub_of(rw_, k - 1) : d->l.virt ? d->l.vtext : d->l.it.s[i], pen,
                             report(d) ? d->cols.align[k] : AX_TALEFTJUSTIFY);
             ax_clip_pop();
             cx = (short)(cx + cw);
@@ -430,6 +483,13 @@ static int lv_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
         return 1;
     }
     if (to == -2 && ch > ' ' && !(ks & (AX_SSCTRL | AX_SSALT))) {      /* a letter: the next item starting so */
+        if (d->l.virt) {                    /* (the program finds it; none: it stays) */
+            char one[2] = { (char)ch, 0 };
+            int i = ch < 0x80 ? lv_ask(c, AX_IQFIND, at < 0 ? 0 : (at + 1) % d->l.it.n, d->l.it.n - 1, one) : -1;
+            to = i >= 0 && i < d->l.it.n ? i : at;
+            if (to < 0)
+                return 1;
+        }
         for (int k = 1; k <= d->l.it.n && to == -2; k++) {
             int i = (at + k + d->l.it.n) % d->l.it.n;
             if (ch < 0x80 && tolower((unsigned char)d->l.it.s[i][0]) == tolower((int)ch))
@@ -608,24 +668,29 @@ void ax_set_sub_item(AxControl *c, int item, int sub, const char *s)
     struct lvdata *d = lv(c);
     if (!d || item < 0 || item >= d->l.it.n || sub < 0)
         return;
-    struct ax_strings *l = &row_of_item(d, item)->subs;
+    struct lvrow *r = row_of_item(d, item);
+    if (!r)
+        return;
+    struct ax_strings *l = &r->subs;
     while (l->n <= sub)
         ax_strings_insert(l, l->n, "");
     free(l->s[sub]);
     l->s[sub] = ax_strdup(s);
-    ax_invalidate(c);
+    if (!d->l.asking)
+        ax_invalidate(c);
 }
 
 const char *ax_sub_item(const AxControl *c, int item, int sub)
 {
     struct lvdata *d = lv(c);
-    return d ? sub_of(d, item, sub) : "";
+    return d ? sub_of(row_has(c, d, item), sub) : "";
 }
 
 int ax_sub_items_count(const AxControl *c, int item)
 {
     struct lvdata *d = lv(c);
-    return d && item >= 0 && item < d->l.it.n && d->l.it.obj[item] ? ((struct lvrow *)d->l.it.obj[item])->subs.n : 0;
+    struct lvrow *r = d ? row_has(c, d, item) : NULL;
+    return r ? r->subs.n : 0;
 }
 
 int ax_lv_item_at(const AxControl *c, int x, int y)
@@ -635,6 +700,51 @@ int ax_lv_item_at(const AxControl *c, int x, int y)
     int i = y >= ry && x >= rx && x < rx + rw && y < ry + rh ? d->l.top + (y - ry) / lv_item_h(d) : -1;
     (void)rows;
     return i >= 0 && i < d->l.it.n ? i : -1;
+}
+
+/* OwnerData: rows by number only; what was in it goes, either way */
+void ax_set_owner_data(AxControl *c, int on)
+{
+    struct lvdata *d = lv(c);
+    if (!d || d->l.virt == (on != 0))
+        return;
+    if (d->l.virt)
+        d->l.it.n = 0;
+    ax_strings_clear(&d->l.it);
+    free(d->l.it.s), free(d->l.it.obj), free(d->l.it.fl);
+    d->l.it.s = NULL, d->l.it.obj = NULL, d->l.it.fl = NULL, d->l.it.cap = 0;
+    d->l.virt = on != 0, d->l.vat = 0, d->l.sorted = 0;
+    if (on && !d->l.vrow)
+        d->l.vrow = calloc(1, sizeof(struct lvrow));
+    d->l.index = d->l.anchor = -1, d->l.top = 0;
+    ax_invalidate(c);
+}
+
+int ax_owner_data(const AxControl *c) { struct lvdata *d = lv(c); return d && d->l.virt; }
+
+void ax_set_items_count(AxControl *c, int n)
+{
+    struct lvdata *d = lv(c);
+    if (!d || !d->l.virt)
+        return;
+    if (n < 0)
+        n = 0;
+    if (n > d->l.it.cap) {
+        unsigned short *fl = realloc(d->l.it.fl, (size_t)n * sizeof(*fl));
+        if (!fl)
+            return;
+        d->l.it.fl = fl, d->l.it.cap = n;
+    }
+    if (n > d->l.it.n)
+        memset(d->l.it.fl + d->l.it.n, 0, (size_t)(n - d->l.it.n) * sizeof(*d->l.it.fl));
+    d->l.it.n = n, d->l.vat = 0;
+    ax_list_changed(c);
+}
+
+void ax_on_items_query(AxControl *c, AxItemsQueryEvent fn, void *data)
+{
+    if (lv(c))
+        ax_set_ev(c, EV_ITEMSQUERY, (void (*)(void))fn, data);
 }
 
 void ax_set_check_boxes(AxControl *c, int on) { struct lvdata *d = lv(c); if (d) { d->checks = on != 0; ax_invalidate(c); } }
@@ -1243,8 +1353,9 @@ int ax_item_image(const AxControl *c, int item)
 {
     struct lvdata *d = lv(c);
     struct tvdata *t = tv(c);
-    if (d && item >= 0 && item < d->l.it.n && d->l.it.obj[item])
-        return ((struct lvrow *)d->l.it.obj[item])->image - 1;
+    struct lvrow *r = d ? row_has(c, d, item) : NULL;
+    if (r)
+        return r->image - 1;
     return t && ok(t, item) ? t->n[item].image : -1;
 }
 
@@ -1252,8 +1363,11 @@ void ax_set_item_image(AxControl *c, int item, int image)
 {
     struct lvdata *d = lv(c);
     if (d && item >= 0 && item < d->l.it.n) {
-        row_of_item(d, item)->image = image + 1;
-        ax_invalidate(c);
+        struct lvrow *r = row_of_item(d, item);
+        if (r)
+            r->image = image + 1;
+        if (!d->l.asking)
+            ax_invalidate(c);
         return;
     }
     struct tvdata *t = tv(c);

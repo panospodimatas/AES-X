@@ -575,6 +575,12 @@ void ax_set_panel_alignment(AxControl *c, int i, int align);        /* AX_TA* */
 int ax_panel_alignment(const AxControl *c, int i);
 void ax_set_panel_bevel(AxControl *c, int i, int on);               /* its frame (pbNone: 0) */
 int ax_panel_bevel(const AxControl *c, int i);
+/* (A13) Style psOwnerDraw: OnDrawPanel draws it on the bar's Canvas (ax_canvas), within its rectangle in the bar */
+void ax_set_panel_owner_draw(AxControl *c, int i, int on);
+int ax_panel_owner_draw(const AxControl *c, int i);
+typedef void (*AxDrawPanelEvent)(AxControl *sender, int panel, int x1, int y1, int x2, int y2, void *data);
+void ax_on_draw_panel(AxControl *c, AxDrawPanelEvent fn, void *data);
+int ax_drawing_panel(const AxControl *c, int *panel, int *x1, int *y1, int *x2, int *y2);   /* 1 while one is */
 int ax_simple_panel(const AxControl *c);
 int ax_size_grip(const AxControl *c);
 void ax_set_simple_panel(AxControl *c, int on);     /* SimplePanel: SimpleText across the whole bar */
@@ -661,6 +667,17 @@ int ax_sub_items_count(const AxControl *c, int item);
 void ax_set_check_boxes(AxControl *c, int on);
 void ax_set_row_select(AxControl *c, int on);       /* (True: the whole row is the selection) */
 void ax_set_grid_lines(AxControl *c, int on);
+/* (A13) OwnerData: a list view that has none of its rows' texts, for very many of them.  ax_set_items_count says how
+ * many; the query asks for row `first` as it is drawn or read (AX_IQDATA: the handler tells it with ax_set_item,
+ * ax_set_sub_item, ax_set_item_image ...), says which rows are about to be asked for (AX_IQHINT: first..last), and
+ * has the program find the next row whose text starts with `text` from `first` on (AX_IQFIND: its number, -1 none).
+ * The rows chosen and their check boxes the list keeps itself */
+enum { AX_IQDATA, AX_IQHINT, AX_IQFIND };
+typedef int (*AxItemsQueryEvent)(AxControl *sender, int what, int first, int last, const char *text, void *data);
+void ax_set_owner_data(AxControl *c, int on);       /* its rows go, either way */
+int ax_owner_data(const AxControl *c);
+void ax_set_items_count(AxControl *c, int n);
+void ax_on_items_query(AxControl *c, AxItemsQueryEvent fn, void *data);
 int ax_view_style(const AxControl *c);
 int ax_check_boxes(const AxControl *c);
 int ax_row_select(const AxControl *c);
@@ -721,6 +738,7 @@ int ax_item_image(const AxControl *c, int item);    /* ax_set_item_image's: a ro
 #define AX_GOTABS           0x0400
 #define AX_GOROWSELECT      0x0800
 #define AX_GOALWAYSSHOWEDITOR 0x1000
+#define AX_GOCOLMOVING      0x4000  /* (A13) columns dragged by their fixed cells */
 void ax_set_grid_options(AxControl *c, int options);    /* (the VCL's default: the four lines and range select) */
 int ax_grid_options(const AxControl *c);
 void ax_set_col_count(AxControl *c, int n);
@@ -766,8 +784,19 @@ int ax_drop_down_count(const AxControl *c);
 int ax_drawing_cell(const AxControl *c, int *col, int *row, int *x1, int *y1, int *x2, int *y2);  /* 1 while one draws */
 
 /* (A13) what the grid asks: 0 it may not.  The cell to be the current one (OnSelectCell); the current one's editor to
- * open; a fixed cell was clicked; the bar of ax_set_grid_scroll was moved: row is where to (the last two only tell) */
-enum { AX_GQSELECT, AX_GQEDIT, AX_GQTITLE, AX_GQSCROLL };
+ * open; a fixed cell was clicked; the bar of ax_set_grid_scroll was moved: row is where to (the last two only tell).
+ * A cell was pressed with the mouse: 0 that is all; column col was dragged to where row is: 0 the grid leaves it to the
+ * program; it is there now; what the cell's editor has at its right (AX_GB...); its list is to drop down (the program
+ * gives it with ax_set_grid_pick); row col of the list was chosen: 0 its text goes in the editor, 1 the program has
+ * put it in the cell; the editor's "..." was clicked */
+enum { AX_GQSELECT, AX_GQEDIT, AX_GQTITLE, AX_GQSCROLL, AX_GQPRESS, AX_GQMOVE, AX_GQMOVED, AX_GQBUTTON, AX_GQDROP,
+       AX_GQPICKED, AX_GQELLIPSIS };
+enum { AX_GBNONE, AX_GBLIST, AX_GBELLIPSIS, AX_GBLISTONLY };    /* LISTONLY: nothing is typed, the list only */
+void ax_set_grid_pick(AxControl *c, const char *lines, int index, int rows);    /* the one chosen; rows shown at once */
+void ax_grid_move_col(AxControl *c, int from, int to);      /* with its width, look and cells; the current cell too */
+void ax_set_grid_row_selected(AxControl *c, int row, int on);   /* drawn as chosen, besides the current one */
+int ax_grid_row_selected(const AxControl *c, int row);
+int ax_grid_keys(const AxControl *c);       /* Shift, Ctrl, Alt (AX_SS...) of the user's key or press now asked about; -1 none */
 typedef int (*AxGridQueryEvent)(AxControl *sender, int what, int col, int row, void *data);
 void ax_on_grid_query(AxControl *c, AxGridQueryEvent fn, void *data);
 /* a data grid's: its rows are some of many, its bar at pos of 0..max (-1: its own rows'), and AX_GQSELECT has rows

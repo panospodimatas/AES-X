@@ -255,7 +255,8 @@ void ax_set_item_color(AxControl *c, int i, uint32_t color)
     unsigned short fl = (unsigned short)((d->it.fl[i] & ((1 << AXI_INK_SHIFT) - 1)) | (k << AXI_INK_SHIFT));
     if (fl != d->it.fl[i]) {
         d->it.fl[i] = fl;
-        ax_invalidate(c);
+        if (!d->asking)
+            ax_invalidate(c);
     }
 }
 
@@ -719,7 +720,18 @@ void ax_set_dropped_down(AxControl *c, int on)
     if (!d || (c->kind != AX_COMBOBOX && c->kind != AX_COLORBOX) || !on || !d->it.n || g_drop || !c->form->f->whandle)
         return;
     ax_fire(c, EV_DROPDOWN);
+    int chosen = ax_drop_list(c, d, 0, 0, c->width, c->height);
+    if (chosen >= 0 && chosen != d->index)
+        combo_take(c, d, chosen, 1);
+    ax_fire(c, EV_CLOSEUP);
+    ax_invalidate(c);
+}
+
+int ax_drop_list(AxControl *c, struct listdata *d, int fx, int fy, int fw, int fh)
+{
     struct drop p;
+    if (g_drop || !d->it.n || !c->form->f->whandle)
+        return -1;
     memset(&p, 0, sizeof(p));
     p.c = c, p.d = d, p.hot = d->index;
     measure(c, d);
@@ -730,8 +742,11 @@ void ax_set_dropped_down(AxControl *c, int on)
     p.sb_on = d->it.n > p.rows;
     short ax, ay;
     ax_abs_xy(c, &ax, &ay);
-    p.w = (short)c->width, p.h = (short)(p.rows * ih + 2);
-    p.x = ax, p.y = (short)(ay + c->height);
+    ax = (short)(ax + fx), ay = (short)(ay + fy);
+    p.w = (short)fw, p.h = (short)(p.rows * ih + 2);
+    p.x = ax, p.y = (short)(ay + fh);
+    if (p.x + p.w > aes_screen_width())
+        p.x = (short)(aes_screen_width() - p.w > 0 ? aes_screen_width() - p.w : 0);
     if (p.y + p.h > aes_screen_height())
         p.y = (short)(ay - p.h);
     p.sb.vert = 1, p.sb.small = 1;
@@ -826,10 +841,7 @@ void ax_set_dropped_down(AxControl *c, int on)
     g_drop = NULL;
     if (!held)                              /* closed by a press (a row, outside): its release taken here */
         ax_wait_release();
-    if (chosen >= 0 && chosen != d->index)
-        combo_take(c, d, chosen, 1);
-    ax_fire(c, EV_CLOSEUP);
-    ax_invalidate(c);
+    return chosen;
 }
 
 static void combo_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
@@ -1087,6 +1099,8 @@ const char *ax_item(const AxControl *c, int i)
     if (c && c->kind == AX_MEMO)
         return ax_memo_line((AxControl *)c, i);
     struct listdata *d = ld(c);
+    if (d && d->virt)
+        return ax_lv_text(c, i);
     return d && i >= 0 && i < d->it.n ? d->it.s[i] : "";
 }
 
@@ -1117,7 +1131,7 @@ void ax_items_insert(AxControl *c, int i, const char *s)
         return;
     }
     struct listdata *d = ld(c);
-    if (!d)
+    if (!d || d->virt)
         return;
     if (i <= d->index && d->index >= 0 && i >= 0 && i < d->it.n)
         d->index++;
@@ -1129,6 +1143,8 @@ int ax_items_add(AxControl *c, const char *s)
 {
     struct listdata *d = ld(c);
     int i = ax_items_count(c);
+    if (d && d->virt)
+        return -1;
     if (d && d->sorted)
         for (i = 0; i < d->it.n && cmp_text(d->it.s[i], s ? s : "") <= 0; i++)
             ;
@@ -1156,7 +1172,7 @@ void ax_items_delete(AxControl *c, int i)
         return;
     }
     struct listdata *d = ld(c);
-    if (!d || i < 0 || i >= d->it.n)
+    if (!d || d->virt || i < 0 || i >= d->it.n)
         return;
     ax_strings_delete(&d->it, i);
     if (d->index == i)
@@ -1181,6 +1197,10 @@ void ax_items_clear(AxControl *c)
     struct listdata *d = ld(c);
     if (!d)
         return;
+    if (d->virt) {
+        ax_set_items_count(c, 0);
+        return;
+    }
     ax_strings_clear(&d->it);
     d->index = -1, d->top = 0, d->anchor = -1;
     ax_list_changed(c);
@@ -1212,6 +1232,13 @@ void ax_set_item(AxControl *c, int i, const char *s)
     struct listdata *d = ld(c);
     if (!d || i < 0 || i >= d->it.n)
         return;
+    if (d->virt) {                          /* (told as it asks) */
+        if (d->asking && d->vat == i + 1) {
+            free(d->vtext);
+            d->vtext = ax_strdup(s);
+        }
+        return;
+    }
     free(d->it.s[i]);
     d->it.s[i] = ax_strdup(s);
     ax_list_changed(c);
@@ -1239,7 +1266,7 @@ void ax_set_items_text(AxControl *c, const char *lines)
         return;
     }
     struct listdata *d = ld(c);
-    if (!d)
+    if (!d || d->virt)
         return;
     ax_strings_set_text(&d->it, lines);
     d->index = -1, d->top = 0, d->anchor = -1;
@@ -1338,7 +1365,7 @@ void ax_items_order(AxControl *c, const int *order)
 {
     struct listdata *d = ld(c);
     int n = d ? d->it.n : 0, index = -1, anchor = -1;
-    if (n < 2)
+    if (n < 2 || d->virt)
         return;
     struct ax_strings to = d->it;
     to.s = malloc((size_t)to.cap * sizeof(*to.s)), to.fl = malloc((size_t)to.cap * sizeof(*to.fl));
@@ -1371,7 +1398,7 @@ static int by_text(const void *a, const void *b)        /* (equal ones as they w
 void ax_set_sorted(AxControl *c, int on)
 {
     struct listdata *d = ld(c);
-    if (!d)
+    if (!d || d->virt)
         return;
     d->sorted = on != 0;
     if (on && d->it.n > 1) {
@@ -1398,7 +1425,7 @@ int ax_sorted(const AxControl *c)
 void ax_set_item_data(AxControl *c, int i, intptr_t data)
 {
     struct listdata *d = ld(c);
-    if (!d || i < 0 || i >= d->it.n)
+    if (!d || d->virt || i < 0 || i >= d->it.n)
         return;
     if (!d->it.data)
         d->it.data = calloc((size_t)d->it.cap, sizeof(*d->it.data));
@@ -1473,8 +1500,12 @@ static void item_flag(AxControl *c, int i, int which, int on)
     struct listdata *d = ld(c);
     if (!d || i < 0 || i >= d->it.n)
         return;
-    d->it.fl[i] = (unsigned short)((d->it.fl[i] & ~which) | (on ? which : 0));
-    ax_invalidate(c);
+    unsigned short fl = (unsigned short)((d->it.fl[i] & ~which) | (on ? which : 0));
+    if (fl == d->it.fl[i])
+        return;
+    d->it.fl[i] = fl;
+    if (!d->asking)
+        ax_invalidate(c);
 }
 
 static int item_has(const AxControl *c, int i, int which)

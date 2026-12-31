@@ -18,7 +18,6 @@ click 1 2
 select 3 2 FALSE
 1 2 1 2
 FALSE
-drawn TRUE
 select 1 3 TRUE
 click 1 3
 get 1 3 n3
@@ -26,3 +25,4 @@ set 1 3 ab
 fixed 2 0
 select 1 4 TRUE
 click 1 4
+drawn TRUE

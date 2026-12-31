@@ -1,0 +1,9 @@
+at 1 chosen 0 this no
+at 2 chosen 1 this yes
+at 1 chosen 0 this no
+  Code = 30, town Volos
+  Kind = green, town Volos
+at 2 chosen 0 this no
+button in Note
+  Note = noted, town Volos
+ Volos noted

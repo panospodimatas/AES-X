@@ -238,6 +238,14 @@
   TSearchDirection = (sdLeft, sdRight, sdAbove, sdBelow, sdAll);
   TLVChangeEvent = procedure(Sender: TObject; Item: TListItem; Change: TItemChange) of object;
   TLVSelectItemEvent = procedure(Sender: TObject; Item: TListItem; Selected: Boolean) of object;
+  { OwnerData's }
+  TItemFind = (ifData, ifPartialString, ifExactString, ifNearest);
+  TLVOwnerDataEvent = procedure(Sender: TObject; Item: TListItem) of object;
+  TLVOwnerDataFindEvent = procedure(Sender: TObject; Find: TItemFind; const FindString: string; const FindPosition: TPoint;
+    FindData: Pointer; StartIndex: Integer; Direction: TSearchDirection; Wrap: Boolean; var Index: Integer) of object;
+  TLVOwnerDataHintEvent = procedure(Sender: TObject; StartIndex, EndIndex: Integer) of object;
+  TLVOwnerDataStateChangeEvent = procedure(Sender: TObject; StartIndex, EndIndex: Integer;
+    OldState, NewState: TItemStates) of object;
   TLVNotifyEvent = procedure(Sender: TObject; Item: TListItem) of object;
   TLVDeletedEvent = TLVNotifyEvent;
   TLVCheckedItemEvent = TLVNotifyEvent;
@@ -305,6 +313,10 @@
     FStateIndex: Integer;
     FSubItems: TStrings;
     FSubsSent: Integer;
+    { OwnerData's own item: what OnData tells of the row it stands for }
+    FVirt: Boolean;
+    FCaption: string;
+    FImage: Integer;
     function Ctl: Pointer;
     function GetIndex: Integer;
     function GetCaption: string;
@@ -360,7 +372,11 @@
     FList: TListView;
     FObjs: TList;
     FUpdates: Integer;
+    { OwnerData's: the program's, the one drawn }
+    FTemp, FShown: TListItem;
     function Ctl: Pointer;
+    function Fetch(var I: TListItem; Index: Integer): TListItem;
+    procedure SetCount(Value: Integer);
     procedure Forget(I: TListItem);
     procedure Drop(I: TListItem);
     function GetCount: Integer;
@@ -380,7 +396,9 @@
     procedure EndUpdate;
     function IndexOf(Value: TListItem): Integer;
     function GetEnumerator: TListItemsEnumerator;
-    property Count: Integer read GetCount;
+    { set for an OwnerData list: how many rows it is to show }
+    property Count: Integer read GetCount write SetCount;
+    { (an OwnerData list's: one item that stands for the row asked for last, as OnData tells it) }
     property Item[Index: Integer]: TListItem read GetItem write SetItem; default;
     property Owner: TListView read FList;
   end;
@@ -390,6 +408,7 @@
     FListItems: TListItems;
     FColumns: TListColumns;
     FSelNow: TList;
+    FVirtNow: array of Integer;
     FSmallImages: TImageList;
     FLargeImages: TImageList;
     FSortType: TSortType;
@@ -405,6 +424,14 @@
     FOnCompare: TLVCompareEvent;
     FOnDeletion: TLVDeletedEvent;
     FOnInsert: TLVDeletedEvent;
+    FOnData: TLVOwnerDataEvent;
+    FOnDataFind: TLVOwnerDataFindEvent;
+    FOnDataHint: TLVOwnerDataHintEvent;
+    FOnDataStateChange: TLVOwnerDataStateChangeEvent;
+    function GetOwnerData: Boolean;
+    procedure SetOwnerData(Value: Boolean);
+    procedure VirtChanged;
+    function OwnerFind(Find: TItemFind; const S: string; Data: Pointer; StartIndex: Integer; Wrap: Boolean): Integer;
     function GetListItems: TListItems;
     procedure SetListItems(Value: TListItems);
     function GetColumns: TListColumns;
@@ -439,6 +466,8 @@
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
     function NPEvent(Event: Integer; Key: Pointer = nil): Integer; override;
+    { rows FirstIndex..LastIndex drawn again }
+    procedure UpdateItems(FirstIndex, LastIndex: Integer);
     function AlphaSort: Boolean;
     function CustomSort(SortProc: TLVCompare; Data: PtrInt): Boolean;
     procedure Clear;
@@ -462,6 +491,8 @@
     property RowSelect: Boolean read GetRowSelect write SetRowSelect;
     property GridLines: Boolean read GetGridLines write SetGridLines;
     property MultiSelect: Boolean read GetMultiSelect write SetMultiSelect;
+    { the list has none of its rows' texts: OnData tells each as it is shown; Items.Count says how many there are }
+    property OwnerData: Boolean read GetOwnerData write SetOwnerData;
     property SmallImages: TImageList read FSmallImages write SetSmallImages;
     property LargeImages: TImageList read FLargeImages write SetLargeImages;
     property SortType: TSortType read FSortType write SetSortType;
@@ -474,6 +505,12 @@
     property OnChange: TLVChangeEvent read FOnLVChange write FOnLVChange;
     property OnColumnClick: TLVColumnClickEvent read FOnColumnClick write FOnColumnClick;
     property OnCompare: TLVCompareEvent read FOnCompare write FOnCompare;
+    property OnData: TLVOwnerDataEvent read FOnData write FOnData;
+    { a letter was pressed, FindCaption or FindData called }
+    property OnDataFind: TLVOwnerDataFindEvent read FOnDataFind write FOnDataFind;
+    property OnDataHint: TLVOwnerDataHintEvent read FOnDataHint write FOnDataHint;
+    { rows side by side became selected, or are no longer; one alone, or no handler: OnSelectItem }
+    property OnDataStateChange: TLVOwnerDataStateChangeEvent read FOnDataStateChange write FOnDataStateChange;
     property OnDeletion: TLVDeletedEvent read FOnDeletion write FOnDeletion;
     property OnInsert: TLVDeletedEvent read FOnInsert write FOnInsert;
     property OnItemChecked: TLVCheckedItemEvent read FOnItemChecked write FOnItemChecked;
@@ -481,7 +518,7 @@
   end;
 
   TStatusPanelBevel = (pbNone, pbLowered, pbRaised);
-  TStatusPanelStyle = (psText);
+  TStatusPanelStyle = (psText, psOwnerDraw);
 
   { A status bar's panel; the last one takes what is left }
   TStatusPanel = class(TCollectionItem)
@@ -495,6 +532,7 @@
     procedure SetWidth(Value: Integer);
     procedure SetAlignment(Value: TAlignment);
     procedure SetBevel(Value: TStatusPanelBevel);
+    procedure SetStyle(Value: TStatusPanelStyle);
   protected
     function GetDisplayName: string; override;
   public
@@ -505,7 +543,8 @@
     property Alignment: TAlignment read FAlignment write SetAlignment;
     { (pbRaised looks as pbLowered) }
     property Bevel: TStatusPanelBevel read FBevel write SetBevel;
-    property Style: TStatusPanelStyle read FStyle write FStyle;
+    { psOwnerDraw: the bar's OnDrawPanel draws it }
+    property Style: TStatusPanelStyle read FStyle write SetStyle;
   end;
 
   TStatusPanels = class(TCollection)
@@ -524,9 +563,15 @@
     property Items[Index: Integer]: TStatusPanel read GetPanel write SetPanel; default;
   end;
 
+  { Rect: the panel's in the bar, within its frame; Canvas draws there while it runs }
+  TDrawPanelEvent = procedure(StatusBar: TStatusBar; Panel: TStatusPanel; const Rect: TRect) of object;
+
   TStatusBar = class(TCustomStatusBar)
   private
     FPanels: TStatusPanels;
+    FCanvas: TCanvas;
+    FOnDrawPanel: TDrawPanelEvent;
+    procedure DrawOne(Index: Integer; Rect: TRect; State: TOwnerDrawState);
     FAutoHint: Boolean;
     procedure SetAutoHint(Value: Boolean);
     function GetPanels: TStatusPanels;
@@ -535,14 +580,20 @@
     procedure SetSimplePanel(Value: Boolean);
     function GetSizeGrip: Boolean;
     procedure SetSizeGrip(Value: Boolean);
+  protected
+    procedure DrawPanel(Panel: TStatusPanel; const Rect: TRect); virtual;
   public
+    constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
+    procedure NPAttach(ABind: Pointer); override;
+    property Canvas: TCanvas read FCanvas;
     property Panels: TStatusPanels read GetPanels write SetPanels;
     { SimpleText across the whole bar }
     property SimplePanel: Boolean read GetSimplePanel write SetSimplePanel;
     property SizeGrip: Boolean read GetSizeGrip write SetSizeGrip;
     { shows the Hint where the mouse is (unless Application.OnHint has a handler) }
     property AutoHint: Boolean read FAutoHint write SetAutoHint;
+    property OnDrawPanel: TDrawPanelEvent read FOnDrawPanel write FOnDrawPanel;
     function NPEvent(Event: Integer; Key: Pointer = nil): Integer; override;
   end;
 

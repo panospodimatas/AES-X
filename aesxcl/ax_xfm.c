@@ -111,7 +111,7 @@ static void collection(AxControl *c, const XfmObj *o, const char *prop, const ch
         return;
     }
     char cap[256] = "";
-    int width = 0, align = 0, bevel = 1;
+    int width = 0, align = 0, bevel = 1, own = 0;
     for (const char *l = text; *l;) {
         while (*l == ' ' || *l == '\r' || *l == '\n' || *l == '<')
             l++;
@@ -124,7 +124,7 @@ static void collection(AxControl *c, const XfmObj *o, const char *prop, const ch
         char *eq = strchr(line, '=');
         size_t wl = strcspn(line, " \t>");
         if (!eq && wl == 4 && !strncmp(line, "item", 4)) {
-            *cap = 0, width = panels ? 50 : 80, align = AX_TALEFTJUSTIFY, bevel = 1;
+            *cap = 0, width = panels ? 50 : 80, align = AX_TALEFTJUSTIFY, bevel = 1, own = 0;
         } else if (!eq && wl == 3 && !strncmp(line, "end", 3)) {
             int i;
             if (panels) {
@@ -132,6 +132,7 @@ static void collection(AxControl *c, const XfmObj *o, const char *prop, const ch
                 ax_set_panel_text(c, i, cap);
                 ax_set_panel_alignment(c, i, align);
                 ax_set_panel_bevel(c, i, bevel);
+                ax_set_panel_owner_draw(c, i, own);
             } else {
                 i = ax_sections_add(c, cap, width);
                 ax_set_section_alignment(c, i, align);
@@ -149,6 +150,8 @@ static void collection(AxControl *c, const XfmObj *o, const char *prop, const ch
                 align = ieq(val, "taRightJustify") ? AX_TARIGHTJUSTIFY : ieq(val, "taCenter") ? AX_TACENTER : AX_TALEFTJUSTIFY;
             else if (ieq(name, "Bevel"))
                 bevel = !ieq(val, "pbNone");
+            else if (ieq(name, "Style"))
+                own = ieq(val, "psOwnerDraw");
             else if (ieq(name, "Text") || ieq(name, "Caption")) {
                 char *s = xfm_unquote(val);
                 snprintf(cap, sizeof(cap), "%s", s ? s : "");

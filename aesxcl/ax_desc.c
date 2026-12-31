@@ -2145,6 +2145,7 @@ static int vcl_prop(AxControl *c, const char *m, const AxValue *in, AxValue *out
         { "ViewStyle", ax_set_view_style, NULL, "icon|smallicon|list|report", 6 },
         { "RowSelect", ax_set_row_select, NULL, NULL, 6 },
         { "GridLines", ax_set_grid_lines, NULL, NULL, 6 },
+        { "OwnerData", ax_set_owner_data, ax_owner_data, NULL, 6 },
         { "SimplePanel", ax_set_simple_panel, NULL, NULL, 7 },
         { "SizeGrip", ax_set_size_grip, NULL, NULL, 7 },
         { "Kind", ax_set_bitbtn_kind, NULL, "custom|ok|cancel|help|yes|no|close|abort|retry|ignore|all", 8 },

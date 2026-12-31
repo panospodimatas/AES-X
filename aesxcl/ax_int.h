@@ -22,7 +22,7 @@ enum { EV_CLICK, EV_DBLCLICK, EV_CHANGE, EV_ENTER, EV_EXIT, EV_KEYPRESS, EV_KEYD
        EV_COLUMNCLICK, EV_SECTIONRESIZE, EV_EXPANDED, EV_COLLAPSED, EV_STATUS, EV_FIND, EV_REPLACE, EV_EXECUTE,
        EV_UPDATE, EV_PAINT, EV_MOUSEDOWN, EV_MOUSEMOVE, EV_MOUSEUP, EV_DRAWCELL, EV_DRAWITEM, EV_MEASUREITEM, EV_LANGUAGE, EV_MOUSEWHEEL,
        EV_MOUSEOVER, EV_KEYUP, EV_ACTIVATE, EV_DEACTIVATE, EV_CANRESIZE, EV_CHANGING, EV_CONSTRAIN, EV_CONTEXT, EV_SHORTCUT,
-       EV_DRAG, EV_COUNT };
+       EV_DRAG, EV_ITEMSQUERY, EV_DRAWPANEL, EV_COUNT };
 
 int ax_fires_own_mouse(const AxControl *c);   /* (A13) a paint box, shape or picture box: pb_mouse fires its mouse */
 /* the button a self-drawn component's mouse is about (AX_MBLEFT, AX_MBRIGHT): ax_form.c's, as it calls it */
@@ -537,6 +537,10 @@ struct listdata {
     int drawn, dstate, dx, dy, dw, dh;      /* the row OnDrawItem draws now, 1 the first; 0 none */
     uint32_t ink[63];                       /* the rows' own colours: an item's flags >> AXI_INK_SHIFT, 1 the first */
     int nink;
+    /* a list view's OwnerData: it has its rows' flags (it.fl) and none of their texts; the one row it asked for last */
+    int virt, vat, asking;                  /* vat: that row + 1, 0 none; asking: the program tells it now */
+    char *vtext;
+    void *vrow;                             /* its sub-items and picture (a struct lvrow) */
 };
 #define AXI_INK_SHIFT   8
 /* the pen a row is written in: its own colour (a pen tuned to it), else PEN */
@@ -546,6 +550,9 @@ char *ax_combo_buf(AxControl *c);           /* its text (NULL: a drop-down list)
 long *ax_combo_changes(AxControl *c);       /* its changes as last seen */
 void ax_sel_apply(AxControl *c, OBJECT *t, short o);   /* the selection given before the editor was (ax_core.c) */
 void ax_lv_show_row(AxControl *c, int i);
+/* the list d dropped down for c's field at x, y (in c), w by h: the row chosen, -1 none */
+int ax_drop_list(AxControl *c, struct listdata *d, int x, int y, int w, int h);
+const char *ax_lv_text(const AxControl *c, int i);     /* an OwnerData list's: asked for */
 int ax_lv_item_at(const AxControl *c, int x, int y);
 int ax_list_choose(AxControl *c, struct listdata *d, int i, int ks, int toggle);   /* the user's: 1 changed */
 

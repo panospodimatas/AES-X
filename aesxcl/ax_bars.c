@@ -940,8 +940,9 @@ int ax_updown_dir(const AxControl *u)
 
 struct statusdata {
     struct ax_strings panels;               /* their texts */
-    struct sbpanel { int width, align, flat; } *p;
+    struct sbpanel { int width, align, flat, own; } *p;
     int simple, grip;
+    int drawn, dx, dy, dw, dh;              /* the panel OnDrawPanel draws now, 1 the first; 0 none */
     char *simple_text;
 };
 
@@ -968,6 +969,25 @@ struct ax_strings *ax_status_items(const AxControl *c)
     return c && c->kind == AX_STATUSBAR ? &((struct statusdata *)c->ud)->panels : NULL;
 }
 
+/* a panel the program draws: 1 it did */
+static int panel_own(AxControl *c, struct statusdata *d, int i, short sx, short sy, int cx, int cy, int w, int h)
+{
+    if (!d->p[i].own || !c->ev[EV_DRAWPANEL].fn || w < 1 || h < 1)
+        return 0;
+    AxCanvas *cv = ax_canvas(c);
+    ax_cv_paint_part(cv, cx, cy, w, h, AX_CLNONE);
+    d->drawn = i + 1, d->dx = cx, d->dy = cy, d->dw = w, d->dh = h;
+    ((AxDrawPanelEvent)c->ev[EV_DRAWPANEL].fn)(c, i, cx, cy, cx + w, cy + h, c->ev[EV_DRAWPANEL].data);
+    d->drawn = 0;
+    int pw, ph;
+    uint32_t *px = ax_cv_paint_end(cv, &pw, &ph);
+    if (px) {
+        ax_look_image(px, pw, ph, sx, sy, 0);
+        free(px);
+    }
+    return 1;
+}
+
 static void sb_draw(AxControl *c, short x, short y, short w, short h)
 {
     struct statusdata *d = c->ud;
@@ -984,6 +1004,10 @@ static void sb_draw(AxControl *c, short x, short y, short w, short h)
             short pw = (short)(i == d->panels.n - 1 ? x + w - px : d->p[i].width);
             if (!d->p[i].flat)
                 ax_part(AXP_STATUS_PANE, 0, px, y, pw, h);
+            if (panel_own(c, d, i, (short)(px + 1), (short)(y + 1), px + 1 - x, 1, pw - 2, h - 2)) {
+                px = (short)(px + pw);
+                continue;
+            }
             ax_clip_push((short)(px + 4), y, (short)(pw - 8), h);
             ax_draw_text_in((short)(px + 4), y, (short)(pw - 8 - (i == d->panels.n - 1 && d->p[i].align ? gw : 0)), h, d->panels.s[i],
                             ink, d->p[i].align);
@@ -1015,7 +1039,7 @@ int ax_panels_insert(AxControl *c, int i, int width)
     ax_strings_insert(&d->panels, i, "");
     d->p = realloc(d->p, (size_t)d->panels.n * sizeof(*d->p));
     memmove(d->p + i + 1, d->p + i, (size_t)(d->panels.n - 1 - i) * sizeof(*d->p));
-    d->p[i] = (struct sbpanel){ width > 0 ? width : 50, AX_TALEFTJUSTIFY, 0 };
+    d->p[i] = (struct sbpanel){ width > 0 ? width : 50, AX_TALEFTJUSTIFY, 0, 0 };
     ax_invalidate(c);
     return i;
 }
@@ -1064,6 +1088,34 @@ void ax_set_panel_bevel(AxControl *c, int i, int on)
         p->flat = !on;
         ax_invalidate(c);
     }
+}
+
+void ax_set_panel_owner_draw(AxControl *c, int i, int on)
+{
+    struct sbpanel *p = panel_of(c, i);
+    if (p) {
+        p->own = on != 0;
+        ax_invalidate(c);
+    }
+}
+
+int ax_panel_owner_draw(const AxControl *c, int i) { struct sbpanel *p = panel_of(c, i); return p && p->own; }
+
+void ax_on_draw_panel(AxControl *c, AxDrawPanelEvent fn, void *data)
+{
+    if (sd(c)) {
+        ax_set_ev(c, EV_DRAWPANEL, (void (*)(void))fn, data);
+        ax_invalidate(c);
+    }
+}
+
+int ax_drawing_panel(const AxControl *c, int *i, int *x1, int *y1, int *x2, int *y2)
+{
+    const struct statusdata *d = sd(c);
+    if (!d || !d->drawn)
+        return 0;
+    *i = d->drawn - 1, *x1 = d->dx, *y1 = d->dy, *x2 = d->dx + d->dw, *y2 = d->dy + d->dh;
+    return 1;
 }
 
 int ax_panels_count(const AxControl *c)

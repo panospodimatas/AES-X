@@ -1,0 +1,16 @@
+asked from 0
+panel 1 drawn 101 1 78 TRUE
+row 0 "row 0" TRUE
+row 0 "row 0" FALSE
+row 1 "row 1" TRUE
+row 1 "row 1" FALSE
+row 999999 "row 999999" TRUE
+row 999998 "row 999998" TRUE
+rows 999998..999999 TRUE -> FALSE
+row 0 "row 0" TRUE
+find "z" from 1
+row 0 "row 0" FALSE
+row 5000 "row 5000" TRUE
+row 5000 "row 5000" FALSE
+row 5007 "row 5007" TRUE
+hints right: TRUE

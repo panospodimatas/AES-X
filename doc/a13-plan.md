@@ -380,6 +380,17 @@ deleted) one after the other as one; once more, and it is back. Text the program
 `Undo`, `CanUndo`, `ClearUndo` of `TEdit`, `TMemo` and `TRichEdit`, and the `TEditUndo` action. A grid's own cell editor has
 none (Escape brings its text back). Test: `gui\undoinput`.
 
+Large lists and gxPascal's data grid done 2026-12-31. A list view may leave its items to the program
+(`ax_set_owner_data`, `ax_set_items_count`, `ax_on_items_query`): only the rows drawn are asked for. gxPascal:
+`TListView.OwnerData`, `OnData`, `OnDataHint`, `OnDataFind`, `OnDataStateChange`, a writable `Items.Count`, `UpdateItems`. A
+status bar's panel drawn by the program: `psOwnerDraw`, `OnDrawPanel`, `TStatusBar.Canvas`. Grids: rows drawn as chosen
+besides the current one (`ax_set_grid_row_selected`), columns dragged by their fixed cells (`goColMoving`, `OnColumnMoved`,
+`ax_grid_move_col`), and a list or a "..." button in a cell's editor (`AX_GQBUTTON`, `ax_set_grid_pick`; Alt+Down or F4 opens
+the list, Ctrl+Return the button). `TDBGrid`: `dgMultiSelect` with `SelectedRows` (`TBookmarkList`), chosen with Ctrl or Shift and
+the mouse or Shift and the arrows; columns moved with the mouse (`dgColumnResize`); a column's `PickList`, a lookup field's
+values, `cbsEllipsis` with `OnEditButtonClick`. A `TBufDataset`'s `BookmarkValid` says no for a deleted record. Tests:
+`gui\bigdata`, `gui\bigdatainput`, `gui\dbgridmore`, `gui\dbgridpick`, `gui\dbgridlist`.
+
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what
 changed.

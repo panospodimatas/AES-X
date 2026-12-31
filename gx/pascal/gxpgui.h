@@ -74,6 +74,7 @@ enum
     NPG_E_CONTEXT = 140,       /* int32[3]: x, y, answer: done */
     NPG_E_SHORTCUT = 141,      /* int32[3]: the key (VK_), Alt held, answer: taken */
     NPG_E_DRAG = 142,          /* a NpgDrag */
+    NPG_E_ITEMSQUERY = 143,    /* an OwnerData list's: int32[4]: AX_IQ*, the first row, the last, the answer (npg_find_text) */
     NPG_E_GRIDQUERY = 112                   /* a grid's: key is int32_t[4]: AX_GQ*, the column, the row, the answer */
 };
 

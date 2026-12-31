@@ -1,0 +1,19 @@
+none: (0) at 1
+three: 2 5 28 (3) at 28
+TRUE
+FALSE
+-1 FALSE 1
+1
+one deleted: 2 28 (2) at 6
+FALSE 29
+those deleted: (0) at 3
+26
+fifths: 7 13 18 23 29 (5) at 30
+off: (0) at 30
+1 Name
+City Id Name 2
+open: (0) at 0
+TStringGrid column 1 to 3
+c0 0 40 0; c2 4 42 20; c3 9 43 30; c1 1 41 10; c4 16 44 40; 1
+TStringGrid column 4 to 1
+c0 0 40 0; c4 16 44 40; c2 4 42 20; c3 9 43 30; c1 1 41 10; 2

@@ -3,6 +3,8 @@ unit Grids;
   classes (ncgrids.inc, ncompgen's from the descriptors in src/ncomp/ncdesc.c) and what Delphi's have more: Options,
   ColWidths, Cells, Objects, Cols, Rows, the editor, OnSelectCell. OnDrawCell is Delphi's: the cell, its rectangle in
   the grid, and Canvas draws in it while it runs; a string grid has drawn the cell by then.
+  Columns may be dragged by their fixed cells (goColMoving), and a cell's editor may have a list to drop down or a
+  "..." button (GetEditStyle: a descendant's, as the data grid's).
   All rows are as high (DefaultRowHeight), and the selection is one cell, or one row (goRowSelect). }
 
 { Delphi's mode, whatever the program's }
@@ -32,6 +34,9 @@ type
   TGetEditEvent = procedure(Sender: TObject; ACol, ARow: Longint; var Value: string) of object;
   TSetEditEvent = procedure(Sender: TObject; ACol, ARow: Longint; const Value: string) of object;
   TFixedCellClickEvent = procedure(Sender: TObject; ACol, ARow: Longint) of object;
+  TMovedEvent = procedure(Sender: TObject; FromIndex, ToIndex: Longint) of object;
+  { what a cell's editor has at its right }
+  TEditStyle = (esSimple, esEllipsis, esPickList);
 
 {$DEFINE NC_OWN_TDrawGrid}
 {$DEFINE NC_OWN_TStringGrid}
@@ -43,6 +48,13 @@ const
   gqEdit = 1;
   gqTitle = 2;
   gqScroll = 3;
+  gqPress = 4;
+  gqMove = 5;
+  gqMoved = 6;
+  gqButton = 7;
+  gqDrop = 8;
+  gqPicked = 9;
+  gqEllipsis = 10;
 
 type
   TCustomGrid = class(TCustomDrawGrid)
@@ -52,6 +64,7 @@ type
     FOnSelectCell: TSelectCellEvent;
     FOnFixedCellClick: TFixedCellClickEvent;
     FOnTopLeftChanged: TNotifyEvent;
+    FOnColumnMoved: TMovedEvent;
     function GetScrollBars: TScrollStyle;
     procedure SetScrollBars(Value: TScrollStyle);
     function GetBorderStyle: TBorderStyle;
@@ -85,12 +98,31 @@ type
     procedure FixedCellClick(ACol, ARow: Longint); virtual;
     { the bar of a grid that shows some of many rows was moved (ax_set_grid_scroll's) }
     procedure ScrollTo(APos: Integer); virtual;
+    { a cell was pressed with the mouse; False: nothing more happens }
+    function CellPress(ACol, ARow: Longint): Boolean; virtual;
+    { the user drags a column: False keeps it where it is }
+    function CanMoveColumn(FromIndex, ToIndex: Longint): Boolean; virtual;
+    procedure ColumnMoved(FromIndex, ToIndex: Longint); virtual;
+    procedure MoveColumn(FromIndex, ToIndex: Longint);
+    { the current cell's editor: its button; the list's rows, the one chosen (-1 none), how many show at once; whether
+      only the list's may be chosen, nothing typed }
+    function GetEditStyle(ACol, ARow: Longint): TEditStyle; virtual;
+    function ListOnly(ACol, ARow: Longint): Boolean; virtual;
+    procedure GetPickList(ACol, ARow: Longint; Items: TStrings; var ItemIndex, DropDownRows: Integer); virtual;
+    { a row of the list was chosen; True: it is in the cell already }
+    function PickListChosen(ItemIndex: Integer): Boolean; virtual;
+    procedure EditButtonClick; virtual;
+    { Shift, Ctrl and Alt of the key or press the cell is chosen by; False: the program chooses it }
+    function UserKeys(var Shift: TShiftState): Boolean;
+    { rows drawn as chosen, besides the current one }
+    procedure MarkRow(ARow: Longint; AOn: Boolean);
     { the user has sized a column }
     procedure ColWidthsChanged; virtual;
     procedure DrawCell(ACol, ARow: Longint; ARect: TRect; AState: TGridDrawState); virtual;
     property OnSelectCell: TSelectCellEvent read FOnSelectCell write FOnSelectCell;
     property OnFixedCellClick: TFixedCellClickEvent read FOnFixedCellClick write FOnFixedCellClick;
     property OnTopLeftChanged: TNotifyEvent read FOnTopLeftChanged write FOnTopLeftChanged;
+    property OnColumnMoved: TMovedEvent read FOnColumnMoved write FOnColumnMoved;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -131,6 +163,7 @@ type
     procedure DrawCell(ACol, ARow: Longint; ARect: TRect; AState: TGridDrawState); override;
   public
     procedure NPAttach(ABind: Pointer); override;
+    property OnColumnMoved;
     property OnDrawCell: TDrawCellEvent read FOnDrawCellEv write SetOnDrawCell;
     property OnSelectCell;
     property OnFixedCellClick;
@@ -156,6 +189,7 @@ type
     function CanEditShow: Boolean; override;
     function GetEditText(ACol, ARow: Longint): string; virtual;
     procedure SetEditText(ACol, ARow: Longint; const Value: string); virtual;
+    procedure ColumnMoved(FromIndex, ToIndex: Longint); override;
   public
     class function NCWord: string; override;
     destructor Destroy; override;
@@ -185,6 +219,11 @@ procedure ax_grid_visible(C: Pointer; var Cols, Rows: Integer); cdecl; external;
 function ax_grid_cell_rect(C: Pointer; Col, Row: Integer; var X, Y, W, H: Integer): Integer; cdecl; external;
 function ax_grid_cell_at(C: Pointer; X, Y: Integer; var Col, Row: Integer): Integer; cdecl; external;
 procedure ax_grid_edit(C: Pointer; How: Integer); cdecl; external;
+procedure ax_grid_move_col(C: Pointer; AFrom, ATo: Integer); cdecl; external;
+procedure ax_set_grid_pick(C: Pointer; Lines: PAnsiChar; Index, Rows: Integer); cdecl; external;
+procedure ax_set_grid_row_selected(C: Pointer; Row, AOn: Integer); cdecl; external;
+function ax_grid_row_selected(C: Pointer; Row: Integer): Integer; cdecl; external;
+function ax_grid_keys(C: Pointer): Integer; cdecl; external;
 function ax_grid_editing(C: Pointer): Integer; cdecl; external;
 procedure ax_set_cell(C: Pointer; Col, Row: Integer; Text: PAnsiChar); cdecl; external;
 function ax_cell(C: Pointer; Col, Row: Integer): PAnsiChar; cdecl; external;
@@ -440,6 +479,76 @@ procedure TCustomGrid.ColWidthsChanged;
 begin
 end;
 
+function TCustomGrid.CellPress(ACol, ARow: Longint): Boolean;
+begin
+  Result := True;
+end;
+
+function TCustomGrid.CanMoveColumn(FromIndex, ToIndex: Longint): Boolean;
+begin
+  Result := True;
+end;
+
+procedure TCustomGrid.ColumnMoved(FromIndex, ToIndex: Longint);
+begin
+  if Assigned(FOnColumnMoved) then
+    FOnColumnMoved(Self, FromIndex, ToIndex);
+end;
+
+procedure TCustomGrid.MoveColumn(FromIndex, ToIndex: Longint);
+begin
+  if FromIndex = ToIndex then
+    Exit;
+  ax_grid_move_col(Handle, FromIndex, ToIndex);
+  ColumnMoved(FromIndex, ToIndex);
+end;
+
+function TCustomGrid.GetEditStyle(ACol, ARow: Longint): TEditStyle;
+begin
+  Result := esSimple;
+end;
+
+function TCustomGrid.ListOnly(ACol, ARow: Longint): Boolean;
+begin
+  Result := False;
+end;
+
+procedure TCustomGrid.GetPickList(ACol, ARow: Longint; Items: TStrings; var ItemIndex, DropDownRows: Integer);
+begin
+end;
+
+function TCustomGrid.PickListChosen(ItemIndex: Integer): Boolean;
+begin
+  Result := False;
+end;
+
+procedure TCustomGrid.EditButtonClick;
+begin
+end;
+
+function TCustomGrid.UserKeys(var Shift: TShiftState): Boolean;
+var
+  K: Integer;
+begin
+  K := ax_grid_keys(Handle);
+  Shift := [];
+  Result := K >= 0;
+  if not Result then
+    Exit;
+  { AX_SS... }
+  if K and 3 <> 0 then
+    Include(Shift, ssShift);
+  if K and 4 <> 0 then
+    Include(Shift, ssCtrl);
+  if K and 8 <> 0 then
+    Include(Shift, ssAlt);
+end;
+
+procedure TCustomGrid.MarkRow(ARow: Longint; AOn: Boolean);
+begin
+  ax_set_grid_row_selected(Handle, ARow, Ord(AOn));
+end;
+
 procedure TCustomGrid.DrawCell(ACol, ARow: Longint; ARect: TRect; AState: TGridDrawState);
 begin
 end;
@@ -447,8 +556,9 @@ end;
 function TCustomGrid.NPEvent(Event: Integer; Key: Pointer = nil): Integer;
 var
   Q: ^Integer;
-  What, C, R: Integer;
+  What, C, R, Rows: Integer;
   May: Boolean;
+  L: TStringList;
 begin
   Result := 1;
   if Event = neColumnSized then
@@ -472,6 +582,33 @@ begin
       gqEdit: May := CanEditShow;
       gqTitle: FixedCellClick(C, R);
       gqScroll: ScrollTo(R);
+      gqPress: May := CellPress(C, R);
+      gqMove: May := CanMoveColumn(C, R);
+      gqMoved: ColumnMoved(C, R);
+      gqButton:
+        begin
+          { AX_GB... }
+          case GetEditStyle(C, R) of
+            esPickList: Q^ := 1 + 2 * Ord(ListOnly(C, R));
+            esEllipsis: Q^ := 2;
+          end;
+          Exit;
+        end;
+      gqDrop:
+        begin
+          L := TStringList.Create;
+          try
+            C := -1;
+            Rows := 8;
+            GetPickList(Col, R, L, C, Rows);
+            May := L.Count > 0;
+            ax_set_grid_pick(Handle, PAnsiChar(AnsiString(L.Text)), C, Rows);
+          finally
+            L.Free;
+          end;
+        end;
+      gqPicked: May := PickListChosen(C);
+      gqEllipsis: EditButtonClick;
     end;
     Q^ := Ord(May);
   end
@@ -512,7 +649,9 @@ begin
       Include(State, gdSelected);
       if (C = Col) and Focused then
         Include(State, gdFocused);
-    end;
+    end
+    else if not (gdFixed in State) and (ax_grid_row_selected(Handle, R) <> 0) then
+      Include(State, gdSelected);
     FCanvas.NPSetClip(Rect(Box[0], Box[1], Box[2], Box[3]), True);
     DrawCell(C, R, Rect(Box[0], Box[1], Box[2], Box[3]), State);
   finally
@@ -744,6 +883,23 @@ begin
   O.Row := ARow;
   O.Obj := Value;
   FObjects.Add(O);
+end;
+
+{ the cells' objects go with their column }
+procedure TStringGrid.ColumnMoved(FromIndex, ToIndex: Longint);
+var
+  I: Integer;
+begin
+  if FObjects <> nil then
+    for I := 0 to FObjects.Count - 1 do
+      with TCellObject(FObjects[I]) do
+        if Col = FromIndex then
+          Col := ToIndex
+        else if (Col > FromIndex) and (Col <= ToIndex) then
+          Dec(Col)
+        else if (Col < FromIndex) and (Col >= ToIndex) then
+          Inc(Col);
+  inherited ColumnMoved(FromIndex, ToIndex);
 end;
 
 function TStringGrid.Line(AKind, AIndex: Longint): TStrings;

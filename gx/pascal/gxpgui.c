@@ -784,7 +784,7 @@ static int i_OnGridQuery(AxControl *s, int what, int col, int row, void *data)
     int32_t q[4] = {what, col, row, 1};
     (void)s;
     i_fire(data, NPG_E_GRIDQUERY, (int16_t *)q);
-    return q[3] != 0;
+    return q[3];
 }
 
 static void i_OnDrawCell(AxControl *s, int col, int row, int x1, int y1, int x2, int y2, int state, void *data)
@@ -825,6 +825,28 @@ static void i_OnDrawItem(AxControl *s, int index, int x1, int y1, int x2, int y2
     (void)s, (void)index, (void)x1, (void)y1, (void)x2, (void)y2, (void)state;
     i_fire(data, NPG_E_DRAWITEM, NULL);
 }
+
+static void i_OnDrawPanel(AxControl *s, int panel, int x1, int y1, int x2, int y2, void *data)
+{
+    (void)s, (void)panel, (void)x1, (void)y1, (void)x2, (void)y2;
+    i_fire(data, NPG_E_DRAWITEM, NULL);
+}
+
+static const char *i_FIND = "";
+
+static int i_OnItemsQuery(AxControl *s, int what, int first, int last, const char *text, void *data)
+{
+    int32_t q[4] = {what, first, last, -1};
+    const char *was = i_FIND;
+    (void)s;
+    i_FIND = text != NULL ? text : "";
+    i_fire(data, NPG_E_ITEMSQUERY, (int16_t *)q);
+    i_FIND = was;
+    return q[3];
+}
+
+/* what an OwnerData list is to find, while it asks */
+GxStr npg_find_text(void) { return npg_cstr(i_FIND); }
 
 static int i_OnMeasureItem(AxControl *s, int index, int height, void *data)
 {
@@ -898,7 +920,10 @@ static void i_listen(i_PBind *p)
         ax_on_click_check(c, i_OnChecked, p);
         ax_on_column_click(c, i_OnColumn, p);
         ax_on_section_resize(c, i_OnColumnSized, p);
+        ax_on_items_query(c, i_OnItemsQuery, p);
     }
+    if (seen && ax_kind(c) == AX_STATUSBAR)
+        ax_on_draw_panel(c, i_OnDrawPanel, p);
     if (seen && ax_kind(c) == AX_COMBOBOX)
     {
         ax_on_select(c, i_OnChosen, p);     /* (an item chosen: OnClick, OnSelect) */
@@ -1743,9 +1768,10 @@ int32_t npg_canvas_begin(void *bind, int32_t *col, int32_t *row, int32_t *rect)
         gx_canvas_lend(p->canvas, ax_canvas(c));
         return 1;
     }
-    if (c != NULL && i_islist(c))
+    if (c != NULL && (i_islist(c) || ax_kind(c) == AX_STATUSBAR))
     {
-        if (!ax_drawing_item(c, &k, &x1, &y1, &x2, &y2, &r))
+        r = 0;
+        if (i_islist(c) ? !ax_drawing_item(c, &k, &x1, &y1, &x2, &y2, &r) : !ax_drawing_panel(c, &k, &x1, &y1, &x2, &y2))
             return 0;
         *col = k, *row = r;
         rect[0] = x1, rect[1] = y1, rect[2] = x2, rect[3] = y2;

@@ -350,8 +350,12 @@ static void post_redraw(int h, struct rect r)
 static struct { uint16_t word; uint32_t uc; short kstate; uint32_t seq; } kq[KQ];
 static int kq_head, kq_len;
 
+static short g_inj_held;                    /* (a test's: Shift, Ctrl, Alt held down, keys:KSTATE) */
+
 static short kstate_now(void)
 {
+    if (g_inj_held)
+        return g_inj_held;
     short k = 0;
     if (GetKeyState(VK_RSHIFT) & 0x8000) k |= 1;
     if (GetKeyState(VK_LSHIFT) & 0x8000) k |= 2;
@@ -1726,6 +1730,8 @@ again:;
         g_inj_ks = more && *more == ',' ? (short)atoi(more + 1) : -1;
         post_key((uint16_t)w, w & 0xFF);
         g_inj_ks = -1;
+    } else if (!strncmp(step, "keys:", 5)) {   /* keys:KSTATE -- Shift (1), Ctrl (4), Alt (8) held from now on; 0 none */
+        g_inj_held = (short)atoi(step + 5);
     } else if (!strncmp(step, "type:", 5)) {   /* type:TEXT (UTF-8): each character as WM_CHAR gives it */
         wchar_t wt[256];
         int n = MultiByteToWideChar(CP_UTF8, 0, step + 5, -1, wt, 256);

@@ -72,6 +72,10 @@ function ax_check_boxes(C: Pointer): Integer; cdecl; external;
 procedure ax_set_row_select(C: Pointer; AOn: Integer); cdecl; external;
 function ax_row_select(C: Pointer): Integer; cdecl; external;
 procedure ax_set_grid_lines(C: Pointer; AOn: Integer); cdecl; external;
+procedure ax_set_owner_data(C: Pointer; AOn: Integer); cdecl; external;
+function ax_owner_data(C: Pointer): Integer; cdecl; external;
+procedure ax_set_items_count(C: Pointer; N: Integer); cdecl; external;
+function npg_find_text: string; external;
 function ax_grid_lines(C: Pointer): Integer; cdecl; external;
 function ax_ticked_item(C: Pointer): Integer; cdecl; external;
 
@@ -86,6 +90,8 @@ function ax_panel_alignment(C: Pointer; I: Integer): Integer; cdecl; external;
 procedure ax_set_panel_alignment(C: Pointer; I, A: Integer); cdecl; external;
 function ax_panel_bevel(C: Pointer; I: Integer): Integer; cdecl; external;
 procedure ax_set_panel_bevel(C: Pointer; I, AOn: Integer); cdecl; external;
+function ax_panel_owner_draw(C: Pointer; I: Integer): Integer; cdecl; external;
+procedure ax_set_panel_owner_draw(C: Pointer; I, AOn: Integer); cdecl; external;
 function ax_simple_panel(C: Pointer): Integer; cdecl; external;
 procedure ax_set_simple_panel(C: Pointer; AOn: Integer); cdecl; external;
 function ax_size_grip(C: Pointer): Integer; cdecl; external;
@@ -100,6 +106,11 @@ const
   leExpanded = 109;
   leCollapsed = 110;
   leNodeQuery = 111;
+  leItemsQuery = 143;
+  leDrawItem = 124;
+  iqData = 0;
+  iqHint = 1;
+  iqFind = 2;
   { aesxcl.h's AX_NN* and AX_NQ* }
   nnFirst = 0;
   nnLast = 1;
@@ -1304,6 +1315,8 @@ var
   I, N: Integer;
   O: TListItem;
 begin
+  if FVirt then
+    Exit(FHint);
   C := Ctl;
   N := ax_items_count(C);
   if (FHint >= 0) and (FHint < N) and (ax_item_data(C, FHint) = Pointer(Self)) then
@@ -1321,11 +1334,18 @@ end;
 
 function TListItem.GetCaption: string;
 begin
+  if FVirt then
+    Exit(FCaption);
   Result := npg_cstr(ax_item(Ctl, Index));
 end;
 
 procedure TListItem.SetCaption(const Value: string);
 begin
+  if FVirt then
+  begin
+    FCaption := Value;
+    Exit;
+  end;
   ax_set_item(Ctl, Index, PAnsiChar(Value));
   if (FItems.FUpdates = 0) and (FItems.FList.FSortType in [stText, stBoth]) then
     FItems.FList.AlphaSort;
@@ -1340,6 +1360,11 @@ begin
   if FSubItems = nil then
   begin
     L := TStringList.Create;
+    if FVirt then
+    begin
+      FSubItems := L;
+      Exit(L);
+    end;
     K := Index;
     FSubsSent := ax_sub_items_count(Ctl, K);
     for I := 0 to FSubsSent - 1 do
@@ -1383,6 +1408,8 @@ begin
   if Value = Checked then
     Exit;
   ax_set_item_checked(Ctl, Index, Ord(Value));
+  if FVirt then
+    Exit;
   if Assigned(FItems.FList.FOnItemChecked) then
     FItems.FList.FOnItemChecked(FItems.FList, Self);
   FItems.FList.Changed(Self, ctState);
@@ -1415,12 +1442,17 @@ end;
 
 function TListItem.GetImageIndex: Integer;
 begin
+  if FVirt then
+    Exit(FImage);
   Result := ax_item_image(Ctl, Index);
 end;
 
 procedure TListItem.SetImageIndex(Value: Integer);
 begin
-  ax_set_item_image(Ctl, Index, Value);
+  if FVirt then
+    FImage := Value
+  else
+    ax_set_item_image(Ctl, Index, Value);
 end;
 
 function TListItem.GetListView: TListView;
@@ -1430,7 +1462,9 @@ end;
 
 procedure TListItem.Delete;
 begin
-  if not FDead then
+  if FVirt then
+    FItems.Count := FItems.Count - 1
+  else if not FDead then
     Free;
 end;
 
@@ -1480,7 +1514,35 @@ begin
     I.Free;
   end;
   FObjs.Free;
+  FTemp.Free;
+  FShown.Free;
   inherited Destroy;
+end;
+
+{ an OwnerData list's row, as OnData tells it }
+function TListItems.Fetch(var I: TListItem; Index: Integer): TListItem;
+begin
+  if I = nil then
+  begin
+    I := TListItem.Create(Self);
+    I.FVirt := True;
+  end;
+  I.FHint := Index;
+  I.FCaption := '';
+  I.FImage := -1;
+  I.FData := nil;
+  I.FStateIndex := -1;
+  if I.FSubItems <> nil then
+    I.FSubItems.Clear;
+  Result := I;
+  if Assigned(FList.FOnData) then
+    FList.FOnData(FList, I);
+end;
+
+procedure TListItems.SetCount(Value: Integer);
+begin
+  if FList.OwnerData then
+    ax_set_items_count(Ctl, Value);
 end;
 
 function TListItems.Ctl: Pointer;
@@ -1546,6 +1608,8 @@ begin
   C := Ctl;
   if (Index < 0) or (Index >= ax_items_count(C)) then
     raise EListError.CreateFmt('List index out of bounds (%d)', [Index]);
+  if ax_owner_data(C) <> 0 then
+    Exit(Fetch(FTemp, Index));
   Result := TListItem(ax_item_data(C, Index));
   if Result = nil then
   begin
@@ -1582,6 +1646,11 @@ begin
   C := Ctl;
   if (Index < 0) or (Index > ax_items_count(C)) then
     Index := ax_items_count(C);
+  if ax_owner_data(C) <> 0 then
+  begin
+    Count := Count + 1;
+    Exit(GetItem(Index));
+  end;
   ax_items_insert(C, Index, '');
   Result := GetItem(Index);
   if Assigned(FList.FOnInsert) then
@@ -1590,7 +1659,10 @@ end;
 
 procedure TListItems.Delete(Index: Integer);
 begin
-  GetItem(Index).Free;
+  if FList.OwnerData then
+    Count := Count - 1
+  else
+    GetItem(Index).Free;
 end;
 
 procedure TListItems.Clear;
@@ -1600,6 +1672,11 @@ var
   C: Pointer;
 begin
   C := Ctl;
+  if ax_owner_data(C) <> 0 then
+  begin
+    Count := 0;
+    Exit;
+  end;
   for K := 0 to ax_items_count(C) - 1 do
   begin
     if Assigned(FList.FOnDeletion) then
@@ -1666,14 +1743,42 @@ begin
 end;
 
 function TListView.NPEvent(Event: Integer; Key: Pointer = nil): Integer;
+type
+  { gxpgui.c's: what is asked, the first row, the last, the answer }
+  TItemsQuery = record
+    What, First, Last, Answer: Integer;
+  end;
 var
   I: Integer;
+  Q: ^TItemsQuery;
+  R: TListItem;
 begin
   Result := 1;
   if FListItems = nil then
     Exit;
   case Event of
     leSelect: SelChanged;
+    leItemsQuery:
+      if Key <> nil then
+      begin
+        Q := Key;
+        case Q^.What of
+          iqData:
+            begin
+              R := FListItems.Fetch(FListItems.FShown, Q^.First);
+              ax_set_item(Handle, Q^.First, PAnsiChar(R.FCaption));
+              if R.FImage >= 0 then
+                ax_set_item_image(Handle, Q^.First, R.FImage);
+              if R.FSubItems <> nil then
+                for I := 0 to R.FSubItems.Count - 1 do
+                  ax_set_sub_item(Handle, Q^.First, I, PAnsiChar(R.FSubItems[I]));
+            end;
+          iqHint:
+            if Assigned(FOnDataHint) then
+              FOnDataHint(Self, Q^.First, Q^.Last);
+          iqFind: Q^.Answer := OwnerFind(ifPartialString, npg_find_text, nil, Q^.First, True);
+        end;
+      end;
     leChecked:
       begin
         I := ax_ticked_item(Handle);
@@ -1722,6 +1827,11 @@ var
   end;
 
 begin
+  if OwnerData then
+  begin
+    VirtChanged;
+    Exit;
+  end;
   if not Assigned(FOnSelectItem) and not Assigned(FOnLVChange) then
   begin
     FSelNow.Clear;
@@ -1756,6 +1866,121 @@ begin
   finally
     Was.Free;
   end;
+end;
+
+{ SelChanged of an OwnerData list: its rows are numbers }
+procedure TListView.VirtChanged;
+var
+  C: Pointer;
+  Now, Was: array of Integer;
+  I, N: Integer;
+
+  { those of A that are not in B, both in order: side by side at once, or each }
+  procedure Tell(const A, B: array of Integer; AOn: Boolean);
+  var
+    K, J, F: Integer;
+
+    procedure One(R: Integer);
+    begin
+      if R >= FListItems.Count then
+        Exit;
+      if Assigned(FOnSelectItem) then
+        FOnSelectItem(Self, FListItems[R], AOn);
+      if Assigned(FOnLVChange) and (R < FListItems.Count) then
+        Changed(FListItems[R], ctState);
+    end;
+
+    procedure Run(R1, R2: Integer);
+    var
+      R: Integer;
+    begin
+      if (R2 > R1) and Assigned(FOnDataStateChange) then
+      begin
+        if AOn then
+          FOnDataStateChange(Self, R1, R2, [], [isSelected])
+        else
+          FOnDataStateChange(Self, R1, R2, [isSelected], []);
+      end
+      else
+        for R := R1 to R2 do
+          One(R);
+    end;
+
+  begin
+    J := 0;
+    F := -1;
+    for K := 0 to High(A) do
+    begin
+      while (J <= High(B)) and (B[J] < A[K]) do
+        Inc(J);
+      if (J <= High(B)) and (B[J] = A[K]) then
+        Continue;
+      if F < 0 then
+        F := A[K];
+      if (K = High(A)) or (A[K + 1] <> A[K] + 1) or (J <= High(B)) and (B[J] = A[K] + 1) then
+      begin
+        Run(F, A[K]);
+        F := -1;
+      end;
+    end;
+  end;
+
+begin
+  Was := FVirtNow;
+  FVirtNow := nil;
+  if not Assigned(FOnSelectItem) and not Assigned(FOnLVChange) and not Assigned(FOnDataStateChange) then
+    Exit;
+  C := Handle;
+  if ax_multi_select(C) <> 0 then
+  begin
+    SetLength(Now, ax_sel_count(C));
+    N := 0;
+    I := 0;
+    while N < Length(Now) do
+    begin
+      if ax_selected(C, I) <> 0 then
+      begin
+        Now[N] := I;
+        Inc(N);
+      end;
+      Inc(I);
+    end;
+  end
+  else if ax_item_index(C) >= 0 then
+  begin
+    SetLength(Now, 1);
+    Now[0] := ax_item_index(C);
+  end;
+  FVirtNow := Now;
+  Tell(Was, Now, False);
+  Tell(Now, Was, True);
+end;
+
+function TListView.GetOwnerData: Boolean;
+begin
+  Result := ax_owner_data(Handle) <> 0;
+end;
+
+procedure TListView.SetOwnerData(Value: Boolean);
+begin
+  if Value = OwnerData then
+    Exit;
+  FListItems.Clear;
+  FVirtNow := nil;
+  ax_set_owner_data(Handle, Ord(Value));
+end;
+
+procedure TListView.UpdateItems(FirstIndex, LastIndex: Integer);
+begin
+  Invalidate;
+end;
+
+{ -1: none }
+function TListView.OwnerFind(Find: TItemFind; const S: string; Data: Pointer; StartIndex: Integer; Wrap: Boolean): Integer;
+begin
+  Result := -1;
+  if Assigned(FOnDataFind) then
+    FOnDataFind(Self, Find, S, Point(0, 0), Data, StartIndex, sdAll, Wrap, Result);
 end;
 
 function TListView.GetListItems: TListItems;
@@ -1930,7 +2155,7 @@ var
   I: Integer;
   Order: array of Integer;
 begin
-  if FListItems.Count < 2 then
+  if (FListItems.Count < 2) or OwnerData then
     Exit;
   L := TList.Create;
   O := TRowOrder.Create;
@@ -2004,6 +2229,16 @@ begin
   N := FListItems.Count;
   if not Inclusive then
     Inc(StartIndex);
+  if OwnerData and Assigned(FOnDataFind) then
+  begin
+    if Partial then
+      I := OwnerFind(ifPartialString, Value, nil, StartIndex, Wrap)
+    else
+      I := OwnerFind(ifExactString, Value, nil, StartIndex, Wrap);
+    if (I >= 0) and (I < N) then
+      Result := FListItems[I];
+    Exit;
+  end;
   for K := 0 to N - 1 do
   begin
     I := StartIndex + K;
@@ -2031,6 +2266,13 @@ begin
   N := FListItems.Count;
   if not Inclusive then
     Inc(StartIndex);
+  if OwnerData and Assigned(FOnDataFind) then
+  begin
+    I := OwnerFind(ifData, '', Value, StartIndex, Wrap);
+    if (I >= 0) and (I < N) then
+      Result := FListItems[I];
+    Exit;
+  end;
   for K := 0 to N - 1 do
   begin
     I := StartIndex + K;
@@ -2095,6 +2337,7 @@ begin
     FWidth := TStatusPanel(Source).FWidth;
     FAlignment := TStatusPanel(Source).FAlignment;
     FBevel := TStatusPanel(Source).FBevel;
+    FStyle := TStatusPanel(Source).FStyle;
     Changed(False);
   end
   else
@@ -2138,6 +2381,12 @@ begin
   Changed(False);
 end;
 
+procedure TStatusPanel.SetStyle(Value: TStatusPanelStyle);
+begin
+  FStyle := Value;
+  Changed(False);
+end;
+
 { TStatusPanels }
 
 constructor TStatusPanels.Create(AOwner: TStatusBar);
@@ -2159,6 +2408,8 @@ begin
     P.FAlignment := TAlignment(ax_panel_alignment(H, I));
     if ax_panel_bevel(H, I) = 0 then
       P.FBevel := pbNone;
+    if ax_panel_owner_draw(H, I) <> 0 then
+      P.FStyle := psOwnerDraw;
   end;
   FReading := False;
 end;
@@ -2199,6 +2450,7 @@ var
     ax_set_panel_width(H, At, P.FWidth);
     ax_set_panel_alignment(H, At, Ord(P.FAlignment));
     ax_set_panel_bevel(H, At, Ord(P.FBevel <> pbNone));
+    ax_set_panel_owner_draw(H, At, Ord(P.FStyle = psOwnerDraw));
   end;
 
 begin
@@ -2220,6 +2472,30 @@ end;
 
 { TStatusBar }
 
+constructor TStatusBar.Create(AOwner: TComponent);
+begin
+  FCanvas := TCanvas.Create;
+  inherited Create(AOwner);
+end;
+
+procedure TStatusBar.NPAttach(ABind: Pointer);
+begin
+  inherited NPAttach(ABind);
+  npg_canvas_attach(ABind, FCanvas.Handle);
+end;
+
+procedure TStatusBar.DrawPanel(Panel: TStatusPanel; const Rect: TRect);
+begin
+  if Assigned(FOnDrawPanel) then
+    FOnDrawPanel(Self, Panel, Rect);
+end;
+
+procedure TStatusBar.DrawOne(Index: Integer; Rect: TRect; State: TOwnerDrawState);
+begin
+  if Index < Panels.Count then
+    DrawPanel(Panels[Index], Rect);
+end;
+
 procedure TStatusBar.SetAutoHint(Value: Boolean);
 begin
   if Value = FAutoHint then
@@ -2233,6 +2509,11 @@ end;
 
 function TStatusBar.NPEvent(Event: Integer; Key: Pointer = nil): Integer;
 begin
+  if Event = leDrawItem then
+  begin
+    NPDrawItem(Self, FCanvas, DrawOne);
+    Exit(1);
+  end;
   if Event <> neHint then
   begin
     Result := inherited NPEvent(Event, Key);
@@ -2253,6 +2534,7 @@ begin
     FPanels.FBar := nil;
   FPanels.Free;
   inherited Destroy;
+  FCanvas.Free;
 end;
 
 function TStatusBar.GetPanels: TStatusPanels;

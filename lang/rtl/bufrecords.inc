@@ -659,10 +659,21 @@ begin
   Result := BookmarkOf(Buffer)^.BookmarkFlag;
 end;
 
+{ a record there is: one that was deleted is in no index }
 function TCustomBufDataset.BookmarkValid(ABookmark: TBookmark): Boolean;
+var
+  Rec, Want: PBufRecord;
 begin
-  Result := FOpen and (Length(ABookmark) >= SizeOf(TBufBookmark)) and
-    (PBufBookmark(@ABookmark[0])^.BookmarkData <> nil);
+  Result := False;
+  if not FOpen or (Length(ABookmark) < SizeOf(TBufBookmark)) then
+    Exit;
+  Want := PBufBookmark(@ABookmark[0])^.BookmarkData;
+  if Want = nil then
+    Exit;
+  Rec := FCurrentIndex.FFirst;
+  while (Rec <> nil) and (Rec <> Want) do
+    Rec := LinkOf(Rec, FCurrentIndex)^.Next;
+  Result := Rec <> nil;
 end;
 
 function TCustomBufDataset.CompareBookmarks(Bookmark1, Bookmark2: TBookmark): LongInt;

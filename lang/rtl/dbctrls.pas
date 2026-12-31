@@ -445,6 +445,7 @@ type
 const
   { the question before a record is deleted }
   SDeleteRecordQuestion = 'Delete record?';
+  SDeleteMultipleRecordsQuestion = 'Delete all selected records?';
 
 implementation
 

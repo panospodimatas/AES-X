@@ -854,8 +854,10 @@ static const char *const i_CLASSEVENTS[][2] = {
          " OnMouseWheelDown OnStartDrag OnDragOver OnDragDrop OnEndDrag"},
     {"TTreeView", "OnAddition OnChange OnChanging OnCollapsed OnCollapsing OnCompare OnDeletion OnExpanded OnExpanding"
                   " OnEnter OnExit OnKeyDown OnKeyPress OnKeyUp"},
-    {"TListView", "OnChange OnColumnClick OnCompare OnDeletion OnInsert OnItemChecked OnSelectItem"
+    {"TListView", "OnChange OnColumnClick OnCompare OnData OnDataFind OnDataHint OnDataStateChange OnDeletion OnInsert"
+                  " OnItemChecked OnSelectItem"
                   " OnEnter OnExit OnKeyDown OnKeyPress OnKeyUp"},
+    {"TStatusBar", "OnDrawPanel"},
     {"TActionList", "OnExecute OnUpdate OnChange"},
     {"TPopupMenu", "OnPopup"},
     {"TComboBox", "OnChange OnCloseUp OnDrawItem OnDropDown OnMeasureItem OnSelect"},
@@ -876,7 +878,7 @@ static const char *const i_CLASSEVENTS[][2] = {
  * or as they are): the class, the events it has more than that component; "+": a control */
 static const char *const i_UNITCLASSES[][2] = {
     {"TDataSource", "OnDataChange OnStateChange OnUpdateData"},
-    {"TDBGrid", "+OnCellClick OnColEnter OnColExit OnDrawColumnCell OnDrawDataCell OnTitleClick"},
+    {"TDBGrid", "+OnCellClick OnColEnter OnColExit OnColumnMoved OnDrawColumnCell OnDrawDataCell OnEditButtonClick OnTitleClick"},
     {"TDBNavigator", "+BeforeAction OnClick"},
     {"TDBEdit", "+OnChange"},
     {"TDBMemo", "+OnChange"},

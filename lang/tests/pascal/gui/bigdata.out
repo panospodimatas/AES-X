@@ -1,0 +1,29 @@
+owner data TRUE 0
+2000000 rows; asked for none that do not show: TRUE
+row 1234567 1524155677489 1 1234567
+TRUE 6
+row 1999999 "row 1999999" TRUE
+selected row 1999999 1999999 1 few asked: TRUE
+find 2 "row 777" from 10 FALSE
+777 row 777
+find 1 "nothing" from 10 FALSE
+TRUE find 0 "" from 4 TRUE
+TRUE
+row 1999999 "row 1999999" FALSE
+row 3 "row 3" TRUE
+row 4 "row 4" TRUE
+row 9 "row 9" TRUE
+chosen 3
+rows 3..4 TRUE -> FALSE
+row 9 "row 9" FALSE
+rows 0..19 FALSE -> TRUE
+row 7 "row 7" FALSE
+chosen 19
+sum 183
+TRUE FALSE
+letters 110
+21
+20
+0
+1 own x FALSE
+3 row 2

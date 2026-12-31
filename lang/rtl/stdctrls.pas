@@ -383,6 +383,12 @@ type
     property Modified: Boolean read FModified write FModified;
   end;
 
+type
+  TDrawItemProc = procedure(Index: Integer; Rect: TRect; State: TOwnerDrawState) of object;
+
+{ (the units' own) a row, a status panel the program draws }
+procedure NPDrawItem(C: TControl; Canvas: TCanvas; Draw: TDrawItemProc);
+
 implementation
 
 {$I ncstdctrls_imp.inc}
@@ -500,10 +506,6 @@ begin
 end;
 
 { a list's row the program draws: its canvas as Delphi's gives it, in the colours of a chosen row or of the control }
-
-type
-  TDrawItemProc = procedure(Index: Integer; Rect: TRect; State: TOwnerDrawState) of object;
-
 procedure NPDrawItem(C: TControl; Canvas: TCanvas; Draw: TDrawItemProc);
 var
   I, B: Integer;
