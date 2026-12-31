@@ -1,0 +1,83 @@
+inherited EditForm: TEditForm
+  Caption = 'Edit'
+  ClientHeight = 330
+  ClientWidth = 460
+  OldCreateOrder = True
+  inherited Panel1: TPanel
+    Top = 290
+    Width = 460
+    inherited OkButton: TButton
+      Left = 280
+      Caption = 'Save it'
+      OnClick = OkButtonClick
+    end
+    inherited CancelButton: TButton
+      Left = 370
+      OnClick = nil
+    end
+    object ApplyButton: TButton [0]
+      Left = 190
+      Top = 8
+      Width = 80
+      Height = 25
+      Caption = 'Apply'
+      TabOrder = 2
+      OnClick = ApplyButtonClick
+    end
+  end
+  inherited Edit1: TEdit
+    Text = 'edit text'
+    OnChange = nil
+  end
+  inherited Memo1: TMemo
+    Lines.Strings = (
+      'three')
+  end
+  inherited Part: TPart
+    inherited Edit1: TEdit
+      Left = 60
+    end
+    inherited Button1: TButton
+      Caption = 'In edit'
+    end
+  end
+  object Extra: TCheckBox [5]
+    Left = 290
+    Top = 40
+    Width = 100
+    Height = 20
+    Caption = 'Extra'
+    Checked = True
+    State = cbChecked
+    TabOrder = 5
+  end
+  inline Wide: TWidePart
+    Left = 220
+    Top = 130
+    Width = 230
+    Height = 60
+    TabOrder = 6
+    inherited Edit1: TEdit
+      Text = 'wide in edit'
+    end
+  end
+  inherited Timer1: TTimer
+    Interval = 900
+  end
+  inherited ActionList1: TActionList
+    inherited actGo: TAction
+      Caption = 'Go on'
+    end
+  end
+  inherited MainMenu1: TMainMenu
+    inherited File1: TMenuItem
+      inherited miOpen: TMenuItem
+        Caption = 'Open...'
+      end
+      object miSave: TMenuItem [1]
+        Caption = 'Save'
+        OnClick = miSaveClick
+      end
+    end
+  end
+end

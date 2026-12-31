@@ -1,0 +1,112 @@
+object BaseForm: TBaseForm
+  Left = 40
+  Top = 40
+  Caption = 'Base'
+  ClientHeight = 260
+  ClientWidth = 400
+  Color = clBtnFace
+  Menu = MainMenu1
+  OnCreate = FormCreate
+  object Panel1: TPanel
+    Left = 0
+    Top = 220
+    Width = 400
+    Height = 40
+    Align = alBottom
+    TabOrder = 0
+    object OkButton: TButton
+      Left = 220
+      Top = 8
+      Width = 80
+      Height = 25
+      Caption = 'OK'
+      Default = True
+      TabOrder = 0
+      OnClick = OkButtonClick
+    end
+    object CancelButton: TButton
+      Left = 310
+      Top = 8
+      Width = 80
+      Height = 25
+      Cancel = True
+      Caption = 'Cancel'
+      TabOrder = 1
+      OnClick = CancelButtonClick
+    end
+  end
+  object Label1: TLabel
+    Left = 8
+    Top = 12
+    Width = 50
+    Height = 16
+    Caption = '&Name'
+    FocusControl = Edit1
+  end
+  object Edit1: TEdit
+    Left = 70
+    Top = 8
+    Width = 200
+    Height = 24
+    TabOrder = 1
+    Text = 'base text'
+    OnChange = Edit1Change
+  end
+  object Memo1: TMemo
+    Left = 8
+    Top = 40
+    Width = 262
+    Height = 80
+    Lines.Strings = (
+      'one'
+      'two')
+    TabOrder = 2
+  end
+  inline Part: TPart
+    Left = 8
+    Top = 130
+    Width = 200
+    Height = 60
+    TabOrder = 3
+    inherited Edit1: TEdit
+      Text = 'part in base'
+    end
+  end
+  object GoButton: TButton
+    Left = 290
+    Top = 8
+    Width = 90
+    Height = 25
+    Action = actGo
+    TabOrder = 4
+  end
+  object Timer1: TTimer
+    Enabled = False
+    Interval = 500
+    Left = 300
+    Top = 60
+  end
+  object ActionList1: TActionList
+    Left = 340
+    Top = 60
+    object actGo: TAction
+      Caption = 'Go'
+      OnExecute = actGoExecute
+    end
+  end
+  object MainMenu1: TMainMenu
+    Left = 300
+    Top = 100
+    object File1: TMenuItem
+      Caption = '&File'
+      object miOpen: TMenuItem
+        Caption = 'Open'
+        OnClick = miOpenClick
+      end
+      object miQuit: TMenuItem
+        Caption = 'Quit'
+        OnClick = miQuitClick
+      end
+    end
+  end
+end

@@ -1,0 +1,11 @@
+inherited BadForm: TBadForm
+  Caption = 'Bad'
+  inherited Panel1: TPanel
+    inherited OkButton: TButton
+      Caption = 'Fine'
+    end
+  end
+  inherited Gone: TButton
+    Caption = 'Gone'
+  end
+end

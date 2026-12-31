@@ -76,6 +76,7 @@ struct _dobj_t
     char *cls;
     int inherited;
     int isinline;
+    int place;              /* its place among its parent's + 1 ("[2]", an inherited form's), 0 none */
     int isframe;            /* (dfmimport) its class is a frame's of the project's */
     DProp *props;
     int nprops;

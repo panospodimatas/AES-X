@@ -1,0 +1,13 @@
+PersonDialog "Person" 320x260 Person 11,21 11,44 200
+Person: OK Maria
+Person: cancel
+married at 215,44
+Person: married True
+Home (TStreetFrame): Volos
+  High Street
+WorkerDialog "Worker" 320x260 Worker 11,21 11,44 200
+no way out
+Worker: cancel
+married at 220,44
+Home (TStreetFrame): Volos
+  Low Street

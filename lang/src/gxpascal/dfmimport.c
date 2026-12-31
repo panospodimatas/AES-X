@@ -729,6 +729,9 @@ struct _fout_t
     const DObj *root;
     const char *const *events;  /* the root's that gxPascal calls */
     const char *what;           /* form, frame, data module */
+    DObj *bases[16];            /* the forms it comes from (the project's), the nearest first */
+    int nbases;
+    int places;                 /* its objects' places hold: none of the forms' is left out */
 };
 
 /*---------------------------------------------------------------------------*/
@@ -948,6 +951,16 @@ static int i_gone(const DObj *o, const char *name)
     return 0;
 }
 
+/* Whether all of a form's objects are kept, a frame's aside */
+static int i_allkept(const DObj *o)
+{
+    int i;
+    for (i = 0; i < o->nkids; ++i)
+        if (!i_kept(o->kids[i]) || !i_allkept(o->kids[i]))
+            return 0;
+    return 1;
+}
+
 /* a word of a list of words */
 static int i_listed(const char *words, const char *word)
 {
@@ -1063,6 +1076,34 @@ static void i_props(FOut *f, XfmObj *x, const DObj *o, const NComp *c, int root,
 
 /*---------------------------------------------------------------------------*/
 
+/* The object of a name in a form, NULL none */
+static const DObj *i_named(const DObj *o, const char *name)
+{
+    int i;
+    for (i = 0; i < o->nkids; ++i)
+    {
+        const DObj *k = dfm_eq(o->kids[i]->name, name) ? o->kids[i] : i_named(o->kids[i], name);
+        if (k != NULL)
+            return k;
+    }
+    return NULL;
+}
+
+/* An object's number: an inherited one's may be in its ancestor's form alone */
+static int64_t i_place(const FOut *f, const DObj *o, const char *prop)
+{
+    int i;
+    for (i = 0; i <= f->nbases && o != NULL && o->name != NULL; ++i)
+    {
+        const DObj *b = i == 0 ? o : i_named(f->bases[i - 1], o->name);
+        if (b != NULL && dfm_prop(b, prop) != NULL)
+            return dfm_int(b, prop, 0);
+        if (!o->inherited)
+            break;
+    }
+    return 0;
+}
+
 /* The objects in o as parent's (dx, dy: where o's own are, in parent: a container gxPascal has not) */
 static void i_objects(FOut *f, XfmObj *parent, const DObj *o, int64_t dx, int64_t dy)
 {
@@ -1072,6 +1113,7 @@ static void i_objects(FOut *f, XfmObj *parent, const DObj *o, int64_t dx, int64_
         const DObj *k = o->kids[i];
         const NComp *c = i_comp(k);
         int keep = i_kept(k);
+        int told = k->inherited && f->nbases > 0;       /* (with its ancestor's form) */
         if (k->isinline && !k->isframe)
         {
             i_note(f->im, "%s: %s: a frame (%s) is left out: its unit is not in the project", f->file, k->name, k->cls);
@@ -1081,7 +1123,8 @@ static void i_objects(FOut *f, XfmObj *parent, const DObj *o, int64_t dx, int64_
         if (!keep && (k->nkids == 0 || i_isfield(k->kids[0])))
         {
             int j;
-            i_note(f->im, "%s: %s: a %s is left out (gxPascal has none)", f->file, k->name, k->cls);
+            if (!told)
+                i_note(f->im, "%s: %s: a %s is left out (gxPascal has none)", f->file, k->name, k->cls);
             i_field(f, k->name, NULL, NULL);
             for (j = 0; j < k->nkids; ++j)      /* a dataset's fields with it */
                 i_field(f, k->kids[j]->name, NULL, NULL);
@@ -1090,14 +1133,17 @@ static void i_objects(FOut *f, XfmObj *parent, const DObj *o, int64_t dx, int64_
         if (!keep)
         {
             /* its controls the parent's, where they were */
-            i_note(f->im, "%s: %s: gxPascal has no %s: its controls are its parent's", f->file, k->name, k->cls);
+            if (!told)
+                i_note(f->im, "%s: %s: gxPascal has no %s: its controls are its parent's", f->file, k->name, k->cls);
             i_field(f, k->name, NULL, NULL);
-            i_objects(f, parent, k, dx + dfm_int(k, "Left", 0), dy + dfm_int(k, "Top", 0));
+            i_objects(f, parent, k, dx + i_place(f, k, "Left"), dy + i_place(f, k, "Top"));
             continue;
         }
         {
             XfmObj *x = xfm_new(k->cls, k->name);
             x->inherited = k->inherited ? 1 : k->isinline ? 2 : 0;
+            if (k->place > 0 && f->places)
+                snprintf(x->cls, sizeof(x->cls), "%s [%d]", k->cls, k->place - 1);
             i_props(f, x, k, c, 0, dx, dy);
             xfm_add(parent, x, -1);
             i_field(f, k->name, c != NULL || i_unitclass(k) != NULL || dfm_eq(k->cls, "TMainMenu") ? k->name : NULL, NULL);
@@ -1109,23 +1155,75 @@ static void i_objects(FOut *f, XfmObj *parent, const DObj *o, int64_t dx, int64_
 /*---------------------------------------------------------------------------*/
 
 static const char *i_class_at(const char *cls, const char *text, char **ancestor);
+static const Src *i_src(const DfmImport *im, const char *base, const char *ext);
+
+/* The unit of the project's that has a class (NULL none), *ancestor what it comes from */
+static const Src *i_classunit(DfmImport *im, const char *cls, char **ancestor)
+{
+    int k;
+    *ancestor = NULL;
+    for (k = 0; k < im->nsrcs; ++k)
+    {
+        char *text;
+        int is;
+        if (!i_ext(im->srcs[k].name, ".pas"))
+            continue;
+        text = i_text(im, im->srcs[k].data, im->srcs[k].size);
+        is = i_class_at(cls, text, ancestor) != NULL;
+        free(text);
+        if (is)
+            return &im->srcs[k];
+        free(*ancestor);
+        *ancestor = NULL;
+    }
+    return NULL;
+}
+
+/* The class that one of the project's comes from in the end, the first that is none of its own (malloc'd); with f, the
+ * forms on the way there */
+static char *i_origin(DfmImport *im, const char *cls, FOut *f)
+{
+    char *c = dfm_strdup(cls);
+    int i;
+    for (i = 0; i < 64; ++i)
+    {
+        char *up = NULL;
+        const Src *s = i_classunit(im, c, &up);
+        if (s != NULL && i > 0 && f != NULL && f->nbases < (int)(sizeof(f->bases) / sizeof(f->bases[0])))
+        {
+            char *base = i_base(s->name), *error = NULL;
+            const Src *dfm = i_src(im, base, ".dfm");
+            DObj *root = dfm != NULL ? dfm_read(dfm->data, dfm->size, (FPtr_dfm_decode)im->decode, &error) : NULL;
+            if (root != NULL && dfm_eq(root->cls, c))
+                f->bases[f->nbases++] = root;
+            else
+                dfm_free(root);
+            free(error);
+            free(base);
+        }
+        if (s == NULL || up == NULL)
+        {
+            free(up);
+            break;
+        }
+        free(c);
+        c = up;
+    }
+    return c;
+}
 
 /* Which of the objects in o are of a frame's class: one of the project's units has it, from TFrame */
 static void i_frames(DfmImport *im, DObj *o)
 {
-    int i, k;
+    int i;
     for (i = 0; i < o->nkids; ++i)
     {
         DObj *f = o->kids[i];
-        for (k = 0; k < im->nsrcs && (f->isinline || f->inherited) && i_comp(f) == NULL && !f->isframe; ++k)
+        if ((f->isinline || f->inherited) && i_comp(f) == NULL && !f->isframe)
         {
-            char *text, *ancestor = NULL;
-            if (!i_ext(im->srcs[k].name, ".pas"))
-                continue;
-            text = i_text(im, im->srcs[k].data, im->srcs[k].size);
-            f->isframe = i_class_at(f->cls, text, &ancestor) != NULL && ancestor != NULL && dfm_eq(ancestor, "TFrame");
-            free(ancestor);
-            free(text);
+            char *origin = i_origin(im, f->cls, NULL);
+            f->isframe = dfm_eq(origin, "TFrame");
+            free(origin);
         }
         i_frames(im, f);
     }
@@ -1136,11 +1234,18 @@ static char *i_form(FOut *f, DObj *root)
 {
     XfmObj *x = xfm_new(root->cls, root->name);
     char *text;
+    int i;
     i_frames(f->im, root);
     f->root = root;
+    f->places = f->nbases > 0 && i_allkept(root);
+    for (i = 0; i < f->nbases; ++i)
+    {
+        i_frames(f->im, f->bases[i]);
+        f->places &= i_allkept(f->bases[i]);
+    }
     x->inherited = root->inherited;
-    if (root->inherited)
-        i_note(f->im, "%s: an inherited form: only what this .dfm has is imported", f->file);
+    if (root->inherited && f->nbases == 0)
+        i_note(f->im, "%s: an inherited form, and the one it comes from is not in the project: only what this .dfm has is imported", f->file);
     i_props(f, x, root, NULL, 1, 0, 0);
     i_objects(f, x, root, 0, 0);
     text = xfm_write(x);
@@ -1353,21 +1458,26 @@ static void i_unit(DfmImport *im, const Src *pas, int *hasform)
             else
             {
                 FOut f;
+                char *origin;
                 int i;
                 memset(&f, 0, sizeof(f));
+                origin = i_origin(im, root->cls, &f);
                 f.im = im;
                 f.file = dfile;
                 f.events = i_FORMEVENTS, f.what = "form";
-                if (ancestor != NULL && dfm_eq(ancestor, "TDataModule"))
+                if (dfm_eq(origin, "TDataModule"))
                     f.events = i_MODULEEVENTS, f.what = "data module";
-                else if (ancestor != NULL && dfm_eq(ancestor, "TFrame"))
+                else if (dfm_eq(origin, "TFrame"))
                     f.events = i_FRAMEEVENTS, f.what = "frame";
-                else if (ancestor != NULL && !dfm_eq(ancestor, "TForm"))
-                    i_note(im, "%s: %s is a %s: gxPascal's forms are TForm's", dfile, root->cls, ancestor);
+                else if (!dfm_eq(origin, "TForm"))
+                    i_note(im, "%s: %s is a %s: gxPascal's forms are TForm's", dfile, root->cls, origin);
+                free(origin);
                 snprintf(name, sizeof(name), "%s.xfm", base);
                 i_output(im, name, i_form(&f, root));
                 i_fields(&f, after, text, &edits);
                 *hasform = 1;
+                for (i = 0; i < f.nbases; ++i)
+                    dfm_free(f.bases[i]);
                 for (i = 0; i < f.nfields; ++i)
                 {
                     free(f.fields[i].name);

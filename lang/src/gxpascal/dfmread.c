@@ -768,6 +768,9 @@ static DObj *i_tobject(TScan *s, int inherited, int isinline)
     }
     if (i_tchar(s, '['))
     {
+        while (s->p < s->end && *s->p >= '0' && *s->p <= '9' && o->place < 100000)
+            o->place = o->place * 10 + (*s->p++ - '0');
+        o->place++;
         while (s->p < s->end && *s->p != ']')
             s->p++;
         i_tchar(s, ']');
@@ -1145,7 +1148,12 @@ static DObj *i_bobject(BScan *s, int depth)
         o->inherited = (flags & 1) != 0;
         o->isinline = (flags & 4) != 0;
         if (flags & 2)
-            i_val_free(i_bvalue(s, i_byte(s)));
+        {
+            DVal *v = i_bvalue(s, i_byte(s));
+            if (v != NULL && v->k == DV_INT && v->i >= 0 && v->i < 100000)
+                o->place = (int)v->i + 1;
+            i_val_free(v);
+        }
     }
     o->cls = i_short(s);
     o->name = i_short(s);

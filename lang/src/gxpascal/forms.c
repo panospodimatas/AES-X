@@ -37,6 +37,12 @@
  * TDataModule's, whose components a form never shown has. A frame on a form is one of the units' classes, a TPanel for
  * AESXCL; its "inherited" controls are the frame's own, and what the form's file says of them is set after (Over). An
  * action list's TActions are objects of the binder's, linked to what names them as its Action.
+ *
+ * A form whose class comes from another form's (TBaseForm's descendant, "inherited EditForm: TEditForm"): Delphi reads
+ * the ancestor's form file first, then its own over it. Here the two are made one when the program is compiled
+ * (i_whole): the ancestor's objects with what the form's own file says of them, then those it adds, bound as one form
+ * of the last class -- so a handler of the ancestor's file that the class has anew is the class's own, and each event
+ * comes once. Frames and data modules likewise. Places in messages are those of the file that has the line (FSrc).
  */
 
 #include "np.inl"
@@ -92,6 +98,16 @@ struct _over_t
     Type *ownerty;
 };
 
+/* A form's file: its own, then its ancestors' */
+typedef struct _fsrc_t FSrc;
+struct _fsrc_t
+{
+    Unit *u;
+    const char *path;
+    const char *text;
+    const char *root;    /* its form's name */
+};
+
 /* What a .xfm is of */
 enum { ROOT_FORM, ROOT_FRAME, ROOT_MODULE };
 
@@ -100,7 +116,8 @@ struct _scan_t
 {
     NPascal *np;
     const char *path;
-    const char *text;
+    const char *text;    /* the whole form's, for AESXCL */
+    Vec srcs;            /* FSrc *: the files it is from */
     int ok;
     const char *formname;
     const char *formclass;
@@ -118,54 +135,78 @@ struct _scan_t
 
 /*---------------------------------------------------------------------------*/
 
-/* Where an object starts in the .xfm: the line of "object <name>:" (inherited, inline) */
+static const char *i_nextline(const char *p)
+{
+    while (*p && *p != '\n')
+        p++;
+    return *p == '\n' ? p + 1 : p;
+}
+
+/* A line that starts an object ("object <name>: <class>", inherited, inline): at its name; NULL another line */
+static const char *i_objstart(const char *t)
+{
+    while (*t == ' ' || *t == '\t')
+        t++;
+    if (strncmp(t, "object ", 7) == 0 || strncmp(t, "inline ", 7) == 0)
+        t += 7;
+    else if (strncmp(t, "inherited ", 10) == 0)
+        t += 10;
+    else
+        return NULL;
+    while (*t == ' ')
+        t++;
+    return t;
+}
+
+/* The line of a file where the object of that name starts */
+static int i_objline(const FSrc *f, const char *name, Pos *pos)
+{
+    const char *p;
+    size_t n = strlen(name);
+    int line = 1;
+    for (p = f->text; *p; p = i_nextline(p), line++)
+    {
+        const char *w = i_objstart(p);
+        if (w != NULL && strncmp(w, name, n) == 0 && (w[n] == ':' || w[n] == ' '))
+        {
+            pos->file = f->path;
+            pos->line = line;
+            pos->col = (int)(w - p) + 1;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Where an object starts: in the form's own file, else in the ancestor's that has it */
 static Pos i_objpos(Scan *s, const char *name)
 {
     Pos pos = {s->path, 1, 1};
-    const char *p = s->text;
-    size_t n = strlen(name);
-    int line = 1;
-    while (*p)
-    {
-        const char *t = p, *w = NULL;
-        while (*t == ' ' || *t == '\t')
-            t++;
-        if (strncmp(t, "object ", 7) == 0)
-            w = t + 7;
-        else if (strncmp(t, "inherited ", 10) == 0)
-            w = t + 10;
-        else if (strncmp(t, "inline ", 7) == 0)
-            w = t + 7;
-        if (w != NULL)
-        {
-            while (*w == ' ')
-                w++;
-            if (strncmp(w, name, n) == 0 && (w[n] == ':' || w[n] == ' '))
-            {
-                pos.line = line;
-                pos.col = (int)(w - p) + 1;
-                return pos;
-            }
-        }
-        while (*p && *p != '\n')
-            p++;
-        if (*p == '\n')
-            p++;
-        line++;
-    }
+    int i;
+    for (i = 0; i < s->srcs.n && !i_objline(s->srcs.p[i], name, &pos); i++)
+        ;
     return pos;
 }
 
-/* Where an object's property is: the first line from the object's that starts with "<prop> =" */
+/* Where an object's property is (from: its object): the first line from there that starts with "<prop> =", before the next
+ * object's; none, the ancestor's file has it */
 static Pos i_proppos(Scan *s, Pos from, const char *prop)
 {
-    Pos pos = from;
-    const char *p = s->text;
+    Pos at = from;
     size_t n = strlen(prop);
-    int line = 1;
-    while (*p)
+    int i;
+    for (i = 0; i < s->srcs.n && strcmp(((FSrc *)s->srcs.p[i])->path, from.file) != 0; i++)
+        ;
+    for (; i < s->srcs.n; i++)
     {
-        if (line > from.line)
+        const FSrc *f = s->srcs.p[i], *up;
+        const char *p = f->text, *name;
+        Pos pos = at;
+        int line;
+        for (line = 1; line < at.line && *p; line++)
+            p = i_nextline(p);
+        name = i_objstart(p);
+        for (p = i_nextline(p), line++; *p && i_objstart(p) == NULL; p = i_nextline(p), line++)
         {
             const char *t = p;
             while (*t == ' ' || *t == '\t')
@@ -177,13 +218,20 @@ static Pos i_proppos(Scan *s, Pos from, const char *prop)
                 return pos;
             }
         }
-        while (*p && *p != '\n')
-            p++;
-        if (*p == '\n')
-            p++;
-        line++;
+        if (name == NULL)
+            break;
+        name = ar_strndup(s->np, name, strcspn(name, ": \r\n"));
+        for (up = NULL; i + 1 < s->srcs.n; i++)
+        {
+            up = s->srcs.p[i + 1];
+            if (i_objline(up, strcmp(name, f->root) == 0 ? up->root : name, &at))
+                break;
+            up = NULL;
+        }
+        if (up == NULL)
+            break;
     }
-    return pos;
+    return from;
 }
 
 /* An object's OnXxx = Method properties */
@@ -246,6 +294,7 @@ static FCtl *i_ctl(Scan *s, const XfmObj *o, int kind, const NComp *comp)
 
 static void i_kids(Scan *s, const XfmObj *o);
 static void i_object(Scan *s, const XfmObj *o);
+static const char *i_basename(NPascal *np, const char *path);
 
 /* A menu's items: each named one a component of the form */
 static void i_menu(Scan *s, const XfmObj *o)
@@ -357,25 +406,192 @@ static void i_kids(Scan *s, const XfmObj *o)
 
 /*---------------------------------------------------------------------------*/
 
-static int i_scan(Scan *s, const char *text, uint32_t size)
+/* A unit's form file, read, its place among the form's; NULL: it cannot be (told, but for an ancestor's: its own unit's
+ * binder tells) */
+static XfmObj *i_load(Scan *s, Unit *u)
 {
-    char err[256] = "";
-    char *copy = ar_alloc(s->np, (size_t)size + 1);
+    NPascal *np = s->np;
+    int first = s->srcs.n == 0;
+    char err[256] = "", *path = NULL, *text;
+    uint32_t size = 0;
+    /* '*': the unit's own file name */
+    const char *fname = u->nform[0] == '*' ? ar_printf(np, "%s%s", i_basename(np, u->path), u->nform + 1) : u->nform;
+    FSrc *f = ar_alloc(np, sizeof(FSrc));
     XfmObj *root;
-    memcpy(copy, text, size);
-    copy[size] = '\0';
-    s->text = copy;
-    s->ok = 1;
-    root = xfm_read(copy, err, sizeof(err));
+    text = np->load != NULL ? np->load(np->loaduser, fname, 1, u->path, &path, &size) : NULL;
+    if (text == NULL)
+    {
+        if (first)
+            np_error(np, u->nformpos, "cannot find the form's file '%s'", fname);
+        return NULL;
+    }
+    f->u = u;
+    f->path = ar_strdup(np, path);
+    f->text = ar_strndup(np, text, size);
+    free(path);
+    free(text);
+    root = xfm_read(f->text, err, sizeof(err));
     if (root == NULL)
     {
-        Pos pos = {s->path, 1, 1};
+        Pos pos = {f->path, 1, 1};
         const char *l = strstr(err, "line ");
         if (l != NULL)
             pos.line = atoi(l + 5) > 0 ? atoi(l + 5) : 1;
-        np_error(s->np, pos, "%s", err[0] != '\0' ? err : "not a form");
-        return 0;
+        if (first)
+            np_error(np, pos, "%s", err[0] != '\0' ? err : "not a form");
+        return NULL;
     }
+    f->root = ar_strdup(np, root->name);
+    if (first)
+        s->path = f->path, s->text = f->text;
+    vec_push(np, &s->srcs, f);
+    return root;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Whether a form file's form is of that class: "object Form1: TForm" (gxBasic's) is of TForm1 */
+static int i_isform(NPascal *np, const XfmObj *root, const char *cls)
+{
+    return np_eq(root->cls, cls) || (np_eq(root->cls, "TForm") && np_eq(ar_printf(np, "T%s", root->name), cls));
+}
+
+/* The places ("inherited Button1: TButton [2]") of a file's objects, in their order: -1 none */
+static void i_places(Scan *s, const FSrc *f, Vec *at)
+{
+    const char *p;
+    for (p = f->text; *p; p = i_nextline(p))
+    {
+        const char *w = i_objstart(p), *e = i_nextline(p), *b;
+        int *n;
+        if (w == NULL)
+            continue;
+        n = ar_alloc(s->np, sizeof(int));
+        *n = -1;
+        for (b = w; b < e && *b != '['; b++)
+            ;
+        if (b < e && b[1] >= '0' && b[1] <= '9')
+            *n = atoi(b + 1);
+        vec_push(s->np, at, n);
+    }
+}
+
+/* Whether a component may be a frame, whose controls its own file has: what the form's says of them stays with it */
+static int i_mayframe(const XfmObj *o)
+{
+    return o->inherited == 2 || (ncomp_find(o->cls) == NULL && i_comctl(o->cls) == NULL && strcmp(o->cls, "TMainMenu") != 0);
+}
+
+/* The component of that name in a form, none of a frame's */
+static XfmObj *i_inform(XfmObj *o, const char *name)
+{
+    int i;
+    for (i = 0; i < o->nkids; i++)
+    {
+        XfmObj *k = o->kids[i];
+        if (np_eq(k->name, name))
+            return k;
+        k = i_mayframe(k) ? NULL : i_inform(k, name);
+        if (k != NULL)
+            return k;
+    }
+    return NULL;
+}
+
+/* What an object's own file says, over what its ancestor's does. n: the object's number in its file */
+static void i_merge(Scan *s, XfmObj *form, XfmObj *into, const XfmObj *own, const Vec *places, int *n, int frame, const char *was)
+{
+    /* two names of one thing: the later says it */
+    static const char *const twins[][2] = {{"Width", "ClientWidth"}, {"Height", "ClientHeight"}, {"Font.Height", "Font.Size"}};
+    size_t t;
+    int i;
+    (*n)++;
+    for (i = 0; i < own->nprops; i++)
+    {
+        for (t = 0; t < sizeof(twins) / sizeof(twins[0]); t++)
+        {
+            if (np_eq(own->props[i].name, twins[t][0]))
+                xfm_set(into, twins[t][1], NULL);
+            else if (np_eq(own->props[i].name, twins[t][1]))
+                xfm_set(into, twins[t][0], NULL);
+        }
+        xfm_set(into, own->props[i].name, own->props[i].value);
+    }
+    frame |= into != form && i_mayframe(into);
+    for (i = 0; i < own->nkids; i++)
+    {
+        const XfmObj *k = own->kids[i];
+        const int *at = *n < places->n ? places->p[*n] : NULL;
+        XfmObj *b = NULL;
+        int j;
+        for (j = 0; j < into->nkids && k->name[0] != '\0' && b == NULL; j++)
+            if (np_eq(into->kids[j]->name, k->name))
+                b = into->kids[j];
+        if (b == NULL && !frame && k->name[0] != '\0')
+            b = i_inform(form, k->name);
+        if (b == NULL)
+        {
+            if (k->inherited == 1 && !frame)
+            {
+                np_error(s->np, i_objpos(s, k->name), "'%s' is inherited, but the form of %s has no such component", k->name, was);
+                s->ok = 0;
+            }
+            b = xfm_new(k->cls, k->name);
+            b->inherited = k->inherited;
+            xfm_add(into, b, -1);
+        }
+        i_merge(s, form, b, k, places, n, frame, was);
+        if (at != NULL && *at >= 0 && b->parent == into && xfm_index(b) != *at)
+        {
+            xfm_detach(b);
+            xfm_add(into, b, *at);
+        }
+    }
+}
+
+/* A form's whole tree: its own file's over that of the nearest class its class comes from that has one, and so on up */
+static XfmObj *i_whole(Scan *s, Unit *u, Type *cls, XfmObj *own)
+{
+    NPascal *np = s->np;
+    const FSrc *mine = s->srcs.p[s->srcs.n - 1];
+    Type *t;
+    for (t = cls->parent; t != NULL; t = t->parent)
+    {
+        XfmObj *base;
+        Vec places = {0};
+        int n = 0, i, k;
+        if (t->unit == NULL || t->unit == u || t->unit->nform == NULL || t->tsym == NULL)
+            continue;
+        base = i_load(s, t->unit);
+        if (base == NULL)
+            return own;
+        if (!i_isform(np, base, t->tsym->name))
+        {
+            /* (its unit's form is another class's) */
+            xfm_free(base);
+            s->srcs.n--;
+            continue;
+        }
+        base = i_whole(s, t->unit, t, base);
+        i_places(s, mine, &places);
+        i_merge(s, base, base, own, &places, &n, 0, t->tsym->name);
+        for (i = 0; i < s->srcs.n; i++)
+            for (k = 0; k < base->nprops; k++)
+                if (np_eq(base->props[k].value, ((FSrc *)s->srcs.p[i])->root))       /* (the form itself) */
+                    xfm_set(base, base->props[k].name, own->name);
+        snprintf(base->name, sizeof(base->name), "%s", own->name);
+        snprintf(base->cls, sizeof(base->cls), "%s", own->cls);
+        base->inherited = 0;
+        xfm_free(own);
+        return base;
+    }
+    return own;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static int i_scan(Scan *s, XfmObj *root)
+{
     s->formname = ar_strdup(s->np, root->name);
     s->formclass = ar_strdup(s->np, root->cls);
     s->formpos = i_objpos(s, root->name);
@@ -721,7 +937,7 @@ static int i_onnotify(NPascal *np, Type *ct, const FCtl *c, const FEvent *e)
 
 /* Its class (the field's, or one of that name in the units the form's uses), and the component's class it comes from.
  * 0: there is none (its controls stay the form's) */
-static int i_ownclass(NPascal *np, Unit *u, Type *ct, FCtl *c)
+static int i_ownclass(NPascal *np, Scan *sc, Unit *u, Type *ct, FCtl *c)
 {
     Sym *f = class_find(ct, np_lower(np, c->name));
     Type *t = f != NULL && f->k == SK_FIELD ? f->ty : NULL;
@@ -741,14 +957,19 @@ static int i_ownclass(NPascal *np, Unit *u, Type *ct, FCtl *c)
     {
         /* a field of a class it comes from, or none */
         Type *found = NULL;
-        Sym *s = scope_find(u->iface, np_lower(np, c->cls));
-        if (s != NULL && s->k == SK_TYPE && s->ty->k == T_CLASS)
-            found = s->ty;
-        for (i = u->uses.n - 1; i >= 0 && found == NULL; i--)
+        int j;
+        for (j = 0; j < sc->srcs.n && found == NULL; j++)     /* (an ancestor's unit knows its own) */
         {
-            s = scope_find(((Unit *)u->uses.p[i])->iface, np_lower(np, c->cls));
+            Unit *of = ((FSrc *)sc->srcs.p[j])->u;
+            Sym *s = scope_find(of->iface, np_lower(np, c->cls));
             if (s != NULL && s->k == SK_TYPE && s->ty->k == T_CLASS)
                 found = s->ty;
+            for (i = of->uses.n - 1; i >= 0 && found == NULL; i--)
+            {
+                s = scope_find(((Unit *)of->uses.p[i])->iface, np_lower(np, c->cls));
+                if (s != NULL && s->k == SK_TYPE && s->ty->k == T_CLASS)
+                    found = s->ty;
+            }
         }
         if (found != NULL && t != NULL && !(t->k == T_CLASS && class_descends(found, t)))
         {
@@ -1050,7 +1271,9 @@ static void i_ownprop(OwnSet *w, const Pos *pos, const char *lhs, Type *of, cons
     if (t->k == T_PROC && t->ofobject)
     {
         Sym *m = i_method(w->ct, np, v);
-        if (m == NULL)
+        if (np_eq(v, "nil"))
+            i_line(w->g, pos, "  %s%s%s := nil;", lhs, dot, name);
+        else if (m == NULL)
             np_error(np, *pos, "%s has no method '%s'", w->cls, v);
         else
             i_line(w->g, pos, "  %s%s%s := F.%s;", lhs, dot, name, m->name);
@@ -1372,11 +1595,9 @@ static void i_binder(NPascal *np, Unit *u)
 {
     Scan s;
     G g;
-    char *path = NULL, *text;
-    uint32_t size = 0;
+    XfmObj *root;
     int nown = 0, far = 0;
-    const char *file = u->nform, *cls;
-    char *fname;
+    const char *cls;
     Sym *cs;
     Type *ct;
     Vec uses = {0};
@@ -1393,48 +1614,37 @@ static void i_binder(NPascal *np, Unit *u)
     int nevents = (int)(sizeof(formevents) / sizeof(formevents[0]));
 
     u->nformdone = 1;
-    /* '*': the unit's own file name */
-    if (file[0] == '*')
-        fname = ar_printf(np, "%s%s", i_basename(np, u->path), file + 1);
-    else
-        fname = ar_strdup(np, file);
-    text = np->load != NULL ? np->load(np->loaduser, fname, 1, u->path, &path, &size) : NULL;
-    if (text == NULL)
-    {
-        np_error(np, u->nformpos, "cannot find the form's file '%s'", fname);
-        return;
-    }
     memset(&s, 0, sizeof(s));
     s.np = np;
-    s.path = ar_strdup(np, path);
-    free(path);
-    if (!i_scan(&s, text, size))
-    {
-        free(text);
+    s.ok = 1;
+    root = i_load(&s, u);
+    if (root == NULL)
         return;
-    }
-    free(text);
 
     /* the class: the .xfm's (object Form1: TForm1), from TForm */
-    cls = s.formclass;
+    cls = ar_strdup(np, root->cls);
     cs = scope_find(u->iface, np_lower(np, cls));
     if (cs == NULL)
         cs = scope_find(u->impl, np_lower(np, cls));
     if (cs == NULL && np_eq(cls, "TForm"))
     {
         /* object Form1: TForm (a form of gxBasic's): the unit's T<name> */
-        cls = ar_printf(np, "T%s", s.formname);
+        cls = ar_printf(np, "T%s", root->name);
         cs = scope_find(u->iface, np_lower(np, cls));
         if (cs == NULL)
             cs = scope_find(u->impl, np_lower(np, cls));
     }
     if (cs == NULL || cs->k != SK_TYPE || cs->ty == NULL || cs->ty->k != T_CLASS)
     {
-        np_error(np, s.formpos, "the form '%s' needs a class '%s' in this unit", s.formname, cls);
+        np_error(np, i_objpos(&s, root->name), "the form '%s' needs a class '%s' in this unit", root->name, cls);
+        xfm_free(root);
         return;
     }
     ct = cs->ty;
     cls = cs->name;
+    root = i_whole(&s, u, ct, root);
+    if (!i_scan(&s, root))
+        return;
     if (i_unitclass(np, "Forms", "TForm", u->nformpos, u->path) == NULL)
         return;
     s.add = "F.NPAdd(";
@@ -1461,17 +1671,21 @@ static void i_binder(NPascal *np, Unit *u)
         if (c->comp != NULL && c->comp->unit != NULL)
             i_adduse(np, &uses, c->comp->unit);
     }
-    for (i = 0; i < u->nifaceuses; i++)
+    for (j = s.srcs.n - 1; j >= 0; j--)
     {
-        Unit *v = u->uses.p[i];
-        if (v != np->sysunit)
-            i_adduse(np, &uses, v->name);
+        Unit *of = ((FSrc *)s.srcs.p[j])->u;
+        for (i = 0; i < of->nifaceuses; i++)
+        {
+            Unit *v = of->uses.p[i];
+            if (v != np->sysunit)
+                i_adduse(np, &uses, v->name);
+        }
+        i_adduse(np, &uses, of->name);
     }
-    i_adduse(np, &uses, u->name);
     for (i = 0; i < s.ctls.n; i++)
     {
         FCtl *c = s.ctls.p[i];
-        if (c->o != NULL && i_ownclass(np, u, ct, c))
+        if (c->o != NULL && i_ownclass(np, &s, u, ct, c))
             nown++;
         for (j = 0; j < c->src->nprops; j++)                     /* (Images = DataModule1.ImageList1) */
         {
@@ -1483,9 +1697,13 @@ static void i_binder(NPascal *np, Unit *u)
     {
         /* (what their properties say: a colour, another unit's component) */
         i_adduse(np, &uses, "Graphics");
-        for (i = u->nifaceuses; i < u->uses.n; i++)
-            if (u->uses.p[i] != np->sysunit)
-                i_adduse(np, &uses, ((Unit *)u->uses.p[i])->name);
+        for (j = s.srcs.n - 1; j >= 0; j--)
+        {
+            Unit *of = ((FSrc *)s.srcs.p[j])->u;
+            for (i = of->nifaceuses; i < of->uses.n; i++)
+                if (of->uses.p[i] != np->sysunit)
+                    i_adduse(np, &uses, ((Unit *)of->uses.p[i])->name);
+        }
     }
 
     memset(&g, 0, sizeof(g));
@@ -1571,6 +1789,8 @@ static void i_binder(NPascal *np, Unit *u)
         {
             FEvent *e = &c->ev[j];
             Sym *m;
+            if (np_eq(e->handler, "nil"))       /* (the ancestor's, taken away) */
+                continue;
             if (!i_hasevent(np, c, kt, e->prop))
             {
                 np_error(np, e->pos, "gxPascal has no '%s' event for a %s yet", e->prop, c->cls);
@@ -1632,6 +1852,8 @@ static void i_binder(NPascal *np, Unit *u)
         FEvent *e = &s.fev[j];
         Sym *m;
         int known = 0;
+        if (np_eq(e->handler, "nil"))
+            continue;
         for (i = 0; i < nevents; i++)
             known |= strcmp(events[i][1], e->prop) == 0;
         if (!known && !i_classevent(np, ct, e->prop))
@@ -1666,7 +1888,7 @@ static void i_binder(NPascal *np, Unit *u)
         xfm_free(s.root);
         return;
     }
-    if (nown > 0 || far)
+    if (nown > 0 || far || s.srcs.n > 1)
     {
         char *t = i_owntext(&s);
         s.text = ar_strdup(np, t);

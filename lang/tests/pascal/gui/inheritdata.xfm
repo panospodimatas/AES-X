@@ -1,0 +1,18 @@
+inherited WidePart: TWidePart
+  Width = 230
+  inherited Label1: TLabel
+    Caption = 'Wide'
+  end
+  inherited Button1: TButton
+    Caption = 'Wide one'
+  end
+  object More: TCheckBox
+    Left = 8
+    Top = 36
+    Width = 80
+    Height = 18
+    Caption = 'More'
+    TabOrder = 2
+    OnClick = MoreClick
+  end
+end

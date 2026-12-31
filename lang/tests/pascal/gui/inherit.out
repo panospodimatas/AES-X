@@ -1,0 +1,68 @@
+BaseForm (TBaseForm): base create, 15 components
+EditForm (TEditForm): base create, 19 components
+EditForm (TEditForm): edit create
+LastForm (TLastForm): last: base create, 20 components
+LastForm (TLastForm): last: edit create
+-- BaseForm Base 400x260 visible FALSE
+Panel1 OkButton CancelButton Label1 Edit1 Memo1 Part GoButton Timer1 ActionList1 actGo MainMenu1 File1 miOpen miQuit 
+OK 220 TRUE | Cancel 310 TRUE | 220 400 2
+base text 70 200 | one,two | 500 FALSE
+part in base 50 Go TRUE TRUE
+Open, Quit, Go
+BaseForm (TBaseForm): base ok: OK
+BaseForm (TBaseForm): base cancel
+BaseForm (TBaseForm): base change: x
+BaseForm (TBaseForm): base open
+BaseForm (TBaseForm): base quit
+BaseForm (TBaseForm): base go
+Part: part in base 101 Go, owner Part
+-- EditForm Edit 460x330 visible FALSE
+Panel1 ApplyButton OkButton CancelButton Label1 Edit1 Memo1 Part Extra GoButton Timer1 ActionList1 actGo MainMenu1 File1 miOpen miSave miQuit Wide 
+Save it 280 TRUE | Cancel 370 TRUE | 290 460 3
+edit text 70 200 | three | 900 FALSE
+part in base 60 In edit TRUE TRUE
+Open..., Save, Quit, Go on
+EditForm (TEditForm): edit ok
+EditForm (TEditForm): base ok: Save it
+EditForm (TEditForm): base open
+EditForm (TEditForm): base quit
+EditForm (TEditForm): base go
+Part: part in base 101 In edit, owner Part
+TRUE ApplyButton TRUE wide in edit Wide 230
+EditForm (TEditForm): apply True
+EditForm (TEditForm): save
+Wide: more TRUE wide in edit
+Wide: wide in edit 101 Wide one, owner Wide
+-- LastForm Last 460x330 visible FALSE
+Panel1 ApplyButton OkButton CancelButton Label1 Edit1 Memo1 Part Extra GoButton Timer1 ActionList1 actGo MainMenu1 File1 miOpen miSave miQuit Wide Last 
+Save it 280 TRUE | Cancel 370 TRUE | 290 460 3
+edit text 70 200 | three | 900 FALSE
+part in base 60 In edit TRUE TRUE
+Open..., Save, Quit, Go on
+LastForm (TLastForm): last: edit ok
+LastForm (TLastForm): last: base ok: Save it
+LastForm (TLastForm): last: other
+LastForm (TLastForm): last: base open
+LastForm (TLastForm): last: base quit
+LastForm (TLastForm): last: base go
+Part: part in base 101 In edit, owner Part
+TRUE ApplyButton FALSE wide in edit Wide 230
+LastForm (TLastForm): last: apply False
+LastForm (TLastForm): last: save
+Wide: more TRUE wide in edit
+Wide: wide in edit 101 Wide one, owner Wide
+last
+plain: base create, 15 components
+-- BaseForm_1 Base 400x260 visible FALSE
+Panel1 OkButton CancelButton Label1 Edit1 Memo1 Part GoButton Timer1 ActionList1 actGo MainMenu1 File1 miOpen miQuit 
+OK 220 TRUE | Cancel 310 TRUE | 220 400 2
+base text 70 200 | one,two | 500 FALSE
+part in base 50 Go TRUE TRUE
+Open, Quit, Go
+plain: base ok: OK
+plain: base cancel
+plain: base change: x
+plain: base open
+plain: base quit
+plain: base go
+Part: part in base 101 Go, owner Part

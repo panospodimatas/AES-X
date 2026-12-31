@@ -1,0 +1,20 @@
+inherited LastForm: TLastForm
+  Caption = 'Last'
+  inherited Panel1: TPanel
+    inherited CancelButton: TButton
+      OnClick = Other
+    end
+  end
+  inherited Extra: TCheckBox
+    Checked = False
+    State = cbUnchecked
+  end
+  object Last: TEdit
+    Left = 290
+    Top = 70
+    Width = 100
+    Height = 24
+    TabOrder = 7
+    Text = 'last'
+  end
+end

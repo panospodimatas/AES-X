@@ -1,0 +1,5 @@
+note: Base.pas: uses: Vcl.WinXPanels left out (Delphi's, for Windows)
+note: Base.dfm: Stack: gxPascal has no TStackPanel: its controls are its parent's
+note: Person.pas: uses: Vcl.WinXPanels left out (Delphi's, for Windows)
+note: Worker.pas: uses: Vcl.WinXPanels left out (Delphi's, for Windows)
+note: Family.dpr: {$R *.res} left out (Windows' resources: the icon, the version)

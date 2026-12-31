@@ -1,0 +1,21 @@
+inherited WorkerDialog: TWorkerDialog
+  Caption = 'Worker'
+  OldCreateOrder = True
+  inherited Bottom: TPanel
+    inherited Ok: TButton
+      OnClick = nil
+    end
+    inherited Cancel: TButton
+      OnClick = CancelClick
+    end
+  end
+  inherited Married: TCheckBox
+    Left = 220
+    OnClick = nil
+  end
+  inherited Home: TStreetFrame
+    inherited Road: TEdit
+      Text = 'Low Street'
+    end
+  end
+end
