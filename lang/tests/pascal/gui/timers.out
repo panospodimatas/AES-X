@@ -1,5 +1,4 @@
 create: FALSE 20
-run returns
 first
 tick 1
 tick 2
@@ -7,4 +6,5 @@ boom
 tick 3
 tick 4
 close
+run returns
 destroy 4

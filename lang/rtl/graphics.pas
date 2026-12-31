@@ -308,6 +308,26 @@ type
     procedure SaveToStream(Stream: TStream); override;
   end;
 
+  { a mouse pointer, a .cur file's or any small picture's, for Screen.Cursors: its Handle is one of Windows' there; on
+    GEM a pointer has 16 x 16 pixels, black and white, as GEM's own }
+  TCursorImage = class(TBitmap)
+  private
+    FHotSpot: TPoint;
+    FHandle: Pointer;
+    function GetHandle: THandle;
+    procedure SetHotSpot(const Value: TPoint);
+  public
+    destructor Destroy; override;
+    procedure Assign(Source: TPersistent); override;
+    procedure LoadFromFile(const FileName: string); override;
+    procedure LoadFromStream(Stream: TStream); override;
+    { the caller's from now on: another Handle is another pointer }
+    function ReleaseHandle: THandle;
+    property Handle: THandle read GetHandle;
+    { the pixel that points: a .cur file has its own }
+    property HotSpot: TPoint read FHotSpot write SetHotSpot;
+  end;
+
   TPicture = class(TPersistent)
   private
     FBitmap: TBitmap;
@@ -1037,6 +1057,80 @@ end;
 procedure TIcon.SaveToStream(Stream: TStream);
 begin
   raise EInvalidGraphic.Create('gxPascal writes no icon files');
+end;
+
+{ TCursorImage }
+
+function npg_cursor_new(Canvas: Pointer; HotX, HotY: Integer): Pointer; external;
+procedure npg_cursor_free(Shape: Pointer); external;
+function ax_decode_hot_spot(Data: Pointer; Size: Integer; var X, Y: Integer): Integer; cdecl; external;
+
+destructor TCursorImage.Destroy;
+begin
+  if FHandle <> nil then
+    npg_cursor_free(FHandle);
+  inherited Destroy;
+end;
+
+procedure TCursorImage.Assign(Source: TPersistent);
+begin
+  inherited Assign(Source);
+  if Source is TCursorImage then
+    HotSpot := TCursorImage(Source).HotSpot
+  else
+    HotSpot := Point(0, 0);
+end;
+
+procedure TCursorImage.LoadFromFile(const FileName: string);
+var
+  S: TFileStream;
+begin
+  S := TFileStream.Create(FileName, fmOpenRead or fmShareDenyWrite);
+  try
+    LoadFromStream(S);
+  finally
+    S.Free;
+  end;
+end;
+
+procedure TCursorImage.LoadFromStream(Stream: TStream);
+var
+  Data: array of Byte;
+  At: Int64;
+  N: Integer;
+  P: TPoint;
+begin
+  At := Stream.Position;
+  N := Stream.Size - At;
+  SetLength(Data, N + 1);
+  if N > 0 then
+    Stream.ReadBuffer(Data[0], N);
+  Stream.Position := At;
+  inherited LoadFromStream(Stream);
+  P := Point(0, 0);
+  ax_decode_hot_spot(@Data[0], N, P.X, P.Y);
+  HotSpot := P;
+end;
+
+procedure TCursorImage.SetHotSpot(const Value: TPoint);
+begin
+  FHotSpot := Value;
+  if FHandle <> nil then
+    npg_cursor_free(FHandle);
+  FHandle := nil;
+end;
+
+function TCursorImage.GetHandle: THandle;
+begin
+  if (FHandle = nil) and (Width > 0) and (Height > 0) then
+    FHandle := npg_cursor_new(Canvas.Handle, FHotSpot.X, FHotSpot.Y);
+  Result := THandle(FHandle);
+end;
+
+function TCursorImage.ReleaseHandle: THandle;
+begin
+  Result := GetHandle;
+  FHandle := nil;
 end;
 
 { a form file's Icon.Data, a piece at a time, in hexadecimal digits }

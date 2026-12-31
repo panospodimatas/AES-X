@@ -245,6 +245,14 @@ void ax_set_cursor(AxControl *c, int cursor);
 int ax_cursor(const AxControl *c);
 void ax_set_screen_cursor(int cursor);      /* (A13) the program's everywhere (Screen.Cursor); AX_CRDEFAULT: the controls' again */
 int ax_screen_cursor(void);
+/* (A13) a program's own pointer: of a picture (0xAARRGGBB; its hot spot), then the form of one of the numbers for
+ * ax_set_cursor and ax_set_screen_cursor (above 0; one of AX_CR*: in its place).  On Windows it is an HCURSOR, and any
+ * is good; on GEM it has 16 x 16 pixels, black and white, as GEM's own: a larger picture is made smaller.  NULL: the
+ * number's own again.  It is the program's to free, when no number has it */
+void *ax_cursor_new(const uint32_t *argb, int width, int height, int hotx, int hoty);
+void ax_cursor_free(void *shape);
+void ax_set_cursor_shape(int cursor, void *shape);
+void *ax_cursor_shape(int cursor);          /* what the program gave; on Windows its own of AX_CR* too; NULL none */
 void ax_begin_update(AxControl *c);         /* its form's painting held (counted)... */
 void ax_end_update(AxControl *c);           /* ...and done once, when the last ends */
 
@@ -1187,6 +1195,7 @@ void ax_set_center(AxControl *image, int on);
 void ax_picture_size(const AxControl *image, int *width, int *height);
 const uint32_t *ax_picture_pixels(const AxControl *c, int *width, int *height);  /* an image's, a button's glyph, a
                                                              * picture box's picture: 0xAARRGGBB; NULL none */
+int ax_decode_hot_spot(const void *data, int size, int *hotx, int *hoty);      /* a .cur's: ax_images.c */
 uint32_t *ax_decode_picture(const void *data, int size, int *width, int *height);   /* a picture file's bytes in
                                                              * memory as 0xAARRGGBB pixels, malloc'd (free it); NULL none */
 

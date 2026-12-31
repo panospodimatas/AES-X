@@ -35,6 +35,10 @@ void ax_look_focus(AxControl *c)
 
 #ifdef AESXCL_GDI
 void aesw_cursor(int which);                /* (spike\aes_win.c: Windows's own sizing cursors) */
+void aesw_cursor_shape(void *hcursor);
+void *aesw_cursor_new(const uint32_t *argb, int w, int h, int hotx, int hoty);
+void aesw_cursor_free(void *hcursor);
+void *aesw_cursor_of(int which);
 #else
 /* the sizing mouse forms, as GEM draws them (white mask, black data): two bars with arrows out of them */
 static const MFORM g_split_forms[2] = {
@@ -58,9 +62,22 @@ static int g_screen_cursor;                 /* (A13) the whole program's, over e
 /* the mouse's form over the control under it: its Cursor or its parents' (the VCL's), a splitter's the sizing pointer
  * (crHSplit, crVSplit) unless it has one of its own; the program's own form back when it leaves (M_SAVE, M_RESTORE: a
  * busy bee stays a busy bee) */
+static int g_pointer;                       /* the pointer now: AX_CR*, a program's own; 0 the program's form */
+
+/* (A13) the program's own pointers, by number */
+static struct { int cursor; void *shape; } *g_shapes;
+static int g_nshapes;
+
+static void **shape_of(int cursor)
+{
+    for (int i = 0; i < g_nshapes; i++)
+        if (g_shapes[i].cursor == cursor)
+            return &g_shapes[i].shape;
+    return NULL;
+}
+
 static void hot_pointer(AxControl *c)
 {
-    static int now;                         /* AX_CR*; 0 the program's form */
     int want = g_screen_cursor ? g_screen_cursor : c ? 0 : g_edge;
     g_under = c;
     if (!want && c && g_link)
@@ -68,16 +85,22 @@ static void hot_pointer(AxControl *c)
     for (const AxControl *a = c; a && !want; a = a->parent)
         want = a->cursor ? a->cursor : a->kind != AX_SPLITTER ? 0
              : a->align == AX_ALTOP || a->align == AX_ALBOTTOM ? AX_CRVSPLIT : AX_CRHSPLIT;
-    if (want == now)
+    if (want == g_pointer)
         return;
+    void **own = want ? shape_of(want) : NULL;
 #ifdef AESXCL_GDI
-    aesw_cursor(want);
+    if (own)
+        aesw_cursor_shape(*own);
+    else
+        aesw_cursor(want);
 #else
-    if (now)
+    if (g_pointer)
         graf_mouse(M_RESTORE, NULL);
     if (want)
         graf_mouse(M_SAVE, NULL);
-    switch (want) {                         /* GEM's nearest */
+    if (own)
+        graf_mouse(USER_DEF, *own);
+    else switch (want) {                    /* GEM's nearest */
     case 0: break;
     case AX_CRHSPLIT: case AX_CRSIZEWE: graf_mouse(USER_DEF, &g_split_forms[0]); break;
     case AX_CRVSPLIT: case AX_CRSIZENS: graf_mouse(USER_DEF, &g_split_forms[1]); break;
@@ -95,7 +118,96 @@ static void hot_pointer(AxControl *c)
         ax_trace("pointer %s", want == AX_CRHSPLIT ? "across" : "up and down");
     else
         ax_trace("pointer %d", want);
-    now = want;
+    g_pointer = want;
+}
+
+void ax_set_cursor_shape(int cursor, void *shape)
+{
+    void **own = shape_of(cursor);
+    if (!cursor || (own ? *own : NULL) == shape)
+        return;
+    if (own && shape)
+        *own = shape;
+    else if (own) {
+        int i = (int)((char *)own - (char *)g_shapes) / (int)sizeof(*g_shapes);
+        g_shapes[i] = g_shapes[--g_nshapes];
+    } else {
+        g_shapes = realloc(g_shapes, (size_t)(g_nshapes + 1) * sizeof(*g_shapes));
+        g_shapes[g_nshapes].cursor = cursor, g_shapes[g_nshapes++].shape = shape;
+    }
+    if (g_pointer == cursor) {              /* (it is the one on the screen) */
+#ifdef AESXCL_GDI
+        g_pointer = 0;
+#else
+        graf_mouse(M_RESTORE, NULL);
+        g_pointer = 0;
+#endif
+        hot_pointer(g_under);
+    }
+}
+
+void *ax_cursor_shape(int cursor)
+{
+    void **own = shape_of(cursor);
+#ifdef AESXCL_GDI
+    if (!own)
+        return aesw_cursor_of(cursor);
+#endif
+    return own ? *own : NULL;
+}
+
+void *ax_cursor_new(const uint32_t *argb, int w, int h, int hotx, int hoty)
+{
+    if (!argb || w < 1 || h < 1)
+        return NULL;
+#ifdef AESXCL_GDI
+    return aesw_cursor_new(argb, w, h, hotx, hoty);
+#else
+    /* the part that has something, in 16 x 16: as it is when it fits, else each pixel the most of the k x k in it */
+    int x0 = w, y0 = h, x1 = 0, y1 = 0;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+            if (argb[y * w + x] >> 31) {
+                x0 = x < x0 ? x : x0, y0 = y < y0 ? y : y0;
+                x1 = x >= x1 ? x + 1 : x1, y1 = y >= y1 ? y + 1 : y1;
+            }
+    if (x0 >= x1)
+        x0 = y0 = 0, x1 = y1 = 1;
+    x0 = w <= 16 ? 0 : x0, y0 = h <= 16 ? 0 : y0;
+    int side = x1 - x0 > y1 - y0 ? x1 - x0 : y1 - y0, k = (side + 15) / 16;
+    MFORM *m = calloc(1, sizeof(*m));
+    m->mf_xhot = (short)((hotx - x0) / k), m->mf_yhot = (short)((hoty - y0) / k);
+    m->mf_xhot = m->mf_xhot < 0 ? 0 : m->mf_xhot > 15 ? 15 : m->mf_xhot;
+    m->mf_yhot = m->mf_yhot < 0 ? 0 : m->mf_yhot > 15 ? 15 : m->mf_yhot;
+    m->mf_nplanes = 1, m->mf_fg = 0, m->mf_bg = 1;
+    for (int y = 0; y < 16; y++)
+        for (int x = 0; x < 16; x++) {
+            int in = 0, dark = 0;
+            for (int j = 0; j < k * k; j++) {
+                int px = x0 + x * k + j % k, py = y0 + y * k + j / k;
+                uint32_t c = px < w && py < h ? argb[py * w + px] : 0;
+                if (!(c >> 31))
+                    continue;
+                in++;
+                dark += (c >> 16 & 255) * 3 + (c >> 8 & 255) * 6 + (c & 255) < 1280;
+            }
+            if (in * 3 < k * k || !in)      /* (a third: a line of one pixel is seen) */
+                continue;
+            m->mf_mask[y] |= 0x8000 >> x;
+            if (dark * 2 >= in)
+                m->mf_data[y] |= 0x8000 >> x;
+        }
+    return m;
+#endif
+}
+
+void ax_cursor_free(void *shape)
+{
+#ifdef AESXCL_GDI
+    aesw_cursor_free(shape);
+#else
+    free(shape);
+#endif
 }
 
 /* Screen.Cursor: at once (a program sets its hourglass and works on), till it is AX_CRDEFAULT again */

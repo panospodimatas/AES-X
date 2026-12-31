@@ -10,9 +10,9 @@ unit Forms;
   timer's <name>Timer, a paint box's <name>Paint ...
 
   A program that uses Forms runs in AESXCL's loop: Application.Run shows the main
-  form (the first one CreateForm made) and lets the loop go on when the program's
-  body ends; code after Application.Run runs before the loop, not after it. The
-  program ends as its main form closes. An exception that leaves an event handler
+  form (the first one CreateForm made) and returns when the program ends, as Delphi's:
+  its main form closed (hidden, it goes on) or Terminate; with no main form, when none
+  is shown any more. A body with no Application.Run ends where it ends. An exception that leaves an event handler
   shows in a message box, and the program goes on (EAbort shows nothing).
 
   A form with no controls (no .xfm, or one with none) draws on itself: its Canvas
@@ -321,6 +321,8 @@ type
     function GetWorkAreaRect: TRect;
     function GetDesktopRect: TRect;
     procedure SetCursor(Value: TCursor);
+    function GetCursors(Index: Integer): THandle;
+    procedure SetCursors(Index: Integer; Value: THandle);
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -330,6 +332,9 @@ type
     property ActiveControl: TWinControl read GetActiveControl;
     { every window's, over the controls' own, till it is crDefault: crHourGlass while the program works }
     property Cursor: TCursor read FCursor write SetCursor;
+    { the program's own pointers, by the number a control's Cursor gives: Graphics' TCursorImage's Handle, on Windows any
+      of LoadCursor's; 0 takes it away. One of cr...'s numbers: in its place }
+    property Cursors[Index: Integer]: THandle read GetCursors write SetCursors;
     property FormCount: Integer read GetFormCount;
     property Forms[Index: Integer]: TForm read GetForm;
     property CustomFormCount: Integer read GetFormCount;
@@ -577,6 +582,10 @@ function npg_layout_empty: Pointer; external;
 function npg_bind(Defs: Pointer; Index: Integer; NF, Layout, Window, Obj: Pointer): Pointer; external;
 procedure npg_free(P: Pointer); external;
 procedure npg_run; external;
+procedure npg_wait; external;
+procedure npg_main_form(AOn: Integer); external;
+procedure npg_set_cursor_shape(Cursor: Integer; Shape: Pointer); external;
+function ax_cursor_shape(Cursor: Integer): Pointer; cdecl; external;
 procedure npg_terminate; external;
 procedure npg_set_dispatch(Fn: TNPGDispatch); external;
 procedure npg_set_destroy(Fn: TNPGDestroy); external;
@@ -719,10 +728,13 @@ end;
 destructor TForm.Destroy;
 begin
   DoDestroy;
-  if (Application <> nil) and (Application.FMainForm = Self) then
-    Application.FMainForm := nil;
   if FShown then
     npg_window_hide(FWindow);
+  if (Application <> nil) and (Application.FMainForm = Self) then
+  begin
+    Application.FMainForm := nil;
+    npg_main_form(0);
+  end;
   if Screen <> nil then
   begin
     Screen.FForms.Remove(Self);
@@ -1131,6 +1143,16 @@ procedure TScreen.SetCursor(Value: TCursor);
 begin
   FCursor := Value;
   ax_set_screen_cursor(Value);
+end;
+
+function TScreen.GetCursors(Index: Integer): THandle;
+begin
+  Result := THandle(ax_cursor_shape(Index));
+end;
+
+procedure TScreen.SetCursors(Index: Integer; Value: THandle);
+begin
+  npg_set_cursor_shape(Index, Pointer(Value));
 end;
 
 type
@@ -1723,7 +1745,10 @@ begin
   C := InstanceClass.Create(Self);
   TComponent(Reference) := C;
   if (FMainForm = nil) and (C is TForm) then
+  begin
     FMainForm := TForm(C);
+    npg_main_form(1);
+  end;
 end;
 
 procedure TApplication.Run;
@@ -1746,7 +1771,7 @@ end;
 
 procedure TApplication.HandleMessage;
 begin
-  npg_process;
+  npg_wait;
 end;
 
 procedure TApplication.ShowException(E: Exception);

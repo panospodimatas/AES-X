@@ -49,6 +49,7 @@ static void (*i_DESTROY)(void);
 static void (*i_BODY)(void);
 static i_Hook *i_HOOKS;
 static int i_HIDDEN, i_HIDDEN_MS, i_RUN;
+static int i_MAIN;                          /* there is a main form: the program ends when it closes, not when none is shown */
 static int32_t i_SHOWN;                     /* forms shown (hidden ones too) */
 static void *i_TRAY[16];                    /* the tray icons there are on the screen: with one the program goes on without a form */
 
@@ -124,7 +125,37 @@ void npg_set_dispatch(NPGDispatch fn) { i_DISPATCH = fn; }
 void npg_set_destroy(void (*fn)(void)) { i_DESTROY = fn; }
 int32_t npg_hidden(void) { return i_HIDDEN; }
 void npg_terminate(void) { osapp_finish(); }
-void npg_run(void) { i_RUN = 1; }
+
+static int i_trays(void);
+void gx_osmain_loop(void);
+
+/* no form left on the screen, and no main form that may come back, nor a tray icon: the program ends */
+static void i_none_left(void)
+{
+    if (i_RUN && i_SHOWN == 0 && !i_MAIN && i_trays() == 0)
+        osapp_finish();
+}
+
+void npg_main_form(int32_t on)
+{
+    i_MAIN = on;
+    if (!on)
+        i_none_left();
+}
+
+/* Application.Run: the loop is in it, and it returns when the program ends */
+void npg_run(void)
+{
+    if (i_RUN)
+        return;
+    i_RUN = 1;
+    i_none_left();
+    if (i_HIDDEN && i_HIDDEN_MS == 0)
+        osapp_finish();
+    else if (i_HIDDEN)
+        gx_osmain_until(i_HIDDEN_MS);
+    gx_osmain_loop();
+}
 
 /* threads' Synchronize and Queue: their work, run in the loop's rounds (nprt's np_sync_check) */
 static void i_wake(void)
@@ -139,10 +170,7 @@ static void *i_create(void)
     gx_gui_init();                          /* (MsgBox and InputBox: the system's, the console's when hidden) */
     np_sync_wakehook(i_wake);
     i_BODY();
-    if (!i_RUN || (i_SHOWN == 0 && i_trays() == 0) || (i_HIDDEN && i_HIDDEN_MS == 0))
-        osapp_finish();
-    else if (i_HIDDEN)
-        gx_osmain_until(i_HIDDEN_MS);
+    osapp_finish();                         /* (its loop was in npg_run) */
     return &i_RUN;
 }
 
@@ -180,6 +208,8 @@ int npg_main(int argc, char **argv, void (*body)(void))
 /* ---- (A13) the program's own events, the screen --------------------------------------------------------------- */
 
 static i_Hook *i_APP;
+static void **i_CURSORS;                    /* the shapes given to a number: kept till the program's end */
+static int i_NCURSORS;
 
 static void i_OnIdle(int *done, void *data)
 {
@@ -191,7 +221,10 @@ static void i_OnIdle(int *done, void *data)
 /* each round: what changed since the last */
 static void i_watch(void *data)
 {
-    static const AxControl *form, *control;
+    np_sync_check(0);                       /* (a modal form's rounds are not the program's loop's) */
+    if (i_HIDDEN)
+        return;
+    static const AxControl *form, *control;     /* the last round's */
     static char *hint;
     const AxControl *f = ax_active_form(), *c = f != NULL ? ax_active_control(f) : NULL;
     const char *h = ax_hint_here();
@@ -216,13 +249,48 @@ void npg_app(void *obj)
         i_APP = i_hook(NULL);
     i_APP->obj = obj;
     ax_on_idle(obj != NULL ? i_OnIdle : NULL, i_APP);
-    ax_on_round(obj != NULL && !i_HIDDEN ? i_watch : NULL, i_APP);
+    ax_on_round(obj != NULL ? i_watch : NULL, i_APP);
 }
 
 int32_t npg_process(void)
 {
+    np_sync_check(0);
     ax_process_waiting();
     return 1;
+}
+
+/* one round of events, waiting for the first (a quarter of a second the most) */
+void npg_wait(void)
+{
+    np_sync_check(0);
+    ax_process_messages();
+}
+
+/* ---- the program's own mouse pointers: Graphics' TCursorImage, Screen.Cursors ---- */
+
+void *npg_cursor_new(void *canvas, int32_t hotx, int32_t hoty)
+{
+    int w = 0, h = 0;
+    const uint32_t *px = canvas != NULL ? gx_canvas_pixels(canvas, &w, &h) : NULL;
+    return ax_cursor_new(px, w, h, hotx, hoty);
+}
+
+/* not one that a number has (its numbers keep it) */
+void npg_cursor_free(void *shape)
+{
+    int i;
+    for (i = 0; i < i_NCURSORS; ++i)
+        if (i_CURSORS[i] == shape)
+            return;
+    ax_cursor_free(shape);
+}
+
+void npg_set_cursor_shape(int32_t cursor, void *shape)
+{
+    if (i_NCURSORS % 16 == 0)
+        i_CURSORS = realloc(i_CURSORS, sizeof(void *) * (size_t)(i_NCURSORS + 16));
+    i_CURSORS[i_NCURSORS++] = shape;
+    ax_set_cursor_shape(cursor, shape);
 }
 
 void *npg_active_form(void) { return i_HIDDEN ? NULL : i_obj(ax_active_form()); }
@@ -438,8 +506,7 @@ void npg_window_hide(void *window)
         i_SHOWN--;
     if (!i_HIDDEN && window != NULL)
         ax_hide(window);
-    if (i_SHOWN == 0 && i_RUN && i_trays() == 0)    /* (no form left: the program ends, as Delphi's when its main form closes) */
-        osapp_finish();
+    i_none_left();
 }
 
 /* shown, waiting until npg_window_stop_modal: its code (hidden: 0 at once) */

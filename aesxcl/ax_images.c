@@ -89,21 +89,27 @@ static unsigned le(const unsigned char *b, int n)
     return v;
 }
 
-static uint32_t *icon_argb(const unsigned char *b, unsigned size, int *w, int *h)
+/* ... and a pointer's (.cur): the one of 32 pixels, else its largest; what it would invert is black */
+static uint32_t *icon_argb(const unsigned char *b, unsigned size, int *w, int *h, int *hotx, int *hoty)
 {
-    if (size < 22 || le(b, 2) != 0 || le(b + 2, 2) != 1 || !le(b + 4, 2))
+    if (size < 22 || le(b, 2) != 0 || (le(b + 2, 2) != 1 && le(b + 2, 2) != 2) || !le(b + 4, 2))
         return NULL;
+    int pointer = le(b + 2, 2) == 2;
     const unsigned char *best = NULL;
     unsigned n = le(b + 4, 2), top = 0;
     for (unsigned i = 0; i < n && 6 + 16 * (i + 1) <= size; i++) {
         const unsigned char *e = b + 6 + 16 * i;
         unsigned at = le(e + 12, 4), k = le(e + 8, 4);
-        unsigned score = (e[0] ? e[0] : 256) * 256 + le(e + 6, 2);
+        unsigned score = (e[0] ? e[0] : 256) * 256 + (pointer ? 0 : le(e + 6, 2));
+        if (pointer && e[0] == 32)
+            score = 1u << 20;
         if (at < size && k <= size - at && k >= 40 && score > top)
             top = score, best = e;
     }
     if (!best)
         return NULL;
+    if (hotx)
+        *hotx = pointer ? (int)le(best + 4, 2) : 0, *hoty = pointer ? (int)le(best + 6, 2) : 0;
     const unsigned char *d = b + le(best + 12, 4);
     unsigned room = le(best + 8, 4);
     if (d[0] == 0x89 && d[1] == 'P')
@@ -130,8 +136,10 @@ static uint32_t *icon_argb(const unsigned char *b, unsigned size, int *w, int *h
                 unsigned v = s[x * bits / 8] >> (8 - bits - x * bits % 8) & ((1u << bits) - 1);
                 c = v < colors ? le(d + pal + 4 * v, 3) : 0;
             }
-            if (bits != 32)
-                c |= masked && (m[x / 8] >> (7 - x % 8) & 1) ? 0 : 0xFF000000u;
+            if (bits != 32) {
+                int out_of = masked && (m[x / 8] >> (7 - x % 8) & 1);
+                c = !out_of ? c | 0xFF000000u : pointer && c ? 0xFF000000u : 0;
+            }
             out[y * iw + x] = c;
         }
     }
@@ -155,7 +163,7 @@ uint32_t *ax_load_argb(const char *path, int *w, int *h)
             have += got;
         if (f)
             fclose(f);
-        uint32_t *px = b ? icon_argb(b, (unsigned)have, w, h) : NULL;
+        uint32_t *px = b ? icon_argb(b, (unsigned)have, w, h, NULL, NULL) : NULL;
         free(b);
         if (px)
             return px;
@@ -174,7 +182,7 @@ uint32_t *ax_load_argb(const char *path, int *w, int *h)
 /* a picture file's bytes in memory (a PNG, a BMP...: one a program carries) as 0xAARRGGBB pixels, malloc'd; NULL none */
 uint32_t *ax_decode_picture(const void *data, int size, int *w, int *h)
 {
-    uint32_t *icon = data && size > 22 && !((const char *)data)[0] ? icon_argb(data, (unsigned)size, w, h) : NULL;
+    uint32_t *icon = data && size > 22 && !((const char *)data)[0] ? icon_argb(data, (unsigned)size, w, h, NULL, NULL) : NULL;
     if (icon)
         return icon;
     int n;
@@ -186,6 +194,17 @@ uint32_t *ax_decode_picture(const void *data, int size, int *w, int *h)
         px[i] = (uint32_t)rgba[i * 4 + 3] << 24 | (uint32_t)rgba[i * 4] << 16 | (uint32_t)rgba[i * 4 + 1] << 8 | rgba[i * 4 + 2];
     stbi_image_free(rgba);
     return px;
+}
+
+/* (A13) where a pointer file's (.cur) points, in its picture that ax_decode_picture gives; 0: it is none */
+int ax_decode_hot_spot(const void *data, int size, int *hotx, int *hoty)
+{
+    int w, h;
+    *hotx = *hoty = 0;
+    uint32_t *px = data && size > 22 && le((const unsigned char *)data + 2, 2) == 2
+        ? icon_argb(data, (unsigned)size, &w, &h, hotx, hoty) : NULL;
+    free(px);
+    return px != NULL;
 }
 
 int ax_images_add_file(AxControl *c, const char *path)

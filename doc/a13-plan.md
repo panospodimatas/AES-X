@@ -365,6 +365,15 @@ Kept, with no effect: `AlphaBlend`, `TransparentColor`, `Scaled`, `DoubleBuffere
 dialog's own colours and a font dialog's limits. Not in it: `TEdit.CanUndo` (it has no undo). Tests: `gui\moreprops`,
 `gui\listprops`, `gui\propsinput`, `gui\barprops`, `gui\barinput`, `gui\commonprops`, `gui\draginput`, `gui\membersfile`.
 
+gxPascal's inherited forms, its program's end and own mouse pointers done 2026-12-31. A form file may start with `inherited`
+(or its class come from one that has a form): the ancestors' files are read first, its own changes over them, new controls at
+their place (`inherited OK: TButton [2]`), `OnX = nil` takes a handler away; frames too; the Delphi importer keeps them so.
+`Application.Run` returns when the program ends, and what is written after it comes then (it returned at once before);
+a hidden main form no longer ends the program; `HandleMessage` waits for an event; `Synchronize` works while a modal form is
+shown. `Screen.Cursors` and Graphics' `TCursorImage` (.cur files with their hot spot, any small picture); in AESXCL
+`ax_cursor_new`, `ax_set_cursor_shape`. On GEM such a pointer has 16 x 16 pixels, black and white. A `.res` file's pointers
+are not linked: Windows' own (`LoadCursor`) or a file. Tests: `gui\inherit`, `gui\errinherit`, `delphi\family`, `gui\cursors`.
+
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what
 changed.

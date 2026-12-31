@@ -4,7 +4,7 @@
  * kept as the units have them).
  *
  * A program that uses Forms starts in npg_main(): AESXCL starts, the program's units and body run, then AESXCL's
- * loop while a form is shown (Application.Run: npg_run).  GXRT_GUI_HIDDEN=1 shows no window (tests): forms are made
+ * loop (Application.Run: npg_run) until the main form closes.  GXRT_GUI_HIDDEN=1 shows no window (tests): forms are made
  * and their events run when the code calls them; ShowModal returns at once, MessageDlg prints and answers its first
  * button, InputBox gives its default.  GXRT_GUI_HIDDEN=<ms> runs the loop with no window shown, until the forms
  * close or that long has passed: timers tick.
@@ -98,6 +98,11 @@ void *npg_layout_empty(void);
 /* (A13) the program and its screen */
 void npg_app(void *obj);                    /* who hears NPG_E_IDLE and the three after it */
 int32_t npg_process(void);                  /* ProcessMessages */
+void npg_wait(void);                        /* HandleMessage: one round of events */
+void npg_main_form(int32_t on);             /* the program has a main form (1), none any more (0) */
+void *npg_cursor_new(void *canvas, int32_t hotx, int32_t hoty);
+void npg_cursor_free(void *shape);
+void npg_set_cursor_shape(int32_t cursor, void *shape);
 void *npg_active_form(void);
 int32_t npg_screen(int32_t what);           /* 0, 1 its width and height; 2 to 5 the desktop's place in it */
 void npg_origin(void *ctl, int32_t *x, int32_t *y);     /* its corner's place on the screen */

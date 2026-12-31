@@ -30,6 +30,18 @@ void gx_osmain_round(void (*fn)(void))
     g_round = fn;
 }
 
+/* the loop itself: gxPascal's Application.Run is in it, till osapp_finish() or that time */
+void gx_osmain_loop(void)
+{
+    while (!g_finished && !(g_until && ax_now_ms() >= g_until))
+    {
+        if (g_round != NULL)
+            g_round();
+        if (!ax_process_messages())
+            g_finished = 1;
+    }
+}
+
 int gx_osmain(int argc, char **argv, void *(*create)(void), void (*destroy)(void *app))
 {
     if (ax_init(argc, argv)) {
@@ -37,13 +49,7 @@ int gx_osmain(int argc, char **argv, void *(*create)(void), void (*destroy)(void
         return 1;
     }
     void *app = create();
-    while (!g_finished && !(g_until && ax_now_ms() >= g_until))
-    {
-        if (g_round != NULL)
-            g_round();
-        if (!ax_process_messages())
-            break;
-    }
+    gx_osmain_loop();
     destroy(app);
     ax_done();
     return 0;

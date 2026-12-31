@@ -1500,17 +1500,54 @@ void *aesw_has_menu(void *hwnd)
 }
 
 /* AESXCL's (ax_form.c): the control's own cursor (AX_CR*), Windows's; 0 the AES's mouse form again */
-void aesw_cursor(int which)
+static LPCTSTR cursor_id(int which)
 {
     static const struct { int cr; LPCTSTR id; } t[] = {     /* AX_CR* (the VCL's numbers) */
         { -3, IDC_CROSS }, { -4, IDC_IBEAM }, { -6, IDC_SIZENESW }, { -7, IDC_SIZENS }, { -8, IDC_SIZENWSE },
         { -9, IDC_SIZEWE }, { -10, IDC_UPARROW }, { -11, IDC_WAIT }, { -12, IDC_HAND }, { -13, IDC_NO }, { -14, IDC_SIZEWE }, { -15, IDC_SIZENS },
         { -18, IDC_NO }, { -19, IDC_APPSTARTING }, { -20, IDC_HELP }, { -21, IDC_HAND }, { -22, IDC_SIZEALL } };
-    g_over = which ? LoadCursor(NULL, IDC_ARROW) : NULL;
     for (size_t i = 0; i < sizeof(t) / sizeof(t[0]); i++)
         if (t[i].cr == which)
-            g_over = LoadCursor(NULL, t[i].id);
+            return t[i].id;
+    return IDC_ARROW;
+}
+
+/* a program's own pointer over the AES's; NULL the AES's again */
+void aesw_cursor_shape(void *hcursor)
+{
+    g_over = hcursor;
     SetCursor(g_over ? g_over : g_cursor ? g_cursor : LoadCursor(NULL, IDC_ARROW));
+}
+
+void *aesw_cursor_of(int which) { return LoadCursor(NULL, cursor_id(which)); }
+
+void aesw_cursor(int which)
+{
+    aesw_cursor_shape(which ? aesw_cursor_of(which) : NULL);
+}
+
+void *aesw_cursor_new(const uint32_t *argb, int w, int h, int hotx, int hoty)
+{
+    BITMAPINFO bi = { { sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB, 0, 0, 0, 0, 0 } };
+    void *bits = NULL;
+    BYTE *none = calloc((size_t)(w + 15) / 16 * 2, (size_t)h);
+    HBITMAP color = CreateDIBSection(NULL, &bi, DIB_RGB_COLORS, &bits, NULL, 0), mask = CreateBitmap(w, h, 1, 1, none);
+    if (bits)
+        memcpy(bits, argb, (size_t)w * (size_t)h * 4);
+    ICONINFO ii = { FALSE, (DWORD)(hotx < 0 ? 0 : hotx), (DWORD)(hoty < 0 ? 0 : hoty), mask, color };
+    HCURSOR c = bits && mask ? CreateIconIndirect(&ii) : NULL;
+    if (color)
+        DeleteObject(color);
+    if (mask)
+        DeleteObject(mask);
+    free(none);
+    return c;
+}
+
+void aesw_cursor_free(void *hcursor)
+{
+    if (hcursor && hcursor != g_over)
+        DestroyCursor(hcursor);
 }
 
 void gemsys_wake(void)
