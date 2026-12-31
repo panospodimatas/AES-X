@@ -385,6 +385,9 @@ type
     procedure CopyToClipboard;
     procedure PasteFromClipboard;
     procedure ClearSelection;
+    procedure Undo;
+    procedure ClearUndo;
+    function CanUndo: Boolean;
     { LoadFromFile and SaveToFile: its text, as it is (no RTF) }
     property Lines: TStrings read GetLines write SetLines;
     property SelStart: Integer read GetSelStart write SetSelStart;
@@ -434,6 +437,9 @@ procedure ax_select_all(C: Pointer); cdecl; external;
 procedure ax_cut_to_clipboard(C: Pointer); cdecl; external;
 procedure ax_copy_to_clipboard(C: Pointer); cdecl; external;
 procedure ax_paste_from_clipboard(C: Pointer); cdecl; external;
+function ax_undo(C: Pointer): Integer; cdecl; external;
+function ax_can_undo(C: Pointer): Integer; cdecl; external;
+procedure ax_clear_undo(C: Pointer); cdecl; external;
 procedure ax_caret_pos(C: Pointer; X, Y: Pointer); cdecl; external;
 procedure ax_set_caret_pos(C: Pointer; X, Y: Integer); cdecl; external;
 
@@ -1317,6 +1323,21 @@ end;
 procedure TRichEdit.PasteFromClipboard;
 begin
   ax_paste_from_clipboard(Handle);
+end;
+
+procedure TRichEdit.Undo;
+begin
+  ax_undo(Handle);
+end;
+
+procedure TRichEdit.ClearUndo;
+begin
+  ax_clear_undo(Handle);
+end;
+
+function TRichEdit.CanUndo: Boolean;
+begin
+  Result := ax_can_undo(Handle) <> 0;
 end;
 
 procedure TRichEdit.ClearSelection;

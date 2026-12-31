@@ -137,6 +137,10 @@ type
     procedure CopyToClipboard;
     procedure PasteFromClipboard;
     procedure ClearSelection;
+    { the user's last change (Ctrl+Z); once more, and it is back. The program's own changes leave nothing to undo }
+    procedure Undo;
+    procedure ClearUndo;
+    function CanUndo: Boolean;
     property Text: string read GetEditText write SetEditText;
     { shown greyed while it is empty }
     property TextHint: string read GetTextHint write SetTextHint;
@@ -352,6 +356,10 @@ type
     procedure CopyToClipboard;
     procedure PasteFromClipboard;
     procedure ClearSelection;
+    { the user's last change (Ctrl+Z); once more, and it is back. The program's own changes leave nothing to undo }
+    procedure Undo;
+    procedure ClearUndo;
+    function CanUndo: Boolean;
     property Text: string read GetText write SetText;
     property Lines: TStrings read GetLines write SetLines;
     { the cursor: X its character, Y its line, 0 the first }
@@ -394,6 +402,9 @@ procedure ax_select_all(C: Pointer); cdecl; external;
 procedure ax_cut_to_clipboard(C: Pointer); cdecl; external;
 procedure ax_copy_to_clipboard(C: Pointer); cdecl; external;
 procedure ax_paste_from_clipboard(C: Pointer); cdecl; external;
+function ax_undo(C: Pointer): Integer; cdecl; external;
+function ax_can_undo(C: Pointer): Integer; cdecl; external;
+procedure ax_clear_undo(C: Pointer); cdecl; external;
 function npg_cstr(Text: PAnsiChar): string; external;
 
 procedure npg_draws_items(Bind: Pointer; AOn, Measures: Integer); external;
@@ -777,6 +788,21 @@ end;
 procedure TEdit.PasteFromClipboard;
 begin
   ax_paste_from_clipboard(Handle);
+end;
+
+procedure TEdit.Undo;
+begin
+  ax_undo(Handle);
+end;
+
+procedure TEdit.ClearUndo;
+begin
+  ax_clear_undo(Handle);
+end;
+
+function TEdit.CanUndo: Boolean;
+begin
+  Result := ax_can_undo(Handle) <> 0;
 end;
 
 procedure TEdit.ClearSelection;
@@ -1262,6 +1288,21 @@ end;
 procedure TMemo.PasteFromClipboard;
 begin
   ax_paste_from_clipboard(Handle);
+end;
+
+procedure TMemo.Undo;
+begin
+  ax_undo(Handle);
+end;
+
+procedure TMemo.ClearUndo;
+begin
+  ax_clear_undo(Handle);
+end;
+
+function TMemo.CanUndo: Boolean;
+begin
+  Result := ax_can_undo(Handle) <> 0;
 end;
 
 procedure TMemo.ClearSelection;

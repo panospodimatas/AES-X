@@ -143,6 +143,7 @@ void ax_more_free(AxControl *c)
 {
     free(c->more);
     c->more = NULL;
+    ax_undo_drop(c);
 }
 
 /* ---- text: in the control's font, its lines wrapped or not, its shortcut underlined ---------------------------- */

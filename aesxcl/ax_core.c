@@ -1133,6 +1133,7 @@ const char *ax_caption(const AxControl *c)
 
 void ax_set_text(AxControl *c, const char *s)
 {
+    ax_undo_drop(c);
     if (c->kind == AX_MEMO) {
         ax_memo_set_text(c, s);
         return;
@@ -1440,12 +1441,25 @@ static void after_edit(AxControl *c)
     if (n != *last) {
         *last = n;
         ax_case_fix(c);
+        ax_undo_after(c);
         ax_fire(c, EV_CHANGE);
+    }
+}
+
+/* a character the user typed that the AES cannot */
+void ax_type_text(AxControl *c, const char *s)
+{
+    short o; OBJECT *t = edit_tree(c, &o);
+    if (t && !c->read_only) {
+        ax_undo_before(c);
+        edit_x_insert(t, o, c->form->f->whandle, s);
+        after_edit(c);
     }
 }
 
 void ax_set_sel_text(AxControl *c, const char *s)
 {
+    ax_undo_drop(c);
     short o; OBJECT *t = edit_tree(c, &o);
     char *buf = edit_buf(c);
     s = s ? s : "";
@@ -1511,6 +1525,7 @@ void ax_cut_to_clipboard(AxControl *c)
 {
     short o; OBJECT *t = edit_tree(c, &o);
     if (t) {
+        ax_undo_before(c);
         edit_x_cut(t, o, c->form->f->whandle);
         after_edit(c);
     }
@@ -1520,6 +1535,7 @@ void ax_paste_from_clipboard(AxControl *c)
 {
     short o; OBJECT *t = edit_tree(c, &o);
     if (t) {
+        ax_undo_before(c);
         edit_x_paste(t, o, c->form->f->whandle);
         after_edit(c);
     }

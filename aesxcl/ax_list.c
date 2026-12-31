@@ -642,6 +642,7 @@ static void combo_take(AxControl *c, struct listdata *d, int i, int fire)
 {
     d->index = i;
     if (editable(d) && d->pt_ready) {
+        ax_undo_drop(c);
         edit_x_set_text(d->pt, 0, i >= 0 && i < d->it.n ? d->it.s[i] : "");
         edit_x_select(d->pt, 0, 0, (long)strlen(d->buf));
         d->changes = edit_x_changes(d->pt, 0);
@@ -876,6 +877,15 @@ static int combo_complete(AxControl *c, struct listdata *d)
     return -1;
 }
 
+void ax_combo_typed(AxControl *c)
+{
+    struct listdata *d = c->ud;
+    d->index = -1;
+    for (int i = 0; i < d->it.n; i++)
+        if (!strcmp(d->it.s[i], d->buf))
+            d->index = i;
+}
+
 static int combo_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
 {
     struct listdata *d = c->ud;
@@ -918,6 +928,8 @@ static int combo_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
     if (!editable(d) || !d->pt_ready)
         return 0;
     combo_edit_place(c, d);
+    if (ax_undo_key(c, key, ks))
+        return 1;
     EVNT ev;
     memset(&ev, 0, sizeof(ev));
     ev.mwhich = MU_KEYBD, ev.key = (short)key, ev.kstate = (short)ks;
@@ -930,15 +942,14 @@ static int combo_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
         d->changes = n;
         ax_case_fix(c);
         if (ax_more(c, AM_AUTOCOMPLETE) > 0 && ch >= ' ' && ch != 0x7F && !(ks & AX_SSCTRL) && combo_complete(c, d) >= 0) {
+            ax_undo_after(c);
             ax_fire(c, EV_CHANGE);
             if (d->index != was)
                 ax_fire(c, EV_SELECT);
             return 1;
         }
-        d->index = -1;
-        for (int i = 0; i < d->it.n; i++)
-            if (!strcmp(d->it.s[i], d->buf))
-                d->index = i;
+        ax_combo_typed(c);
+        ax_undo_after(c);
         ax_fire(c, EV_CHANGE);
     }
     return 1;

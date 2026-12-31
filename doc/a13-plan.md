@@ -362,7 +362,7 @@ wait 600 ms and stay 5 s; a splitter moves what is beside it at once (`rsUpdate`
 Kept, with no effect: `AlphaBlend`, `TransparentColor`, `Scaled`, `DoubleBuffered`, `BiDiMode`, `HelpContext`, a form's
 `Icon`, `TToolButton.Marked`, `Indeterminate` and `Wrap`, `TEdit.AutoSize`, `TImageList.Masked`, `ColorDepth` and `BkColor`,
 `HintColor`, a file dialog's `OnSelectionChange` and its other options. Windows alone chooses several files, has a colour
-dialog's own colours and a font dialog's limits. Not in it: `TEdit.CanUndo` (it has no undo). Tests: `gui\moreprops`,
+dialog's own colours and a font dialog's limits. Tests: `gui\moreprops`,
 `gui\listprops`, `gui\propsinput`, `gui\barprops`, `gui\barinput`, `gui\commonprops`, `gui\draginput`, `gui\membersfile`.
 
 gxPascal's inherited forms, its program's end and own mouse pointers done 2026-12-31. A form file may start with `inherited`
@@ -373,6 +373,12 @@ a hidden main form no longer ends the program; `HandleMessage` waits for an even
 shown. `Screen.Cursors` and Graphics' `TCursorImage` (.cur files with their hot spot, any small picture); in AESXCL
 `ax_cursor_new`, `ax_set_cursor_shape`. On GEM such a pointer has 16 x 16 pixels, black and white. A `.res` file's pointers
 are not linked: Windows' own (`LoadCursor`) or a file. Tests: `gui\inherit`, `gui\errinherit`, `delphi\family`, `gui\cursors`.
+
+Undo in edit fields done 2026-12-31, in AESXCL itself (`ax_undo.c`: `ax_undo`, `ax_can_undo`, `ax_clear_undo`), so C, gxBasic
+and gxPascal have it: Ctrl+Z in an edit, a memo and a combo box, as in Windows' own: the user's last change, letters typed (or
+deleted) one after the other as one; once more, and it is back. Text the program sets leaves nothing to undo. gxPascal:
+`Undo`, `CanUndo`, `ClearUndo` of `TEdit`, `TMemo` and `TRichEdit`, and the `TEditUndo` action. A grid's own cell editor has
+none (Escape brings its text back). Test: `gui\undoinput`.
 
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what

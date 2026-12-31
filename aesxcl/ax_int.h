@@ -155,6 +155,7 @@ struct AxControl {
     char *ebuf;
     long changes;                   /* edit_x_changes as last seen */
     char *seltext;
+    struct ax_undo *undo;           /* (A13) the user's last change of its text: ax_undo.c; NULL none */
     int want_sel, want_len;         /* (A13 V3) its selection, in characters, until it has an editor */
     /* A3: a self-drawn component */
     const struct ax_class *cls;
@@ -341,6 +342,12 @@ void ax_text_box_size(const AxControl *c, int wrap, int *w, int *h);
 void ax_case_fix(AxControl *c);             /* its text as its CharCase has it */
 char *ax_edit_chars(AxControl *c);          /* (ax_core.c) an edit's, a memo's, a combo box's text itself; NULL none */
 OBJECT *ax_edit_object(AxControl *c, short *obj);       /* its editor, once it has one */
+int ax_undo_key(AxControl *c, uint16_t key, int ks);    /* (ax_undo.c) a key for its editor: 1 it was Ctrl+Z, done */
+void ax_type_text(AxControl *c, const char *s);         /* (ax_core.c) as ax_set_sel_text, but the user's */
+void ax_undo_before(AxControl *c);          /* the user is about to change its text... */
+void ax_undo_after(AxControl *c);           /* ...has changed it (before its OnChange) */
+void ax_undo_drop(AxControl *c);            /* the program has: nothing to undo */
+void ax_combo_typed(AxControl *c);          /* (ax_list.c) its item is the one of its text, if there is one */
 void ax_edit_seen(AxControl *c);            /* its text's changes until now are known: no OnChange for them */
 void ax_caption_again(AxControl *c);        /* (ax_core.c) its Caption read again: ShowAccelChar */
 void ax_edges_draw(short x, short y, short w, short h, int sunk);      /* (ax_draw.c) one pixel of 3D around */

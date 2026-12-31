@@ -1612,6 +1612,8 @@ static void key_do(short key, short ks)
         return;
     if (a && a->kind == AX_EDIT && ax_updown_key(a, k))
         return;                             /* an up-down's associate: Up and Down move its number */
+    if (a && a->kind == AX_EDIT && f->tree && scan != 0x0F && ax_undo_key(a, k, ks))
+        return;
     if (scan == 0x0F) {                     /* Tab */
         tab(form, (ks & AX_SSSHIFT) != 0);
         return;
@@ -1629,8 +1631,7 @@ static void key_do(short key, short ks)
             s[n++] = (char)(0xC0 | ch >> 6);
         s[n++] = (char)(0x80 | (ch & 0x3F));
         s[n] = 0;
-        if (!a->read_only)
-            ax_set_sel_text(a, s);
+        ax_type_text(a, s);
         return;
     }
     if (a && a->kind == AX_EDIT && f->tree) {
@@ -1643,6 +1644,7 @@ static void key_do(short key, short ks)
             if (n != a->changes) {
                 a->changes = n;
                 ax_case_fix(a);
+                ax_undo_after(a);
                 ax_fire(a, EV_CHANGE);
             }
             return;

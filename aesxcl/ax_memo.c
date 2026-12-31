@@ -157,6 +157,8 @@ static int memo_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
     if (scan == 0x01)
         return 0;
     place(c, d);
+    if (ax_undo_key(c, key, ks))
+        return 1;
     EVNT ev;
     memset(&ev, 0, sizeof(ev));
     ev.mwhich = MU_KEYBD, ev.key = (short)key, ev.kstate = (short)ks;
@@ -170,6 +172,7 @@ static int memo_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
     if (n != c->changes) {
         c->changes = n;
         ax_case_fix(c);
+        ax_undo_after(c);
         ax_fire(c, EV_CHANGE);
     }
     if (d->sb_on)
@@ -215,6 +218,7 @@ void ax_memo_set_text(AxControl *c, const char *s)
     if (!d)
         return;
     c->want_sel = c->want_len = 0;
+    ax_undo_drop(c);
     if (d->ready) {
         edit_x_set_text(d->pt, 0, s ? s : "");
         c->changes = edit_x_changes(d->pt, 0);
@@ -255,6 +259,7 @@ void ax_append_text(AxControl *c, const char *s)
         }
         return;
     }
+    ax_undo_drop(c);
     size_t n = strlen(c->ebuf), k = strlen(s);
     if (n + k >= AX_MEMO_ROOM) {            /* full: the oldest lines go */
         size_t drop = n + k - AX_MEMO_ROOM + AX_MEMO_ROOM / 4;

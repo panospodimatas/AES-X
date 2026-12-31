@@ -306,6 +306,11 @@ int ax_clipboard_set_picture(const uint32_t *argb, int width, int height);
 void ax_clipboard_clear(void);
 void ax_cut_to_clipboard(AxControl *c);
 void ax_paste_from_clipboard(AxControl *c);
+/* (A13) an edit's, a memo's, a combo box's Undo (Ctrl+Z is it too): the user's last change of its text, letters typed
+ * one after the other as one; undone again it is back, as in Windows' own.  0: there was none */
+int ax_undo(AxControl *c);
+int ax_can_undo(const AxControl *c);
+void ax_clear_undo(AxControl *c);
 
 /* ---- languages (A6d) ------------------------------------------------------------------------------------ */
 

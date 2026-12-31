@@ -1,0 +1,33 @@
+ new: "" 0,0 FALSE
+*** typed: "abc" 3,0 TRUE
+* undone: "" 0,0 TRUE
+* back: "abc" 0,3 TRUE
+* one more: "abcd" 4,0 TRUE
+* it alone: "abc" 3,0 TRUE
+* set: "aaaa" 4,0 FALSE
+** in the same letters: "aaaaaa" 4,0 TRUE
+* undone: "aaaa" 2,0 TRUE
+**** deleted: "one  three" 4,0 TRUE
+** and after it: "one hree" 4,0 TRUE
+* Undo: "one two three" 4,5 TRUE
+*** over the selection: "ten two three" 3,0 TRUE
+* Undo: "one two three" 0,3 TRUE
+** two places: "one yxtwo three" 5,0 TRUE
+* the last: "one xtwo three" 4,0 TRUE
+* ClearUndo: "zxtwo three" 1,0 FALSE
+** SelText: "zqprogramxtwo three" 9,0 FALSE
+* ReadOnly: "zqprogramwxtwo three" 10,0 FALSE
+ Undo: "zqprogramwxtwo three" 10,0 FALSE
+** capitals: "ZQPROGRAMWHIXTWO THREE" 12,0 TRUE
+* Undo: "ZQPROGRAMXTWO THREE" 9,0 TRUE
+** TRUE
+* TRUE 1,1
+ memo: "fi/new/rst/second" 7,0 TRUE
+ action TRUE
+ its action: "first/second" 2,0 TRUE
+ a line added: "first/second/third" 0,0 FALSE
+ action FALSE
+two 1
+twox -1
+"" -1
+twox -1

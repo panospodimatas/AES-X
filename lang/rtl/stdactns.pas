@@ -55,6 +55,13 @@ type
     procedure ExecuteTarget(Target: TObject); override;
   end;
 
+  { the edit's last change (its CanUndo) }
+  TEditUndo = class(TEditAction)
+  public
+    procedure UpdateTarget(Target: TObject); override;
+    procedure ExecuteTarget(Target: TObject); override;
+  end;
+
   TEditDelete = class(TEditAction)
   public
     procedure ExecuteTarget(Target: TObject); override;
@@ -178,6 +185,8 @@ procedure ax_set_sel_text(C: Pointer; S: PAnsiChar); cdecl; external;
 procedure ax_cut_to_clipboard(C: Pointer); cdecl; external;
 procedure ax_copy_to_clipboard(C: Pointer); cdecl; external;
 procedure ax_paste_from_clipboard(C: Pointer); cdecl; external;
+function ax_undo(C: Pointer): Integer; cdecl; external;
+function ax_can_undo(C: Pointer): Integer; cdecl; external;
 function ax_clipboard_has(Formats: Integer): Integer; cdecl; external;
 
 { ---- TEditAction ---- }
@@ -248,6 +257,16 @@ end;
 procedure TEditSelectAll.ExecuteTarget(Target: TObject);
 begin
   ax_select_all(TWinControl(Target).Handle);
+end;
+
+procedure TEditUndo.UpdateTarget(Target: TObject);
+begin
+  Enabled := ax_can_undo(TWinControl(Target).Handle) <> 0;
+end;
+
+procedure TEditUndo.ExecuteTarget(Target: TObject);
+begin
+  ax_undo(TWinControl(Target).Handle);
 end;
 
 procedure TEditDelete.ExecuteTarget(Target: TObject);

@@ -902,6 +902,7 @@ static const char *const i_UNITCLASSES[][2] = {
     {"TEditCopy", "OnExecute OnUpdate OnHint"},
     {"TEditPaste", "OnExecute OnUpdate OnHint"},
     {"TEditSelectAll", "OnExecute OnUpdate OnHint"},
+    {"TEditUndo", "OnExecute OnUpdate OnHint"},
     {"TEditDelete", "OnExecute OnUpdate OnHint"},
     {"TWindowClose", "OnExecute OnUpdate OnHint"},
     {"TWindowCascade", "OnExecute OnUpdate OnHint"},
