@@ -280,6 +280,16 @@ void gxbind_tool(GxBind *b, AxControl *button, GxFire fire, void *data)
     gxbind_made(b, &d, button != NULL ? button : ax_create(AX_TOOLBUTTON, gxbind_nowhere_tools(), NULL), fire, data);
 }
 
+/* (it has no row of the component table's either: a memo's events) */
+void gxbind_code(GxBind *b, AxControl *code, GxFire fire, void *data)
+{
+    const NComp *comp = ncomp_find("TMemo");
+    GxCtlDef d;
+    memset(&d, 0, sizeof(d));
+    d.name = "", d.kind = (int32_t)comp->kind, d.comp = comp->nform, d.enabled = 1, d.index = -1;
+    gxbind_made(b, &d, code != NULL ? code : ax_create(AX_CODEEDIT, i_owner(), NULL), fire, data);
+}
+
 AxControl *gxbind_nowhere(void)
 {
     return i_owner();

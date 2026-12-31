@@ -1125,12 +1125,15 @@ procedure TNPMemoLines.Store;
 var
   S: string;
 begin
-  { no line end after the last line }
+  { no line end after the last line, unless it is empty: it would be lost }
   S := FList.Text;
-  if (Length(S) > 0) and (S[Length(S)] = #10) then
-    SetLength(S, Length(S) - 1);
-  if (Length(S) > 0) and (S[Length(S)] = #13) then
-    SetLength(S, Length(S) - 1);
+  if (FList.Count > 0) and (FList[FList.Count - 1] <> '') then
+  begin
+    if (Length(S) > 0) and (S[Length(S)] = #10) then
+      SetLength(S, Length(S) - 1);
+    if (Length(S) > 0) and (S[Length(S)] = #13) then
+      SetLength(S, Length(S) - 1);
+  end;
   TMemo(FControl).Text := S;
 end;
 

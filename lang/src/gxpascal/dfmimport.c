@@ -884,6 +884,7 @@ static const char *const i_UNITCLASSES[][2] = {
     {"TDBMemo", "+OnChange"},
     {"TTabSheet", "+OnShow OnHide"},
     {"TToolButton", "+"},
+    {"TCodeEdit", "+OnChange OnStatusChange OnEnter OnExit OnKeyDown OnKeyPress OnKeyUp"},
     {"TDBText", "+"},
     {"TDBCheckBox", "+"},
     {"TDBRadioGroup", "+OnChange"},

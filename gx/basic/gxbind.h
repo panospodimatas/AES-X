@@ -39,6 +39,7 @@ void gxbind_sheet(GxBind *b, AxControl *sheet, GxFire fire, void *data);    /* a
 AxControl *gxbind_nowhere_sheet(void);      /* ... and where those of no page control are */
 AxControl *gxbind_nowhere_tools(void);      /* ... and tool buttons */
 void gxbind_tool(GxBind *b, AxControl *button, GxFire fire, void *data);
+void gxbind_code(GxBind *b, AxControl *code, GxFire fire, void *data);    /* a TCodeEdit; NULL: a new one */
 AxControl *gxbind_nowhere(void);            /* where those with no Parent are: a form never shown */
 int gxbind_new(GxBind *b, const char *word, GxFire fire, void *data);
 void gxbind_made(GxBind *b, const GxCtlDef *d, AxControl *c, GxFire fire, void *data);

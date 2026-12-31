@@ -2,7 +2,8 @@ unit Menus;
 { gxPascal's Menus: TMainMenu and TPopupMenu, each with its Items, a tree of TMenuItems: a form file's, or made by the
   program (NewItem, or TMenuItem.Create and Add); shortcuts (ShortCut, TextToShortCut ...). On the components' classes
   (ncmenus.inc, ncompgen's). Setting Checked does not run OnClick; Click does. An item's text and its shortcut are
-  shown as the system shows them; ImageIndex, Default and Break are kept, and show nothing where its menus have none. }
+  shown as the system shows them; Windows's menus show ImageIndex's picture, Default in bold, RadioItem's dot and the
+  letter after an '&' too, others keep them. }
 
 { Delphi's mode, whatever the program's }
 {$MODE DELPHI}
@@ -33,7 +34,6 @@ type
   private
     FRoot: Pointer;
     FAutoCheck: Boolean;
-    FDefault: Boolean;
     FGroupIndex: Byte;
     function GetItemCount: Integer;
     function GetItem(Index: Integer): TMenuItem;
@@ -46,6 +46,8 @@ type
     procedure SetImageIndex(Value: Integer);
     function GetHint: string;
     procedure SetHint(const Value: string);
+    function GetDefault: Boolean;
+    procedure SetDefault(Value: Boolean);
     function GetRadioItem: Boolean;
     procedure SetRadioItem(Value: Boolean);
     procedure SetGroupIndex(Value: Byte);
@@ -73,7 +75,8 @@ type
     property MenuIndex: Integer read GetMenuIndex write SetMenuIndex;
     property Action: TBasicAction read GetAction write SetAction;
     property AutoCheck: Boolean read FAutoCheck write FAutoCheck;
-    property Default: Boolean read FDefault write FDefault;
+    { one of its menu's items }
+    property Default: Boolean read GetDefault write SetDefault;
     property GroupIndex: Byte read FGroupIndex write SetGroupIndex;
     property Hint: string read GetHint write SetHint;
     property ImageIndex: Integer read GetImageIndex write SetImageIndex;
@@ -120,6 +123,8 @@ type
     procedure DoOther(Event: Integer); override;
     { at a place of the screen (Popup), or where the pointer is (PopupAtCursor): OnPopup comes first, and may change
       the items }
+    procedure Popup(X, Y: Integer);
+    procedure PopupAtCursor;
     property Items: TMenuItem read GetItems;
     property Images: TImageList read FImages write SetImages;
     property PopupComponent: TComponent read FPopupComponent write FPopupComponent;
@@ -163,6 +168,8 @@ function ax_image_index(C: Pointer): Integer; cdecl; external;
 procedure ax_set_hint(C: Pointer; S: PAnsiChar); cdecl; external;
 function ax_hint(C: Pointer): PAnsiChar; cdecl; external;
 procedure ax_set_radio_item(C: Pointer; Value: Integer); cdecl; external;
+function ax_default(C: Pointer): Integer; cdecl; external;
+procedure ax_set_default(C: Pointer; Value: Integer); cdecl; external;
 function ax_radio_item(C: Pointer): Integer; cdecl; external;
 
 {$I ncmenus_imp.inc}
@@ -515,6 +522,16 @@ begin
   ax_set_hint(NPHandle, PAnsiChar(Value));
 end;
 
+function TMenuItem.GetDefault: Boolean;
+begin
+  Result := ax_default(NPHandle) <> 0;
+end;
+
+procedure TMenuItem.SetDefault(Value: Boolean);
+begin
+  ax_set_default(NPHandle, Ord(Value));
+end;
+
 function TMenuItem.GetRadioItem: Boolean;
 begin
   Result := ax_radio_item(NPHandle) <> 0;
@@ -612,6 +629,21 @@ begin
 end;
 
 function npg_popup_control(Menu: Pointer): Pointer; external;
+procedure npg_tray_menu(Menu: Pointer; X, Y: Integer); external;
+procedure npg_mouse_at(var X, Y: Integer); external;
+
+procedure TPopupMenu.Popup(X, Y: Integer);
+begin
+  npg_tray_menu(NPHandle, X, Y);
+end;
+
+procedure TPopupMenu.PopupAtCursor;
+var
+  X, Y: Integer;
+begin
+  npg_mouse_at(X, Y);
+  Popup(X, Y);
+end;
 
 procedure TPopupMenu.DoOther(Event: Integer);
 var

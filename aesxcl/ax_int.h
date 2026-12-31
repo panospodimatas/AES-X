@@ -78,6 +78,20 @@ struct ax_class {
 #define AX_EXTRA_FIRST  60
 #define AX_EXTRA_COUNT  4
 extern const struct ax_class *ax_extra_class[AX_EXTRA_COUNT];
+/* ... one with a text of its own (TCodeEdit): what the edit fields' functions (ax_sel_start, ax_copy_to_clipboard,
+ * ax_undo ...) do on it; NULL: it is not linked */
+enum { AXE_COPY, AXE_CUT, AXE_PASTE, AXE_SELECTALL, AXE_UNDO, AXE_CANUNDO, AXE_CLEARUNDO, AXE_READONLY };
+struct ax_edit_ops {
+    void (*get_sel)(AxControl *c, int *start, int *len);     /* in characters */
+    void (*set_sel)(AxControl *c, int start, int len);
+    char *(*sel_text)(AxControl *c);                         /* its own copy (free) */
+    void (*insert)(AxControl *c, const char *s);             /* in the selection's place */
+    void (*caret)(AxControl *c, int set, int *x, int *y);    /* from 0 */
+    int (*edit)(AxControl *c, int what, int arg);            /* AXE_ */
+};
+extern const struct ax_edit_ops *ax_extra_edit;
+void ax_context_menu(AxControl *c, short mx, short my);      /* the right button's, at the AES's place (ax_form.c) */
+#define AX_EDIT_OPS(c) ((c)->kind == AX_CODEEDIT ? ax_extra_edit : NULL)
 /* a message for those components, from the system's side (a native window's news): m[3] the form's window */
 #define AX_WM_NATIVE    0x5A58
 extern void (*ax_native_msg)(short *m);
@@ -192,7 +206,7 @@ struct AxControl {
     char *shortcut;
     uint16_t sc_key;                /* the shortcut as GEM's key: its ASCII (lower case) or scan code, */
     short sc_ks;                    /*   and the keyboard's state */
-    int radio;
+    int radio, menu_default;
     void *menu;                     /* a TMainMenu's or TPopupMenu's tree (ax_menu.c) */
     /* where it is */
     short obj;                      /* its object in the form's tree; -1 none */
@@ -637,6 +651,7 @@ void ax_memo_lines_changed(AxControl *c);
 int ax_memo_line_count(AxControl *c);
 const char *ax_memo_line(AxControl *c, int i);
 void ax_memo_set_lines(AxControl *c, struct ax_strings *l);
+int ax_menu_letter(AxControl *form, short wh, unsigned letter);  /* Windows: the bar opened by Alt and a letter, F10 (0) */
 void ax_menu_changed(AxControl *c);         /* a menu or an item changed: its tree again */
 void ax_menu_free(AxControl *c);
 AxControl *ax_menu_item_of(AxControl *menu, short obj);

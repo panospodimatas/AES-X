@@ -203,6 +203,12 @@ they build unchanged:
     Shortcuts keep GEM's text convention (`"  Open...   ^O"`: two spaces, then the key), which each
     shell turns into its own (`Ctrl+O` after a tab on Windows, the key equivalent on macOS).
 
+    **On Windows native wherever there is a native one (the user, 2027-01-01)**, menus, pop-ups and widgets. The menus
+    were native from the start; what a GEM tree has no place for comes with them since 2027-01-01 (`aesw_menu_more`):
+    the letter after an `&` underlined, Alt and it (or F10) opening the bar's menu, a dot for `RadioItem`, `Default` in
+    bold, the picture of `ImageIndex` (`Images` of the menu, or of its action's list). A program with no window open
+    has a native pop-up too. A bar's menu whose `Visible` is false has no title, on every system.
+
 11. **The SDK (the user, 2026-12-03).** A program is written in any editor and built from the command
     line: `aesxcl.h` (and later `aesxcl.hpp`, the Pascal units, the Basic forms), `libaesxcl.a`, and a
     build command (`aesxcl-cc`, a wrapper over clang with the include and library paths and the

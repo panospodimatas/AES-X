@@ -327,18 +327,27 @@ static void i_over(Scan *s, XfmObj *o, FCtl *frame, Over *up)
     }
 }
 
-/* ComCtrls' classes with no descriptor: a tool button (AESXCL's, bound with TSpeedButton's events), a page (TPanel's) */
+/* The units' classes with no descriptor that are AESXCL's own components: a tool button (bound with TSpeedButton's
+ * events), a page (TPanel's), a code editor (TMemo's) */
 static const NComp *i_comctl(const char *cls)
 {
-    static NComp tool, sheet;
-    int is = strcmp(cls, "TToolButton") == 0 ? 1 : strcmp(cls, "TTabSheet") == 0 ? 2 : 0;
-    NComp *c = is == 1 ? &tool : &sheet;
-    const NComp *like = is != 0 ? ncomp_find(is == 1 ? "TSpeedButton" : "TPanel") : NULL;
+    static NComp made[3];
+    static const char *const names[3][3] = {
+        {"TToolButton", "TSpeedButton", "ComCtrls"}, {"TTabSheet", "TPanel", "ComCtrls"}, {"TCodeEdit", "TMemo", "CodeEdit"}};
+    int is = 0;
+    NComp *c;
+    const NComp *like;
+    while (is < 3 && strcmp(cls, names[is][0]) != 0)
+        ++is;
+    if (is == 3)
+        return NULL;
+    c = &made[is];
+    like = ncomp_find(names[is][1]);
     if (like == NULL)
         return NULL;
     *c = *like;
-    c->name = is == 1 ? "TToolButton" : "TTabSheet";
-    c->unit = "ComCtrls";
+    c->name = names[is][0];
+    c->unit = names[is][2];
     c->nevents = 0;                         /* (its class's: i_classevent) */
     return c;
 }

@@ -1178,7 +1178,7 @@ static int right_to_paintbox(AxControl *c)
 }
 
 /* the right button: the control's PopupMenu, or its parent's, at the mouse */
-static void context_menu(AxControl *c, short mx, short my)
+void ax_context_menu(AxControl *c, short mx, short my)
 {
     for (; c; c = c->parent) {
         AxContextEvent fn = (AxContextEvent)c->ev[EV_CONTEXT].fn;
@@ -1211,7 +1211,7 @@ static void click_do(short mx, short my, short mb, short clicks, short ks)
         if (right_to_paintbox(c))
             ud_mouse(c, mx, my, clicks, ks, AX_MBRIGHT);
         else
-            context_menu(c, mx, my);
+            ax_context_menu(c, mx, my);
         return;
     }
     if (c->cls && c->cls->mouse) {
@@ -1645,6 +1645,8 @@ static void key_do(short key, short ks)
     uint16_t sk = (uint16_t)(!ascii && scan == 0x73 ? 0x4B00 : !ascii && scan == 0x74 ? 0x4D00 : k);
     if (ax_menu_key(ax_mdi_menu_form(form), sk, ks) || ax_actions_key(form, sk, ks))
         return;
+    if (scan == 0x44 && !(ks & (AX_SSCTRL | AX_SSALT | AX_SSSHIFT)) && ax_menu_letter(ax_mdi_menu_form(form), top, 0))
+        return;                             /* (F10: Windows's menu bar) */
     if (ks & AX_SSALT) {                    /* Alt and a caption's letter */
         unsigned letter = ascii && ascii < 0x80 ? (unsigned)tolower(ascii) : 0;
         AxControl *c = letter ? find_accel(form, letter) : NULL;
@@ -1662,6 +1664,8 @@ static void key_do(short key, short ks)
             ax_do_click(c);                 /* (they take no focus: clicked alone) */
             return;
         }
+        if (letter && !c && ax_menu_letter(ax_mdi_menu_form(form), top, letter))
+            return;
         if (!(a && a->cls && a->cls->key))
             return;                         /* (a self-drawn component may want Alt: a combo box's Alt+Down) */
     }

@@ -1243,13 +1243,20 @@ static void undefault(AxControl *p, AxControl *keep)
 
 void ax_set_default(AxControl *c, int on)
 {
+    if (c->kind == AX_MENUITEM) {           /* one in a menu: shown bold where the system does (Windows) */
+        for (int i = 0; on && c->parent && i < c->parent->nkids; i++)
+            c->parent->kids[i]->menu_default = 0;
+        c->menu_default = on != 0;
+        ax_menu_changed(c);
+        return;
+    }
     if (on)                                 /* one default button in a form */
         undefault(c->form, c);
     c->is_default = on != 0;
     ax_changed(c);
 }
 
-int ax_default(const AxControl *c) { return c->is_default; }
+int ax_default(const AxControl *c) { return c->kind == AX_MENUITEM ? c->menu_default : c->is_default; }
 void ax_set_cancel(AxControl *c, int on) { c->is_cancel = on != 0; }
 int ax_cancel(const AxControl *c) { return c->is_cancel; }
 void ax_set_modal_result(AxControl *c, int mr) { c->modal_result = mr; }
@@ -1319,7 +1326,15 @@ static char *edit_buf(AxControl *c)
     return c->kind == AX_COMBOBOX ? ax_combo_buf(c) : c->ebuf;
 }
 
-void ax_set_read_only(AxControl *c, int on) { c->read_only = on != 0; ax_changed(c); }
+void ax_set_read_only(AxControl *c, int on)
+{
+    const struct ax_edit_ops *e = AX_EDIT_OPS(c);
+    c->read_only = on != 0;
+    if (e)
+        e->edit(c, AXE_READONLY, on != 0);
+    else
+        ax_changed(c);
+}
 int ax_read_only(const AxControl *c) { return c->read_only; }
 void ax_set_max_length(AxControl *c, int n) { c->max_length = n < 0 ? 0 : n; ax_changed(c); }
 int ax_max_length(const AxControl *c) { return c->max_length; }
@@ -1350,7 +1365,10 @@ static void get_sel(const AxControl *cc, int *start, int *len)
     AxControl *c = (AxControl *)cc;
     short o; OBJECT *t = edit_tree(c, &o);
     char *buf = edit_buf(c);
+    const struct ax_edit_ops *e = AX_EDIT_OPS(c);
     *start = *len = 0;
+    if (e)
+        e->get_sel(c, start, len);
     if (!buf)
         return;
     if (!t) {
@@ -1368,6 +1386,9 @@ static void set_sel(AxControl *c, int start, int len)
 {
     short o; OBJECT *t = edit_tree(c, &o);
     char *buf = edit_buf(c);
+    const struct ax_edit_ops *e = AX_EDIT_OPS(c);
+    if (e)
+        e->set_sel(c, start < 0 ? 0 : start, len < 0 ? 0 : len);
     if (!buf)
         return;
     c->want_sel = start < 0 ? 0 : start, c->want_len = len < 0 ? 0 : len;
@@ -1410,6 +1431,9 @@ int ax_sel_length(const AxControl *c)
 void ax_select_all(AxControl *c)
 {
     char *buf = edit_buf(c);
+    const struct ax_edit_ops *e = AX_EDIT_OPS(c);
+    if (e)
+        e->edit(c, AXE_SELECTALL, 0);
     if (buf)
         set_sel(c, 0, to_chars(buf, (long)strlen(buf)));
 }
@@ -1418,10 +1442,13 @@ const char *ax_sel_text(AxControl *c)
 {
     int s, n;
     char *buf = edit_buf(c);
+    const struct ax_edit_ops *e = AX_EDIT_OPS(c);
     free(c->seltext);
     c->seltext = NULL;
+    if (e)
+        c->seltext = e->sel_text(c);
     if (!buf)
-        return "";
+        return c->seltext ? c->seltext : "";
     get_sel(c, &s, &n);
     long bs = to_byte(buf, s), es = to_byte(buf, (long)s + n);
     c->seltext = malloc((size_t)(es - bs + 1));
@@ -1470,7 +1497,10 @@ void ax_set_sel_text(AxControl *c, const char *s)
     ax_undo_drop(c);
     short o; OBJECT *t = edit_tree(c, &o);
     char *buf = edit_buf(c);
+    const struct ax_edit_ops *e = AX_EDIT_OPS(c);
     s = s ? s : "";
+    if (e)
+        e->insert(c, s);
     if (!buf)
         return;
     if (t) {
@@ -1496,6 +1526,8 @@ void ax_caret_pos(AxControl *c, int *x, int *y)
     const char *buf = edit_buf(c);
     long b = 0, e = 0, at = 0, line = 0;
     *x = *y = 0;
+    if (AX_EDIT_OPS(c))
+        AX_EDIT_OPS(c)->caret(c, 0, x, y);
     if (!buf)
         return;
     if (t)
@@ -1511,6 +1543,8 @@ void ax_caret_pos(AxControl *c, int *x, int *y)
 void ax_set_caret_pos(AxControl *c, int x, int y)
 {
     const char *buf = edit_buf(c), *p = buf, *q;
+    if (AX_EDIT_OPS(c))
+        AX_EDIT_OPS(c)->caret(c, 1, &x, &y);
     if (!buf)
         return;
     while (y-- > 0 && (q = strchr(p, '\n')) != NULL)
@@ -1527,6 +1561,8 @@ void ax_copy_to_clipboard(AxControl *c)
     short o; OBJECT *t = edit_tree(c, &o);
     if (t)
         edit_x_copy(t, o);
+    else if (AX_EDIT_OPS(c))
+        AX_EDIT_OPS(c)->edit(c, AXE_COPY, 0);
 }
 
 void ax_cut_to_clipboard(AxControl *c)
@@ -1536,6 +1572,8 @@ void ax_cut_to_clipboard(AxControl *c)
         ax_undo_before(c);
         edit_x_cut(t, o, c->form->f->whandle);
         after_edit(c);
+    } else if (AX_EDIT_OPS(c)) {
+        AX_EDIT_OPS(c)->edit(c, AXE_CUT, 0);
     }
 }
 
@@ -1546,6 +1584,8 @@ void ax_paste_from_clipboard(AxControl *c)
         ax_undo_before(c);
         edit_x_paste(t, o, c->form->f->whandle);
         after_edit(c);
+    } else if (AX_EDIT_OPS(c)) {
+        AX_EDIT_OPS(c)->edit(c, AXE_PASTE, 0);
     }
 }
 

@@ -1,0 +1,37 @@
+-- 1
+&File
+  &New -> Ctrl+N, a picture
+  &Open... -> Ctrl+O, default, a picture
+  &Save -> Ctrl+S, gray, a picture
+  ---, gray
+  Fish && chips
+  E&xit
+&View
+  Size &1, a dot
+  Size &2, checked, a dot
+  Size &3, a dot
+  &Tool bar, checked
+TRUE FALSE
+-- 2
+&File
+  &New -> Ctrl+N, default
+  Op&en it -> Ctrl+O, a picture
+  &Save -> Ctrl+S, a picture
+  ---, gray
+  Fish && chips
+  E&xit
+&View
+  Size &1, checked, a dot
+  Size &2, a dot
+  Size &3
+  &Tool bar, checked
+-- 3
+&File
+  &New -> Ctrl+N
+  Op&en it -> Ctrl+O
+  &Save -> Ctrl+S
+  ---, gray
+  Fish && chips
+  E&xit
+chosen &Two, windows shown: 0
+back

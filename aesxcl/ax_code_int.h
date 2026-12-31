@@ -21,7 +21,7 @@ struct axc_look {
 };
 
 /* news from the native window (axc_news) */
-enum { AXC_N_CHANGED = 1, AXC_N_STATUS = 2, AXC_N_FOCUSIN = 4, AXC_N_FOCUSOUT = 8, AXC_N_NOTIFY = 16 };
+enum { AXC_N_CHANGED = 1, AXC_N_STATUS = 2, AXC_N_FOCUSIN = 4, AXC_N_FOCUSOUT = 8, AXC_N_NOTIFY = 16, AXC_N_CONTEXT = 32 };
 
 void *axc_create(AxControl *c, int w, int h);  /* hidden, not yet in an AES window; NULL: none on this system */
 void axc_destroy(void *nh);
@@ -44,6 +44,7 @@ int axc_key(void *nh, uint16_t key, int ks, uint32_t ch);      /* 1 taken, 0 the
 void axc_deliver(void);             /* ax_code.c: the news kept given now (ax_code_ot.c, after its own work) */
 
 void axc_news(AxControl *c, int what);   /* ax_code.c */
+void axc_context(AxControl *c, int x, int y);      /* the right button, for the program's PopupMenu: the AES's place */
 void axc_notify(AxControl *c, int code, intptr_t a, intptr_t b);   /* a Scintilla notification, queued */
 int ax_can_focus(const AxControl *c);    /* ax_form.c */
 

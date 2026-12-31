@@ -1491,6 +1491,7 @@ static const struct { const char *cls; AxKind kind; int variant; } g_map[] = {
     { "TSaveDialog", AX_SAVEDIALOG, 0 }, { "TColorDialog", AX_COLORDIALOG, 0 }, { "TFontDialog", AX_FONTDIALOG, 0 },
     { "TFindDialog", AX_FINDDIALOG, 0 }, { "TReplaceDialog", AX_REPLACEDIALOG, 0 }, { "TImageList", AX_IMAGELIST, 0 },
     { "TActionList", AX_ACTIONLIST, 0 }, { "TAction", AX_ACTION, 0 },
+    { "TCodeEdit", AX_CODEEDIT, 0 },        /* (in a program that has its unit: axcode.h, gxPascal's CodeEdit) */
     /* made of the others */
     { "TDropDownList", AX_COMBOBOX, VAR_DROPDOWNLIST }, { "TMaskEdit", AX_EDIT, VAR_MASKEDIT },
     { "TRichEdit", AX_MEMO, VAR_RICHEDIT }, { "TStaticText", AX_PANEL, VAR_STATICTEXT },
@@ -1531,6 +1532,8 @@ AxControl *ax_create_component(const char *class_name, AxControl *parent, const 
     AxKind kind = g_map[m].kind;
     int variant = g_map[m].variant;
     if (kind != AX_FORM && !parent)
+        return NULL;
+    if (kind == AX_CODEEDIT && !ax_extra_class[AX_CODEEDIT - AX_EXTRA_FIRST])
         return NULL;
     if (kind == AX_MENUITEM && parent && parent->kind != AX_MAINMENU && parent->kind != AX_POPUPMENU &&
         parent->kind != AX_MENUITEM) {      /* the form's menu bar (.nform's items) */

@@ -1013,6 +1013,8 @@ void *npg_bind(const void *defs, int32_t index, void *nf, void *layout, void *wi
         gxbind_sheet(&p->b, made, i_fire, p);
     else if (made != NULL && ax_kind(made) == AX_TOOLBUTTON)
         gxbind_tool(&p->b, made, i_fire, p);
+    else if (made != NULL && ax_kind(made) == AX_CODEEDIT)
+        gxbind_code(&p->b, made, i_fire, p);
     else if (nf != NULL)
         gxbind_made(&p->b, d, made, i_fire, p);
     else
@@ -1108,6 +1110,16 @@ static void i_OnLink(AxControl *c, const char *ref, int is_id, void *data)
     i_fire(data, NPG_E_LINK, (int16_t *)&k);
 }
 
+/* a code editor's OnStatusChange: the unit CodeEdit gives it to axcode.h's ax_on_status_change itself (called from here
+ * the editor would be in every program with forms) */
+static void i_OnStatus(AxControl *c, void *data)
+{
+    (void)c;
+    i_fire(data, NPG_E_STATUS, NULL);
+}
+
+void *npg_status_event(void) { return (void *)i_OnStatus; }
+
 void npg_edge_events(void *bind) { ax_on_edit_button(npg_bind_control(bind), i_OnEdge, bind); }
 void npg_link_events(void *bind) { ax_on_link(npg_bind_control(bind), i_OnLink, bind); }
 
@@ -1198,6 +1210,8 @@ void *npg_bind_alone(GxStr word, void *obj)
         gxbind_sheet(&p->b, NULL, i_fire, p);
     else if (gx_cstr(word) != NULL && strcmp(gx_cstr(word), "TToolButton") == 0)
         gxbind_tool(&p->b, NULL, i_fire, p);
+    else if (gx_cstr(word) != NULL && strcmp(gx_cstr(word), "TCodeEdit") == 0)
+        gxbind_code(&p->b, NULL, i_fire, p);
     else if (gx_cstr(word) != NULL && strcmp(gx_cstr(word), "item") == 0)
         i_menuitem(p, ax_create(AX_MENUITEM, i_alone(AX_POPUPMENU), ""));
     else if (gx_cstr(word) != NULL && strcmp(gx_cstr(word), "TMainMenu") == 0)

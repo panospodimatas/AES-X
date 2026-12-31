@@ -70,6 +70,7 @@ const struct ax_class *ax_class_of(AxKind kind)
 }
 
 const struct ax_class *ax_extra_class[AX_EXTRA_COUNT];
+const struct ax_edit_ops *ax_extra_edit;
 void (*ax_native_msg)(short *m);
 void (*ax_theme_hook)(void);
 void (*ax_form_open_hook)(AxControl *form);

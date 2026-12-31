@@ -294,6 +294,8 @@ void ax_set_images(AxControl *c, AxControl *list)
         c->images = list && list->kind == AX_IMAGELIST ? list : NULL;
         if (c->kind == AX_BUTTON)           /* (its object another kind) */
             c->form->f->dirty = 1, ax_changed(c);
+        if (c->kind == AX_MAINMENU || c->kind == AX_POPUPMENU)
+            ax_menu_changed(c);
         ax_invalidate(c);
     }
 }
@@ -305,6 +307,8 @@ void ax_set_image_index(AxControl *c, int i)
     if (c) {
         ax_action_own(c, AXO_IMAGE);
         c->image_index = i;
+        if (c->kind == AX_MENUITEM)
+            ax_menu_changed(c);
         ax_changed(c);
     }
 }

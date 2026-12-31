@@ -22,6 +22,7 @@ struct codedata {
     void *nh;                       /* the native window (ax_code_win.c) */
     int lang;
     int pending;                    /* AXC_N_*: news not yet given to the program */
+    short menu_x, menu_y;           /* AXC_N_CONTEXT's */
     int focused;                    /* the native window has the keys */
     char *text;                     /* ax_text's answer */
     AxCodeNotify notify;            /* Scintilla's notifications, as they came (ax_code_on_notify) */
@@ -386,6 +387,7 @@ static void code_sync(AxControl *c, int shown, short x, short y)
     struct codedata *d = c->ud;
     if (!d || !d->nh)
         return;
+    S(SCI_USEPOPUP, c->popup ? SC_POPUP_NEVER : SC_POPUP_ALL, 0);   /* (Scintilla's own menu, Windows; else the program's) */
     axc_place(d->nh, shown < 0 ? 0 : axw_real(c->form->f->whandle), shown > 0, (short)(x + 1), (short)(y + 1),
               (short)(c->width - 2), (short)(c->height - 2));
 #ifdef _WIN32
@@ -430,11 +432,78 @@ static int code_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
 
 static void code_set_text(AxControl *c, const char *s)
 {
+    intptr_t ro = S(SCI_GETREADONLY, 0, 0);
+    S(SCI_SETREADONLY, 0, 0);               /* (read only for the user, not for the program) */
     S(SCI_SETTEXT, 0, s);
     S(SCI_EMPTYUNDOBUFFER, 0, 0);
     S(SCI_SETSAVEPOINT, 0, 0);
     S(SCI_GOTOPOS, 0, 0);
+    S(SCI_SETREADONLY, ro, 0);
 }
+
+/* ---- the edit fields' functions on it (ax_extra_edit) ---- */
+
+static void sel_get(AxControl *c, int *start, int *len)
+{
+    intptr_t a = S(SCI_GETSELECTIONSTART, 0, 0), b = S(SCI_GETSELECTIONEND, 0, 0);
+    *start = (int)S(SCI_COUNTCHARACTERS, 0, a);
+    *len = (int)S(SCI_COUNTCHARACTERS, a, b);
+}
+
+/* the place COUNT characters after FROM (its end when there are not as many) */
+static intptr_t after(AxControl *c, intptr_t from, int count)
+{
+    intptr_t p = count > 0 ? S(SCI_POSITIONRELATIVE, from, count) : from;
+    return p || !count ? p : S(SCI_GETLENGTH, 0, 0);
+}
+
+static void sel_set(AxControl *c, int start, int len)
+{
+    intptr_t a = after(c, 0, start);
+    S(SCI_SETSEL, a, after(c, a, len));
+}
+
+static char *sel_str(AxControl *c)
+{
+    intptr_t n = S(SCI_GETSELTEXT, 0, 0);
+    char *s = calloc((size_t)n + 2, 1);
+    if (s)
+        S(SCI_GETSELTEXT, 0, s);
+    return s;
+}
+
+static void sel_insert(AxControl *c, const char *s)
+{
+    intptr_t ro = S(SCI_GETREADONLY, 0, 0);
+    S(SCI_SETREADONLY, 0, 0);
+    S(SCI_REPLACESEL, 0, s);
+    S(SCI_SETREADONLY, ro, 0);
+}
+
+static void caret_at(AxControl *c, int set, int *x, int *y)
+{
+    if (set) {
+        intptr_t n = S(SCI_GETLINECOUNT, 0, 0), l = *y < 0 ? 0 : *y < n ? *y : n - 1;
+        intptr_t a = S(SCI_POSITIONFROMLINE, l, 0), e = S(SCI_GETLINEENDPOSITION, l, 0);
+        intptr_t p = after(c, a, *x < 0 ? 0 : *x);
+        S(SCI_GOTOPOS, p < e ? p : e, 0);
+        return;
+    }
+    intptr_t p = S(SCI_GETCURRENTPOS, 0, 0), l = S(SCI_LINEFROMPOSITION, p, 0);
+    *y = (int)l;
+    *x = (int)S(SCI_COUNTCHARACTERS, S(SCI_POSITIONFROMLINE, l, 0), p);
+}
+
+static int edit_do(AxControl *c, int what, int arg)
+{
+    static const unsigned msg[] = { SCI_COPY, SCI_CUT, SCI_PASTE, SCI_SELECTALL, SCI_UNDO, SCI_CANUNDO, SCI_EMPTYUNDOBUFFER,
+                                    SCI_SETREADONLY };
+    int could = what != AXE_UNDO || S(SCI_CANUNDO, 0, 0);
+    intptr_t r = S(msg[what], arg, 0);
+    return what == AXE_UNDO ? could : (int)r;
+}
+
+static const struct ax_edit_ops code_ops = { sel_get, sel_set, sel_str, sel_insert, caret_at, edit_do };
 
 static const char *code_get_text(AxControl *c)
 {
@@ -504,6 +573,15 @@ void axc_notify(AxControl *c, int code, intptr_t a, intptr_t b)
     axc_news(c, AXC_N_NOTIFY);
 }
 
+void axc_context(AxControl *c, int x, int y)
+{
+    struct codedata *d = cd(c);
+    if (!d)
+        return;
+    d->menu_x = (short)x, d->menu_y = (short)y;
+    axc_news(c, AXC_N_CONTEXT);
+}
+
 void ax_code_on_notify(AxControl *c, AxCodeNotify fn, void *data)
 {
     struct codedata *d = cd(c);
@@ -536,6 +614,8 @@ static void native_msg(short *m)
             for (int k = 0; k < n && i < g_n && g_all[i] == c; k++)   /* (the handler may free it) */
                 d->notify(c, d->q[k].code, d->q[k].a, d->q[k].b, d->notify_data);
         }
+        if ((p & AXC_N_CONTEXT) && i < g_n && g_all[i] == c)
+            ax_context_menu(c, d->menu_x, d->menu_y);
     }
 }
 
@@ -547,6 +627,7 @@ void axc_deliver(void)
 __attribute__((constructor)) static void code_register(void)
 {
     ax_extra_class[AX_CODEEDIT - AX_EXTRA_FIRST] = &code_class;
+    ax_extra_edit = &code_ops;
     ax_native_msg = native_msg;
     ax_theme_hook = theme_changed;
 }
@@ -665,8 +746,10 @@ int ax_code_load_file(AxControl *c, const char *path)
     int eol = nl ? (nl > t && nl[-1] == '\r' ? SC_EOL_CRLF : SC_EOL_LF) : axc_eol();
     ax_code_set_language(c, ax_code_language_of(path));
     S(SCI_SETEOLMODE, eol, 0);
+    S(SCI_SETREADONLY, 0, 0);
     S(SCI_CLEARALL, 0, 0);
     S(SCI_APPENDTEXT, got, t);
+    S(SCI_SETREADONLY, c->read_only, 0);
     S(SCI_EMPTYUNDOBUFFER, 0, 0);
     S(SCI_SETSAVEPOINT, 0, 0);
     S(SCI_GOTOPOS, 0, 0);
@@ -693,7 +776,7 @@ int ax_code_save_file(AxControl *c, const char *path)
 
 int ax_code_modified(const AxControl *c) { return (int)ax_code_send((AxControl *)c, SCI_GETMODIFY, 0, 0); }
 void ax_code_set_unmodified(AxControl *c) { S(SCI_SETSAVEPOINT, 0, 0); }
-void ax_code_set_read_only(AxControl *c, int on) { S(SCI_SETREADONLY, on != 0, 0); }
+void ax_code_set_read_only(AxControl *c, int on) { ax_set_read_only(c, on); }
 int ax_code_can_undo(const AxControl *c) { return (int)ax_code_send((AxControl *)c, SCI_CANUNDO, 0, 0); }
 int ax_code_can_redo(const AxControl *c) { return (int)ax_code_send((AxControl *)c, SCI_CANREDO, 0, 0); }
 void ax_code_undo(AxControl *c) { S(SCI_UNDO, 0, 0); }

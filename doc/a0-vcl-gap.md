@@ -39,7 +39,7 @@ component exists and has its characteristic members", not "source compatible wit
 | Delphi | Page | Status | ncdesc word | AESXCL kind | Size | Prio | Notes |
 |---|---|---|---|---|---|---|---|
 | TFrame | Standard | have (2026-12-30) | panel | gxPascal's `Forms`: a frame's `.xfm` in its own control | M | common | on forms (`inline`), in other frames, made by the program |
-| TMainMenu | Standard | have | item (kind MENUITEM, the form's `menu`) | AES: menu tree for `menu_bar` | M | core | gxPascal: Items, Images, the form's Menu; no merging of an MDI child's |
+| TMainMenu | Standard | have | item (kind MENUITEM, the form's `menu`) | AES: menu tree for `menu_bar` | M | core | gxPascal: Items, Images (drawn on Windows), Default, the form's Menu; no merging of an MDI child's |
 | TPopupMenu | Standard | have | popupmenu | AES: menu tree for `menu_popup` | M | core | Items, OnPopup, PopupComponent; AutoPopup and Alignment are kept, not used |
 | TLabel | Standard | have | label | AES: G_STRING (G_TEXT for colour and alignment; word wrap as UD) | S | core | Caption, Alignment, WordWrap, Font.Size/Bold/Italic; no AutoSize, Transparent, FocusControl, ShowAccelChar, Layout |
 | TEdit | Standard | have | edit | AES: G_EDIT (classic G_FTEXT is fixed-length, template based; see Not checked) | M | core | Text, ReadOnly, Alignment, TextHint, Password (a Boolean; VCL has PasswordChar), MultiLine (non-VCL). No MaxLength, CharCase, NumbersOnly, SelStart/SelLength/SelText, SelectAll, Cut/Copy/PasteToClipboard, OnKeyDown. Pascal adds Clear |

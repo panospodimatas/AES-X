@@ -139,18 +139,24 @@ void ax_undo_after(AxControl *c)
 
 int ax_can_undo(const AxControl *c)
 {
+    if (AX_EDIT_OPS(c))
+        return AX_EDIT_OPS(c)->edit((AxControl *)c, AXE_CANUNDO, 0);
     const char *s = c->undo && !c->read_only ? ax_edit_chars((AxControl *)c) : NULL;
     return s && (long)strlen(s) == c->undo->total;
 }
 
 void ax_clear_undo(AxControl *c)
 {
+    if (AX_EDIT_OPS(c))
+        AX_EDIT_OPS(c)->edit(c, AXE_CLEARUNDO, 0);
     ax_undo_drop(c);
 }
 
 int ax_undo(AxControl *c)
 {
     short o;
+    if (AX_EDIT_OPS(c))
+        return AX_EDIT_OPS(c)->edit(c, AXE_UNDO, 0);
     OBJECT *t = ax_can_undo(c) ? ax_edit_object(c, &o) : NULL;
     if (!t)
         return 0;

@@ -41,6 +41,50 @@ struct menutree {
 
 static AxControl *g_bar_form;               /* the form whose menu is the bar */
 
+#ifdef _WIN32
+/* Windows's menus are its own (spike/aes_win.c): what a GEM tree has no place for, told as they are made */
+struct aesw_mmore {
+    const char *caption, *shortcut;
+    int radio, dflt;
+    const uint32_t *px;
+    int pw, ph;
+};
+extern int (*aesw_menu_more)(int obj, int popup, struct aesw_mmore *out);
+extern int aesw_menu_keys(int wh, unsigned letter);
+static AxControl *g_bar_menu, *g_popup_menu;    /* the bar's menu; the pop-up's while it shows */
+
+static int menu_more(int obj, int popup, struct aesw_mmore *out)
+{
+    AxControl *menu = popup ? g_popup_menu : g_bar_menu, *c = ax_menu_item_of(menu, (short)obj), *list;
+    if (!c || !strcmp(c->caption, "-"))
+        return 0;
+    out->caption = c->caption, out->shortcut = c->shortcut;
+    out->radio = c->radio, out->dflt = c->menu_default;
+    list = menu->images ? menu->images : c->action && c->action->parent ? c->action->parent->images : NULL;
+    out->px = ax_images_pixels(list, c->image_index, &out->pw, &out->ph);
+    return 1;
+}
+#endif
+
+/* the bar's title with the letter (0: F10) opened, where the system's menus are its own (Windows) */
+int ax_menu_letter(AxControl *form, short wh, unsigned letter)
+{
+#ifdef _WIN32
+    AxControl *menu = form && form->kind == AX_FORM ? form->f->menu : NULL;
+    if (!menu || menu != g_bar_menu)
+        return 0;
+    for (int i = 0; letter && i < menu->nkids; i++) {
+        AxControl *k = menu->kids[i];
+        if (k->visible && k->ul >= 0 && (unsigned)tolower((unsigned char)k->shown[k->ul]) == letter)
+            return aesw_menu_keys(wh, letter);
+    }
+    return letter ? 0 : aesw_menu_keys(wh, 0);
+#else
+    (void)form, (void)wh, (void)letter;
+    return 0;
+#endif
+}
+
 static struct menutree *mt(AxControl *menu)
 {
     if (!menu->menu)
@@ -336,6 +380,10 @@ static void build_bar(AxControl *menu)
 #endif
     for (int i = 0; i < menu->nkids && nt < 128; i++) {
         AxControl *k = menu->kids[i];
+        if (!k->visible) {                  /* (no title, and no gap for one: not every system's bar heeds a flag) */
+            k->obj = 0;
+            continue;
+        }
         char s[300];
         snprintf(s, sizeof(s), " %s ", k->shown);
         short o = add(m, G_TITLE, k, s, 0);
@@ -343,8 +391,6 @@ static void build_bar(AxControl *menu)
         short w = (short)(ax_text_width(s) + 4);
         m->t[o].ob_x = tx, m->t[o].ob_width = w, m->t[o].ob_height = BAR_H;
         m->t[o].ob_state = k->enabled ? 0 : OS_DISABLED;
-        if (!k->visible)
-            m->t[o].ob_flags |= OF_HIDETREE;
         k->obj = o;
         titles[nt++] = o;
         tx = (short)(tx + w);
@@ -433,6 +479,9 @@ void ax_menu_bar_show(AxControl *form)
         return;
     }
     build_bar(menu);
+#ifdef _WIN32
+    g_bar_menu = menu, aesw_menu_more = menu_more;
+#endif
     menu_bar(mt(menu)->t, MENU_SHOW);
     g_bar_form = form;
     if (ax_tracing()) {                     /* (A7a) the bar's titles: the program's name first, as GEM shows it */
@@ -534,6 +583,10 @@ void ax_menu_free(AxControl *c)
 {
     if (c->kind != AX_MAINMENU && c->kind != AX_POPUPMENU)
         return;
+#ifdef _WIN32
+    if (g_bar_menu == c)
+        g_bar_menu = NULL;
+#endif
     if (g_bar_form && g_bar_form->f->menu == c) {
         menu_bar(NULL, MENU_HIDE);
         g_bar_form->f->menu = NULL;
@@ -656,8 +709,14 @@ void ax_popup(AxControl *menu, int x, int y)
         }
     }
     AxControl *hit = NULL;
+#ifdef _WIN32
+    g_popup_menu = menu, aesw_menu_more = menu_more;
+#endif
     if (menu_popup(&in, (short)x, (short)y, &out) && out.mn_tree == m->t)
         hit = ax_menu_item_of(menu, out.mn_item);
+#ifdef _WIN32
+    g_popup_menu = NULL;
+#endif
     if (own)
         popup_done(menu);
     item_click(hit);
@@ -735,8 +794,10 @@ int ax_radio_item(const AxControl *c) { return c && c->radio; }
 
 void ax_set_radio_item(AxControl *c, int on)
 {
-    if (c)
+    if (c && c->radio != (on != 0)) {
         c->radio = on != 0;
+        ax_menu_changed(c);
+    }
 }
 
 static int matches(const AxControl *c, uint16_t key, int ks)

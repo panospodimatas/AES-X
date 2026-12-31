@@ -514,6 +514,94 @@ static const wchar_t *item_label(const char *s, wchar_t *out, int n)
     return out;
 }
 
+/* what GEM's menu trees have no place for, asked of the program (AESXCL's ax_menu.c) as each menu is made: an item's
+ * caption with its '&' (Windows underlines the letter, and Alt and it open the menu), its shortcut, a dot for its
+ * tick, the menu's default item in bold, its picture (0xAARRGGBB, not premultiplied).  OBJ: the item's object, POPUP: in
+ * the pop-up menu being shown, else in the bar; 0: nothing known (a GEM program's own menu), its text alone */
+struct aesw_mmore {
+    const char *caption, *shortcut;
+    int radio, dflt;
+    const uint32_t *px;
+    int pw, ph;
+};
+int (*aesw_menu_more)(int obj, int popup, struct aesw_mmore *out);
+extern int aesw_popup_obj(int k);
+
+/* an item's picture as Windows wants it: premultiplied; a grayed item's gray and half there */
+static HBITMAP menu_picture(const struct aesw_mmore *e, int gray)
+{
+    BITMAPINFO bi;
+    ZeroMemory(&bi, sizeof(bi));
+    bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
+    bi.bmiHeader.biWidth = e->pw, bi.bmiHeader.biHeight = -e->ph;
+    bi.bmiHeader.biPlanes = 1, bi.bmiHeader.biBitCount = 32;
+    void *bits = NULL;
+    HBITMAP b = CreateDIBSection(NULL, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
+    if (!b)
+        return NULL;
+    for (int i = 0; i < e->pw * e->ph; i++) {
+        uint32_t p = e->px[i], a = p >> 24, r = p >> 16 & 255, g = p >> 8 & 255, bl = p & 255;
+        if (gray)
+            r = g = bl = (r * 299 + g * 587 + bl * 114) / 1000, a /= 2;
+        ((uint32_t *)bits)[i] = a << 24 | (r * a / 255) << 16 | (g * a / 255) << 8 | bl * a / 255;
+    }
+    return b;
+}
+
+/* a menu gone, its pictures with it (Windows leaves them) */
+static void menu_drop(HMENU m)
+{
+    for (int i = GetMenuItemCount(m) - 1; i >= 0; i--) {
+        MENUITEMINFOW mi = { sizeof(mi) };
+        mi.fMask = MIIM_BITMAP | MIIM_SUBMENU;
+        if (!GetMenuItemInfoW(m, (UINT)i, TRUE, &mi))
+            continue;
+        HMENU sub = mi.hSubMenu;
+        HBITMAP b = mi.hbmpItem;
+        if (b) {
+            mi.fMask = MIIM_BITMAP, mi.hbmpItem = NULL;
+            SetMenuItemInfoW(m, (UINT)i, TRUE, &mi);
+            DeleteObject(b);
+        }
+        if (sub) {
+            RemoveMenu(m, (UINT)i, MF_BYPOSITION);
+            menu_drop(sub);
+        }
+    }
+    DestroyMenu(m);
+}
+
+/* an item: F and ID as AppendMenu's, LABEL its text when the program knows no more of it */
+static void menu_append(HMENU m, UINT f, UINT_PTR id, const wchar_t *label, int obj, int popup)
+{
+    struct aesw_mmore e;
+    memset(&e, 0, sizeof(e));
+    if (!aesw_menu_more || obj < 0 || !aesw_menu_more(obj, popup, &e)) {
+        AppendMenuW(m, f, id, label);
+        return;
+    }
+    wchar_t text[320];
+    int n = MultiByteToWideChar(CP_UTF8, 0, e.caption ? e.caption : "", -1, text, 256);
+    if (n > 0 && e.shortcut && *e.shortcut) {
+        text[n - 1] = L'\t';
+        if (!MultiByteToWideChar(CP_UTF8, 0, e.shortcut, -1, text + n, 320 - n))
+            text[n - 1] = 0;
+    }
+    AppendMenuW(m, f, id, n > 0 ? text : label);
+    MENUITEMINFOW mi = { sizeof(mi) };
+    UINT at = (UINT)GetMenuItemCount(m) - 1;
+    if (e.radio) {
+        mi.fMask = MIIM_FTYPE, mi.fType = MFT_STRING | MFT_RADIOCHECK;
+        SetMenuItemInfoW(m, at, TRUE, &mi);
+    }
+    if (e.dflt)
+        SetMenuDefaultItem(m, at, TRUE);
+    if (e.px && e.pw > 0 && e.ph > 0 && (mi.hbmpItem = menu_picture(&e, (f & MF_GRAYED) != 0)) != NULL) {
+        mi.fMask = MIIM_BITMAP;
+        SetMenuItemInfoW(m, at, TRUE, &mi);
+    }
+}
+
 static HMENU build_box(int box, int title, int depth)
 {
     HMENU m = CreatePopupMenu();
@@ -535,9 +623,9 @@ static HMENU build_box(int box, int title, int depth)
             if (g_copy->sub[k].at == i)
                 sub = g_copy->sub[k].root;
         if (sub >= 0 && depth < 4)
-            AppendMenuW(m, f | MF_POPUP, (UINT_PTR)build_box(sub, title, depth + 1), l);
+            menu_append(m, f | MF_POPUP, (UINT_PTR)build_box(sub, title, depth + 1), l, i, 0);
         else
-            AppendMenuW(m, f, (UINT_PTR)i, l);
+            menu_append(m, f, (UINT_PTR)i, l, i, 0);
     }
     return m;
 }
@@ -559,7 +647,7 @@ static HMENU build_bar(void)
         wchar_t lab[256];
         const wchar_t *l = item_label(mtext(&g_copy->o[t]), lab, 256);
         UINT f = MF_POPUP | ((g_copy->o[t].state & 0x8) ? MF_GRAYED : 0);
-        AppendMenuW(bar, f, (UINT_PTR)build_box(d, t, 0), l ? l : L"?");
+        menu_append(bar, f, (UINT_PTR)build_box(d, t, 0), l ? l : L"?", t, 0);
     }
     return bar;
 }
@@ -574,7 +662,7 @@ static void menu_attach_all(void)
         SetMenu(W[h].hwnd, m);             /* (its work area smaller: AM_SIZED below; a program that sizes its
                                              * window for the bar installs the bar first, as AESXCL's forms do) */
         if (old)
-            DestroyMenu(old);
+            menu_drop(old);
         sync_rects(h);
         W[h].told = W[h].work;
         if (was.w != W[h].work.w || was.h != W[h].work.h)
@@ -606,13 +694,13 @@ static HMENU pop_build(const struct aesw_mitem *it, int n, int *i, int depth)
         if (e->kind == 1) {
             HMENU sub = pop_build(it, n, i, depth + 1);
             if (l)
-                AppendMenuW(m, f | MF_POPUP, (UINT_PTR)sub, l);
+                menu_append(m, f | MF_POPUP, (UINT_PTR)sub, l, aesw_popup_obj(idx), 1);
             else
-                DestroyMenu(sub);
+                menu_drop(sub);
         } else if (!l) {
             AppendMenuW(m, MF_SEPARATOR, 0, NULL);
         } else {
-            AppendMenuW(m, f, (UINT_PTR)(idx + 1), l);
+            menu_append(m, f, (UINT_PTR)(idx + 1), l, aesw_popup_obj(idx), 1);
         }
     }
     return m;
@@ -633,9 +721,17 @@ void aesw_origin(int *x, int *y) { *x = g_ox, *y = g_oy; }
 
 int aesw_menu_popup(const struct aesw_mitem *it, int n, short x, short y)
 {
+    static HWND none;                       /* its owner when the program has no window open: one never shown */
     HWND tray = aesw_popup_owner;
-    if ((!norder && !tray) || n <= 0)
-        return -2;                          /* no window of ours to own it: the AES's own */
+    if (n <= 0)
+        return -2;
+    if (!norder && !tray) {
+        if (!none)
+            none = CreateWindowExW(WS_EX_TOOLWINDOW, L"STATIC", L"", WS_POPUP, 0, 0, 0, 0, NULL, NULL, GetModuleHandleW(NULL), NULL);
+        tray = none;
+        if (!tray)
+            return -2;                      /* (the AES's own) */
+    }
     int i = 0;
     HMENU m = pop_build(it, n, &i, 0);
     HWND owner = tray ? tray : W[order[0]].hwnd;
@@ -647,7 +743,7 @@ int aesw_menu_popup(const struct aesw_mitem *it, int n, short x, short y)
         SetTimer(owner, 0xA5E1, 300, pick_now);
     UINT r = (UINT)TrackPopupMenuEx(m, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN | TPM_LEFTBUTTON,
                                     x + g_ox, y + g_oy, owner, NULL);
-    DestroyMenu(m);
+    menu_drop(m);
     if (tray)
         PostMessageW(tray, WM_NULL, 0, 0);
     g_mb = 0;                               /* the menu took the button's release */
@@ -664,6 +760,16 @@ int aesw_menu_popup(const struct aesw_mitem *it, int n, short x, short y)
         return p < n ? p : -1;
     }
     return r ? (int)r - 1 : -1;
+}
+
+/* Alt and a title's letter, or F10 (LETTER 0), which the program had no use for: the window's menu bar takes the keys,
+ * as Windows has it.  1: the window has one */
+int aesw_menu_keys(int wh, unsigned letter)
+{
+    if (!win_ok(wh) || !W[wh].open || !GetMenu(W[wh].hwnd))
+        return 0;
+    PostMessageW(W[wh].hwnd, WM_SYSCOMMAND, SC_KEYMENU, (LPARAM)letter);
+    return 1;
 }
 
 static void menu_chosen(int item)
@@ -1339,6 +1445,11 @@ static void close_win(int h)
     w->open = 0;
     order_remove(h);
     if (w->hwnd) {
+        HMENU bar = GetMenu(w->hwnd);
+        if (bar) {
+            SetMenu(w->hwnd, NULL);
+            menu_drop(bar);
+        }
         DestroyWindow(w->hwnd);
         w->hwnd = NULL;
         w->bar[0] = w->bar[1] = NULL;       /* (gone with it) */

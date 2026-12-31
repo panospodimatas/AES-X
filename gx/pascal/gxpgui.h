@@ -75,6 +75,7 @@ enum
     NPG_E_SHORTCUT = 141,      /* int32[3]: the key (VK_), Alt held, answer: taken */
     NPG_E_DRAG = 142,          /* a NpgDrag */
     NPG_E_ITEMSQUERY = 143,    /* an OwnerData list's: int32[4]: AX_IQ*, the first row, the last, the answer (npg_find_text) */
+    NPG_E_STATUS = 144,        /* a code editor's: its cursor, its selection or whether it is changed */
     NPG_E_GRIDQUERY = 112                   /* a grid's: key is int32_t[4]: AX_GQ*, the column, the row, the answer */
 };
 
@@ -237,6 +238,7 @@ void npg_set_client_size(void *surface, void *window, int32_t width, int32_t hei
 /* (A13) an edit field's buttons, a link label's links: their clicks to the control's object */
 typedef struct { const char *ref; int32_t id; } NPGLink;
 void npg_edge_events(void *bind);
+void *npg_status_event(void);                 /* the unit CodeEdit's, for ax_on_status_change */
 void npg_link_events(void *bind);
 /* an icon in the system's notification area: none shown when hidden */
 void *npg_tray_new(void *obj);

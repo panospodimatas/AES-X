@@ -258,7 +258,7 @@ void ax_end_update(AxControl *c);           /* ...and done once, when the last e
 
 /* ---- a button -------------------------------------------------------------------------------------------- */
 
-void ax_set_default(AxControl *c, int on);  /* Default: Return clicks it */
+void ax_set_default(AxControl *c, int on);  /* Default: Return clicks it; a menu item's: bold (Windows) */
 int ax_default(const AxControl *c);
 void ax_set_cancel(AxControl *c, int on);   /* Cancel: Escape clicks it */
 int ax_cancel(const AxControl *c);
@@ -958,7 +958,7 @@ int ax_images_count(const AxControl *c);
 const uint32_t *ax_images_pixels(const AxControl *c, int i, int *width, int *height);  /* a picture of it; NULL none */
 void ax_images_delete(AxControl *c, int i);
 void ax_images_clear(AxControl *c);
-void ax_set_images(AxControl *c, AxControl *image_list);  /* a list view's, a tree view's, a menu's Images */
+void ax_set_images(AxControl *c, AxControl *image_list);  /* a list view's, a tree view's, a menu's Images (drawn in Windows's menus) */
 int ax_image_index(const AxControl *c);
 void ax_set_image_index(AxControl *c, int i);             /* a menu item's, an action's ImageIndex */
 void ax_set_item_image(AxControl *c, int item, int image);   /* a list view row's, a tree node's ImageIndex */

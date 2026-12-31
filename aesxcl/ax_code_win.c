@@ -12,6 +12,7 @@
 
 extern void *aesw_window_hwnd(int wh, short *wx, short *wy);
 extern void aesw_post(short type, int wh, short a, short b, short c, short d);
+extern void aesw_origin(int *x, int *y);
 extern int (*aesw_child_keys)(void *hwnd, unsigned vk, int ks);
 
 struct axc_native {
@@ -111,6 +112,13 @@ static LRESULT CALLBACK box_proc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
                 axc_news(n->c, AXC_N_FOCUSIN);
             else if (HIWORD(wp) == SCEN_KILLFOCUS)
                 axc_news(n->c, AXC_N_FOCUSOUT);
+        }
+        return 0;
+    case WM_CONTEXTMENU:                    /* (SC_POPUP_NEVER: Scintilla leaves it to its parent) */
+        if (n) {
+            int ox, oy;
+            aesw_origin(&ox, &oy);
+            axc_context(n->c, (short)LOWORD(lp) - ox, (short)HIWORD(lp) - oy);
         }
         return 0;
     case WM_ERASEBKGND:

@@ -1,0 +1,45 @@
+TCodeEdit 8,8 400x300 tab stop TRUE
+empty: 0 of 1 [] FALSE FALSE
+4 of 5 program p;||begin|end.|
+4 program p;|var x: Integer;|begin { main }|end.|
+0 [program p;]
+1 [var x: Integer;]
+2 [begin { main }]
+3 [end.]
+EStringListError: List index (9) out of bounds
+changed: yes
+undone 5 []
+redone 4 [begin { main }]
+none to undo: yes
+not modified: yes
+alpha beta|βήτα gamma|beta 3 FALSE FALSE
+[βήτα] 11 4
+[δ gamma] 12 0
+cursor 1,1 line 2 column 2
+cursor at 21 line 3 column 3
+cursor at 10 line 1 column 11
+line 3 column 4
+all 0 23
+alpha |δ gamma|beta
+found: yes
+0 one
+found again: yes
+8 ONE
+no more: yes
+from the start: yes
+backward: yes
+2 one 2 ONE twofold 2
+undone one two ONE twofold two
+read only: yes
+kept|and added|
+0 3 2 0
+Pascal: yes
+2 TRUE [] TRUE
+its own bars: yes
+marked: yes
+not marked: yes
+unit a;|interface| 3 2 FALSE
+EFOpenError
+3 implementation
+memo 3 a||b
+1 left

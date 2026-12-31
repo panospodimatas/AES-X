@@ -19,6 +19,12 @@ static OBJECT *pop_tree[NPOP];
 static short pop_box[NPOP], pop_obj[NPOP];
 static int pop_n;
 
+/* the object of the list's item K, for the shell's aesw_menu_more (Windows); -1 none */
+int aesw_popup_obj(int k)
+{
+    return k >= 0 && k < pop_n && pop_items[k].kind != 2 ? pop_obj[k] : -1;
+}
+
 static void pop_add(OBJECT *t, short box, int depth)
 {
     for (short o = ob_head(t, box); o != NIL && o != box && pop_n < NPOP - 2; o = ob_next(t, o)) {
