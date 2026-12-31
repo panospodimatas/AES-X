@@ -1,5 +1,5 @@
 /* AESXCL (A3d): the standard dialogs as Windows's own -- open and save (GetOpenFileName, GetSaveFileName),
- * colour (ChooseColor), font (ChooseFont), the message box (MessageBox).  AESXCL's dialogs (ax_dialogs.c) call
+ * colour (ChooseColor), font (ChooseFont), find and replace (FindText), the message box (MessageBox).  AESXCL's dialogs (ax_dialogs.c) call
  * these on Windows; each system has its own (macOS: NSOpenPanel...; GemX: the AES's file selector).
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -14,6 +14,8 @@
 #include <string.h>
 
 void *aesw_owner(void);                     /* the top AES window's (aes_win.c) */
+extern int aesw_look_on(ULONG_PTR *key);    /* their buttons in the present look, whatever the program's manifest (aes_win.c) */
+extern void aesw_look_off(ULONG_PTR key);
 
 static void wide(const char *s, wchar_t *out, int n)
 {
@@ -25,6 +27,165 @@ static void utf8(const wchar_t *w, char *out, int n)
 {
     if (!WideCharToMultiByte(CP_UTF8, 0, w, -1, out, n, NULL, NULL))
         out[0] = 0;
+}
+
+/* ---- find and replace: Windows's own (FindText, ReplaceText), beside the program's windows while it goes on.  What
+ * is pressed waits here till the program's loop takes it (aesw_find_next), as the program may show a dialog then */
+#define AX_WM_NATIVE    0x5A58              /* (aesxcl\ax_int.h's) */
+void aesw_post(short type, int wh, short a, short b, short c, short d);         /* aes_win.c */
+
+struct finder {
+    void *who;                              /* the program's component; NULL a free place */
+    HWND dlg, home;                         /* the dialog, the window its messages come to */
+    FINDREPLACEW fr;
+    wchar_t find[512], with[512];
+    int news;                               /* FR_FINDNEXT, FR_REPLACE, FR_REPLACEALL not taken yet */
+};
+static struct finder finders[8];
+
+static LRESULT CALLBACK find_proc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
+{
+    static UINT said;
+    if (!said)
+        said = RegisterWindowMessageW(FINDMSGSTRINGW);
+    if (m == said) {
+        struct finder *f = (struct finder *)((FINDREPLACEW *)lp)->lCustData;
+        if (f->fr.Flags & FR_DIALOGTERM)
+            f->dlg = NULL;
+        else {
+            f->news |= f->fr.Flags & (FR_FINDNEXT | FR_REPLACE | FR_REPLACEALL);
+            aesw_post(AX_WM_NATIVE, 0, 0, 0, 0, 0);
+        }
+        return 0;
+    }
+    if (m == WM_DESTROY)
+        for (int i = 0; i < 8; i++)
+            if (finders[i].home == hw)      /* (the program's window gone, this and the dialog with it) */
+                finders[i].home = NULL, finders[i].dlg = NULL;
+    return DefWindowProcW(hw, m, wp, lp);
+}
+
+/* the dialog of WHO's shown (or come to the front), OPTIONS FR_DOWN, FR_WHOLEWORD, FR_MATCHCASE; 0: it cannot be */
+int aesw_find_dialog(void *who, int replace, const char *find, const char *with, int options)
+{
+    struct finder *f = NULL;
+    for (int i = 0; i < 8 && !f; i++)
+        if (finders[i].who == who)
+            f = &finders[i];
+    for (int i = 0; i < 8 && !f; i++)
+        if (!finders[i].who)
+            f = &finders[i];
+    if (!f)
+        return 0;
+    if (f->dlg) {
+        SetForegroundWindow(f->dlg);
+        return 1;
+    }
+    HWND owner = aesw_owner();
+    if (f->home && GetWindow(f->home, GW_OWNER) != owner)
+        DestroyWindow(f->home);
+    if (!f->home) {
+        WNDCLASSW wc;
+        memset(&wc, 0, sizeof(wc));
+        wc.lpfnWndProc = find_proc;
+        wc.hInstance = GetModuleHandleW(NULL);
+        wc.lpszClassName = L"AESXCL_FIND";
+        RegisterClassW(&wc);
+        f->home = CreateWindowExW(WS_EX_TOOLWINDOW, L"AESXCL_FIND", L"", WS_POPUP, 0, 0, 0, 0, owner, NULL, wc.hInstance, NULL);
+    }
+    f->who = who, f->news = 0;
+    wide(find, f->find, 512), wide(with, f->with, 512);
+    memset(&f->fr, 0, sizeof(f->fr));
+    f->fr.lStructSize = sizeof(f->fr);
+    f->fr.hwndOwner = f->home;
+    f->fr.Flags = (DWORD)options & (FR_DOWN | FR_WHOLEWORD | FR_MATCHCASE);
+    f->fr.lpstrFindWhat = f->find, f->fr.wFindWhatLen = sizeof(f->find);
+    f->fr.lpstrReplaceWith = f->with, f->fr.wReplaceWithLen = sizeof(f->with);
+    f->fr.lCustData = (LPARAM)f;
+    ULONG_PTR look;
+    int on = aesw_look_on(&look);
+    f->dlg = f->home ? replace ? ReplaceTextW(&f->fr) : FindTextW(&f->fr) : NULL;
+    if (on)
+        aesw_look_off(look);
+    if (!f->dlg) {
+        f->who = NULL;
+        return 0;
+    }
+    RECT o, d;                              /* in the middle of the program's window, on the screen */
+    GetWindowRect(f->dlg, &d);
+    if (!owner || IsIconic(owner) || !GetWindowRect(owner, &o))
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, &o, 0);
+    int w = d.right - d.left, h = d.bottom - d.top, x = (o.left + o.right - w) / 2, y = (o.top + o.bottom - h) / 2;
+    MONITORINFO mi;
+    mi.cbSize = sizeof(mi);
+    if (GetMonitorInfoW(MonitorFromRect(&o, MONITOR_DEFAULTTONEAREST), &mi)) {
+        x = x + w > mi.rcWork.right ? mi.rcWork.right - w : x, y = y + h > mi.rcWork.bottom ? mi.rcWork.bottom - h : y;
+        x = x < mi.rcWork.left ? mi.rcWork.left : x, y = y < mi.rcWork.top ? mi.rcWork.top : y;
+    }
+    SetWindowPos(f->dlg, NULL, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_SHOWWINDOW);
+    return 1;
+}
+
+void aesw_find_close(void *who, int forget)
+{
+    for (int i = 0; i < 8; i++)
+        if (finders[i].who == who) {
+            if (finders[i].dlg)
+                DestroyWindow(finders[i].dlg);
+            finders[i].dlg = NULL;
+            if (forget) {
+                if (finders[i].home)
+                    DestroyWindow(finders[i].home);
+                memset(&finders[i], 0, sizeof(finders[i]));
+            }
+        }
+}
+
+/* the next thing pressed: whose dialog, what (OPTIONS with FR_FINDNEXT, FR_REPLACE or FR_REPLACEALL), its texts */
+int aesw_find_next(void **who, int *options, char *find, char *with, int room)
+{
+    for (int i = 0; i < 8; i++) {
+        struct finder *f = &finders[i];
+        if (!f->who || !f->news)
+            continue;
+        int what = f->news & FR_REPLACEALL ? FR_REPLACEALL : f->news & FR_REPLACE ? FR_REPLACE : FR_FINDNEXT;
+        f->news &= ~what;
+        *who = f->who;
+        *options = (int)(f->fr.Flags & (FR_DOWN | FR_WHOLEWORD | FR_MATCHCASE)) | what;
+        utf8(f->find, find, room), utf8(f->with, with, room);
+        return 1;
+    }
+    return 0;
+}
+
+/* (the shell's loop) a message of an open one's: Tab, Return, Escape and the letters are the dialog's */
+int aesw_find_message(void *msg)
+{
+    for (int i = 0; i < 8; i++)
+        if (finders[i].dlg && IsDialogMessageW(finders[i].dlg, msg))
+            return 1;
+    return 0;
+}
+
+/* a test's script: a field of the open one filled (ID 1152 find, 1153 replace), or a button pressed (1 Find Next, 2
+ * Cancel, 1024 Replace, 1025 Replace All, 1040 whole word, 1041 match case) */
+void aesw_find_answer(int id, const char *text)
+{
+    wchar_t w[512];
+    for (int i = 0; i < 8; i++)
+        if (finders[i].dlg) {
+            if (text)
+                wide(text, w, 512), SetDlgItemTextW(finders[i].dlg, id, w);
+            else
+                {
+                    /* (no BM_CLICK: a dialog that is not the active window ignores it) */
+                    HWND b = GetDlgItem(finders[i].dlg, id);
+                    if (id >= 1040 && id < 1056)
+                        SendMessageW(b, BM_SETCHECK, !SendMessageW(b, BM_GETCHECK, 0, 0), 0);
+                    SendMessageW(finders[i].dlg, WM_COMMAND, MAKEWPARAM(id, BN_CLICKED), (LPARAM)b);
+                }
+            return;
+        }
 }
 
 /* the VCL's filter ("Text (*.txt)|*.txt|All|*.*") as Windows's (pairs ended by NULs) */
@@ -194,7 +355,11 @@ int aesw_file_dialog(int save, const char *title, const char *filter, int *filte
         ofn.lpfnHook = pic_hook;
         ofn.hInstance = (HINSTANCE)pic_template();
     }
+    ULONG_PTR look;
+    int on = aesw_look_on(&look);
     BOOL ok = save ? GetSaveFileNameW(&ofn) : GetOpenFileNameW(&ofn);
+    if (on)
+        aesw_look_off(look);
     free(g_pic);
     g_pic = NULL;
     if (!ok)
@@ -273,7 +438,12 @@ int aesw_color_dialog(uint32_t *rgb)
     cc.rgbResult = RGB((*rgb >> 16) & 255, (*rgb >> 8) & 255, *rgb & 255);
     cc.lpCustColors = custom;
     cc.Flags = CC_RGBINIT | (aesw_color_options & 1 ? CC_FULLOPEN : 0) | (aesw_color_options & 2 ? CC_PREVENTFULLOPEN : 0);
-    if (!ChooseColorW(&cc))
+    ULONG_PTR look;
+    int on = aesw_look_on(&look);
+    BOOL ok = ChooseColorW(&cc);
+    if (on)
+        aesw_look_off(look);
+    if (!ok)
         return 0;
     for (int i = 0; i < 16; i++)
         if (custom[i] != RGB(255, 255, 255) || !(aesw_custom_colors[i] >> 24))
@@ -307,7 +477,12 @@ int aesw_font_dialog(char *name, int room, int *size, int *style, int mono)
         cf.nSizeMin = aesw_font_least, cf.nSizeMax = aesw_font_greatest > 0 ? aesw_font_greatest : 999;
     }
     cf.Flags |= CF_INITTOLOGFONTSTRUCT | CF_SCREENFONTS | (aesw_font_effects ? CF_EFFECTS : 0) | (mono ? CF_FIXEDPITCHONLY : 0);   /* (B14a) */
-    if (!ChooseFontW(&cf))
+    ULONG_PTR look;
+    int on = aesw_look_on(&look);
+    BOOL ok = ChooseFontW(&cf);
+    if (on)
+        aesw_look_off(look);
+    if (!ok)
         return 0;
     utf8(lf.lfFaceName, name, room);
     *size = cf.iPointSize / 10;
@@ -383,7 +558,10 @@ int aesw_alert(int def, int icon, const char *lines, int nl, int line_room, cons
     else if (def == 3)
         f |= MB_DEFBUTTON3;
     g_alert_hook = SetWindowsHookExW(WH_CBT, alert_cbt, NULL, GetCurrentThreadId());
-    int r = MessageBoxW(owner, wtext, wcap, f);
+    ULONG_PTR look;
+    int on = aesw_look_on(&look), r = MessageBoxW(owner, wtext, wcap, f);
+    if (on)
+        aesw_look_off(look);
     if (g_alert_hook) {
         UnhookWindowsHookEx(g_alert_hook);
         g_alert_hook = NULL;
@@ -418,7 +596,10 @@ int aesw_message_box(const char *text, const char *caption, int type, int button
         f |= MB_OKCANCEL;
     else
         f |= MB_OK;
-    int r = MessageBoxW(aesw_owner(), wtext, wcap, f);
+    ULONG_PTR look;
+    int on = aesw_look_on(&look), r = MessageBoxW(aesw_owner(), wtext, wcap, f);
+    if (on)
+        aesw_look_off(look);
     switch (r) {
     case IDOK: return 1;
     case IDCANCEL: return 2;

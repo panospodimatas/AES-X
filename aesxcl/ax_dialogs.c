@@ -39,6 +39,12 @@ int aesw_font_dialog(char *name, int room, int *size, int *style, int mono);
 #define AX_SHELL_DIALOGS
 #endif
 
+#ifdef _WIN32                               /* (spike\dialogs_win.c) */
+int aesw_find_dialog(void *who, int replace, const char *find, const char *with, int options);
+void aesw_find_close(void *who, int forget);
+int aesw_find_next(void **who, int *options, char *find, char *with, int room);
+#endif
+
 struct dlgdata {
     char *file_name, *filter, *initial_dir, *def_ext, *title;
     int filter_index, options;
@@ -99,6 +105,9 @@ void ax_nonvisual_fini(AxControl *c)
 {
     struct dlgdata *d = dlg(c);
     if (d) {
+#ifdef _WIN32
+        aesw_find_close(c, 1);
+#endif
         free(d->file_name), free(d->filter), free(d->initial_dir), free(d->def_ext), free(d->title);
         free(d->find_text), free(d->replace_text), free(d->files);
         /* (a find dialog's form goes with the forms, ax_done) */
@@ -109,7 +118,44 @@ void ax_nonvisual_fini(AxControl *c)
     }
 }
 
-/* ---- find and replace: AESXCL forms --------------------------------------------------------------------- */
+static AxControl *put(AxKind k, AxControl *p, const char *name, const char *caption, int l, int t, int w, int h)
+{
+    AxControl *c = ax_create(k, p, name);
+    if (caption)
+        ax_set_caption(c, caption);
+    ax_set_bounds(c, l, t, w < 0 ? ax_width(c) : w, h < 0 ? ax_height(c) : h);
+    return c;
+}
+
+/* ---- find and replace: Windows's own; on the other systems AESXCL forms ------------------------------------- */
+
+#ifdef _WIN32
+void ax_find_deliver(void)                  /* what was pressed in them */
+{
+    void *who;
+    int options;
+    char find[2048], with[2048];
+    while (aesw_find_next(&who, &options, find, with, sizeof(find))) {
+        struct dlgdata *d = ((AxControl *)who)->ud;
+        set_str(&d->find_text, find), set_str(&d->replace_text, with);
+        d->find_options = options & (AX_FRDOWN | AX_FRWHOLEWORD | AX_FRMATCHCASE | AX_FRREPLACE | AX_FRREPLACEALL);
+        ax_fire(who, options & (AX_FRREPLACE | AX_FRREPLACEALL) ? EV_REPLACE : EV_FIND);
+    }
+}
+
+static void fd_show(AxControl *c)
+{
+    struct dlgdata *d = c->ud;
+    aesw_find_dialog(c, c->kind == AX_REPLACEDIALOG, d->find_text, d->replace_text, d->find_options);
+}
+
+void ax_close_dialog(AxControl *c)
+{
+    if (dlg(c))
+        aesw_find_close(c, 0);
+}
+#else
+void ax_find_deliver(void) { }
 
 static void fd_take(AxControl *c)            /* the form's fields into the dialog's properties */
 {
@@ -151,15 +197,6 @@ static void CancelClick(AxControl *s, void *data)
 {
     (void)s;
     ax_close_dialog(data);
-}
-
-static AxControl *put(AxKind k, AxControl *p, const char *name, const char *caption, int l, int t, int w, int h)
-{
-    AxControl *c = ax_create(k, p, name);
-    if (caption)
-        ax_set_caption(c, caption);
-    ax_set_bounds(c, l, t, w < 0 ? ax_width(c) : w, h < 0 ? ax_height(c) : h);
-    return c;
 }
 
 static void fd_make(AxControl *c)
@@ -236,6 +273,7 @@ void ax_close_dialog(AxControl *c)
     if (d && d->form)
         ax_hide(d->form);
 }
+#endif
 
 /* ---- Execute ---------------------------------------------------------------------------------------------- */
 

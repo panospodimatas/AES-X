@@ -207,7 +207,15 @@ they build unchanged:
     were native from the start; what a GEM tree has no place for comes with them since 2027-01-01 (`aesw_menu_more`):
     the letter after an `&` underlined, Alt and it (or F10) opening the bar's menu, a dot for `RadioItem`, `Default` in
     bold, the picture of `ImageIndex` (`Images` of the menu, or of its action's list). A program with no window open
-    has a native pop-up too. A bar's menu whose `Visible` is false has no title, on every system.
+    has a native pop-up too. A bar's menu whose `Visible` is false has no title, on every system. Hints are the
+    system's tool tip (`tooltips_class32`), find and replace its `FindText` and `ReplaceText`, and every dialog and
+    message box has the present look whatever the program's manifest (`aesw_look_on`).
+
+    Still drawn by AESXCL with the visual styles though Windows has a control for it: edit field, memo, push button,
+    check box, radio button, group box, list box, combo box, list view, tree view, header, tabs, status bar, progress
+    bar, track bar, up-down, scroll bar, tool bar, calendar, date picker, link label. They are to follow, hosted as
+    `TCodeEdit`'s Scintilla is (`ax_code_win.c`). Windows has none for: grids, panel, label, picture, shape, bevel,
+    splitter, paint box.
 
 11. **The SDK (the user, 2026-12-03).** A program is written in any editor and built from the command
     line: `aesxcl.h` (and later `aesxcl.hpp`, the Pascal units, the Basic forms), `libaesxcl.a`, and a

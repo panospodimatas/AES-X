@@ -1841,6 +1841,7 @@ static int message(short *m)
         if (ax_native_msg)
             ax_native_msg(m);
         ax_tray_deliver();
+        ax_find_deliver();
         return 1;
     }
 #ifdef AP_LANG

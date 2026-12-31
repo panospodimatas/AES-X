@@ -28,6 +28,8 @@
 
 #if defined(_WIN32)
 #include <windows.h>
+extern int aesw_look_on(ULONG_PTR *key);    /* (spike\aes_win.c) */
+extern void aesw_look_off(ULONG_PTR key);
 #endif
 
 void gx_osmain_until(long long ms);         /* gxmain.c: the loop ends by then too */
@@ -2822,7 +2824,11 @@ static int16_t i_msgbox(GxStr prompt, int32_t buttons, GxStr title)
         int r;
         MultiByteToWideChar(CP_UTF8, 0, gx_cstr(prompt), -1, wp, np);
         MultiByteToWideChar(CP_UTF8, 0, t, -1, wt, nt);
+        ULONG_PTR look;
+        int on = aesw_look_on(&look);       /* (its buttons in the present look, whatever the program's manifest) */
         r = MessageBoxW(GetActiveWindow(), wp, wt, (UINT)buttons);
+        if (on)
+            aesw_look_off(look);
         free(wp);
         free(wt);
         return (int16_t)r;

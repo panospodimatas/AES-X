@@ -147,9 +147,9 @@ Invoke-Case 'paint-box' 'wait:1000;downw:60,60;wait:100;movew:100,90;wait:200;mo
     'down: 0 0 40,40 focused 1', 'up: 0 0 120,100 from 40,40', 'key: 4D00 0', 'ended: square 121,100, painted often') 'paint.exe'
 # A3d: dates.exe -- the calendar (a day, Right, PgDn), the date picker (Up on the year, the month typed "05"), the
 # time picker (Down), the colour box (dropped, Down, Return), Windows's Open, Colour and message dialogs
-# (answered by file:, dlg:), the find dialog (typed, Return, Escape), the input query, the action (Ctrl+S while
+# (answered by file:, dlg:), Windows's find dialog (filled, Find Next, Cancel: find:), the input query, the action (Ctrl+S while
 # disabled does nothing; enabled by its OnUpdate once the box is ticked: Ctrl+S, then its button)
-Invoke-Case 'dates-dialogs' 'wait:1200;clickw:158,65;key:4D00;key:5100;clickw:275,19;key:4800;key:4D00;type:05;clickw:275,51;key:5000;clickw:330,83;wait:400;key:5000;key:1C0D;wait:300;file:win.ini;clickw:295,121;wait:2500;dlg:1;clickw:375,121;wait:1500;dlg:6;clickw:375,153;wait:1500;clickw:295,153;wait:600;type:needle;key:1C0D;wait:300;key:011B;wait:300;clickw:295,185;wait:600;type:Mentor;key:1C0D;wait:400;key:1F13,4;clickw:432,182;wait:400;key:1F13,4;clickw:464,153;wait:300;close' @(
+Invoke-Case 'dates-dialogs' 'wait:1200;clickw:158,65;key:4D00;key:5100;clickw:275,19;key:4800;key:4D00;type:05;clickw:275,51;key:5000;clickw:330,83;wait:400;key:5000;key:1C0D;wait:300;file:win.ini;clickw:295,121;wait:2500;dlg:1;clickw:375,121;wait:1500;dlg:6;clickw:375,153;wait:1500;clickw:295,153;wait:600;find:1152,needle;find:1;wait:300;find:2;wait:300;clickw:295,185;wait:600;type:Mentor;key:1C0D;wait:400;key:1F13,4;clickw:432,182;wait:400;key:1F13,4;clickw:464,153;wait:300;close' @(
     'calendar: 2026-12-04', 'calendar: 2026-12-05', 'calendar: 2027-01-05', 'picker: 2027-12-03', 'picker: 2027-05-03',
     'time: 13:30:00', 'color: #800000 Maroon', 'open: C:\Windows\win.ini (filter 1)', 'colordlg: 1 #FF0000',
     'message: 6', 'find: needle 1', 'input: 1 "Mentor"', 'action: save 1', 'action: save 2',

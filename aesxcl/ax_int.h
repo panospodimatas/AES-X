@@ -598,6 +598,7 @@ void ax_edges_leave(AxControl *edit);               /* the focus goes */
 int ax_edges_char(const AxControl *edit, uint32_t ch);      /* 0: not one a number has */
 int ax_is_edge(const AxControl *c);                 /* such a button */
 int ax_link_over(AxControl *c, int x, int y);       /* (ax_link.c) a link of a link label's is there */
+void ax_find_deliver(void);
 void ax_tray_deliver(void);                         /* (ax_tray.c) */
 void ax_tray_done(void);
 extern AxControl *ax_no_click;              /* a check box that takes its action's Checked: no OnClick */

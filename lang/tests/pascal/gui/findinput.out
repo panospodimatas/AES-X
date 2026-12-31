@@ -1,0 +1,7 @@
+shown TRUE
+find [ύλη] case FALSE word FALSE up FALSE
+find [needle] case TRUE word FALSE up FALSE
+find [needle] case TRUE word FALSE up FALSE
+shown TRUE
+replace [old] with [new] all FALSE
+replace [old] with [new] all TRUE

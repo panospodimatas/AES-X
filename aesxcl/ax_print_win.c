@@ -414,6 +414,9 @@ int axp_end(void *job, int keep)
 
 /* ---- PrintDlg ---- */
 
+extern int aesw_look_on(ULONG_PTR *key);    /* (spike\aes_win.c) */
+extern void aesw_look_off(ULONG_PTR key);
+
 static HGLOBAL names_of(const wchar_t *name)
 {
     size_t n = wcslen(name) + 1;
@@ -480,7 +483,11 @@ int axp_dialog(AxPrintDialog *d)
     pd.nCopies = (WORD)(d->setup.copies > 0 ? d->setup.copies : 1);
     if (GetEnvironmentVariableW(L"AXPRINT_CLASSIC", NULL, 0))
         pd.Flags |= PD_ENABLEPRINTHOOK, pd.lpfnPrintHook = classic;     /* (a test's: the dialog of before Windows 11, that messages reach) */
+    ULONG_PTR look;
+    int on = aesw_look_on(&look);           /* (in the present look, whatever the program's manifest) */
     r = PrintDlgW(&pd) ? 1 : CommDlgExtendedError() ? -1 : 0;
+    if (on)
+        aesw_look_off(look);
     if (r == 1) {
         DEVNAMES *dn = pd.hDevNames ? GlobalLock(pd.hDevNames) : NULL;
         if (dn) {

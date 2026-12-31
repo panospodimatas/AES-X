@@ -267,9 +267,9 @@ static struct rect bar_rect(const struct win *w, int horz, int cw, int ch)
     return r;
 }
 
-/* a slider with the system's present look: a program without a manifest for comctl32's sixth version has Windows 2000's
- * else.  The manifest is shell32's own, in force only while the control is made */
-static HWND new_bar(HWND parent, int horz)
+/* the system's present look for what is made between these two (a control, a dialog, a message box): a program without
+ * a manifest for comctl32's sixth version has Windows 2000's else.  The manifest is shell32's own */
+int aesw_look_on(ULONG_PTR *key)
 {
     static HANDLE ctx = INVALID_HANDLE_VALUE;
     static int asked;
@@ -286,15 +286,35 @@ static HWND new_bar(HWND parent, int horz)
         if (GetSystemDirectoryW(dir, MAX_PATH))
             ctx = CreateActCtxW(&a);
     }
+    if (ctx == INVALID_HANDLE_VALUE || !ActivateActCtx(ctx, key))
+        return 0;
+    LoadLibraryW(L"comctl32.dll");
+    return 1;
+}
+
+void aesw_look_off(ULONG_PTR key) { DeactivateActCtx(0, key); }
+
+/* a control of Windows's own in that look; ICC: its set for InitCommonControlsEx (0: user32's own class) */
+HWND aesw_common(DWORD ex, const wchar_t *cls, DWORD style, HWND parent, DWORD icc)
+{
     ULONG_PTR key = 0;
-    int on = ctx != INVALID_HANDLE_VALUE && ActivateActCtx(ctx, &key);
+    int on = aesw_look_on(&key);
+    HMODULE cc = icc ? LoadLibraryW(L"comctl32.dll") : NULL;
+    if (cc) {
+        BOOL (WINAPI *init)(const DWORD *) = (BOOL (WINAPI *)(const DWORD *))(void *)GetProcAddress(cc, "InitCommonControlsEx");
+        DWORD set[2] = { 8, icc };          /* INITCOMMONCONTROLSEX */
+        if (init)
+            init(set);
+    }
+    HWND b = CreateWindowExW(ex, cls, L"", style, 0, 0, 0, 0, parent, NULL, GetModuleHandleW(NULL), NULL);
     if (on)
-        LoadLibraryW(L"comctl32.dll");
-    HWND b = CreateWindowExW(0, L"SCROLLBAR", L"", WS_CHILD | (horz ? SBS_HORZ : SBS_VERT), 0, 0, 0, 0, parent, NULL,
-                             GetModuleHandleW(NULL), NULL);
-    if (on)
-        DeactivateActCtx(0, key);
+        aesw_look_off(key);
     return b;
+}
+
+static HWND new_bar(HWND parent, int horz)
+{
+    return aesw_common(0, L"SCROLLBAR", WS_CHILD | (horz ? SBS_HORZ : SBS_VERT), parent, 0);
 }
 
 static void place_bars(struct win *w)
@@ -1180,6 +1200,9 @@ static void scrap_to_clip(void);
 static void start_file_answer(const char *path);
 static void start_dlg_answer(int id);
 
+extern int aesw_find_message(void *msg);     /* (dialogs_win.c) */
+extern void aesw_find_answer(int id, const char *text);
+
 static void pump(void)
 {
     MSG m;
@@ -1190,6 +1213,8 @@ static void pump(void)
             g_quit = 1;
             return;
         }
+        if (aesw_find_message(&m))
+            continue;
         child_key(&m);                      /* a native child's key the AES should have: retargeted */
         TranslateMessage(&m);
         DispatchMessageW(&m);
@@ -2091,6 +2116,9 @@ again:;
         start_file_answer(step + 5);
     } else if (!strncmp(step, "dlg:", 4)) {
         start_dlg_answer(atoi(step + 4));
+    } else if (!strncmp(step, "find:", 5)) {   /* find:ID[,TEXT] -- the open find or replace dialog's button or field */
+        const char *text = strchr(step, ',');
+        aesw_find_answer(atoi(step + 5), text ? text + 1 : NULL);
     } else if (!strncmp(step, "dlgshot:", 8)) {
         snprintf(g_dlgshot, sizeof(g_dlgshot), "%s", step + 8);
     } else if (!strncmp(step, "wshot:", 6) && norder) {
