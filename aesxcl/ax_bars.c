@@ -993,7 +993,8 @@ static void sb_draw(AxControl *c, short x, short y, short w, short h)
     struct statusdata *d = c->ud;
     short ink = ax_pen(ax_effectively_enabled(c) ? TC_INK : TC_MENU_DISABLED);
     ax_part(AXP_STATUS, 0, x, y, w, h);
-    short gw = d->grip ? (short)ax_sb_size() : 0;
+    int grip = d->grip && ax_foot_grip(c);  /* (no dots where nothing can be dragged by them) */
+    short gw = grip ? (short)ax_sb_size() : 0;
     if (d->simple || !d->panels.n) {
         ax_clip_push((short)(x + 4), y, (short)(w - 8 - gw), h);
         ax_draw_text_in((short)(x + 4), y, (short)(w - 8 - gw), h, d->simple ? d->simple_text : "", ink, AX_TALEFTJUSTIFY);
@@ -1015,7 +1016,7 @@ static void sb_draw(AxControl *c, short x, short y, short w, short h)
             px = (short)(px + pw);
         }
     }
-    if (d->grip)
+    if (grip)
         ax_part(AXP_STATUS_GRIPPER, 0, (short)(x + w - gw), y, gw, h);
 }
 

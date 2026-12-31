@@ -444,6 +444,22 @@ While it no longer fills that edge (laid out again) it has its own bar again, th
 `ax_code_set_window_bars(code, 0)` keeps its own bars always. On Windows Scintilla's own scroll bars, always.
 The demo's View > Many lines (Ctrl+E) gives it a text to scroll; ax0's case `code-wbar`.
 
+## A status bar in the window's frame
+
+On GemX and Windows a form's visible TStatusBar with `Align = alBottom` (its lowest control there) is the window's
+last rows: the window's own horizontal slider lies above it, the vertical one ends at that, and the window is sized
+by the bar's right corner. The bar is as wide as the window; the form's client area, and so every other control, is
+what it would be without that (`ax_client_height` counts the bar, not the slider under which it is). The programs do
+nothing for it. An MDI child, a form with AutoScroll and the other systems (X11's window manager sizes the window;
+the Atari's AES has no such frame) keep the bar in the work area. The bar draws its grip (`ax_set_size_grip`) only
+where the window can be sized by it.
+
+For a plain AES program: `wind_get(0, WF_STATUSBAR, &a, ...)` gives a > 0 where the AES has it (`WF_STATUSBAR`
+0x4758; 1 GEM's frame, with its sizer beside the bar; 2 Windows's, the grip drawn in the bar by the program), and
+`wind_set(h, WF_STATUSBAR, height, grip, 0, 0)`, before or after `wind_open`, keeps that many rows at the window's
+foot for it, 0 none. `WF_WORKXYWH` is then all of the window's inside, sliders and bar too; the rectangle list leaves
+out the sliders. `gx/tests/statusframe.c` tries it.
+
 ## Geany
 
 Build > Set Build Commands:

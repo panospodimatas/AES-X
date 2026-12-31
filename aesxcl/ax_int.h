@@ -228,6 +228,7 @@ struct ax_form {
     int keys_off;                   /* its focused control shows no focus: another child, or the frame, has the keys */
     long keys_sel[3];               /* and what was selected in it */
     AxControl **winitem;            /* the items made there, the line before them first (ax_mdi.c) */
+    int foot;                       /* the status bar's height the AES was last told (ax_foot_sync) */
     short wsl[2][2];                /* what the AES was last told of each: its place and size (0-1000); -1 not yet */
 };
 
@@ -437,6 +438,16 @@ long long ax_now_ms(void);
 
 short ax_wkind(int border_style);
 short ax_form_wkind(const AxControl *form);
+/* the form's status bar when the AES keeps its place at the window's bottom, under the window's own sliders and beside
+ * its sizer (WF_STATUSBAR: GemX's and Windows's; ax_form.c); NULL none.  right, bottom: what the window's work area
+ * has beyond the client area (the sliders); gap: the sizer's width */
+AxControl *ax_form_foot(const AxControl *form, int *right, int *bottom, int *gap);
+short ax_foot_kind(const AxControl *form);  /* the window's kind that makes the client area's size */
+void ax_foot_sync(AxControl *form, short h);
+int ax_foot_grip(const AxControl *bar);     /* the bar draws its grip itself */
+#ifndef WF_STATUSBAR
+#define WF_STATUSBAR 0x4758                 /* (GemX's, 2026-12-31) */
+#endif
 void ax_wbar_sync(AxControl *c);            /* a window's slider (ax_form_scrollbar) told to the AES; else nothing */
 int ax_sb_step(struct ax_sb *s, int part);  /* a scroll bar moved by an arrow or a page (SBH_); 1 it moved */   /* its window's: ax_wkind, AX_NOBAR for a dialog's */           /* the AES window's parts for a TFormBorderStyle */
 void ax_set_state(AxControl *c, int state);

@@ -582,7 +582,7 @@ typedef void (*AxDrawPanelEvent)(AxControl *sender, int panel, int x1, int y1, i
 void ax_on_draw_panel(AxControl *c, AxDrawPanelEvent fn, void *data);
 int ax_drawing_panel(const AxControl *c, int *panel, int *x1, int *y1, int *x2, int *y2);   /* 1 while one is */
 int ax_simple_panel(const AxControl *c);
-int ax_size_grip(const AxControl *c);
+int ax_size_grip(const AxControl *c);               /* SizeGrip: drawn where the window is sized by it (doc/sdk.md) */
 void ax_set_simple_panel(AxControl *c, int on);     /* SimplePanel: SimpleText across the whole bar */
 void ax_set_simple_text(AxControl *c, const char *s);
 void ax_set_size_grip(AxControl *c, int on);

@@ -33,7 +33,8 @@ enum { AM_REDRAW = 20, AM_TOPPED = 21, AM_CLOSED = 22, AM_FULLED = 23, AM_ARROWE
        AM_VSLID = 26, AM_SIZED = 27, AM_MOVED = 28, AM_NEWTOP = 29 };
 enum { AWF_KIND = 1, AWF_NAME = 2, AWF_INFO = 3, AWF_WORKXYWH = 4, AWF_CURRXYWH = 5, AWF_PREVXYWH = 6,
        AWF_FULLXYWH = 7, AWF_HSLIDE = 8, AWF_VSLIDE = 9, AWF_TOP = 10, AWF_FIRSTXYWH = 11, AWF_NEXTXYWH = 12,
-       AWF_NEWDESK = 14, AWF_HSLSIZE = 15, AWF_VSLSIZE = 16, AWF_OWNER = 20, AWF_BOTTOM = 25 };
+       AWF_NEWDESK = 14, AWF_HSLSIZE = 15, AWF_VSLSIZE = 16, AWF_OWNER = 20, AWF_BOTTOM = 25,
+       AWF_STATUSBAR = 0x4758 };            /* (GemX's: the last rows of the window its program's status bar) */
 /* the desktop's work area in AES coordinates: Windows's (the main monitor's, less the task bar); form_center centres
  * on it, as wind_get(0, WF_WORKXYWH) answers it (on two monitors the AES's screen is both) */
 void aesw_desk_work(short *x, short *y, short *w, short *h);
@@ -172,6 +173,11 @@ struct win {
     int kind;
     struct rect cur, work, prev, full;
     char name[128], info[128];
+    struct rect told;                       /* the work area the program knows of: AM_SIZED and AM_MOVED come of what is
+                                             * another than this (work may have been read again before WM_SIZE comes:
+                                             * by WM_MOVE, which is first, or as another program sized the window) */
+    int foot, grip;                         /* WF_STATUSBAR: its height; it has a grip */
+    HWND bar[2];                            /* its sliders then, [0] the vertical one */
     int hsl, vsl, hsz, vsz;
     int extra;                              /* the real frame's height beyond wind_calc's (a menu bar that wraps:
                                              * its more lines); the AES is told its window without it */
@@ -245,6 +251,65 @@ struct rect aesw_calc(int type, int kind, struct rect r)
     return (struct rect){ (short)(r.x + l), (short)(r.y + t), (short)(r.w - l - rr), (short)(r.h - t - b) };
 }
 
+/* a window with a status bar (WF_STATUSBAR): its sliders are two controls in its client area, above the bar */
+#define AES_HBITS (AES_HSLIDE | AES_LFARROW | AES_RTARROW)
+#define AES_VBITS (AES_VSLIDE | AES_UPARROW | AES_DNARROW)
+static int kind_now(const struct win *w) { return w->foot ? w->kind & ~(AES_HBITS | AES_VBITS) : w->kind; }
+
+static struct rect bar_rect(const struct win *w, int horz, int cw, int ch)
+{
+    int vb = w->kind & AES_VBITS ? GetSystemMetrics(SM_CXVSCROLL) : 0;
+    int hb = w->kind & AES_HBITS ? GetSystemMetrics(SM_CYHSCROLL) : 0;
+    int top = ch - w->foot - hb;
+    struct rect r = { 0, 0, 0, 0 };
+    if (w->foot && top > 0 && (horz ? hb : vb))
+        r = horz ? (struct rect){ 0, (short)top, (short)cw, (short)hb } : (struct rect){ (short)(cw - vb), 0, (short)vb, (short)top };
+    return r;
+}
+
+/* a slider with the system's present look: a program without a manifest for comctl32's sixth version has Windows 2000's
+ * else.  The manifest is shell32's own, in force only while the control is made */
+static HWND new_bar(HWND parent, int horz)
+{
+    static HANDLE ctx = INVALID_HANDLE_VALUE;
+    static int asked;
+    if (!asked) {
+        asked = 1;
+        wchar_t dir[MAX_PATH];
+        ACTCTXW a;
+        memset(&a, 0, sizeof(a));
+        a.cbSize = sizeof(a);
+        a.dwFlags = ACTCTX_FLAG_RESOURCE_NAME_VALID | ACTCTX_FLAG_ASSEMBLY_DIRECTORY_VALID;
+        a.lpSource = L"shell32.dll";
+        a.lpResourceName = MAKEINTRESOURCEW(124);
+        a.lpAssemblyDirectory = dir;
+        if (GetSystemDirectoryW(dir, MAX_PATH))
+            ctx = CreateActCtxW(&a);
+    }
+    ULONG_PTR key = 0;
+    int on = ctx != INVALID_HANDLE_VALUE && ActivateActCtx(ctx, &key);
+    if (on)
+        LoadLibraryW(L"comctl32.dll");
+    HWND b = CreateWindowExW(0, L"SCROLLBAR", L"", WS_CHILD | (horz ? SBS_HORZ : SBS_VERT), 0, 0, 0, 0, parent, NULL,
+                             GetModuleHandleW(NULL), NULL);
+    if (on)
+        DeactivateActCtx(0, key);
+    return b;
+}
+
+static void place_bars(struct win *w)
+{
+    RECT c;
+    GetClientRect(w->hwnd, &c);
+    for (int k = 0; k < 2; k++) {
+        struct rect r = bar_rect(w, k, c.right, c.bottom);
+        if (r.w > 0 && !w->bar[k])
+            w->bar[k] = new_bar(w->hwnd, k);
+        if (w->bar[k])
+            SetWindowPos(w->bar[k], NULL, r.x, r.y, r.w, r.h, SWP_NOZORDER | SWP_NOACTIVATE | (r.w > 0 ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
+    }
+}
+
 static int win_ok(int h) { return h >= 1 && h < WMAX && W[h].used; }
 
 static void sync_rects(int h)
@@ -257,7 +322,7 @@ static void sync_rects(int h)
     ClientToScreen(w->hwnd, &p);
     w->work = (struct rect){ (short)(p.x - g_ox), (short)(p.y - g_oy), (short)(c.right - c.left), (short)(c.bottom - c.top) };
     /* the outer size as wind_calc makes it of this work area: the AES's sums hold, whatever the bar takes */
-    struct rect calc = aesw_calc(0, w->kind, (struct rect){ 0, 0, 0, 0 });
+    struct rect calc = aesw_calc(0, kind_now(w), (struct rect){ 0, 0, 0, 0 });
     w->extra = (int)(r.bottom - r.top) - w->work.h - calc.h;
     w->cur = (struct rect){ (short)(r.left - g_ox), (short)(r.top - g_oy), (short)(r.right - r.left),
                             (short)(r.bottom - r.top - w->extra) };
@@ -305,6 +370,17 @@ static int vis_rects(int h, struct rect *out, int max)
         int m = 0;
         for (int k = 0; k < n; k++)
             m = rect_sub(cur[k], above, nxt, m, 64);
+        memcpy(cur, nxt, (size_t)m * sizeof(cur[0]));
+        n = m;
+    }
+    for (int i = 0; i < 2; i++) {           /* its sliders, in its work area with a status bar */
+        struct rect b = bar_rect(&W[h], i, W[h].work.w, W[h].work.h);
+        if (b.w <= 0)
+            continue;
+        b.x = (short)(b.x + W[h].work.x), b.y = (short)(b.y + W[h].work.y);
+        int m = 0;
+        for (int k = 0; k < n; k++)
+            m = rect_sub(cur[k], b, nxt, m, 64);
         memcpy(cur, nxt, (size_t)m * sizeof(cur[0]));
         n = m;
     }
@@ -500,6 +576,7 @@ static void menu_attach_all(void)
         if (old)
             DestroyMenu(old);
         sync_rects(h);
+        W[h].told = W[h].work;
         if (was.w != W[h].work.w || was.h != W[h].work.h)
             post_msg(AM_SIZED, h, W[h].cur);
     }
@@ -732,6 +809,18 @@ static LRESULT CALLBACK wproc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
         if (h >= OVL_BASE && O[h - OVL_BASE].kind == 1)
             return MA_NOACTIVATE;           /* a pop-up takes the mouse, not the focus */
         break;
+    case WM_NCHITTEST: {                    /* the status bar's grip: the window's corner */
+        LRESULT at = DefWindowProcW(hw, m, wp, lp);
+        if (at == HTCLIENT && win_ok(h) && W[h].foot && W[h].grip && (W[h].kind & AES_SIZER) && !IsZoomed(hw)) {
+            RECT c;
+            POINT p = { (short)LOWORD(lp), (short)HIWORD(lp) };
+            GetClientRect(hw, &c);
+            ScreenToClient(hw, &p);
+            if (p.x >= c.right - GetSystemMetrics(SM_CXVSCROLL) && p.y >= c.bottom - W[h].foot)
+                return HTBOTTOMRIGHT;
+        }
+        return at;
+    }
     case WM_CLOSE:
         if (win_ok(h))
             post_msg(AM_CLOSED, h, (struct rect){ 0, 0, 0, 0 });
@@ -744,9 +833,12 @@ static LRESULT CALLBACK wproc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
         return 0;
     case WM_SIZE:
         if (win_ok(h) && W[h].open && wp != SIZE_MINIMIZED) {
-            struct rect was = W[h].work;
+            struct rect *told = &W[h].told;
+            if (W[h].foot)
+                place_bars(&W[h]);
             sync_rects(h);
-            if (was.w != W[h].work.w || was.h != W[h].work.h) {
+            if (told->w != W[h].work.w || told->h != W[h].work.h) {
+                told->w = W[h].work.w, told->h = W[h].work.h;
                 if (!g_quiet)
                     post_msg(AM_SIZED, h, W[h].cur);
                 post_redraw(h, W[h].work);
@@ -755,11 +847,15 @@ static LRESULT CALLBACK wproc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
         return 0;
     case WM_MOVE:
         if (win_ok(h) && W[h].open) {
-            struct rect was = W[h].work;
+            struct rect was = W[h].told, seen = W[h].work;
             sync_rects(h);
             if (was.x != W[h].work.x || was.y != W[h].work.y) {
+                W[h].told.x = W[h].work.x, W[h].told.y = W[h].work.y;
                 /* the pixels go with the window: copied across the framebuffer, then the program is told */
-                BitBlt(g_dc, W[h].work.x, W[h].work.y, was.w, was.h, g_dc, was.x, was.y, SRCCOPY);
+                if (seen.x != was.x || seen.y != was.y)
+                    post_redraw(h, W[h].work);  /* (it may have drawn at the new place already) */
+                else
+                    BitBlt(g_dc, W[h].work.x, W[h].work.y, was.w, was.h, g_dc, was.x, was.y, SRCCOPY);
                 if (!g_quiet)
                     post_msg(AM_MOVED, h, W[h].cur);
                 InvalidateRect(hw, NULL, FALSE);
@@ -1090,6 +1186,9 @@ static void do_wind_get(struct gem_slot *s)
             break;
         case AWF_NEXTXYWH:
             break;
+        case AWF_STATUSBAR:
+            o[1] = 2;
+            break;
         case AWF_TOP:
             o[1] = norder ? order[0] : 0;
             break;
@@ -1148,7 +1247,12 @@ static void set_scroll(int h)
         si.nMax = 1000;
         si.nPage = size > 0 ? (UINT)size : 1;
         si.nPos = 1 + pos * (1000 - (int)si.nPage) / 1000;
-        SetScrollInfo(w->hwnd, horz ? SB_HORZ : SB_VERT, &si, TRUE);
+        if (w->foot) {
+            si.fMask |= SIF_DISABLENOSCROLL;
+            if (w->bar[horz])
+                SetScrollInfo(w->bar[horz], SB_CTL, &si, TRUE);
+        } else
+            SetScrollInfo(w->hwnd, horz ? SB_HORZ : SB_VERT, &si, TRUE);
     }
 }
 
@@ -1193,6 +1297,20 @@ static void do_wind_set(struct gem_slot *s)
     case AWF_VSLIDE: w->vsl = in[2]; set_scroll(h); break;
     case AWF_HSLSIZE: w->hsz = in[2]; set_scroll(h); break;
     case AWF_VSLSIZE: w->vsz = in[2]; set_scroll(h); break;
+    case AWF_STATUSBAR:                     /* its height (0 none), its grip */
+        w->foot = in[2] > 0 ? in[2] : 0, w->grip = in[3];
+        if (w->hwnd) {
+            DWORD st = (DWORD)GetWindowLongPtrW(w->hwnd, GWL_STYLE), bars = WS_HSCROLL | WS_VSCROLL;
+            g_quiet++;
+            SetWindowLongPtrW(w->hwnd, GWL_STYLE, (LONG_PTR)((st & ~bars) | (style_of(kind_now(w)) & bars)));
+            SetWindowPos(w->hwnd, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            place_bars(w);
+            g_quiet--;
+            set_scroll(h);
+            sync_rects(h);
+            post_redraw(h, w->work);
+        }
+        break;
     case AWF_TOP:
         if (w->open) {
             order_top(h);
@@ -1223,6 +1341,7 @@ static void close_win(int h)
     if (w->hwnd) {
         DestroyWindow(w->hwnd);
         w->hwnd = NULL;
+        w->bar[0] = w->bar[1] = NULL;       /* (gone with it) */
     }
     if (norder)
         post_redraw(order[0], W[order[0]].work);
@@ -1234,10 +1353,12 @@ static void open_win(int h, struct rect outer)
     class_init();
     wchar_t ws[256];
     to_wide(w->name, ws, 256);
-    w->hwnd = CreateWindowExW(0, CLASS, ws, style_of(w->kind), outer.x + g_ox, outer.y + g_oy, outer.w, outer.h,
+    w->hwnd = CreateWindowExW(0, CLASS, ws, style_of(kind_now(w)), outer.x + g_ox, outer.y + g_oy, outer.w, outer.h,
                               NULL, NULL, GetModuleHandleW(NULL), NULL);
     SetWindowLongPtrW(w->hwnd, GWLP_USERDATA, h);
     w->open = 1;
+    if (w->foot)
+        place_bars(w);
     set_scroll(h);
     sync_rects(h);
     w->prev = w->cur;
@@ -1251,7 +1372,7 @@ static void open_win(int h, struct rect outer)
         /* wind_calc counted a bar of one line: one that wraps (a narrow window, many titles) takes more, and the
          * window grows by that too */
         RECT fr = { 0, 0, 0, 0 }, cr;
-        AdjustWindowRectEx(&fr, style_of(w->kind), TRUE, 0);
+        AdjustWindowRectEx(&fr, style_of(kind_now(w)), TRUE, 0);
         GetClientRect(w->hwnd, &cr);
         int want = outer.h - (fr.bottom - fr.top);
         if (cr.bottom < want) {
@@ -1261,6 +1382,7 @@ static void open_win(int h, struct rect outer)
         }
         sync_rects(h);
     }
+    w->told = w->work;
     ShowWindow(w->hwnd, SW_SHOW);
     SetForegroundWindow(w->hwnd);
     post_redraw(h, w->work);

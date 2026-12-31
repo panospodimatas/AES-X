@@ -111,10 +111,13 @@ static int fills(const AxControl *c)
         x += p->left, y += p->top;
     int cx, cy, cw, ch;
     ax_client_area(form, &cx, &cy, &cw, &ch);
-    int top = 0, bottom = ch;
+    int top = 0, bottom = ch, low = ch;
+    const AxControl *foot = ax_form_foot(form, NULL, NULL, NULL);
+    if (foot)                               /* the window's slider is above it */
+        bottom = low = ch - foot->height;
     for (int i = 0; i < form->nkids; i++) {
         const AxControl *k = form->kids[i];
-        if (!k->visible || (k->kind != AX_TOOLBAR && k->kind != AX_STATUSBAR))
+        if (!k->visible || k == foot || (k->kind != AX_TOOLBAR && k->kind != AX_STATUSBAR))
             continue;
         if (k->align == AX_ALTOP && k->top + k->height > top)
             top = k->top + k->height;
@@ -124,7 +127,7 @@ static int fills(const AxControl *c)
     int r = 0;
     if (x + c->width >= cw && y <= top && y + c->height >= bottom)
         r |= 1 << AX_SBVERTICAL;
-    if (y + c->height >= ch && x <= 0 && x + c->width >= cw)
+    if (y + c->height >= low && x <= 0 && x + c->width >= cw)
         r |= 1 << AX_SBHORIZONTAL;
     return r;
 }

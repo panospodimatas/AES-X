@@ -603,7 +603,7 @@ void ax_client_area(const AxControl *c, int *x, int *y, int *w, int *h)
     *h = c->height - t - b;
     if (c->kind == AX_FORM) {
         short wx, wy, ww, wh;
-        wind_calc(WC_WORK, ax_form_wkind(c), 0, 0, (short)c->width, (short)c->height, &wx, &wy, &ww, &wh);
+        wind_calc(WC_WORK, ax_foot_kind(c), 0, 0, (short)c->width, (short)c->height, &wx, &wy, &ww, &wh);
         *x = 0, *y = 0, *w = ww, *h = wh;
         int fw, fh;
         if (ax_mdi_frame_size(c, &fw, &fh))     /* (A13 V7: an MDI child's frame is AESXCL's) */
@@ -680,10 +680,16 @@ void ax_realign(AxControl *p)
     AxControl *list[256];
     int n;
     int l = x, t = y, r = x + w, b = y + h;
+    int fr, fb, gap;
+    AxControl *foot = p->kind == AX_FORM ? ax_form_foot(p, &fr, &fb, &gap) : NULL;
+    if (foot) {                             /* the status bar: under the window's sliders, as wide as the window */
+        foot->left = x, foot->width = w + fr - gap, foot->top = b + fb - foot->height;
+        b -= foot->height;
+    }
     for (int pass = AX_ALTOP; pass <= AX_ALCLIENT; pass++) {
         n = 0;
         for (int i = 0; i < p->nkids && n < 256; i++)
-            if (p->kids[i]->align == pass && p->kids[i]->visible)
+            if (p->kids[i]->align == pass && p->kids[i]->visible && p->kids[i] != foot)
                 list[n++] = p->kids[i];
         if (pass == AX_ALTOP || pass == AX_ALBOTTOM)
             qsort(list, (size_t)n, sizeof(*list), by_top);
@@ -820,8 +826,10 @@ void ax_obj_sync(AxControl *c)
             ax_edges_place(c, o);
     } else {
         int x, y, w, h;
+        int fr = 0, fb = 0;
         ax_client_area(c, &x, &y, &w, &h);
-        o->ob_width = (short)w, o->ob_height = (short)h;
+        ax_form_foot(c, &fr, &fb, NULL);
+        o->ob_width = (short)(w + fr), o->ob_height = (short)(h + fb);
     }
     if (!c->visible)
         flags |= OF_HIDETREE;

@@ -55,6 +55,13 @@ $got = Get-Lines @(cmd /c "`"$work\resize.exe`" -user 2>nul")
 $env:AESW_INJECT = $null
 $env:__COMPAT_LAYER = $null
 if (($got -join "`n") -ne ((Get-Lines @(Get-Content "$repo\gx\tests\resize-user.out")) -join "`n")) { 'sdk: aesxcl-cc resize -user FAIL'; $got; $fails++ } else { 'sdk: aesxcl-cc resize -user' }
+# a status bar in the window's frame: its sliders above it, the sizer in it; sized by the user at the end
+Copy-Item "$repo\gx\tests\statusframe.c" $work
+$out = cmd /c "`"$bin\aesxcl-cc.cmd`" `"$work\statusframe.c`" -Wall -Werror -mconsole -o `"$work\statusframe.exe`" 2>&1"
+$env:AESW_INJECT = 'wait:2600;grow:60,40;wait:500;close'
+$got = Get-Lines @(cmd /c "`"$work\statusframe.exe`" 2>nul")
+$env:AESW_INJECT = $null
+if (($got -join "`n") -ne ((Get-Lines @(Get-Content "$repo\gx\tests\statusframe.out")) -join "`n")) { 'sdk: aesxcl-cc statusframe FAIL'; $out; $got; $fails++ } else { 'sdk: aesxcl-cc statusframe' }
 # an error: file:line:col: error:, exit 1
 Set-Content "$work\bad.dpr" "program Bad;`r`nbegin`r`n  Foo;`r`nend.`r`n"
 $out = cmd /c "`"$bin\gxpascal.cmd`" `"$work\bad.dpr`" 2>&1"

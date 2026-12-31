@@ -338,6 +338,82 @@ short ax_form_wkind(const AxControl *form)
     return k;
 }
 
+/* ---- the status bar in the window's frame ---------------------------------------------------------------- */
+
+/* wind_set(h, WF_STATUSBAR, height, grip): the AES lays its sliders and sizer above and beside the last rows of the
+ * window, which are the program's status bar.  The work area is then all of the window's inside, the sliders in it (the
+ * rectangle list leaves them out); the client area stays what it is without that: all but the bar is placed as ever.
+ * 0: this AES has it not (the Atari's, X11's); 1 GEM's frame; 2 Windows's, whose sizer is the bar's own grip */
+static int foot_aes(void)
+{
+#ifdef AESXCL_TOS
+    return 0;
+#else
+    static int has = -1;
+    if (has < 0) {
+        short a = 0, b, c, d;
+        has = wind_get(0, WF_STATUSBAR, &a, &b, &c, &d) && (a == 1 || a == 2) ? a : 0;
+    }
+    return has;
+#endif
+}
+
+#define FOOT_SLIDES (UPARROW | DNARROW | VSLIDE | LFARROW | RTARROW | HSLIDE)
+
+AxControl *ax_form_foot(const AxControl *form, int *right, int *bottom, int *gap)
+{
+    if (!form || form->kind != AX_FORM || form->f->style == AX_FSMDICHILD || form->f->scroll || form->variant)
+        return NULL;
+    AxControl *bar = NULL;
+    for (int i = 0; i < form->nkids; i++) {
+        AxControl *k = form->kids[i];
+        if (k->align == AX_ALBOTTOM && k->visible && (!bar || k->top > bar->top || (k->top == bar->top && k->kind == AX_STATUSBAR)))
+            bar = k;
+    }
+    if (!bar || bar->kind != AX_STATUSBAR || bar->height <= 0)
+        return NULL;
+    short k = ax_form_wkind(form);
+    if (!(k & (FOOT_SLIDES | SIZER)) || !foot_aes())
+        return NULL;
+    if (right || bottom) {
+        short x, y, w0, h0, w1, h1, inner = foot_aes() == 1 ? (short)(k & ~SIZER) : k;
+        wind_calc(WC_WORK, (short)(inner & ~FOOT_SLIDES), 0, 0, 1000, 1000, &x, &y, &w0, &h0);
+        wind_calc(WC_WORK, inner, 0, 0, 1000, 1000, &x, &y, &w1, &h1);
+        if (right)
+            *right = w0 - w1;
+        if (bottom)
+            *bottom = h0 - h1;
+    }
+    if (gap)
+        *gap = (k & SIZER) && foot_aes() == 1 ? 18 : 0;
+    return bar;
+}
+
+short ax_foot_kind(const AxControl *form)
+{
+    short k = ax_form_wkind(form);
+    return (k & SIZER) && foot_aes() == 1 && ax_form_foot(form, NULL, NULL, NULL) ? (short)(k & ~SIZER) : k;
+}
+
+int ax_foot_grip(const AxControl *bar)
+{
+    const AxControl *form = bar->form;
+    return foot_aes() == 2 && ax_form_foot(form, NULL, NULL, NULL) == bar && (ax_form_wkind(form) & SIZER) &&
+           ax_window_state((AxControl *)form) != AX_WSMAXIMIZED;
+}
+
+/* the AES told the bar's height when it is another */
+void ax_foot_sync(AxControl *form, short h)
+{
+    struct ax_form *f = form->f;
+    AxControl *bar = ax_form_foot(form, NULL, NULL, NULL);
+    int foot = bar ? bar->height : 0;
+    if (h <= 0 || foot == f->foot)
+        return;
+    f->foot = foot;
+    wind_set(h, WF_STATUSBAR, (short)foot, (short)(bar && ax_size_grip(bar)), 0, 0);
+}
+
 /* ---- the window's own sliders --------------------------------------------------------------------------- */
 
 /* the form's window's slider, as the VCL's TForm.VertScrollBar and HorzScrollBar: a TScrollBar that is never laid
@@ -544,6 +620,7 @@ void ax_form_paint(AxControl *form, const GRECT *clip)
         ax_tree_build(form);
         ax_hints_again(form);
     }
+    ax_foot_sync(form, f->whandle);
     ax_form_place_root(form);
     native_sync(form, ax_mdi_state(form) != AX_WSMINIMIZED);
     GRECT work, area, r, part;
@@ -2323,6 +2400,8 @@ void ax_show(AxControl *c)
         return;
     wind_set_str(h, WF_NAME, c->caption);
     ax_realign(c);
+    f->foot = 0;
+    ax_foot_sync(c, h);
     ax_tree_build(c);
     if (!wind_open(h, (short)c->left, (short)c->top, (short)c->width, (short)c->height)) {
         wind_delete(h);
