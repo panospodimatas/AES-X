@@ -1954,7 +1954,7 @@ static int shadow_int(AxControl *c, const char *m, const AxValue *in, AxValue *o
 #define KD_TABS (KD(AX_TABCONTROL) | KD(AX_PAGECONTROL))
 #define KD_GRIDS (KD(AX_STRINGGRID) | KD(AX_DRAWGRID))
 #define KD_DATES (KD(AX_MONTHCALENDAR) | KD(AX_DATETIMEPICKER))
-#define KD_SEEN ((1ull << AX_TIMER) - 1)
+#define KD_SEEN (~0ull)                     /* (all 64 below AX_TIMER: 1 << 64 is undefined) */
 static int more_prop(AxControl *c, const char *m, const AxValue *in, AxValue *out)
 {
     static const struct { const char *n; int which; const char *words; unsigned long long kinds; } t[] = {
