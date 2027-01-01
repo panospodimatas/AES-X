@@ -90,24 +90,27 @@ void axv_free(struct ax_nat *n)
     views_drop(n);
     if (n->images)
         il_destroy(n->images);
-    n->images = NULL;
+    if (n->grays)
+        il_destroy(n->grays);
+    n->images = n->grays = NULL;
     for (int i = 0; i < 16; i++)
         if (n->styled[i])
             DeleteObject(n->styled[i]);
     memset(n->styled, 0, sizeof(n->styled));
 }
 
-/* the image list as Windows has one; 1 it is another */
-int axn_images(struct ax_nat *n, HIMAGELIST *old)
+static uint32_t gray(uint32_t v)
 {
-    int k = 0, w = 0, h = 0;
-    unsigned key = axg_images(n->c, &k, &w, &h);
-    if (key == n->images_key)
-        return 0;
-    *old = n->images;
-    n->images_key = key, n->images = NULL;
+    uint32_t g = ((v >> 16 & 255) * 77 + (v >> 8 & 255) * 151 + (v & 255) * 28) >> 8;
+    return (v >> 24) / 2 << 24 | g << 16 | g << 8 | g;
+}
+
+/* the component's K pictures, W x H, as an image list of Windows's */
+static HIMAGELIST list_of(struct ax_nat *n, int k, int w, int h, int grays)
+{
+    HIMAGELIST l = NULL;
     if (k > 0 && w > 0 && h > 0 && il_ready()) {
-        n->images = il_create(w, h, ILC_COLOR32, k, 4);
+        l = il_create(w, h, ILC_COLOR32, k, 4);
         HDC dc = GetDC(NULL);
         for (int i = 0; i < k; i++) {
             BITMAPINFO bi;
@@ -118,17 +121,37 @@ int axn_images(struct ax_nat *n, HIMAGELIST *old)
             HBITMAP b = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
             const uint32_t *px = axg_image(n->c, i);
             if (b && px) {
-                memcpy(bits, px, (size_t)w * (size_t)h * 4);
+                for (long j = 0; j < (long)w * h; j++)
+                    ((uint32_t *)bits)[j] = grays ? gray(px[j]) : px[j];
                 GdiFlush();
             }
             if (b) {
-                il_add(n->images, b, NULL);
+                il_add(l, b, NULL);
                 DeleteObject(b);
             }
         }
         ReleaseDC(NULL, dc);
     }
+    return l;
+}
+
+/* the image list as Windows has one; 1 it is another */
+int axn_images(struct ax_nat *n, HIMAGELIST *old)
+{
+    int k = 0, w = 0, h = 0;
+    unsigned key = axg_images(n->c, &k, &w, &h);
+    if (key == n->images_key)
+        return 0;
+    *old = n->images;
+    n->images_key = key, n->images = list_of(n, k, w, h, 0);
     return 1;
+}
+
+HIMAGELIST axn_grays(struct ax_nat *n)
+{
+    int k = 0, w = 0, h = 0;
+    axg_images(n->c, &k, &w, &h);
+    return list_of(n, k, w, h, 1);
 }
 
 HIMAGELIST axn_button_images(const uint32_t *px, int w, int h)
@@ -148,8 +171,7 @@ HIMAGELIST axn_button_images(const uint32_t *px, int w, int h)
             continue;
         uint32_t *to = bits;
         for (long k = 0; k < (long)w * h; k++) {
-            uint32_t v = px[k], g = ((v >> 16 & 255) * 77 + (v >> 8 & 255) * 151 + (v & 255) * 28) >> 8;
-            to[k] = i == PBS_DISABLED - 1 ? (v >> 24) / 2 << 24 | g << 16 | g << 8 | g : v;
+            to[k] = i == PBS_DISABLED - 1 ? gray(px[k]) : px[k];
         }
         GdiFlush();
         il_add(l, b, NULL);

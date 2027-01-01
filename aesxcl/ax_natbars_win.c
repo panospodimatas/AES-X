@@ -288,8 +288,12 @@ static void tools_push(struct ax_nat *n, const struct nat_bar *b)
     int pics = axn_images(n, &was), iw = 0, ih = 0, k;
     uint32_t look = items_look(n, b->items);
     if (pics) {
+        HIMAGELIST wasg = n->grays;
+        n->grays = axn_grays(n);            /* (Windows's own gray of a dark picture is as dark) */
         SendMessageW(n->hw, TB_SETIMAGELIST, 0, (LPARAM)n->images);
+        SendMessageW(n->hw, TB_SETDISABLEDIMAGELIST, 0, (LPARAM)n->grays);
         axn_images_drop(was);
+        axn_images_drop(wasg);
     }
     if (look != n->bar_look || pics || b->captions != n->bar.captions || b->bw != n->bar.bw || b->bh != n->bar.bh ||
         b->top != n->bar.top || b->left != n->bar.left || b->font != n->bar.font) {

@@ -281,7 +281,7 @@ type
     { the events, as they happen (or as the program says they do: a button's Click): each its handler }
     procedure Click; virtual;
     procedure Change; virtual;
-    procedure Timer; virtual;
+    procedure NCTimer; virtual;
     procedure DoEnter; virtual;
     procedure DoExit; virtual;
     procedure KeyPress(var Key: Char); virtual;
@@ -929,7 +929,7 @@ begin
   case Event of
     neClick: Click;
     neChange: Change;
-    neTimer: Timer;
+    neTimer: NCTimer;
     neEnter: DoEnter;
     neExit: DoExit;
     neKeyPress:
@@ -1026,7 +1026,7 @@ begin
     FOnChange(Self);
 end;
 
-procedure TNCComponent.Timer;
+procedure TNCComponent.NCTimer;
 begin
   if Assigned(FOnTimer) then
     FOnTimer(Self);

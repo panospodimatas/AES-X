@@ -62,7 +62,7 @@ struct ax_nat {
     int nrows, index, anchor, top, item_h, field_h, columns, colw, count, picked;
     /* a list view's, a tree view's, a header's (ax_natviews_win.c) */
     int stale;                      /* the component has changed since */
-    HIMAGELIST images;
+    HIMAGELIST images, grays;               /* (grays: a tool bar's, for its buttons that are disabled) */
     unsigned images_key;
     struct col { char *text; int width, look; } *cols;
     int ncols;
@@ -113,6 +113,7 @@ void axb_scrolled(struct ax_nat *n, WPARAM wp);
 void axn_ground_draw(struct ax_nat *n, HDC dc, HWND hw);
 HBRUSH axn_ground_brush(struct ax_nat *n);
 int axn_images(struct ax_nat *n, HIMAGELIST *was);   /* its image list as Windows has one: 1 another; *was: the old one */
+HIMAGELIST axn_grays(struct ax_nat *n);     /* the same pictures gray and half there, as AESXCL draws a disabled one */
 void axn_images_drop(HIMAGELIST was);
 
 /* Windows does their keys and presses: a calendar, a picker */
