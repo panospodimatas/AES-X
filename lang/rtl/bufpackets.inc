@@ -3,13 +3,10 @@
 constructor TCustomBufDataset.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
-  FIndexes := TBufDatasetIndexDefs.Create(Self);
-  FUpdates := TFPList.Create;
-  FBlobs := TFPList.Create;
+  FStore := TBufStore.Create(Self);
   FEditBlobs := TFPList.Create;
   FMaxIndexesCount := 2;
   FPacketRecords := 10;
-  FAutoIncValue := -1;
   BookmarkSize := SizeOf(TBufBookmark);
 end;
 
@@ -17,18 +14,22 @@ destructor TCustomBufDataset.Destroy;
 begin
   Close;
   FCurrentIndex := nil;
-  FreeAndNil(FIndexes);
-  FreeAndNil(FUpdates);
-  FreeAndNil(FBlobs);
+  FreeAndNil(FStore);
   FreeAndNil(FEditBlobs);
+  FreeAndNil(FPacketParams);
   inherited Destroy;
 end;
 
 { --- opening and closing --- }
 
+function TCustomBufDataset.LoadsFile: Boolean;
+begin
+  Result := FFileName <> '';
+end;
+
 procedure TCustomBufDataset.InternalInitFieldDefs;
 begin
-  if FFileName = '' then
+  if not LoadsFile then
     Exit;
   LoadFieldDefsFromFile;
   FreeAndNil(FPacketReader);
@@ -39,27 +40,45 @@ procedure TCustomBufDataset.InternalOpen;
 var
   I: Integer;
 begin
-  if (FPacketReader <> nil) or (FFileName <> '') then
+  if not FCloned and ((FPacketReader <> nil) or LoadsFile) then
     LoadFieldDefsFromFile;
   if (Fields.Count = 0) or (FieldDefs.Count = 0) then
     DatabaseError(SErrNoDataset);
   FAutoIncField := nil;
-  if FAutoIncValue > -1 then
+  if FStore.AutoIncValue > -1 then
     for I := Fields.Count - 1 downto 0 do
       if Fields[I] is TAutoIncField then
         FAutoIncField := TAutoIncField(Fields[I]);
   InitDefaultIndexes;
+  if FCloned then
+  begin
+    FPlace := bpBefore;
+    FCursor := nil;
+    FOpen := True;
+    ParseFilter(Filter);
+    if FIndexName <> '' then
+      FCurrentIndex := FStore.Indexes.Find(FIndexName) as TBufDatasetIndex
+    else if FIndexFieldNames <> '' then
+    begin
+      SetUpCustomIndex;
+      FCurrentIndex := CustomIndex;
+    end;
+    if not FCurrentIndex.FReady then
+      BuildIndex(FCurrentIndex);
+    Exit;
+  end;
   if FIndexName <> '' then
-    FCurrentIndex := FIndexes.Find(FIndexName) as TBufDatasetIndex
+    FCurrentIndex := FStore.Indexes.Find(FIndexName) as TBufDatasetIndex
   else if FIndexFieldNames <> '' then
   begin
     SetUpCustomIndex;
-    FCurrentIndex := FIndexes.FindIndex(SCustomIndex);
+    FCurrentIndex := CustomIndex;
     FPacketRecords := -1;
   end;
   CalcRecordSize;
-  FCount := 0;
-  FAllFetched := False;
+  FStore.Count := 0;
+  FStore.MoreSlots := 0;
+  FStore.AllFetched := False;
   FPlace := bpBefore;
   FCursor := nil;
   FOpen := True;
@@ -72,61 +91,108 @@ procedure TCustomBufDataset.InternalClose;
 var
   Rec, Next: PBufRecord;
   U: TBufUpdate;
-  B: PBlobBuffer;
   Index: TBufDatasetIndex;
   I: Integer;
 begin
-  if FDefaultIndex <> nil then
+  FreeKeys;
+  FStatusFilter := [];
+  FStatusIndex := nil;
+  FStatusOrder := nil;
+  FSeenIndex := nil;
+  FReadFromFile := False;
+  FCursor := nil;
+  FPlace := bpBefore;
+  FreeAndNil(FParser);
+  if FStore.Views.Count > 1 then
   begin
-    Rec := FDefaultIndex.FFirst;
+    { the others keep the records }
+    FOpen := False;
+    FEditBlobs.Clear;
+    LeaveStore;
+    FCloned := False;
+    Exit;
+  end;
+  ClearUndo(nil);
+  if FStore.DefaultIndex <> nil then
+  begin
+    Rec := FStore.DefaultIndex.FFirst;
     while Rec <> nil do
     begin
-      Next := LinkOf(Rec, FDefaultIndex)^.Next;
-      FreeMem(Rec);
+      Next := LinkOf(Rec, FStore.DefaultIndex)^.Next;
+      FreeRecord(Rec);
       Rec := Next;
     end;
   end;
   FOpen := False;
-  FReadFromFile := False;
-  FCount := 0;
-  FCursor := nil;
-  FPlace := bpBefore;
-  for I := 0 to FUpdates.Count - 1 do
+  FStore.Count := 0;
+  for I := 0 to FStore.Updates.Count - 1 do
   begin
-    U := TBufUpdate(FUpdates[I]);
+    U := TBufUpdate(FStore.Updates[I]);
     if U.Kind = ukDelete then
-      FreeMem(U.Rec);
+      FreeRecord(U.Rec);
     FreeRecordBuffer(U.OldValues);
     U.Free;
   end;
-  FUpdates.Clear;
+  FStore.Updates.Clear;
   FEditBlobs.Clear;
-  while FBlobs.Count > 0 do
+  FreeAllBlobs;
+  if FStore.AutoIncValue > -1 then
+    FStore.AutoIncValue := 1;
+  for I := FStore.Indexes.Count - 1 downto 0 do
   begin
-    B := PBlobBuffer(FBlobs[FBlobs.Count - 1]);
-    FreeBlobBuffer(B);
-  end;
-  if FAutoIncValue > -1 then
-    FAutoIncValue := 1;
-  FreeAndNil(FParser);
-  for I := FIndexes.Count - 1 downto 0 do
-  begin
-    Index := FIndexes.BufIndexDefs[I];
+    Index := FStore.Indexes.BufIndexDefs[I];
     Index.FFirst := nil;
     Index.FLast := nil;
     Index.FReady := False;
-    if (Index.FKind <> itNormal) or Index.FDiscardOnClose and not FRefreshing then
+    Index.FList := nil;
+    Index.FListed := False;
+    { a clone that was the last one: the indexes were another's }
+    if (Index.FKind <> itNormal) or FCloned or Index.FDiscardOnClose and not FRefreshing then
       Index.Free;
   end;
-  if (FCurrentIndex <> nil) and (FIndexes.IndexOf(FCurrentIndex.Name) < 0) then
+  FCloned := False;
+  if (FCurrentIndex <> nil) and (FStore.Indexes.IndexOf(FCurrentIndex.Name) < 0) then
     FCurrentIndex := nil;
+end;
+
+procedure TCustomBufDataset.FreeAllBlobs;
+var
+  B: PBlobBuffer;
+begin
+  while FStore.Blobs.Count > 0 do
+  begin
+    B := PBlobBuffer(FStore.Blobs[FStore.Blobs.Count - 1]);
+    FreeBlobBuffer(B);
+  end;
+end;
+
+{ Fields that CreateDataset or CloneCursor made go again; with a client dataset's ways those of a file too }
+procedure TCustomBufDataset.CloseCursor;
+begin
+  inherited CloseCursor;
+  if not (FMadeFields or FClientRules and DefaultFields) then
+    Exit;
+  FMadeFields := False;
+  Fields.Clear;
 end;
 
 procedure TCustomBufDataset.DoBeforeClose;
 begin
   inherited DoBeforeClose;
-  if FFileName <> '' then
-    SaveToFile(FFileName, dfDefault);
+  if (FFileName <> '') and not FCloned then
+    SaveOnClose;
+end;
+
+procedure TCustomBufDataset.SaveOnClose;
+begin
+  SaveToFile(FFileName, dfDefault);
+end;
+
+function TCustomBufDataset.GetPacketParams: TStrings;
+begin
+  if FPacketParams = nil then
+    FPacketParams := TStringList.Create;
+  Result := FPacketParams;
 end;
 
 procedure TCustomBufDataset.BeforeRefreshOpenCursor;
@@ -137,7 +203,7 @@ procedure TCustomBufDataset.InternalRefresh;
 var
   Default: Boolean;
 begin
-  if FUpdates.Count > 0 then
+  if FStore.Updates.Count > 0 then
     DatabaseError(SErrApplyUpdBeforeRefresh, Self);
   FRefreshing := True;
   try
@@ -168,7 +234,10 @@ begin
   CheckInactive;
   if (Fields.Count = 0) or (FieldDefs.Count = 0) then
     if FieldDefs.Count > 0 then
-      CreateFields
+    begin
+      CreateFields;
+      FMadeFields := FClientRules;
+    end
     else if Fields.Count > 0 then
     begin
       InitFieldDefsFromFields;
@@ -178,8 +247,8 @@ begin
       raise Exception.Create(SErrNoFieldsDefined)
   else
     BindFields(True);
-  if FAutoIncValue < 0 then
-    FAutoIncValue := 1;
+  if FStore.AutoIncValue < 0 then
+    FStore.AutoIncValue := 1;
   Saved := FFileName;
   FFileName := '';
   try
@@ -403,7 +472,7 @@ begin
     FPacketReader := GetPacketReader(dfDefault, FFileStream);
   end;
   FieldDefs.Clear;
-  FPacketReader.LoadFieldDefs(FAutoIncValue);
+  FPacketReader.LoadFieldDefs(FStore.AutoIncValue);
   if DefaultFields then
     CreateFields
   else
@@ -420,7 +489,7 @@ var
 
   procedure ReadInto(Data: TRecordBuffer);
   begin
-    FillChar(Data^, FNullSize, 0);
+    FillChar(Data^, FStore.NullSize, 0);
     FFilterBuffer := Data;
     FPacketReader.RestoreRecord;
   end;
@@ -443,13 +512,13 @@ var
     I: Integer;
     D: TBufUpdate;
   begin
-    for I := FUpdates.Count - 1 downto 0 do
+    for I := FStore.Updates.Count - 1 downto 0 do
     begin
-      D := TBufUpdate(FUpdates[I]);
+      D := TBufUpdate(FStore.Updates[I]);
       if D.Order < Before then
       begin
         D.NextRec := Rec;
-        FUpdates.Delete(I);
+        FStore.Updates.Delete(I);
       end;
     end;
   end;
@@ -462,16 +531,16 @@ begin
   U := nil;
   if rsvDeleted in Row then
   begin
-    { FUpdates: the deleted ones whose next record hasn't come yet }
+    { FStore.Updates: the deleted ones whose next record hasn't come yet }
     SetNextOfDeleted(Order);
     NewUpdate(ukDelete);
     ReadInto(DataOf(Rec));
     U.OldValues := CopyOfData(DataOf(Rec));
-    FUpdates.Add(U);
+    FStore.Updates.Add(U);
     Exit;
   end;
-  LinkBefore(FDefaultIndex, Rec, nil);
-  Inc(FCount);
+  LinkBefore(FStore.DefaultIndex, Rec, nil);
+  Inc(FStore.Count);
   SetNextOfDeleted(MaxInt);
   if rsvOriginal in Row then
   begin
@@ -489,6 +558,7 @@ begin
   else if rsvInserted in Row then
     NewUpdate(ukInsert);
   ReadInto(DataOf(Rec));
+  Rec^.Status := FPacketReader.GetRowStatus;
 end;
 
 procedure TCustomBufDataset.LoadRecordsFromFile;
@@ -509,13 +579,13 @@ begin
     end;
   finally
     RestoreState(Saved);
-    FUpdates.Clear;
+    FStore.Updates.Clear;
     for I := 0 to Orders.Count - 1 do
       if Orders[I] <> nil then
-        FUpdates.Add(Orders[I]);
+        FStore.Updates.Add(Orders[I]);
     Orders.Free;
   end;
-  FAllFetched := True;
+  FStore.AllFetched := True;
   if FFileStream <> nil then
   begin
     FreeAndNil(FFileStream);
@@ -578,9 +648,9 @@ var
   Next: PBufRecord;
 begin
   Result := nil;
-  for I := 0 to FUpdates.Count - 1 do
+  for I := 0 to FStore.Updates.Count - 1 do
   begin
-    U := TBufUpdate(FUpdates[I]);
+    U := TBufUpdate(FStore.Updates[I]);
     U.Order := I;
     if U.Applied or (U.Kind <> ukDelete) then
       Continue;
@@ -605,28 +675,66 @@ var
   Saved: TDataSetState;
   Rec: PBufRecord;
   AtEnd: TBufUpdate;
+  Index: TBufDatasetIndex;
   I: Integer;
 begin
   FetchAll;
+  Index := FCurrentIndex;
+  if FClientRules then
+    Index := FStore.DefaultIndex;
   FPacketReader := AWriter;
   AtEnd := ChainDeleted;
   Saved := SetTempState(dsFilter);
   try
-    AWriter.StoreFieldDefs(FAutoIncValue);
-    Rec := FCurrentIndex.FFirst;
+    AWriter.StoreFieldDefs(FStore.AutoIncValue);
+    Rec := Index.FFirst;
     while Rec <> nil do
     begin
       StoreRecordOf(Rec);
-      Rec := LinkOf(Rec, FCurrentIndex)^.Next;
+      Rec := LinkOf(Rec, Index)^.Next;
     end;
     StoreDeleted(AtEnd);
     AWriter.FinalizeStoreRecords;
   finally
     RestoreState(Saved);
     FPacketReader := nil;
-    for I := 0 to FUpdates.Count - 1 do
-      if (TBufUpdate(FUpdates[I]).Kind = ukDelete) and (TBufUpdate(FUpdates[I]).NextRec <> nil) then
-        TBufUpdate(FUpdates[I]).NextRec^.Deleted := nil;
+    for I := 0 to FStore.Updates.Count - 1 do
+      if (TBufUpdate(FStore.Updates[I]).Kind = ukDelete) and (TBufUpdate(FStore.Updates[I]).NextRec <> nil) then
+        TBufUpdate(FStore.Updates[I]).NextRec^.Deleted := nil;
+  end;
+end;
+
+procedure TCustomBufDataset.GetDeltaPacket(AWriter: TDataPacketReader);
+var
+  Saved: TDataSetState;
+  U: TBufUpdate;
+  I: Integer;
+begin
+  FPacketReader := AWriter;
+  Saved := SetTempState(dsFilter);
+  try
+    AWriter.StoreFieldDefs(-1);
+    for I := 0 to FStore.Updates.Count - 1 do
+    begin
+      U := TBufUpdate(FStore.Updates[I]);
+      if U.Applied then
+        Continue;
+      case U.Kind of
+        ukInsert: StoreData(DataOf(U.Rec), [rsvInserted], I);
+        ukModify:
+          begin
+            StoreData(U.OldValues, [rsvOriginal], I);
+            StoreData(DataOf(U.Rec), [rsvUpdated], I);
+          end;
+      else
+        if U.OldValues <> nil then
+          StoreData(U.OldValues, [rsvDeleted], I);
+      end;
+    end;
+    AWriter.FinalizeStoreRecords;
+  finally
+    RestoreState(Saved);
+    FPacketReader := nil;
   end;
 end;
 
@@ -704,6 +812,11 @@ begin
   inherited Create;
   FDataSet := ADataSet;
   FStream := AStream;
+end;
+
+function TDataPacketReader.GetRowStatus: TUpdateStatus;
+begin
+  Result := usUnmodified;
 end;
 
 class function TDataPacketReader.RowStateToByte(const ARowState: TRowState): Byte;

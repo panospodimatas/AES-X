@@ -38,7 +38,7 @@ table: ESQLDatabaseError TSQLite3Connection : no such table: nothere 1 []
 empty: EDatabaseError SQL statement not set
 noselect: EDatabaseError Cannot open a non-select statement
 nodb: EDatabaseError Database not assigned!
-required: EDatabaseError  : Field name is required, but not supplied.
+required: EDatabaseError Field name is required, but not supplied.
 apply: EUpdateError An error occurred while applying the updates in a record: TSQLite3Connection : UNIQUE constraint failed: cust.id
 1
   [prepare] TQuerySQLStatement : select * from cust where id <= :top

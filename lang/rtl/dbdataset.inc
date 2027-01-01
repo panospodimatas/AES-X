@@ -26,6 +26,7 @@ begin
   Active := False;
   FFieldDefs.Free;
   FFieldList.Free;
+  FAggFields.Free;
   while FDataSources.Count > 0 do
     TDataSource(FDataSources.Last).DataSet := nil;
   FDataSources.Free;
@@ -1065,6 +1066,23 @@ end;
 function TDataSet.FindField(const FieldName: string): TField;
 begin
   Result := FFieldList.FindField(FieldName);
+  if (Result = nil) and (FAggFields <> nil) then
+    Result := FAggFields.FindField(FieldName);
+end;
+
+function TDataSet.GetAggFields: TFields;
+begin
+  if FAggFields = nil then
+  begin
+    FAggFields := FieldsClass.Create(Self);
+    FAggFields.FValidFieldKinds := [fkAggregate];
+  end;
+  Result := FAggFields;
+end;
+
+function TDataSet.GetAggregateValue(Field: TField): Variant;
+begin
+  Result := Null;
 end;
 
 function TDataSet.FieldByNumber(FieldNo: LongInt): TField;
@@ -1693,6 +1711,10 @@ begin
   for I := 0 to FFieldList.Count - 1 do
     if FFieldList[I].Owner = Root then
       Proc(FFieldList[I]);
+  if FAggFields <> nil then
+    for I := 0 to FAggFields.Count - 1 do
+      if FAggFields[I].Owner = Root then
+        Proc(FAggFields[I]);
 end;
 
 procedure TDataSet.SetChildOrder(Component: TComponent; Order: LongInt);
@@ -1752,7 +1774,6 @@ end;
 
 procedure TDataSet.PSEndTransaction(Commit: Boolean);
 begin
-  NoProvider;
 end;
 
 procedure TDataSet.PSExecute;
@@ -1797,25 +1818,21 @@ end;
 function TDataSet.PSGetKeyFields: string;
 begin
   Result := '';
-  NoProvider;
 end;
 
 function TDataSet.PSGetParams: TParams;
 begin
   Result := nil;
-  NoProvider;
 end;
 
 function TDataSet.PSGetQuoteChar: string;
 begin
   Result := '';
-  NoProvider;
 end;
 
 function TDataSet.PSGetTableName: string;
 begin
   Result := '';
-  NoProvider;
 end;
 
 function TDataSet.PSGetUpdateException(E: Exception; Prev: EUpdateError): EUpdateError;
@@ -1831,19 +1848,16 @@ end;
 function TDataSet.PSInTransaction: Boolean;
 begin
   Result := False;
-  NoProvider;
 end;
 
 function TDataSet.PSIsSQLBased: Boolean;
 begin
   Result := False;
-  NoProvider;
 end;
 
 function TDataSet.PSIsSQLSupported: Boolean;
 begin
   Result := False;
-  NoProvider;
 end;
 
 procedure TDataSet.PSReset;
@@ -1862,13 +1876,11 @@ end;
 
 procedure TDataSet.PSStartTransaction;
 begin
-  NoProvider;
 end;
 
 function TDataSet.PSUpdateRecord(UpdateKind: TUpdateKind; Delta: TDataSet): Boolean;
 begin
   Result := False;
-  NoProvider;
 end;
 
 { --- for R in DataSet --- }

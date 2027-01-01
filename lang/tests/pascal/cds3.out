@@ -1,0 +1,39 @@
+<?xml version="1.0" standalone="yes"?>  <DATAPACKET Version="2.0"><METADATA><FIELDS><FIELD attrname="Id" fieldtype="i4"/><FIELD attrname="Name" fieldtype="string" WIDTH="20"/><FIELD fieldname="a price" attrname="Field3" fieldtype="r8"/><FIELD attrname="D" fieldtype="dateTime"/><FIELD attrname="M" fieldtype="bin.hex" SUBTYPE="Text"/><FIELD attrname="B" fieldtype="bin.hex" SUBTYPE="Binary"/><FIELD attrname="C" fieldtype="r8" SUBTYPE="Money"/><FIELD attrname="T" fieldtype="boolean"/></FIELDS><PARAMS CHANGE_LOG="2 1 8 3 0 2 7 0 4"/></METADATA><ROWDATA><ROW RowState="1" Id="1" Name="n&lt;1&gt;&quot;&amp;&#233;" Field3="1.5" D="20270101T12:00:00000" M="memo&#13;&#10;1" B="YmluMQ==" C="2.25" T="TRUE"/><ROW RowState="8" Id="1" Name="changed" Field3="1.5" D="20270101T12:00:00000" M="memo&#13;&#10;1" B="YmluMQ==" C="2.25" T="TRUE"/><ROW RowState="2" Id="2" Name="n&lt;2&gt;&quot;&amp;&#233;" Field3="3" D="20270201T12:00:00000" M="memo&#13;&#10;2" B="YmluMg==" C="4.5" T="FALSE"/><ROW Id="3" Name="n&lt;3&gt;&quot;&amp;&#233;" Field3="4.5" D="20270301T12:00:00000" M="memo&#13;&#10;3" B="YmluMw==" C="6.75" T="TRUE"/><ROW Id="4" Name="n&lt;4&gt;&quot;&amp;&#233;" Field3="6" D="20270401T12:00:00000" M="memo&#13;&#10;4" B="YmluNA==" C="9" T="FALSE"/><ROW Id="5"/><ROW RowState="4" Id="9" Name="new"/></ROWDATA></DATAPACKET>
+
+1|changed|1.5|1/1/2027 12:00:00 PM|memo
+1|bin1|2.25|True|1
+3|n<3>"&é|4.5|3/1/2027 12:00:00 PM|memo
+3|bin3|6.75|True|0
+4|n<4>"&é|6|4/1/2027 12:00:00 PM|memo
+4|bin4|9|False|0
+5||||||||0
+9|new|||||||2
+3
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>  <DATRUE
+1|n<1>"&é|1.5|1/1/2027 12:00:00 PM|memo
+1|bin1|2.25|True|0
+2|n<2>"&é|3|2/1/2027 12:00:00 PM|memo
+2|bin2|4.5|False|0
+3|n<3>"&é|4.5|3/1/2027 12:00:00 PM|memo
+3|bin3|6.75|True|0
+4|n<4>"&é|6|4/1/2027 12:00:00 PM|memo
+4|bin4|9|False|0
+5||||||||0
+Name LIKE 'n<%': 3 4 
+Name not like 'n_3%': 1 4 5 9 
+Id in (1, 3, 9): 1 3 9 
+not (Id in (1, 3)): 4 5 9 
+Name is null: 5 
+Name is not null and Id > 3: 4 9 
+Name = NULL: 5 
+Name <> blank: 1 3 4 9 
+Month(D) = 3: 3 
+Year(D) = 2027 and Day(D) = 1: 1 3 4 
+Substring(Name, 1, 2) = 'ch': 1 
+Trim(Name) = 'new': 9 
+D < GetDate(): 1 5 9 
+Name like 5 ! LIKE cannot be used with a value of this type
+Id in 3 ! "(" missing in "Id in 3"
+5 is null ! Only a field can be compared with NULL
+Id is 5 ! "NULL" missing in "Id is 5"
+Id in (1, 'x') ! The comparison cannot be used with a value of this type

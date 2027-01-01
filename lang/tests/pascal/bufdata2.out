@@ -11,4 +11,4 @@ lookup 3 3
   2 9|9|null|
 TRUE TRUE
 EDatabaseError Field "Qty" error: "x" is not a valid integer
-EDatabaseError  : Field Id is required, but not supplied.
+EDatabaseError Field Id is required, but not supplied.

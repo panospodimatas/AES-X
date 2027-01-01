@@ -6,7 +6,11 @@ unit BufDataset;
   ApplyUpdates and MergeChangeLog.
 
   Files are Free Pascal's binary format 2.0. dfXML needs a reader of its own, as in Free Pascal
-  (RegisterDatapacketReader). }
+  (RegisterDatapacketReader; the units XMLDatapacketReader and DBClient have it).
+
+  Added here, for DBClient's TClientDataSet and with its names: keys and ranges on the current index
+  (FindKey, SetRange ...), UndoLastChange and SavePoint, StatusFilter, EmptyDataSet, and CloneCursor for
+  several datasets on the same records. }
 
 {$MODE DELPHI}
 {$H+}
@@ -44,6 +48,10 @@ type
     Update: TBufUpdate;
     { while it is saved: the deleted records that were before it }
     Deleted: TBufUpdate;
+    { the links of indexes that came later than there was room for }
+    More: Pointer;
+    { what it was in the change log that it came from as plain data }
+    Status: TUpdateStatus;
   end;
   PBufLink = ^TBufLink;
   TBufLink = record
@@ -63,6 +71,19 @@ type
     Applied: Boolean;
     Chain: TBufUpdate;
     Order: Integer;
+    { why it couldn't be applied }
+    Error: string;
+  end;
+
+  { One step that UndoLastChange takes back }
+  TBufUndo = class
+    Kind: TUpdateKind;
+    Rec: PBufRecord;
+    { the data before it }
+    Data: TRecordBuffer;
+    { whether there was a TBufUpdate before it already, and of what kind }
+    HadUpdate: Boolean;
+    HadKind: TUpdateKind;
   end;
 
   PBufBookmark = ^TBufBookmark;
@@ -83,7 +104,8 @@ type
   end;
   TBufCompares = array of TBufCompare;
 
-  TBufIndexKind = (itNormal, itDefault, itCustom);
+  TBufStore = class;
+  TBufIndexKind = (itNormal, itDefault, itCustom, itStatus);
   TBufDatasetIndex = class(TIndexDef)
   private
     FSlot: Integer;
@@ -93,11 +115,18 @@ type
     FReady, FNumbered: Boolean;
     FFirst, FLast: PBufRecord;
     FCompares: TBufCompares;
+    { the same as an array, when FListed }
+    FList: array of PBufRecord;
+    FListCount: Integer;
+    FListed: Boolean;
+    { the dataset that it is for, when it isn't for all }
+    FView: TCustomBufDataset;
   public
     destructor Destroy; override;
   end;
   TBufDatasetIndexDefs = class(TIndexDefs)
   private
+    FStore: TBufStore;
     function GetBufIndex(AIndex: Integer): TBufDatasetIndex;
   public
     constructor Create(ADataSet: TDataSet); override;
@@ -105,6 +134,47 @@ type
     function FindIndex(const IndexName: string): TBufDatasetIndex;
     property BufIndexDefs[AIndex: Integer]: TBufDatasetIndex read GetBufIndex;
   end;
+
+  { The records, with all that belongs to them; CloneCursor lets several datasets have one }
+  TBufStore = class
+    Views: TFPList;
+    Indexes: TBufDatasetIndexDefs;
+    DefaultIndex: TBufDatasetIndex;
+    Count: Integer;
+    AllFetched: Boolean;
+    { the parts of a record: links and all, null bits, null bits and data }
+    Slots, MoreSlots, HeaderSize, NullSize, RecordSize: Integer;
+    Positions: array of Integer;
+    { the field numbers of the blobs }
+    BlobFields: array of Integer;
+    Updates, Undo: TFPList;
+    LogChanges: Boolean;
+    { all TBlobBuffers, each at its OrgBufID }
+    Blobs: TFPList;
+    AutoIncValue: LongInt;
+    { another number after each change }
+    Stamp: Integer;
+    Names: Integer;
+    constructor Create(ADataSet: TCustomBufDataset);
+    destructor Destroy; override;
+  end;
+
+  { Where a record is among those with the same values in the index's first fields }
+  TGroupPosInd = (gbFirst, gbMiddle, gbLast);
+  TGroupPosInds = set of TGroupPosInd;
+  TBufEachProc = procedure of object;
+  { From ApplyRecUpdate: no other change is to be applied }
+  EUpdateAbort = class(EDatabaseError);
+
+  TBufKeyIndex = (kiLookup, kiRangeStart, kiRangeEnd, kiCurRangeStart, kiCurRangeEnd, kiSave);
+  TBufKey = record
+    Data: TRecordBuffer;
+    { how many of the index's fields count }
+    FieldCount: Integer;
+    Exclusive, Filled: Boolean;
+  end;
+  { What is to be done with a change that couldn't be applied }
+  TBufReconcile = (rcSkip, rcAbort, rcMerge, rcCorrect, rcCancel, rcRefresh);
 
   TRowStateValue = (rsvOriginal, rsvDeleted, rsvInserted, rsvUpdated);
   TRowState = set of TRowStateValue;
@@ -128,6 +198,8 @@ type
     { Whether there is another record }
     function GetCurrentRecord: Boolean; virtual; abstract;
     function GetRecordRowState(out AUpdOrder: Integer): TRowState; virtual; abstract;
+    { What UpdateStatus is for the record when it has no row state }
+    function GetRowStatus: TUpdateStatus; virtual;
     { The record into the dataset's current one }
     procedure RestoreRecord; virtual; abstract;
     procedure GotoNextRecord; virtual; abstract;
@@ -166,31 +238,90 @@ type
     FFileStream: TFileStream;
     FPacketReader: TDataPacketReader;
     FMaxIndexesCount: Integer;
-    FIndexes: TBufDatasetIndexDefs;
-    FDefaultIndex, FCurrentIndex: TBufDatasetIndex;
+    FStore: TBufStore;
+    FCurrentIndex: TBufDatasetIndex;
     FIndexFieldNames, FIndexName: string;
     { where the record being compared, filtered, read or written is }
     FFilterBuffer: TRecordBuffer;
-    FCount: Integer;
-    FReadOnly, FOpen, FAllFetched, FRefreshing, FManualMerge: Boolean;
+    FReadOnly, FOpen, FRefreshing, FManualMerge: Boolean;
     FSavedState: TDataSetState;
     FPacketRecords: Integer;
-    { the parts of a record: links and all, null bits, null bits and data }
-    FSlots, FHeaderSize, FNullSize, FRecordSize: Integer;
-    FPositions: array of Integer;
-    { the field numbers of the blobs }
-    FBlobFields: array of Integer;
     { the current index's current record; or before the first one or after the last }
     FCursor: PBufRecord;
     FPlace: (bpBefore, bpRecord, bpAfter);
-    FUpdates: TFPList;
-    { all TBlobBuffers, each at its OrgBufID, and those the present edit made }
-    FBlobs, FEditBlobs: TFPList;
-    FAutoIncValue: LongInt;
+    { the TBlobBuffers that the present edit made }
+    FEditBlobs: TFPList;
     FAutoIncField: TAutoIncField;
     FParser: TBufDatasetParser;
     FOnUpdateError: TResolverErrorEvent;
+    { TClientDataSet's ways where they differ }
+    FClientRules: Boolean;
+    FCloned, FMadeFields: Boolean;
+    FKeys: array[TBufKeyIndex] of TBufKey;
+    FKeyIndex: TBufKeyIndex;
+    FRangeOn: Boolean;
+    FSeenIndex: TBufDatasetIndex;
+    FSeenStamp, FSeenCount, FSeenChanges: Integer;
+    FStatusFilter: TUpdateStatusSet;
+    FStatusIndex, FStatusOrder: TBufDatasetIndex;
+    FKeep: PBufRecord;
+    FPacketParams: TStrings;
+    { several datasets on the same records }
+    procedure LeaveStore;
+    procedure BeforeChange(Rec: PBufRecord; Going: Boolean);
+    procedure AfterChange;
+    function OwnName(const S: string): string;
+    function CustomIndex: TBufDatasetIndex;
+    { indexes }
+    function UnusedSlot: Integer;
+    procedure AddSlots(Count: Integer);
+    procedure ListRecords(Index: TBufDatasetIndex);
+    function CountBefore(Key: TRecordBuffer; N: Integer; AndEqual: Boolean): Integer;
+    procedure CheckUnique(Data: TRecordBuffer; Rec: PBufRecord);
+    { ranges }
+    function RangePlace(Rec: PBufRecord): Integer;
+    function RangeFirst: PBufRecord;
+    function RangeLast: PBufRecord;
+    function IsSeen(Rec: PBufRecord): Boolean;
+    procedure NumberSeen;
+    procedure ForgetSeen;
+    function ShowsSome: Boolean;
+    { keys }
+    procedure NeedKeys;
+    procedure FreeKeys;
+    procedure CheckIndexed;
+    procedure CopyKey(Source, Dest: TBufKeyIndex);
+    procedure EditKeyBuffer(K: TBufKeyIndex; Clear: Boolean);
+    procedure PostKey(Keep: Boolean);
+    procedure FillKey(K: TBufKeyIndex; const Values: array of const);
+    function SeekKey(Nearest: Boolean): Boolean;
+    function GetKeyExclusive: Boolean;
+    procedure SetKeyExclusive(Value: Boolean);
+    function GetKeyFieldCount: Integer;
+    procedure SetKeyFieldCount(Value: Integer);
+    function GetIndexFieldCount: Integer;
+    function GetIndexField(I: Integer): TField;
+    { the change log }
+    procedure BuildStatusIndex;
+    function StatusOf(Rec: PBufRecord): TUpdateStatus;
+    procedure SetStatusFilter(Value: TUpdateStatusSet);
+    procedure AddUndo(Kind: TUpdateKind; Rec: PBufRecord; Data: TRecordBuffer);
+    procedure ClearUndo(Rec: PBufRecord);
+    procedure ForgetNext(Rec, Next: PBufRecord);
+    procedure DropUpdate(U: TBufUpdate);
+    function UndoStep: PBufRecord;
+    function TakeBack(U: TBufUpdate): PBufRecord;
+    function GetSavePoint: Integer;
+    procedure SetSavePoint(Value: Integer);
+    procedure SetLogChanges(Value: Boolean);
+    function GetLogChanges: Boolean;
+    procedure MergeUpdate(U: TBufUpdate);
+    procedure ShowRecord(Rec: PBufRecord);
+    function Reconcile(U: TBufUpdate): Boolean;
+    function GetPacketParams: TStrings;
     { records }
+    procedure FreeRecord(Rec: PBufRecord);
+    procedure FreeAllBlobs;
     function FieldSize(Def: TFieldDef): Integer;
     procedure CalcRecordSize;
     function NewRecord: PBufRecord;
@@ -213,7 +344,8 @@ type
     procedure InitDefaultIndexes;
     procedure SetUpIndex(Index: TBufDatasetIndex);
     function MakeCompare(AField: TField): TBufCompare;
-    function CompareData(const C: TBufCompares; A, B: TRecordBuffer): Integer;
+    { by all of C's fields, or the first Count }
+    function CompareData(const C: TBufCompares; A, B: TRecordBuffer; Count: Integer = -1): Integer;
     function IsKept(Index: TBufDatasetIndex): Boolean;
     procedure LinkBefore(Index: TBufDatasetIndex; Rec, Before: PBufRecord);
     procedure Unlink(Index: TBufDatasetIndex; Rec: PBufRecord);
@@ -247,7 +379,7 @@ type
     procedure StoreRecordOf(Rec: PBufRecord);
     function ChainDeleted: TBufUpdate;
     procedure ParseFilter(const AFilter: string);
-    function FindKey(const KeyFields: string; const KeyValues: Variant; Options: TLocateOptions): PBufRecord;
+    function FindRecordWith(const KeyFields: string; const KeyValues: Variant; Options: TLocateOptions): PBufRecord;
     function KeyMatches(Rec: PBufRecord; const C: TBufCompares; Key, Buffer: TRecordBuffer): Boolean;
     { properties }
     function GetBufUniDirectional: Boolean;
@@ -320,6 +452,28 @@ type
     function DoLocate(const KeyFields: string; const KeyValues: Variant; Options: TLocateOptions;
       DoEvents: Boolean): Boolean;
     property Refreshing: Boolean read FRefreshing;
+    property ClientRules: Boolean read FClientRules write FClientRules;
+    { The records whose values of the current index's first fields are those of the master's }
+    procedure SetLinkRange(MasterFields: TList);
+    procedure EndLinkRange;
+    { Each change to ApplyRecUpdate, all or none of them; the result: how many had errors }
+    function ApplyChanges(MaxErrors: Integer): Integer;
+    procedure ApplyStart; virtual;
+    { What ApplyRecUpdate has changed in the record stays }
+    procedure KeepShownRecord;
+    procedure ApplyFinish(Commit: Boolean); virtual;
+    function OnReconcileUpdate(E: EUpdateError; Kind: TUpdateKind): TBufReconcile; virtual;
+    { The changes alone, each record as it was and as it is }
+    procedure GetDeltaPacket(AWriter: TDataPacketReader);
+    procedure SaveOnClose; virtual;
+    { Whether FileName is to be read now }
+    function LoadsFile: Boolean; virtual;
+    procedure CloseCursor; override;
+    { Proc for each record that is seen, its fields having their values. Level: only those with the same values
+      as the current one in so many of the index's first fields }
+    procedure EachRecord(Level: Integer; Proc: TBufEachProc);
+    { Another number when other records are to be seen }
+    function SeenVersion: Int64;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -354,6 +508,41 @@ type
     function BookmarkValid(ABookmark: TBookmark): Boolean; override;
     function CompareBookmarks(Bookmark1, Bookmark2: TBookmark): LongInt; override;
     procedure CopyFromDataset(DataSet: TDataSet; CopyData: Boolean = True);
+    procedure Post; override;
+    procedure Cancel; override;
+    { The records of Source, seen on their own: what one changes, the other has }
+    procedure CloneCursor(Source: TCustomBufDataset; Reset: Boolean; KeepSettings: Boolean = False); virtual;
+    procedure DeleteIndex(const AName: string);
+    function GetGroupState(Level: Integer): TGroupPosInds;
+    { On the current index: the record with these values in its first fields }
+    function FindKey(const KeyValues: array of const): Boolean;
+    procedure FindNearest(const KeyValues: array of const);
+    { The fields are the key's until GotoKey, GotoNearest, Post or Cancel }
+    procedure SetKey;
+    procedure EditKey;
+    function GotoKey: Boolean;
+    procedure GotoNearest;
+    { Only the records from Start to End }
+    procedure SetRange(const StartValues, EndValues: array of const);
+    procedure SetRangeStart;
+    procedure SetRangeEnd;
+    procedure EditRangeStart;
+    procedure EditRangeEnd;
+    procedure ApplyRange;
+    procedure CancelRange;
+    function UndoLastChange(FollowChange: Boolean): Boolean;
+    procedure EmptyDataSet;
+    { How many steps there are to undo; setting it goes back to where there were so many }
+    property SavePoint: Integer read GetSavePoint write SetSavePoint;
+    property LogChanges: Boolean read GetLogChanges write SetLogChanges;
+    { Only the records with one of these states, those deleted too; [] is all that there are now }
+    property StatusFilter: TUpdateStatusSet read FStatusFilter write SetStatusFilter;
+    property KeyExclusive: Boolean read GetKeyExclusive write SetKeyExclusive;
+    property KeyFieldCount: Integer read GetKeyFieldCount write SetKeyFieldCount;
+    property IndexFieldCount: Integer read GetIndexFieldCount;
+    property IndexFields[I: Integer]: TField read GetIndexField;
+    { Values that are saved with the records (only in XML) }
+    property PacketParams: TStrings read GetPacketParams;
     property ChangeCount: Integer read GetChangeCount;
     property MaxIndexesCount: Integer read FMaxIndexesCount write SetMaxIndexesCount default 2;
     property ReadOnly: Boolean read FReadOnly write SetReadOnly default False;
@@ -413,6 +602,8 @@ const
   SDefaultIndex = 'DEFAULT_ORDER';
   SCustomIndex = 'CUSTOM_ORDER';
   SDesc = ' DESC';
+  SKeyViolation = 'Key violation.';
+  STooManyLinks = 'MasterFields has more fields than the index';
 
 type
   TPacketReaderEntry = record
@@ -465,6 +656,7 @@ end;
 {$I bufindexes.inc}
 {$I bufupdates.inc}
 {$I bufpackets.inc}
+{$I bufkeys.inc}
 
 initialization
 

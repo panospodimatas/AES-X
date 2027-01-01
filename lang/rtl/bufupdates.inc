@@ -23,14 +23,20 @@ var
   U: TBufUpdate;
 begin
   inherited InternalPost;
-  KeepEditBlobs;
   Mark := BookmarkOf(ActiveBuffer);
+  Rec := nil;
+  if State <> dsInsert then
+    Rec := Mark^.BookmarkData;
+  if FClientRules then
+    CheckUnique(ActiveBuffer, Rec);
+  KeepEditBlobs;
+  BeforeChange(Rec, False);
   if State = dsInsert then
   begin
     if FAutoIncField <> nil then
     begin
-      FAutoIncField.AsInteger := FAutoIncValue;
-      Inc(FAutoIncValue);
+      FAutoIncField.AsInteger := FStore.AutoIncValue;
+      Inc(FStore.AutoIncValue);
     end;
     Rec := NewRecord;
     if Mark^.BookmarkFlag = bfEOF then
@@ -39,9 +45,11 @@ begin
       InsertIntoIndexes(Rec, Mark^.BookmarkData);
     Mark^.BookmarkData := Rec;
     Mark^.BookmarkFlag := bfInserted;
+    if FClientRules and FStore.LogChanges then
+      AddUndo(ukInsert, Rec, nil);
   end
-  else
-    Rec := Mark^.BookmarkData;
+  else if FClientRules and FStore.LogChanges then
+    AddUndo(ukModify, Rec, CopyOfData(DataOf(Rec)));
   FCursor := Rec;
   FPlace := bpRecord;
   U := Pending(Rec);
@@ -56,12 +64,16 @@ begin
       U.OldValues := CopyOfData(DataOf(Rec));
     end;
     Rec^.Update := U;
-    FUpdates.Add(U);
+    FStore.Updates.Add(U);
   end
-  else
+  else if not FClientRules then
+    { with them UndoLastChange may still want these }
     FreeBlobs(DataOf(Rec), ActiveBuffer, U.OldValues);
-  Move(ActiveBuffer^, DataOf(Rec)^, FRecordSize);
+  Move(ActiveBuffer^, DataOf(Rec)^, FStore.RecordSize);
   ReorderInIndexes(Rec);
+  if not FStore.LogChanges then
+    MergeUpdate(U);
+  AfterChange;
 end;
 
 procedure TCustomBufDataset.InternalCancel;
@@ -85,43 +97,42 @@ begin
   InternalSetToRecord(ActiveBuffer);
   Rec := FCursor;
   U := Pending(Rec);
+  if (U <> nil) and (U.Kind = ukDelete) then
+    Exit;
+  BeforeChange(Rec, True);
+  if FClientRules and FStore.LogChanges then
+    AddUndo(ukDelete, Rec, nil);
   if U = nil then
   begin
     U := TBufUpdate.Create;
     U.Rec := Rec;
     U.OldValues := CopyOfData(DataOf(Rec));
-    FUpdates.Add(U);
+    FStore.Updates.Add(U);
     Rec^.Update := U;
   end;
   U.Kind := ukDelete;
-  U.NextRec := LinkOf(Rec, FDefaultIndex)^.Next;
+  U.NextRec := LinkOf(Rec, FStore.DefaultIndex)^.Next;
   RemoveFromIndexes(Rec);
+  if not FStore.LogChanges then
+    MergeUpdate(U);
+  AfterChange;
 end;
 
 function TCustomBufDataset.GetChangeCount: Integer;
 begin
-  Result := FUpdates.Count;
+  Result := FStore.Updates.Count;
 end;
 
 function TCustomBufDataset.UpdateStatus: TUpdateStatus;
 var
   Rec: PBufRecord;
-  U: TBufUpdate;
 begin
   Result := usUnmodified;
   if not FOpen then
     Exit;
   Rec := BookmarkOf(ActiveBuffer)^.BookmarkData;
-  if Rec = nil then
-    Exit;
-  U := Pending(Rec);
-  if U <> nil then
-    case U.Kind of
-      ukModify: Result := usModified;
-      ukInsert: Result := usInserted;
-    else
-      Result := usDeleted;
-    end;
+  if Rec <> nil then
+    Result := StatusOf(Rec);
 end;
 
 { --- taking back --- }
@@ -139,20 +150,20 @@ begin
     ukModify:
       begin
         FreeBlobs(DataOf(Rec), U.OldValues, nil);
-        Move(U.OldValues^, DataOf(Rec)^, FRecordSize);
+        Move(U.OldValues^, DataOf(Rec)^, FStore.RecordSize);
         ReorderInIndexes(Rec);
       end;
     ukInsert:
       begin
         RemoveFromIndexes(Rec);
         FreeBlobs(DataOf(Rec), nil, nil);
-        FreeMem(Rec);
+        FreeRecord(Rec);
       end;
   else
     if U.OldValues <> nil then
     begin
       FreeBlobs(DataOf(Rec), U.OldValues, nil);
-      Move(U.OldValues^, DataOf(Rec)^, FRecordSize);
+      Move(U.OldValues^, DataOf(Rec)^, FStore.RecordSize);
       InsertIntoIndexes(Rec, StillThere(U.NextRec));
       ReorderInIndexes(Rec);
     end
@@ -172,28 +183,51 @@ var
   U: TBufUpdate;
 begin
   CheckBrowseMode;
-  if FUpdates.Count = 0 then
+  StatusFilter := [];
+  if FStore.Updates.Count = 0 then
     Exit;
   UpdateCursorPos;
-  for I := FUpdates.Count - 1 downto 0 do
-    CancelUpdate(TBufUpdate(FUpdates[I]));
+  BeforeChange(nil, True);
+  ClearUndo(nil);
+  for I := FStore.Updates.Count - 1 downto 0 do
+    CancelUpdate(TBufUpdate(FStore.Updates[I]));
   { the deleted ones that weren't put back }
-  for I := FUpdates.Count - 1 downto 0 do
+  for I := FStore.Updates.Count - 1 downto 0 do
   begin
-    U := TBufUpdate(FUpdates[I]);
+    U := TBufUpdate(FStore.Updates[I]);
     if (U.Kind = ukDelete) and (U.Applied or (U.Rec^.Update = U)) then
-      FreeMem(U.Rec);
+      FreeRecord(U.Rec);
     U.Free;
   end;
-  FUpdates.Clear;
+  FStore.Updates.Clear;
+  AfterChange;
+  CursorPosChanged;
   Resync([]);
+end;
+
+{ One change back; the record, nil when there is none any more }
+function TCustomBufDataset.TakeBack(U: TBufUpdate): PBufRecord;
+begin
+  Result := U.Rec;
+  ClearUndo(Result);
+  if U.Kind = ukInsert then
+    ForgetNext(Result, LinkOf(Result, FStore.DefaultIndex)^.Next);
+  CancelUpdate(U);
+  FStore.Updates.Remove(U);
+  if U.Kind = ukInsert then
+    Result := nil
+  else if (U.Kind = ukDelete) and (Result^.Update = U) then
+  begin
+    ForgetNext(Result, U.NextRec);
+    FreeRecord(Result);
+    Result := nil;
+  end;
+  U.Free;
 end;
 
 procedure TCustomBufDataset.RevertRecord;
 var
-  U, Other: TBufUpdate;
-  Next: PBufRecord;
-  I: Integer;
+  U: TBufUpdate;
 begin
   CheckBrowseMode;
   if IsEmpty then
@@ -202,19 +236,10 @@ begin
   U := Pending(FCursor);
   if U = nil then
     Exit;
-  if U.Kind = ukInsert then
-  begin
-    Next := LinkOf(U.Rec, FDefaultIndex)^.Next;
-    for I := 0 to FUpdates.Count - 1 do
-    begin
-      Other := TBufUpdate(FUpdates[I]);
-      if (Other.Kind = ukDelete) and (Other.NextRec = U.Rec) then
-        Other.NextRec := Next;
-    end;
-  end;
-  CancelUpdate(U);
-  FUpdates.Remove(U);
-  U.Free;
+  BeforeChange(FCursor, U.Kind = ukInsert);
+  TakeBack(U);
+  AfterChange;
+  CursorPosChanged;
   Resync([]);
 end;
 
@@ -299,6 +324,7 @@ var
   Response: TResolverResponse;
 begin
   CheckBrowseMode;
+  StatusFilter := [];
   UpdateCursorPos;
   Cursor := FCursor;
   Failed := 0;
@@ -306,9 +332,9 @@ begin
   I := 0;
   DisableControls;
   try
-    while (I < FUpdates.Count) and (Response <> rrAbort) do
+    while (I < FStore.Updates.Count) and (Response <> rrAbort) do
     begin
-      Response := ApplyOne(TBufUpdate(FUpdates[I]), MaxErrors, Failed);
+      Response := ApplyOne(TBufUpdate(FStore.Updates[I]), MaxErrors, Failed);
       Inc(I);
     end;
   finally
@@ -329,23 +355,27 @@ var
   I: Integer;
   U: TBufUpdate;
 begin
-  for I := 0 to FUpdates.Count - 1 do
+  if FStatusFilter <> [] then
+    StatusFilter := [];
+  ClearUndo(nil);
+  Inc(FStore.Stamp);
+  for I := 0 to FStore.Updates.Count - 1 do
   begin
-    U := TBufUpdate(FUpdates[I]);
+    U := TBufUpdate(FStore.Updates[I]);
     if U.Rec^.Update = U then
       U.Rec^.Update := nil;
     FreeBlobs(U.OldValues, DataOf(U.Rec), nil);
   end;
-  for I := 0 to FUpdates.Count - 1 do
+  for I := 0 to FStore.Updates.Count - 1 do
   begin
-    U := TBufUpdate(FUpdates[I]);
+    U := TBufUpdate(FStore.Updates[I]);
     if U.Kind = ukDelete then
     begin
       FreeBlobs(DataOf(U.Rec), nil, nil);
-      FreeMem(U.Rec);
+      FreeRecord(U.Rec);
     end;
     FreeRecordBuffer(U.OldValues);
     U.Free;
   end;
-  FUpdates.Clear;
+  FStore.Updates.Clear;
 end;

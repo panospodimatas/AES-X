@@ -52,6 +52,11 @@ begin
   Result := -1;
 end;
 
+procedure TDefCollection.SetDataSet(ADataSet: TDataSet);
+begin
+  FDataSet := ADataSet;
+end;
+
 function TDefCollection.Find(const AName: string): TNamedItem;
 var
   I: Integer;
@@ -1396,12 +1401,18 @@ begin
   if FDataSet <> nil then
   begin
     FDataSet.CheckInactive;
-    FDataSet.FFieldList.Remove(Self);
+    if FFieldKind = fkAggregate then
+      FDataSet.AggFields.Remove(Self)
+    else
+      FDataSet.FFieldList.Remove(Self);
   end;
   if AValue <> nil then
   begin
     AValue.CheckInactive;
-    AValue.FFieldList.Add(Self);
+    if FFieldKind = fkAggregate then
+      AValue.AggFields.Add(Self)
+    else
+      AValue.FFieldList.Add(Self);
   end;
   FDataSet := AValue;
 end;
@@ -3183,6 +3194,113 @@ begin
 end;
 
 { --- Variants: a pointer to one is what the dataset gets and gives --- }
+
+constructor TAggregateField.Create(AOwner: TComponent);
+begin
+  inherited Create(AOwner);
+  FFieldKind := fkAggregate;
+  FVisible := False;
+  FPrecision := 15;
+  FAlignment := taRightJustify;
+end;
+
+procedure TAggregateField.SetActive(AValue: Boolean);
+begin
+  FActive := AValue;
+  PropertyChanged(False);
+end;
+
+procedure TAggregateField.SetCurrency(AValue: Boolean);
+begin
+  FCurrency := AValue;
+  PropertyChanged(False);
+end;
+
+procedure TAggregateField.SetDisplayFormat(const AValue: string);
+begin
+  FDisplayFormat := AValue;
+  PropertyChanged(False);
+end;
+
+procedure TAggregateField.SetExpression(const AValue: string);
+begin
+  FExpression := AValue;
+  PropertyChanged(False);
+end;
+
+function TAggregateField.GetAsVariant: Variant;
+begin
+  Result := Null;
+  if FActive and (FDataSet <> nil) and FDataSet.Active then
+    Result := FDataSet.GetAggregateValue(Self);
+end;
+
+function TAggregateField.GetIsNull: Boolean;
+begin
+  Result := VarIsNull(GetAsVariant);
+end;
+
+function TAggregateField.GetCanModify: Boolean;
+begin
+  Result := False;
+end;
+
+function TAggregateField.GetAsBoolean: Boolean;
+begin
+  Result := GetAsFloat <> 0;
+end;
+
+function TAggregateField.GetAsDateTime: TDateTime;
+begin
+  Result := GetAsFloat;
+end;
+
+function TAggregateField.GetAsFloat: Double;
+var
+  V: Variant;
+begin
+  Result := 0;
+  V := GetAsVariant;
+  if not VarIsNull(V) then
+    Result := V;
+end;
+
+function TAggregateField.GetAsInteger: LongInt;
+begin
+  Result := Round(GetAsFloat);
+end;
+
+function TAggregateField.GetAsString: string;
+begin
+  GetText(Result, False);
+end;
+
+procedure TAggregateField.GetText(var AText: string; ADisplayText: Boolean);
+var
+  V: Variant;
+begin
+  AText := '';
+  V := GetAsVariant;
+  if VarIsNull(V) then
+    Exit;
+  if VarType(V) = varDate then
+  begin
+    if ADisplayText and (FDisplayFormat <> '') then
+      AText := FormatDateTime(FDisplayFormat, V)
+    else
+      AText := DateTimeToStr(V);
+  end
+  else if VarIsStr(V) then
+    AText := V
+  else if ADisplayText and (FDisplayFormat <> '') then
+    AText := FormatFloat(FDisplayFormat, V)
+  else if FCurrency and ADisplayText then
+    AText := FloatToStrF(V, ffCurrency, FPrecision, FormatSettings.CurrencyDecimals)
+  else if FCurrency then
+    AText := FloatToStrF(V, ffFixed, FPrecision, FormatSettings.CurrencyDecimals)
+  else
+    AText := FloatToStrF(V, ffGeneral, FPrecision, 0);
+end;
 
 constructor TVariantField.Create(AOwner: TComponent);
 begin

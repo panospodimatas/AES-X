@@ -30,58 +30,69 @@ procedure TCustomBufDataset.CalcRecordSize;
 var
   I, Size: Integer;
 begin
-  FSlots := FMaxIndexesCount;
-  FHeaderSize := Aligned(Aligned(SizeOf(TBufRecord), 8) + FSlots * SizeOf(TBufLink), 8);
-  FNullSize := (FieldDefs.Count + 7) div 8;
-  FRecordSize := FNullSize;
-  SetLength(FPositions, FieldDefs.Count);
-  FBlobFields := nil;
+  FStore.Slots := FMaxIndexesCount;
+  FStore.HeaderSize := Aligned(Aligned(SizeOf(TBufRecord), 8) + FStore.Slots * SizeOf(TBufLink), 8);
+  FStore.NullSize := (FieldDefs.Count + 7) div 8;
+  FStore.RecordSize := FStore.NullSize;
+  SetLength(FStore.Positions, FieldDefs.Count);
+  FStore.BlobFields := nil;
   for I := 0 to FieldDefs.Count - 1 do
   begin
     Size := FieldSize(FieldDefs[I]);
     { numbers and pointers where this CPU can read them }
     if Size >= 8 then
-      FRecordSize := Aligned(FRecordSize, 8)
+      FStore.RecordSize := Aligned(FStore.RecordSize, 8)
     else
-      FRecordSize := Aligned(FRecordSize, 4);
-    FPositions[I] := FRecordSize;
-    Inc(FRecordSize, Size);
+      FStore.RecordSize := Aligned(FStore.RecordSize, 4);
+    FStore.Positions[I] := FStore.RecordSize;
+    Inc(FStore.RecordSize, Size);
     if FieldDefs[I].DataType in ftBlobTypes then
     begin
-      SetLength(FBlobFields, Length(FBlobFields) + 1);
-      FBlobFields[High(FBlobFields)] := I;
+      SetLength(FStore.BlobFields, Length(FStore.BlobFields) + 1);
+      FStore.BlobFields[High(FStore.BlobFields)] := I;
     end;
   end;
-  FRecordSize := Aligned(FRecordSize, 8);
+  FStore.RecordSize := Aligned(FStore.RecordSize, 8);
 end;
 
 function TCustomBufDataset.DataOf(Rec: PBufRecord): TRecordBuffer;
 begin
-  Result := TRecordBuffer(Rec) + FHeaderSize;
+  Result := TRecordBuffer(Rec) + FStore.HeaderSize;
 end;
 
 function TCustomBufDataset.LinkOf(Rec: PBufRecord; Index: TBufDatasetIndex): PBufLink;
 begin
+  if Index.FSlot >= FStore.Slots then
+    Exit(PBufLink(TRecordBuffer(Rec^.More) + (Index.FSlot - FStore.Slots) * SizeOf(TBufLink)));
   Result := PBufLink(TRecordBuffer(Rec) + (SizeOf(TBufRecord) + 7) div 8 * 8 + Index.FSlot * SizeOf(TBufLink));
 end;
 
 { A record without any data: all null }
 function TCustomBufDataset.NewRecord: PBufRecord;
 begin
-  Result := AllocMem(FHeaderSize + FRecordSize);
-  FillChar(DataOf(Result)^, FNullSize, 255);
+  Result := AllocMem(FStore.HeaderSize + FStore.RecordSize);
+  FillChar(DataOf(Result)^, FStore.NullSize, 255);
+  if FStore.MoreSlots > 0 then
+    Result^.More := AllocMem(FStore.MoreSlots * SizeOf(TBufLink));
+end;
+
+procedure TCustomBufDataset.FreeRecord(Rec: PBufRecord);
+begin
+  if Rec^.More <> nil then
+    FreeMem(Rec^.More);
+  FreeMem(Rec);
 end;
 
 function TCustomBufDataset.CopyOfData(Data: TRecordBuffer): TRecordBuffer;
 begin
-  GetMem(Result, FRecordSize);
-  Move(Data^, Result^, FRecordSize);
+  GetMem(Result, FStore.RecordSize);
+  Move(Data^, Result^, FStore.RecordSize);
 end;
 
 { The dataset's buffers: a record's data, a TBufBookmark, the calculated fields }
 function TCustomBufDataset.AllocRecordBuffer: TRecordBuffer;
 begin
-  Result := AllocMem(FRecordSize + BookmarkSize + CalcFieldsSize);
+  Result := AllocMem(FStore.RecordSize + BookmarkSize + CalcFieldsSize);
   InitRecord(Result);
 end;
 
@@ -94,13 +105,13 @@ end;
 
 function TCustomBufDataset.GetRecordSize: Word;
 begin
-  Result := FRecordSize + BookmarkSize;
+  Result := FStore.RecordSize + BookmarkSize;
 end;
 
 procedure TCustomBufDataset.InternalInitRecord(Buffer: TRecordBuffer);
 begin
-  FillChar(Buffer^, FRecordSize, 0);
-  FillChar(Buffer^, FNullSize, 255);
+  FillChar(Buffer^, FStore.RecordSize, 0);
+  FillChar(Buffer^, FStore.NullSize, 255);
 end;
 
 procedure TCustomBufDataset.ClearCalcFields(Buffer: TRecordBuffer);
@@ -111,14 +122,14 @@ end;
 
 function TCustomBufDataset.BookmarkOf(Buffer: TRecordBuffer): PBufBookmark;
 begin
-  Result := PBufBookmark(Buffer + FRecordSize);
+  Result := PBufBookmark(Buffer + FStore.RecordSize);
 end;
 
 procedure TCustomBufDataset.RecordToBuffer(Rec: PBufRecord; Buffer: TRecordBuffer);
 var
   B: PBufBookmark;
 begin
-  Move(DataOf(Rec)^, Buffer^, FRecordSize);
+  Move(DataOf(Rec)^, Buffer^, FStore.RecordSize);
   B := BookmarkOf(Buffer);
   B^.BookmarkData := Rec;
   B^.BookmarkFlag := bfCurrent;
@@ -127,10 +138,21 @@ end;
 
 function TCustomBufDataset.GetRecordCount: LongInt;
 begin
-  if Active then
-    Result := FCount
-  else
-    Result := 0;
+  Result := 0;
+  if not Active then
+    Exit;
+  if ShowsSome then
+  begin
+    NumberSeen;
+    Exit(FSeenCount);
+  end;
+  Result := FStore.Count;
+end;
+
+{ TClientDataSet counts only the records that are to be seen }
+function TCustomBufDataset.ShowsSome: Boolean;
+begin
+  Result := FRangeOn or (FStatusFilter <> []) or FClientRules and Filtered;
 end;
 
 function TCustomBufDataset.IsCursorOpen: Boolean;
@@ -146,6 +168,7 @@ begin
     dsFilter: Result := FFilterBuffer;
     dsCalcFields: Result := CalcBuffer;
     dsRefreshFields: Result := DataOf(FCursor);
+    dsSetKey: Result := FKeys[FKeyIndex].Data;
   else
     Result := ActiveBuffer;
   end;
@@ -191,9 +214,9 @@ begin
     if Buffer = nil then
       Exit;
     if Field.IsBlob then
-      Move((Data + FPositions[I])^, Buffer^, SizeOf(TBufBlobField))
+      Move((Data + FStore.Positions[I])^, Buffer^, SizeOf(TBufBlobField))
     else
-      Move((Data + FPositions[I])^, Buffer^, Field.DataSize);
+      Move((Data + FStore.Positions[I])^, Buffer^, Field.DataSize);
     Exit;
   end;
   Data := Data + RecordSize + Field.Offset;
@@ -225,9 +248,9 @@ begin
     SetNull(Data, I, Buffer = nil);
     if Buffer <> nil then
       if Field.IsBlob then
-        Move(Buffer^, (Data + FPositions[I])^, SizeOf(TBufBlobField))
+        Move(Buffer^, (Data + FStore.Positions[I])^, SizeOf(TBufBlobField))
       else
-        Move(Buffer^, (Data + FPositions[I])^, Field.DataSize);
+        Move(Buffer^, (Data + FStore.Positions[I])^, Field.DataSize);
   end
   else
   begin
@@ -247,11 +270,11 @@ end;
 
 { --- blobs --- }
 
-{ FBlobs has all of them; a record's belong to the record }
+{ FStore.Blobs has all of them; a record's belong to the record }
 function TCustomBufDataset.GetNewBlobBuffer: PBlobBuffer;
 begin
   Result := AllocMem(SizeOf(TBlobBuffer));
-  Result^.OrgBufID := FBlobs.Add(Result);
+  Result^.OrgBufID := FStore.Blobs.Add(Result);
 end;
 
 function TCustomBufDataset.GetNewWriteBlobBuffer: PBlobBuffer;
@@ -268,12 +291,12 @@ begin
   if ABlobBuffer = nil then
     Exit;
   I := ABlobBuffer^.OrgBufID;
-  if (I >= 0) and (I < FBlobs.Count) and (FBlobs[I] = Pointer(ABlobBuffer)) then
+  if (I >= 0) and (I < FStore.Blobs.Count) and (FStore.Blobs[I] = Pointer(ABlobBuffer)) then
   begin
-    Last := PBlobBuffer(FBlobs[FBlobs.Count - 1]);
+    Last := PBlobBuffer(FStore.Blobs[FStore.Blobs.Count - 1]);
     Last^.OrgBufID := I;
-    FBlobs[I] := Last;
-    FBlobs.Delete(FBlobs.Count - 1);
+    FStore.Blobs[I] := Last;
+    FStore.Blobs.Delete(FStore.Blobs.Count - 1);
   end;
   if ABlobBuffer^.Buffer <> nil then
     FreeMem(ABlobBuffer^.Buffer);
@@ -286,7 +309,7 @@ function TCustomBufDataset.BlobOf(Data: TRecordBuffer; I: Integer): PBlobBuffer;
 begin
   Result := nil;
   if Data <> nil then
-    Result := PBufBlobField(Data + FPositions[FBlobFields[I]])^.BlobBuffer;
+    Result := PBufBlobField(Data + FStore.Positions[FStore.BlobFields[I]])^.BlobBuffer;
 end;
 
 { Data's blobs, but none that the two others have too }
@@ -295,7 +318,7 @@ var
   I: Integer;
   B: PBlobBuffer;
 begin
-  for I := 0 to High(FBlobFields) do
+  for I := 0 to High(FStore.BlobFields) do
   begin
     B := BlobOf(Data, I);
     if (B <> nil) and (B <> BlobOf(Except1, I)) and (B <> BlobOf(Except2, I)) then
@@ -312,7 +335,7 @@ begin
   for I := 0 to FEditBlobs.Count - 1 do
   begin
     B := PBlobBuffer(FEditBlobs[I]);
-    if PBufBlobField(ActiveBuffer + FPositions[B^.FieldNo - 1])^.BlobBuffer = B then
+    if PBufBlobField(ActiveBuffer + FStore.Positions[B^.FieldNo - 1])^.BlobBuffer = B then
       B^.FieldNo := -1
     else
       FreeBlobBuffer(B);
@@ -367,7 +390,7 @@ begin
       { read when it is asked for: the record gets it }
       F.BlobBuffer := FDataSet.GetNewBlobBuffer;
       FDataSet.LoadBlobIntoBuffer(FDataSet.FieldDefs[Field.FieldNo - 1], @F);
-      FDataSet.KeepLoadedBlob(FDataSet.FPositions[Field.FieldNo - 1], F.BlobBuffer);
+      FDataSet.KeepLoadedBlob(FDataSet.FStore.Positions[Field.FieldNo - 1], F.BlobBuffer);
     end;
   end
   else if Mode = bmWrite then
@@ -376,7 +399,7 @@ begin
     F.BlobBuffer := FDataSet.GetNewWriteBlobBuffer;
     F.BlobBuffer^.FieldNo := Field.FieldNo;
     SetNull(FDataSet.CurrentData, Field.FieldNo - 1, False);
-    Move(F, (FDataSet.CurrentData + FDataSet.FPositions[Field.FieldNo - 1])^, SizeOf(F));
+    Move(F, (FDataSet.CurrentData + FDataSet.FStore.Positions[Field.FieldNo - 1])^, SizeOf(F));
     FModified := True;
   end;
   FBlob := F.BlobBuffer;
@@ -462,14 +485,14 @@ begin
     Exit;
   Rec := NewRecord;
   Data := DataOf(Rec);
-  LinkBefore(FDefaultIndex, Rec, nil);
+  LinkBefore(FStore.DefaultIndex, Rec, nil);
   for I := 0 to FieldDefs.Count - 1 do
-    if LoadField(FieldDefs[I], Data + FPositions[I], CreateBlob) then
+    if LoadField(FieldDefs[I], Data + FStore.Positions[I], CreateBlob) then
     begin
       SetNull(Data, I, False);
       if CreateBlob then
       begin
-        Blob := PBufBlobField(Data + FPositions[I]);
+        Blob := PBufBlobField(Data + FStore.Positions[I]);
         Blob^.BlobBuffer := GetNewBlobBuffer;
         LoadBlobIntoBuffer(FieldDefs[I], Blob);
       end;
@@ -481,24 +504,24 @@ var
   Limit: Integer;
 begin
   Result := 0;
-  if FAllFetched then
+  if FStore.AllFetched then
     Exit;
   Limit := FPacketRecords;
-  if FCurrentIndex <> FDefaultIndex then
+  if FCurrentIndex <> FStore.DefaultIndex then
     Limit := -1;
-  while ((Limit = -1) or (Result < Limit)) and not FAllFetched do
+  while ((Limit = -1) or (Result < Limit)) and not FStore.AllFetched do
     if ReadRecord then
       Inc(Result)
     else
-      FAllFetched := True;
-  Inc(FCount, Result);
-  if FAllFetched then
+      FStore.AllFetched := True;
+  Inc(FStore.Count, Result);
+  if FStore.AllFetched then
     BuildIndexes;
 end;
 
 procedure TCustomBufDataset.FetchAll;
 begin
-  while not FAllFetched do
+  while not FStore.AllFetched do
     GetNextPacket;
 end;
 
@@ -506,9 +529,9 @@ end;
 
 procedure TCustomBufDataset.FreeUnidirectionalRecord(Rec: PBufRecord);
 begin
-  Unlink(FDefaultIndex, Rec);
+  Unlink(FStore.DefaultIndex, Rec);
   FreeBlobs(DataOf(Rec), nil, nil);
-  FreeMem(Rec);
+  FreeRecord(Rec);
 end;
 
 function TCustomBufDataset.StepForward: Boolean;
@@ -519,16 +542,23 @@ begin
   Tried := False;
   repeat
     case FPlace of
-      bpBefore: Next := FCurrentIndex.FFirst;
+      bpBefore: Next := RangeFirst;
       bpRecord: Next := LinkOf(FCursor, FCurrentIndex)^.Next;
     else
       Next := nil;
+    end;
+    if FRangeOn then
+    begin
+      while (Next <> nil) and (RangePlace(Next) < 0) do
+        Next := LinkOf(Next, FCurrentIndex)^.Next;
+      if (Next <> nil) and (RangePlace(Next) > 0) then
+        Next := nil;
     end;
     if (Next <> nil) or Tried then
       Break;
     Tried := True;
     { the last one is where it goes on from when there are more }
-    if (FPlace = bpAfter) and not FAllFetched and (FCurrentIndex.FLast <> nil) then
+    if (FPlace = bpAfter) and not FStore.AllFetched and (FCurrentIndex.FLast <> nil) then
     begin
       FCursor := FCurrentIndex.FLast;
       FPlace := bpRecord;
@@ -551,10 +581,17 @@ var
   Prior: PBufRecord;
 begin
   case FPlace of
-    bpAfter: Prior := FCurrentIndex.FLast;
+    bpAfter: Prior := RangeLast;
     bpRecord: Prior := LinkOf(FCursor, FCurrentIndex)^.Prior;
   else
     Prior := nil;
+  end;
+  if FRangeOn then
+  begin
+    while (Prior <> nil) and (RangePlace(Prior) > 0) do
+      Prior := LinkOf(Prior, FCurrentIndex)^.Prior;
+    if (Prior <> nil) and (RangePlace(Prior) < 0) then
+      Prior := nil;
   end;
   Result := (Prior <> nil) and not IsUniDirectional;
   if not Result then
@@ -567,9 +604,11 @@ end;
 function TCustomBufDataset.IsCurrentValid: Boolean;
 begin
   if FPlace = bpBefore then
-    FCursor := FCurrentIndex.FFirst
+    FCursor := RangeFirst
   else if FPlace = bpAfter then
-    FCursor := FCurrentIndex.FLast;
+    FCursor := RangeLast
+  else if (FCursor <> nil) and (RangePlace(FCursor) <> 0) then
+    Exit(False);
   Result := FCursor <> nil;
   if Result then
     FPlace := bpRecord;
@@ -616,6 +655,8 @@ procedure TCustomBufDataset.InternalFirst;
 begin
   FPlace := bpBefore;
   FCursor := nil;
+  if Filtered then
+    ForgetSeen;
 end;
 
 procedure TCustomBufDataset.InternalLast;
@@ -717,12 +758,15 @@ function TCustomBufDataset.GetRecNo: LongInt;
 begin
   if IsUniDirectional then
     Exit(-1);
-  if (FCount = 0) or (State = dsInsert) then
+  if (FStore.Count = 0) or (State = dsInsert) then
     Exit(0);
   UpdateCursorPos;
   if FPlace <> bpRecord then
     Exit(0);
-  NumberRecords(FCurrentIndex);
+  if ShowsSome then
+    NumberSeen
+  else
+    NumberRecords(FCurrentIndex);
   Result := LinkOf(FCursor, FCurrentIndex)^.Number;
 end;
 
@@ -731,14 +775,25 @@ var
   Rec: PBufRecord;
 begin
   CheckBrowseMode;
-  while (Value > FCount) and not FAllFetched do
+  if ShowsSome then
+  begin
+    NumberSeen;
+    if (Value > FSeenCount) or (Value < 1) then
+      DatabaseError(SNoSuchRecord, Self);
+    Rec := FCurrentIndex.FFirst;
+    while LinkOf(Rec, FCurrentIndex)^.Number <> Value do
+      Rec := LinkOf(Rec, FCurrentIndex)^.Next;
+    GotoRecord(Rec, True);
+    Exit;
+  end;
+  while (Value > FStore.Count) and not FStore.AllFetched do
     GetNextPacket;
-  if (Value > FCount) or (Value < 1) then
+  if (Value > FStore.Count) or (Value < 1) then
     DatabaseError(SNoSuchRecord, Self);
-  if Value > FCount div 2 then
+  if Value > FStore.Count div 2 then
   begin
     Rec := FCurrentIndex.FLast;
-    Value := FCount - Value;
+    Value := FStore.Count - Value;
     while Value > 0 do
     begin
       Rec := LinkOf(Rec, FCurrentIndex)^.Prior;
@@ -784,6 +839,7 @@ begin
   if Value = Filter then
     Exit;
   ParseFilter(Value);
+  ForgetSeen;
   inherited SetFilterText(Value);
   if FOpen and Filtered then
     Resync([]);
@@ -795,6 +851,7 @@ begin
     Exit;
   inherited SetFilterOptions(Value);
   ParseFilter(Filter);
+  ForgetSeen;
   if FOpen and Filtered and (Filter <> '') then
     Resync([]);
 end;
@@ -804,6 +861,7 @@ begin
   if Value = Filtered then
     Exit;
   inherited SetFiltered(Value);
+  ForgetSeen;
   if FOpen then
     Resync([]);
 end;
@@ -811,7 +869,7 @@ end;
 function TCustomBufDataset.KeyMatches(Rec: PBufRecord; const C: TBufCompares; Key, Buffer: TRecordBuffer):
   Boolean;
 begin
-  Result := CompareData(C, Key, DataOf(Rec)) = 0;
+  Result := (CompareData(C, Key, DataOf(Rec)) = 0) and (RangePlace(Rec) = 0);
   if Result and Filtered then
   begin
     RecordToBuffer(Rec, Buffer);
@@ -821,7 +879,7 @@ begin
 end;
 
 { The first record with these values, nil if there is none }
-function TCustomBufDataset.FindKey(const KeyFields: string; const KeyValues: Variant; Options: TLocateOptions):
+function TCustomBufDataset.FindRecordWith(const KeyFields: string; const KeyValues: Variant; Options: TLocateOptions):
   PBufRecord;
 var
   List: TList;
@@ -876,7 +934,7 @@ begin
   CheckActive;
   if IsEmpty then
     Exit;
-  Rec := FindKey(KeyFields, KeyValues, Options);
+  Rec := FindRecordWith(KeyFields, KeyValues, Options);
   Result := Rec <> nil;
   if Result then
     GotoRecord(Rec, DoEvents);
@@ -899,7 +957,7 @@ begin
   CheckBiDirectional;
   if IsEmpty then
     Exit;
-  Rec := FindKey(KeyFields, KeyValues, []);
+  Rec := FindRecordWith(KeyFields, KeyValues, []);
   if Rec = nil then
     Exit;
   { the current record stays the current one }

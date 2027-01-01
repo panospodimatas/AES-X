@@ -806,6 +806,169 @@ begin
   Result := EUpdateError.Create(SOnUpdateError, E.Message, Code, PrevCode, E);
 end;
 
+{ --- for a provider --- }
+
+function TCustomSQLQuery.PSIsSQLBased: Boolean;
+begin
+  Result := True;
+end;
+
+function TCustomSQLQuery.PSIsSQLSupported: Boolean;
+begin
+  Result := True;
+end;
+
+function TCustomSQLQuery.PSInTransaction: Boolean;
+begin
+  Result := (SQLTransaction <> nil) and SQLTransaction.Active;
+end;
+
+procedure TCustomSQLQuery.PSStartTransaction;
+begin
+  if SQLTransaction = nil then
+    DatabaseError(SErrTransactionnSet, Self);
+  if (SQLConnection <> nil) and not SQLConnection.Connected then
+    SQLConnection.Open;
+  SQLTransaction.StartTransaction;
+end;
+
+procedure TCustomSQLQuery.PSEndTransaction(Commit: Boolean);
+begin
+  if Commit then
+    SQLTransaction.Commit
+  else
+    SQLTransaction.Rollback;
+end;
+
+procedure TCustomSQLQuery.PSExecute;
+begin
+  ExecSQL;
+end;
+
+{ How many records it changed }
+function TCustomSQLQuery.PSExecuteStatement(const ASQL: string; AParams: TParams; ResultSet: Pointer): Integer;
+var
+  Q: TCustomSQLQuery;
+  I: Integer;
+  P: TParam;
+begin
+  Q := SQLConnection.CreateCustomQuery(nil);
+  try
+    Q.Database := Database;
+    Q.Transaction := Transaction;
+    Q.ParseSQL := False;
+    Q.SQL.Text := ASQL;
+    if AParams <> nil then
+      for I := 0 to Q.Params.Count - 1 do
+      begin
+        P := AParams.FindParam(Q.Params[I].Name);
+        if P <> nil then
+          Q.Params[I].Assign(P);
+      end;
+    Q.ExecSQL;
+    Result := Q.RowsAffected;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TCustomSQLQuery.PSGetCommandText: string;
+begin
+  Result := SQL.Text;
+end;
+
+function TCustomSQLQuery.PSGetCommandType: TPSCommandType;
+begin
+  Result := ctQuery;
+end;
+
+procedure TCustomSQLQuery.PSSetCommandText(const CommandText: string);
+begin
+  SQL.Text := CommandText;
+end;
+
+function TCustomSQLQuery.PSGetParams: TParams;
+begin
+  Result := Params;
+end;
+
+procedure TCustomSQLQuery.PSSetParams(AParams: TParams);
+begin
+  Params.AssignValues(AParams);
+end;
+
+function TCustomSQLQuery.PSGetQuoteChar: string;
+begin
+  Result := '';
+  if SQLConnection <> nil then
+    Result := SQLConnection.FieldNameQuoteChars[0];
+  { brackets are two: this is the standard's, which works where they do }
+  if Result = '[' then
+    Result := '"';
+end;
+
+{ The fields of the table's primary key }
+function TCustomSQLQuery.PSGetKeyFields: string;
+var
+  I: Integer;
+begin
+  Result := '';
+  if not Prepared and (FTableName = '') then
+    Prepare;
+  UpdateServerIndexDefs;
+  for I := 0 to FServerIndexDefs.Count - 1 do
+    if ixPrimary in FServerIndexDefs[I].Options then
+      Result := FServerIndexDefs[I].Fields;
+end;
+
+{ With the query's own InsertSQL, UpdateSQL or DeleteSQL; False when it has none }
+function TCustomSQLQuery.PSUpdateRecord(UpdateKind: TUpdateKind; Delta: TDataSet): Boolean;
+var
+  S, Name: string;
+  Q: TCustomSQLQuery;
+  I: Integer;
+  F: TField;
+begin
+  case UpdateKind of
+    ukInsert: S := Trim(FInsertSQL.Text);
+    ukModify: S := Trim(FUpdateSQL.Text);
+  else
+    S := Trim(FDeleteSQL.Text);
+  end;
+  Result := S <> '';
+  if not Result then
+    Exit;
+  Q := SQLConnection.CreateCustomQuery(nil);
+  try
+    Q.Database := Database;
+    Q.Transaction := Transaction;
+    Q.ParseSQL := False;
+    Q.SQL.Text := S;
+    for I := 0 to Q.Params.Count - 1 do
+    begin
+      Name := Q.Params[I].Name;
+      F := Delta.FindField(Name);
+      if F <> nil then
+      begin
+        if UpdateKind = ukDelete then
+          Q.Params[I].AssignFieldValue(F, F.OldValue)
+        else
+          Q.Params[I].AssignFieldValue(F, F.NewValue);
+      end
+      else if SameText(Copy(Name, 1, 4), 'OLD_') then
+      begin
+        F := Delta.FieldByName(Copy(Name, 5, MaxInt));
+        Q.Params[I].AssignFieldValue(F, F.OldValue);
+      end;
+    end;
+    Q.ExecSQL;
+    if (UpdateKind <> ukInsert) and (Q.RowsAffected = 0) then
+      DatabaseError('Record not found or changed by another user');
+  finally
+    Q.Free;
+  end;
+end;
+
 { --- the log --- }
 
 function TCustomSQLQuery.LogEvent(EventType: TDBEventType): Boolean;

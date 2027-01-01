@@ -61,13 +61,73 @@ object OrdersForm: TOrdersForm
     TabOrder = 2
   end
   object ClientDataSet1: TClientDataSet
-    Aggregates = <>
+    Aggregates = <
+      item
+        Active = True
+        AggregateName = 'Highest'
+        Expression = 'Max(Price)'
+        Visible = False
+      end>
+    AggregatesActive = True
+    FieldDefs = <
+      item
+        Name = 'Id'
+        DataType = ftInteger
+      end
+      item
+        Name = 'Customer'
+        DataType = ftString
+        Size = 20
+      end
+      item
+        Name = 'Price'
+        DataType = ftFloat
+      end>
+    IndexDefs = <
+      item
+        Name = 'ByName'
+        Fields = 'Customer'
+        Options = [ixCaseInsensitive]
+      end>
+    IndexName = 'ByName'
     Params = <>
+    StoreDefs = True
+    AfterPost = ClientDataSet1AfterPost
+    OnCalcFields = ClientDataSet1CalcFields
     Left = 40
     Top = 256
+    Data = {
+      480000009619E0BD010000001800000001000000000003000000480002496404
+      000100000000000000}
     object ClientDataSet1Id: TIntegerField
       FieldName = 'Id'
     end
+    object ClientDataSet1Customer: TStringField
+      FieldName = 'Customer'
+      OnChange = ClientDataSet1CustomerChange
+    end
+    object ClientDataSet1Price: TFloatField
+      FieldName = 'Price'
+      DisplayFormat = '0.00'
+    end
+    object ClientDataSet1Tax: TFloatField
+      FieldKind = fkCalculated
+      FieldName = 'Tax'
+      Calculated = True
+    end
+    object ClientDataSet1Sum: TAggregateField
+      FieldName = 'Sum'
+      Active = True
+      DisplayFormat = '0.00'
+      Expression = 'Sum(Price)'
+    end
+  end
+  object DataSetProvider1: TDataSetProvider
+    DataSet = ClientDataSet1
+    Options = [poAllowCommandText]
+    UpdateMode = upWhereKeyOnly
+    Left = 200
+    Top = 256
   end
   object DataSource1: TDataSource
     DataSet = ClientDataSet1

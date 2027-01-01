@@ -531,6 +531,21 @@ type
     class function FieldDefsClass: TFieldDefsClass; override;
     function PSGetUpdateException(E: Exception; Prev: EUpdateError): EUpdateError; override;
     function PSGetTableName: string; override;
+    procedure PSEndTransaction(Commit: Boolean); override;
+    procedure PSExecute; override;
+    function PSExecuteStatement(const ASQL: string; AParams: TParams; ResultSet: Pointer = nil): Integer; override;
+    function PSGetCommandText: string; override;
+    function PSGetCommandType: TPSCommandType; override;
+    function PSGetKeyFields: string; override;
+    function PSGetParams: TParams; override;
+    function PSGetQuoteChar: string; override;
+    function PSInTransaction: Boolean; override;
+    function PSIsSQLBased: Boolean; override;
+    function PSIsSQLSupported: Boolean; override;
+    procedure PSSetCommandText(const CommandText: string); override;
+    procedure PSSetParams(AParams: TParams); override;
+    procedure PSStartTransaction; override;
+    function PSUpdateRecord(UpdateKind: TUpdateKind; Delta: TDataSet): Boolean; override;
     property TableName: string read FTableName write FTableName;
   public
     constructor Create(AOwner: TComponent); override;

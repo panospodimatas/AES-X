@@ -1,6 +1,6 @@
 SQLite3
 Connect to a SQLite3 database directly via the client library
-EDatabaseError  : Unknown connector type: "Other"
+EDatabaseError Unknown connector type: "Other"
 TRUE TRUE TRUE
 dir SAY hello
 1|x;y|5|| 2|:p|2|| 

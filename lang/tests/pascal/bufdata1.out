@@ -11,11 +11,11 @@ TRUE2TRUE4FALSE4
 TRUE6TRUE3TRUE5TRUE5
 charlie  5 10.5
 2
-index: EDatabaseError  : Index 'nope' not found
+index: EDatabaseError Index 'nope' not found
 packets 0: EDatabaseError PacketRecords has to be larger then 0
 max: EDatabaseError Operation cannot be performed on an active dataset
 recno: EDatabaseError Could not find the requested record.
-not editing: EDatabaseError  : Operation not allowed, dataset "" is not in an edit or insert state.
+not editing: EDatabaseError Operation not allowed, dataset "" is not in an edit or insert state.
 no name: EDatabaseError Cannot create index "%s": No fields available.
 memo index: EDatabaseError Field "Notes" has an invalid field type (Memo) to base index on.
 filter: EDatabaseError Index based on unknown field "Nope".

@@ -2,18 +2,25 @@
 
 destructor TBufDatasetIndex.Destroy;
 var
-  D: TCustomBufDataset;
+  S: TBufStore;
+  V: TCustomBufDataset;
+  I: Integer;
 begin
+  S := nil;
   if Collection is TBufDatasetIndexDefs then
+    S := TBufDatasetIndexDefs(Collection).FStore;
+  if S <> nil then
   begin
-    D := TBufDatasetIndexDefs(Collection).DataSet as TCustomBufDataset;
-    if (D <> nil) and (D.FCurrentIndex = Self) then
-      if D.FDefaultIndex <> Self then
-        D.FCurrentIndex := D.FDefaultIndex
-      else
-        D.FCurrentIndex := nil;
-    if (D <> nil) and (D.FDefaultIndex = Self) then
-      D.FDefaultIndex := nil;
+    if S.DefaultIndex = Self then
+      S.DefaultIndex := nil;
+    for I := 0 to S.Views.Count - 1 do
+    begin
+      V := TCustomBufDataset(S.Views[I]);
+      if V.FCurrentIndex = Self then
+        V.FCurrentIndex := S.DefaultIndex;
+      if V.FSeenIndex = Self then
+        V.FSeenIndex := nil;
+    end;
   end;
   inherited Destroy;
 end;
@@ -62,7 +69,7 @@ begin
   end;
   if Result.Index < 0 then
     DatabaseErrorFmt(SErrIndexBasedOnInvField, [AField.FieldName, Fieldtypenames[AField.DataType]]);
-  Result.Offset := FPositions[Result.Index];
+  Result.Offset := FStore.Positions[Result.Index];
   Result.Size := FieldSize(FieldDefs[Result.Index]);
 end;
 
@@ -126,12 +133,14 @@ begin
 end;
 
 { Two records by C's fields; null comes first }
-function TCustomBufDataset.CompareData(const C: TBufCompares; A, B: TRecordBuffer): Integer;
+function TCustomBufDataset.CompareData(const C: TBufCompares; A, B: TRecordBuffer; Count: Integer): Integer;
 var
   I, F: Integer;
 begin
   Result := 0;
-  for I := 0 to High(C) do
+  if (Count < 0) or (Count > Length(C)) then
+    Count := Length(C);
+  for I := 0 to Count - 1 do
   begin
     F := C[I].Index;
     if IsNull(A, F) or IsNull(B, F) then
@@ -167,6 +176,7 @@ begin
     L^.Prior := LinkOf(Before, Index)^.Prior;
     LinkOf(Before, Index)^.Prior := Rec;
     Index.FNumbered := False;
+    Index.FListed := False;
   end
   else
   begin
@@ -176,6 +186,13 @@ begin
       Index.FNumbered := False
     else
       L^.Number := LinkOf(L^.Prior, Index)^.Number + 1;
+    if Index.FListed then
+    begin
+      if Index.FListCount > High(Index.FList) then
+        SetLength(Index.FList, Index.FListCount + Index.FListCount div 4 + 8);
+      Index.FList[Index.FListCount] := Rec;
+      Inc(Index.FListCount);
+    end;
   end;
   if L^.Prior <> nil then
     LinkOf(L^.Prior, Index)^.Next := Rec
@@ -196,9 +213,13 @@ begin
   begin
     LinkOf(L^.Next, Index)^.Prior := L^.Prior;
     Index.FNumbered := False;
+    Index.FListed := False;
   end
   else
+  begin
     Index.FLast := L^.Prior;
+    Dec(Index.FListCount);
+  end;
 end;
 
 { Rec to its place among its neighbours, which are in order }
@@ -237,36 +258,40 @@ procedure TCustomBufDataset.InsertIntoIndexes(Rec, Before: PBufRecord);
 var
   I: Integer;
 begin
-  for I := 0 to FIndexes.Count - 1 do
-    if IsKept(FIndexes.BufIndexDefs[I]) then
-      LinkBefore(FIndexes.BufIndexDefs[I], Rec, Before);
-  Inc(FCount);
+  for I := 0 to FStore.Indexes.Count - 1 do
+    if IsKept(FStore.Indexes.BufIndexDefs[I]) then
+      LinkBefore(FStore.Indexes.BufIndexDefs[I], Rec, Before);
+  Inc(FStore.Count);
 end;
 
 procedure TCustomBufDataset.ReorderInIndexes(Rec: PBufRecord);
 var
   I: Integer;
 begin
-  for I := 0 to FIndexes.Count - 1 do
-    if IsKept(FIndexes.BufIndexDefs[I]) then
-      Reorder(FIndexes.BufIndexDefs[I], Rec);
+  for I := 0 to FStore.Indexes.Count - 1 do
+    if IsKept(FStore.Indexes.BufIndexDefs[I]) then
+      Reorder(FStore.Indexes.BufIndexDefs[I], Rec);
 end;
 
-{ If it is the current record, the next one becomes that }
+{ Where it is the current record, the next one becomes that }
 procedure TCustomBufDataset.RemoveFromIndexes(Rec: PBufRecord);
 var
   I: Integer;
+  V: TCustomBufDataset;
 begin
-  if (FPlace = bpRecord) and (FCursor = Rec) then
+  for I := 0 to FStore.Views.Count - 1 do
   begin
-    FCursor := LinkOf(Rec, FCurrentIndex)^.Next;
-    if FCursor = nil then
-      FPlace := bpAfter;
+    V := TCustomBufDataset(FStore.Views[I]);
+    if (V.FPlace <> bpRecord) or (V.FCursor <> Rec) then
+      Continue;
+    V.FCursor := LinkOf(Rec, V.FCurrentIndex)^.Next;
+    if V.FCursor = nil then
+      V.FPlace := bpAfter;
   end;
-  for I := 0 to FIndexes.Count - 1 do
-    if IsKept(FIndexes.BufIndexDefs[I]) then
-      Unlink(FIndexes.BufIndexDefs[I], Rec);
-  Dec(FCount);
+  for I := 0 to FStore.Indexes.Count - 1 do
+    if IsKept(FStore.Indexes.BufIndexDefs[I]) then
+      Unlink(FStore.Indexes.BufIndexDefs[I], Rec);
+  Dec(FStore.Count);
 end;
 
 procedure TCustomBufDataset.NumberRecords(Index: TBufDatasetIndex);
@@ -316,7 +341,7 @@ begin
       { the fields named so, or all of them when the index is descending and names none (Free Pascal turns
         them all round as soon as one is named) }
       Index.FCompares[I].Descending := (Down.IndexOf(Sorted[I]) >= 0) or ((Down.Count = 0) and (ixDescending in Index.Options));
-      if NoCase.IndexOf(Sorted[I]) >= 0 then
+      if (NoCase.IndexOf(Sorted[I]) >= 0) or ((NoCase.Count = 0) and (ixCaseInsensitive in Index.Options)) then
         Index.FCompares[I].Options := [loCaseInsensitive];
     end;
   finally
@@ -337,14 +362,14 @@ var
   Rec: PBufRecord;
 begin
   SetUpIndex(Index);
-  SetLength(A, FCount);
+  SetLength(A, FStore.Count);
   N := 0;
-  Rec := FDefaultIndex.FFirst;
+  Rec := FStore.DefaultIndex.FFirst;
   while Rec <> nil do
   begin
     A[N] := Rec;
     Inc(N);
-    Rec := LinkOf(Rec, FDefaultIndex)^.Next;
+    Rec := LinkOf(Rec, FStore.DefaultIndex)^.Next;
   end;
   SetLength(B, N);
   Size := 1;
@@ -384,8 +409,12 @@ begin
   end;
   Index.FFirst := nil;
   Index.FLast := nil;
+  Index.FListed := False;
   for I := 0 to N - 1 do
     LinkBefore(Index, A[I], nil);
+  Index.FList := A;
+  Index.FListCount := N;
+  Index.FListed := True;
   Index.FNumbered := False;
   Index.FReady := True;
 end;
@@ -396,9 +425,9 @@ var
   I: Integer;
   Index: TBufDatasetIndex;
 begin
-  for I := 0 to FIndexes.Count - 1 do
+  for I := 0 to FStore.Indexes.Count - 1 do
   begin
-    Index := FIndexes.BufIndexDefs[I];
+    Index := FStore.Indexes.BufIndexDefs[I];
     if (Index.FKind = itNormal) or (Index.FKind = itCustom) and (Index = FCurrentIndex) then
       BuildIndex(Index);
   end;
@@ -409,12 +438,10 @@ end;
 function TCustomBufDataset.InternalAddIndex(const AName, AFields: string; AOptions: TIndexOptions;
   const ADescFields: string; const ACaseInsFields: string): TBufDatasetIndex;
 var
-  I, J: Integer;
-  Unused: Boolean;
 begin
   if FOpen then
     FetchAll;
-  Result := FIndexes.AddIndexDef as TBufDatasetIndex;
+  Result := FStore.Indexes.AddIndexDef as TBufDatasetIndex;
   Result.Name := AName;
   Result.Fields := AFields;
   Result.Options := AOptions;
@@ -422,21 +449,12 @@ begin
   Result.CaseInsFields := ACaseInsFields;
   if not FOpen then
   begin
-    if FIndexes.Count + 2 > FMaxIndexesCount then
-      FMaxIndexesCount := FIndexes.Count + 2;
+    if FStore.Indexes.Count + 2 > FMaxIndexesCount then
+      FMaxIndexesCount := FStore.Indexes.Count + 2;
     Exit;
   end;
-  { the first link that no other index uses }
   Result.FSlot := -1;
-  for I := FSlots - 1 downto 0 do
-  begin
-    Unused := True;
-    for J := 0 to FIndexes.Count - 2 do
-      if FIndexes.BufIndexDefs[J].FSlot = I then
-        Unused := False;
-    if Unused then
-      Result.FSlot := I;
-  end;
+  Result.FSlot := UnusedSlot;
   try
     if Result.FSlot < 0 then
       DatabaseError(SMaxIndexes, Self);
@@ -455,7 +473,7 @@ begin
   CheckBiDirectional;
   if AFields = '' then
     DatabaseError(SNoIndexFieldNameGiven, Self);
-  if FOpen and (FIndexes.Count = FMaxIndexesCount) then
+  if FOpen and not FClientRules and (FStore.Indexes.Count = FMaxIndexesCount) then
     DatabaseError(SMaxIndexes, Self);
   if not FOpen then
     FPacketRecords := -1;
@@ -468,8 +486,32 @@ var
   I: Integer;
 begin
   CheckInactive;
-  for I := 0 to FIndexes.Count - 1 do
-    FIndexes.BufIndexDefs[I].FReady := False;
+  for I := 0 to FStore.Indexes.Count - 1 do
+    FStore.Indexes.BufIndexDefs[I].FReady := False;
+end;
+
+{ A name for an index that only Self has }
+function TCustomBufDataset.OwnName(const S: string): string;
+begin
+  Result := S;
+  if not FCloned and (FStore.Indexes.FindIndex(S) = nil) then
+    Exit;
+  Inc(FStore.Names);
+  Result := S + '_' + IntToStr(FStore.Names);
+end;
+
+{ The one for IndexFieldNames }
+function TCustomBufDataset.CustomIndex: TBufDatasetIndex;
+var
+  I: Integer;
+begin
+  for I := 0 to FStore.Indexes.Count - 1 do
+  begin
+    Result := FStore.Indexes.BufIndexDefs[I];
+    if (Result.FKind = itCustom) and (Result.FView = Self) then
+      Exit;
+  end;
+  Result := nil;
 end;
 
 { Before the records come: the default order, the one for IndexFieldNames, and a link for each index }
@@ -478,23 +520,37 @@ var
   Custom: TBufDatasetIndex;
   I: Integer;
 begin
-  FDefaultIndex := FIndexes.FindIndex(SDefaultIndex);
-  if FDefaultIndex = nil then
+  if FCloned then
   begin
-    FDefaultIndex := InternalAddIndex(SDefaultIndex, '', [], '', '');
-    FDefaultIndex.FKind := itDefault;
+    Custom := FStore.Indexes.AddIndexDef as TBufDatasetIndex;
+    Custom.FSlot := -1;
+    Custom.FKind := itCustom;
+    Custom.FView := Self;
+    Custom.Name := OwnName(SCustomIndex);
+    Custom.FSlot := UnusedSlot;
+    if Custom.FSlot < 0 then
+      DatabaseError(SMaxIndexes, Self);
+    FCurrentIndex := FStore.DefaultIndex;
+    Exit;
   end;
-  if not IsUniDirectional and (FIndexes.FindIndex(SCustomIndex) = nil) then
+  FStore.DefaultIndex := FStore.Indexes.FindIndex(SDefaultIndex);
+  if FStore.DefaultIndex = nil then
+  begin
+    FStore.DefaultIndex := InternalAddIndex(SDefaultIndex, '', [], '', '');
+    FStore.DefaultIndex.FKind := itDefault;
+  end;
+  if not IsUniDirectional and (CustomIndex = nil) then
   begin
     Custom := InternalAddIndex(SCustomIndex, '', [], '', '');
     Custom.FKind := itCustom;
+    Custom.FView := Self;
   end;
-  if FIndexes.Count > FMaxIndexesCount then
-    FMaxIndexesCount := FIndexes.Count;
-  for I := 0 to FIndexes.Count - 1 do
-    FIndexes.BufIndexDefs[I].FSlot := I;
-  FDefaultIndex.FReady := True;
-  FCurrentIndex := FDefaultIndex;
+  if FStore.Indexes.Count > FMaxIndexesCount then
+    FMaxIndexesCount := FStore.Indexes.Count;
+  for I := 0 to FStore.Indexes.Count - 1 do
+    FStore.Indexes.BufIndexDefs[I].FSlot := I;
+  FStore.DefaultIndex.FReady := True;
+  FCurrentIndex := FStore.DefaultIndex;
 end;
 
 { The records in this index's order from now on; the current one stays that }
@@ -502,13 +558,26 @@ procedure TCustomBufDataset.UseIndex(Index: TBufDatasetIndex);
 begin
   if FOpen then
   begin
+    if FClientRules then
+      CheckBrowseMode;
     UpdateCursorPos;
     FetchAll;
     if not Index.FReady then
       BuildIndex(Index);
   end;
+  if FStatusFilter <> [] then
+  begin
+    FStatusOrder := Index;
+    BuildStatusIndex;
+    CursorPosChanged;
+    Resync([]);
+    Exit;
+  end;
   if (FCurrentIndex <> nil) and (FCurrentIndex <> Index) and (FCurrentIndex.FKind = itCustom) then
     FCurrentIndex.FReady := False;
+  if FCurrentIndex <> Index then
+    FRangeOn := False;
+  ForgetSeen;
   FCurrentIndex := Index;
   if FOpen then
     Resync([rmCenter]);
@@ -520,7 +589,7 @@ var
   S, Part: string;
   P: Integer;
 begin
-  Index := FIndexes.FindIndex(SCustomIndex);
+  Index := CustomIndex;
   Index.Fields := '';
   Index.DescFields := '';
   Index.Options := [];
@@ -553,18 +622,24 @@ end;
 procedure TCustomBufDataset.BuildCustomIndex;
 begin
   SetUpCustomIndex;
-  UseIndex(FIndexes.FindIndex(SCustomIndex));
+  UseIndex(CustomIndex);
   FPacketRecords := -1;
 end;
 
 function TCustomBufDataset.GetIndexDefs: TIndexDefs;
 begin
-  Result := FIndexes;
+  Result := FStore.Indexes;
 end;
 
 function TCustomBufDataset.GetIndexName: string;
 begin
-  if FCurrentIndex <> nil then
+  if FClientRules then
+  begin
+    Result := FIndexName;
+    if FOpen and (FCurrentIndex.FKind <> itNormal) and (FStatusFilter = []) then
+      Result := '';
+  end
+  else if FCurrentIndex <> nil then
     Result := FCurrentIndex.Name
   else
     Result := FIndexName;
@@ -575,12 +650,21 @@ var
   Index: TBufDatasetIndex;
 begin
   if AValue = '' then
-    Index := FIndexes.FindIndex(SDefaultIndex)
+    Index := FStore.Indexes.FindIndex(SDefaultIndex)
   else
-    Index := FIndexes.FindIndex(AValue);
+    Index := FStore.Indexes.FindIndex(AValue);
   if (Index = nil) and (AValue <> '') and not (csLoading in ComponentState) then
     DatabaseErrorFmt(SIndexNotFound, [AValue], Self);
   FIndexName := AValue;
+  if FClientRules then
+  begin
+    if AValue <> '' then
+      FIndexFieldNames := '';
+    if not FOpen then
+      Exit;
+    if Index = nil then
+      Index := FStore.DefaultIndex;
+  end;
   if Index <> nil then
     UseIndex(Index)
   else
@@ -592,7 +676,7 @@ var
   P: Integer;
   Name: string;
 begin
-  if FCurrentIndex = nil then
+  if (FCurrentIndex = nil) or FClientRules then
     Exit(FIndexFieldNames);
   Result := '';
   P := 1;
@@ -610,13 +694,15 @@ end;
 procedure TCustomBufDataset.SetIndexFieldNames(const AValue: string);
 begin
   FIndexFieldNames := AValue;
+  if FClientRules and (AValue <> '') then
+    FIndexName := '';
   if AValue <> '' then
   begin
     if FOpen then
       BuildCustomIndex;
   end
-  else if FDefaultIndex <> nil then
-    UseIndex(FDefaultIndex)
+  else if FStore.DefaultIndex <> nil then
+    UseIndex(FStore.DefaultIndex)
   else
     FCurrentIndex := nil;
 end;

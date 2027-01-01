@@ -1,0 +1,110 @@
+1low
+5: 1n1=1.5/note 1 2n2=2.5/note 2 3n3=3.5/note 3 4n4=4.5/note 4 5n5=5.5/note 5 FalseFalse 1/1/2027 10:20:30 AM
+id TLongintField TRUE; name TStringField FALSE; price TFloatField FALSE; note TMemoField FALSE; dt TDateTimeField FALSE; 
+  sql TQuerySQLStatement : update t set name = :p1, note = :p2 where id = :p3 and name = :p4 and price = :p5 and dt = :p6
+  sql Rolling back transaction
+errors 1 ch 3
+  sql TQuerySQLStatement : select * from t order by id
+table 5: 1n1=1.5/note 1 2n2=2.5/note 2 3n3=3.5/note 3 4n4=4.5/note 4 5n5=5.5/note 5
+  sql Committing transaction
+  sql update t set name = 'other' where id = 3
+  sql Committing transaction
+  sql TQuerySQLStatement : update t set name = :p1, note = :p2 where id = :p3 and name = :p4
+  sql TQuerySQLStatement : delete from t where id = :p1
+  sql TQuerySQLStatement : insert into t (id, name, price) values (:p1, :p2, :p3)
+  sql TQuerySQLStatement : update t set name = :p1 where id = :p2 and name = :p3
+  sql Rolling back transaction
+  error 0 3: Record not found or changed by another user
+errors 1 ch 6
+  sql TQuerySQLStatement : select * from t order by id
+table 5: 1n1=1.5/note 1 2n2=2.5/note 2 3other=3.5/note 3 4n4=4.5/note 4 5n5=5.5/note 5
+  sql Committing transaction
+  sql TQuerySQLStatement : update t set name = :p1, note = :p2 where id = :p3 and name = :p4
+  sql TQuerySQLStatement : delete from t where id = :p1
+  sql TQuerySQLStatement : insert into t (id, name, price) values (:p1, :p2, :p3)
+  sql TQuerySQLStatement : update t set name = :p1 where id = :p2 and name = :p3
+  sql TQuerySQLStatement : update t set price = :p1 where id = :p2 and price = :p3
+  sql TQuerySQLStatement : insert into t (id, name) values (:p1, :p2)
+  sql Committing transaction
+  error 0 3: Record not found or changed by another user
+  error 1 1: TSQLite3Connection : UNIQUE constraint failed: t.id
+errors 2 ch 2
+  sql TQuerySQLStatement : select * from t order by id
+table 5: 1one=1.5/new note 3other=3.5/note 3 4n4=44/note 4 5n5=5.5/note 5 6six=6.5/
+  sql Committing transaction
+  sql TQuerySQLStatement : update t set name = :p1 where id = :p2 and name = :p3
+  sql TQuerySQLStatement : insert into t (id, name) values (:p1, :p2)
+  sql Committing transaction
+  error 0 3: Record not found or changed by another user
+  error 1 1: TSQLite3Connection : UNIQUE constraint failed: t.id
+errors 2 ch 0
+5: 1one=1.5/new note 3n3=3.5/note 3 4n4=44/note 4 5n5=5.5/note 5 6six=6.5/
+  sql TQuerySQLStatement : insert into t (id, name) values (:p1, :p2)
+  after 1 77
+  sql Committing transaction
+0
+6: 1one=1.5/new note 3n3=3.5/note 3 4n4=44/note 4 5n5=5.5/note 5 6six=6.5/ 77auto=/
+  sql TQuerySQLStatement : insert into t (id, name) values (:p1, :p2)
+  uerr An error occurred while applying the updates in a record: TSQLite3Connection : UNIQUE constraint failed: t.id
+  sql Rolling back transaction
+  error 1 1: TSQLite3Connection : UNIQUE constraint failed: t.id
+abort 1 1
+  sql TQuerySQLStatement : insert into t (id, name) values (:p1, :p2)
+  uerr An error occurred while applying the updates in a record: TSQLite3Connection : UNIQUE constraint failed: t.id
+  sql Committing transaction
+ignore 0 0
+  sql TQuerySQLStatement : select * from t order by id
+table 6: 1one=1.5/new note 3other=3.5/note 3 4n4=44/note 4 5n5=5.5/note 5 6six=6.5/ 77auto=/
+  sql Committing transaction
+  sql TQuerySQLStatement : select * from t where id > :low order by id
+  sql Committing transaction
+refreshed 6: 1one=1.5/new note 3other=3.5/note 3 4n4=44/note 4 5n5=5.5/note 5 6six=6.5/ 77auto=/
+  sql TQuerySQLStatement : update t set name = :p1 where id = :p2 and name = :p3
+own 0True
+  sql Rolling back transaction
+  sql TQuerySQLStatement : select * from t order by id
+table 6: 1one=1.5/new note 3other=3.5/note 3 4n4=44/note 4 5n5=5.5/note 5 6six=6.5/ 77auto=/
+  sql Committing transaction
+readonly: EDatabaseError The provider is read only
+  sql Rolling back transaction
+  error 0 1: The provider doesn't allow changed records
+1
+command: EDatabaseError The provider doesn't allow a CommandText
+  sql TQuerySQLStatement : select count(*) as n from t
+  sql Committing transaction
+6
+  sql TQuerySQLStatement : delete from t where id = 77
+  sql Committing transaction
+  sql TQuerySQLStatement : select * from t order by id
+table 5: 1one=1.5/new note 3other=3.5/note 3 4n4=44/note 4 5n5=5.5/note 5 6six=6.5/
+  sql Committing transaction
+  sql TQuerySQLStatement : select * from t where id > :low order by id
+  sql Committing transaction
+False
+4: 3other=3.5/note 3 4n4=44/note 4 5n5=5.5/note 5 6six=6.5/False
+  sql TQuerySQLStatement : select * from t where id > :low order by id
+  sql Committing transaction
+  sql TQuerySQLStatement : update t set name = :name || '!' where id = :old_id
+  sql Committing transaction
+0
+  sql TQuerySQLStatement : select * from t order by id
+table 5: 1one=1.5/new note 3by sql!=3.5/note 3 4n4=44/note 4 5n5=5.5/note 5 6six=6.5/
+  sql Committing transaction
+  sql TQuerySQLStatement : select * from t where id > :low order by id
+  sql Committing transaction
+  sql TQuerySQLStatement : select * from t where id > :low order by id
+  sql TQuerySQLStatement : update t set "id"=:"id","name"=:"name","price"=:"price","note"=:"note","dt"=:"dt" where ("id"= :"OLD_id")
+  sql TQuerySQLStatement : delete from t where ("id"= :"OLD_id")
+  sql TQuerySQLStatement : insert into t ("id","name","price") values (:"id",:"name",:"price")
+  sql Committing transaction
+ds 0
+  sql TQuerySQLStatement : select * from t order by id
+table 5: 3by sql!=3.5/note 3 4n4=44/note 4 5n5=5.5/note 5 6via ds=6.5/ 9nine=9/
+  sql Committing transaction
+  sql TQuerySQLStatement : select * from t where id > :low order by id
+  sql Committing transaction
+3: 5n5=5.5/note 5 6via ds=6.5/ 9nine=9/
+0
+2: 5mm=5.5/note 5 9nine=9/ 2
+0 3: 5yy=5.5/note 5 9zz=9/ 100x=/
+end

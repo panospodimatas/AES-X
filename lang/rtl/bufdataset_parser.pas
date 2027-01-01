@@ -5,7 +5,10 @@ unit BufDataset_Parser;
     STR(N[, width[, digits]])  LEFT(S, n)  SUBSTR(S, start, n)  UPPER(S)  LOWER(S)  DTOS(date)
   A string may start or end with * for any text there (unless foNoPartialCompare is set). Null is 0
   or ''. Added here: fields of the other types with a value, dates against dates and texts, [a name]
-  in brackets, True and False. }
+  in brackets, True and False; and what filters of Delphi's TClientDataSet have:
+    LIKE 'A_b%' [ESCAPE '/']   IN (1, 2)   IS [NOT] NULL   = NULL   = BLANK
+    SUBSTRING(S, start[, n])  TRIM(S)  TRIMLEFT(S)  TRIMRIGHT(S)
+    YEAR(D)  MONTH(D)  DAY(D)  HOUR(D)  MINUTE(D)  SECOND(D)  DATE(D)  TIME(D)  GETDATE() }
 
 {$MODE DELPHI}
 {$H+}
@@ -44,6 +47,8 @@ type
     function ExtractFromBuffer(Buffer: TRecordBuffer): PChar; virtual;
     { Whether that is True, or neither 0 nor '' }
     function Accepts: Boolean;
+    { The same as a Variant; Null when a field in it is null }
+    function Value: Variant;
     property Dataset: TDataSet read FDataset;
     property Expression: string read FExpression;
     property ResultType: TExpressionType read GetResultType;
@@ -55,11 +60,12 @@ type
 implementation
 
 uses
-  DBConst;
+  DBConst, DateUtils, Variants;
 
 type
   TNodeKind = (nkConst, nkField, nkNeg, nkAdd, nkSub, nkMul, nkDiv, nkEQ, nkNE, nkLT, nkGT, nkLE, nkGE,
-    nkNot, nkAnd, nkOr, nkStr, nkLeft, nkSubstr, nkUpper, nkLower, nkDtos);
+    nkNot, nkAnd, nkOr, nkStr, nkLeft, nkSubstr, nkUpper, nkLower, nkDtos, nkIsNull, nkLike, nkIn, nkTrim,
+    nkTrimLeft, nkTrimRight, nkYear, nkMonth, nkDay, nkHour, nkMinute, nkSecond, nkDate, nkTime, nkNow);
   { what a value is: with etInteger, etFloat, etString, etBoolean and etDateTime only }
   TNodeValue = record
     I: Int64;
@@ -74,6 +80,8 @@ type
     Value: TNodeValue;
     Field: TField;
     Parts: array[0..2] of TNode;
+    { IN's: comparisons with Parts[0], which they don't own }
+    List: array of TNode;
     constructor Create(AKind: TNodeKind; AType: TExpressionType; A: TNode = nil; B: TNode = nil; C: TNode = nil);
     destructor Destroy; override;
   end;
@@ -99,6 +107,9 @@ type
     function ReadAnd: TNode;
     function ReadNot: TNode;
     function ReadCompare: TNode;
+    function ReadLike(Left: TNode): TNode;
+    function ReadIn(Left: TNode): TNode;
+    function IsNullWord: Boolean;
     function ReadSum: TNode;
     function ReadProduct: TNode;
     function Combine(Kind: TNodeKind; Left: TNode): TNode;
@@ -128,6 +139,11 @@ var
 begin
   for I := 0 to 2 do
     Parts[I].Free;
+  for I := 0 to High(List) do
+  begin
+    List[I].Parts[0] := nil;
+    List[I].Free;
+  end;
   inherited Destroy;
 end;
 
@@ -261,9 +277,69 @@ begin
   Result := Copy(Result, 1, Width);
 end;
 
+{ The length of the character at P }
+function CharAt(const S: string; P: Integer): Integer;
+begin
+  Result := 1;
+  while (P + Result <= Length(S)) and (S[P + Result] in [#$80..#$BF]) do
+    Inc(Result);
+end;
+
+{ SQL's LIKE, from character I of S and J of Pattern on: % any text, _ any character }
+function IsLike(const S, Pattern, Escape: string; I, J: Integer): Boolean;
+begin
+  while J <= Length(Pattern) do
+  begin
+    if (Escape <> '') and (Pattern[J] = Escape[1]) and (J < Length(Pattern)) then
+      Inc(J)
+    else if Pattern[J] = '%' then
+    begin
+      while (J <= Length(Pattern)) and (Pattern[J] = '%') do
+        Inc(J);
+      if J > Length(Pattern) then
+        Exit(True);
+      while I <= Length(S) do
+      begin
+        if IsLike(S, Pattern, Escape, I, J) then
+          Exit(True);
+        Inc(I, CharAt(S, I));
+      end;
+      Exit(False);
+    end
+    else if Pattern[J] = '_' then
+    begin
+      if I > Length(S) then
+        Exit(False);
+      Inc(I, CharAt(S, I));
+      Inc(J);
+      Continue;
+    end;
+    if (I > Length(S)) or (S[I] <> Pattern[J]) then
+      Exit(False);
+    Inc(I);
+    Inc(J);
+  end;
+  Result := I > Length(S);
+end;
+
+{ The part of a date that the node asks for }
+function DatePart(N: TNode; D: TDateTime): Integer;
+begin
+  case N.Kind of
+    nkYear: Result := YearOf(D);
+    nkMonth: Result := MonthOf(D);
+    nkDay: Result := DayOf(D);
+    nkHour: Result := HourOf(D);
+    nkMinute: Result := MinuteOf(D);
+  else
+    Result := SecondOf(D);
+  end;
+end;
+
 function Evaluate(N: TNode; P: TBufDatasetParser): TNodeValue;
 var
   A, B, C: TNodeValue;
+  I: Integer;
 begin
   if N.Kind = nkConst then
     Exit(N.Value);
@@ -273,6 +349,23 @@ begin
   if N.Kind = nkField then
   begin
     FieldValue(N.Field, N.ValueType, Result);
+    Exit;
+  end;
+  if N.Kind = nkIsNull then
+  begin
+    Result.I := Ord(N.Field.IsNull);
+    Exit;
+  end;
+  if N.Kind = nkNow then
+  begin
+    Result.F := Now;
+    Exit;
+  end;
+  if N.Kind = nkIn then
+  begin
+    for I := 0 to High(N.List) do
+      if Evaluate(N.List[I], P).I <> 0 then
+        Result.I := 1;
     Exit;
   end;
   A := Evaluate(N.Parts[0], P);
@@ -303,10 +396,25 @@ begin
     nkAnd, nkOr: Result := B;
     nkStr: Result.S := NumberText(N, A, B, C);
     nkLeft: Result.S := Copy(A.S, 1, B.I);
-    nkSubstr: Result.S := Copy(A.S, B.I, C.I);
+    nkSubstr:
+      if N.Parts[2] = nil then
+        Result.S := Copy(A.S, B.I, Length(A.S))
+      else
+        Result.S := Copy(A.S, B.I, C.I);
     nkUpper: Result.S := AnsiUpperCase(A.S);
     nkLower: Result.S := AnsiLowerCase(A.S);
     nkDtos: Result.S := FormatDateTime('yyyymmdd', A.F);
+    nkLike:
+      if P.CaseInsensitive then
+        Result.I := Ord(IsLike(AnsiUpperCase(A.S), AnsiUpperCase(B.S), C.S, 1, 1))
+      else
+        Result.I := Ord(IsLike(A.S, B.S, C.S, 1, 1));
+    nkTrim: Result.S := Trim(A.S);
+    nkTrimLeft: Result.S := TrimLeft(A.S);
+    nkTrimRight: Result.S := TrimRight(A.S);
+    nkYear..nkSecond: Result.I := DatePart(N, A.F);
+    nkDate: Result.F := DateOf(A.F);
+    nkTime: Result.F := TimeOf(A.F);
   end;
 end;
 
@@ -531,12 +639,98 @@ begin
     Need(B, [A.ValueType], 'The comparison');
 end;
 
+{ NULL or BLANK, where no field has that name }
+function TReader.IsNullWord: Boolean;
+begin
+  Result := IsWord and not IsName and (SameText(Token, 'NULL') or SameText(Token, 'BLANK')) and
+    (Parser.Dataset.FindField(Token) = nil);
+  if Result then
+    Next;
+end;
+
+function TReader.ReadLike(Left: TNode): TNode;
+begin
+  Result := TNode.Create(nkLike, etBoolean, Left);
+  try
+    Result.Parts[1] := ReadSum;
+    if Accept('ESCAPE') then
+      Result.Parts[2] := ReadFactor
+    else
+      Result.Parts[2] := TNode.Create(nkConst, etString);
+    Need(Left, [etString], 'LIKE');
+    Need(Result.Parts[1], [etString], 'LIKE');
+    Need(Result.Parts[2], [etString], 'ESCAPE');
+  except
+    Result.Parts[0] := nil;
+    Result.Free;
+    raise;
+  end;
+end;
+
+function TReader.ReadIn(Left: TNode): TNode;
+var
+  N: TNode;
+begin
+  Result := TNode.Create(nkIn, etBoolean, Left);
+  try
+    Expect('(');
+    repeat
+      N := TNode.Create(nkEQ, etBoolean, Left);
+      SetLength(Result.List, Length(Result.List) + 1);
+      Result.List[High(Result.List)] := N;
+      N.Parts[1] := ReadSum;
+      CheckCompared(N);
+    until not Accept(',');
+    Expect(')');
+  except
+    Result.Parts[0] := nil;
+    Result.Free;
+    raise;
+  end;
+end;
+
+{ Left, or that it isn't so }
+function Turned(Left: TNode; Negated: Boolean): TNode;
+begin
+  Result := Left;
+  if Negated then
+    Result := TNode.Create(nkNot, etBoolean, Left);
+end;
+
+{ That a field has no value, in place of the field }
+function NullTest(Left: TNode; Negated: Boolean): TNode;
+var
+  N: TNode;
+begin
+  if Left.Kind <> nkField then
+    raise EParserException.Create('Only a field can be compared with NULL');
+  N := TNode.Create(nkIsNull, etBoolean);
+  N.Field := Left.Field;
+  Left.Free;
+  Result := Turned(N, Negated);
+end;
+
 function TReader.ReadCompare: TNode;
 var
   Kind: TNodeKind;
+  Negated: Boolean;
 begin
   Result := ReadSum;
   try
+    if Accept('IS') then
+    begin
+      Negated := Accept('NOT');
+      if not IsNullWord then
+        Expect('NULL');
+      Exit(NullTest(Result, Negated));
+    end;
+    Negated := Accept('NOT');
+    if Accept('LIKE') then
+      Exit(Turned(ReadLike(Result), Negated));
+    if Accept('IN') then
+      Exit(Turned(ReadIn(Result), Negated));
+    if Negated then
+      Expect('LIKE');
     repeat
       if Accept('=') then
         Kind := nkEQ
@@ -552,6 +746,11 @@ begin
         Kind := nkGT
       else
         Exit;
+      if (Kind in [nkEQ, nkNE]) and IsNullWord then
+      begin
+        Result := NullTest(Result, Kind = nkNE);
+        Continue;
+      end;
       Result := TNode.Create(Kind, etBoolean, Result);
       Result.Parts[1] := ReadSum;
       CheckCompared(Result);
@@ -677,10 +876,12 @@ end;
 
 function TReader.ReadCall(const AName: string): TNode;
 const
-  Names: array[0..8] of string = ('STR', 'LEFT', 'SUBSTR', 'SUBS', 'UPPERCASE', 'UPPER', 'LOWERCASE',
-    'LOWER', 'DTOS');
-  Kinds: array[0..8] of TNodeKind = (nkStr, nkLeft, nkSubstr, nkSubstr, nkUpper, nkUpper, nkLower,
-    nkLower, nkDtos);
+  Names: array[0..21] of string = ('STR', 'LEFT', 'SUBSTR', 'SUBS', 'UPPERCASE', 'UPPER', 'LOWERCASE',
+    'LOWER', 'DTOS', 'SUBSTRING', 'TRIM', 'TRIMLEFT', 'TRIMRIGHT', 'YEAR', 'MONTH', 'DAY', 'HOUR', 'MINUTE',
+    'SECOND', 'DATE', 'TIME', 'GETDATE');
+  Kinds: array[0..21] of TNodeKind = (nkStr, nkLeft, nkSubstr, nkSubstr, nkUpper, nkUpper, nkLower,
+    nkLower, nkDtos, nkSubstr, nkTrim, nkTrimLeft, nkTrimRight, nkYear, nkMonth, nkDay, nkHour, nkMinute,
+    nkSecond, nkDate, nkTime, nkNow);
 var
   I, Count: Integer;
 begin
@@ -692,6 +893,15 @@ begin
   Result := TNode.Create(Kinds[I], etString);
   try
     Next;
+    if Result.Kind in [nkYear..nkSecond] then
+      Result.ValueType := etInteger
+    else if Result.Kind in [nkDate, nkTime, nkNow] then
+      Result.ValueType := etDateTime;
+    if Result.Kind = nkNow then
+    begin
+      Expect(')');
+      Exit;
+    end;
     Count := 0;
     repeat
       if Count = 3 then
@@ -702,13 +912,13 @@ begin
     Expect(')');
     case Result.Kind of
       nkStr: Need(Result.Parts[0], [etInteger, etFloat], AName);
-      nkDtos: Need(Result.Parts[0], [etDateTime], AName);
+      nkDtos, nkYear..nkTime: Need(Result.Parts[0], [etDateTime], AName);
     else
       Need(Result.Parts[0], [etString], AName);
     end;
     if Result.Kind in [nkLeft, nkSubstr] then
       Need(Result.Parts[1], [etInteger], AName);
-    if Result.Kind = nkSubstr then
+    if (Result.Kind = nkSubstr) and ((Result.Parts[2] <> nil) or not SameText(AName, 'SUBSTRING')) then
       Need(Result.Parts[2], [etInteger], AName);
   except
     Result.Free;
@@ -845,6 +1055,35 @@ begin
   else
     FNumber := V.F;
     Result := PChar(@FNumber);
+  end;
+end;
+
+function HasNull(N: TNode): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  if N.Kind = nkField then
+    Exit(N.Field.IsNull);
+  for I := 0 to High(N.Parts) do
+    if (N.Parts[I] <> nil) and HasNull(N.Parts[I]) then
+      Result := True;
+end;
+
+function TBufDatasetParser.Value: Variant;
+var
+  V: TNodeValue;
+begin
+  if (FRoot = nil) or HasNull(TNode(FRoot)) then
+    Exit(Null);
+  V := Evaluate(TNode(FRoot), Self);
+  case ResultType of
+    etString: Result := V.S;
+    etBoolean: Result := V.I <> 0;
+    etInteger: Result := V.I;
+    etDateTime: Result := VarFromDateTime(V.F);
+  else
+    Result := V.F;
   end;
 end;
 

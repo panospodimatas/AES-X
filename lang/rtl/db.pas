@@ -102,6 +102,8 @@ type
   protected
     procedure SetItemName(AItem: TCollectionItem); override;
   public
+    { Not for programs: the dataset that the items are for }
+    procedure SetDataSet(ADataSet: TDataSet);
     constructor create(ADataset: TDataSet; AOwner: TPersistent; AClass: TCollectionItemClass);
     function Find(const AName: string): TNamedItem;
     procedure GetItemNames(List: TStrings);
@@ -172,7 +174,7 @@ type
   end;
 
   TFieldDefsClass = class of TFieldDefs;
-  TFieldKind = (fkData, fkCalculated, fkLookup, fkInternalCalc);
+  TFieldKind = (fkData, fkCalculated, fkLookup, fkInternalCalc, fkAggregate);
   TFieldKinds = set of TFieldKind;
   TFieldNotifyEvent = procedure(Sender: TField) of object;
   TFieldGetTextEvent = procedure(Sender: TField; var aText: string;
@@ -856,6 +858,41 @@ type
     constructor Create(AOwner: TComponent); override;
   end;
 
+  { A value made of many records, such as Sum(Price * Count): TClientDataSet calculates it. It is in the
+    dataset's AggFields, not in its Fields }
+  TAggregateField = class(TField)
+  private
+    FActive, FCurrency: Boolean;
+    FDisplayFormat, FExpression, FIndexName: string;
+    FGroupingLevel, FPrecision: Integer;
+    FResultType: TFieldType;
+    procedure SetActive(AValue: Boolean);
+    procedure SetCurrency(AValue: Boolean);
+    procedure SetDisplayFormat(const AValue: string);
+    procedure SetExpression(const AValue: string);
+  protected
+    function GetAsBoolean: Boolean; override;
+    function GetAsDateTime: TDateTime; override;
+    function GetAsFloat: Double; override;
+    function GetAsInteger: LongInt; override;
+    function GetAsString: string; override;
+    function GetAsVariant: Variant; override;
+    function GetCanModify: Boolean; override;
+    function GetIsNull: Boolean; override;
+    procedure GetText(var AText: string; ADisplayText: Boolean); override;
+  public
+    constructor Create(AOwner: TComponent); override;
+    property ResultType: TFieldType read FResultType write FResultType;
+  published
+    property Active: Boolean read FActive write SetActive default False;
+    property Currency: Boolean read FCurrency write SetCurrency default False;
+    property DisplayFormat: string read FDisplayFormat write SetDisplayFormat;
+    property Expression: string read FExpression write SetExpression;
+    property GroupingLevel: Integer read FGroupingLevel write FGroupingLevel default 0;
+    property IndexName: string read FIndexName write FIndexName;
+    property Precision: Integer read FPrecision write FPrecision default 15;
+  end;
+
   TGuidField = class(TStringField)
   protected
     class procedure CheckTypeSize(AValue: LongInt); override;
@@ -1228,7 +1265,7 @@ type
     FCalcBuffer: TRecordBuffer;
     FCalcFieldsSize, FBlobFieldCount, FBookmarkSize, FBlockReadSize: LongInt;
     FDataSources: TFPList;
-    FFieldList: TFields;
+    FFieldList, FAggFields: TFields;
     FFieldDefs: TFieldDefs;
     FConstraints: TCheckConstraints;
     FFiltered: Boolean;
@@ -1262,6 +1299,7 @@ type
     procedure SetBlockReadSize(AValue: Integer); virtual;
     procedure SetConstraints(Value: TCheckConstraints);
     procedure SetFieldDefs(AFieldDefs: TFieldDefs);
+    function GetAggFields: TFields;
   protected
     procedure RecalcBufListSize;
     procedure ActivateBuffers; virtual;
@@ -1309,6 +1347,7 @@ type
     procedure GetChildren(Proc: TGetChildProc; Root: TComponent); override;
     function GetFieldClass(FieldType: TFieldType): TFieldClass; virtual;
     function GetfieldCount: Integer;
+    function GetAggregateValue(Field: TField): Variant; virtual;
     function GetFieldValues(const FieldName: string): Variant; virtual;
     function GetIsIndexField(Field: TField): Boolean; virtual;
     function GetIndexDefs(IndexDefs: TIndexDefs; IndexTypes: TIndexOptions): TIndexDefs;
@@ -1468,6 +1507,7 @@ type
     procedure UpdateCursorPos;
     procedure UpdateRecord;
     function UpdateStatus: TUpdateStatus; virtual;
+    property AggFields: TFields read GetAggFields;
     property BlockReadSize: Integer read FBlockReadSize write SetBlockReadSize;
     property BOF: Boolean read FBOF;
     property Bookmark: TBookmark read GetBookmark write GotoBookmark;
@@ -1869,7 +1909,7 @@ end;
 
 procedure DatabaseErrorFmt(const Fmt: string; const Args: array of const; Comp: TComponent);
 begin
-  if Comp <> nil then
+  if (Comp <> nil) and (Comp.Name <> '') then
     raise EDatabaseError.Create(Comp.Name + ' : ' + Format(Fmt, Args));
   raise EDatabaseError.Create(Format(Fmt, Args));
 end;

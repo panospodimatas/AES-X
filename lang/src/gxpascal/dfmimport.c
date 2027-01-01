@@ -60,10 +60,10 @@ static const char *i_RTL[] = {"SysUtils", "Classes", "Math", "StrUtils", "DateUt
                               "AppEvnts", "Spin", "ExtDlgs", "WinXCtrls", "IOUtils", "Diagnostics", "RegularExpressions",
                               "RegularExpressionsCore", "NetEncoding", "Hash", "Character", "TimeSpan", "Zip", "JSON", "Masks",
                               "UITypes", "ImageList", "Actions", "ImgList", "ToolWin", "ShellAPI", "PngImage", "Jpeg", "XPMan",
-                              "Registry", "ZLib", NULL};
+                              "Registry", "ZLib", "DBClient", "Provider", "Threading", "MaskUtils", "FmtBCD", NULL};
 static const char *i_DROP[] = {"CommCtrl", "MMSystem", "Themes", "Styles", "ShlObj",
                                "ActiveX", "ComObj", "OleCtrls", "SHDocVw", "BaseImageCollection",
-                               "ImageCollection", "VirtualImageList", "GIFImg", "DBClient", "MidasLib", "ADODB", "DBTables", "SqlExpr", NULL};
+                               "ImageCollection", "VirtualImageList", "GIFImg", "MidasLib", "ADODB", "DBTables", "SqlExpr", NULL};
 
 /*---------------------------------------------------------------------------*/
 
@@ -887,6 +887,8 @@ static const char *const i_CLASSEVENTS[][2] = {
  * or as they are): the class, the events it has more than that component; "+": a control */
 static const char *const i_UNITCLASSES[][2] = {
     {"TDataSource", "OnDataChange OnStateChange OnUpdateData"},
+    {"TClientDataSet", "OnCalcFields OnDeleteError OnEditError OnFilterRecord OnNewRecord OnPostError OnReconcileError"},
+    {"TDataSetProvider", "OnGetTableName OnUpdateData OnUpdateError"},
     {"TDBGrid", "+OnCellClick OnColEnter OnColExit OnColumnMoved OnDrawColumnCell OnDrawDataCell OnEditButtonClick OnTitleClick"},
     {"TDBNavigator", "+BeforeAction OnClick"},
     {"TDBEdit", "+OnChange"},
@@ -934,6 +936,19 @@ static const char *const i_UNITCLASSES[][2] = {
     {"TApplicationEvents", "OnActionExecute OnActionUpdate OnActivate OnDeactivate OnException OnHint OnIdle OnMinimize OnRestore"},
 };
 
+/* A dataset's field */
+static int i_isfield(const DObj *o)
+{
+    size_t n = strlen(o->cls);
+    return n > 6 && dfm_eq(o->cls + n - 5, "Field");
+}
+
+/* The classes of fields gxPascal has */
+static const char *const i_FIELDS[] = {"TStringField", "TWideStringField", "TIntegerField", "TLargeintField", "TSmallintField", "TWordField",
+                                       "TAutoIncField", "TFloatField", "TCurrencyField", "TBooleanField", "TDateTimeField", "TDateField",
+                                       "TTimeField", "TBytesField", "TVarBytesField", "TBCDField", "TFMTBCDField", "TBlobField", "TMemoField",
+                                       "TWideMemoField", "TGraphicField", "TVariantField", "TAggregateField", "TGuidField", NULL};
+
 static const char *i_unitclass(const DObj *o)
 {
     size_t k;
@@ -942,6 +957,9 @@ static const char *i_unitclass(const DObj *o)
     for (k = 0; k < sizeof(i_UNITCLASSES) / sizeof(i_UNITCLASSES[0]); k++)
         if (dfm_eq(i_UNITCLASSES[k][0], o->cls))
             return i_UNITCLASSES[k][1];
+    for (k = 0; i_FIELDS[k] != NULL; k++)
+        if (dfm_eq(i_FIELDS[k], o->cls))
+            return "OnChange OnGetText OnSetText OnValidate";
     return NULL;
 }
 
@@ -949,13 +967,6 @@ static const char *i_unitclass(const DObj *o)
 static int i_kept(const DObj *o)
 {
     return (i_comp(o) != NULL || i_unitclass(o) != NULL || dfm_eq(o->cls, "TMainMenu"));
-}
-
-/* A dataset's field */
-static int i_isfield(const DObj *o)
-{
-    size_t n = strlen(o->cls);
-    return n > 6 && dfm_eq(o->cls + n - 5, "Field");
 }
 
 /* Whether the object of a name, in o, is there and left out */
@@ -1082,6 +1093,11 @@ static void i_props(FOut *f, XfmObj *x, const DObj *o, const NComp *c, int root,
             char num[32];
             snprintf(num, sizeof(num), "%lld", (long long)(v->i + (dfm_eq(p, "Left") ? dx : dy)));
             xfm_set(x, p, num);
+            continue;
+        }
+        if (v->k == DV_BIN && dfm_eq(p, "Data") && dfm_eq(o->cls, "TClientDataSet"))
+        {
+            i_note(f->im, "%s: %s: the records in the form are left out: they are in Delphi's own format (save them as XML there)", f->file, o->name);
             continue;
         }
         i_vtext(&t, v, "");
