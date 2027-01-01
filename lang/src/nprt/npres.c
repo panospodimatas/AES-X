@@ -25,13 +25,16 @@ void np_res_add(np_resset_t *set)
 }
 
 /* a name's or a type's number: below 65536 it is one (Windows's MAKEINTRESOURCE), "#123" too; -1 a name */
-static int32_t i_number(const char *s)
+static int32_t i_hash(const char *s)
 {
-    if ((uintptr_t)s < 65536)
-        return (int32_t)(uintptr_t)s;
     if (*s == '#' && s[1] >= '0' && s[1] <= '9')
         return (int32_t)(strtoul(s + 1, NULL, 10) & 65535);
     return -1;
+}
+
+static int32_t i_number(const char *s)
+{
+    return (uintptr_t)s < 65536 ? (int32_t)(uintptr_t)s : i_hash(s);
 }
 
 static int i_same(const char *a, int32_t an, const char *b, int32_t bn)
@@ -51,15 +54,33 @@ static int i_same(const char *a, int32_t an, const char *b, int32_t bn)
     return *a == *b;
 }
 
-static const np_resource_t *i_find(const char *name, const char *type)
+static const np_resource_t *i_look(const char *name, int32_t n, const char *type, int32_t t)
 {
-    int32_t n = i_number(name), t = i_number(type), i;
+    int32_t i;
     const np_resset_t *s;
     for (s = i_SETS; s != NULL; s = s->next)
         for (i = 0; i < s->n; i++)
             if (i_same(type, t, s->tab[i].type, s->tab[i].typenum) && i_same(name, n, s->tab[i].name, s->tab[i].namenum))
                 return &s->tab[i];
     return NULL;
+}
+
+static const np_resource_t *i_find(const char *name, const char *type)
+{
+    int32_t n = i_number(name), t = i_number(type);
+    const np_resource_t *r = i_look(name, n, type, t);
+#ifdef __wasm__
+    /* a page's memory begins at 0, its constants at 1024: a text of the program can have an address below 65536. What is
+       no resource's number is looked for as that text */
+    int nlow = (uintptr_t)name >= 1024 && (uintptr_t)name < 65536, tlow = (uintptr_t)type >= 1024 && (uintptr_t)type < 65536;
+    if (r == NULL && nlow)
+        r = i_look(name, i_hash(name), type, t);
+    if (r == NULL && tlow)
+        r = i_look(name, n, type, i_hash(type));
+    if (r == NULL && nlow && tlow)
+        r = i_look(name, i_hash(name), type, i_hash(type));
+#endif
+    return r;
 }
 
 /* one of the program's own, not a handle of Windows's */

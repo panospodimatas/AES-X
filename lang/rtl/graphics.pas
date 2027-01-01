@@ -953,7 +953,7 @@ begin
 end;
 
 { a picture of the program's as the file it was; Want RT_GROUP_ICON, RT_GROUP_CURSOR: that kind first }
-function ResourceFile(Instance: THandle; Name, Want: PChar): TMemoryStream;
+function ResourceFile(Instance: THandle; Name, Want: PChar; const Shown: string): TMemoryStream;
 var
   Head, Dest: TMemoryStream;
   P, E: PByte;
@@ -1053,14 +1053,10 @@ begin
     Head.Free;
   end;
   if Result = nil then
-  begin
-    if PtrUInt(Name) < 65536 then
-      raise EResNotFound.CreateFmt('Resource #%d not found', [Integer(PtrUInt(Name))]);
-    raise EResNotFound.CreateFmt('Resource %s not found', [string(Name)]);
-  end;
+    raise EResNotFound.CreateFmt('Resource %s not found', [Shown]);
 end;
 
-procedure LoadResourceTo(Graphic: TGraphic; Instance: THandle; Name: PChar);
+procedure LoadResourceTo(Graphic: TGraphic; Instance: THandle; Name: PChar; const Shown: string);
 var
   F: TMemoryStream;
   Want: PChar;
@@ -1070,7 +1066,7 @@ begin
     Want := RT_GROUP_ICON
   else if Graphic is TCursorImage then
     Want := RT_GROUP_CURSOR;
-  F := ResourceFile(Instance, Name, Want);
+  F := ResourceFile(Instance, Name, Want, Shown);
   try
     Graphic.LoadFromStream(F);
   finally
@@ -1080,12 +1076,12 @@ end;
 
 procedure TGraphic.LoadFromResourceName(Instance: THandle; const ResName: string);
 begin
-  LoadResourceTo(Self, Instance, PChar(ResName));
+  LoadResourceTo(Self, Instance, PChar(ResName), ResName);
 end;
 
 procedure TGraphic.LoadFromResourceID(Instance: THandle; ResID: Integer);
 begin
-  LoadResourceTo(Self, Instance, PChar(PtrUInt(ResID and $FFFF)));
+  LoadResourceTo(Self, Instance, PChar(PtrUInt(ResID and $FFFF)), '#' + IntToStr(ResID and $FFFF));
 end;
 
 { TBitmap }
@@ -1344,7 +1340,7 @@ procedure TPicture.LoadFromResourceName(Instance: THandle; const ResName: string
 var
   F: TMemoryStream;
 begin
-  F := ResourceFile(Instance, PChar(ResName), nil);
+  F := ResourceFile(Instance, PChar(ResName), nil, ResName);
   try
     LoadFromStream(F);
   finally
@@ -1356,7 +1352,7 @@ procedure TPicture.LoadFromResourceID(Instance: THandle; ResID: Integer);
 var
   F: TMemoryStream;
 begin
-  F := ResourceFile(Instance, PChar(PtrUInt(ResID and $FFFF)), nil);
+  F := ResourceFile(Instance, PChar(PtrUInt(ResID and $FFFF)), nil, '#' + IntToStr(ResID and $FFFF));
   try
     LoadFromStream(F);
   finally

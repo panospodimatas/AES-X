@@ -1098,33 +1098,26 @@ end;
 
 { TResourceStream }
 
-procedure TResourceStream.Find(Instance: THandle; Name, ResType: PChar);
+procedure TResourceStream.Find(Instance: THandle; Name, ResType: PChar; const Shown: string);
 var
   H: THandle;
-  S: string;
 begin
   H := FindResource(Instance, Name, ResType);
   if H = 0 then
-  begin
-    if PtrUInt(Name) < 65536 then
-      S := '#' + IntToStr(PtrUInt(Name))
-    else
-      S := Name;
-    raise EResNotFound.CreateFmt('Resource %s not found', [S]);
-  end;
+    raise EResNotFound.CreateFmt('Resource %s not found', [Shown]);
   SetPointer(LockResource(LoadResource(Instance, H)), SizeofResource(Instance, H));
 end;
 
 constructor TResourceStream.Create(Instance: THandle; const ResName: string; ResType: PChar);
 begin
   inherited Create;
-  Find(Instance, PChar(ResName), ResType);
+  Find(Instance, PChar(ResName), ResType, ResName);
 end;
 
 constructor TResourceStream.CreateFromID(Instance: THandle; ResID: Integer; ResType: PChar);
 begin
   inherited Create;
-  Find(Instance, PChar(PtrUInt(ResID and $FFFF)), ResType);
+  Find(Instance, PChar(PtrUInt(ResID and $FFFF)), ResType, '#' + IntToStr(ResID and $FFFF));
 end;
 
 function TResourceStream.Write(const Buffer; Count: Longint): Longint;

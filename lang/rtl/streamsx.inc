@@ -232,7 +232,7 @@ type
   { a resource of the program ($R x.res, $R x.rc), read only: ResType RT_RCDATA (Types) or a name }
   TResourceStream = class(TCustomMemoryStream)
   private
-    procedure Find(Instance: THandle; Name, ResType: PChar);
+    procedure Find(Instance: THandle; Name, ResType: PChar; const Shown: string);
   public
     constructor Create(Instance: THandle; const ResName: string; ResType: PChar);
     constructor CreateFromID(Instance: THandle; ResID: Integer; ResType: PChar);

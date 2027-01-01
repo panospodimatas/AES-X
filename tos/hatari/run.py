@@ -13,7 +13,7 @@
 # c\ as it is but xaaes.cnf's one line more (run u:\d\autorun.prg) and one less (focus = shell: XaAES's first focus
 # the desktop's until a menu is opened, every program's menu bar refused meanwhile -- swap_menu's boot_focus), made
 # once (again when its xaaes.cnf has not that line so), and disk.img (SCSI 0: C: 256 MB of
-# c\, D: 64 MB, the program drive, made again for each run by tos-disk.py).  SCSI, not ACSI: EmuTOS's ACSI driver
+# c\, D: 128 MB, the program drive, made again for each run by tos-disk.py).  SCSI, not ACSI: EmuTOS's ACSI driver
 # takes XHDI's sector count as a signed word (bios\acsi.c's acsi_rw, to 1.4 and its master of 2026-12), and a transfer
 # of 32768 sectors or more -- 16 MB, one read of a program's text and data by FreeMiNT's loader -- is done as nothing,
 # without an error (a program of more than 16 MB, a native GCC's cc1, crashed at its start); its TT SCSI's is unsigned.
@@ -68,7 +68,7 @@ def machine(td, tt=TT):
     c = os.path.join(tt, 'c')
     ver = next(n for n in os.listdir(os.path.join(MINT, 'mint')) if n.startswith('1-'))
     cnf = os.path.join(c, 'mint', ver, 'xaaes', 'xaaes.cnf')
-    if os.path.exists(img) and os.path.exists(cnf):
+    if os.path.exists(img) and os.path.exists(cnf) and td.drive_part(img, 'D')[1] >= 128 * 2048:
         with open(cnf, 'rb') as f:
             if NOFOCUS in f.read():
                 return img
@@ -107,7 +107,7 @@ def machine(td, tt=TT):
     open(os.path.join(tt, 'hatari.cfg'), 'w').close()
     d = os.path.join(tt, 'd')
     os.makedirs(d, exist_ok=True)
-    td.make(img, ['C=256:' + c, 'D=64:' + d])
+    td.make(img, ['C=256:' + c, 'D=128:' + d])
     return img
 
 
