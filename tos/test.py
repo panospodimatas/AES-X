@@ -88,6 +88,17 @@ PLACES = {'code-complete-mouse': (('clickw:300,105', 'clickw:240,45'), ('clickw:
           'code-wbar': (('clickw:648,300', 'arrowed:1'),)}
 
 
+# A13: a check box with AllowGrayed goes off, grayed, on, as Delphi's (gate ax0's form-keys as before: GemX's own says so
+# once its pin has it)
+GRAYED = {'click: CheckBox1 state 1': 'click: CheckBox1 state 2', 'click: CheckBox1 state 2': 'click: CheckBox1 state 1',
+          'click: ButtonHello -> "Hello, World (large, maybe bold)"': 'click: ButtonHello -> "Hello, World (large, bold)"'}
+
+
+def grayed(c, expect):
+    """a case's expected lines in the order of now"""
+    return [GRAYED.get(e, e) for e in expect] if c['name'] == 'form-keys' and 'maybe bold' in ''.join(expect) else expect
+
+
 def ax_cases():
     p = os.path.join(GEMX, 'tests', 'qemu', 'ax0cases.py')
     if not os.path.exists(p):
@@ -96,6 +107,7 @@ def ax_cases():
     for c in cases:         # (A13 V7: the descriptors now, linux\test.py's)
         c['expect'] = [e.replace('62 components (0 not made), 675 members:', '66 components (0 not made), 716 members:')
                        for e in c['expect']]
+        c['expect'] = grayed(c, c['expect'])
         for old, new in PLACES.get(c['name'], ()):
             if old not in c['script']:
                 sys.exit('test: %s: no %s in its script (ax0cases.py changed: tos\\test.py PLACES)' % (c['name'], old))

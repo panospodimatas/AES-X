@@ -303,25 +303,34 @@ type
     property FileName: string read FFileName;
   end;
 
-  TMemoryStream = class(TStream)
+  { a stream that is in memory: a descendant's, which tells where with SetPointer }
+  TCustomMemoryStream = class(TStream)
   private
-    FData: array of Byte;
+    FMemory: Pointer;
     FSize: Int64;
     FPosition: Int64;
-    function GetMemory: Pointer;
   protected
-    procedure SetSize(const NewSize: Int64); override;
     function GetSize: Int64; override;
+    procedure SetPointer(Ptr: Pointer; const ASize: Int64);
   public
     function Read(var Buffer; Count: Longint): Longint; override;
-    function Write(const Buffer; Count: Longint): Longint; override;
     function Seek(const Offset: Int64; Origin: TSeekOrigin): Int64; override;
+    procedure SaveToStream(Stream: TStream);
+    procedure SaveToFile(const FileName: string);
+    property Memory: Pointer read FMemory;
+  end;
+
+  TMemoryStream = class(TCustomMemoryStream)
+  private
+    FData: array of Byte;
+    procedure Resize(const ASize: Int64);
+  protected
+    procedure SetSize(const NewSize: Int64); override;
+  public
+    function Write(const Buffer; Count: Longint): Longint; override;
     procedure Clear;
     procedure LoadFromStream(Stream: TStream);
-    procedure SaveToStream(Stream: TStream);
     procedure LoadFromFile(const FileName: string);
-    procedure SaveToFile(const FileName: string);
-    property Memory: Pointer read GetMemory;
   end;
 
   TStringStream = class(TMemoryStream)
@@ -461,6 +470,7 @@ type
   end;
 
 {$I classesx.inc}
+{$I streamsx.inc}
 
 function Point(AX, AY: Integer): TPoint;
 function SmallPoint(AX, AY: SmallInt): TSmallPoint;
@@ -1730,58 +1740,32 @@ begin
   Result := FilePos(FFile);
 end;
 
-{ TMemoryStream }
+{ TCustomMemoryStream }
 
-function TMemoryStream.GetMemory: Pointer;
-begin
-  if Length(FData) = 0 then
-    Result := nil
-  else
-    Result := @FData[0];
-end;
-
-procedure TMemoryStream.SetSize(const NewSize: Int64);
-begin
-  if NewSize > Length(FData) then
-    SetLength(FData, NewSize);
-  FSize := NewSize;
-  if FPosition > FSize then
-    FPosition := FSize;
-end;
-
-function TMemoryStream.GetSize: Int64;
+function TCustomMemoryStream.GetSize: Int64;
 begin
   Result := FSize;
 end;
 
-function TMemoryStream.Read(var Buffer; Count: Longint): Longint;
+procedure TCustomMemoryStream.SetPointer(Ptr: Pointer; const ASize: Int64);
 begin
-  Result := FSize - FPosition;
-  if Result > Count then
-    Result := Count;
-  if Result > 0 then
-  begin
-    System.Move(FData[FPosition], Buffer, Result);
-    Inc(FPosition, Result);
-  end
-  else
-    Result := 0;
+  FMemory := Ptr;
+  FSize := ASize;
 end;
 
-function TMemoryStream.Write(const Buffer; Count: Longint): Longint;
+function TCustomMemoryStream.Read(var Buffer; Count: Longint): Longint;
 begin
+  Result := 0;
+  if (Count <= 0) or (FPosition >= FSize) then
+    Exit;
   Result := Count;
-  if Count <= 0 then
-    Exit(0);
-  if FPosition + Count > Length(FData) then
-    SetLength(FData, (FPosition + Count) * 2);
-  System.Move(Buffer, FData[FPosition], Count);
-  Inc(FPosition, Count);
-  if FPosition > FSize then
-    FSize := FPosition;
+  if FSize - FPosition < Count then
+    Result := FSize - FPosition;
+  System.Move(PByte(FMemory)[FPosition], Buffer, Result);
+  Inc(FPosition, Result);
 end;
 
-function TMemoryStream.Seek(const Offset: Int64; Origin: TSeekOrigin): Int64;
+function TCustomMemoryStream.Seek(const Offset: Int64; Origin: TSeekOrigin): Int64;
 begin
   case Origin of
     soBeginning: FPosition := Offset;
@@ -1793,9 +1777,61 @@ begin
   Result := FPosition;
 end;
 
+procedure TCustomMemoryStream.SaveToStream(Stream: TStream);
+begin
+  if FSize > 0 then
+    Stream.WriteBuffer(FMemory^, FSize);
+end;
+
+procedure TCustomMemoryStream.SaveToFile(const FileName: string);
+var
+  F: TFileStream;
+begin
+  F := TFileStream.Create(FileName, fmCreate);
+  try
+    SaveToStream(F);
+  finally
+    F.Free;
+  end;
+end;
+
+{ TMemoryStream }
+
+{ the array's own size }
+procedure TMemoryStream.Resize(const ASize: Int64);
+begin
+  SetLength(FData, ASize);
+  if ASize > 0 then
+    FMemory := @FData[0]
+  else
+    FMemory := nil;
+end;
+
+procedure TMemoryStream.SetSize(const NewSize: Int64);
+begin
+  if NewSize > Length(FData) then
+    Resize(NewSize);
+  FSize := NewSize;
+  if FPosition > FSize then
+    FPosition := FSize;
+end;
+
+function TMemoryStream.Write(const Buffer; Count: Longint): Longint;
+begin
+  Result := Count;
+  if Count <= 0 then
+    Exit(0);
+  if FPosition + Count > Length(FData) then
+    Resize((FPosition + Count) * 2);
+  System.Move(Buffer, FData[FPosition], Count);
+  Inc(FPosition, Count);
+  if FPosition > FSize then
+    FSize := FPosition;
+end;
+
 procedure TMemoryStream.Clear;
 begin
-  SetLength(FData, 0);
+  Resize(0);
   FSize := 0;
   FPosition := 0;
 end;
@@ -1809,12 +1845,6 @@ begin
   FPosition := 0;
 end;
 
-procedure TMemoryStream.SaveToStream(Stream: TStream);
-begin
-  if FSize > 0 then
-    Stream.WriteBuffer(FData[0], FSize);
-end;
-
 procedure TMemoryStream.LoadFromFile(const FileName: string);
 var
   F: TFileStream;
@@ -1822,18 +1852,6 @@ begin
   F := TFileStream.Create(FileName, fmOpenRead);
   try
     LoadFromStream(F);
-  finally
-    F.Free;
-  end;
-end;
-
-procedure TMemoryStream.SaveToFile(const FileName: string);
-var
-  F: TFileStream;
-begin
-  F := TFileStream.Create(FileName, fmCreate);
-  try
-    SaveToStream(F);
   finally
     F.Free;
   end;
@@ -2273,6 +2291,7 @@ begin
   Result := InvalidPoint(At.X, At.Y);
 end;
 
+{$I streamsx_imp.inc}
 {$I classesx_imp.inc}
 
 end.

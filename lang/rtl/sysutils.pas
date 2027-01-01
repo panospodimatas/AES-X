@@ -207,6 +207,18 @@ function DateTimeToStr(const DateTime: TDateTime): string; overload;
 function FormatDateTime(const Fmt: string; DateTime: TDateTime): string; overload;
 function GetTickCount64: QWord;
 
+{ The resources in the program: $R x.res, $R x.rc (their types: Types' RT_RCDATA ...); a name or a type may be a number,
+  PChar(5).  On every system; on Windows another module's too.  Instance: HInstance, 0 the same }
+function FindResource(Instance: THandle; ResName, ResType: PChar): THandle; cdecl; external name 'np_res_find';
+function LoadResource(Instance, Resource: THandle): THandle; cdecl; external name 'np_res_load';
+function SizeofResource(Instance, Resource: THandle): LongWord; cdecl; external name 'np_res_size';
+function LockResource(ResData: THandle): Pointer; cdecl; external name 'np_res_lock';
+function UnlockResource(ResData: THandle): Boolean;
+function FreeResource(ResData: THandle): Boolean;
+{ a text of its string tables, '' none }
+function LoadStr(Ident: Integer): string;
+function FmtLoadStr(Ident: Integer; const Args: array of const): string;
+
 { Files and folders }
 function FileExists(const FileName: string): Boolean;
 function DirectoryExists(const Directory: string): Boolean;
@@ -1106,6 +1118,33 @@ begin
     E := EOSError.Create('Unknown operating system error code');
   E.ErrorCode := LastError;
   raise E;
+end;
+
+function UnlockResource(ResData: THandle): Boolean;
+begin
+  Result := False;
+end;
+
+function FreeResource(ResData: THandle): Boolean;
+begin
+  Result := False;
+end;
+
+function np_res_string(Id: LongWord; Text: PChar): LongInt; cdecl; external;
+
+function LoadStr(Ident: Integer): string;
+var
+  N: Integer;
+begin
+  N := np_res_string(LongWord(Ident), nil);
+  SetLength(Result, N);
+  if N > 0 then
+    np_res_string(LongWord(Ident), @Result[1]);
+end;
+
+function FmtLoadStr(Ident: Integer; const Args: array of const): string;
+begin
+  Result := Format(LoadStr(Ident), Args);
 end;
 
 {$I sysutilsx_imp.inc}

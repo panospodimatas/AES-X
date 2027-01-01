@@ -1,0 +1,6 @@
+// the pictures of respics.dpr
+#define IDB_OTHER 7
+PIC BITMAP "respics.bmp"
+IDB_OTHER BITMAP "respics.bmp"
+PICFILE RCDATA "respics.bmp"
+MAINICON ICON "respics.ico"

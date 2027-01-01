@@ -7,6 +7,25 @@ unit Types;
 
 interface
 
+const
+  { a resource's type, FindResource's and TResourceStream's }
+  RT_CURSOR = PChar(1);
+  RT_BITMAP = PChar(2);
+  RT_ICON = PChar(3);
+  RT_MENU = PChar(4);
+  RT_DIALOG = PChar(5);
+  RT_STRING = PChar(6);
+  RT_FONTDIR = PChar(7);
+  RT_FONT = PChar(8);
+  RT_ACCELERATOR = PChar(9);
+  RT_RCDATA = PChar(10);
+  RT_MESSAGETABLE = PChar(11);
+  RT_GROUP_CURSOR = PChar(12);
+  RT_GROUP_ICON = PChar(14);
+  RT_VERSION = PChar(16);
+  RT_HTML = PChar(23);
+  RT_MANIFEST = PChar(24);
+
 type
   { a key's message, Forms' OnShortCut's: Messages' too }
   TWMKey = record

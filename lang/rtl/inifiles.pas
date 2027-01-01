@@ -21,26 +21,37 @@ type
     function SectionEnd(SecLine: Integer): Integer;
   protected
     procedure Changed; virtual;
+    procedure LoadFile; virtual;
   public
     constructor Create(const FileName: string);
     destructor Destroy; override;
-    function SectionExists(const Section: string): Boolean;
-    function ValueExists(const Section, Ident: string): Boolean;
-    function ReadString(const Section, Ident, Default: string): string;
-    procedure WriteString(const Section, Ident, Value: string);
-    function ReadInteger(const Section, Ident: string; Default: Integer): Integer;
-    procedure WriteInteger(const Section, Ident: string; Value: Integer);
-    function ReadInt64(const Section, Ident: string; Default: Int64): Int64;
-    procedure WriteInt64(const Section, Ident: string; Value: Int64);
-    function ReadBool(const Section, Ident: string; Default: Boolean): Boolean;
-    procedure WriteBool(const Section, Ident: string; Value: Boolean);
-    function ReadFloat(const Section, Ident: string; Default: Double): Double;
-    procedure WriteFloat(const Section, Ident: string; Value: Double);
-    procedure ReadSection(const Section: string; Strings: TStrings);
-    procedure ReadSections(Strings: TStrings);
-    procedure ReadSectionValues(const Section: string; Strings: TStrings);
-    procedure EraseSection(const Section: string);
-    procedure DeleteKey(const Section, Ident: string);
+    function SectionExists(const Section: string): Boolean; virtual;
+    function ValueExists(const Section, Ident: string): Boolean; virtual;
+    function ReadString(const Section, Ident, Default: string): string; virtual;
+    procedure WriteString(const Section, Ident, Value: string); virtual;
+    function ReadInteger(const Section, Ident: string; Default: Integer): Integer; virtual;
+    procedure WriteInteger(const Section, Ident: string; Value: Integer); virtual;
+    function ReadInt64(const Section, Ident: string; Default: Int64): Int64; virtual;
+    procedure WriteInt64(const Section, Ident: string; Value: Int64); virtual;
+    function ReadBool(const Section, Ident: string; Default: Boolean): Boolean; virtual;
+    procedure WriteBool(const Section, Ident: string; Value: Boolean); virtual;
+    function ReadFloat(const Section, Ident: string; Default: Double): Double; virtual;
+    procedure WriteFloat(const Section, Ident: string; Value: Double); virtual;
+    procedure ReadSection(const Section: string; Strings: TStrings); virtual;
+    procedure ReadSections(Strings: TStrings); virtual;
+    procedure ReadSectionValues(const Section: string; Strings: TStrings); virtual;
+    procedure EraseSection(const Section: string); virtual;
+    procedure DeleteKey(const Section, Ident: string); virtual;
+    { a date as Free Pascal's and Delphi's: in the system's own way }
+    function ReadDate(const Section, Ident: string; Default: TDateTime): TDateTime; virtual;
+    function ReadDateTime(const Section, Ident: string; Default: TDateTime): TDateTime; virtual;
+    function ReadTime(const Section, Ident: string; Default: TDateTime): TDateTime; virtual;
+    procedure WriteDate(const Section, Ident: string; Value: TDateTime); virtual;
+    procedure WriteDateTime(const Section, Ident: string; Value: TDateTime); virtual;
+    procedure WriteTime(const Section, Ident: string; Value: TDateTime); virtual;
+    { bytes as hexadecimal digits; the number of them }
+    function ReadBinaryStream(const Section, Name: string; Value: TStream): Integer; virtual;
+    procedure WriteBinaryStream(const Section, Name: string; Value: TStream); virtual;
     procedure UpdateFile; virtual;
     property FileName: string read FFileName;
   end;
@@ -64,8 +75,13 @@ begin
   inherited Create;
   FFileName := FileName;
   FLines := TStringList.Create;
-  if (FileName <> '') and FileExists(FileName) then
-    FLines.LoadFromFile(FileName);
+  LoadFile;
+end;
+
+procedure TCustomIniFile.LoadFile;
+begin
+  if (FFileName <> '') and FileExists(FFileName) then
+    FLines.LoadFromFile(FFileName);
 end;
 
 destructor TCustomIniFile.Destroy;
@@ -217,6 +233,63 @@ end;
 procedure TCustomIniFile.WriteFloat(const Section, Ident: string; Value: Double);
 begin
   WriteString(Section, Ident, FloatToStr(Value));
+end;
+
+function TCustomIniFile.ReadDate(const Section, Ident: string; Default: TDateTime): TDateTime;
+begin
+  Result := StrToDateDef(ReadString(Section, Ident, ''), Default);
+end;
+
+function TCustomIniFile.ReadDateTime(const Section, Ident: string; Default: TDateTime): TDateTime;
+begin
+  Result := StrToDateTimeDef(ReadString(Section, Ident, ''), Default);
+end;
+
+function TCustomIniFile.ReadTime(const Section, Ident: string; Default: TDateTime): TDateTime;
+begin
+  Result := StrToTimeDef(ReadString(Section, Ident, ''), Default);
+end;
+
+procedure TCustomIniFile.WriteDate(const Section, Ident: string; Value: TDateTime);
+begin
+  WriteString(Section, Ident, DateToStr(Value));
+end;
+
+procedure TCustomIniFile.WriteDateTime(const Section, Ident: string; Value: TDateTime);
+begin
+  WriteString(Section, Ident, DateTimeToStr(Value));
+end;
+
+procedure TCustomIniFile.WriteTime(const Section, Ident: string; Value: TDateTime);
+begin
+  WriteString(Section, Ident, TimeToStr(Value));
+end;
+
+function TCustomIniFile.ReadBinaryStream(const Section, Name: string; Value: TStream): Integer;
+var
+  S: string;
+  I, B: Integer;
+begin
+  S := ReadString(Section, Name, '');
+  Result := 0;
+  for I := 1 to Length(S) div 2 do
+  begin
+    B := StrToIntDef('$' + Copy(S, I * 2 - 1, 2), -1);
+    if B < 0 then
+      Break;
+    Value.WriteByte(Byte(B));
+    Inc(Result);
+  end;
+end;
+
+procedure TCustomIniFile.WriteBinaryStream(const Section, Name: string; Value: TStream);
+var
+  S: string;
+begin
+  S := '';
+  while Value.Position < Value.Size do
+    S := S + IntToHex(Value.ReadByte, 2);
+  WriteString(Section, Name, S);
 end;
 
 procedure TCustomIniFile.ReadSection(const Section: string; Strings: TStrings);

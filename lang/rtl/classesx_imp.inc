@@ -674,6 +674,8 @@ constructor TBytesStream.Create(const ABytes: TBytes);
 begin
   inherited Create;
   FData := ABytes;
+  if Length(ABytes) > 0 then
+    FMemory := @FData[0];
   FSize := Length(ABytes);
   FPosition := 0;
 end;

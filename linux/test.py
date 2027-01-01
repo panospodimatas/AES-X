@@ -168,6 +168,17 @@ def ssh(cmd, data=None, timeout=None):
     return r.returncode, r.stdout.decode('utf-8', 'replace') + r.stderr.decode('utf-8', 'replace')
 
 
+# A13: a check box with AllowGrayed goes off, grayed, on, as Delphi's (gate ax0's form-keys as before: GemX's own says so
+# once its pin has it)
+GRAYED = {'click: CheckBox1 state 1': 'click: CheckBox1 state 2', 'click: CheckBox1 state 2': 'click: CheckBox1 state 1',
+          'click: ButtonHello -> "Hello, World (large, maybe bold)"': 'click: ButtonHello -> "Hello, World (large, bold)"'}
+
+
+def grayed(c, expect):
+    """a case's expected lines in the order of now"""
+    return [GRAYED.get(e, e) for e in expect] if c['name'] == 'form-keys' and 'maybe bold' in ''.join(expect) else expect
+
+
 def ax_cases():
     d = os.path.join(build.GEMX, 'tests', 'qemu')
     if not os.path.exists(os.path.join(d, 'ax0cases.py')):
@@ -181,6 +192,7 @@ def ax_cases():
     for c in got:       # (A13 V7: the descriptors since TScrollBar, TLine, TDataControl and TUserControl; GemX's says so once its pin has them)
         c['expect'] = [e.replace('62 components (0 not made), 675 members:', '66 components (0 not made), 716 members:')
                        for e in c['expect']]
+        c['expect'] = grayed(c, c['expect'])
     return got
 
 

@@ -41,6 +41,26 @@ void np_finis(void (*const *finis)(void), int count);
 void np_inited(void);
 
 NP_NORETURN void np_halt(int32_t code);
+/* {$R x.res}'s: a unit's resources (gxpascal's res.c writes the table, npres.c finds them). A type and a name: its text
+   in capitals, or NULL and its number */
+typedef struct np_resource_s
+{
+    const char *type;
+    int32_t typenum;
+    const char *name;
+    int32_t namenum;
+    uint16_t lang;
+    const uint8_t *data;
+    uint32_t size;
+} np_resource_t;
+typedef struct np_resset_s
+{
+    const np_resource_t *tab;
+    int32_t n;
+    struct np_resset_s *next;
+} np_resset_t;
+void np_res_add(np_resset_t *set);
+
 /* System's ExitCode, ErrorAddr, ErrorCode for Halt and run-time errors (npmain.c) */
 void np_exitvars(int32_t *exitcode, void **erroraddr, uint16_t *errorcode);
 /* A run-time error with no exception for it: ExitCode, the exit procedures, the message */
@@ -259,6 +279,12 @@ typedef uint32_t NPUPtr;
 #endif
 NPUPtr np_hinstance(void);
 NPUPtr np_maininstance(void);
+/* the resources in the program (npres.c) */
+NPUPtr np_res_find(NPUPtr module, uint8_t *name, uint8_t *type);
+uint32_t np_res_size(NPUPtr module, NPUPtr res);
+NPUPtr np_res_load(NPUPtr module, NPUPtr res);
+void *np_res_lock(NPUPtr data);
+int32_t np_res_string(uint32_t id, uint8_t *text);
 int32_t np_cmdshow(void);
 int32_t np_scodepage(GxStr s);
 void np_ssetcodepage(GxStr *s, int32_t cp, int32_t convert);

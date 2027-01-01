@@ -1,0 +1,23 @@
+FALSE TRUE Software\VB and VBA Program Settings\gxPascalTest
+TRUE TRUE
+Ünal "Q" \ x | %HOME%\x | the key's own | []
+-5 5000000000 TRUE 0.50 12.34
+2027-01-02 03:04:05 03:04
+4 122540
+list: one, two words
+values: Big, Bytes, Count, Half, List, Name, On, Price, When, Where
+keys: Another, Sub
+expand binary multi unknown 4 -1
+dword:fffffffb hex:01,02,fe,00 5000000000
+TRUE 4 TRUE 2 11
+Invalid data type for 'Name'
+Failed to get data for 'None'
+FALSE -5 TRUE FALSE
+Software\VB and VBA Program Settings\gxPascalTest\Sub
+FALSE TRUE moved TRUE
+A title 20 TRUE 7 default
+section: Title=A title, Left=20
+3.25 TRUE FALSE TRUE
+sections: Numbers, Window
+FALSE
+TRUE FALSE FALSE

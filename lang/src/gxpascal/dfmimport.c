@@ -668,7 +668,8 @@ static void i_uses(DfmImport *im, const char *file, const char *text, PEdits *ed
 
 /*---------------------------------------------------------------------------*/
 
-/* {$R *.dfm} (any case) as {$R *.xfm}; in a program, {$R *.res} and {$R *.dres} go */
+/* {$R *.dfm} (any case) as {$R *.xfm}; {$R *.res} and {$R *.dres} go (Delphi's own: the icon, the version), one with a
+   name stays */
 static void i_resources(DfmImport *im, const char *file, const char *text, PEdits *edits, int *hasdfm)
 {
     const char *p = text;
@@ -692,6 +693,13 @@ static void i_resources(DfmImport *im, const char *file, const char *text, PEdit
             }
             else if (i_ext(w, ".res") || i_ext(w, ".dres"))
             {
+                const char *name = strrchr(w, '\'') == NULL && w[0] == '*' ? NULL : w;
+                if (name != NULL)
+                {
+                    i_note(im, "%s: {$R %s} is kept: its file goes where the program's source is", file, name);
+                    free(what);
+                    continue;
+                }
                 i_remove(edits, text, t.at, t.len);
                 if (!im->noted_res)
                     i_note(im, "%s: {$R %s} left out (Windows' resources: the icon, the version)", file, w);

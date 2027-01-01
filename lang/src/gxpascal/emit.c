@@ -1721,6 +1721,12 @@ static char *i_conv(E *e, Node *n)
             return i_seen(e, a, q1, q2);
         }
     }
+    if (n->op == 1 && n->lvalue && a->lvalue && to->k == T_PTR && from->k == T_DYN)
+    {
+        /* Pointer(D) of a dynamic array, and PChar(Pointer(D)), which takes its address */
+        const char *q1 = ctype(e, to), *q2 = i_addr(e, a);
+        return i_seen(e, a, q1, q2);
+    }
     if (n->op == 1 && n->lvalue && a->lvalue && ((to->k == T_PTR && from->k == T_PROC && !from->ofobject) || (to->k == T_PROC && !to->ofobject && from->k == T_PTR)))
     {
         /* Pointer(F) := GetProcAddress(...): the procedure variable's own bytes, not what it calls */
@@ -6129,6 +6135,7 @@ static void i_unit(NPascal *np, Unit *u)
                 buf_printf(&globals, "static %s = %s;\n", i_decl(e, s->ty, s->cname), i_init(e, s->init, s->ty));
         }
     }
+    np_resources(e->np, u, &globals);
     for (i = 0; i < all.n; i++)
         i_routine(e, &code, all.p[i]);
     for (i = 0; i < u->types.n; i++)

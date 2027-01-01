@@ -47,8 +47,11 @@ w('winconst.inc',H%"Windows' constants"+'const\n'+'\n'.join(o)+'\n')
 fs=G['funcs']; fs.sort(key=lambda f:f[0].lower()); fl=[]
 cnt={}
 for f in fs: cnt[f[0].lower()]=cnt.get(f[0].lower(),0)+1
+# a program's resources are gxpascal's own tables first, then the .exe's (nprt's npres.c)
+RES={'FindResource':'np_res_find','FindResourceA':'np_res_find','LoadResource':'np_res_load','LockResource':'np_res_lock','SizeofResource':'np_res_size'}
 for pn,cn,lib,sig in fs:
     if pn.lower() in names: odd.append(('func',pn)); continue
+    if pn in RES: fl.append("%s; cdecl; external name '%s';"%(sig,RES[pn])); continue
     fl.append("%s; stdcall;%s external '%s' name '%s';"%(sig,' overload;' if cnt[pn.lower()]>1 else '',lib,cn))
 w('winfunc.inc',H%"Windows' functions: without A or W the A ones, as Free Pascal's (strings are UTF-8 here: see windows.pas)"+'\n'.join(fl)+'\n')
 print(len(G['out']),len(o),len(fl)); print(odd)

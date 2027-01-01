@@ -939,7 +939,32 @@ static void i_directive(Lexer *lx, const char *text, size_t len, Pos pos)
             lx->unit->nformpos = pos;
         }
     }
-    /* the rest ($R, $APPTYPE, $H with a word, ...) change nothing here */
+    else if (strcmp(name, "r") == 0 || strcmp(name, "resource") == 0)
+    {
+        /* {$R x.res}, {$R 'x.res' 'x.rc'}: in the program, for FindResource, TResourceStream, LoadStr (res.c) */
+        char *a = arg, *f[2] = {NULL, NULL};
+        int nf = 0;
+        while (*a != '\0' && nf < 2)
+        {
+            char q = *a == '\'' || *a == '"' ? *a++ : ' ', *e = a;
+            size_t k;
+            while (*e != '\0' && *e != q)
+                e++;
+            k = (size_t)(e - a);
+            if ((k > 4 && np_eq(ar_strndup(lx->np, e - 4, 4), ".res")) || (k > 3 && np_eq(ar_strndup(lx->np, e - 3, 3), ".rc")) ||
+                (k > 5 && np_eq(ar_strndup(lx->np, e - 5, 5), ".dres")))
+                f[nf++] = ar_strndup(lx->np, a, k);
+            a = *e != '\0' ? e + 1 : e;
+            while (*a == ' ' || *a == '\t')
+                a++;
+        }
+        if (nf > 0)
+        {
+            vec_push(lx->np, &lx->unit->resfiles, nf == 1 ? f[0] : ar_printf(lx->np, "%s\n%s", f[0], f[1]));
+            lx->unit->respos = pos;
+        }
+    }
+    /* the rest ($R+, $APPTYPE, $H with a word, ...) change nothing here */
 }
 
 /*---------------------------------------------------------------------------*/

@@ -861,6 +861,8 @@ struct _unit_t
     int rttivis[3];     /* {$RTTI EXPLICIT METHODS([...]) PROPERTIES([...]) FIELDS([...])}: the types after it */
     int rttivisset;
     Proc *initproc;     /* pseudo-routine for the init part's temporaries */
+    Vec resfiles;       /* char *: {$R x.res}'s and {$R x.rc}'s, as written ("a.res\na.rc" two names) */
+    Pos respos;         /* the last one's */
     const char *nform;  /* {$R name.nform}: the form's file, as written ('*' its own name) */
     Pos nformpos;
     int nformdone;      /* its binder unit is made */
@@ -939,6 +941,9 @@ struct _npascal_t
     Scope *probescope;  /* ... the scopes the parser sees there */
     Unit *probeunit;
 };
+
+/* {$R x.res}, {$R x.rc}: the unit's resources as C (res.c) */
+void np_resources(NPascal *np, Unit *u, Buf *b);
 
 void np_error(NPascal *np, Pos pos, const char *fmt, ...);
 

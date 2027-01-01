@@ -420,6 +420,20 @@ A list view's columns keep to their `MinWidth` and `MaxWidth`. Not there: a pane
 program draws, the picture in the field of a `csExDropDown` the user types in. Tests: `gui\panels`, `gui\smallform`,
 `gui\smallwin`.
 
+**gxPascal: resources, readers and writers, the registry.** `{$R x.res}` and `{$R x.rc}` put a file's resources in the program
+on every system: gxpascal reads the compiled file or the script itself (`res.c`: RCDATA, BITMAP, ICON, CURSOR, a type of one's
+own, STRINGTABLE, `#define` with sums, `#include`), makes tables of them in the unit's C, and nprt's `npres.c` finds them by
+name or number; the `.rc` reader's bytes are the same as llvm-rc's. `{$R *.res}` of a program that has none is silent. SysUtils:
+`FindResource`, `LoadResource`, `SizeofResource`, `LockResource`, `LoadStr`, `FmtLoadStr` (the Windows unit's go the same way,
+then to the `.exe` itself); Types: `RT_RCDATA` and the others; Classes: `TCustomMemoryStream`, `TResourceStream`; Graphics:
+`LoadFromResourceName` and `LoadFromResourceID` of a bitmap, an icon, a pointer, a picture. Classes: `TStreamReader`,
+`TStreamWriter`, `TStringReader`, `TStringWriter`, `TBinaryReader`, `TBinaryWriter` (a PC's order of bytes everywhere). IniFiles:
+dates, times, `ReadBinaryStream`, its methods virtual. `Registry`: `TRegistry`, `TRegIniFile`, `TRegistryIniFile`; Windows's
+registry there, elsewhere `~/.config/gxpascal/PROGRAM.reg` (on an Atari `PROGRAM.REG` beside the program). Not there: the
+resources are not in the Windows `.exe` as Windows's own, so its icon and version are still the linker's; menus, dialogs and
+versions of a `.rc` are passed over with a warning; a `Char` read is a byte of UTF-8. Tests: `resources`, `readwrite`,
+`regsettings`, `gui\respics`.
+
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what
 changed.

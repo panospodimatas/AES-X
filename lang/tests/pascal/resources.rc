@@ -1,0 +1,17 @@
+// a program's resources
+#include "resids.h"
+#define IDB_OTHER 7
+LANGUAGE 9, 1
+HELLO RCDATA "resdata.txt"
+12 RCDATA
+BEGIN
+  "abc", "d\x65\0"
+  0x1234, 1L
+END
+PALETTE MYTYPE { "own type" }
+STRINGTABLE
+BEGIN
+  IDS_HELLO "Hello, %s"
+  IDS_QUOTE, "say ""yes""\tnow"
+  70 "seventy"
+END

@@ -4,6 +4,9 @@
 /lang/** text=auto eol=lf
 *.png binary
 *.ico binary
+*.bmp binary
+*.cur binary
+/lang/**/*.res binary
 /lang/**/*.[Oo] binary
 /lang/**/*.RS[BCO] binary
 /lang/**/*.DFN binary

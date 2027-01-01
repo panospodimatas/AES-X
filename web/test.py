@@ -130,6 +130,17 @@ AX_PAGES = {'FORM1.PRG': 'form1', 'LISTS.PRG': 'lists', 'BARS.PRG': 'bars', 'VIE
 AX_SKIP = ('rsc-hrd', 'rsc-def', 'rsc-dfn')
 
 
+# A13: a check box with AllowGrayed goes off, grayed, on, as Delphi's (gate ax0's form-keys as before: GemX's own says so
+# once its pin has it)
+GRAYED = {'click: CheckBox1 state 1': 'click: CheckBox1 state 2', 'click: CheckBox1 state 2': 'click: CheckBox1 state 1',
+          'click: ButtonHello -> "Hello, World (large, maybe bold)"': 'click: ButtonHello -> "Hello, World (large, bold)"'}
+
+
+def grayed(c, expect):
+    """a case's expected lines in the order of now"""
+    return [GRAYED.get(e, e) for e in expect] if c['name'] == 'form-keys' and 'maybe bold' in ''.join(expect) else expect
+
+
 def ax_cases():
     """gate ax0's cases as this file's: (name, the page's query, expected, absent, seconds, page, the end's line)"""
     d = os.path.join(GEMX, 'tests', 'qemu')
@@ -153,6 +164,7 @@ def ax_cases():
         expect = [e.replace('/home/gate/axdemos/', '/home/web_user/') for e in c['expect']]
         # (A13 V7: the descriptors now, linux\test.py's)
         expect = [e.replace('62 components (0 not made), 675 members:', '66 components (0 not made), 716 members:') for e in expect]
+        expect = grayed(c, expect)
         out.append(('ax:' + c['name'], q, expect + ['GEM: ended'],
                     list(c['absent']) + ['~inject: unknown', '~error:'], 90, AX_PAGES[c['exe']], 'GEM: ended'))
     return out

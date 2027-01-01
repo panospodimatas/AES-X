@@ -825,8 +825,8 @@ function FindNextVolumeA(hFindVolume: HANDLE; lpszVolumeName: LPSTR; cchBufferLe
 function FindNextVolumeW(hFindVolume: HANDLE; lpszVolumeName: LPWSTR; cchBufferLength: DWORD): BOOL; stdcall; external 'kernel32' name 'FindNextVolumeW';
 function FindNLSString(Locale: LCID; dwFindNLSStringFlags: DWORD; lpStringSource: LPCWSTR; cchSource: LongInt; lpStringValue: LPCWSTR; cchValue: LongInt; pcchFound: LPINT): LongInt; stdcall; external 'kernel32' name 'FindNLSString';
 function FindNLSStringEx(lpLocaleName: LPCWSTR; dwFindNLSStringFlags: DWORD; lpStringSource: LPCWSTR; cchSource: LongInt; lpStringValue: LPCWSTR; cchValue: LongInt; pcchFound: LPINT; lpVersionInformation: LPNLSVERSIONINFO; lpReserved: Pointer; sortHandle: LPARAM): LongInt; stdcall; external 'kernel32' name 'FindNLSStringEx';
-function FindResource(hModule: HMODULE; lpName: LPCSTR; lpType: LPCSTR): HRSRC; stdcall; external 'kernel32' name 'FindResourceA';
-function FindResourceA(hModule: HMODULE; lpName: LPCSTR; lpType: LPCSTR): HRSRC; stdcall; external 'kernel32' name 'FindResourceA';
+function FindResource(hModule: HMODULE; lpName: LPCSTR; lpType: LPCSTR): HRSRC; cdecl; external name 'np_res_find';
+function FindResourceA(hModule: HMODULE; lpName: LPCSTR; lpType: LPCSTR): HRSRC; cdecl; external name 'np_res_find';
 function FindResourceEx(hModule: HMODULE; lpType: LPCSTR; lpName: LPCSTR; wLanguage: Word): HRSRC; stdcall; external 'kernel32' name 'FindResourceExA';
 function FindResourceExA(hModule: HMODULE; lpType: LPCSTR; lpName: LPCSTR; wLanguage: Word): HRSRC; stdcall; external 'kernel32' name 'FindResourceExA';
 function FindResourceExW(hModule: HMODULE; lpType: LPCWSTR; lpName: LPCWSTR; wLanguage: Word): HRSRC; stdcall; external 'kernel32' name 'FindResourceExW';
@@ -1896,7 +1896,7 @@ function LoadMenuIndirectA(lpMenuTemplate: Pointer): HMENU; stdcall; external 'u
 function LoadMenuIndirectW(lpMenuTemplate: Pointer): HMENU; stdcall; external 'user32' name 'LoadMenuIndirectW';
 function LoadMenuW(hInstance: HINST; lpMenuName: LPCWSTR): HMENU; stdcall; external 'user32' name 'LoadMenuW';
 function LoadModule(lpModuleName: LPCSTR; lpParameterBlock: Pointer): DWORD; stdcall; external 'kernel32' name 'LoadModule';
-function LoadResource(hModule: HMODULE; hResInfo: HRSRC): HGLOBAL; stdcall; external 'kernel32' name 'LoadResource';
+function LoadResource(hModule: HMODULE; hResInfo: HRSRC): HGLOBAL; cdecl; external name 'np_res_load';
 function LoadString(hInstance: HINST; uID: UINT; lpBuffer: LPSTR; cchBufferMax: LongInt): LongInt; stdcall; external 'user32' name 'LoadStringA';
 function LoadStringA(hInstance: HINST; uID: UINT; lpBuffer: LPSTR; cchBufferMax: LongInt): LongInt; stdcall; external 'user32' name 'LoadStringA';
 function LoadStringW(hInstance: HINST; uID: UINT; lpBuffer: LPWSTR; cchBufferMax: LongInt): LongInt; stdcall; external 'user32' name 'LoadStringW';
@@ -1916,7 +1916,7 @@ function LocalUnlock(hMem: HLOCAL): BOOL; stdcall; external 'kernel32' name 'Loc
 function LockFile(hFile: HANDLE; dwFileOffsetLow: DWORD; dwFileOffsetHigh: DWORD; nNumberOfBytesToLockLow: DWORD; nNumberOfBytesToLockHigh: DWORD): BOOL; stdcall; external 'kernel32' name 'LockFile';
 function LockFileEx(hFile: HANDLE; dwFlags: DWORD; dwReserved: DWORD; nNumberOfBytesToLockLow: DWORD; nNumberOfBytesToLockHigh: DWORD; lpOverlapped: LPOVERLAPPED): BOOL; stdcall; overload; external 'kernel32' name 'LockFileEx';
 function LockFileEx(hFile: HANDLE; dwFlags: DWORD; dwReserved: DWORD; nNumberOfBytesToLockLow: DWORD; nNumberOfBytesToLockHigh: DWORD; constref lpOverlapped: OVERLAPPED): BOOL; stdcall; overload; external 'kernel32' name 'LockFileEx';
-function LockResource(hResData: HGLOBAL): Pointer; stdcall; external 'kernel32' name 'LockResource';
+function LockResource(hResData: HGLOBAL): Pointer; cdecl; external name 'np_res_lock';
 function LockServiceDatabase(hSCManager: SC_HANDLE): SC_LOCK; stdcall; external 'advapi32' name 'LockServiceDatabase';
 function LockSetForegroundWindow(uLockCode: UINT): BOOL; stdcall; external 'user32' name 'LockSetForegroundWindow';
 function LockWindowUpdate(hWndLock: HWND): BOOL; stdcall; external 'user32' name 'LockWindowUpdate';
@@ -2878,7 +2878,7 @@ function ShutdownBlockReasonCreate(hWnd: HWND; pwszReason: LPCWSTR): BOOL; stdca
 function ShutdownBlockReasonDestroy(hWnd: HWND): BOOL; stdcall; external 'user32' name 'ShutdownBlockReasonDestroy';
 function ShutdownBlockReasonQuery(hWnd: HWND; pwszBuff: LPWSTR; pcchBuff: PDWORD): BOOL; stdcall; external 'user32' name 'ShutdownBlockReasonQuery';
 function SignalObjectAndWait(hObjectToSignal: HANDLE; hObjectToWaitOn: HANDLE; dwMilliseconds: DWORD; bAlertable: BOOL): DWORD; stdcall; external 'kernel32' name 'SignalObjectAndWait';
-function SizeofResource(hModule: HMODULE; hResInfo: HRSRC): DWORD; stdcall; external 'kernel32' name 'SizeofResource';
+function SizeofResource(hModule: HMODULE; hResInfo: HRSRC): DWORD; cdecl; external name 'np_res_size';
 function SkipPointerFrameMessages(pointerId: LongWord): BOOL; stdcall; external 'user32' name 'SkipPointerFrameMessages';
 procedure Sleep(dwMilliseconds: DWORD); stdcall; external 'kernel32' name 'Sleep';
 function SleepConditionVariableCS(ConditionVariable: PCONDITION_VARIABLE; CriticalSection: PCRITICAL_SECTION; dwMilliseconds: DWORD): BOOL; stdcall; external 'kernel32' name 'SleepConditionVariableCS';

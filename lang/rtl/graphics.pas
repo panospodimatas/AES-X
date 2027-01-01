@@ -263,6 +263,9 @@ type
     { from the stream's place to its end }
     procedure LoadFromStream(Stream: TStream); virtual; abstract;
     procedure SaveToStream(Stream: TStream); virtual; abstract;
+    { the program's ($R x.rc): a BITMAP, for TIcon an ICON, for TCursorImage a CURSOR, or a picture's file as RCDATA }
+    procedure LoadFromResourceName(Instance: THandle; const ResName: string);
+    procedure LoadFromResourceID(Instance: THandle; ResID: Integer);
     property Width: Integer read GetWidth write SetWidth;
     property Height: Integer read GetHeight write SetHeight;
     property Empty: Boolean read GetEmpty;
@@ -346,6 +349,8 @@ type
     procedure SaveToFile(const FileName: string);
     procedure LoadFromStream(Stream: TStream);
     procedure SaveToStream(Stream: TStream);
+    procedure LoadFromResourceName(Instance: THandle; const ResName: string);
+    procedure LoadFromResourceID(Instance: THandle; ResID: Integer);
     property Bitmap: TBitmap read FBitmap write SetBitmap;
     property Graphic: TGraphic read GetGraphic write SetGraphic;
     property Width: Integer read GetWidth;
@@ -912,6 +917,177 @@ begin
   Result := (Width = 0) or (Height = 0);
 end;
 
+{ a resource's bytes at the stream's end; False: there is none }
+function AddResource(Stream: TMemoryStream; Instance: THandle; Name, ResType: PChar; Skip: Integer = 0): Boolean;
+var
+  H: THandle;
+  N: Integer;
+begin
+  H := FindResource(Instance, Name, ResType);
+  Result := H <> 0;
+  if not Result then
+    Exit;
+  N := Integer(SizeofResource(Instance, H)) - Skip;
+  if N > 0 then
+    Stream.WriteBuffer(PByte(LockResource(LoadResource(Instance, H)))[Skip], N);
+end;
+
+{ a number in a file, a PC's order of bytes }
+function FileNumber(P: PByte; Bytes: Integer): Integer;
+var
+  I: Integer;
+begin
+  Result := 0;
+  for I := Bytes - 1 downto 0 do
+    Result := Result shl 8 or P[I];
+end;
+
+procedure PutNumber(Stream: TStream; Value, Bytes: Integer);
+begin
+  while Bytes > 0 do
+  begin
+    Stream.WriteByte(Byte(Value and 255));
+    Value := Value shr 8;
+    Dec(Bytes);
+  end;
+end;
+
+{ a picture of the program's as the file it was; Want RT_GROUP_ICON, RT_GROUP_CURSOR: that kind first }
+function ResourceFile(Instance: THandle; Name, Want: PChar): TMemoryStream;
+var
+  Head, Dest: TMemoryStream;
+  P, E: PByte;
+  N, I, At, Colors, Size: Integer;
+  Cursor: Boolean;
+  Part: THandle;
+
+  function Group(Kind: PChar): Boolean;
+  begin
+    Result := AddResource(Head, Instance, Name, Kind);
+    if not Result then
+      Exit;
+    Cursor := Kind = RT_GROUP_CURSOR;
+    P := Head.Memory;
+    N := FileNumber(@P[4], 2);
+    Head.SaveToStream(Dest);
+    Dest.Size := 6;
+    Dest.Position := 6;
+    At := 6 + 16 * N;
+    for I := 0 to N - 1 do
+    begin
+      E := @P[6 + 14 * I];
+      Size := FileNumber(@E[8], 4);
+      if Cursor then
+      begin
+        Part := FindResource(Instance, PChar(PtrUInt(FileNumber(@E[12], 2))), RT_CURSOR);
+        PutNumber(Dest, E[0], 1);
+        PutNumber(Dest, FileNumber(@E[2], 2) div 2, 1);
+        PutNumber(Dest, 0, 2);
+        if Part <> 0 then
+          Dest.WriteBuffer(PByte(LockResource(LoadResource(Instance, Part)))^, 4)
+        else
+          PutNumber(Dest, 0, 4);
+        Dec(Size, 4);
+      end
+      else
+        Dest.WriteBuffer(E^, 8);
+      PutNumber(Dest, Size, 4);
+      PutNumber(Dest, At, 4);
+      Inc(At, Size);
+    end;
+    for I := 0 to N - 1 do
+    begin
+      E := @P[6 + 14 * I];
+      if Cursor then
+        AddResource(Dest, Instance, PChar(PtrUInt(FileNumber(@E[12], 2))), RT_CURSOR, 4)
+      else
+        AddResource(Dest, Instance, PChar(PtrUInt(FileNumber(@E[12], 2))), RT_ICON);
+    end;
+  end;
+
+  function Bits: Boolean;
+  begin
+    Result := AddResource(Head, Instance, Name, RT_BITMAP) and (Head.Size > 16);
+    if not Result then
+      Exit;
+    P := Head.Memory;
+    Size := FileNumber(P, 4);
+    if Size = 12 then
+    begin
+      N := FileNumber(@P[10], 2);
+      Colors := 0;
+      if N <= 8 then
+        Colors := (1 shl N) * 3;
+    end
+    else
+    begin
+      N := FileNumber(@P[14], 2);
+      Colors := FileNumber(@P[32], 4);
+      if (Colors = 0) and (N <= 8) then
+        Colors := 1 shl N;
+      Colors := Colors * 4;
+      if (Size = 40) and (FileNumber(@P[16], 4) = 3) then
+        Inc(Colors, 12);
+    end;
+    PutNumber(Dest, Ord('B') + Ord('M') shl 8, 2);
+    PutNumber(Dest, 14 + Head.Size, 4);
+    PutNumber(Dest, 0, 4);
+    PutNumber(Dest, 14 + Size + Colors, 4);
+    Head.SaveToStream(Dest);
+  end;
+
+begin
+  Result := TMemoryStream.Create;
+  Dest := Result;
+  Head := TMemoryStream.Create;
+  try
+    if not (((Want <> nil) and Group(Want)) or Bits or AddResource(Result, Instance, Name, RT_RCDATA) or
+      ((Want = nil) and Group(RT_GROUP_ICON))) then
+    begin
+      Result.Free;
+      Result := nil;
+    end
+    else
+      Result.Position := 0;
+  finally
+    Head.Free;
+  end;
+  if Result = nil then
+  begin
+    if PtrUInt(Name) < 65536 then
+      raise EResNotFound.CreateFmt('Resource #%d not found', [Integer(PtrUInt(Name))]);
+    raise EResNotFound.CreateFmt('Resource %s not found', [string(Name)]);
+  end;
+end;
+
+procedure LoadResourceTo(Graphic: TGraphic; Instance: THandle; Name: PChar);
+var
+  F: TMemoryStream;
+  Want: PChar;
+begin
+  Want := nil;
+  if Graphic is TIcon then
+    Want := RT_GROUP_ICON
+  else if Graphic is TCursorImage then
+    Want := RT_GROUP_CURSOR;
+  F := ResourceFile(Instance, Name, Want);
+  try
+    Graphic.LoadFromStream(F);
+  finally
+    F.Free;
+  end;
+end;
+
+procedure TGraphic.LoadFromResourceName(Instance: THandle; const ResName: string);
+begin
+  LoadResourceTo(Self, Instance, PChar(ResName));
+end;
+
+procedure TGraphic.LoadFromResourceID(Instance: THandle; ResID: Integer);
+begin
+  LoadResourceTo(Self, Instance, PChar(PtrUInt(ResID and $FFFF)));
+end;
+
 { TBitmap }
 
 constructor TBitmap.Create;
@@ -1163,6 +1339,30 @@ begin
 end;
 
 { TPicture }
+
+procedure TPicture.LoadFromResourceName(Instance: THandle; const ResName: string);
+var
+  F: TMemoryStream;
+begin
+  F := ResourceFile(Instance, PChar(ResName), nil);
+  try
+    LoadFromStream(F);
+  finally
+    F.Free;
+  end;
+end;
+
+procedure TPicture.LoadFromResourceID(Instance: THandle; ResID: Integer);
+var
+  F: TMemoryStream;
+begin
+  F := ResourceFile(Instance, PChar(PtrUInt(ResID and $FFFF)), nil);
+  try
+    LoadFromStream(F);
+  finally
+    F.Free;
+  end;
+end;
 
 constructor TPicture.Create;
 begin
