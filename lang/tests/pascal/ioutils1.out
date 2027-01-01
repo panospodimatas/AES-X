@@ -1,0 +1,30 @@
+FALSE
+TRUE FALSE TRUE
+21 21
+[Hello é][two][three!]
+8 255 254 Ωé!
+3
+2: a.txt,b.txt
+2: one,one/two
+3: a.txt,b.txt,one/two/d.txt
+3: a.txt,b.txt,one
+2: one/c.pas,one/two/d.txt
+copy over: EInOutError
+Ωé!
+FALSE TRUE
+no file: EFileNotFoundException
+no folder: EDirectoryNotFoundException
+not empty: EInOutError
+empty path: EArgumentException
+first second TRUE
+3: a.txt,e.dat,f.bak
+2020-02-29 12:30:40 TRUE
+TRUE TRUE
+FALSE TRUE
+7: a.txt,due/c.pas,due/two/d.txt,e.dat,f.bak,uno/c.pas,uno/two/d.txt
+FALSE
+TRUE 0 .tmp
+FALSE
+name.tar.gz name.tar .gz dir/sub.d name.tar.zip FALSE FALSE TRUE
+12 . TRUE TRUE
+TRUE TRUE FALSE TRUE TRUE TRUE

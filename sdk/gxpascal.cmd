@@ -95,7 +95,7 @@ if not defined GEN set "GEN=%PDIR%gen\%NAME%"
 if not exist "%GEN%" mkdir "%GEN%"
 del /q "%GEN%\*.c" "%GEN%\*.h" 2>nul
 "%SDK%\bin\gxpascal.exe" -o "%GEN%" -T x64 -I "%SDK%\pascal\rtl" -F "%SDK%\pascal\fpc\objects" -F "%SDK%\pascal\fpc\fv" -I "%SDK%\pascal\fpc\rtl-console" %PFLAGS% "%PROG%"
-if errorlevel 1 exit /b 1
+if not "%errorlevel%"=="0" exit /b 1
 if not defined KIND (
     if exist "%GEN%\Forms.np.c" (set "KIND=-mwindows") else (set "KIND=-mconsole")
 )

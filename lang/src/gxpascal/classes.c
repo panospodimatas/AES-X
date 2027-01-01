@@ -81,6 +81,7 @@ static const char *i_visibility_word(P *p, int *vis)
 static Sym *i_member(P *p, Type *cls, SKind k, const char *name, Pos pos, int vis);
 static void i_record_consts(P *p, Type *t, int vis);
 static void i_nested_types(P *p, Type *t, int vis);
+static void i_body_scope(P *p, Type *t);
 
 static Sym *i_member(P *p, Type *cls, SKind k, const char *name, Pos pos, int vis)
 {
@@ -156,6 +157,16 @@ static Proc *i_method(P *p, Type *cls, int vis, int classmethod)
     int k = 0;
     p_next(p);
     name = p_ident(p);
+    if (classmethod && (kind == KW_CONSTRUCTOR || kind == KW_DESTRUCTOR))
+    {
+        /* class constructor, class destructor: run when the unit starts and ends, by names nobody can call (an instance's
+           Create may stand beside it); a generic class's instances are the program's */
+        Unit *u = cls->isinst && p->np->program != NULL ? p->np->program : p->u;
+        name = kind == KW_CONSTRUCTOR ? CLASS_CTOR : CLASS_DTOR;
+        vec_push(p->np, kind == KW_CONSTRUCTOR ? &u->classctors : &u->classdtors, pr);
+        kind = KW_PROCEDURE;
+        pr->isstaticclass = 1;
+    }
     if (TOK.k == TK_LT)
     {
         /* procedure Sort<T>(...): a generic method, made for each use */
@@ -663,8 +674,8 @@ void p_nest_end(P *p, Scope *outer)
     for (s = ns->first; s != NULL; s = next)
     {
         next = s->next;
-        /* the nested types' copies stay; the rest (enum values) goes out */
-        if (s->k == SK_TYPE && ns->nestof->members != NULL && scope_find(ns->nestof->members, s->key) != NULL)
+        /* the nested types' and constants' copies stay; the rest (enum values) goes out */
+        if ((s->k == SK_TYPE || s->k == SK_CONST) && ns->nestof->members != NULL && scope_find(ns->nestof->members, s->key) != NULL)
             continue;
         s->next = outer->first;
         outer->first = s;
@@ -853,6 +864,9 @@ Type *p_class_type(P *p, Sym *tsym, Type *forward)
         return t;
     }
     p_next(p);
+    /* class sealed, class abstract (Delphi's): read as class */
+    if (TOK.k == TK_ID && (np_eq(TOK.text, "sealed") || np_eq(TOK.text, "abstract")) && lex_peek(p->lx)->k != TK_COLON && lex_peek(p->lx)->k != TK_COMMA)
+        p_next(p);
     if (!isobject && TOK.k == KW_OF)
     {
         Pos pos;
@@ -1046,12 +1060,13 @@ static void i_operator(P *p, Type *t, int vis)
 static void i_record_consts(P *p, Type *t, int vis)
 {
     p_next(p);
+    i_body_scope(p, t);
     while (TOK.k == TK_ID && !p_record_word(p))
     {
         Pos pos = TOK.pos;
         const char *name = p_ident(p);
         Node *e;
-        Sym *s;
+        Sym *s, *copy;
         Type *ty = NULL;
         /* a typed constant (X: Integer = 1): a constant of that type */
         if (p_accept(p, TK_COLON))
@@ -1059,12 +1074,28 @@ static void i_record_consts(P *p, Type *t, int vis)
         p_expect(p, TK_EQ);
         e = p_constexpr(p);
         if (ty != NULL)
+        {
+            Node *c = e;
             e = p_convert(p, e, ty, "the constant");
+            /* X: Single = 0.1: the nearest Single, known now */
+            if (e->k != E_CONST && c->k == E_CONST && c->v.k == V_REAL && ty->k == T_REAL)
+            {
+                e = p_const_node(p, ty, pos);
+                e->v = c->v;
+                if (ty->isreal32)
+                    e->v.r = (double)(float)c->v.r;
+            }
+        }
         s = i_member(p, t, SK_CONST, name, pos, vis);
         if (e->k != E_CONST)
             np_error(p->np, pos, "'%s' needs a value known when compiling", name);
         s->ty = e->ty;
         s->v = e->v;
+        /* seen by what follows in the body (a parameter's default value) */
+        copy = ar_alloc(p->np, sizeof(Sym));
+        *copy = *s;
+        copy->next = p->scope->first;
+        p->scope->first = copy;
         p_expect(p, TK_SEMI);
     }
 }
@@ -1083,11 +1114,9 @@ static const char *i_cident(P *p, const char *s)
     return r;
 }
 
-/* type TInner = ...; inside a class or record: members of it, their C names its own's */
-static void i_nested_types(P *p, Type *t, int vis)
+/* the body's own scope: its nested types and constants seen by what follows in it */
+static void i_body_scope(P *p, Type *t)
 {
-    p_next(p);
-    /* the body's own scope: its nested types seen by what follows in it */
     if (p->scope->nestof != t)
     {
         Scope *ns = ar_alloc(p->np, sizeof(Scope));
@@ -1097,6 +1126,13 @@ static void i_nested_types(P *p, Type *t, int vis)
         ns->nestof = t;
         p->scope = ns;
     }
+}
+
+/* type TInner = ...; inside a class or record: members of it, their C names its own's */
+static void i_nested_types(P *p, Type *t, int vis)
+{
+    p_next(p);
+    i_body_scope(p, t);
     while (TOK.k == TK_ID && !p_record_word(p))
     {
         Pos pos = TOK.pos;
@@ -1169,7 +1205,7 @@ int p_record_member(P *p, Type *t, int *vis)
     {
         Tok kind = TOK.k;
         Proc *pr = i_method(p, t, *vis, classmember);
-        if (kind == KW_DESTRUCTOR)
+        if (kind == KW_DESTRUCTOR && !classmember)
             np_error(p->np, pos, "a record has no destructor");
         if (pr->isvirtual || pr->isabstract)
             np_error(p->np, pos, "a record's methods are not virtual");

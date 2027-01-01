@@ -324,6 +324,12 @@ function FileAge(const FileName: string): LongInt; overload;
 function FileAge(const FileName: string; out FileDateTime: TDateTime; FollowLink: Boolean = True): Boolean; overload;
 function FileGetAttr(const FileName: string): LongInt;
 function FileIsReadOnly(const FileName: string): Boolean;
+{ the same file by its name: on Windows and the Atari whatever its case }
+function SameFileName(const S1, S2: string): Boolean;
+function AnsiCompareFileName(const S1, S2: string): Integer;
+function FileSetAttr(const FileName: string; Attr: LongInt): LongInt;
+function FileSetReadOnly(const FileName: string; ReadOnly: Boolean): Boolean;
+function FileSetDate(const FileName: string; Age: LongInt): LongInt;
 function FileSearch(const Name, DirList: string): string;
 function FileDateToDateTime(Filedate: LongInt): TDateTime;
 function DateTimeToFileDate(DateTime: TDateTime): LongInt;
@@ -435,6 +441,40 @@ type
   end;
   TFileName = string;
   PTimeStamp = ^TTimeStamp;
+
+  { Many threads may read at once, one alone writes; a reader may ask to write too }
+  IReadWriteSync = interface
+    ['{7B108C52-1D8F-4CDB-9CDF-57E071193D3F}']
+    procedure BeginRead;
+    procedure EndRead;
+    function BeginWrite: Boolean;
+    procedure EndWrite;
+  end;
+
+  TSimpleRWSync = class(TInterfacedObject, IReadWriteSync)
+  public
+    procedure BeginRead;
+    procedure EndRead;
+    function BeginWrite: Boolean;
+    procedure EndWrite;
+  end;
+
+  TMultiReadExclusiveWriteSynchronizer = class(TInterfacedObject, IReadWriteSync)
+  private
+    FReaders: array of record Id: TThreadID; Count: Integer; end;
+    FWriter: TThreadID;
+    FWrites, FWaiting, FRevision: Integer;
+    function FindReader: Integer;
+    procedure AddReads(N: Integer);
+  public
+    procedure BeginRead;
+    procedure EndRead;
+    { False when another thread has written since this one's BeginRead: read again }
+    function BeginWrite: Boolean;
+    procedure EndWrite;
+    property RevisionLevel: Integer read FRevision;
+  end;
+  TMREWSync = TMultiReadExclusiveWriteSynchronizer;
 
 const
   DateDelta = 693594;

@@ -78,7 +78,7 @@ if not defined GEN set "GEN=%PDIR%gen\%NAME%"
 if not exist "%GEN%" mkdir "%GEN%"
 del /q "%GEN%\*.c" "%GEN%\*.h" 2>nul
 "%SDK%\bin\gxbasic.exe" -o "%GEN%" %SRCS%
-if errorlevel 1 exit /b 1
+if not "%errorlevel%"=="0" exit /b 1
 if not defined KIND (
     if defined FORMS (set "KIND=-mwindows") else (set "KIND=-mconsole")
 )

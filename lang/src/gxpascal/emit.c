@@ -977,10 +977,21 @@ static int i_owned(const Node *n)
                                 /* (string(P), P a Pointer: the string at P, still P's) */
                                 (n->a->ty->k == T_PTR && !i_pchar(n->a->ty) && !i_pwchar(n->a->ty))));
     case E_BUILTIN:
-        return t->k == T_STR || (t->k == T_DYN && n->op == B_COPY);
+        return t->k == T_STR || (t->k == T_DYN && (n->op == B_COPY || n->op == B_CONCAT));
     default:
         return 0;
     }
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* A class constructor or destructor called */
+static void i_class_start(E *e, Buf *b, const Proc *pr)
+{
+    if (type_isclasslike(pr->ofclass))
+        buf_printf(b, "    %s(&%s);\n", pr->cname, i_tablename(e, pr->ofclass));
+    else
+        buf_printf(b, "    %s();\n", pr->cname);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1409,6 +1420,12 @@ static char *i_openarg(E *e, Node *a)
 }
 
 /*---------------------------------------------------------------------------*/
+
+/* sizeof of an array's element */
+static const char *i_elsize(E *e, Type *el)
+{
+    return el->k == T_SSTR ? i_fmt(e, "%d", el->sslen + 1) : i_fmt(e, "sizeof(%s)", ctype(e, el));
+}
 
 static char *i_args(E *e, Param *params, int nparams, Node **args, int nargs, const char *first)
 {
@@ -2319,6 +2336,13 @@ static char *ex(E *e, Node *n)
     case E_FIELD:
         if (n->a->ty != NULL && n->a->ty->k == T_CLASS)
             return i_fmt(e, "(%s)->%s", exb(e, n->a), i_fieldname(e, n->sym));
+        if (i_owned(n->a) && i_valmanaged(n->a->ty))
+        {
+            /* F.Name, F a function: its record in a temporary, which is released */
+            const char *t = i_temp(e, n->a->ty);
+            const char *q = ex(e, n->a);
+            return i_fmt(e, "(*(%s__fini(&%s), %s = %s, &%s)).%s", ctype(e, n->a->ty), t, t, q, t, i_fieldname(e, n->sym));
+        }
         return i_fmt(e, "%s.%s", ex(e, n->a), i_fieldname(e, n->sym));
     case E_SELFCLASS:
         return i_fmt(e, "((%s)->_class)", exb(e, n->a));
@@ -2328,7 +2352,7 @@ static char *ex(E *e, Node *n)
         char *a;
         if (i_isbit(n))
             return i_bitget(e, n);
-        a = ex(e, n->a);
+        a = exb(e, n->a); /* (F[0], F a function: its array is released) */
         char *b = ex(e, n->b);
         if (t->k == T_ARRAY && n->down)
         {
@@ -2384,6 +2408,12 @@ static char *ex(E *e, Node *n)
         }
     case E_BINOP:
         return i_binop(e, n);
+    case E_COND:
+    {
+        /* (an owned value is held by a temporary: both sides are borrowed) */
+        const char *q1 = ex(e, n->args[0]), *q2 = exb(e, n->a), *q3 = exb(e, n->b);
+        return i_fmt(e, "((%s) ? (%s) : (%s))", q1, q2, q3);
+    }
     case E_CONV:
         return i_conv(e, n);
     case E_SETCONS:
@@ -2986,6 +3016,12 @@ static char *i_builtin(E *e, Node *n)
         if (n->ty->k == T_DYN)
         {
             Type *el = n->ty->base;
+            if (t0->k == T_OPEN)
+            {
+                /* an open array's elements, or [a, b, c]'s */
+                const char *o1 = ctype(e, n->ty), *o2 = i_openarg(e, a[0]), *o3 = i_elsize(e, el), *o4 = i_elops(e, el);
+                return i_fmt(e, "((%s)np_dmake(%s, %s, %s))", o1, o2, o3, o4);
+            }
             const char *q1 = ctype(e, n->ty), *q2 = exb(e, a[0]), *q3 = na > 1 ? ex(e, a[1]) : "0",
                        *q4 = na > 2 ? ex(e, a[2]) : "INT64_MAX",
                        *q5 = el->k == T_SSTR ? i_fmt(e, "uint8_t[%d]", el->sslen + 1) : ctype(e, el), *q6 = i_elops(e, el);
@@ -3013,7 +3049,17 @@ static char *i_builtin(E *e, Node *n)
             const char *q1 = ctype(e, n->ty), *q2 = exb(e, a[0]), *q3 = exb(e, a[1]), *q4 = na == 3 ? ex(e, a[2]) : "1";
             return i_fmt(e, "((%s)np_spos(%s, %s, %s))", q1, q2, q3, q4);
         }
+    case B_CONCAT:
+        {
+            const char *q1 = ctype(e, n->ty), *q2 = exb(e, a[0]), *q3 = exb(e, a[1]), *q4 = i_elsize(e, n->ty->base), *q5 = i_elops(e, n->ty->base);
+            return i_fmt(e, "((%s)np_dconcat(%s, %s, %s, %s))", q1, q2, q3, q4, q5);
+        }
     case B_DELETE:
+        if (t0->k == T_DYN)
+        {
+            const char *q1 = ex(e, a[0]), *q2 = ex(e, a[1]), *q3 = ex(e, a[2]), *q4 = i_elsize(e, t0->base), *q5 = i_elops(e, t0->base);
+            return i_fmt(e, "np_ddelete((void **)&%s, %s, %s, %s, %s)", q1, q2, q3, q4, q5);
+        }
         if (t0->k == T_SSTR)
         {
             const char *q1 = ex(e, a[0]), *q2 = ex(e, a[1]), *q3 = ex(e, a[2]);
@@ -3024,6 +3070,12 @@ static char *i_builtin(E *e, Node *n)
             return i_fmt(e, "np_sdelete(&%s, %s, %s)", q1, q2, q3);
         }
     case B_INSERT:
+        if (a[1]->ty->k == T_DYN)
+        {
+            Type *el = a[1]->ty->base;
+            const char *q1 = exb(e, a[0]), *q2 = ex(e, a[1]), *q3 = ex(e, a[2]), *q4 = i_elsize(e, el), *q5 = i_elops(e, el);
+            return i_fmt(e, "np_dinsert(%s, (void **)&%s, %s, %s, %s)", q1, q2, q3, q4, q5);
+        }
         if (a[1]->ty->k == T_SSTR)
         {
             const char *q1 = ex(e, a[0]), *q2 = ex(e, a[1]), *q3 = ex(e, a[2]);
@@ -6167,6 +6219,8 @@ static void i_unit(NPascal *np, Unit *u)
                 continue;
             buf_printf(&body, "    %s__init(&%s);\n", ctype(e, s->ty), s->cname);
         }
+        for (i = 0; i < u->classctors.n; i++)
+            i_class_start(e, &body, u->classctors.p[i]);
         i_block_list(e, &body, u->init);
         e->indent = 0;
         if (e->pre.len > 0)
@@ -6185,6 +6239,8 @@ static void i_unit(NPascal *np, Unit *u)
         e->ntries = 0;
         e->indent = 1;
         i_block_list(e, &body, u->fini);
+        for (i = u->classdtors.n - 1; i >= 0; i--)
+            i_class_start(e, &body, u->classdtors.p[i]);
         e->indent = 0;
         i_mainfn(e, &code, i_fmt(e, "void %s__fini(void)", u->cname), &body, u->fini);
         for (i = 0; i < u->vars.n; i++)

@@ -121,6 +121,49 @@ begin
     Result := A;
 end;
 
+function np_io_setattr(Name: PChar; Attr: LongInt): LongInt; external;
+function np_io_settime(Name: PChar; Which: LongInt; Ms: Int64): LongInt; external;
+function np_io_local(Ms: Int64; ToUtc: LongInt): Int64; external;
+
+function AnsiCompareFileName(const S1, S2: string): Integer;
+begin
+{$IFDEF UNIX}
+  Result := CompareStr(S1, S2);
+{$ELSE}
+  Result := AnsiCompareText(S1, S2);
+{$ENDIF}
+end;
+
+function SameFileName(const S1, S2: string): Boolean;
+begin
+  Result := AnsiCompareFileName(S1, S2) = 0;
+end;
+
+function FileSetAttr(const FileName: string; Attr: LongInt): LongInt;
+begin
+  Result := np_io_setattr(PChar(FileName), Attr);
+end;
+
+function FileSetReadOnly(const FileName: string; ReadOnly: Boolean): Boolean;
+var
+  A: LongInt;
+begin
+  A := FileGetAttr(FileName);
+  if A < 0 then
+    Exit(False);
+  if ReadOnly then
+    A := A or faReadOnly
+  else
+    A := A and not faReadOnly;
+  Result := FileSetAttr(FileName, A) = 0;
+end;
+
+function FileSetDate(const FileName: string; Age: LongInt): LongInt;
+begin
+  Result := np_io_settime(PChar(FileName), 2,
+    np_io_local(Round((Double(FileDateToDateTime(Age)) - 25569.0) * 86400.0) * 1000, 1));
+end;
+
 function FileIsReadOnly(const FileName: string): Boolean;
 var
   A: LongInt;
@@ -3385,4 +3428,129 @@ begin
     Result := Trunc(Date) - Abs(Frac(Time))
   else
     Result := Trunc(Date) + Abs(Frac(Time));
+end;
+
+{ TSimpleRWSync: one at a time, readers too }
+
+procedure TSimpleRWSync.BeginRead;
+begin
+  MonitorEnter(Self);
+end;
+
+procedure TSimpleRWSync.EndRead;
+begin
+  MonitorExit(Self);
+end;
+
+function TSimpleRWSync.BeginWrite: Boolean;
+begin
+  MonitorEnter(Self);
+  Result := True;
+end;
+
+procedure TSimpleRWSync.EndWrite;
+begin
+  MonitorExit(Self);
+end;
+
+{ TMultiReadExclusiveWriteSynchronizer }
+
+function TMultiReadExclusiveWriteSynchronizer.FindReader: Integer;
+var
+  Me: TThreadID;
+begin
+  Me := GetCurrentThreadId;
+  Result := High(FReaders);
+  while (Result >= 0) and (FReaders[Result].Id <> Me) do
+    Dec(Result);
+end;
+
+{ N more reads of this thread's (fewer: N below 0) }
+procedure TMultiReadExclusiveWriteSynchronizer.AddReads(N: Integer);
+var
+  I: Integer;
+begin
+  I := FindReader;
+  if I < 0 then
+  begin
+    I := Length(FReaders);
+    SetLength(FReaders, I + 1);
+    FReaders[I].Id := GetCurrentThreadId;
+    FReaders[I].Count := 0;
+  end;
+  Inc(FReaders[I].Count, N);
+  if FReaders[I].Count <= 0 then
+  begin
+    FReaders[I] := FReaders[High(FReaders)];
+    SetLength(FReaders, Length(FReaders) - 1);
+  end;
+end;
+
+procedure TMultiReadExclusiveWriteSynchronizer.BeginRead;
+begin
+  MonitorEnter(Self);
+  { (one that reads or writes already goes on; else writers come first) }
+  if (FWriter <> GetCurrentThreadId) and (FindReader < 0) then
+    while (FWrites > 0) or (FWaiting > 0) do
+      MonitorWait(Self, INFINITE);
+  AddReads(1);
+  MonitorExit(Self);
+end;
+
+procedure TMultiReadExclusiveWriteSynchronizer.EndRead;
+begin
+  MonitorEnter(Self);
+  if FindReader >= 0 then
+    AddReads(-1);
+  MonitorPulseAll(Self);
+  MonitorExit(Self);
+end;
+
+function TMultiReadExclusiveWriteSynchronizer.BeginWrite: Boolean;
+var
+  Mine, I, Was: Integer;
+begin
+  Result := True;
+  MonitorEnter(Self);
+  if (FWrites = 0) or (FWriter <> GetCurrentThreadId) then
+  begin
+    { this thread's reads let go of meanwhile: two readers who would write do not wait for each other }
+    Mine := 0;
+    I := FindReader;
+    if I >= 0 then
+    begin
+      Mine := FReaders[I].Count;
+      AddReads(-Mine);
+      MonitorPulseAll(Self);
+    end;
+    Was := FRevision;
+    Inc(FWaiting);
+    while (FWrites > 0) or (Length(FReaders) > 0) do
+      MonitorWait(Self, INFINITE);
+    Dec(FWaiting);
+    FWriter := GetCurrentThreadId;
+    if Mine > 0 then
+    begin
+      AddReads(Mine);
+      Result := Was = FRevision;
+    end;
+    Inc(FRevision);
+  end;
+  Inc(FWrites);
+  MonitorExit(Self);
+end;
+
+procedure TMultiReadExclusiveWriteSynchronizer.EndWrite;
+begin
+  MonitorEnter(Self);
+  if (FWrites > 0) and (FWriter = GetCurrentThreadId) then
+  begin
+    Dec(FWrites);
+    if FWrites = 0 then
+    begin
+      FWriter := 0;
+      MonitorPulseAll(Self);
+    end;
+  end;
+  MonitorExit(Self);
 end;

@@ -1069,6 +1069,74 @@ void *np_dcopy(void *a, int64_t from, int64_t count, size_t elsize, const NPElOp
 
 /*---------------------------------------------------------------------------*/
 
+/* three runs of elements, one after the other, as a new array */
+static void *i_djoin(const void *a, int64_t na, const void *b, int64_t nb, const void *c, int64_t nc, size_t elsize, const NPElOps *ops)
+{
+    int64_t n = na + nb + nc, i;
+    DynHead *nh;
+    char *t;
+    if (n <= 0)
+        return NULL;
+    nh = malloc(sizeof(DynHead) + (size_t)n * elsize);
+    if (nh == NULL)
+        np_runerror(203);
+    nh->ref = 1;
+    nh->len = n;
+    t = (char *)(nh + 1);
+    if (na > 0)
+        memcpy(t, a, (size_t)na * elsize);
+    if (nb > 0)
+        memcpy(t + (size_t)na * elsize, b, (size_t)nb * elsize);
+    if (nc > 0)
+        memcpy(t + (size_t)(na + nb) * elsize, c, (size_t)nc * elsize);
+    if (ops != NULL)
+    {
+        for (i = 0; i < n; i++)
+            ops->ref(t + (size_t)i * elsize);
+    }
+    return t;
+}
+
+void *np_dmake(const void *el, int64_t high, size_t elsize, const NPElOps *ops)
+{
+    return i_djoin(el, high + 1, NULL, 0, NULL, 0, elsize, ops);
+}
+
+void *np_dconcat(void *a, void *b, size_t elsize, const NPElOps *ops)
+{
+    return i_djoin(a, np_dlen(a), b, np_dlen(b), NULL, 0, elsize, ops);
+}
+
+void np_dinsert(void *src, void **a, int64_t at, size_t elsize, const NPElOps *ops)
+{
+    int64_t n = np_dlen(*a);
+    void *r;
+    if (np_dlen(src) == 0)
+        return;
+    if (at < 0)
+        at = 0;
+    if (at > n)
+        at = n;
+    r = i_djoin(*a, at, src, np_dlen(src), (char *)*a + (size_t)at * elsize, n - at, elsize, ops);
+    np_dfree(a, elsize, ops);
+    *a = r;
+}
+
+void np_ddelete(void **a, int64_t at, int64_t count, size_t elsize, const NPElOps *ops)
+{
+    int64_t n = np_dlen(*a);
+    void *r;
+    if (at < 0 || at >= n || count <= 0)
+        return;
+    if (count > n - at)
+        count = n - at;
+    r = i_djoin(*a, at, (char *)*a + (size_t)(at + count) * elsize, n - at - count, NULL, 0, elsize, ops);
+    np_dfree(a, elsize, ops);
+    *a = r;
+}
+
+/*---------------------------------------------------------------------------*/
+
 void *np_call_local0(void *local)
 {
     NPLocal *l = (NPLocal *)local;

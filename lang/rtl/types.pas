@@ -27,6 +27,26 @@ const
   RT_MANIFEST = PChar(24);
 
 type
+  TValueRelationship = -1..1;
+
+const
+  LessThanValue = Low(TValueRelationship);
+  EqualsValue = 0;
+  GreaterThanValue = High(TValueRelationship);
+
+type
+  TStringDynArray = array of string;
+  TIntegerDynArray = array of Integer;
+  TCardinalDynArray = array of Cardinal;
+  TWordDynArray = array of Word;
+  TSmallIntDynArray = array of SmallInt;
+  TByteDynArray = array of Byte;
+  TShortIntDynArray = array of ShortInt;
+  TInt64DynArray = array of Int64;
+  TSingleDynArray = array of Single;
+  TDoubleDynArray = array of Double;
+  TBooleanDynArray = array of Boolean;
+
   { a key's message, Forms' OnShortCut's: Messages' too }
   TWMKey = record
     Msg: LongWord;

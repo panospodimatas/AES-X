@@ -642,6 +642,7 @@ void np_system(NPascal *np)
     i_builtin(np, s, "SarInt64", B_SAR64);
     i_builtin(np, s, "FreeMem", B_FREEMEM);
     i_builtin(np, s, "Assigned", B_ASSIGNED);
+    i_builtin(np, s, "NameOf", B_NAMEOF);
     i_builtin(np, s, "Assign", B_ASSIGN);
     i_builtin(np, s, "AssignFile", B_ASSIGN);
     i_builtin(np, s, "Reset", B_RESET);

@@ -625,7 +625,24 @@ int p_assignable(P *p, Type *to, Node *e)
         }
         return from->k == T_NIL || (from->k == T_PROC && type_same(to, from)) || (from->k == T_PTR && from->base == NULL && !to->ofobject);
     case T_DYN:
+    {
+        /* [a, b, c]: a new array of these */
+        Node *list = e->k == E_SETCONS ? e : (e->k == E_CONST && e->v.k == V_SET && e->a != NULL) ? e->a : NULL;
+        if (list != NULL)
+        {
+            int i;
+            for (i = 0; i < list->nargs; i++)
+            {
+                if (list->args[i]->k == E_RANGE || !p_assignable(p, to->base, list->args[i]))
+                    return 0;
+            }
+            return 1;
+        }
+        /* [] */
+        if (from->k == T_SET && from->base == NULL)
+            return 1;
         return from->k == T_NIL || (from->k == T_DYN && type_same(to->base, from->base));
+    }
     case T_SET:
         /* sets of the same host type; sets of integers whatever their integer type (set of Byte, [cmCut, cmCopy]) */
         return from->k == T_SET && (from->base == NULL || to->base == NULL || type_host(from->base) == type_host(to->base) ||
@@ -656,6 +673,18 @@ int p_assignable(P *p, Type *to, Node *e)
 }
 
 /*---------------------------------------------------------------------------*/
+
+/* Copy(open), the open array's elements as a new dynamic array of type to */
+static Node *i_newarray(P *p, Node *open, Type *to, Pos pos)
+{
+    Node *c = node_new(p, E_BUILTIN, pos);
+    c->op = B_COPY;
+    c->nargs = 1;
+    c->args = ar_alloc(p->np, sizeof(Node *));
+    c->args[0] = open;
+    c->ty = to;
+    return c;
+}
 
 static Node *i_conv_node(P *p, Node *e, Type *to)
 {
@@ -876,6 +905,24 @@ Node *p_convert(P *p, Node *e, Type *to, const char *what)
         return i_conv_node(p, p_convert(p, e, p->np->t_str, what), to);
     switch (to->k)
     {
+    case T_DYN:
+        if (from->k == T_SET || e->k == E_SETCONS)
+        {
+            Node *list = e->k == E_SETCONS ? e : (e->k == E_CONST && e->v.k == V_SET && e->a != NULL) ? e->a : NULL;
+            Node *c;
+            Type *open;
+            if (list == NULL || list->nargs == 0)
+            {
+                c = node_new(p, E_CONST, e->pos);
+                c->ty = p->np->t_nil;
+                c->v.k = V_NIL;
+                return c;
+            }
+            open = type_new(p->np, T_OPEN);
+            open->base = to->base;
+            return i_newarray(p, p_convert(p, e, open, what), to, e->pos);
+        }
+        return e;
     case T_OPEN:
     {
         Node *list = e->k == E_SETCONS ? e : (e->k == E_CONST && e->v.k == V_SET && e->a != NULL) ? e->a : NULL;
@@ -1279,6 +1326,21 @@ static Node *i_binop(P *p, int op, Node *a, Node *b, Pos pos)
         ty = p->np->t_bool;
         opty = ta;
     }
+    else if (op == TK_PLUS && ((ta->k == T_DYN && (tb->k == T_DYN || tb->k == T_SET || b->k == E_SETCONS)) || ((ta->k == T_SET || a->k == E_SETCONS) && tb->k == T_DYN)))
+    {
+        /* two dynamic arrays, one after the other (Delphi) */
+        ty = ta->k == T_DYN ? ta : tb;
+        a = p_convert(p, a, ty, "the array");
+        b = p_convert(p, b, ty, "the array");
+        n = node_new(p, E_BUILTIN, pos);
+        n->op = B_CONCAT;
+        n->nargs = 2;
+        n->args = ar_alloc(p->np, sizeof(Node *) * 2);
+        n->args[0] = a;
+        n->args[1] = b;
+        n->ty = ty;
+        return n;
+    }
     else if (ta->k == T_SET || tb->k == T_SET)
     {
         if (ta->k != T_SET || tb->k != T_SET)
@@ -1459,6 +1521,7 @@ static Node *i_binop(P *p, int op, Node *a, Node *b, Pos pos)
 
 /*---------------------------------------------------------------------------*/
 
+static Node *i_cond(P *p);
 static Node *i_factor(P *p);
 
 static Node *i_setcons(P *p)
@@ -2018,6 +2081,17 @@ static Node *i_method_call(P *p, Node *obj, Sym *msym, Pos pos, int nodispatch)
     return i_method_call_args(p, obj, msym, args, nargs, parens, pos, nodispatch);
 }
 
+/* Does one of the overloads need no object? */
+static int i_class_overload(const Sym *m)
+{
+    for (; m != NULL; m = m->overload)
+    {
+        if (m->k == SK_PROC && m->proc->isclassmethod)
+            return 1;
+    }
+    return 0;
+}
+
 static Node *i_method_call_args(P *p, Node *obj, Sym *msym, Node **args, int nargs, int parens, Pos pos, int nodispatch)
 {
     Node *n = node_new(p, E_CALL, pos);
@@ -2029,9 +2103,11 @@ static Node *i_method_call_args(P *p, Node *obj, Sym *msym, Node **args, int nar
         Sym *chain = msym;
         while (chain != NULL)
         {
+            /* (TThread.Synchronize(nil, P): of a class, its class methods, not the object's of the name) */
+            int classes = ot != NULL && ot->k == T_CLASSREF && i_class_overload(chain);
             for (s = chain; s != NULL; s = s->overload)
             {
-                if (s->k != SK_PROC)
+                if (s->k != SK_PROC || (classes && !s->proc->isclassmethod && !s->proc->isctor))
                     continue;
                 (void)i_match_args(p, args, nargs, s->proc->params, s->proc->nparams, 0, &score, pos, s->name);
                 if (score > bestscore)
@@ -2164,6 +2240,7 @@ static Node *i_prop_node(P *p, Node *obj, Sym *m, Pos pos, int brackets)
 
 /* obj's member m: a field, a method's call, a property */
 static Node *i_typecast(P *p, Type *t, Pos pos);
+static Node *i_name(P *p, Sym *s, Pos pos, int withno, int statement);
 
 static Node *i_member_access(P *p, Node *obj, Sym *m, Pos pos)
 {
@@ -2200,8 +2277,8 @@ static Node *i_member_access(P *p, Node *obj, Sym *m, Pos pos)
             return i_typecast(p, m->ty, pos);
         if (m->ty != NULL && (type_isclasslike(m->ty) || m->ty->k == T_INTF))
             return i_classconst(p, m->ty, pos);
-        np_error(p->np, pos, "the type '%s' is not a value", m->name);
-        return i_int_node(p, 0, NULL, pos);
+        /* TOuter.TColor.Red, TOuter.TRec.Create(1) */
+        return i_name(p, m, pos, -1, 0);
     default:
         np_error(p->np, pos, "'%s' cannot be used here", m->name);
         return i_int_node(p, 0, NULL, pos);
@@ -2568,7 +2645,12 @@ static Node *i_type_member(P *p, Type *rt, const char *tname)
     i_skip_specialize(p);
     mpos = TOK.pos;
     mname = p_ident(p);
-    m = class_find(rt, np_lower(p->np, mname));
+    /* a record's helper's first (TGUID.NewGuid) */
+    m = rt->helperfor == NULL ? p_helper_member(p, rt, np_lower(p->np, mname)) : NULL;
+    if (m != NULL)
+        rt = p_helper_for(p, rt);
+    else
+        m = class_find(rt, np_lower(p->np, mname));
     if ((m == NULL || m->k == SK_PROC) && TOK.k == TK_LT && i_generic_member(p, rt, mname))
     {
         /* TRec.From<Integer>(...): a generic class method's instance */
@@ -2590,6 +2672,9 @@ static Node *i_type_member(P *p, Type *rt, const char *tname)
             n->ty = rt;
             return n;
         }
+        /* of overloads, the class methods (TTimeSpan.Subtract(D1, D2), beside a record's own Subtract) */
+        while (!m->proc->isclassmethod && m->overload != NULL)
+            m = m->overload;
         if (!m->proc->isclassmethod)
         {
             np_error(p->np, mpos, "'%s' needs a record, not its type", mname);
@@ -2599,8 +2684,29 @@ static Node *i_type_member(P *p, Type *rt, const char *tname)
     }
     if (m->k == SK_CONST || (m->k == SK_VAR && m->classvar))
         return i_member_access(p, NULL, m, mpos);
+    /* a nested type's: THashSHA2.TSHA2Version.SHA256 */
+    if (m->k == SK_TYPE)
+        return i_name(p, m, mpos, -1, 0);
+    /* a class property (TTimeSpan.Zero): its class method's value */
+    if (m->k == SK_PROPERTY)
+        return i_prop_node(p, p_const_node(p, rt, mpos), m, mpos, 0);
     np_error(p->np, mpos, "'%s' needs a record, not its type", mname);
     return i_int_node(p, 0, NULL, mpos);
+}
+
+/* TBytes.Create(1, 2, 3): a new dynamic array of these, at its '.' */
+static Node *i_dyncreate(P *p, Type *t, Pos pos)
+{
+    Node *l = node_new(p, E_ARRCONS, pos);
+    int i;
+    p_next(p);
+    p_next(p);
+    l->args = i_parse_args(p, &l->nargs);
+    l->ty = type_new(p->np, T_OPEN);
+    l->ty->base = t->base;
+    for (i = 0; i < l->nargs; i++)
+        l->args[i] = p_convert(p, l->args[i], t->base, "the element");
+    return i_newarray(p, l, t, pos);
 }
 
 static Node *i_name(P *p, Sym *s, Pos pos, int withno, int statement)
@@ -2613,7 +2719,18 @@ static Node *i_name(P *p, Sym *s, Pos pos, int withno, int statement)
         return i_var_node(p, s, pos);
     case SK_PROPERTY:
         if (withno == -2)
-            return i_prop_node(p, i_self(p, pos, 1), s, pos, 0);
+        {
+            Sym *acc = s->prop->read != NULL ? s->prop->read : s->prop->write;
+            Node *self = i_self(p, pos, 0);
+            /* a class property in a static method (a record's: no Self): by its type */
+            if (self == NULL && acc != NULL && acc->k == SK_PROC && acc->proc->isclassmethod)
+                self = p_const_node(p, acc->proc->ofclass, pos);
+            if (self == NULL && !(acc != NULL && acc->k == SK_VAR))
+                self = i_self(p, pos, 1);
+            if (self == NULL && !(acc != NULL && acc->k == SK_VAR))
+                return i_int_node(p, 0, NULL, pos);
+            return i_prop_node(p, self, s, pos, 0);
+        }
         if (withno >= 0)
             return i_prop_node(p, i_withref(p, withno, pos), s, pos, 0);
         np_error(p->np, pos, "the property '%s' needs an object", s->name);
@@ -2646,6 +2763,8 @@ static Node *i_name(P *p, Sym *s, Pos pos, int withno, int statement)
             return i_type_member(p, p_helper_for(p, s->ty), s->name);
         if (i_advrec(s->ty) && TOK.k == TK_DOT)
             return i_type_member(p, s->ty, s->name);
+        if (s->ty != NULL && s->ty->k == T_DYN && TOK.k == TK_DOT && lex_peek(p->lx)->k == TK_ID && np_eq(lex_peek(p->lx)->text, "create"))
+            return i_dyncreate(p, s->ty, pos);
         if (TOK.k == TK_DOT && s->ty != NULL && s->ty->k == T_ENUM && s->ty->values != NULL &&
             lex_peek(p->lx)->k == TK_ID)
         {
@@ -2694,6 +2813,10 @@ static Node *i_name(P *p, Sym *s, Pos pos, int withno, int statement)
         {
             /* a method by its name: on Self, or on the object of a with */
             Node *obj = withno == -2 ? i_self(p, pos, 0) : withno >= 0 ? i_withref(p, withno, pos) : NULL;
+            if (obj == NULL && withno == -2 && pr->isclassmethod && pr->ofclass->k == T_CLASS && p->proc != NULL && p->proc->ofclass != NULL &&
+                p->proc->ofclass->helperfor != NULL && p->proc->ofclass->helperfor->k == T_CLASS)
+                /* in a class helper's class method: the helped class's */
+                return i_method_call(p, i_classconst(p, p->proc->ofclass->helperfor, pos), s, pos, 0);
             if (obj == NULL && withno == -2 && pr->isclassmethod)
                 /* a static class method's sibling (a record's or a helper's, no Self): by its type */
                 return i_method_call(p, p_const_node(p, pr->ofclass, pos), s, pos, 0);
@@ -2789,6 +2912,17 @@ static Node *i_selectors(P *p, Node *e)
             /* a helper's member first, as Delphi's */
             {
                 Sym *m = t != NULL ? p_helper_member(p, t, np_lower(p->np, name)) : NULL;
+                if (m == NULL && t != NULL && t->k == T_CLASSREF && t->base != NULL && t->base->k == T_CLASS)
+                {
+                    /* TFoo.Make: a class method, constant or class property of TFoo's helper */
+                    m = p_helper_member(p, t->base, np_lower(p->np, name));
+                    while (m != NULL && m->k == SK_PROC && !m->proc->isclassmethod)
+                        m = m->overload;
+                    if (m != NULL && m->k == SK_FIELD)
+                        m = NULL;
+                    if (m != NULL && m->k == SK_PROPERTY && !(m->prop->read != NULL && m->prop->read->k == SK_PROC && m->prop->read->proc->isclassmethod))
+                        m = NULL;
+                }
                 if (m != NULL)
                 {
                     e = i_member_access(p, e, m, pos);
@@ -2851,6 +2985,11 @@ static Node *i_selectors(P *p, Node *e)
                 {
                     /* TAncestor.Method in a descendant's method: Self's, not through the table (Turbo Pascal's inherited) */
                     Node *self = i_self(p, pos, 0);
+                    if ((self == NULL || !class_descends(self->ty, ct)) && i_class_overload(m))
+                    {
+                        e = i_member_access(p, e, m, pos);
+                        continue;
+                    }
                     if (self == NULL || !class_descends(self->ty, ct))
                     {
                         np_error(p->np, pos, "'%s' needs an object, not a class", name);
@@ -3037,6 +3176,7 @@ Node *p_designator(P *p, int statement)
         p_next(p);
         pos = TOK.pos;
     }
+    p_dotted(p);
     if (TOK.k == TK_ID && lex_peek(p->lx)->k == TK_LT && p_generic_kind(p, TOK.key) == 2)
     {
         /* Max<Integer>(...) */
@@ -3119,6 +3259,17 @@ Node *p_designator(P *p, int statement)
 
 /*---------------------------------------------------------------------------*/
 
+/* 5.ToString, 2.5.IsNan: a number's helper */
+static Node *i_literal_member(P *p, Node *n)
+{
+    if (TOK.k != TK_DOT || lex_peek(p->lx)->k != TK_ID || p_helper_for(p, n->ty) == NULL)
+        return n;
+    n = i_selectors(p, n);
+    return n->k == E_PROP ? p_prop_read(p, n) : n;
+}
+
+/*---------------------------------------------------------------------------*/
+
 static Node *i_factor(P *p)
 {
     Pos pos = TOK.pos;
@@ -3129,24 +3280,31 @@ static Node *i_factor(P *p)
     case KW_FUNCTION:
         /* an anonymous method */
         return p_anon(p);
+    case KW_IF:
+        return i_cond(p);
     case TK_INT:
     {
         int64_t v = TOK.ival;
         int ubig = TOK.ubig;
         p_next(p);
         /* 10000000000000000000: a QWord */
-        return i_int_node(p, v, ubig ? p->np->t_uint64 : NULL, pos);
+        return i_literal_member(p, i_int_node(p, v, ubig ? p->np->t_uint64 : NULL, pos));
     }
     case TK_REAL:
     {
         double v = TOK.rval;
         p_next(p);
-        return i_real_node(p, v, pos);
+        return i_literal_member(p, i_real_node(p, v, pos));
     }
     case TK_STR:
     {
+        int one = TOK.slen == 1;
         n = i_str_node(p, TOK.str, TOK.slen, pos);
         p_next(p);
+        /* 'x'.IsLetter: a character's helper, for what a string's has not */
+        if (one && TOK.k == TK_DOT && lex_peek(p->lx)->k == TK_ID && p_helper_member(p, p->np->t_char, lex_peek(p->lx)->key) != NULL &&
+            p_helper_member(p, p->np->t_str, lex_peek(p->lx)->key) == NULL)
+            return i_literal_member(p, p_convert(p, n, p->np->t_char, "a character"));
         if (TOK.k == TK_DOT && p_helper_for(p, p->np->t_str) != NULL)
         {
             /* 'a,b'.Split([',']), 'x'.Length: a string's helper (a one-character literal a string too) */
@@ -3371,6 +3529,100 @@ static Node *i_simple(P *p)
 
 /*---------------------------------------------------------------------------*/
 
+/* not a, a Boolean */
+static Node *i_not(P *p, Node *a, Pos pos)
+{
+    Node *n;
+    if (a->k == E_CONST && a->v.k == V_INT)
+        return i_int_node(p, !a->v.i, a->ty, pos);
+    n = node_new(p, E_UNOP, pos);
+    n->op = KW_NOT;
+    n->a = a;
+    n->ty = a->ty;
+    return n;
+}
+
+/*---------------------------------------------------------------------------*/
+
+static int i_textlike(const Type *t)
+{
+    return type_isstring(t) || t->k == T_CHAR || t->k == T_WCHAR;
+}
+
+/* The type of "if c then a else b" */
+static Type *i_cond_type(P *p, Node *a, Node *b)
+{
+    Type *ta = a->ty, *tb = b->ty, *t;
+    if (ta->k == T_INT && tb->k == T_INT)
+        return type_same(ta, tb) && a->k != E_CONST ? ta : p_int_common(p, ta, tb);
+    if (type_same(ta, tb))
+        return ta;
+    if ((ta->k == T_INT || ta->k == T_REAL) && (tb->k == T_INT || tb->k == T_REAL))
+        return ta->k == T_REAL && (tb->k == T_INT || ta->size >= tb->size) ? ta : tb;
+    if (i_textlike(ta) && i_textlike(tb))
+        return p->np->t_str;
+    if (ta->k == T_NIL)
+        return tb;
+    if (tb->k == T_NIL)
+        return ta;
+    if (ta->k == T_CLASS && tb->k == T_CLASS)
+    {
+        /* the class both descend from */
+        for (t = ta; t != NULL; t = t->parent)
+        {
+            Type *u;
+            for (u = tb; u != NULL; u = u->parent)
+            {
+                if (type_same(t, u))
+                    return t;
+            }
+        }
+    }
+    if (p_assignable(p, ta, b))
+        return ta;
+    if (p_assignable(p, tb, a))
+        return tb;
+    return NULL;
+}
+
+/*---------------------------------------------------------------------------*/
+
+/* Delphi 13's conditional expression: if c then a else b; only the one wanted is worked out */
+static Node *i_cond(P *p)
+{
+    Pos pos = TOK.pos;
+    Node *c, *a, *b, *n;
+    Type *t;
+    p_next(p);
+    c = p_convert(p, p_expr(p), p->np->t_bool, "the condition");
+    p_expect(p, KW_THEN);
+    a = p_expr(p);
+    p_expect(p, KW_ELSE);
+    b = p_expr(p);
+    if (a->ty == NULL || b->ty == NULL)
+        return a;
+    t = i_cond_type(p, a, b);
+    if (t == NULL || t->k == T_NIL)
+    {
+        np_error(p->np, pos, "the two values of this 'if' have no type in common: %s and %s", type_name(p->np, a->ty), type_name(p->np, b->ty));
+        return a;
+    }
+    a = p_convert(p, a, t, "the value after 'then'");
+    b = p_convert(p, b, t, "the value after 'else'");
+    if (c->k == E_CONST && c->v.k == V_INT)
+        return c->v.i ? a : b;
+    n = node_new(p, E_COND, pos);
+    n->nargs = 1;
+    n->args = ar_alloc(p->np, sizeof(Node *));
+    n->args[0] = c;
+    n->a = a;
+    n->b = b;
+    n->ty = t;
+    return n;
+}
+
+/*---------------------------------------------------------------------------*/
+
 Node *p_expr(P *p)
 {
     Node *a = i_simple(p);
@@ -3378,9 +3630,17 @@ Node *p_expr(P *p)
     {
         int op = TOK.k;
         Pos pos = TOK.pos;
-        if (op != TK_EQ && op != TK_NE && op != TK_LT && op != TK_GT && op != TK_LE && op != TK_GE && op != KW_IN && op != KW_IS)
+        if (op != TK_EQ && op != TK_NE && op != TK_LT && op != TK_GT && op != TK_LE && op != TK_GE && op != KW_IN && op != KW_IS &&
+            !(op == KW_NOT && lex_peek(p->lx)->k == KW_IN))
             return a;
         p_next(p);
+        if (op == KW_NOT || (op == KW_IS && TOK.k == KW_NOT))
+        {
+            /* Delphi 13's "x not in s" and "x is not TClass" */
+            p_next(p);
+            a = i_not(p, i_binop(p, op == KW_NOT ? KW_IN : KW_IS, a, i_simple(p), pos), pos);
+            continue;
+        }
         a = i_binop(p, op, a, i_simple(p), pos);
     }
 }
@@ -3767,6 +4027,30 @@ Node *p_builtin(P *p, Sym *sym, Pos pos, int statement)
         n->opty = t != NULL ? t : p->np->t_ptr;
         return n;
     }
+    case B_NAMEOF:
+    {
+        /* Delphi 13's NameOf(A.B.C): 'C', what it names must exist */
+        const char *name = "";
+        Token *nx;
+        p_expect(p, TK_LPAREN);
+        nx = lex_peek(p->lx);
+        if (TOK.k != TK_ID)
+            np_error(p->np, TOK.pos, "NameOf needs a name");
+        else if (nx->k != TK_DOT && nx->k != TK_RPAREN)
+            np_error(p->np, TOK.pos, "NameOf takes a name only");
+        else if (p_lookup(p, TOK.key, NULL) == NULL)
+            np_error(p->np, TOK.pos, "unknown name '%s'", TOK.text);
+        while (TOK.k == TK_ID)
+        {
+            name = ar_strdup(p->np, TOK.text);
+            p_next(p);
+            if (TOK.k != TK_DOT)
+                break;
+            p_next(p);
+        }
+        p_expect(p, TK_RPAREN);
+        return i_str_node(p, name, (int)strlen(name), pos);
+    }
     case B_SIZEOF:
     case B_HIGH:
     case B_LOW:
@@ -3899,8 +4183,11 @@ Node *p_builtin(P *p, Sym *sym, Pos pos, int statement)
         p_expect(p, TK_LPAREN);
         if (b == B_NEW && TOK.k == TK_ID)
         {
-            Sym *s = p_lookup(p, TOK.key, NULL);
-            Tok nx = lex_peek(p->lx)->k;
+            Sym *s;
+            Tok nx;
+            p_dotted(p);
+            s = p_lookup(p, TOK.key, NULL);
+            nx = lex_peek(p->lx)->k;
             if (s != NULL && s->k == SK_UNIT && nx == TK_DOT)
             {
                 /* New(Dialogs.PCheckBoxes, Init(...)): a type of a unit by its name */
@@ -4096,6 +4383,14 @@ Node *p_builtin(P *p, Sym *sym, Pos pos, int statement)
     case B_COPY:
         NEED(1, 3);
         t = a[0]->ty;
+        if (t->k == T_OPEN && na == 1)
+        {
+            n->ty = type_new(np, T_DYN);
+            n->ty->base = t->base;
+            n->ty->size = np->t_ptr->size;
+            n->ty->managed = 1;
+            return n;
+        }
         if (t->k == T_DYN)
         {
             /* Copy(A[, From[, Count]]): a new array, its elements referenced */
@@ -4134,6 +4429,12 @@ Node *p_builtin(P *p, Sym *sym, Pos pos, int statement)
     case B_DELETE:
         NEED(3, 3);
         i_need_var(p, a[0], "Delete");
+        if (a[0]->ty->k == T_DYN)
+        {
+            a[1] = p_convert(p, a[1], np->t_int64, "the start");
+            a[2] = p_convert(p, a[2], np->t_int64, "the count");
+            return n;
+        }
         if (!type_isstring(a[0]->ty))
             np_error(np, pos, "Delete needs a string variable");
         a[1] = p_convert(p, a[1], np->t_int32, "the start");
@@ -4142,6 +4443,25 @@ Node *p_builtin(P *p, Sym *sym, Pos pos, int statement)
     case B_INSERT:
         NEED(3, 3);
         i_need_var(p, a[1], "Insert");
+        if (a[1]->ty->k == T_DYN)
+        {
+            /* an element, or an array's elements, before the place */
+            t = a[1]->ty;
+            if (!p_assignable(p, t, a[0]) || (t->base->k == T_DYN && p_assignable(p, t->base, a[0])))
+            {
+                Node *one = node_new(p, E_ARRCONS, pos);
+                one->ty = type_new(np, T_OPEN);
+                one->ty->base = t->base;
+                one->nargs = 1;
+                one->args = ar_alloc(np, sizeof(Node *));
+                one->args[0] = p_convert(p, a[0], t->base, "Insert");
+                a[0] = i_newarray(p, one, t, pos);
+            }
+            else
+                a[0] = p_convert(p, a[0], t, "Insert");
+            a[2] = p_convert(p, a[2], np->t_int64, "the place");
+            return n;
+        }
         if (!type_isstring(a[1]->ty))
             np_error(np, pos, "Insert needs a string variable");
         a[0] = p_convert(p, a[0], a[1]->ty->k == T_STR ? np->t_str : np->t_sstr, "Insert");

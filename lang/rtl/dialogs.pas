@@ -14,7 +14,49 @@ unit Dialogs;
 interface
 
 uses
-  SysUtils, Classes, Graphics, Controls;
+  SysUtils, Classes, Graphics, Controls, UITypes;
+
+const
+  { UITypes' values }
+  mtWarning = UITypes.mtWarning;
+  mtError = UITypes.mtError;
+  mtInformation = UITypes.mtInformation;
+  mtConfirmation = UITypes.mtConfirmation;
+  mtCustom = UITypes.mtCustom;
+  mbYes = UITypes.mbYes;
+  mbNo = UITypes.mbNo;
+  mbOK = UITypes.mbOK;
+  mbCancel = UITypes.mbCancel;
+  mbAbort = UITypes.mbAbort;
+  mbRetry = UITypes.mbRetry;
+  mbIgnore = UITypes.mbIgnore;
+  mbAll = UITypes.mbAll;
+  mbNoToAll = UITypes.mbNoToAll;
+  mbYesToAll = UITypes.mbYesToAll;
+  mbHelp = UITypes.mbHelp;
+  mbClose = UITypes.mbClose;
+  ofReadOnly = UITypes.ofReadOnly;
+  ofOverwritePrompt = UITypes.ofOverwritePrompt;
+  ofHideReadOnly = UITypes.ofHideReadOnly;
+  ofNoChangeDir = UITypes.ofNoChangeDir;
+  ofShowHelp = UITypes.ofShowHelp;
+  ofNoValidate = UITypes.ofNoValidate;
+  ofAllowMultiSelect = UITypes.ofAllowMultiSelect;
+  ofExtensionDifferent = UITypes.ofExtensionDifferent;
+  ofPathMustExist = UITypes.ofPathMustExist;
+  ofFileMustExist = UITypes.ofFileMustExist;
+  ofCreatePrompt = UITypes.ofCreatePrompt;
+  ofShareAware = UITypes.ofShareAware;
+  ofNoReadOnlyReturn = UITypes.ofNoReadOnlyReturn;
+  ofNoTestFileCreate = UITypes.ofNoTestFileCreate;
+  ofNoNetworkButton = UITypes.ofNoNetworkButton;
+  ofNoLongNames = UITypes.ofNoLongNames;
+  ofOldStyleDialog = UITypes.ofOldStyleDialog;
+  ofNoDereferenceLinks = UITypes.ofNoDereferenceLinks;
+  ofEnableIncludeNotify = UITypes.ofEnableIncludeNotify;
+  ofEnableSizing = UITypes.ofEnableSizing;
+  ofDontAddToRecent = UITypes.ofDontAddToRecent;
+  ofForceShowHidden = UITypes.ofForceShowHidden;
 
 {$DEFINE NC_OWN_TOpenDialog}
 {$DEFINE NC_OWN_TSaveDialog}
@@ -23,8 +65,8 @@ uses
 {$I ncdialogs.inc}
 
 type
-  TMsgDlgType = (mtWarning, mtError, mtInformation, mtConfirmation, mtCustom);
-  TMsgDlgBtn = (mbYes, mbNo, mbOK, mbCancel, mbAbort, mbRetry, mbIgnore, mbAll, mbNoToAll, mbYesToAll, mbHelp, mbClose);
+  TMsgDlgType = UITypes.TMsgDlgType;
+  TMsgDlgBtn = UITypes.TMsgDlgBtn;
   TMsgDlgButtons = set of TMsgDlgBtn;
 
 const
@@ -34,10 +76,7 @@ const
   mbAbortRetryIgnore = [mbAbort, mbRetry, mbIgnore];
 
 type
-  TOpenOption = (ofReadOnly, ofOverwritePrompt, ofHideReadOnly, ofNoChangeDir, ofShowHelp, ofNoValidate, ofAllowMultiSelect,
-    ofExtensionDifferent, ofPathMustExist, ofFileMustExist, ofCreatePrompt, ofShareAware, ofNoReadOnlyReturn,
-    ofNoTestFileCreate, ofNoNetworkButton, ofNoLongNames, ofOldStyleDialog, ofNoDereferenceLinks, ofEnableIncludeNotify,
-    ofEnableSizing, ofDontAddToRecent, ofForceShowHidden);
+  TOpenOption = UITypes.TOpenOption;
   { ofOverwritePrompt, ofFileMustExist, ofPathMustExist and ofAllowMultiSelect (Windows' dialog: elsewhere one file
     is chosen) do what they say; the others are kept }
   TOpenOptions = set of TOpenOption;

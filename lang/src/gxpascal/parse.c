@@ -276,6 +276,65 @@ Sym *p_autouse(P *p, const char *key)
     return p_lookup(p, key, NULL);
 }
 
+/* The unit in use that a dotted name says: its own name, or Delphi's (System.SysUtils is SysUtils) */
+static Unit *i_dotted_unit(P *p, const char *name)
+{
+    const char *key = np_lower(p->np, name), *base = np_unit_base(key);
+    int i, j, hid;
+    for (i = p->u->uses.n - 1; i >= 0; i--)
+    {
+        Unit *v = p->u->uses.p[i];
+        for (j = 0, hid = 0; j < p->u->hidden.n; j++)
+            hid |= p->u->hidden.p[j] == v;
+        if (!hid && (strcmp(v->key, key) == 0 || strcmp(v->key, base) == 0))
+            return v;
+    }
+    if (strcmp(p->u->key, key) == 0)
+        return p->u;
+    return NULL;
+}
+
+/*---------------------------------------------------------------------------*/
+
+void p_dotted(P *p)
+{
+    const char *start, *ends[6], *first;
+    Sym *s;
+    int n;
+    if (TOK.k != TK_ID || lex_peek(p->lx)->k != TK_DOT)
+        return;
+    s = p_lookup(p, TOK.key, NULL);
+    /* a variable, a field, a type of that name: its member */
+    if (s != NULL && s->k != SK_UNIT)
+        return;
+    first = TOK.text;
+    for (n = lex_dots(p->lx, &start, ends, 6) - 1; n > 0; n--)
+    {
+        /* System.SysUtils.Format: the unit's name as one, the longest first */
+        Unit *v = i_dotted_unit(p, ar_printf(p->np, "%s.%s", first, ar_strndup(p->np, start, (uint32_t)(ends[n - 1] - start))));
+        if (v != NULL)
+        {
+            lex_rename(p->lx, v->name, ends[n - 1]);
+            s = NULL;
+            break;
+        }
+    }
+    /* Generics.Collections.TList<Integer>: a generic is found by its name alone */
+    if ((n > 0 || s != NULL) && lex_dots(p->lx, &start, ends, 1) == 1)
+    {
+        const char *q = ends[0], *name = ar_strndup(p->np, start, (uint32_t)(ends[0] - start));
+        while (*q == ' ')
+            q++;
+        if (*q == '<' && p_generic_named(p, np_lower(p->np, name)))
+        {
+            p_next(p);
+            p_next(p);
+        }
+    }
+}
+
+/*---------------------------------------------------------------------------*/
+
 static Type *i_named_type(P *p, Pos pos)
 {
     const char *name = p_ident(p);
@@ -284,9 +343,19 @@ static Type *i_named_type(P *p, Pos pos)
         sym = p_autouse(p, np_lower(p->np, name));
     if (sym != NULL && sym->k == SK_UNIT && TOK.k == TK_DOT)
     {
+        Unit *v = sym->ofunit;
+        const char *key;
         p_next(p);
         name = p_ident(p);
-        sym = i_unit_find(sym->ofunit, np_lower(p->np, name), 0);
+        key = np_lower(p->np, name);
+        sym = i_unit_find(v, key, 0);
+        /* System.Integer: the compiler's own types */
+        if (sym == NULL && (v->issystem || v == p->np->sysunit))
+        {
+            sym = scope_find(MODE_OLD(p_mode(p)) ? p->np->sysold : p->np->sysdelphi, key);
+            if (sym == NULL)
+                sym = scope_find(p->np->sysscope, key);
+        }
     }
     /* TOuter.TInner: a class's or record's nested type */
     while (sym != NULL && sym->k == SK_TYPE && sym->ty != NULL && sym->ty->members != NULL && TOK.k == TK_DOT && lex_peek(p->lx)->k == TK_ID)
@@ -379,13 +448,20 @@ static Type *i_enum(P *p)
     Type *t = type_new(p->np, T_ENUM);
     Vec vals = {0};
     int64_t v = 0;
+    Scope *own = NULL;
+    if (p->u->scopedenums)
+    {
+        own = ar_alloc(p->np, sizeof(Scope));
+        own->np = p->np;
+        own->unit = p->u;
+    }
     p_expect(p, TK_LPAREN);
     t->unit = p->u;
     do
     {
         Pos pos = TOK.pos;
         const char *name = p_ident(p);
-        Sym *s = p_declare(p, p->scope, SK_CONST, name, pos);
+        Sym *s = p_declare(p, own != NULL ? own : p->scope, SK_CONST, name, pos);
         /* Delphi's explicit values: (a = 1, b = 5); Free Pascal's a := 1 too */
         if (p_accept(p, TK_EQ) || p_accept(p, TK_ASSIGN))
             v = p_constint(p, NULL);
@@ -1028,6 +1104,7 @@ Type *p_type(P *p)
     {
         /* a type name, or a subrange whose low bound is a constant */
         Sym *s;
+        p_dotted(p);
         if (lex_peek(p->lx)->k == TK_LT && p_generic_named(p, TOK.key))
             return p_generic_use(p);
         if (np_eq(TOK.text, "reference") && lex_peek(p->lx)->k == KW_TO)
@@ -2653,6 +2730,7 @@ void np_generic_merge(NPascal *np)
  */
 static Type *i_helper(P *p, Sym *s)
 {
+    Scope *outer;
     Type *t = type_new(p->np, T_RECORD);
     int vis = 0, isclass = TOK.k == KW_CLASS, istype = TOK.k == KW_TYPE;
     Pos pos = TOK.pos;
@@ -2679,6 +2757,7 @@ static Type *i_helper(P *p, Sym *s)
         np_error(p->np, pos, "a class helper is for a class");
     if (!isclass && !istype && (t->helperfor->k == T_CLASS || t->helperfor->k == T_INTF))
         np_error(p->np, pos, "a record helper is for a record or a simple type");
+    outer = p->scope;
     while (TOK.k != KW_END && TOK.k != TK_EOF)
     {
         if (!p_record_member(p, t, &vis))
@@ -2687,6 +2766,7 @@ static Type *i_helper(P *p, Sym *s)
             p_next(p);
         }
     }
+    p_nest_end(p, outer);
     p_expect(p, KW_END);
     vec_push(p->np, &p->u->helpers, t);
     return t;
@@ -3245,6 +3325,11 @@ static void i_method_impl_cls(P *p, Pos pos, Tok kind, Type *cls, const char *cn
         cname = name;
         p_next(p);
         name = p_ident(p);
+    }
+    if (classmethod && (kind == KW_CONSTRUCTOR || kind == KW_DESTRUCTOR))
+    {
+        name = kind == KW_CONSTRUCTOR ? CLASS_CTOR : CLASS_DTOR;
+        kind = KW_PROCEDURE;
     }
     if (TOK.k == TK_LT && cls != NULL)
     {
@@ -3853,7 +3938,7 @@ static void i_declarations(P *p, int interface)
                 isop = 1;
                 kind = KW_FUNCTION;
             }
-            else if (kind != KW_PROCEDURE && kind != KW_FUNCTION)
+            else if (kind != KW_PROCEDURE && kind != KW_FUNCTION && kind != KW_CONSTRUCTOR && kind != KW_DESTRUCTOR)
             {
                 np_error(p->np, pos, "procedure or function expected after 'class'");
                 break;
@@ -5128,6 +5213,19 @@ Unit *np_unit(NPascal *np, const char *name, Pos pos, const char *from)
     {
         np->fromtp = 0;
         text = np->load != NULL ? np->load(np->loaduser, name, 0, from, &path, &size) : NULL;
+    }
+    if (text == NULL && np_unit_base(name) != name)
+    {
+        /* Delphi's own by its full name: System.SysUtils is SysUtils */
+        const char *base = np_unit_base(name);
+        for (i = 0; i < np->units.n; i++)
+        {
+            if (np_eq(((Unit *)np->units.p[i])->name, base))
+                return np_unit(np, base, pos, from);
+        }
+        text = np->load != NULL ? np->load(np->loaduser, base, 0, from, &path, &size) : NULL;
+        if (text != NULL)
+            name = base;
     }
     if (text == NULL)
     {

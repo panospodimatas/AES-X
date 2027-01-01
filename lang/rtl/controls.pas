@@ -20,7 +20,30 @@ unit Controls;
 interface
 
 uses
-  SysUtils, Classes, Types, Graphics;
+  SysUtils, Classes, Types, Graphics, UITypes;
+
+const
+  { UITypes' values }
+  mbLeft = UITypes.mbLeft;
+  mbRight = UITypes.mbRight;
+  mbMiddle = UITypes.mbMiddle;
+  dmManual = UITypes.dmManual;
+  dmAutomatic = UITypes.dmAutomatic;
+  dsDragEnter = UITypes.dsDragEnter;
+  dsDragLeave = UITypes.dsDragLeave;
+  dsDragMove = UITypes.dsDragMove;
+  dkDrag = UITypes.dkDrag;
+  dkDock = UITypes.dkDock;
+  ssNone = UITypes.ssNone;
+  ssHorizontal = UITypes.ssHorizontal;
+  ssVertical = UITypes.ssVertical;
+  ssBoth = UITypes.ssBoth;
+  bsNone = UITypes.bsNone;
+  bsSingle = UITypes.bsSingle;
+  bsSizeable = UITypes.bsSizeable;
+  bsDialog = UITypes.bsDialog;
+  bsToolWindow = UITypes.bsToolWindow;
+  bsSizeToolWin = UITypes.bsSizeToolWin;
 
 const
   { nform's kinds (npgui.h) }
@@ -213,13 +236,13 @@ const
 
 type
   TCursor = -32768..32767;
-  TFormBorderStyle = (bsNone, bsSingle, bsSizeable, bsDialog, bsToolWindow, bsSizeToolWin);
+  TFormBorderStyle = UITypes.TFormBorderStyle;
   TBorderStyle = bsNone..bsSingle;
   TBorderWidth = 0..MaxInt;
   TBevelCut = (bvNone, bvLowered, bvRaised, bvSpace);
   TBevelWidth = 1..MaxInt;
   TScrollBarKind = (sbHorizontal, sbVertical);
-  TScrollStyle = (ssNone, ssHorizontal, ssVertical, ssBoth);
+  TScrollStyle = UITypes.TScrollStyle;
   TVerticalAlignment = (taAlignTop, taAlignBottom, taVerticalCenter);
   TAlign = (alNone, alTop, alBottom, alLeft, alRight, alClient);
   TAnchorKind = (akLeft, akTop, akRight, akBottom);
@@ -229,7 +252,7 @@ type
   { Graphics' (Delphi's Controls has it from there) }
   TColor = Graphics.TColor;
   TKeyPressEvent = procedure(Sender: TObject; var Key: Char) of object;
-  TMouseButton = (mbLeft, mbRight, mbMiddle);
+  TMouseButton = UITypes.TMouseButton;
   TMouseEvent = procedure(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer) of object;
   TMouseMoveEvent = procedure(Sender: TObject; Shift: TShiftState; X, Y: Integer) of object;
   TKeyEvent = procedure(Sender: TObject; var Key: Word; Shift: TShiftState) of object;
@@ -327,9 +350,9 @@ type
   THelpContext = -MaxLongint..MaxLongint;
   THelpType = (htKeyword, htContext);
   TBiDiMode = (bdLeftToRight, bdRightToLeft, bdRightToLeftNoAlign, bdRightToLeftReadingOnly);
-  TDragMode = (dmManual, dmAutomatic);
-  TDragKind = (dkDrag, dkDock);
-  TDragState = (dsDragEnter, dsDragLeave, dsDragMove);
+  TDragMode = UITypes.TDragMode;
+  TDragKind = UITypes.TDragKind;
+  TDragState = UITypes.TDragState;
   { what is dragged, when it is not the control itself: OnStartDrag's }
   TDragObject = class(TObject)
   private

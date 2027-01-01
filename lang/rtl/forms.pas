@@ -29,14 +29,24 @@ unit Forms;
 interface
 
 uses
-  SysUtils, Classes, Types, Graphics, Controls, Menus, ActnList;
+  SysUtils, Classes, Types, Graphics, Controls, Menus, ActnList, UITypes;
+
+const
+  { UITypes' values }
+  caNone = UITypes.caNone;
+  caHide = UITypes.caHide;
+  caFree = UITypes.caFree;
+  caMinimize = UITypes.caMinimize;
+  wsNormal = UITypes.wsNormal;
+  wsMinimized = UITypes.wsMinimized;
+  wsMaximized = UITypes.wsMaximized;
 
 type
-  TCloseAction = (caNone, caHide, caFree, caMinimize);
+  TCloseAction = UITypes.TCloseAction;
   { an MDI form's children are its MDIChildren: shown as they are made, in its window; the form of the .xfm says so
     (FormStyle), or the program before the form shows }
   TFormStyle = (fsNormal, fsMDIChild, fsMDIForm, fsStayOnTop);
-  TWindowState = (wsNormal, wsMinimized, wsMaximized);
+  TWindowState = UITypes.TWindowState;
   TTileMode = (tbHorizontal, tbVertical);
   TCloseEvent = procedure(Sender: TObject; var Action: TCloseAction) of object;
   TCloseQueryEvent = procedure(Sender: TObject; var CanClose: Boolean) of object;

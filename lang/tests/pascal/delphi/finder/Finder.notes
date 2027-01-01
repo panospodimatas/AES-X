@@ -1,2 +1,1 @@
-note: Main.pas: uses: System.ImageList, Vcl.ImgList left out (Delphi's, for Windows)
 note: Finder.dpr: {$R *.res} left out (Windows' resources: the icon, the version)

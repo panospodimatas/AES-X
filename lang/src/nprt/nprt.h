@@ -441,6 +441,12 @@ void np_dassign(void **dst, void *src, size_t elsize, const NPElOps *ops);
 /* Copy(A, From, Count) of a dynamic array: a new one, its elements referenced */
 void *np_dcopy(void *a, int64_t from, int64_t count, size_t elsize, const NPElOps *ops);
 void *np_dref(void *a);
+/* a new array of the elements at el (high: the last one's index) */
+void *np_dmake(const void *el, int64_t high, size_t elsize, const NPElOps *ops);
+/* a new array: a's elements, then b's */
+void *np_dconcat(void *a, void *b, size_t elsize, const NPElOps *ops);
+void np_dinsert(void *src, void **a, int64_t at, size_t elsize, const NPElOps *ops);
+void np_ddelete(void **a, int64_t at, int64_t count, size_t elsize, const NPElOps *ops);
 
 /*---------------------------------------------------------------------------*/
 /* Text files */
@@ -635,6 +641,16 @@ void np_thread_close(np_uptr h);
 void np_thread_detach(np_uptr h);
 NP_NORETURN void np_thread_end(np_iptr code);
 void np_thread_yield(void);
+
+/* How many threads run at the same time here (1 where there are no threads) */
+int32_t np_cpus(void);
+
+/* Delphi's TMonitor, any object a lock: enter (timeout ms, < 0 no end: 1 when entered), exit (0: not its owner), wait
+   until pulsed (1; 0 when the time is out) */
+int32_t np_mon_enter(void *obj, int32_t timeout);
+int32_t np_mon_exit(void *obj);
+int32_t np_mon_wait(void *obj, int32_t timeout);
+int32_t np_mon_pulse(void *obj, int32_t all);
 np_uptr np_thread_current_id(void);
 int32_t np_thread_ismain(void);
 void np_cs_init(void *cs);

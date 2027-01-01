@@ -54,6 +54,10 @@ Node *node_new(P *p, NKind k, Pos pos);
 
 Sym *p_lookup(P *p, const char *key, int *withno);
 
+/* At a dotted name (System.SysUtils.Format, Generics.Collections.TList<Integer>): the unit its first names say as one
+ * name, the current token; a generic without its unit */
+void p_dotted(P *p);
+
 Sym *p_declare(P *p, Scope *s, SKind k, const char *name, Pos pos);
 
 /* expr.c */

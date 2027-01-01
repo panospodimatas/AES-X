@@ -802,6 +802,7 @@ static void i_directive(Lexer *lx, const char *text, size_t len, Pos pos)
         sv[4] = lx->unit->enumsize;
         sv[5] = lx->unit->setalloc;
         sv[6] = lx->unit->packrecords;
+        sv[7] = lx->unit->scopedenums;
     }
     else if (strcmp(name, "pop") == 0 && lx->unit->npushed > 0)
     {
@@ -813,6 +814,7 @@ static void i_directive(Lexer *lx, const char *text, size_t len, Pos pos)
         lx->unit->enumsize = sv[4];
         lx->unit->setalloc = sv[5];
         lx->unit->packrecords = sv[6];
+        lx->unit->scopedenums = sv[7];
     }
     else if (strcmp(name, "booleval") == 0)
         lx->unit->completebool = np_eq(arg, "on");
@@ -886,6 +888,10 @@ static void i_directive(Lexer *lx, const char *text, size_t len, Pos pos)
                 lx->np->fatal = 1;
         }
     }
+    else if (strcmp(name, "textblock") == 0)
+        lx->unit->textblock = np_eq(arg, "lf") ? 1 : np_eq(arg, "cr") ? 2 : np_eq(arg, "crlf") ? 3 : 0;
+    else if (strcmp(name, "scopedenums") == 0)
+        lx->unit->scopedenums = np_eq(arg, "on");
     else if (strcmp(name, "reexport") == 0)
         lx->unit->reexport = np_eq(arg, "on");
     else if ((strcmp(name, "l") == 0 || strcmp(name, "link") == 0) && arg[0] != '\0' && arg[0] != '+' && arg[0] != '-')
@@ -998,6 +1004,40 @@ static void i_comment(Lexer *lx, int paren, Pos pos)
 
 /*---------------------------------------------------------------------------*/
 
+/* ''' (or five, seven ... quotes) with nothing after it on its line: a text over several lines begins; how many quotes, or 0 */
+static int i_textblock(const Src *s)
+{
+    const char *p = s->p;
+    int n = 0;
+    while (p < s->end && *p == '\'')
+        p++, n++;
+    if (n < 3 || n % 2 == 0)
+        return 0;
+    while (p < s->end && (*p == ' ' || *p == '\t' || *p == '\r'))
+        p++;
+    return p < s->end && *p == '\n' ? n : 0;
+}
+
+/* The line at p, is it the text's last: blanks, then its n quotes? The quotes' place, or NULL */
+static const char *i_textblock_end(const char *p, const char *end, int n)
+{
+    int k = 0;
+    while (p < end && (*p == ' ' || *p == '\t'))
+        p++;
+    while (p + k < end && p[k] == '\'')
+        k++;
+    return k == n ? p : NULL;
+}
+
+static const char *i_line_after(const char *p, const char *end)
+{
+    while (p < end && *p != '\n')
+        p++;
+    return p < end ? p + 1 : end;
+}
+
+/*---------------------------------------------------------------------------*/
+
 static void i_skip_space(Lexer *lx)
 {
     for (;;)
@@ -1040,7 +1080,21 @@ static void i_skip_space(Lexer *lx)
         else if (!i_active(lx))
         {
             /* skipped text: strings are passed over whole, so a brace inside one is no comment */
-            if (*s->p == '\'')
+            int nq = *s->p == '\'' ? i_textblock(s) : 0;
+            if (nq > 0)
+            {
+                const char *q = NULL;
+                while (s->p < s->end && q == NULL)
+                {
+                    s->p = i_line_after(s->p, s->end);
+                    s->line++;
+                    s->linestart = s->p;
+                    q = i_textblock_end(s->p, s->end, nq);
+                }
+                if (q != NULL)
+                    s->p = q + nq;
+            }
+            else if (*s->p == '\'')
             {
                 s->p++;
                 while (s->p < s->end && *s->p != '\'' && *s->p != '\n')
@@ -1114,13 +1168,73 @@ static unsigned char i_cp437(const char **p, const char *end)
 
 /*---------------------------------------------------------------------------*/
 
+/*
+ * Delphi's text over several lines: its lines are those between ''' and the line that ends it, whose
+ * blanks are taken off every line; no line end after the last one
+ */
+static void i_block_text(Lexer *lx, Buf *b, int nq, Pos pos)
+{
+    static const char *const ends[] = {NULL, "\n", "\r", "\r\n"};
+    Src *s = lx->src;
+    const char *first = i_line_after(s->p, s->end), *p = first, *q = NULL, *eol = ends[lx->unit != NULL ? lx->unit->textblock : 0];
+    size_t ind;
+    if (eol == NULL)
+        eol = i_defined(lx, "WINDOWS") || i_defined(lx, "MSWINDOWS") ? "\r\n" : "\n";
+    while (p < s->end && (q = i_textblock_end(p, s->end, nq)) == NULL)
+        p = i_line_after(p, s->end);
+    if (q == NULL)
+    {
+        np_error(lx->np, pos, "the text over several lines is not closed: its quotes alone at a line's start");
+        s->p = s->end;
+        return;
+    }
+    ind = (size_t)(q - p);
+    for (p = first; p < q - ind;)
+    {
+        const char *next = i_line_after(p, s->end), *e = next;
+        size_t k = 0;
+        s->line++;
+        s->linestart = p;
+        while (e > p && (e[-1] == '\n' || e[-1] == '\r'))
+            e--;
+        while (k < ind && p + k < e && p[k] == (q - ind)[k])
+            k++;
+        if (k < ind)
+        {
+            /* (a line of blanks may be shorter) */
+            const char *z = p + k;
+            while (z < e && (*z == ' ' || *z == '\t'))
+                z++;
+            if (z < e)
+            {
+                Pos at = pos;
+                at.line = s->line;
+                np_error(lx->np, at, "this line of the text begins before the quotes that close it");
+            }
+            k = (size_t)(e - p);
+        }
+        if (p != first)
+            buf_add(b, eol);
+        buf_addn(b, p + k, (size_t)(e - p) - k);
+        p = next;
+    }
+    s->line++;
+    s->linestart = q - ind;
+    s->p = q + nq;
+}
+
+/*---------------------------------------------------------------------------*/
+
 static void i_string(Lexer *lx, Token *t)
 {
     Src *s = lx->src;
     Buf b = {0};
     for (;;)
     {
-        if (s->p < s->end && *s->p == '\'')
+        int nq = s->p < s->end && *s->p == '\'' ? i_textblock(s) : 0;
+        if (nq > 0)
+            i_block_text(lx, &b, nq, i_pos(lx));
+        else if (s->p < s->end && *s->p == '\'')
         {
             s->p++;
             for (;;)
@@ -1252,7 +1366,8 @@ static void i_token(Lexer *lx, Token *t, Tok prev)
         s->p = p;
         t->text = ar_strndup(lx->np, start, (size_t)(p - start));
         t->key = np_lower(lx->np, t->text);
-        t->k = escaped ? TK_ID : i_keyword(lx, t->key);
+        /* (after a dot a word of the language is a member: TParallel.For) */
+        t->k = escaped || prev == TK_DOT ? TK_ID : i_keyword(lx, t->key);
         return;
     }
     if (isdigit((unsigned char)*p) || (*p == '$' && p + 1 < s->end && i_digit(p[1], 16) >= 0) || (*p == '%' && p + 1 < s->end && (p[1] == '0' || p[1] == '1')) ||
@@ -1285,7 +1400,7 @@ static void i_token(Lexer *lx, Token *t, Tok prev)
             if (*q == '.')
             {
                 q++;
-                while (q < s->end && isdigit((unsigned char)*q))
+                while (q < s->end && (isdigit((unsigned char)*q) || (*q == '_' && q + 1 < s->end && (isdigit((unsigned char)q[1]) || q[1] == '_'))))
                     q++;
             }
             if (q < s->end && (*q == 'e' || *q == 'E'))
@@ -1300,10 +1415,12 @@ static void i_token(Lexer *lx, Token *t, Tok prev)
                         q++;
                 }
             }
-            n = (size_t)(q - s->p);
-            if (n >= sizeof(tmp))
-                n = sizeof(tmp) - 1;
-            memcpy(tmp, s->p, n);
+            /* (1_000.5: without the underscores) */
+            for (n = 0, p = s->p; p < q && n < sizeof(tmp) - 1; p++)
+            {
+                if (*p != '_')
+                    tmp[n++] = *p;
+            }
             tmp[n] = '\0';
             t->k = TK_REAL;
             t->rval = strtod(tmp, NULL);
@@ -1471,6 +1588,38 @@ Token *lex_peek(Lexer *lx)
         lx->havepeek = 1;
     }
     return &lx->peek;
+}
+
+/*---------------------------------------------------------------------------*/
+
+int lex_dots(Lexer *lx, const char **start, const char **ends, int max)
+{
+    const char *p = lx->src->p, *end = lx->src->end;
+    int n = 0;
+    if (lx->tok.k != TK_ID || lex_peek(lx)->k != TK_DOT)
+        return 0;
+    p = lx->src->p;
+    *start = p;
+    while (n < max && p < end && (isalpha((unsigned char)*p) || *p == '_'))
+    {
+        while (p < end && (isalnum((unsigned char)*p) || *p == '_'))
+            p++;
+        ends[n++] = p;
+        if (p >= end || *p != '.')
+            break;
+        p++;
+    }
+    return n;
+}
+
+/*---------------------------------------------------------------------------*/
+
+void lex_rename(Lexer *lx, const char *text, const char *at)
+{
+    lx->tok.text = ar_strdup(lx->np, text);
+    lx->tok.key = np_lower(lx->np, text);
+    lx->src->p = at;
+    lx->havepeek = 0;
 }
 
 /*---------------------------------------------------------------------------*/

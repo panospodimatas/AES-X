@@ -1,0 +1,48 @@
+{"name":"gx \"Pascal\"","n":42,"big":9007199254740993,"pi":3.25,"ok":true,"no":false,"nil":null,"list":[1,2,3],"deep":{"a":[{"x y":"café 😀"}]},"when":"2026-12-31T22:30:00Z","c":"Blue","e":[]}
+TRUE TJSONObject
+12 gx "Pascal" 42 TRUE
+gx "Pascal"|42|9007199254740993|3.25|TRUE
+café 😀 3 7 3
+1 2 3 3
+1,2,3,
+FALSE TRUE 42 TRUE FALSE TRUE 42.0
+2026-12-31 22:30:00
+2 TRUE TRUE TRUE
+EJSONException: The value at 'name' cannot be had as this type
+EJSONException: Value 'x.y' not found
+name=TJSONString n=TJSONNumber big=TJSONNumber pi=TJSONNumber ok=TJSONTrue no=TJSONFalse nil=TJSONNull list=TJSONArray deep=TJSONObject when=TJSONString c=TJSONString e=TJSONArray 
+{
+  "name": "gx \"Pascal\"",
+  "n": 42,
+  "big": 9007199254740993,
+  "pi": 3.25,
+  "ok": true,
+  "no": false,
+  "nil": null,
+  "list": [
+    1,
+    2,
+    3
+  ],
+  "deep": {
+    "a": [
+      {
+        "x y": "café 😀"
+      }
+    ]
+  },
+  "when": "2026-12-31T22:30:00Z",
+  "c": "Blue",
+  "e": []
+}
+"deep":{"a":[{"x y":"café 😀"}]} 11
+{"s":"a/b\r\n\u0001ü","i":5,"d":1.5,"b":true,"n":null,"a":[1,"two",3.5,false,{"k":"v"}]}
+{"s":"a/b\r\n\u0001\u00fc","i":5,"d":1.5,"b":true,"n":null,"a":[1,"two",3.5,false,{"k":"v"}]}
+1;two;3.5;false;;
+1 4
+{"s":"a/b\r\n\u0001ü","i":6,"d":1.5,"b":true,"n":null,"a":["two",3.5,false,{"k":"v"}]}
+7 1.50
+nil nil nil nil nil nil nil nil nil nil nil nil nil [1,2] 5 -0.5e+3 "\ufffd" 
+Error parsing JSON: a value expected. Path 'a.b[1]', line 2, position 11 (offset 16) / a.b[1] 2 11 16
+é
+TRUE

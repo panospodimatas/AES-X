@@ -4,7 +4,8 @@ interface
 
 uses
   Windows, Messages, SysUtils, Variants, Classes, Graphics, Controls, Forms,
-  Dialogs, StdCtrls, ExtCtrls, Menus, ExtDlgs, Spin, WinXCtrls;
+  Dialogs, StdCtrls, ExtCtrls, Menus, ExtDlgs, Spin, WinXCtrls, ImageList,
+  ImgList;
 
 type
   TFinderForm = class(TForm)

@@ -491,6 +491,234 @@ void np_thread_yield(void)
 #endif
 }
 
+int32_t np_cpus(void)
+{
+#if defined(_WIN32)
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    return si.dwNumberOfProcessors > 0 ? (int32_t)si.dwNumberOfProcessors : 1;
+#elif defined(__EMSCRIPTEN__) || defined(__MINT__) || !defined(_SC_NPROCESSORS_ONLN)
+    return 1;
+#else
+    long n = sysconf(_SC_NPROCESSORS_ONLN);
+    return n > 0 ? (int32_t)n : 1;
+#endif
+}
+
+/*---------------------------------------------------------------------------*/
+/* Delphi's TMonitor: a record of each object that is locked or waited for, no longer */
+
+typedef struct npmonwait_s
+{
+    void *ev;
+    int pulsed;
+    struct npmonwait_s *next;
+} NPMonWait;
+
+typedef struct npmon_s
+{
+    void *obj;
+    uintptr_t owner;
+    int32_t depth;
+    int32_t users;        /* waiting to enter */
+    void *ev;             /* one of them may try (made when the first waits) */
+    NPMonWait *waits;     /* in np_mon_wait, the longest first */
+    struct npmon_s *next;
+} NPMon;
+
+#define MONSLOTS 64
+static NPMon *i_mons[MONSLOTS];
+static void *i_monlock[64 / sizeof(void *)];
+static int i_monstate;
+
+static void i_monenter(void)
+{
+    if (__atomic_load_n(&i_monstate, __ATOMIC_ACQUIRE) != 2)
+    {
+        int none = 0;
+        if (__atomic_compare_exchange_n(&i_monstate, &none, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+        {
+            np_cs_init(i_monlock);
+            __atomic_store_n(&i_monstate, 2, __ATOMIC_RELEASE);
+        }
+        else
+        {
+            while (__atomic_load_n(&i_monstate, __ATOMIC_ACQUIRE) != 2)
+                np_thread_yield();
+        }
+    }
+    np_cs_enter(i_monlock);
+}
+
+static NPMon **i_monfind(void *obj)
+{
+    NPMon **m = &i_mons[((uintptr_t)obj >> 4) % MONSLOTS];
+    while (*m != NULL && (*m)->obj != obj)
+        m = &(*m)->next;
+    return m;
+}
+
+/* Nobody has it, nobody wants it: gone */
+static void i_mondrop(NPMon **at)
+{
+    NPMon *m = *at;
+    if (m != NULL && m->depth == 0 && m->users == 0 && m->waits == NULL)
+    {
+        *at = m->next;
+        if (m->ev != NULL)
+            np_event_destroy(m->ev);
+        free(m);
+    }
+}
+
+static int64_t i_monclock(void)
+{
+#if defined(_WIN32)
+    return (int64_t)GetTickCount64();
+#else
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+#endif
+}
+
+/* (in i_monlock) obj's owner this thread, depth deep; 0 when the time is out */
+static int32_t i_montake(void *obj, int32_t depth, int32_t timeout)
+{
+    uintptr_t me = np_thread_current_id();
+    int64_t until = timeout > 0 ? i_monclock() + timeout : 0;
+    for (;;)
+    {
+        NPMon **at = i_monfind(obj), *m = *at;
+        int32_t left = timeout;
+        if (m == NULL)
+        {
+            m = *at = calloc(1, sizeof(NPMon));
+            if (m == NULL)
+                np_runerror(203);
+            m->obj = obj;
+        }
+        if (m->depth == 0 || m->owner == me)
+        {
+            m->owner = me;
+            m->depth += depth;
+            return 1;
+        }
+        if (timeout > 0)
+        {
+            int64_t l = until - i_monclock();
+            left = l > 0 ? (int32_t)l : 0;
+        }
+        if (left == 0)
+            return 0;
+        if (m->ev == NULL)
+            m->ev = np_event_create(0, 0);
+        m->users++;
+        np_cs_leave(i_monlock);
+        np_event_wait(m->ev, left);
+        np_cs_enter(i_monlock);
+        m->users--;
+        if (m->depth == 0 && m->users > 0)
+            np_event_set(m->ev); /* (should this one give up: the next may try) */
+    }
+}
+
+/* (in i_monlock) let go of, all its depth */
+static void i_monfree(NPMon *m)
+{
+    m->depth = 0;
+    m->owner = 0;
+    if (m->users > 0)
+        np_event_set(m->ev);
+}
+
+int32_t np_mon_enter(void *obj, int32_t timeout)
+{
+    int32_t r;
+    i_monenter();
+    r = i_montake(obj, 1, timeout);
+    np_cs_leave(i_monlock);
+    return r;
+}
+
+int32_t np_mon_exit(void *obj)
+{
+    NPMon **at;
+    int32_t r = 0;
+    i_monenter();
+    at = i_monfind(obj);
+    if (*at != NULL && (*at)->depth > 0 && (*at)->owner == np_thread_current_id())
+    {
+        r = 1;
+        if ((*at)->depth > 1)
+            (*at)->depth--;
+        else
+        {
+            i_monfree(*at);
+            i_mondrop(at);
+        }
+    }
+    np_cs_leave(i_monlock);
+    return r;
+}
+
+/* (-1: the object is not locked by this thread) */
+int32_t np_mon_wait(void *obj, int32_t timeout)
+{
+    NPMon *m;
+    NPMonWait w = {0}, **p;
+    int32_t depth;
+    i_monenter();
+    m = *i_monfind(obj);
+    if (m == NULL || m->depth == 0 || m->owner != np_thread_current_id())
+    {
+        np_cs_leave(i_monlock);
+        return -1;
+    }
+    w.ev = np_event_create(1, 0);
+    for (p = &m->waits; *p != NULL; p = &(*p)->next)
+        ;
+    *p = &w;
+    depth = m->depth;
+    i_monfree(m);
+    np_cs_leave(i_monlock);
+    np_event_wait(w.ev, timeout);
+    np_cs_enter(i_monlock);
+    /* (m is still there: a waiter keeps it, and a pulsed one is taken off below, by itself) */
+    i_montake(obj, depth, -1);
+    for (p = &m->waits; *p != NULL && *p != &w; p = &(*p)->next)
+        ;
+    if (*p == &w)
+        *p = w.next;
+    np_cs_leave(i_monlock);
+    np_event_destroy(w.ev);
+    return w.pulsed;
+}
+
+int32_t np_mon_pulse(void *obj, int32_t all)
+{
+    NPMon *m;
+    NPMonWait *w;
+    int32_t r = 0;
+    i_monenter();
+    m = *i_monfind(obj);
+    if (m != NULL && m->depth > 0 && m->owner == np_thread_current_id())
+    {
+        r = 1;
+        for (w = m->waits; w != NULL; w = w->next)
+        {
+            if (w->pulsed)
+                continue;
+            w->pulsed = 1;
+            np_event_set(w->ev);
+            if (!all)
+                break;
+        }
+    }
+    np_cs_leave(i_monlock);
+    return r;
+}
+
 /*---------------------------------------------------------------------------*/
 /* Synchronize and Queue: a method the main thread runs (in CheckSynchronize) */
 
@@ -553,12 +781,12 @@ void np_sync_wakehook(void (*hook)(void))
     i_wakehook = hook;
 }
 
-/* m for the main thread; wait: until it has run (Synchronize), else not (Queue). On the main
-   thread itself, run now. */
+/* m for the main thread; wait: 1 until it has run (Synchronize), 0 not (Queue), 2 not, and queued on the main
+   thread too (ForceQueue). On the main thread itself, run now. */
 void np_sync(NPMethod m, int32_t wait)
 {
     NPSync *s;
-    if (np_thread_ismain())
+    if (wait != 2 && np_thread_ismain())
     {
         ((void (*)(void *))m.code)(m.data);
         return;
@@ -567,7 +795,7 @@ void np_sync(NPMethod m, int32_t wait)
     if (s == NULL)
         np_runerror(203);
     s->m = m;
-    s->done = wait ? np_event_create(1, 0) : NULL;
+    s->done = wait == 1 ? np_event_create(1, 0) : NULL;
     i_lock();
     if (i_last != NULL)
         i_last->next = s;
@@ -578,7 +806,7 @@ void np_sync(NPMethod m, int32_t wait)
     np_event_set(i_syncwake);
     if (i_wakehook != NULL)
         i_wakehook();
-    if (wait)
+    if (wait == 1)
     {
         void *done = s->done;
         np_event_wait(done, -1);

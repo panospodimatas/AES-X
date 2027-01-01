@@ -57,12 +57,13 @@ static const char *i_RTL[] = {"SysUtils", "Classes", "Math", "StrUtils", "DateUt
                               "ExtCtrls", "ComCtrls", "Menus", "Generics.Collections", "Generics.Defaults", "Variants", "Graphics", "Clipbrd",
                               "Buttons", "Mask", "CheckLst", "Grids", "ActnList", "ValEdit", "FileCtrl", "Types", "TypInfo", "Rtti",
                               "SyncObjs", "Printers", "Windows", "Messages", "Contnrs", "DB", "DBCtrls", "DBGrids", "StdActns",
-                              "AppEvnts", "Spin", "ExtDlgs", "WinXCtrls", NULL};
-static const char *i_DROP[] = {"ShellAPI", "ImgList", "ToolWin", "Jpeg", "PngImage", "XPMan",
-                               "AppEvnts", "CommCtrl", "MMSystem", "Themes", "Styles", "UITypes", "ShlObj",
-                               "ActiveX", "ComObj", "OleCtrls", "SHDocVw", "Registry", "ImageList", "BaseImageCollection",
-                               "ImageCollection", "VirtualImageList", "Imaging.jpeg", "Imaging.pngimage",
-                               "Imaging.GIFImg", "DBClient", "MidasLib", "ADODB", "DBTables", "SqlExpr", NULL};
+                              "AppEvnts", "Spin", "ExtDlgs", "WinXCtrls", "IOUtils", "Diagnostics", "RegularExpressions",
+                              "RegularExpressionsCore", "NetEncoding", "Hash", "Character", "TimeSpan", "Zip", "JSON", "Masks",
+                              "UITypes", "ImageList", "Actions", "ImgList", "ToolWin", "ShellAPI", "PngImage", "Jpeg", "XPMan",
+                              "Registry", "ZLib", NULL};
+static const char *i_DROP[] = {"CommCtrl", "MMSystem", "Themes", "Styles", "ShlObj",
+                               "ActiveX", "ComObj", "OleCtrls", "SHDocVw", "BaseImageCollection",
+                               "ImageCollection", "VirtualImageList", "GIFImg", "DBClient", "MidasLib", "ADODB", "DBTables", "SqlExpr", NULL};
 
 /*---------------------------------------------------------------------------*/
 
@@ -490,7 +491,7 @@ static char *i_apply(const char *text, PEdits *e)
 static const char *i_unit_map(const char *name, int *dropped)
 {
     static char buf[128];
-    const char *prefixes[] = {"Vcl.Samples.", "Samples.", "Vcl.", "Winapi.", "System.", "Data.", "Xml.", "Web.", "Datasnap.", "FireDAC.", NULL};
+    const char *prefixes[] = {"Vcl.Samples.", "Vcl.Imaging.", "Samples.", "Vcl.", "Winapi.", "System.Win.", "System.", "Data.", "Xml.", "Web.", "Datasnap.", "FireDAC.", NULL};
     const char *base = name;
     int i, prefixed = 0;
     *dropped = 0;

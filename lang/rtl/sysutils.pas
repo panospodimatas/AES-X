@@ -94,8 +94,15 @@ type
   EArgumentException = class(Exception);
   EArgumentOutOfRangeException = class(EArgumentException);
   EArgumentNilException = class(EArgumentException);
-  EEncodingError = class(Exception);
+  ENotSupportedException = class(Exception);
   ENotImplemented = class(Exception);
+  ENoConstructException = class(Exception);
+  EInvalidOpException = class(Exception);
+  EOperationCancelled = class(Exception);
+  EPathTooLongException = class(EInOutError);
+  EDirectoryNotFoundException = class(EInOutError);
+  EFileNotFoundException = class(EInOutError);
+  EEncodingError = class(Exception);
   { Classes' (Classes names them too) }
   EListError = class(Exception);
   EStringListError = class(EListError);
@@ -258,6 +265,7 @@ procedure RaiseLastOSError(LastError: Integer); overload;
 function SysErrorMessage(ErrorCode: Integer): string;
 
 {$I sysutilsx.inc}
+{$I numhelp.inc}
 
 implementation
 
@@ -296,18 +304,10 @@ procedure np_sleep(Ms: Integer); external;
 function np_tickcount: Int64; external;
 function np_syserrormessage(Code: Integer): string; external;
 procedure np_set_exchook(Hook: Pointer); external;
-function gx_now: Double; external;
-function gx_today: Double; external;
-function gx_time: Double; external;
-function gx_dateserial(Y, M, D: Integer): Double; external;
 function gx_timeserial(H, M, S: Integer): Double; external;
-function gx_year(D: Double): SmallInt; external;
-function gx_month(D: Double): SmallInt; external;
-function gx_day(D: Double): SmallInt; external;
 function gx_hour(D: Double): SmallInt; external;
 function gx_minute(D: Double): SmallInt; external;
 function gx_second(D: Double): SmallInt; external;
-function gx_weekday(D: Double; First: Integer): SmallInt; external;
 function gx_formatdt(D: Double; Named: Integer): string; external;
 
 { The exception for a run-time error or a runtime's error: the runtime raises it }
@@ -809,26 +809,88 @@ begin
   Result := P;
 end;
 
+function np_io_utc: Int64; external;
+function np_io_local(Ms: Int64; ToUtc: LongInt): Int64; external;
+
+{ A date and time as milliseconds from 1899-12-30 on (the time of a day before it is added, not taken away) and back }
+function DateMs(const D: TDateTime): Int64;
+begin
+  Result := Int64(Trunc(D)) * MSecsPerDay + Round(Abs(Frac(D)) * MSecsPerDay);
+end;
+
+function MsDate(M: Int64): TDateTime;
+var
+  Day, Rest: Int64;
+begin
+  Day := M div MSecsPerDay;
+  Rest := M mod MSecsPerDay;
+  if Rest < 0 then
+  begin
+    Rest := Rest + MSecsPerDay;
+    Dec(Day);
+  end;
+  if Day >= 0 then
+    Result := Day + Rest / MSecsPerDay
+  else
+    Result := Day - Rest / MSecsPerDay;
+end;
+
+{ the whole day M milliseconds are in, and how far into it }
+function DayOfMs(M: Int64; out Rest: Int64): Int64;
+begin
+  Result := M div MSecsPerDay;
+  Rest := M mod MSecsPerDay;
+  if Rest < 0 then
+  begin
+    Rest := Rest + MSecsPerDay;
+    Dec(Result);
+  end;
+end;
+
+{ its thousandths left out: what is shown in seconds is never rounded up }
+function WholeSeconds(const D: TDateTime): TDateTime;
+var
+  M, R: Int64;
+begin
+  M := DateMs(D);
+  DayOfMs(M, R);
+  Result := MsDate(M - R mod 1000);
+end;
+
 function Now: TDateTime;
 begin
-  Result := gx_now;
+  Result := MsDate(np_io_local(np_io_utc, 0) + Int64(25569) * MSecsPerDay);
 end;
 
 function Date: TDateTime;
 begin
-  Result := gx_today;
+  Result := Trunc(Now);
 end;
 
 function Time: TDateTime;
 begin
-  Result := gx_time;
+  Result := Frac(Now);
 end;
 
+const
+  MonthLengths: array[1..12] of Word = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31);
+
 function EncodeDate(Year, Month, Day: Word): TDateTime;
+var
+  Y, M: Integer;
 begin
-  if (Month < 1) or (Month > 12) or (Day < 1) or (Day > 31) then
+  if (Year < 1) or (Year > 9999) or (Month < 1) or (Month > 12) or (Day < 1) or
+    (Day > MonthLengths[Month] + Ord((Month = 2) and IsLeapYear(Year))) then
     raise EConvertError.Create('Invalid argument to date encode');
-  Result := gx_dateserial(Year, Month, Day);
+  { the year begins in March here: its leap day comes last }
+  Y := Year;
+  M := Month - 3;
+  if M < 0 then
+  begin
+    Inc(M, 12);
+    Dec(Y);
+  end;
+  Result := Y * 365 + Y div 4 - Y div 100 + Y div 400 + (M * 153 + 2) div 5 + Day - 1 - 693899;
 end;
 
 function EncodeTime(Hour, Min, Sec, MSec: Word): TDateTime;
@@ -839,17 +901,43 @@ begin
 end;
 
 procedure DecodeDate(const DateTime: TDateTime; out Year, Month, Day: Word);
+var
+  N, R: Int64;
+  Era, Y, D, M: Integer;
 begin
-  Year := gx_year(DateTime);
-  Month := gx_month(DateTime);
-  Day := gx_day(DateTime);
+  N := DayOfMs(DateMs(DateTime), R) + 693899;
+  if N < 306 then
+  begin
+    { (nothing before the year 1) }
+    Year := 0;
+    Month := 0;
+    Day := 0;
+    Exit;
+  end;
+  Era := N div 146097;
+  D := N mod 146097;
+  Y := (D - D div 1460 + D div 36524 - D div 146096) div 365;
+  D := D - (Y * 365 + Y div 4 - Y div 100);
+  M := (D * 5 + 2) div 153;
+  Day := D - (M * 153 + 2) div 5 + 1;
+  Y := Y + Era * 400;
+  if M >= 10 then
+  begin
+    Month := M - 9;
+    Year := Y + 1;
+  end
+  else
+  begin
+    Month := M + 3;
+    Year := Y;
+  end;
 end;
 
 procedure DecodeTime(const DateTime: TDateTime; out Hour, Min, Sec, MSec: Word);
 var
   Ms: Int64;
 begin
-  Ms := Round(Abs(Frac(DateTime)) * MSecsPerDay);
+  DayOfMs(DateMs(DateTime), Ms);
   Hour := Ms div 3600000;
   Min := (Ms div 60000) mod 60;
   Sec := (Ms div 1000) mod 60;
@@ -857,8 +945,13 @@ begin
 end;
 
 function DayOfWeek(const DateTime: TDateTime): Integer;
+var
+  N, R: Int64;
 begin
-  Result := gx_weekday(DateTime, 1);
+  N := (DayOfMs(DateMs(DateTime), R) + 6) mod 7;
+  if N < 0 then
+    N := N + 7;
+  Result := N + 1;
 end;
 
 function IsLeapYear(Year: Word): Boolean;
@@ -888,7 +981,7 @@ begin
     Max := 29;
   if D > Max then
     D := Max;
-  Result := EncodeDate(YY, MM, D) + Frac(DateTime);
+  Result := MsDate(DateMs(EncodeDate(YY, MM, D)) + Round(Abs(Frac(DateTime)) * MSecsPerDay));
 end;
 
 { Whether the program has set FormatSettings' pictures of dates and times: then these are used, else the
@@ -907,21 +1000,21 @@ function DateToStr(const DateTime: TDateTime): string;
 begin
   if OwnDates then
     Exit(DateToStr(DateTime, FormatSettings));
-  Result := gx_formatdt(DateTime, 2);
+  Result := gx_formatdt(WholeSeconds(DateTime), 2);
 end;
 
 function TimeToStr(const DateTime: TDateTime): string;
 begin
   if OwnDates then
     Exit(TimeToStr(DateTime, FormatSettings));
-  Result := gx_formatdt(DateTime, 3);
+  Result := gx_formatdt(WholeSeconds(DateTime), 3);
 end;
 
 function DateTimeToStr(const DateTime: TDateTime): string;
 begin
   if OwnDates then
     Exit(DateTimeToStr(DateTime, FormatSettings));
-  Result := gx_formatdt(DateTime, 0);
+  Result := gx_formatdt(WholeSeconds(DateTime), 0);
 end;
 
 function FormatDateTime(const Fmt: string; DateTime: TDateTime): string;
@@ -1148,6 +1241,7 @@ begin
 end;
 
 {$I sysutilsx_imp.inc}
+{$I numhelp_imp.inc}
 
 initialization
   np_set_exchook(@MakeExcept);

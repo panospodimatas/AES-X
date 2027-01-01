@@ -7,10 +7,10 @@ unit StrUtils;
 interface
 
 uses
-  SysUtils;
+  SysUtils, Types;
 
 type
-  TStringDynArray = array of string;
+  TStringDynArray = Types.TStringDynArray;
 
 function LeftStr(const S: string; Count: Integer): string;
 function RightStr(const S: string; Count: Integer): string;

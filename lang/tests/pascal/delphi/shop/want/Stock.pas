@@ -3,7 +3,7 @@ unit Stock;
 interface
 
 uses
-  SysUtils, Classes, ActnList, Controls, ExtCtrls;
+  SysUtils, Classes, ActnList, ImgList, Controls, ExtCtrls;
 
 type
   TStockData = class(TDataModule)

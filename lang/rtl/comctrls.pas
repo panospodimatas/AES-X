@@ -9,7 +9,14 @@ unit ComCtrls;
 interface
 
 uses
-  SysUtils, Classes, Types, Graphics, Controls, StdCtrls, Menus;
+  SysUtils, Classes, Types, Graphics, Controls, StdCtrls, Menus, UITypes;
+
+const
+  { UITypes' values }
+  ebLeft = UITypes.ebLeft;
+  ebTop = UITypes.ebTop;
+  ebRight = UITypes.ebRight;
+  ebBottom = UITypes.ebBottom;
 
 type
   TProgressBarStyle = (pbstNormal, pbstMarquee);
@@ -27,7 +34,7 @@ type
   TTabStyle = (tsTabs, tsButtons, tsFlatButtons);
   TTabChangingEvent = procedure(Sender: TObject; var AllowChange: Boolean) of object;
   TToolButtonStyle = (tbsButton, tbsCheck, tbsDropDown, tbsSeparator, tbsDivider);
-  TEdgeBorder = (ebLeft, ebTop, ebRight, ebBottom);
+  TEdgeBorder = UITypes.TEdgeBorder;
   TEdgeBorders = set of TEdgeBorder;
   TCalDayOfWeek = (dowMonday, dowTuesday, dowWednesday, dowThursday, dowFriday, dowSaturday, dowSunday, dowLocaleDefault);
   TDateTimeKind = (dtkDate, dtkTime);

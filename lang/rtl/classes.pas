@@ -413,6 +413,7 @@ type
     main thread, which runs them in CheckSynchronize (WaitFor's, a form's main loop's, the
     program's own) }
   TThreadMethod = procedure of object;
+  TThreadProcedure = reference to procedure;
   TThreadPriority = (tpIdle, tpLowest, tpLower, tpNormal, tpHigher, tpHighest, tpTimeCritical);
   EThread = class(Exception);
   { a parser's (TParser's, jsonscanner's) }
@@ -452,9 +453,20 @@ type
     function WaitFor: LongWord;
     class procedure Synchronize(AThread: TThread; AMethod: TThreadMethod); overload;
     class procedure Queue(AThread: TThread; AMethod: TThreadMethod); overload;
+    class procedure Synchronize(AThread: TThread; AThreadProc: TThreadProcedure); overload;
+    class procedure Queue(AThread: TThread; AThreadProc: TThreadProcedure); overload;
+    { as Queue, but never at once: the main thread too goes on first (ADelay: no sooner than so many ms) }
+    class procedure ForceQueue(AThread: TThread; AMethod: TThreadMethod; ADelay: Integer = 0); overload;
+    class procedure ForceQueue(AThread: TThread; AThreadProc: TThreadProcedure; ADelay: Integer = 0); overload;
     { a thread that runs AProc, made suspended (Start it), freed when it ends }
     class function CreateAnonymousThread(const AProc: TProc): TThread; static;
     class function CurrentThread: TThread;
+    class function GetProcessorCount: Integer; static;
+    class function GetIsSingleProcessor: Boolean; static;
+    class function GetCurrent: TThread; static;
+    class procedure NameThreadForDebugging(const AThreadName: string; AThreadID: TThreadID = 0); static;
+    class procedure SpinWait(Iterations: Integer); static;
+    class function GetTickCount: Cardinal; static;
     class function CheckTerminated: Boolean;
     class procedure Sleep(Milliseconds: Cardinal);
     class procedure Yield;
@@ -467,6 +479,10 @@ type
     property Priority: TThreadPriority read FPriority write FPriority;
     property OnTerminate: TNotifyEvent read FOnTerminate write FOnTerminate;
     property FatalException: TObject read FFatalException;
+    { nil in the main thread }
+    class property Current: TThread read GetCurrent;
+    class property ProcessorCount: Integer read GetProcessorCount;
+    class property IsSingleProcessor: Boolean read GetIsSingleProcessor;
   end;
 
 {$I classesx.inc}
@@ -2199,24 +2215,175 @@ begin
     Synchronize(CallOnTerminate);
 end;
 
+type
+  { what the main thread is handed: a method or a reference; an error in it is Synchronize's caller's }
+  TNPHanded = class
+    FMethod: TThreadMethod;
+    FProc: TThreadProcedure;
+    FError: TObject;
+    FDelay: Integer;
+    procedure Call;
+    procedure Run;
+    procedure RunAndFree;
+    procedure Later;
+  end;
+
+  TNPLater = class(TThread)
+    FHanded: TNPHanded;
+  protected
+    procedure Execute; override;
+  end;
+
+procedure TNPHanded.Call;
+begin
+  if Assigned(FMethod) then
+    FMethod()
+  else if Assigned(FProc) then
+    FProc();
+end;
+
+procedure TNPHanded.Run;
+begin
+  try
+    Call;
+  except
+    FError := TObject(AcquireExceptionObject);
+  end;
+end;
+
+procedure TNPHanded.RunAndFree;
+begin
+  try
+    Call;
+  finally
+    Free;
+  end;
+end;
+
+procedure TNPHanded.Later;
+var
+  M: TThreadMethod;
+  T: TNPLater;
+begin
+  if FDelay > 0 then
+  begin
+    T := TNPLater.Create(True);
+    T.FreeOnTerminate := True;
+    T.FHanded := Self;
+    T.Start;
+    Exit;
+  end;
+  M := RunAndFree;
+  NPSync(@M, 2);
+end;
+
+procedure TNPLater.Execute;
+begin
+  SysUtils.Sleep(FHanded.FDelay);
+  FHanded.FDelay := 0;
+  FHanded.Later;
+end;
+
+{ Wait: 1 Synchronize, 0 Queue, 2 ForceQueue }
+procedure NPHand(const AMethod: TThreadMethod; const AProc: TThreadProcedure; Wait, Delay: Integer);
+var
+  H: TNPHanded;
+  M: TThreadMethod;
+  E: TObject;
+begin
+  if (Wait <> 2) and (GetCurrentThreadId = MainThreadID) then
+  begin
+    if Assigned(AMethod) then
+      AMethod()
+    else if Assigned(AProc) then
+      AProc();
+    Exit;
+  end;
+  H := TNPHanded.Create;
+  H.FMethod := AMethod;
+  H.FProc := AProc;
+  H.FDelay := Delay;
+  if Wait <> 1 then
+  begin
+    H.Later;
+    Exit;
+  end;
+  M := H.Run;
+  NPSync(@M, 1);
+  E := H.FError;
+  H.Free;
+  if E <> nil then
+    raise E;
+end;
+
 procedure TThread.Synchronize(AMethod: TThreadMethod);
 begin
-  NPSync(@AMethod, 1);
+  NPHand(AMethod, nil, 1, 0);
 end;
 
 procedure TThread.Queue(AMethod: TThreadMethod);
 begin
-  NPSync(@AMethod, 0);
+  NPHand(AMethod, nil, 0, 0);
 end;
 
 class procedure TThread.Synchronize(AThread: TThread; AMethod: TThreadMethod);
 begin
-  NPSync(@AMethod, 1);
+  NPHand(AMethod, nil, 1, 0);
 end;
 
 class procedure TThread.Queue(AThread: TThread; AMethod: TThreadMethod);
 begin
-  NPSync(@AMethod, 0);
+  NPHand(AMethod, nil, 0, 0);
+end;
+
+class procedure TThread.Synchronize(AThread: TThread; AThreadProc: TThreadProcedure);
+begin
+  NPHand(nil, AThreadProc, 1, 0);
+end;
+
+class procedure TThread.Queue(AThread: TThread; AThreadProc: TThreadProcedure);
+begin
+  NPHand(nil, AThreadProc, 0, 0);
+end;
+
+class procedure TThread.ForceQueue(AThread: TThread; AMethod: TThreadMethod; ADelay: Integer);
+begin
+  NPHand(AMethod, nil, 2, ADelay);
+end;
+
+class procedure TThread.ForceQueue(AThread: TThread; AThreadProc: TThreadProcedure; ADelay: Integer);
+begin
+  NPHand(nil, AThreadProc, 2, ADelay);
+end;
+
+class function TThread.GetCurrent: TThread;
+begin
+  Result := NPCurrent;
+end;
+
+class function TThread.GetProcessorCount: Integer;
+begin
+  Result := CPUCount;
+end;
+
+class function TThread.GetIsSingleProcessor: Boolean;
+begin
+  Result := CPUCount = 1;
+end;
+
+class procedure TThread.NameThreadForDebugging(const AThreadName: string; AThreadID: TThreadID);
+begin
+end;
+
+class procedure TThread.SpinWait(Iterations: Integer);
+begin
+  if Iterations > 0 then
+    ThreadSwitch;
+end;
+
+class function TThread.GetTickCount: Cardinal;
+begin
+  Result := Cardinal(SysUtils.GetTickCount64);
 end;
 
 class function TThread.CurrentThread: TThread;

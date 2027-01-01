@@ -1,0 +1,28 @@
+TRUE 5 TRUE
+0 5
+6
+future 6 future 6
+TRUE 50
+6765
+One or more errors occurred: 1 EConvertError bad
+One or more errors occurred: 1 EConvertError bad
+TRUE
+EConvertError bad
+EAbort two
+TRUE
+EOperationCancelled
+EInvalidOpException
+1
+FALSE TRUE
+1
+TRUE TRUE
+5050
+0
+FALSE 500
+FALSE
+TRUE fifty
+5050
+-1
+3025
+111
+TRUE

@@ -206,6 +206,25 @@ static int i_is_tpdir(const NPascal *np, const char *dir)
 
 /*---------------------------------------------------------------------------*/
 
+const char *np_unit_base(const char *name)
+{
+    /* the scopes of Delphi's own units, the longer first */
+    static const char *const SCOPES[] = {"Vcl.Samples.", "Vcl.Imaging.", "Vcl.", "System.Win.", "System.", "Winapi.", "Data.", "Datasnap.",
+                                         "Xml.", "Web.", "Samples.", NULL};
+    int i;
+    for (i = 0; SCOPES[i] != NULL; i++)
+    {
+        const char *a = SCOPES[i], *b = name;
+        while (*a != '\0' && tolower((unsigned char)*a) == tolower((unsigned char)*b))
+            a++, b++;
+        if (*a == '\0' && *b != '\0')
+            return b;
+    }
+    return name;
+}
+
+/*---------------------------------------------------------------------------*/
+
 char *npascal_file(NPascal *np, const char *name, int include, const char *from, char **pathname, uint32_t *size)
 {
     static const char *const uext[] = {".pas", ".pp", ".p", NULL};

@@ -263,6 +263,13 @@ void lex_open_range(Lexer *lx, NPascal *np, Unit *u, const char *path, const cha
 
 Token *lex_peek(Lexer *lx);
 
+/* The names after the current token and its dot (Vcl.Samples.Spin.TSpinEdit's Samples.Spin.TSpinEdit: n of them, where
+ * each ends), and what follows the last: nothing is read */
+int lex_dots(Lexer *lx, const char **start, const char **ends, int max);
+
+/* Read on from at, a place lex_dots() gave: the current token becomes a name, text */
+void lex_rename(Lexer *lx, const char *text, const char *at);
+
 const char *tok_name(Tok k);
 
 /*---------------------------------------------------------------------------*/
@@ -602,6 +609,7 @@ typedef enum _nkind_t
     E_PROP,   /* a property: a the object, sym the property, args the index arguments */
     E_SELFCLASS, /* the class of an object: a; as a class reference */
     E_ARRCONS, /* [a, b, c] for an open array parameter: args, ty the parameter's type */
+    E_COND,    /* if args[0] then a else b */
     E_CLOSURE, /* a "reference to" value (ty) made of a routine, a method (a: its object) or an anonymous method: sym */
 
     /* statements */
@@ -721,6 +729,7 @@ typedef enum _builtin_t
     B_SAR64,
     B_FREEMEM,
     B_ASSIGNED,
+    B_NAMEOF,
     B_ASSIGN,
     B_RESET,
     B_REWRITE,
@@ -813,6 +822,10 @@ struct _linemap_t
     Pos *pos; /* by line, from 1; file NULL: the line's own */
 };
 
+/* class constructor's and destructor's names among a class's members */
+#define CLASS_CTOR "class_ctor_"
+#define CLASS_DTOR "class_dtor_"
+
 struct _unit_t
 {
     const char *name;   /* as declared */
@@ -837,6 +850,8 @@ struct _unit_t
     Vec vars;           /* Sym * globals */
     Vec types;          /* Type * to declare in C */
     Node *init;         /* initialization part, or the program's body */
+    Vec classctors;     /* Proc * class constructors, run before init */
+    Vec classdtors;     /* class destructors, run after fini, the last first */
     Node *fini;
     Lexer lx;           /* kept between interface and implementation */
     int ntemps;
@@ -848,11 +863,13 @@ struct _unit_t
     int cp437;          /* {$CODEPAGE CP437}: a literal's characters (UTF-8 in the file) as code page 437's bytes */
     Vec linklibs;       /* char *: {$LINKLIB x}'s libraries */
     Vec linkobjs;       /* char *: {$L file.o}'s files, as written (beside the unit) */
+    int scopedenums;    /* {$SCOPEDENUMS ON}: an enumeration's values only by its type's name (TKind.Big) */
+    int textblock; /* {$TEXTBLOCK}: the line ends in a text over several lines: 0 the system's, 1 LF, 2 CR, 3 CR LF */
     int reexport;       /* {$REEXPORT ON} (gxPascal's): the units its interface uses are its users' too
                            (Free Pascal's gem unit as Pure Pascal's Gem, which has aes and vdi in it) */
     int completebool;   /* {$B+}: and, or evaluate both sides */
     int rangecheck;     /* {$R+}: an array's index checked (run-time error 201) */
-    int pushed[16][7];  /* {$PUSH}'s saved switches ({$H} {$I} {$B} {$R} {$Z} {$PACKSET} {$PACKRECORDS}), {$POP} takes them back */
+    int pushed[16][8];  /* {$PUSH}'s saved switches ({$H} {$I} {$B} {$R} {$Z} {$PACKSET} {$PACKRECORDS}), {$POP} takes them back */
     int packrecords;    /* {$PACKRECORDS n}, {$A n}: records' fields aligned to at most n bytes (0: C's) */
     int setalloc;       /* {$PACKSET n}: a set's SizeOf by n bytes; 0 Free Pascal's 4 or 32 bytes */
     int npushed;
@@ -1012,6 +1029,9 @@ void np_rtti_ext(NPascal *np);
 
 /* Give the program the instances' routines, types and variables (after all is read) */
 void np_generic_merge(NPascal *np);
+
+/* A unit's name without Delphi's scope: SysUtils for System.SysUtils, Spin for Vcl.Samples.Spin; name itself for another (files.c) */
+const char *np_unit_base(const char *name);
 
 /* Find and read a unit's interface (parse.c) */
 Unit *np_unit(NPascal *np, const char *name, Pos pos, const char *from);
