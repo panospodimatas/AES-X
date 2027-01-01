@@ -1,0 +1,21 @@
+2 3 38 17 9 2
+E07D25 3072F4 TRUE
+beside each other: 0 5 10 15 20 January February March
+both are seen: TRUE TRUE
+TRUE
+on each other: 0 10 20 30 January February March
+as parts: 0 % 20 % 40 % 60 % 80 % 100 % January February March
+from 0 to 40: 0.0 20.0 40.0 January February March
+the second bar is as wide as it is drawn: TRUE
+click: Apples 1 February
+1 3072F4
+2 14 TRUE TRUE <14>
+TRUE 5 3.0
+a line: 1.0 1.5 2.0 2.5 3.0 0 1 2 3 4
+dates: 0 100 200 300 400 500 2027-01-01 2027-01-02 2027-01-03 2027-01-04 2027-01-05
+half 50 %, least 5 %
+a pie:
+its first slice is half of it: TRUE
+right of the middle: 0, left: 1
+Series value index out of bounds (7)
+0

@@ -316,6 +316,9 @@ void ax_link_label(AxControl *c)
     ax_changed(c);
 }
 
+/* as high as its text is in W pixels across */
+int ax_link_height(AxControl *c, int w) { return ld(c) ? layout(c, w)->h : 0; }
+
 int ax_is_link(const AxControl *c) { return ld(c) != NULL; }
 
 void ax_link_facts(AxControl *c, int *fit, int *at)

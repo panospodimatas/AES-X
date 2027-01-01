@@ -729,6 +729,7 @@ function NCValStr(const V: TNCVal): string;
 function npg_hidden: Integer; external;
 function npg_bind_alone(const Word: string; Obj: Pointer): Pointer; external;
 procedure npg_unbind(Bind: Pointer); external;
+procedure npg_move_children(AFrom, ATo: Pointer); external;
 function npg_member(Bind: Pointer; const Name: string; Op: Integer; Args: PNCVal; N: Integer; var Out: TNCVal): Integer; external;
 function npg_cstr(S: PAnsiChar): string; external;
 function npg_bind_control(Bind: Pointer): Pointer; external;
@@ -930,9 +931,12 @@ end;
 
 procedure TNCComponent.NPAttach(ABind: Pointer);
 begin
-  { one it made itself (a timer, as it was made) goes: the form's is the one }
+  { one it made itself (a timer, as it was made) goes: the form's is the one, and has the controls that it made }
   if (FBind <> nil) and (FBind <> ABind) then
+  begin
+    npg_move_children(FBind, ABind);
     npg_unbind(FBind);
+  end;
   FBind := ABind;
 end;
 

@@ -68,14 +68,15 @@ their licences. GemX's tree is only read, never changed.
 
 ## Group 5: later
 
-SQLDB (`sqldb`, `db`, `sqlite3conn`: SQLite only), FPCUnit (`fpcunit`, `testregistry`, a console runner), images
+SQLDB (`sqldb`, `db`, `sqlite3conn`; other databases since 2027-01-02), FPCUnit (`fpcunit`, `testregistry`, a console runner), images
 (`fpimage` with PNG, JPEG and BMP) and PDF writing (`fppdf`) are done, see the status.
 
 Never ranked, so not planned: uriparser, character, fgl, system.uitypes, system.netencoding, getopts and
 the rest of `result.txt`. Easy ones (getopts, fgl, uriparser) can join group 4 if a program needs them.
 
 **Left out** (the GemX session's "we can skip"): the web server (fphttpserver, fpweb), COM (comobj, activex),
-Google and Office APIs, GTK, the MySQL, PostgreSQL and Oracle units.
+Google and Office APIs, GTK, FireDAC. (The MySQL, PostgreSQL and Oracle connections were left out here at first; the user
+asked for them, and for Firebird and SQL Server, on 2027-01-01.)
 
 ## Order
 
@@ -373,3 +374,33 @@ Google and Office APIs, GTK, the MySQL, PostgreSQL and Oracle units.
   LocalTimeToUniversal, UniversalTimeToLocal, RPos, RPosEx, `soFromBeginning` and its kin, ApplicationName, VendorName.
   All of it run on Windows (191), Linux x64 (202), FreeBSD x64 (201), the web (187), TOS (187), NetBSD riscv64 (201) and
   Linux riscv32 (202, but for the 5 named above).
+- 2027-01-02: what newer Delphi has, in four parts. Not in Free Pascal 3.2.2 for the most part, so there is no comparison
+  with it: written from Delphi's documentation and the formats' own.
+  - Units: `UITypes`, `IOUtils`, `RegularExpressions` (and `RegularExpressionsCore`), `JSON`, `Hash`, `NetEncoding`, `Zip`,
+    `Character`, `TimeSpan`, `Diagnostics`, `Masks`, `ShellAPI`, `ImgList`, `PngImage`, `Jpeg` and smaller ones, by their dotted names
+    too (`System.IOUtils`, `Vcl.Forms`). `5.ToString`, `S.Length`, `S.Split(...)`: the helpers of numbers, Boolean and strings.
+    Strings are UTF-8 here, so indexes and lengths count bytes.
+  - `Threading`: TTask, IFuture, TParallel.For, TThreadPool; `SyncObjs` has TMonitor, TLightweightEvent, TSpinLock and their
+    kin. A web page has no threads: a task runs as it starts. Syntax: texts over several lines (three quotes), `1_000`,
+    `if` as an expression, `not in`, `is not`, `NameOf`.
+  - Databases: `DBClient` and `Provider` (TClientDataSet, TDataSetProvider: change log, aggregates, groups, Delphi's XML
+    files; not Delphi's binary .cds, nested datasets or remote servers) and, besides SQLite, SQLDB's connections:
+
+    | Database | Units | Library, loaded as a connection opens | Tried with a server |
+    |---|---|---|---|
+    | MySQL, MariaDB | `MySQL80Conn` ... `MySQL41Conn`, `MariaDBConn` | libmariadb or libmysql | MariaDB 12.3 |
+    | PostgreSQL | `PQConnection` | libpq | not yet |
+    | Firebird | `IBConnection` | fbclient | not yet |
+    | SQL Server, Sybase | `MSSQLConn` | FreeTDS's DB-Library | not yet |
+    | Oracle | `OracleConnection` | OCI (Instant Client) | not yet |
+
+    FireDAC stays out (the user, 2027-01-01).
+  - Components: TTaskDialog (Windows' own there; AESXCL's form elsewhere), TMediaPlayer (`MPlayer`: what MCI plays on Windows,
+    WAV files on Linux, GemX and the BSDs, what the browser plays on the web, nothing on TOS), TGIFImage (`GIFImg`: frames, animation, writing),
+    TChart (`TeEngine`, `Series`, `Chart`, `TeeProcs`: lines, areas, points, bars upright and across, beside each other or stacked, pies and
+    rings, by TeeChart's names, with our own drawing; one axis of values, no 3D, no zoom, no printing). `dfmimport` keeps all four.
+    TPicture takes other formats (RegisterFileFormat).
+  Found on the way: a component that makes controls of its own as it is made lost them, and the program could crash as it
+  ended, when it came from a form's file (gxPascal's form library: `npg_move_children`).
+  Tests: dotunits, numhelpers, syntax13, ioutils1, tregex, regexengine1, sysjson, hashunit, netencode, zipunit, unichars, timespans,
+  datetimes, uitypes1, tasks1, tasks2, monitors, syncobjs2, cds1 and its kin, sqlconns1; gui: taskdlg, gifpics, mediaplay, charts; delphi: studio.

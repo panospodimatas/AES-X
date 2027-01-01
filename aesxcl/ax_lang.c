@@ -220,7 +220,9 @@ static const char *system_word(const char *id)
 static const struct { const char *id, *en; } g_own[] = {
     { "AX_OK", "OK" }, { "AX_CANCEL", "Cancel" }, { "AX_ABORT", "&Abort" }, { "AX_RETRY", "&Retry" },
     { "AX_IGNORE", "&Ignore" }, { "AX_YES", "&Yes" }, { "AX_NO", "&No" }, { "AX_CLOSE", "&Close" }, { "AX_HELP", "&Help" },
-    { "AX_ALL", "&All" },
+    { "AX_ALL", "&All" }, { "AX_YES_TO_ALL", "Yes to &All" }, { "AX_NO_TO_ALL", "N&o to All" },
+    /* a task dialog's, where it isn't Windows' */
+    { "AX_SEE_DETAILS", "See details" }, { "AX_HIDE_DETAILS", "Hide details" },
     /* the program's menu, first in GEM's bar (ax_menu.c) */
     { "AX_ABOUT_APP", "About %s..." }, { "AX_QUIT_APP", "Quit %s" },
     /* the find and replace dialogs' (English, else a program's pack) */

@@ -45,6 +45,7 @@
  * comes once. Frames and data modules likewise. Places in messages are those of the file that has the line (FSrc).
  */
 
+#include <ctype.h>
 #include "np.inl"
 #include "form/xfm.h"
 #include <ncomp/ncomp.h>
@@ -1230,10 +1231,11 @@ static void i_ownprop(OwnSet *w, const Pos *pos, const char *lhs, Type *of, cons
     {
         char *base = ar_strndup(np, name, n - 5);
         t = i_path(np, of, base, &last);
-        if (t != NULL && i_isa(t, "TIcon"))
+        if (t != NULL && (i_isa(t, "TIcon") || i_isa(t, "TPicture")))
         {
             char hex[2001];
             size_t k = 0;
+            const char *fn = i_isa(t, "TIcon") ? "NPIconData" : "NPPictureData";
             i_adduse(np, w->uses, "Graphics");
             for (v++; *v != '\0' && *v != '}'; v++)
             {
@@ -1243,11 +1245,11 @@ static void i_ownprop(OwnSet *w, const Pos *pos, const char *lhs, Type *of, cons
                 if (k == sizeof(hex) - 1)
                 {
                     hex[k] = '\0', k = 0;
-                    i_line(w->g, pos, "  Graphics.NPIconData(%s%s%s, '%s', False);", lhs, dot, base, hex);
+                    i_line(w->g, pos, "  Graphics.%s(%s%s%s, '%s', False);", fn, lhs, dot, base, hex);
                 }
             }
             hex[k] = '\0';
-            i_line(w->g, pos, "  Graphics.NPIconData(%s%s%s, '%s', True);", lhs, dot, base, hex);
+            i_line(w->g, pos, "  Graphics.%s(%s%s%s, '%s', True);", fn, lhs, dot, base, hex);
             return;
         }
     }
@@ -1461,13 +1463,25 @@ static void i_overset(OwnSet *w, Over *v)
 }
 
 /* The lines that set them all, once they are made */
+/* A form's picture that is a TGIFImage: its frames are the program's (GIFImg); AESXCL has the first one */
+static int i_isgif(const char *v)
+{
+    static const char name[] = "0954474946496D616765";     /* its length and its name, in hexadecimal digits */
+    int i = 0;
+    for (v += *v == '{'; name[i] != '\0' && *v != '\0'; v++)
+        if (strchr(" \t\r\n", *v) == NULL && toupper((unsigned char)*v) != name[i++])
+            return 0;
+    return name[i] == '\0';
+}
+
 /* What a component's class keeps itself, its AESXCL control knows nothing of: set in Pascal */
 static int i_keptset(OwnSet *w, FCtl *c, const char *path)
 {
     static const char *const kept[][2] = {
         {"TToolButton", "Marked"}, {"TToolButton", "Indeterminate"}, {"TToolButton", "Wrap"}, {"TToolButton", "MenuItem"},
         {"TImageList", "Masked"}, {"TImageList", "ColorDepth"}, {"TImageList", "BkColor"},
-        {"TColorDialog", "CustomColors.Strings"}, {"TEdit", "AutoSize"}};
+        {"TColorDialog", "CustomColors.Strings"}, {"TEdit", "AutoSize"},
+        {"TImage", "Picture.Data"}};
     NPascal *np = w->g->np;
     int n = 0;
     size_t k;
@@ -1478,6 +1492,12 @@ static int i_keptset(OwnSet *w, FCtl *c, const char *path)
         Pos at;
         if (t == NULL)
             continue;
+        if (strcmp(kept[k][1], "Picture.Data") == 0)
+        {
+            if (!i_isgif(v))
+                continue;
+            i_adduse(np, w->uses, "GIFImg");
+        }
         at = i_proppos(w->s, c->pos, kept[k][1]);
         i_adduse(np, w->uses, c->comp->unit);
         i_ownprop(w, &at, ar_printf(np, "%s(%s)", i_classname(np, t, w->uses), c->expr), t, c->comp->name, kept[k][1], v);

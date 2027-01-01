@@ -271,7 +271,7 @@ def build_case(t, c, top):
 
 def runner(cs, env):
     """the VM's script: each case in its folder, its output into its .stdout, .stderr, .code"""
-    sh = ['cd %s || exit 1' % REMOTE, 'T=$(command -v timeout || command -v gtimeout)', 'export DISPLAY=:9 GXRT_LEAKS=1']
+    sh = ['cd %s || exit 1' % REMOTE, 'T=$(command -v timeout || command -v gtimeout)', 'export DISPLAY=:9 GXRT_LEAKS=1 AX_SOUND=null']   # (the media player plays to nobody)
     for c in cs:
         if c.problem:
             continue

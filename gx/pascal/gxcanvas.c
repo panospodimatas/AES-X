@@ -241,6 +241,30 @@ void npc_assign(void *canvas, void *source)
     ax_cv_assign(((i_Canvas *)canvas)->own, s != NULL ? s->own : NULL);
 }
 
+/* its pixels, 0xAARRGGBB; NULL: it has none */
+void *npc_pixels(void *canvas, int32_t *w, int32_t *h)
+{
+    int a = 0, b = 0;
+    const uint32_t *px = ax_cv_pixels(((i_Canvas *)canvas)->own, &a, &b);
+    *w = a, *h = b;
+    return (void *)px;
+}
+
+/* others instead of them, of a picture W x H; 0: no memory */
+int32_t npc_put_pixels(void *canvas, const void *px, int32_t w, int32_t h)
+{
+    AxCanvas *cv = ((i_Canvas *)canvas)->own;
+    int a = 0, b = 0;
+    uint32_t *to;
+    ax_cv_set_size(cv, w, h);
+    to = ax_cv_pixels(cv, &a, &b);
+    if (to == NULL || a != w || b != h)
+        return 0;
+    memcpy(to, px, sizeof(uint32_t) * (size_t)w * (size_t)h);
+    ax_cv_changed(cv);
+    return 1;
+}
+
 /* ---- the controls' side (gxpgui.c) -------------------------------------------------------------------------- */
 
 const uint32_t *gx_canvas_pixels(void *canvas, int *w, int *h)

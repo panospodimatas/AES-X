@@ -150,6 +150,7 @@ void *npg_sheet(void *pages, int32_t index);        /* its object; index < 0: th
 int32_t npg_sheet_index(void *sheet);
 void npg_sheet_move(void *sheet, int32_t index);
 void npg_unbind(void *bind);
+void npg_move_children(void *from, void *to);
 enum { NPG_GET = 1, NPG_SET = 2, NPG_CALL = 3 };
 int32_t npg_member(void *bind, GxStr name, int32_t op, const void *args, int32_t nargs, void *out);
 GxStr npg_cstr(const char *s);
@@ -259,6 +260,7 @@ int32_t npg_tray_balloon(void *tray, GxStr title, GxStr text, int32_t icon, int3
 void npg_tray_menu(void *menu, int32_t x, int32_t y);
 
 int32_t npg_msgbox(GxStr text, int32_t flags, GxStr title);
+int32_t npg_task_dialog(void *dialog);     /* an AxTaskDialog */
 GxStr npg_inputbox(GxStr prompt, GxStr title, GxStr def, int32_t *ok);
 
 #endif

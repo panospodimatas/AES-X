@@ -1,0 +1,20 @@
+253 30 9 31 FALSE
+No MCI device open
+not opened: TRUE TRUE
+stopped 800 0 1 TRUE FALSE
+1 0 0 1 1 0 0 0 
+300
+played: stopped 300
+800
+0
+button 2
+button 0
+after 0
+playing
+in the middle: playing TRUE
+paused
+playing
+told: 0, stopped, at the end TRUE
+again: playing TRUE
+told: 2, stopped, at the end FALSE
+not ready

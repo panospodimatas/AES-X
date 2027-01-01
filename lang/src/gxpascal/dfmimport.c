@@ -11,6 +11,7 @@
  * told. Events gxPascal does not call go too, told.
  */
 
+#include <ctype.h>
 #include "dfmimport.h"
 #include "dfm.inl"
 #include <ncomp/ncomp.h>
@@ -60,10 +61,11 @@ static const char *i_RTL[] = {"SysUtils", "Classes", "Math", "StrUtils", "DateUt
                               "AppEvnts", "Spin", "ExtDlgs", "WinXCtrls", "IOUtils", "Diagnostics", "RegularExpressions",
                               "RegularExpressionsCore", "NetEncoding", "Hash", "Character", "TimeSpan", "Zip", "JSON", "Masks",
                               "UITypes", "ImageList", "Actions", "ImgList", "ToolWin", "ShellAPI", "PngImage", "Jpeg", "XPMan",
-                              "Registry", "ZLib", "DBClient", "Provider", "Threading", "MaskUtils", "FmtBCD", NULL};
+                              "Registry", "ZLib", "DBClient", "Provider", "Threading", "MaskUtils", "FmtBCD",
+                              "GIFImg", "MPlayer", "TeEngine", "Series", "Chart", "TeeProcs", NULL};
 static const char *i_DROP[] = {"CommCtrl", "MMSystem", "Themes", "Styles", "ShlObj",
                                "ActiveX", "ComObj", "OleCtrls", "SHDocVw", "BaseImageCollection",
-                               "ImageCollection", "VirtualImageList", "GIFImg", "MidasLib", "ADODB", "DBTables", "SqlExpr", NULL};
+                               "ImageCollection", "VirtualImageList", "MidasLib", "ADODB", "DBTables", "SqlExpr", NULL};
 
 /*---------------------------------------------------------------------------*/
 
@@ -491,14 +493,16 @@ static char *i_apply(const char *text, PEdits *e)
 static const char *i_unit_map(const char *name, int *dropped)
 {
     static char buf[128];
-    const char *prefixes[] = {"Vcl.Samples.", "Vcl.Imaging.", "Samples.", "Vcl.", "Winapi.", "System.Win.", "System.", "Data.", "Xml.", "Web.", "Datasnap.", "FireDAC.", NULL};
+    const char *prefixes[] = {"Vcl.Samples.", "Vcl.Imaging.", "VclTee.", "Samples.", "Vcl.", "Winapi.", "System.Win.", "System.", "Data.", "Xml.", "Web.", "Datasnap.", "FireDAC.", NULL};
     const char *base = name;
     int i, prefixed = 0;
     *dropped = 0;
     for (i = 0; prefixes[i] != NULL; ++i)
     {
-        size_t n = strlen(prefixes[i]);
-        if (base == name && strlen(name) > n && strncmp(name, prefixes[i], n) == 0)
+        size_t n = strlen(prefixes[i]), k;
+        for (k = 0; k < n && tolower((unsigned char)name[k]) == tolower((unsigned char)prefixes[i][k]); ++k)
+            ;
+        if (base == name && k == n && name[n] != '\0')
         {
             base = name + n;
             prefixed = dfm_eq(prefixes[i], "System.") ? 1 : 2;
@@ -915,6 +919,16 @@ static const char *const i_UNITCLASSES[][2] = {
     {"TTrayIcon", "OnClick OnDblClick OnMouseDown OnMouseMove OnMouseUp OnBalloonClick OnAnimate"},
     {"TOpenPictureDialog", "OnShow OnClose OnSelectionChange"},
     {"TSavePictureDialog", "OnShow OnClose OnSelectionChange"},
+    {"TChart", "+OnClickSeries OnGetAxisLabel OnAfterDraw"},
+    {"TLineSeries", "OnGetMarkText"},
+    {"TAreaSeries", "OnGetMarkText"},
+    {"TPointSeries", "OnGetMarkText"},
+    {"TBarSeries", "OnGetMarkText"},
+    {"THorizBarSeries", "OnGetMarkText"},
+    {"TPieSeries", "OnGetMarkText"},
+    {"TMediaPlayer", "+OnClick OnPostClick OnNotify"},
+    {"TTaskDialog", "OnButtonClicked OnDialogConstructed OnDialogCreated OnDialogDestroyed OnExpanded OnHyperlinkClicked"
+                    " OnNavigated OnRadioButtonClicked OnTimer OnVerificationClicked"},
     {"TAction", "OnExecute OnUpdate OnHint"},
     {"TEditCut", "OnExecute OnUpdate OnHint"},
     {"TEditCopy", "OnExecute OnUpdate OnHint"},

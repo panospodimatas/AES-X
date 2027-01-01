@@ -407,13 +407,22 @@ type
   end;
 
   TGraphic = class(TPersistent)
+  private
+    FOnChange: TNotifyEvent;
   protected
+    { a class of the program's own that is no bitmap draws itself (TCanvas.Draw, StretchDraw) }
+    procedure Draw(ACanvas: TCanvas; const Rect: TRect); virtual;
+    { OnChange }
+    procedure Changed(Sender: TObject); virtual;
     function GetWidth: Integer; virtual; abstract;
     function GetHeight: Integer; virtual; abstract;
     procedure SetWidth(Value: Integer); virtual; abstract;
     procedure SetHeight(Value: Integer); virtual; abstract;
     function GetEmpty: Boolean; virtual;
   public
+    constructor Create; virtual;
+    { the stream's picture, from its place on, is one of this class: for a class that is registered (TPicture) }
+    class function CanLoadFromStream(Stream: TStream): Boolean; virtual;
     procedure LoadFromFile(const FileName: string); virtual; abstract;
     procedure SaveToFile(const FileName: string); virtual; abstract;
     { from the stream's place to its end }
@@ -425,23 +434,25 @@ type
     property Width: Integer read GetWidth write SetWidth;
     property Height: Integer read GetHeight write SetHeight;
     property Empty: Boolean read GetEmpty;
+    property OnChange: TNotifyEvent read FOnChange write FOnChange;
   end;
 
   TGraphicClass = class of TGraphic;
+
 
   TBitmap = class(TGraphic)
   private
     FCanvas: TCanvas;
     FPixelFormat: TPixelFormat;
-    FOnChange: TNotifyEvent;
     procedure CanvasChanged(Sender: TObject);
   protected
     function GetWidth: Integer; override;
     function GetHeight: Integer; override;
     procedure SetWidth(Value: Integer); override;
     procedure SetHeight(Value: Integer); override;
+    procedure Draw(ACanvas: TCanvas; const Rect: TRect); override;
   public
-    constructor Create;
+    constructor Create; override;
     destructor Destroy; override;
     procedure Assign(Source: TPersistent); override;
     procedure SetSize(AWidth, AHeight: Integer);
@@ -452,7 +463,6 @@ type
     procedure SaveToStream(Stream: TStream); override;
     property Canvas: TCanvas read FCanvas;
     property PixelFormat: TPixelFormat read FPixelFormat write FPixelFormat;
-    property OnChange: TNotifyEvent read FOnChange write FOnChange;
   end;
 
   { Graphics' picture files: a bitmap of their pixels }
@@ -489,7 +499,10 @@ type
 
   TPicture = class(TPersistent)
   private
+    { what is shown; the graphic it shows when that is of a class that is registered }
     FBitmap: TBitmap;
+    FGraphic: TGraphic;
+    FCopying: Boolean;
     FOnChange: TNotifyEvent;
     function GetWidth: Integer;
     function GetHeight: Integer;
@@ -497,6 +510,10 @@ type
     procedure SetGraphic(Value: TGraphic);
     procedure SetBitmap(Value: TBitmap);
     procedure BitmapChanged(Sender: TObject);
+    procedure GraphicChanged(Sender: TObject);
+    procedure Forget;
+    procedure Keep(Value: TGraphic);
+    procedure LoadAs(AClass: TGraphicClass; Stream: TStream);
   public
     constructor Create;
     destructor Destroy; override;
@@ -507,6 +524,11 @@ type
     procedure SaveToStream(Stream: TStream);
     procedure LoadFromResourceName(Instance: THandle; const ResName: string);
     procedure LoadFromResourceID(Instance: THandle; ResID: Integer);
+    { graphic classes besides the bitmaps: a file of that extension, a stream whose picture is one
+      (CanLoadFromStream) makes a graphic of the class, Graphic (unit GIFImg registers TGIFImage) }
+    class procedure RegisterFileFormat(const AExtension, ADescription: string; AGraphicClass: TGraphicClass);
+    class procedure UnregisterGraphicClass(AClass: TGraphicClass);
+    { what shows; drawing on it makes the picture a bitmap }
     property Bitmap: TBitmap read FBitmap write SetBitmap;
     property Graphic: TGraphic read GetGraphic write SetGraphic;
     property Width: Integer read GetWidth;
@@ -517,6 +539,7 @@ type
   EInvalidGraphic = class(Exception);
 
 procedure NPIconData(Icon: TIcon; const Hex: string; Last: Boolean);
+procedure NPPictureData(Picture: TPicture; const Hex: string; Last: Boolean);
 
 function RGB(R, G, B: Byte): TColor;
 function GetRValue(Color: TColor): Byte;
@@ -979,7 +1002,9 @@ begin
     Sync;
     npc_draw(FHandle, X, Y, 0, 0, TBitmap(Graphic).Canvas.Handle);
     Changed;
-  end;
+  end
+  else if (Graphic <> nil) and not (Graphic is TBitmap) and not Graphic.Empty then
+    Graphic.Draw(Self, Rect(X, Y, X + Graphic.Width, Y + Graphic.Height));
 end;
 
 procedure TCanvas.StretchDraw(const R: TRect; Graphic: TGraphic);
@@ -989,7 +1014,9 @@ begin
     Sync;
     npc_draw(FHandle, R.Left, R.Top, R.Right - R.Left, R.Bottom - R.Top, TBitmap(Graphic).Canvas.Handle);
     Changed;
-  end;
+  end
+  else if (Graphic <> nil) and not (Graphic is TBitmap) and not Graphic.Empty then
+    Graphic.Draw(Self, R);
 end;
 
 function TCanvas.GetPixel(X, Y: Integer): TColor;
@@ -1230,6 +1257,26 @@ begin
   end;
 end;
 
+constructor TGraphic.Create;
+begin
+  inherited Create;
+end;
+
+procedure TGraphic.Draw(ACanvas: TCanvas; const Rect: TRect);
+begin
+end;
+
+procedure TGraphic.Changed(Sender: TObject);
+begin
+  if Assigned(FOnChange) then
+    FOnChange(Self);
+end;
+
+class function TGraphic.CanLoadFromStream(Stream: TStream): Boolean;
+begin
+  Result := False;
+end;
+
 procedure TGraphic.LoadFromResourceName(Instance: THandle; const ResName: string);
 begin
   LoadResourceTo(Self, Instance, PChar(ResName), ResName);
@@ -1258,8 +1305,12 @@ end;
 
 procedure TBitmap.CanvasChanged(Sender: TObject);
 begin
-  if Assigned(FOnChange) then
-    FOnChange(Self);
+  Changed(Self);
+end;
+
+procedure TBitmap.Draw(ACanvas: TCanvas; const Rect: TRect);
+begin
+  ACanvas.StretchDraw(Rect, Self);
 end;
 
 function TBitmap.GetWidth: Integer;
@@ -1465,6 +1516,31 @@ end;
 var
   IconData: string;
 
+procedure NPPictureData(Picture: TPicture; const Hex: string; Last: Boolean);
+var
+  S: TMemoryStream;
+  I: Integer;
+  B: Byte;
+begin
+  IconData := IconData + Hex;
+  if not Last then
+    Exit;
+  S := TMemoryStream.Create;
+  try
+    { after the class's name }
+    for I := StrToInt('$' + Copy(IconData, 1, 2)) + 2 to Length(IconData) div 2 do
+    begin
+      B := StrToInt('$' + Copy(IconData, 2 * I - 1, 2));
+      S.WriteBuffer(B, 1);
+    end;
+    IconData := '';
+    S.Position := 0;
+    Picture.LoadFromStream(S);
+  finally
+    S.Free;
+  end;
+end;
+
 procedure NPIconData(Icon: TIcon; const Hex: string; Last: Boolean);
 var
   S: TMemoryStream;
@@ -1516,6 +1592,74 @@ begin
   end;
 end;
 
+type
+  TFileFormat = record
+    Extension, Description: string;
+    GraphicClass: TGraphicClass;
+  end;
+
+var
+  Formats: array of TFileFormat;
+
+class procedure TPicture.RegisterFileFormat(const AExtension, ADescription: string; AGraphicClass: TGraphicClass);
+var
+  N: Integer;
+begin
+  N := Length(Formats);
+  SetLength(Formats, N + 1);
+  Formats[N].Extension := LowerCase(AExtension);
+  Formats[N].Description := ADescription;
+  Formats[N].GraphicClass := AGraphicClass;
+end;
+
+class procedure TPicture.UnregisterGraphicClass(AClass: TGraphicClass);
+var
+  I, N: Integer;
+begin
+  N := 0;
+  for I := 0 to High(Formats) do
+    if Formats[I].GraphicClass <> AClass then
+    begin
+      Formats[N] := Formats[I];
+      Inc(N);
+    end;
+  SetLength(Formats, N);
+end;
+
+{ the class of an extension, without its dot; nil: none }
+function ClassOfExtension(Ext: string): TGraphicClass;
+var
+  I: Integer;
+begin
+  Result := nil;
+  Ext := LowerCase(Ext);
+  for I := High(Formats) downto 0 do
+    if Formats[I].Extension = Ext then
+      Exit(Formats[I].GraphicClass);
+end;
+
+function ClassOfStream(Stream: TStream): TGraphicClass;
+var
+  I: Integer;
+begin
+  Result := nil;
+  for I := High(Formats) downto 0 do
+    if Formats[I].GraphicClass.CanLoadFromStream(Stream) then
+      Exit(Formats[I].GraphicClass);
+end;
+
+{ a graphic of a class that is registered, or that comes from one }
+function Registered(Graphic: TObject): Boolean;
+var
+  I: Integer;
+begin
+  Result := True;
+  for I := High(Formats) downto 0 do
+    if Graphic is Formats[I].GraphicClass then
+      Exit;
+  Result := False;
+end;
+
 constructor TPicture.Create;
 begin
   inherited Create;
@@ -1525,12 +1669,60 @@ end;
 
 destructor TPicture.Destroy;
 begin
+  Forget;
   FBitmap.Free;
   inherited Destroy;
 end;
 
+{ the picture is its bitmap from now on }
+procedure TPicture.Forget;
+var
+  G: TGraphic;
+begin
+  G := FGraphic;
+  FGraphic := nil;
+  if G <> nil then
+  begin
+    G.OnChange := nil;
+    G.Free;
+  end;
+end;
+
+{ Value, which is the picture's own from now on }
+procedure TPicture.Keep(Value: TGraphic);
+begin
+  Forget;
+  FGraphic := Value;
+  Value.OnChange := GraphicChanged;
+  GraphicChanged(Value);
+end;
+
+procedure TPicture.GraphicChanged(Sender: TObject);
+begin
+  FCopying := True;
+  try
+    if FGraphic is TBitmap then
+      npc_assign(FBitmap.Canvas.Handle, TBitmap(FGraphic).Canvas.Handle)
+    else if FGraphic.Empty then
+      FBitmap.SetSize(0, 0)
+    else
+    begin
+      FBitmap.SetSize(0, 0);
+      FBitmap.SetSize(FGraphic.Width, FGraphic.Height);
+      FGraphic.Draw(FBitmap.Canvas, Rect(0, 0, FGraphic.Width, FGraphic.Height));
+    end;
+  finally
+    FCopying := False;
+  end;
+  if Assigned(FOnChange) then
+    FOnChange(Self);
+end;
+
 procedure TPicture.BitmapChanged(Sender: TObject);
 begin
+  if FCopying then
+    Exit;
+  Forget;
   if Assigned(FOnChange) then
     FOnChange(Self);
 end;
@@ -1547,18 +1739,33 @@ end;
 
 function TPicture.GetGraphic: TGraphic;
 begin
-  if FBitmap.Empty then
+  if FGraphic <> nil then
+    Result := FGraphic
+  else if FBitmap.Empty then
     Result := nil
   else
     Result := FBitmap;
 end;
 
 procedure TPicture.SetGraphic(Value: TGraphic);
+var
+  G: TGraphic;
 begin
-  if Value is TBitmap then
-    FBitmap.Assign(Value)
-  else if Value = nil then
-    FBitmap.Assign(nil);
+  if (Value <> nil) and ((Value = FGraphic) or (Value = FBitmap)) then
+    Exit;
+  if (Value <> nil) and Registered(Value) then
+  begin
+    G := TGraphicClass(Value.ClassType).Create;
+    try
+      G.Assign(Value);
+    except
+      G.Free;
+      raise;
+    end;
+    Keep(G);
+  end
+  else if (Value is TBitmap) or (Value = nil) then
+    FBitmap.Assign(Value);
 end;
 
 procedure TPicture.SetBitmap(Value: TBitmap);
@@ -1569,31 +1776,76 @@ end;
 procedure TPicture.Assign(Source: TPersistent);
 begin
   if Source is TPicture then
-    FBitmap.Assign(TPicture(Source).Bitmap)
-  else if (Source is TBitmap) or (Source = nil) then
-    FBitmap.Assign(Source)
+  begin
+    if Source <> Self then
+      SetGraphic(TPicture(Source).Graphic);
+  end
+  else if (Source is TBitmap) or (Source = nil) or Registered(Source) then
+    SetGraphic(TGraphic(Source))
   else
     inherited Assign(Source);
 end;
 
-procedure TPicture.LoadFromFile(const FileName: string);
+procedure TPicture.LoadAs(AClass: TGraphicClass; Stream: TStream);
+var
+  G: TGraphic;
 begin
-  FBitmap.LoadFromFile(FileName);
+  G := AClass.Create;
+  try
+    G.LoadFromStream(Stream);
+  except
+    G.Free;
+    raise;
+  end;
+  Keep(G);
+end;
+
+procedure TPicture.LoadFromFile(const FileName: string);
+var
+  C: TGraphicClass;
+  G: TGraphic;
+begin
+  C := ClassOfExtension(Copy(ExtractFileExt(FileName), 2, MaxInt));
+  if C = nil then
+  begin
+    FBitmap.LoadFromFile(FileName);
+    Exit;
+  end;
+  G := C.Create;
+  try
+    G.LoadFromFile(FileName);
+  except
+    G.Free;
+    raise;
+  end;
+  Keep(G);
 end;
 
 procedure TPicture.LoadFromStream(Stream: TStream);
+var
+  C: TGraphicClass;
 begin
-  FBitmap.LoadFromStream(Stream);
+  C := ClassOfStream(Stream);
+  if C <> nil then
+    LoadAs(C, Stream)
+  else
+    FBitmap.LoadFromStream(Stream);
 end;
 
 procedure TPicture.SaveToStream(Stream: TStream);
 begin
-  FBitmap.SaveToStream(Stream);
+  if FGraphic <> nil then
+    FGraphic.SaveToStream(Stream)
+  else
+    FBitmap.SaveToStream(Stream);
 end;
 
 procedure TPicture.SaveToFile(const FileName: string);
 begin
-  FBitmap.SaveToFile(FileName);
+  if FGraphic <> nil then
+    FGraphic.SaveToFile(FileName)
+  else
+    FBitmap.SaveToFile(FileName);
 end;
 
 end.

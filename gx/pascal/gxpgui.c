@@ -48,7 +48,7 @@ static NPGDispatch i_DISPATCH;
 static void (*i_DESTROY)(void);
 static void (*i_BODY)(void);
 static i_Hook *i_HOOKS;
-static int i_HIDDEN, i_HIDDEN_MS, i_RUN;
+static int i_HIDDEN, i_HIDDEN_MS, i_RUN, i_GUI;
 static int i_MAIN;                          /* there is a main form: the program ends when it closes, not when none is shown */
 static int32_t i_SHOWN;                     /* forms shown (hidden ones too) */
 static void *i_TRAY[16];                    /* the tray icons there are on the screen: with one the program goes on without a form */
@@ -168,6 +168,7 @@ static void *i_create(void)
     i_HIDDEN = h != NULL && atoi(h) >= 1;
     i_HIDDEN_MS = h != NULL && atoi(h) > 1 ? atoi(h) : 0;
     gx_gui_init();                          /* (MsgBox and InputBox: the system's, the console's when hidden) */
+    i_GUI = 1;
     np_sync_wakehook(i_wake);
     i_BODY();
     osapp_finish();                         /* (its loop was in npg_run) */
@@ -1358,6 +1359,29 @@ void npg_unbind(void *bind)
     i_TRASH[i_NTRASH++] = p;
 }
 
+/* the controls with an object that are in from's control: into to's, in their order (a component that makes controls
+ * of its own as it is made, then takes the one its form's file made for it) */
+void npg_move_children(void *from, void *to)
+{
+    AxControl *a = from != NULL ? nctl_control(&((i_PBind *)from)->b.nc) : NULL;
+    AxControl *b = to != NULL ? nctl_control(&((i_PBind *)to)->b.nc) : NULL;
+    if (a == NULL || b == NULL || a == b)
+        return;
+    for (;;)
+    {
+        AxControl *first = NULL;
+        for (int i = 0; i < 256; i++)
+            for (i_Own *o = i_OWNS[i]; o != NULL; o = o->next)
+                if (ax_parent(o->c) == a && (first == NULL || ax_child_index(o->c) < ax_child_index(first)))
+                    first = (AxControl *)o->c;
+        if (first == NULL)
+            return;
+        ax_set_parent(first, b);
+        if (ax_parent(first) != b)
+            return;
+    }
+}
+
 int32_t npg_member(void *bind, GxStr name, int32_t op, const void *args, int32_t nargs, void *out)
 {
     i_PBind *p = bind;
@@ -1688,6 +1712,41 @@ int32_t npg_msgbox(GxStr text, int32_t flags, GxStr title)
 {
     fflush(stdout);
     return gx_msgbox_fn(text, flags, title);
+}
+
+/* a task dialog (Dialogs' TTaskDialog); without windows it is printed, and answered with its default button */
+int32_t npg_task_dialog(void *dialog)
+{
+    AxTaskDialog *d = dialog;
+    const char *texts[] = { d->title, d->text, d->expanded, d->footer, d->verification };
+    int n = d->chosen;
+    fflush(stdout);
+    if (i_GUI && !i_HIDDEN)
+        return ax_task_dialog(d);
+    for (int i = 0; i < 5; i++)
+        if (texts[i] != NULL && texts[i][0] != 0)
+            printf("%s\n", texts[i]);
+    fflush(stdout);
+    for (int i = d->nbuttons - 1; i >= 0; i--)
+        if (d->buttons[i].is_default || n == 0)
+            n = d->buttons[i].number;
+    for (int i = 0; n == 0 && i < 6; i++)
+        if (d->common & 1 << i)
+            n = ((const int[]){ AX_MROK, AX_MRYES, AX_MRNO, AX_MRCANCEL, AX_MRRETRY, AX_MRCLOSE })[i];
+    d->number = n != 0 ? n : AX_MROK;
+    d->radio = 0;
+    for (int i = d->nradios - 1; i >= 0; i--)
+        if (d->radios[i].is_default || (d->radio == 0 && i == 0 && !(d->flags & AX_TFNORADIO)))
+            d->radio = d->radios[i].number;
+    d->verified = (d->flags & AX_TFVERIFIED) != 0;
+    if (d->event != NULL)
+    {
+        d->event(d, AX_TECONSTRUCTED, 0, NULL);
+        d->event(d, AX_TECREATED, 0, NULL);
+        d->event(d, AX_TEBUTTON, d->number, NULL);
+        d->event(d, AX_TEDESTROYED, 0, NULL);
+    }
+    return 1;
 }
 
 GxStr npg_inputbox(GxStr prompt, GxStr title, GxStr def, int32_t *ok)

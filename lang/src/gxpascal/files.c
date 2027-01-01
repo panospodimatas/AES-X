@@ -209,7 +209,7 @@ static int i_is_tpdir(const NPascal *np, const char *dir)
 const char *np_unit_base(const char *name)
 {
     /* the scopes of Delphi's own units, the longer first */
-    static const char *const SCOPES[] = {"Vcl.Samples.", "Vcl.Imaging.", "Vcl.", "System.Win.", "System.", "Winapi.", "Data.", "Datasnap.",
+    static const char *const SCOPES[] = {"Vcl.Samples.", "VclTee.", "Vcl.Imaging.", "Vcl.", "System.Win.", "System.", "Winapi.", "Data.", "Datasnap.",
                                          "Xml.", "Web.", "Samples.", NULL};
     int i;
     for (i = 0; SCOPES[i] != NULL; i++)

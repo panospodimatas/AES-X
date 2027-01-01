@@ -3,7 +3,8 @@ unit Dialogs;
   components' dialogs (ncdialogs.inc, ncompgen's): open, save, folder, colour, font,
   find and replace, a .nform's or one the program makes (TOpenDialog.Create(nil)),
   each shown by its Execute; TPrintDialog and TPrinterSetupDialog (made by the program),
-  whose choice is the Printers unit's Printer from then on. A message is the system's message box (Windows'; on the
+  whose choice is the Printers unit's Printer from then on; TTaskDialog and TaskMessageDlg
+  (taskdlg.inc). A message is the system's message box (Windows'; on the
   others nbgui's window); in a program without forms, and in hidden mode
   (GXRT_GUI_HIDDEN), it is printed and answered with its first button, and an input
   box gives its default. }
@@ -192,6 +193,8 @@ type
   public
     function Execute: Boolean;
   end;
+
+{$I taskdlg.inc}
 
 procedure ShowMessage(const Msg: string);
 procedure ShowMessageFmt(const Msg: string; const Params: array of const);
@@ -496,6 +499,8 @@ function TPrinterSetupDialog.Execute: Boolean;
 begin
   Result := npp_dialog(nil) <> 0;
 end;
+
+{$I taskdlg_imp.inc}
 
 procedure ShowMessage(const Msg: string);
 begin

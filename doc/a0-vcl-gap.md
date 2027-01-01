@@ -76,7 +76,7 @@ component exists and has its characteristic members", not "source compatible wit
 | TValueListEditor | Additional | have | valuelisteditor | UD (grid engine) | M | rare | Keys, Values, SetValue, InsertRow. No Strings (TStrings), ItemProps, KeyOptions, DisplayOptions, TitleCaptions |
 | TLabeledEdit | Additional | have | labelededit | comp: G_STRING plus G_EDIT | S | common | EditLabel.Caption only; no LabelPosition, LabelSpacing, EditLabel as a real TBoundLabel |
 | TColorBox | Additional | have | colorbox | UD | M | common | Style (standard|extended), Selected, Colors, AddColor. No Style set (cbStandardColors, cbExtendedColors, cbSystemColors, cbIncludeNone, cbCustomColor, cbPrettyNames), NamingMethod, OnGetColors |
-| TChart (TeeChart) | Additional | missing | | UD | L | rare | third party in the VCL; leave out |
+| TChart (TeeChart) | Additional | partial (2027-01-02) | | gxPascal's own drawing | L | rare | gxPascal's `TeEngine`, `Series`, `Chart`: TLineSeries, TAreaSeries, TPointSeries, TBarSeries, THorizBarSeries, TPieSeries, Title, Foot, Legend, LeftAxis, BottomAxis, Marks, OnClickSeries, tips under the mouse. Missing: 3D, zoom, right and top axis, other series, printing |
 | TActionManager, TActionMainMenuBar, TActionToolBar, TCustomizeDlg | Additional | missing | | UD | L | rare | D6+ only, skip |
 
 ### Win32
@@ -110,7 +110,7 @@ component exists and has its characteristic members", not "source compatible wit
 |---|---|---|---|---|---|---|---|
 | TTimer | System | have | timer | NV | S | core | Interval, Enabled, OnTimer; Pascal `TTimer.Create(nil)` works too. AES timer events in `evnt_multi` |
 | TPaintBox | System | have | view | UD | S | core | Pascal has Canvas and OnPaint. No OnMouse*/OnResize on the box (G1) |
-| TMediaPlayer | System | missing | | NV or UD | M | rare | |
+| TMediaPlayer | System | have (2027-01-02) | | NV | M | rare | gxPascal's `MPlayer`, over `ax_media_*`: MCI on Windows, WAV on Linux, GemX and the BSDs, the browser's player on the web, none on TOS |
 | TOleContainer, TDdeClient*/TDdeServer* | System | missing | | | | rare | Windows-only, out of scope |
 | TWebBrowser | Internet | have | webview | UD hole for a host window (WebView2 on Windows, NetSurf on GemX) | L | rare | URL, Navigate only. Not drawable by the library; host-specific |
 | THLine, TVLine, TPictureBox, TDropDownList, TCheckBox3, TLayout, TSelectDirectoryDialog | (non-VCL) | have | hline, vline, picture, popup, check3, layout, folderdialog | AES: G_BOX / UD | S | | NappBuilder's own words. Keep as aliases; TLayout is dropped with NAppGUI's layout |
@@ -127,7 +127,7 @@ component exists and has its characteristic members", not "source compatible wit
 | TPrintDialog, TPrinterSetupDialog | Dialogs | done | | NV | M | common | gxPascal's, with Printers (A13, 2026-12-30) |
 | TFindDialog, TReplaceDialog | Dialogs | have | finddialog, replacedialog | NV (modeless AES form) | M | common | FindText, ReplaceText, MatchCase, WholeWord, Up, Execute, CloseDialog, OnFind, OnReplace. No Options set (frDown, frMatchCase...), Position, OnClose, OnShow |
 | ShowMessage, MessageDlg, InputBox, InputQuery | Dialogs | have (Pascal functions, not in ncdesc) | | `form_alert` / own form | S | core | rtl `dialogs.pas`; no MessageDlgPos, CreateMessageDialog, DefaultFont |
-| TTaskDialog | Dialogs | missing | | NV (own AES form) | M | rare | Vista+ |
+| TTaskDialog | Dialogs | have (2027-01-02) | | NV (Windows' own, or an AES form) | M | rare | gxPascal's `Dialogs`, over `ax_task_dialog` |
 | FileCtrl: TDriveComboBox, TDirectoryListBox, TFileListBox | Win 3.1 | have | drivelist, dirlist, filelist | UD (list box plus file system) | M | rare | Drive, Directory, Mask, FileName. No TFilterComboBox, Options, Directory-linked controls (DirList property) |
 | TFilterComboBox | Win 3.1 | missing | | UD | S | rare | |
 
@@ -153,7 +153,7 @@ component exists and has its characteristic members", not "source compatible wit
 | TSpinEdit (Samples) | Samples | have (2026-12-30) | comp | S | common | gxPascal, `ax_set_spin` |
 | TDBGrid, TDBNavigator, TDBEdit, TDBText, TDBMemo, TDBCheckBox, TDBRadioGroup, TDBListBox, TDBComboBox, TDBLookupComboBox, TDBLookupListBox, TDBImage | Data | have (2026-12-30) | the plain controls' | the plain controls' | L | rare | gxPascal's `DBCtrls`, `DBGrids`, on `DB`'s TDataSource and any TDataSet (TSQLQuery, TBufDataset). TDBGrid with dgMultiSelect, columns moved with the mouse, pick lists, lookup lists and buttons in the cell (2026-12-31). TDBRichEdit, TDBCtrlGrid, TDBChart: none |
 
-Counts of rows above (89 rows, some grouping several components): have 45, partial 16, missing 28.
+Counts of rows above (89 rows, some grouping several components): have (or done) 59, partial 13, missing 17 (2027-01-02).
 
 ## 2. Non-visual components and VCL infrastructure
 
@@ -175,7 +175,7 @@ Counts of rows above (89 rows, some grouping several components): have 45, parti
 | TPen, TBrush | have | `TPen`: Color, Width, Style, Mode; `TBrush`: Color, Style. Missing: Brush.Bitmap, Pen.Handle (Pen.EndCap/Join, TCosmeticPen) | lib | S | core |
 | TCanvas | have | MoveTo, LineTo, Rectangle, Ellipse, RoundRect, FillRect, FrameRect, Polygon, Polyline, Arc, Pie, Chord, TextOut, TextRect, TextExtent/Width/Height, Draw, StretchDraw, Pixels[], ClipRect, PenPos, Font/Pen/Brush (npcanvas.c on NAppGUI today). Missing (not seen in `graphics.pas`): CopyRect, FloodFill, DrawFocusRect, PolyBezier, BrushCopy, Lock/Unlock, CopyMode, TextFlags, Refresh, Handle as HDC | lib: re-base on libvdi's cairo | M | core |
 | TBitmap | partial | SetSize, Canvas, PixelFormat, LoadFromFile/SaveToFile, Assign. Missing: Transparent/TransparentColor, ScanLine, LoadFromStream/SaveToStream, LoadFromResource, Handle, Mask, Monochrome | lib | S | core |
-| TPicture, TGraphic | partial | Bitmap, Graphic, LoadFromFile/SaveToFile, Width, Height. `TPngImage` and `TJPEGImage` are only aliases of TBitmap (their own members are missing). Missing: TIcon, TMetafile, TGIFImage, Picture.Icon/Metafile, RegisterFileFormat | lib | M | common |
+| TPicture, TGraphic | partial | Bitmap, Graphic, LoadFromFile/SaveToFile, Width, Height. `TPngImage` and `TJPEGImage` are only aliases of TBitmap (their own members are missing). TGIFImage (`GIFImg`) and RegisterFileFormat since 2027-01-02. Missing: TMetafile, Picture.Metafile | lib | M | common |
 | TColor, TRect, TPoint, TSize | have | `graphics.pas` (cl* constants, RGB, ColorToRGB; system colours cl* partly), `types.pas` (Point, Rect). Missing: ColorToString, StringToColor, GetRValue/GetGValue/GetBValue, Bounds(), OffsetRect, InflateRect, IntersectRect, UnionRect, PtInRect, IsRectEmpty (unverified: not seen in `types.pas`; its size is 147 lines) | lib | S | core |
 | TAction | have (2026-12-30) | see TActionList above | NV | M | core |
 | TTimer | have | see table | NV | | core |

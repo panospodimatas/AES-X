@@ -529,6 +529,7 @@ void ax_set_spin_typing(AxControl *edit, int on);                       /* 0: th
 typedef void (*AxLinkEvent)(AxControl *label, const char *ref, int is_id, void *data);
 void ax_link_label(AxControl *panel);
 void ax_link_fit(AxControl *label, int on);                             /* it takes its text's size, now and as its font changes */
+int ax_link_height(AxControl *label, int width);                        /* its text's, its lines broken at that width */
 void ax_on_link(AxControl *label, AxLinkEvent fn, void *data);
 /* an icon in the system's notification area (Windows; elsewhere there is none: ax_tray_show 0) */
 typedef struct AxTray AxTray;
@@ -982,6 +983,77 @@ int ax_input_query(const char *caption, const char *prompt, char *value, int roo
 #define AX_NOPOS (-32768)
 int ax_input_query_at(const char *caption, const char *prompt, char *value, int room, int x, int y);    /* (A13) its
                                              * window's corner on the screen; AX_NOPOS: in the middle */
+
+/* ---- (A13) a media player's device (TMediaPlayer) ----------------------------------------------------------------
+ * Windows: its MCI, sound and video.  A web page: the browser's player.  Linux, GemX, the BSDs: WAV files.  Atari: none.
+ * TYPE: an MCI device's name ("waveaudio", "mpegvideo", "cdaudio"...), "" by the file.  A command is MCI's, without the
+ * device's name ("play from 0 to 2000", "pause", "resume", "stop", "seek to 500", "status position", "status length",
+ * "status mode", "capability can play"); times in milliseconds; ANSWER gets what it says, in English words. */
+typedef struct AxMedia AxMedia;
+AxMedia *ax_media_open(const char *file, const char *type, int shared, char *error, int size);  /* NULL: ERROR says why */
+void ax_media_close(AxMedia *m);
+int ax_media_command(AxMedia *m, const char *command, char *answer, int size);  /* 0: ax_media_error says why */
+const char *ax_media_error(const AxMedia *m);
+int ax_media_display(AxMedia *m, AxControl *c);     /* its picture there (again after C moved); NULL: its own window */
+
+/* ---- a task dialog (TTaskDialog): Windows' own; on the other systems a form of AESXCL's ------------------------ *
+ * The program fills in the structure, all 0 but what it wants, and keeps it and its texts while the dialog shows.
+ * Its buttons are the common ones (AX_TC*) and its own; each has a number that is not 0, the common ones AX_MR* */
+enum { AX_TDNONE, AX_TDWARNING, AX_TDERROR, AX_TDINFORMATION, AX_TDSHIELD };     /* TTaskDialogIcon */
+#define AX_TCOK         0x01                /* TTaskDialogCommonButtons */
+#define AX_TCYES        0x02
+#define AX_TCNO         0x04
+#define AX_TCCANCEL     0x08
+#define AX_TCRETRY      0x10
+#define AX_TCCLOSE      0x20
+#define AX_TFLINKS      0x0001              /* TTaskDialogFlags: <a href="...">...</a> in its texts */
+#define AX_TFCANCEL     0x0008              /* Esc and its window's closer, with no Cancel button too */
+#define AX_TFCOMMANDS   0x0010              /* its own buttons as command links */
+#define AX_TFCOMMANDS0  0x0020              /* the same without their arrows */
+#define AX_TFFOOTER     0x0040              /* the expanded text at its foot */
+#define AX_TFEXPANDED   0x0080              /* shown from the start */
+#define AX_TFVERIFIED   0x0100              /* the verification checked from the start */
+#define AX_TFPROGRESS   0x0200              /* a progress bar */
+#define AX_TFMARQUEE    0x0400              /* one that only shows that something goes on */
+#define AX_TFTIMER      0x0800              /* AX_TETIMER about five times a second */
+#define AX_TFINWINDOW   0x1000              /* in the middle of the program's window, not of the screen */
+#define AX_TFRTL        0x2000              /* (Windows') */
+#define AX_TFNORADIO    0x4000              /* no radio button chosen from the start */
+#define AX_TFMINIMIZE   0x8000              /* (Windows') */
+enum { AX_TECREATED, AX_TENAVIGATED, AX_TEBUTTON, AX_TELINK, AX_TETIMER, AX_TEDESTROYED, AX_TERADIO,
+       AX_TECONSTRUCTED, AX_TEVERIFICATION, AX_TEEXPANDED = 10 };               /* what its event tells */
+enum { AX_TXTEXT, AX_TXEXPANDED, AX_TXFOOTER, AX_TXTITLE, AX_TXCAPTION };       /* its texts, for ax_task_set_text */
+
+typedef struct AxTaskButton {
+    const char *caption, *hint;             /* hint: a command link's second line */
+    int number, enabled, is_default, shield;
+} AxTaskButton;
+
+typedef struct AxTaskDialog AxTaskDialog;
+struct AxTaskDialog {
+    const char *caption, *title, *text, *footer, *expanded, *expand, *verification;      /* expand: its expand button's */
+    int flags, icon, footer_icon, common, chosen;      /* chosen: the number of the button that Enter presses */
+    const AxTaskButton *buttons, *radios;
+    int nbuttons, nradios;
+    int least, greatest, position, state, marquee;     /* the bar's; state 0 normal, 1 error, 2 paused; marquee: ms */
+    const uint32_t *picture, *footer_picture;          /* in place of the icons: 0xAARRGGBB, picture_w x picture_h ... */
+    int picture_w, picture_h, footer_w, footer_h;
+    /* n: the button's or the radio button's number, 1 for checked or expanded, the timer's milliseconds.  It answers
+     * 1 to keep the dialog (AX_TEBUTTON), to start the timer's count again (AX_TETIMER); else 0 */
+    int (*event)(AxTaskDialog *d, int what, intptr_t n, const char *link);
+    void *data;
+    int number, radio, verified;            /* the answer */
+    void *handle, *own;                     /* while it shows: Windows' window; AESXCL's own things */
+};
+int ax_task_dialog(AxTaskDialog *d);        /* 1 shown and answered, 0 not (no memory) */
+/* while it shows: */
+void ax_task_set_text(AxTaskDialog *d, int which, const char *s);
+void ax_task_set_icons(AxTaskDialog *d);               /* icon and footer_icon as they are now */
+void ax_task_set_progress(AxTaskDialog *d);            /* least, greatest, position, state, marquee as they are now */
+void ax_task_enable(AxTaskDialog *d, int number, int on);      /* a button */
+void ax_task_enable_radio(AxTaskDialog *d, int number, int on);
+void ax_task_press(AxTaskDialog *d, int number);       /* as if it were clicked */
+void ax_task_navigate(AxTaskDialog *d);                /* made anew from the structure: another page */
 
 /* ---- an image list: pictures of one size, by index (TImageList) ------------------------------------------- */
 

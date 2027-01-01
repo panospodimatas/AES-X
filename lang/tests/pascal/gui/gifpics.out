@@ -1,0 +1,31 @@
+TRUE 0 0
+a GIF: TRUE 165
+40 x 30, 3 frames, loops TRUE TRUE
+0: 0 0 40 30 FALSE FALSE 2 25 0
+1: 5 6 10 10 FALSE FALSE 2 50 3
+2: 20 0 10 10 TRUE TRUE 2 0 2
+0 250 ms: 0000FF 0000FF 0000FF 0000FF
+1 500 ms: 0000FF 00FF00 0000FF 0000FF
+2 100 ms: 0000FF 0000FF FF0000 0000FF
+0 250 ms: 0000FF 0000FF 0000FF 0000FF
+00FF00 10 0000FF
+TGIFImage 300 200 TRUE
+the colours are near: TRUE, 256
+half the file: 300
+drawn on: TBitmap
+assigned: TGIFImage
+TRUE 0
+TGIFImage 300
+EGIFException: Invalid GIF data
+frame 1: 00FF00
+frame 2: 0000FF
+the last one
+frame 0: 0000FF
+frame 1: 00FF00
+frame 2: 0000FF
+the last one
+frame 0: 0000FF
+frame 1: 00FF00
+frame 2: 0000FF
+the last one
+it moves: TRUE
