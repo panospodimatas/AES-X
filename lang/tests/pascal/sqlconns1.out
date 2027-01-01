@@ -1,0 +1,33 @@
+Firebird: TIBConnection
+MariaDB: TMariaDBConnection
+MSSQLServer: TMSSQLConnection
+MySQL 4.1: TMySQL41Connection
+MySQL 5.0: TMySQL50Connection
+MySQL 5.1: TMySQL51Connection
+MySQL 5.5: TMySQL55Connection
+MySQL 5.6: TMySQL56Connection
+MySQL 5.7: TMySQL57Connection
+MySQL 8.0: TMySQL80Connection
+Oracle: TOracleConnection
+PostgreSQL: TPQConnection
+SQLite3: TSQLite3Connection
+Sybase: TSybaseConnection
+""0 ``0 ""0 ``0 ``0 ``0 ``0 ``0 ``0 ``0 ""0 ""0 ""0 ""0 
+EInOutError: Can't load the client library of MySQL and MariaDB ("no-such-library"). Please check your installation.
+EInOutError: Can't load the client library of PostgreSQL ("no-such-library"). Please check your installation.
+EInOutError: Can't load the client library of Firebird ("no-such-library"). Please check your installation.
+EInOutError: Can't load the client library of Microsoft SQL Server ("no-such-library"). Please check your installation.
+EInOutError: Can't load the client library of Oracle ("no-such-library"). Please check your installation.
+PostgreSQL FALSE
+3
+1
+2026-12-31 23:59:58.125 | 23:59:58.125
+2026-12-31 23:59:58 | 23:59:58
+1850-02-03 04:05:06 | 04:05:06
+2024-02-29 00:00:00 | 00:00:00
+1899-12-30 00:00:00 | 00:00:00
+-25:30:00.500 100:00:00
+0.1 0.33333333333333331 -2.5E100 1234567
+415A00FF
+select 1, ':no', N'two', 1
+1.5 1899-12-01 06:00:00.500

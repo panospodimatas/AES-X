@@ -983,6 +983,19 @@ GxStr gx_format_date(double v, GxStr fmt)
     return i_done(&o);
 }
 
+/*---------------------------------------------------------------------------*/
+
+/* Delphi's: always a date's format, also one that is nothing but text, and no names */
+GxStr gx_date_picture(double v, GxStr fmt)
+{
+    Out o = {NULL, 0, 0};
+    i_locale();
+    if (fmt == NULL || fmt->len == 0)
+        return gx_datestr(v);
+    i_date(&o, v, fmt->s, fmt->len);
+    return i_done(&o);
+}
+
 /*===========================================================================*/
 /* Strings and Booleans                                                      */
 /*===========================================================================*/

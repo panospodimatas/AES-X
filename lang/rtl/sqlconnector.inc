@@ -413,6 +413,18 @@ begin
   Result := FProxy.GetNextValueSQL(SequenceName, IncrementBy);
 end;
 
+function TSQLConnector.StartStep(ATransaction: TSQLTransaction): Boolean;
+begin
+  CheckProxy;
+  Result := FProxy.StartStep(ATransaction);
+end;
+
+procedure TSQLConnector.EndStep(ATransaction: TSQLTransaction; Failed: Boolean);
+begin
+  CheckProxy;
+  FProxy.EndStep(ATransaction, Failed);
+end;
+
 { (Free Pascal's looks for the names in a field SQLite's answer doesn't have) }
 procedure TSQLConnector.GetFieldNames(const TableName: string; List: TStrings);
 begin

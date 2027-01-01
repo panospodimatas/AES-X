@@ -931,6 +931,7 @@ GxVar gx_in_v(int32_t ch);
 /* Format and Format$ */
 GxStr gx_format_n(double v, GxStr fmt);
 GxStr gx_format_date(double v, GxStr fmt);
+GxStr gx_date_picture(double v, GxStr fmt);
 GxStr gx_format_s(GxStr s, GxStr fmt);
 GxStr gx_format_b(gxbool b, GxStr fmt);
 GxStr gx_format_w(GxVar v, GxStr fmt, int32_t first, int32_t firstweek);

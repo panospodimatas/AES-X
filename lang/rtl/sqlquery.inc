@@ -846,6 +846,23 @@ begin
 end;
 
 { How many records it changed }
+{ A provider goes on after an error: it mustn't cost what was done before }
+procedure TCustomSQLQuery.ExecStep(Q: TCustomSQLQuery);
+var
+  Step: Boolean;
+begin
+  Step := SQLConnection.StartStep(SQLTransaction);
+  try
+    Q.ExecSQL;
+  except
+    if Step then
+      SQLConnection.EndStep(SQLTransaction, True);
+    raise;
+  end;
+  if Step then
+    SQLConnection.EndStep(SQLTransaction, False);
+end;
+
 function TCustomSQLQuery.PSExecuteStatement(const ASQL: string; AParams: TParams; ResultSet: Pointer): Integer;
 var
   Q: TCustomSQLQuery;
@@ -865,7 +882,7 @@ begin
         if P <> nil then
           Q.Params[I].Assign(P);
       end;
-    Q.ExecSQL;
+    ExecStep(Q);
     Result := Q.RowsAffected;
   finally
     Q.Free;
@@ -961,7 +978,7 @@ begin
         Q.Params[I].AssignFieldValue(F, F.OldValue);
       end;
     end;
-    Q.ExecSQL;
+    ExecStep(Q);
     if (UpdateKind <> ukInsert) and (Q.RowsAffected = 0) then
       DatabaseError('Record not found or changed by another user');
   finally

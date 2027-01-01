@@ -1096,7 +1096,7 @@ struct _prop_t
     int64_t defvalue;
     int notstored;
     Sym *storedby;
-    Sym *rget, *rset;
+    Sym *rget, *rset, *rstored;
 };
 
 /* classes.c */

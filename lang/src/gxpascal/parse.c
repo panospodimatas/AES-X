@@ -5452,7 +5452,7 @@ void p_rtti_thunks(P *p)
     NPascal *np = p->np;
     Unit *u = p->u;
     Buf b = {0};
-    Vec props = {0}, gets = {0}, sets = {0};
+    Vec props = {0}, gets = {0}, sets = {0}, stores = {0};
     int i, saved[3];
     for (i = 0; i < u->types.n; i++)
     {
@@ -5546,6 +5546,15 @@ void p_rtti_thunks(P *p)
             }
             vec_push(np, &props, s);
             vec_push(np, &gets, ar_printf(np, "nprttig%d", no));
+            /* stored's method, which gets the property's index when it has one */
+            if (pr->storedby != NULL)
+            {
+                buf_printf(&b, "function NPRttiT%d(O: Pointer): Int64; begin NPRttiT%d := Ord(%s(O).%s", no, no, cn, pr->storedby->name);
+                if (pr->hasindex)
+                    buf_printf(&b, "(%lld)", (long long)pr->index);
+                buf_add(&b, "); end;\n");
+            }
+            vec_push(np, &stores, pr->storedby != NULL ? ar_printf(np, "nprttit%d", no) : NULL);
             /* the writer */
             if (pr->write == NULL)
             {
@@ -5640,9 +5649,10 @@ void p_rtti_thunks(P *p)
     for (i = 0; i < props.n; i++)
     {
         Sym *s = props.p[i];
-        const char *g = gets.p[i], *w = sets.p[i];
+        const char *g = gets.p[i], *w = sets.p[i], *st = stores.p[i];
         s->prop->rget = g != NULL ? p_lookup(p, g, NULL) : NULL;
         s->prop->rset = w != NULL ? p_lookup(p, w, NULL) : NULL;
+        s->prop->rstored = st != NULL ? p_lookup(p, st, NULL) : NULL;
     }
     buf_free(&b);
 }

@@ -239,6 +239,10 @@ type
     function GetSchemaInfoSQL(SchemaType: TSchemaType; SchemaObjectName, SchemaPattern: string): string;
       virtual;
     function GetNextValueSQL(const SequenceName: string; IncrementBy: Integer): string; virtual;
+    { gxPascal's own, around a statement that may fail without ending the transaction's work (PostgreSQL's
+      does): True when EndStep is to be called }
+    function StartStep(ATransaction: TSQLTransaction): Boolean; virtual;
+    procedure EndStep(ATransaction: TSQLTransaction; Failed: Boolean); virtual;
     procedure MaybeConnect;
     property Statements: TThreadList read FStatements;
     property Port: Cardinal read GetPort write SetPort;
@@ -533,6 +537,7 @@ type
     function PSGetTableName: string; override;
     procedure PSEndTransaction(Commit: Boolean); override;
     procedure PSExecute; override;
+    procedure ExecStep(Q: TCustomSQLQuery);
     function PSExecuteStatement(const ASQL: string; AParams: TParams; ResultSet: Pointer = nil): Integer; override;
     function PSGetCommandText: string; override;
     function PSGetCommandType: TPSCommandType; override;
@@ -757,6 +762,8 @@ type
       ATransaction: TSQLTransaction); override;
     procedure FreeFldBuffers(Cursor: TSQLCursor); override;
     function GetNextValueSQL(const SequenceName: string; IncrementBy: Integer): string; override;
+    function StartStep(ATransaction: TSQLTransaction): Boolean; override;
+    procedure EndStep(ATransaction: TSQLTransaction; Failed: Boolean); override;
     function GetTransactionHandle(Trans: TSQLHandle): Pointer; override;
     function Commit(Trans: TSQLHandle): Boolean; override;
     function RollBack(Trans: TSQLHandle): Boolean; override;

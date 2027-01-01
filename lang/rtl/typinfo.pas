@@ -800,6 +800,9 @@ end;
 function IsStoredProp(Instance: TObject; PropInfo: PPropInfo): Boolean;
 begin
   Result := PropInfo^.StoredProc <> nil;
+  { not only yes or no, but a method that says so }
+  if Result and (PropInfo^.PropProcs and $30 = $10) then
+    Result := TOrdGetter(PropInfo^.StoredProc)(Instance) <> 0;
 end;
 
 function IsStoredProp(Instance: TObject; const PropName: string): Boolean;

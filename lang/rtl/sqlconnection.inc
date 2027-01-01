@@ -357,6 +357,15 @@ begin
   end;
 end;
 
+function TSQLConnection.StartStep(ATransaction: TSQLTransaction): Boolean;
+begin
+  Result := False;
+end;
+
+procedure TSQLConnection.EndStep(ATransaction: TSQLTransaction; Failed: Boolean);
+begin
+end;
+
 function TSQLConnection.CreateCustomQuery(AOwner: TComponent): TCustomSQLQuery;
 begin
   Result := TCustomSQLQuery.Create(AOwner);

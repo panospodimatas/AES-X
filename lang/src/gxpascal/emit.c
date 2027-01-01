@@ -5728,7 +5728,7 @@ static void i_rtti_one(E *e, Buf *defs, Buf *ext, Type *t)
         {
             Sym *s = props.p[i];
             Prop *pr = s->prop;
-            const char *g = NULL, *w = NULL;
+            const char *g = NULL, *w = NULL, *st = NULL;
             if (pr->rget != NULL && pr->rget->proc != NULL)
             {
                 g = pr->rget->proc->cname;
@@ -5739,15 +5739,20 @@ static void i_rtti_one(E *e, Buf *defs, Buf *ext, Type *t)
                 w = pr->rset->proc->cname;
                 buf_printf(ext, "void %s(void);\n", w);
             }
+            if (pr->rstored != NULL && pr->rstored->proc != NULL)
+            {
+                st = pr->rstored->proc->cname;
+                buf_printf(ext, "void %s(void);\n", st);
+            }
             rb_ptr(&r, i_rtti_ref(e, s->ty));
             rb_ptr(&r, g != NULL ? i_fmt(e, "(const void *)%s", g) : NULL);
             rb_ptr(&r, w != NULL ? i_fmt(e, "(const void *)%s", w) : NULL);
-            rb_ptr(&r, pr->notstored ? NULL : "(const void *)1");
+            rb_ptr(&r, pr->notstored ? NULL : st != NULL ? i_fmt(e, "(const void *)%s", st) : "(const void *)1");
             rb_int(&r, "int32_t", pr->hasindex ? (int32_t)pr->index : (int32_t)0x80000000u);
             rb_int(&r, "int32_t", pr->hasdefault ? (int32_t)pr->defvalue : (int32_t)0x80000000u);
             rb_int(&r, "int16_t", i_rtti_nameindex(t, s->key, np));
-            /* ptStatic readers and writers (bits 0-1, 2-3), ptConst stored (4-5), an index's bit 6 */
-            rb_int(&r, "uint8_t", (g != NULL ? 1 : 0) | (w != NULL ? 4 : 0) | 0x30 | (pr->hasindex ? 0x40 : 0));
+            /* ptStatic readers and writers (bits 0-1, 2-3), ptConst or ptStatic stored (4-5), an index's bit 6 */
+            rb_int(&r, "uint8_t", (g != NULL ? 1 : 0) | (w != NULL ? 4 : 0) | (st != NULL ? 0x10 : 0x30) | (pr->hasindex ? 0x40 : 0));
             rb_ss(&r, s->name);
         }
         break;

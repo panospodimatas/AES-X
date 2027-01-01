@@ -591,11 +591,19 @@ GxStr np_formatfloat(GxStr fmt, double v)
 
 GxStr np_formatdatetime(GxStr fmt, double d)
 {
-    /* Delphi drops the milliseconds (VB6's Format rounds to the second) */
-    double days = floor(d);
-    long long ms = llround((d - days) * 86400000.0);
+    /* Delphi drops the milliseconds (VB6's Format rounds to the second). Before 1899-12-30 the time still
+       counts forward: -1.25 is 06:00 of the day before */
+    double days = trunc(d), t;
+    long long ms = llround(fabs(d - days) * 86400000.0);
     const char *f = gx_cstr(fmt);
     int32_t n = np_slen(fmt), i, z = 0;
+    if (ms >= 86400000)
+    {
+        ms = 0;
+        days += 1;
+    }
+    t = (double)(ms / 1000) / 86400.0;
+    t = d < 0 && days <= 0 ? days - t : days + t;
     for (i = 0; i < n; i++)
         if (f[i] == 'z' || f[i] == 'Z')
             z = 1;
@@ -626,11 +634,11 @@ GxStr np_formatdatetime(GxStr fmt, double d)
         }
         nf = gx_snew(b, (int32_t)len);
         free(b);
-        r = gx_format_date(days + (double)(ms / 1000) / 86400.0, nf);
+        r = gx_date_picture(t, nf);
         gx_sfree(&nf);
         return r;
     }
-    return gx_format_date(days + (double)(ms / 1000) / 86400.0, fmt);
+    return gx_date_picture(t, fmt);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -1317,7 +1325,8 @@ void *np_dl_open(GxStr name)
     w[0] = 0;
     if (len > 0)
         MultiByteToWideChar(CP_UTF8, 0, n, -1, w, len);
-    h = LoadLibraryW(w);
+    /* with its whole path, what it needs itself is looked for beside it, not beside the program */
+    h = wcschr(w, L':') != NULL || wcsncmp(w, L"\\\\", 2) == 0 ? LoadLibraryExW(w, NULL, LOAD_WITH_ALTERED_SEARCH_PATH) : LoadLibraryW(w);
     free(w);
     i_dlerr[0] = 0;
     if (h == NULL)

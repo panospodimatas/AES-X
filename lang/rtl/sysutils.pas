@@ -157,6 +157,8 @@ function AnsiCompareText(const S1, S2: string): Integer;
 function AnsiSameText(const S1, S2: string): Boolean;
 function QuotedStr(const S: string): string;
 function AnsiQuotedStr(const S: string; Quote: Char): string;
+{ What is between the quotes, two of them as one; S itself when it has none around it }
+function AnsiDequotedStr(const S: string; AQuote: Char): string;
 function StringReplace(const S, OldPattern, NewPattern: string; Flags: TReplaceFlags): string;
 function LastDelimiter(const Delimiters, S: string): Integer;
 function IsDelimiter(const Delimiters, S: string; Index: Integer): Boolean;
@@ -589,6 +591,23 @@ function AllocMem(Size: SizeUInt): Pointer;
 begin
   GetMem(Result, Size);
   FillChar(Result^, Size, 0);
+end;
+
+function AnsiDequotedStr(const S: string; AQuote: Char): string;
+var
+  I: Integer;
+begin
+  if (Length(S) < 2) or (S[1] <> AQuote) or (S[Length(S)] <> AQuote) then
+    Exit(S);
+  Result := '';
+  I := 2;
+  while I < Length(S) do
+  begin
+    Result := Result + S[I];
+    if (S[I] = AQuote) and (S[I + 1] = AQuote) then
+      Inc(I);
+    Inc(I);
+  end;
 end;
 
 function AnsiQuotedStr(const S: string; Quote: Char): string;

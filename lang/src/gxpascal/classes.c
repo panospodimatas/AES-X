@@ -368,6 +368,18 @@ static Sym **i_subfields(P *p, Sym *s, Type **ty)
 
 /*---------------------------------------------------------------------------*/
 
+/* After stored: a name by itself, which is a method's that says so, and no constant */
+static int i_stored_name(P *p)
+{
+    Tok k;
+    if (TOK.k != TK_ID || np_eq(TOK.text, "true") || np_eq(TOK.text, "false"))
+        return 0;
+    k = lex_peek(p->lx)->k;
+    return k == TK_SEMI || k == TK_ID;
+}
+
+/*---------------------------------------------------------------------------*/
+
 /* A property's reader or writer that has overloads (GetP(I): TPage and GetP: Integer): the one
  * with the property's parameters, its index number and, writing, its value */
 static Sym *i_accessor_of(Sym *m, const Prop *pp, int writer)
@@ -446,13 +458,20 @@ static void i_property(P *p, Type *cls, int vis, int classprop)
             /* its own copy, the reader and writer the ancestor's */
             Prop *np2 = ar_alloc(p->np, sizeof(Prop));
             *np2 = *anc->prop;
-            np2->rget = np2->rset = NULL;
+            np2->rget = np2->rset = np2->rstored = NULL;
             s->prop = np2;
             while (TOK.k == TK_ID)
             {
                 int isdef = np_eq(TOK.text, "default"), isstored = np_eq(TOK.text, "stored");
                 p_next(p);
-                if (isdef || isstored)
+                if (isstored && i_stored_name(p))
+                {
+                    Sym *m = class_find(cls, TOK.key);
+                    np2->storedby = m != NULL && m->k == SK_PROC ? m : NULL;
+                    np2->notstored = 0;
+                    p_next(p);
+                }
+                else if (isdef || isstored)
                 {
                     Node *v = p_expr(p);
                     if (isdef && v->k == E_CONST && v->v.k == V_INT)
@@ -515,7 +534,7 @@ static void i_property(P *p, Type *cls, int vis, int classprop)
                 pp->isdefault = 1;
                 break;
             }
-            if (isstored && TOK.k == TK_ID && lex_peek(p->lx)->k == TK_SEMI && !np_eq(TOK.text, "true") && !np_eq(TOK.text, "false"))
+            if (isstored && i_stored_name(p))
             {
                 /* stored IsXStored: a method saying so */
                 Sym *m = class_find(cls, TOK.key);
