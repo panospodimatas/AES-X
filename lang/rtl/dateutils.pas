@@ -1423,13 +1423,20 @@ function DateToISO8601(const ADate: TDateTime; AInputIsUTC: Boolean): string;
 var
   Y, M, D, H, N, S, MS: Word;
   Zone: Int64;
+  V: TDateTime;
   Sign: Char;
 begin
-  DecodeDateTime(ADate, Y, M, D, H, N, S, MS);
-  Result := Format('%.4d-%.2d-%.2dT%.2d:%.2d:%.2d.%.3d', [Y, M, D, H, N, S, MS]);
   Zone := 0;
+  V := ADate;
   if not AInputIsUTC then
-    Zone := (ToMs(ADate) - ToMs(Shift(ADate, 1))) div 60000;
+  begin
+    { a zone's difference has whole minutes there; about 1900 clocks went by the sun, to the second: the same moment }
+    V := Shift(ADate, 1);
+    Zone := (ToMs(ADate) - ToMs(V)) div 60000;
+    V := FromMs(ToMs(V) + Zone * 60000);
+  end;
+  DecodeDateTime(V, Y, M, D, H, N, S, MS);
+  Result := Format('%.4d-%.2d-%.2dT%.2d:%.2d:%.2d.%.3d', [Y, M, D, H, N, S, MS]);
   if AInputIsUTC then
     Result := Result + 'Z'
   else

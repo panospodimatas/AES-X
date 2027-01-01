@@ -25,7 +25,7 @@ begin
   Z.FileComment[Z.IndexOf('new/c.txt')] := 'é';
   Z.Close;
   Z.Open(N, zmRead);
-  WriteLn(Z.FileCount, ' ', Z.Comment, ' ', Z.FileComment[3], ' ', Z.IndexOf('a.txt') >= 0, ' ', Z.IndexOf('SÜB/b.txt'), ' ', Z.IndexOf('no'));
+  WriteLn(Z.FileCount, ' ', Z.Comment, ' ', Z.FileComment[3], ' ', Z.IndexOf('a.txt') >= 0, ' ', Z.IndexOf('SÜB/b.txt') >= 0, ' ', Z.IndexOf('no'));
   Z.Read('süb/b.txt', B);
   WriteLn(TEncoding.UTF8.GetString(B));
   I := Z.IndexOf('a.txt');

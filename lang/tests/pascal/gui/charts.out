@@ -3,7 +3,7 @@ E07D25 3072F4 TRUE
 beside each other: 0 5 10 15 20 January February March
 both are seen: TRUE TRUE
 TRUE
-on each other: 0 10 20 30 January February March
+on each other: 0 5 10 15 20 25 30 January February March
 as parts: 0 % 20 % 40 % 60 % 80 % 100 % January February March
 from 0 to 40: 0.0 20.0 40.0 January February March
 the second bar is as wide as it is drawn: TRUE

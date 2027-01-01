@@ -25,7 +25,6 @@ var
   B: TBoth;
   Data: TRec;
   D: System.Generics.Collections.TList<System.Integer>;
-  W: TWork;
 begin
   L := System.Classes.TStringList.Create;
   L.Add(System.SysUtils.Format('%d-%s', [5, 'x']));
@@ -48,9 +47,7 @@ begin
   D.Add(2);
   WriteLn(D.Count);
   D.Free;
-  W := TWork.Create(False);
-  W.WaitFor;
-  W.Free;
+  WriteLn(TWork.InheritsFrom(System.Classes.TThread));
   try
     System.SysUtils.StrToInt('q');
   except

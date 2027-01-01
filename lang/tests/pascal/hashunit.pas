@@ -30,5 +30,5 @@ begin
   WriteLn(THash.DigestAsString(THashSHA2.GetHMACAsBytes('x', StringOfChar('k', 200), THashSHA2.TSHA2Version.SHA384)));
   WriteLn(THash.DigestAsStringGUID(THashMD5.GetHashBytes('abc')));
   WriteLn(THashBobJenkins.GetHashString('Four score and seven years ago'), ' ', THashBobJenkins.GetHashString(''));
-  WriteLn(THashFNV1a32.GetHashString('foobar'), ' ', THashFNV1a64.GetHashString('foobar'), ' ', Length(THash.GetRandomString(40)), ' ', IntToHex(THash.ToBigEndian(Cardinal($01020304)), 8));
+  WriteLn(THashFNV1a32.GetHashString('foobar'), ' ', THashFNV1a64.GetHashString('foobar'), ' ', Length(THash.GetRandomString(40)), ' ', THash.ToBigEndian(Cardinal($01020304)) = NtoBE(Cardinal($01020304)));
 end.

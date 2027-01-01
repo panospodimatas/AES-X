@@ -246,14 +246,21 @@ int64_t np_io_local(int64_t ms, int32_t toutc)
     SystemTimeToFileTime(&l, &g);
     return i_ms(&g) + rest;
 #else
-    time_t t = (time_t)((ms - rest) / 1000);
+    int64_t secs = (ms - rest) / 1000, era = 0;
+    time_t t;
     struct tm g, l;
+    /* 32 bits end in 2038 (TOS): the same day 28 years on or back, as often as it takes (its summer time is the same) */
+    for (; sizeof(time_t) < 8 && secs + era < 86400; era += 10227 * 86400LL)
+        ;
+    for (; sizeof(time_t) < 8 && secs + era > 0x7fffffffLL - 2 * 86400; era -= 10227 * 86400LL)
+        ;
+    t = (time_t)(secs + era);
     g = *gmtime(&t);
     if (toutc)
     {
         l = g;
         l.tm_isdst = -1;
-        return (int64_t)mktime(&l) * 1000 + rest;
+        return ((int64_t)mktime(&l) - era) * 1000 + rest;
     }
     l = *localtime(&t);
     {

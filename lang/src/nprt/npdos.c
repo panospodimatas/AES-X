@@ -463,7 +463,8 @@ int32_t np_dos_fexpand(uint8_t *path, uint8_t *out)
     out[0] = 0;
     for (i = 0; i < np; i++)
     {
-        strcat((char *)out, "/");
+        if (i > 0 || buf[0] == '/')     /* (a web program run by node on Windows is in D:\\...) */
+            strcat((char *)out, "/");
         strncat((char *)out, parts[i], 1023 - strlen((char *)out));
     }
     if (np == 0)

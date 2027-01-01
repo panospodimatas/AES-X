@@ -1,5 +1,5 @@
 program tasks2;
-// not: web (a page has no threads)
+// not: web tos (a page has no threads; the Atari would work an hour)
 { System.Threading: many loops and tasks }
 uses SysUtils, Threading, SyncObjs, Diagnostics;
 function Work(N: Integer): Integer;

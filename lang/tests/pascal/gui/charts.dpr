@@ -44,11 +44,11 @@ begin
   MarkText := '<' + MarkText + '>';
 end;
 
-{ the axes' texts of a chart drawn 400 x 250 }
+{ the axes' texts of a chart drawn 400 x 450: so high that there are as many as there can be, in any system's font }
 procedure Draws(const Name: string);
 begin
   Texts.Clear;
-  Pic := C.TeeCreateBitmap(400, 250);
+  Pic := C.TeeCreateBitmap(400, 450);
   Write(Name, ':');
   for I := 0 to Texts.Count - 1 do
     Write(' ', Texts[I]);

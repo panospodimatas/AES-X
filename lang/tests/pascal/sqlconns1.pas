@@ -1,4 +1,5 @@
 program sqlconns1;
+// not: tos (SQLite, which it has too, is not built for the Atari)
 { SQLDB's connections to database servers, as far as they go without one: what kinds there are, a client
   library that isn't there, and the texts that servers' values come as }
 {$MODE DELPHI}
