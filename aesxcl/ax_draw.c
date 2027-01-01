@@ -75,6 +75,16 @@ static int nclips;
 static void apply(const short *c)
 {
     short p[4] = { c[0], c[1], (short)(c[0] + c[2] - 1), (short)(c[1] + c[3] - 1) };
+    if (c[2] <= 0 || c[3] <= 0) {
+        /* an empty one: its corners would be reversed, and the VDI sorts them, which opens the row or the column beside it
+           (a control wholly outside the rectangle being redrawn painted over its neighbour's edge). The VDI has no empty
+           clip: a pixel off the screen; on an Atari, whose VDI cuts that to the screen, the screen's first */
+#ifdef __MINT__
+        p[0] = p[1] = p[2] = p[3] = 0;
+#else
+        p[0] = p[1] = p[2] = p[3] = -1;
+#endif
+    }
     vs_clip(ax_vh(), 1, p);
 }
 
