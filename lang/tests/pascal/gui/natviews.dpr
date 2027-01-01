@@ -1,5 +1,5 @@
 program natviews;
-{ inject: wait:900;nclickw:60,20;wait:200;nkey:27,0,4D00;wait:200;nkey:28,0,5000;wait:200;nclickw:60,85;wait:200;ntype:n;wait:200;nclickw:240,60;wait:200;nkey:28,0,5000;wait:150;nkey:20,0,3920;wait:200;nclickw:219,82;wait:200;nclickw:230,20;wait:200;nclickw:60,190;wait:200;nkey:23,0,4F00;wait:300;nkey:26,0,4800;wait:200;nclickw:260,200;wait:100;nkey:27,0,4D00;wait:200;wshot:natviews.png;close }
+{ inject: wait:900;nclickw:60,20;wait:200;nkey:27,0,4D00;wait:200;nkey:28,0,5000;wait:200;nclickw:60,85;wait:200;ntype:n;wait:200;nclickw:240,60;wait:200;nkey:28,0,5000;wait:150;nkey:20,0,3920;wait:200;nclickw:219,82;wait:200;nclickw:230,20;wait:200;nclickw:60,190;wait:200;nkey:23,0,4F00;wait:300;nkey:26,0,4800;wait:200;nclickw:260,200;wait:100;nkey:27,0,4D00;wait:200;close }
 { Windows's own tree views and list views (elsewhere AESXCL's) }
 
 uses

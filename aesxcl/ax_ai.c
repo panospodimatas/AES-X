@@ -514,7 +514,7 @@ static void describe(struct buf *b, const AxControl *c)
         key(b, "aes");                      /* the AES object it is */
         put(b, "{", 1);
         kint(b, "object", c->obj);
-        kstr(b, "type", aes_type(c->form->f->tree[c->obj].ob_type));
+        kstr(b, "type", ax_nat_blank(c) ? "G_BUTTON" : aes_type(c->form->f->tree[c->obj].ob_type));
         put(b, "}", 1);
     }
     if (c->rsc_obj >= 0 && c->kind != AX_FORM)

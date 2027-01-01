@@ -1,5 +1,5 @@
 program natbtns;
-{ inject: wait:1000;wshot:natbtns0.png;clickw:60,28;wait:200;clickw:60,70;wait:200;clickw:60,112;wait:200;clickw:30,162;wait:200;clickw:30,190;wait:100;clickw:30,190;wait:100;clickw:30,190;wait:200;clickw:250,62;wait:200;nkey:28,0,5000;wait:200;clickw:250,136;wait:200;clickw:262,232;wait:200;clickw:400,174;wait:200;key:1C0D;wait:200;clickw:400,205;wait:200;wshot:natbtns.png;close }
+{ inject: wait:1000;clickw:60,28;wait:200;clickw:60,70;wait:200;clickw:60,112;wait:200;clickw:30,162;wait:200;clickw:30,190;wait:100;clickw:30,190;wait:100;clickw:30,190;wait:200;clickw:250,62;wait:200;nkey:28,0,5000;wait:200;clickw:250,136;wait:200;clickw:262,232;wait:200;clickw:400,174;wait:200;key:1C0D;wait:200;clickw:400,205;wait:200;close }
 { Windows's own buttons, check boxes, radio buttons, group boxes and link label (elsewhere AESXCL's) }
 
 uses

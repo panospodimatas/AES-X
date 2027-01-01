@@ -1,5 +1,5 @@
 program natbars;
-{ inject: wait:1000;clickw:22,24;wait:200;clickw:126,24;wait:200;nclickw:180,160;wait:300;nkey:27,0,4D00;wait:200;nclickw:21,251;wait:200;nclickw:39,251;wait:300;clickw:150,309;wait:200;clickw:238,325;wait:200;clickw:377,104;wait:300;clickw:397,235;wait:300;nkey:27,0,4D00;wait:300;wshot:natbars.png;close }
+{ inject: wait:1000;clickw:22,24;wait:200;clickw:126,24;wait:200;nclickw:180,160;wait:300;nkey:27,0,4D00;wait:200;nclickw:21,251;wait:200;nclickw:39,251;wait:300;clickw:150,309;wait:200;clickw:238,325;wait:200;clickw:377,104;wait:300;clickw:397,235;wait:300;nkey:27,0,4D00;wait:300;close }
 { Windows's own tool bar, tabs, status bar, track bar, progress bar, up-down and scroll bar (elsewhere AESXCL's) }
 
 uses

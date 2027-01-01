@@ -1,5 +1,5 @@
 program natdates;
-{ inject: wait:900;nclickw:25,20;wait:200;ntype:7;wait:200;nkey:27,0,4D00;wait:150;ntype:3;nkey:27,0,4D00;wait:200;nkey:26,0,4800;wait:200;nclickw:25,50;wait:200;nkey:26,0,4800;wait:200;nkey:09,0,0F09;nkey:09,0,0F09;wait:200;nkey:27,0,4D00;wait:200;nkey:28,0,5000;wait:200;nclickw:330,100;wait:300;wshot:natdates.png;close }
+{ inject: wait:900;nclickw:25,20;wait:200;ntype:7;wait:200;nkey:27,0,4D00;wait:150;ntype:3;nkey:27,0,4D00;wait:200;nkey:26,0,4800;wait:200;nclickw:25,50;wait:200;nkey:26,0,4800;wait:200;nkey:09,0,0F09;nkey:09,0,0F09;wait:200;nkey:27,0,4D00;wait:200;nkey:28,0,5000;wait:200;nclickw:330,100;wait:300;close }
 { Windows's own date pickers and calendar (elsewhere AESXCL's) }
 
 uses

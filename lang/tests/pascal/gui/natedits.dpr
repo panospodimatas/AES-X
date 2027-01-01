@@ -1,5 +1,5 @@
 program natedits;
-{ inject: wait:900;nclickw:60,20;wait:200;ntype:Hello;wait:200;nkey:24,0,4700;ntype:>;wait:200;nkey:09,0,0F09;ntype:12a3;wait:200;nkey:5A,4,2C1A;wait:200;nclickw:60,130;wait:200;nkey:23,4,4F00;ntype:end;nkey:0D,0,1C0D;ntype:x;wait:300;nkey:41,4,1E01;wait:200;wshot:natedits.png;nkey:5A,4,2C1A;wait:200;clickw:300,20;type:Zed;wait:300;nkey:09,1,0F09;nkey:09,1,0F09;ntype:7;nchar:1F600;nchar:3B1;wait:300;close }
+{ inject: wait:900;nclickw:60,20;wait:200;ntype:Hello;wait:200;nkey:24,0,4700;ntype:>;wait:200;nkey:09,0,0F09;ntype:12a3;wait:200;nkey:5A,4,2C1A;wait:200;nclickw:60,130;wait:200;nkey:23,4,4F00;ntype:end;nkey:0D,0,1C0D;ntype:x;wait:300;nkey:41,4,1E01;wait:200;nkey:5A,4,2C1A;wait:200;clickw:300,20;type:Zed;wait:300;nkey:09,1,0F09;nkey:09,1,0F09;ntype:7;nchar:1F600;nchar:3B1;wait:300;close }
 { Windows's own edit fields and memos (elsewhere AESXCL's): typed into with the keys and the mouse; masks, NumbersOnly,
   CharCase, OnKeyPress and Undo as before }
 

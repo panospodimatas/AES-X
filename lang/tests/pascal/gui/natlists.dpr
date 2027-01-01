@@ -1,5 +1,5 @@
 program natlists;
-{ inject: wait:900;nclickw:40,30;wait:200;nkey:28,0,5000;wait:200;ntype:t;wait:200;nclickw:150,30;wait:150;nkey:28,0,5000;nkey:20,0,3920;wait:200;nclickw:290,30;wait:200;nclickw:262,30;wait:200;nkey:20,0,3920;wait:200;nclickw:40,150;wait:200;nkey:28,0,5000;nkey:0D,0,1C0D;wait:300;nkey:28,0,5000;wait:200;nclickw:190,150;wait:200;nkey:28,0,5000;wait:200;nkey:1B,0,011B;wait:200;nclickw:130,190;wait:100;ntype:th;wait:200;nkey:28,0,5000;wait:200;nkey:73,0,3E00;wait:200;nkey:28,0,5000;nkey:0D,0,1C0D;wait:300;wshot:natlists.png;close }
+{ inject: wait:900;nclickw:40,30;wait:200;nkey:28,0,5000;wait:200;ntype:t;wait:200;nclickw:150,30;wait:150;nkey:28,0,5000;nkey:20,0,3920;wait:200;nclickw:290,30;wait:200;nclickw:262,30;wait:200;nkey:20,0,3920;wait:200;nclickw:40,150;wait:200;nkey:28,0,5000;nkey:0D,0,1C0D;wait:300;nkey:28,0,5000;wait:200;nclickw:190,150;wait:200;nkey:28,0,5000;wait:200;nkey:1B,0,011B;wait:200;nclickw:130,190;wait:100;ntype:th;wait:200;nkey:28,0,5000;wait:200;nkey:73,0,3E00;wait:200;nkey:28,0,5000;nkey:0D,0,1C0D;wait:300;close }
 { Windows's own list boxes and combo boxes (elsewhere AESXCL's): chosen in with the mouse and the keys }
 
 uses

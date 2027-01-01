@@ -431,8 +431,16 @@ static int code_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
     return !(ks & (AX_SSCTRL | AX_SSALT)) && (key >> 8) != 0x01 && (key >> 8) != 0x0F;
 }
 
+/* the line ends new lines get: the text's first, else the system's */
+static int eol_of(const char *t)
+{
+    const char *nl = strchr(t, '\n');
+    return nl ? (nl > t && nl[-1] == '\r' ? SC_EOL_CRLF : SC_EOL_LF) : axc_eol();
+}
+
 static void code_set_text(AxControl *c, const char *s)
 {
+    S(SCI_SETEOLMODE, eol_of(s ? s : ""), 0);
     intptr_t ro = S(SCI_GETREADONLY, 0, 0);
     S(SCI_SETREADONLY, 0, 0);               /* (read only for the user, not for the program) */
     S(SCI_SETTEXT, 0, s);
@@ -790,11 +798,8 @@ int ax_code_load_file(AxControl *c, const char *path)
     size_t got = fread(t, 1, (size_t)(n < 0 ? 0 : n), f);
     fclose(f);
     t[got] = 0;
-    /* the line ends new lines get: the file's first, else the system's */
-    const char *nl = strchr(t, '\n');
-    int eol = nl ? (nl > t && nl[-1] == '\r' ? SC_EOL_CRLF : SC_EOL_LF) : axc_eol();
     ax_code_set_language(c, ax_code_language_of(path));
-    S(SCI_SETEOLMODE, eol, 0);
+    S(SCI_SETEOLMODE, eol_of(t), 0);
     S(SCI_SETREADONLY, 0, 0);
     S(SCI_CLEARALL, 0, 0);
     S(SCI_APPENDTEXT, got, t);

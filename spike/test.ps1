@@ -55,7 +55,7 @@ if (Test-Ran 'popup-file-scrap') {
 # shortcut), a check box that disables a group, a modal form (Return: OK), Escape (the cancel button)
 Invoke-Case 'form-keys' 'wait:1000;shot:t-form1.png;type:World;key:0F09;type:abc;clickw:36,194;clickw:226,134;wait:200;clickw:226,134;key:2368,8;clickw:226,162;wait:300;clickw:36,170;wait:300;shot:t-form1b.png;clickw:161,302;wait:800;shot:t-form2.png;type:Modal;key:1C0D;wait:500;key:011B' @(
     'enter: Edit1', 'change: Edit1 "World"', 'change: Edit2 3 characters', 'click: RadioButton3 checked 1',
-    'click: CheckBox1 state 1', 'click: CheckBox1 state 2', 'click: ButtonHello -> "Hello, World (large, maybe bold)"',
+    'click: CheckBox1 state 2', 'click: CheckBox1 state 1', 'click: ButtonHello -> "Hello, World (large, bold)"',
     'click: CheckBox2 -> GroupBox1 enabled 0', 'modal: 1 "Modal"', 'change: Edit1 "Modal"', 'click: ButtonClose',
     'closequery', 'ended: Edit1 "Modal"') 'form1.exe'
 # the edit field's keys: End, typing, Ctrl+A, Ctrl+C (the clipboard), Ctrl+V; the form grown: Anchors move the
@@ -70,6 +70,8 @@ $clip2 = Get-Clipboard -Raw -ErrorAction SilentlyContinue
 # list (opened, Down, Return), the editable combo box (typed, Down), the scroll bar (its arrow, its track), the
 # memo (Ctrl+End, typed, Return and a character: the VCL counts no empty last line), the pop-up menu on the right button, the main menu (an item, a submenu's item
 # as the shell numbers it), the shortcuts (Ctrl+N, F1, Ctrl+Q)
+# (the drop-down lists AESXCL draws, as it does everywhere else: Windows's own take no key of the AES)
+$env:AESXCL_DRAWN = '1'
 Invoke-Case 'lists-menus' 'wait:1300;shot:t-lists.png;clickw:60,22;key:5000;key:5000;key:4F00;clickw:199,22;clickw:450,27;wait:400;key:5000;key:1C0D;wait:300;clickw:400,63;type:Fo;key:5000;clickw:530,100;wait:200;clickw:460,100;wait:200;clickw:100,200;key:4F00,4;type:!;key:1C0D;type:x;pick:0;rclickw:90,60;wait:600;menu:7;wait:200;menu:30;wait:200;key:310E,4;key:3B00;wait:200;key:1011,4' @(
     'timer: tick 3', 'list: index 0 "Kiwi"', 'list: index 2 "Banana"', 'list: index 9 "Lemon"', 'check: 0 1',
     'combo1: 1 "Green"', 'combo2: "Fo" index -1', 'combo2: "One" index 0', 'scroll: 1', 'scroll: 11',
@@ -83,6 +85,11 @@ Invoke-Case 'combo-press' 'wait:1300;clickw:450,27;wait:300;key:011B;wait:300;ke
 # Return clicks the default button (OK) and Escape the cancel one (Close), as in a TEdit
 Invoke-Case 'combo-keys' 'wait:1300;clickw:400,63;key:3E00;wait:400;key:5000;key:1C0D;wait:300;key:1C0D;wait:300;key:011B' @(
     'combo2: "Two" index 1', 'ok: click 1', 'ended: 10 items, memo 20 lines') 'lists.exe' $null @('ok: click 2')
+Remove-Item Env:AESXCL_DRAWN
+# the same with Windows's own lists: opened by a click, Down, Return; typed, F4, Down; Return in the list takes the item
+# only, the next clicks OK
+Invoke-Case 'combo-native' 'wait:1300;clickw:450,27;wait:400;nkey:28,0,5000;nkey:0D,0,1C0D;wait:300;nkey:73,0,3E00;wait:300;nkey:28,0,5000;nkey:0D,0,1C0D;wait:300;clickw:400,63;wait:200;ntype:Fo;wait:200;nkey:73,0,3E00;wait:300;nkey:28,0,5000;nkey:28,0,5000;nkey:0D,0,1C0D;wait:300;nkey:0D,0,1C0D;wait:300;nkey:1B,0,011B' @(
+    'combo1: 0 "Red"', 'combo1: 1 "Green"', 'combo2: "Two" index 1', 'ok: click 1', 'ended: 10 items, memo 20 lines') 'lists.exe' $null @('ok: click 2')
 
 # The AI view: form1.exe -ai drives the form by names alone (ax_act_json) and describes it (ax_describe); a
 # password's text never appears; a disabled group's radio refuses; an unknown control is an error
@@ -149,11 +156,14 @@ Invoke-Case 'paint-box' 'wait:1000;downw:60,60;wait:100;movew:100,90;wait:200;mo
 # time picker (Down), the colour box (dropped, Down, Return), Windows's Open, Colour and message dialogs
 # (answered by file:, dlg:), Windows's find dialog (filled, Find Next, Cancel: find:), the input query, the action (Ctrl+S while
 # disabled does nothing; enabled by its OnUpdate once the box is ticked: Ctrl+S, then its button)
+# (the picker AESXCL draws: where its parts are; Windows's own: lang\tests\pascal\gui\natdates)
+$env:AESXCL_DRAWN = '1'
 Invoke-Case 'dates-dialogs' 'wait:1200;clickw:158,65;key:4D00;key:5100;clickw:275,19;key:4800;key:4D00;type:05;clickw:275,51;key:5000;clickw:330,83;wait:400;key:5000;key:1C0D;wait:300;file:win.ini;clickw:295,121;wait:2500;dlg:1;clickw:375,121;wait:1500;dlg:6;clickw:375,153;wait:1500;clickw:295,153;wait:600;find:1152,needle;find:1;wait:300;find:2;wait:300;clickw:295,185;wait:600;type:Mentor;key:1C0D;wait:400;key:1F13,4;clickw:432,182;wait:400;key:1F13,4;clickw:464,153;wait:300;close' @(
     'calendar: 2026-12-04', 'calendar: 2026-12-05', 'calendar: 2027-01-05', 'picker: 2027-12-03', 'picker: 2027-05-03',
     'time: 13:30:00', 'color: #800000 Maroon', 'open: C:\Windows\win.ini (filter 1)', 'colordlg: 1 #FF0000',
     'message: 6', 'find: needle 1', 'input: 1 "Mentor"', 'action: save 1', 'action: save 2',
     'ended: calendar 2027-01-05, time 13:30, colour Maroon, saves 2') 'dates.exe' $null @('action: save 3')
+Remove-Item Env:AESXCL_DRAWN
 # A6a: canvas.exe -- a bitmap's pixels by TCanvas's rules (lines, shapes, pen and copy modes, alpha, a gradient, a
 # clip, a PNG saved and read, text measured, wrapped and clipped), an image's canvas, a paint box and a draw grid's
 # cells painted (Done prints whether they were)
