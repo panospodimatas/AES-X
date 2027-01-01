@@ -25,7 +25,9 @@ int ax_native_controls(int on)
 static int kind_of(const AxControl *c)
 {
     switch (c->kind) {
-    case AX_EDIT: case AX_MEMO: return AXN_EDIT;
+    case AX_EDIT: if (c->hot) return AXN_HOTKEY;
+        /* fall through */
+    case AX_MEMO: return AXN_EDIT;
     case AX_LISTBOX: case AX_CHECKLISTBOX: return AXN_LIST;
     case AX_COMBOBOX: case AX_COLORBOX: return AXN_COMBO;
     case AX_TREEVIEW: return AXN_TREE;

@@ -429,6 +429,7 @@ uint32_t ax_item_color(const AxControl *c, int i);          /* AX_CLNONE: the th
 
 enum { AX_CSDROPDOWN, AX_CSSIMPLE, AX_CSDROPDOWNLIST, AX_CSOWNERDRAWFIXED, AX_CSOWNERDRAWVARIABLE };    /* TComboBoxStyle (csSimple shows as csDropDown) */
 void ax_set_style(AxControl *c, int style);
+void ax_set_items_own(AxControl *c, int on);   /* a combo box of any Style: its list (and field, if not typed in) by OnDrawItem */
 int ax_style(const AxControl *c);
 void ax_set_drop_down_count(AxControl *c, int n);
 void ax_set_dropped_down(AxControl *c, int on);
@@ -638,6 +639,11 @@ void ax_set_section_width(AxControl *c, int i, int width);
 void ax_set_section_text(AxControl *c, int i, const char *text);  /* a section's, a column's Caption */
 void ax_set_section_alignment(AxControl *c, int i, int align);    /* a column's Alignment (AX_TA*): its cells too */
 void ax_set_section_sort(AxControl *c, int i, int dir);   /* its header's arrow: 1 up (ascending), -1 down, 0 none */
+void ax_set_section_limits(AxControl *c, int i, int min, int max);        /* (A13) as narrow, as wide as it may be; max 0: any */
+void ax_set_section_click(AxControl *c, int i, int on);   /* 0: a click of it is none */
+void ax_set_section_image(AxControl *c, int i, int image);     /* a header's: a picture of its Images; -1 none */
+enum { AX_SHMIN, AX_SHMAX, AX_SHIMAGE, AX_SHCLICK };
+int ax_section_has(const AxControl *c, int i, int what);  /* those three's: AX_SH* */
 int ax_section_width(const AxControl *c, int i);
 int ax_section_alignment(const AxControl *c, int i);
 /* a data bar (TDataControl, VB6's Data; ax_create_component makes it): the button its OnClick is for, 0 none */
@@ -1351,6 +1357,45 @@ void ax_layout_cell(AxControl *layout, int col, int row, int halign, int valign,
 void ax_layout_col(AxControl *layout, int col, int width, int margin, double expand);   /* width 0: natural */
 void ax_layout_row(AxControl *layout, int row, int height, int margin, double expand);
 void ax_layout_margins(AxControl *layout, int top, int right, int bottom, int left);
+
+/* A hot key field (A13; THotKey): an edit field that keeps the keys pressed in it as a shortcut: a virtual key and AX_SC*,
+ * 0 none (Backspace, Delete, Space alone); OnChange as the user changes it.  BAD: with which shifts alone a key is none
+ * (1 << 0 none of them, 1 << 1 Shift, 1 << 2 Ctrl, 1 << 3 Shift and Ctrl, 1 << 4 Alt ...), INSTEAD: what it gets then
+ * (AX_SC*; as it is made: a key alone or with Shift gets Alt). */
+#define AX_SCSHIFT  0x2000
+#define AX_SCCTRL   0x4000
+#define AX_SCALT    0x8000
+enum { AX_HKNONE = 1, AX_HKSHIFT = 2, AX_HKCTRL = 4, AX_HKSHIFTCTRL = 8, AX_HKALT = 16, AX_HKSHIFTALT = 32, AX_HKCTRLALT = 64,
+       AX_HKSHIFTCTRLALT = 128 };
+void ax_hot_key_field(AxControl *edit);
+int ax_is_hot_key_field(const AxControl *c);
+int ax_hot_key(const AxControl *c);
+void ax_set_hot_key(AxControl *c, int key);
+void ax_set_hot_key_rules(AxControl *c, int bad, int instead);
+int ax_key_vk(uint16_t key);                /* a key as OnKeyDown has it (GEM's) as a virtual key (VK_*); 0 none */
+
+/* A panel that places what is in it (A13), as the VCL's.  A flow panel (TFlowPanel): its controls one after the other, in
+ * their order (ax_set_child_index), a new line where there is no room (wrap); style: AX_FS*, < 0 a plain panel again.  A
+ * grid panel (TGridPanel): columns and rows of a fixed size (AX_GSABSOLUTE), of a part of what the others leave
+ * (AX_GSPERCENT: each its value of their values' sum) or as large as the largest in them (AX_GSAUTO).  A control that comes
+ * to it gets the next free cell (none: a row more, or a column, or it stays where it was: AX_EM*); in its cell it is as
+ * its Align (client: all of it) or its Anchors say (left and right: as wide; none: centred).  Their margins count
+ * (AlignWithMargins). */
+enum { AX_FSLEFTRIGHTTOPBOTTOM, AX_FSRIGHTLEFTTOPBOTTOM, AX_FSLEFTRIGHTBOTTOMTOP, AX_FSRIGHTLEFTBOTTOMTOP,
+       AX_FSTOPBOTTOMLEFTRIGHT, AX_FSBOTTOMTOPLEFTRIGHT, AX_FSTOPBOTTOMRIGHTLEFT, AX_FSBOTTOMTOPRIGHTLEFT };
+enum { AX_GSABSOLUTE, AX_GSPERCENT, AX_GSAUTO };
+enum { AX_EMADDROWS, AX_EMADDCOLUMNS, AX_EMFIXEDSIZE };
+void ax_set_flow(AxControl *panel, int style, int wrap);
+void ax_set_grid_panel(AxControl *panel, int cols, int rows);
+void ax_set_grid_panel_expand(AxControl *panel, int style);
+int ax_grid_panel_count(const AxControl *panel, int row);                       /* its columns (row 0), its rows (1) */
+void ax_grid_panel_line(AxControl *panel, int row, int i, int style, double value);     /* column i (row 0), row i (1) */
+void ax_grid_panel_put(AxControl *panel, AxControl *c, int col, int row, int colspan, int rowspan);     /* col < 0: in none */
+int ax_grid_panel_where(const AxControl *panel, const AxControl *c, int *col, int *row, int *colspan, int *rowspan);
+AxControl *ax_grid_panel_at(const AxControl *panel, int col, int row);
+int ax_grid_panel_cell(AxControl *panel, int col, int row, int *x1, int *y1, int *x2, int *y2);        /* where it is */
+int ax_child_index(const AxControl *c);     /* a control's place among its parent's controls */
+void ax_set_child_index(AxControl *c, int index);
 void ax_layout_natural(AxControl *layout, int *width, int *height);   /* its cells' area (inside a group's frame) */
 
 /* ---- forms in Delphi's text form format (A4): AESBuilder's .xfm, Delphi's and C++Builder's text .dfm -------------

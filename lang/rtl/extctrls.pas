@@ -10,7 +10,8 @@ unit ExtCtrls;
   Images); a link label's Caption has links in it (<a href="...">...</a>), OnLinkClick
   when one is clicked. A tray icon is Windows' alone: elsewhere there is none, and it
   is quiet. An image shows its Picture; its Canvas draws on the picture's bitmap (give
-  the bitmap a size first, or load it from a file). }
+  the bitmap a size first, or load it from a file). A flow panel and a grid panel place
+  what is in them (extpanels.inc). }
 
 { Delphi's mode, whatever the program's }
 {$MODE DELPHI}
@@ -18,7 +19,7 @@ unit ExtCtrls;
 interface
 
 uses
-  Classes, Graphics, Controls, StdCtrls, Menus;
+  SysUtils, Classes, Types, Graphics, Controls, StdCtrls, Menus;
 
 type
   TPanelBevel = TBevelCut;
@@ -358,10 +359,9 @@ type
   TTrayIcon = class(TCustomTrayIcon)
   end;
 
-implementation
+{$I extpanels.inc}
 
-uses
-  Types;
+implementation
 
 const
   { gxpgui.h's NPG_E_, aesxcl.h's AX_EB and AX_TR }
@@ -1199,5 +1199,7 @@ begin
         FOnBalloonClick(Self);
   end;
 end;
+
+{$I extpanels_imp.inc}
 
 end.

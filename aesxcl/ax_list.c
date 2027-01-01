@@ -1085,6 +1085,15 @@ void ax_set_style(AxControl *c, int style)
     }
 }
 
+void ax_set_items_own(AxControl *c, int on)
+{
+    if (ld(c) && c->kind == AX_COMBOBOX) {
+        ax_more_put(c, AM_OWNERDRAW, on ? 1 : 0);
+        ax_nat_stale(c);
+        ax_invalidate(c);
+    }
+}
+
 int ax_drop_down_count(const AxControl *c)
 {
     struct listdata *d = ld(c);

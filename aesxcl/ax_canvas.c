@@ -672,7 +672,9 @@ static void text_line(AxCanvas *cv, const Target *g, int x, int y, const char *s
         o->points = 1, o->scale = pts, o->fstyle = cv->fontstyle;
         return;
     }
-    unsigned char *cov = ax_text_coverage(name, pts, cv->fontstyle, s, &w, &h);
+    uint32_t ink = rgb(cv->fontcolor);
+    int dark = ((ink >> 16 & 255) * 30 + (ink >> 8 & 255) * 59 + (ink & 255) * 11) / 100 < 128 ? AX_TEXTDARK : 0;
+    unsigned char *cov = ax_text_coverage(name, pts, cv->fontstyle | dark, s, &w, &h);
     if (brush && cv->brushstyle != AX_BSCLEAR)
         for (int yy = 0; yy < h; yy++)
             span(g, x, x + w - 1, y + yy, rgb(cv->brushcolor));

@@ -1,0 +1,15 @@
+One 110,0 90x25; Two 17,3 90x25; Three 150,31 50x25
+2x2 3
+Name1 10,6 40x17; Text1 63,3 134x23; Wide 0,29 200x131
+Name 0..100 60 150 0 TRUE 1
+Size 100..180 0 10000 1 TRUE -1
+Kind 180..270 0 10000 0 FALSE -1
+150 95
+3 New Size TRUE
+Ctrl+S Ctrl + S TRUE TRUE
+Shift + Alt + F5
+None 0
+3 3 Green 2 0 2
+1 Dark green
+5 5 White 1
+Dark green 4

@@ -10,6 +10,9 @@
 /* the text's size (its line's height when empty) and the font's ascent, in pixels */
 void ax_text_extent(const char *font, double points, int style, const char *text, int *w, int *h, int *ascent);
 
+/* with the style, for the coverage: the text's colour is a dark one (Windows smooths it another way) */
+#define AX_TEXTDARK 0x100
+
 /* the text drawn: its coverage, 0..255 a pixel, w x h (malloc'd; NULL when empty) */
 unsigned char *ax_text_coverage(const char *font, double points, int style, const char *text, int *w, int *h);
 

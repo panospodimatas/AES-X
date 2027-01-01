@@ -409,6 +409,17 @@ too (`NM_CUSTOMDRAW`). gxPascal's `TListView` and `TTreeView`: a click on the ro
 it is drawn; its `PaintImages` is not looked at) and, with `OwnerDraw`, `OnDrawItem`: what such a handler changes of the
 Canvas's `Font.Color`, `Font.Style` and `Brush.Color` is the item's look. Tests: `gui\viewitems`, `gui\viewedit`, `gui\viewdraw`.
 
+Layout and small controls, done 2027-01-01, in AESXCL (`ax_flow.c`: `ax_set_flow`, `ax_set_grid_panel`, `ax_grid_panel_line`,
+`ax_grid_panel_put`, `ax_grid_panel_cell`, `ax_set_child_index`; `ax_hotkey.c`: `ax_hot_key_field`, `ax_hot_key`,
+`ax_set_hot_key_rules`, Windows's own hot key control there; `ax_set_section_limits`, `ax_set_section_click`,
+`ax_set_section_image`). gxPascal, ExtCtrls: `TFlowPanel` (`FlowStyle`, `AutoWrap`, `GetControlIndex`, `SetControlIndex`,
+`AlignWithMargins` looked at) and `TGridPanel` (`ColumnCollection`, `RowCollection` with `ssAbsolute`, `ssPercent` and `ssAuto`,
+`ControlCollection` with spans, `ExpandStyle`, `CellRect`). ComCtrls: `THeaderControl.Sections` (`MinWidth`, `MaxWidth`,
+`AllowClick`, `ImageIndex`), `Images`, `OnSectionClick`, `OnSectionResize`; `THotKey`; `TComboBoxEx` with `ItemsEx` and `Images`.
+A list view's columns keep to their `MinWidth` and `MaxWidth`. Not there: a panel's `AutoSize`, `OnSectionTrack`, a section the
+program draws, the picture in the field of a `csExDropDown` the user types in. Tests: `gui\panels`, `gui\smallform`,
+`gui\smallwin`.
+
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what
 changed.

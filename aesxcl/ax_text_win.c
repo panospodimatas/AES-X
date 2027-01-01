@@ -1,5 +1,5 @@
-/* AESXCL (A6a): a canvas's text on Windows -- GDI's fonts, the text drawn white on black in a 32-bit DIB (smoothed),
- * its green the coverage ax_canvas.c blends the font's colour with.  Points as pixels at 96 dpi.  The last font
+/* AESXCL (A6a): a canvas's text on Windows -- GDI's fonts, the text drawn white on black (a dark one black on white:
+ * GDI's strokes are thicker in white) in a 32-bit DIB (smoothed), its green the coverage ax_canvas.c blends the font's colour with.  Points as pixels at 96 dpi.  The last font
  * asked for is kept (wrapping text measures it word by word).
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -79,6 +79,8 @@ void ax_text_extent(const char *font, double points, int style, const char *text
 
 unsigned char *ax_text_coverage(const char *font, double points, int style, const char *text, int *w, int *h)
 {
+    int dark = (style & AX_TEXTDARK) != 0;
+    style &= ~AX_TEXTDARK;
     ax_text_extent(font, points, style, text, w, h, NULL);
     if (*w <= 0 || *h <= 0)
         return NULL;
@@ -93,9 +95,9 @@ unsigned char *ax_text_coverage(const char *font, double points, int style, cons
     if (!bmp)
         return NULL;
     HGDIOBJ old = SelectObject(dc, bmp);
-    memset(bits, 0, (size_t)*w * (size_t)*h * 4);
+    memset(bits, dark ? 255 : 0, (size_t)*w * (size_t)*h * 4);
     SetBkMode(dc, TRANSPARENT);
-    SetTextColor(dc, RGB(255, 255, 255));
+    SetTextColor(dc, dark ? RGB(0, 0, 0) : RGB(255, 255, 255));
     int n;
     wchar_t *t = wide(text, &n);
     TextOutW(dc, 0, 0, t, n);
@@ -104,7 +106,7 @@ unsigned char *ax_text_coverage(const char *font, double points, int style, cons
     unsigned char *cov = malloc((size_t)*w * (size_t)*h);
     const uint32_t *p = bits;
     for (size_t i = 0; i < (size_t)*w * (size_t)*h; i++)
-        cov[i] = (unsigned char)(p[i] >> 8);
+        cov[i] = (unsigned char)(dark ? 255 - (p[i] >> 8 & 255) : p[i] >> 8);
     SelectObject(dc, old);
     DeleteObject(bmp);
     return cov;

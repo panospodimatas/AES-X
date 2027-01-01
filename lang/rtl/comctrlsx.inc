@@ -326,6 +326,8 @@
     procedure SetCaption(const Value: string);
     procedure SetWidth(Value: Integer);
     procedure SetAlignment(Value: TAlignment);
+    procedure SetMinWidth(Value: Integer);
+    procedure SetMaxWidth(Value: Integer);
   protected
     function GetDisplayName: string; override;
   public
@@ -335,9 +337,10 @@
     { ColumnTextWidth (-1): its widest cell's; ColumnHeaderWidth (-2): its Caption's too }
     property Width: Integer read FWidth write SetWidth;
     property Alignment: TAlignment read FAlignment write SetAlignment;
+    { as narrow, as wide as the user may drag it (MaxWidth 0: any) }
+    property MinWidth: Integer read FMinWidth write SetMinWidth;
+    property MaxWidth: Integer read FMaxWidth write SetMaxWidth;
     { kept }
-    property MinWidth: Integer read FMinWidth write FMinWidth;
-    property MaxWidth: Integer read FMaxWidth write FMaxWidth;
     property AutoSize: Boolean read FAutoSize write FAutoSize;
     property ImageIndex: Integer read FImageIndex write FImageIndex;
     property Tag: PtrInt read FTag write FTag;

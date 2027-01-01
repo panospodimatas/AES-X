@@ -59,7 +59,7 @@ short axg_window(AxControl *c);             /* the AES window it is in */
 /* ---- ax_native_win.c ---- */
 enum { AXN_EDIT = 1, AXN_LIST, AXN_COMBO, AXN_TREE, AXN_VIEWLIST, AXN_HEADER,
        AXN_CALENDAR, AXN_PICKER, AXN_TABS, AXN_STATUS, AXN_TOOLBAR, AXN_PROGRESS, AXN_TRACK, AXN_UPDOWN, AXN_SCROLL,
-       AXN_BUTTON, AXN_CHECK, AXN_RADIO, AXN_GROUP, AXN_LINK };   /* the controls: an edit field's and
+       AXN_BUTTON, AXN_CHECK, AXN_RADIO, AXN_GROUP, AXN_LINK, AXN_HOTKEY };   /* the controls: an edit field's and
                                                a memo's, a list box's, a combo box's, a tree view's, a list view's, a header's */
 struct ax_nat *axn_new(AxControl *c, int what, short whandle);   /* NULL: its window is not there */
 void axn_free(struct ax_nat *n);
@@ -132,11 +132,13 @@ void axg_date_told(AxControl *c, int date, int last, int time, int unchecked);  
 int axn_key(struct ax_nat *n, unsigned vk, unsigned ch, int ks);    /* a key of the component's: the control does it */
 
 /* a header's section, a list view's column */
-struct nat_col { const char *text; int width, align /* 0 left, 1 right, 2 the middle */, sort; };
+struct nat_col { const char *text; int width, align /* 0 left, 1 right, 2 the middle */, sort, image; };
 void ax_view_facts(AxControl *c, struct nat_facts *f);
 void ax_tree_top(AxControl *c, int top);
 int axg_columns(AxControl *c);
 void axg_column(AxControl *c, int i, struct nat_col *col);
+int axg_column_fit(AxControl *c, int i, int width);         /* the width it may have */
+int axg_column_quiet(AxControl *c, int i);                  /* it is not clicked */
 void axg_column_told(AxControl *c, int i, int width);       /* the user's: its width (-1 clicked) */
 /* a list view's row: its text (SUB 0) or a sub-item; the picture, the colour, the box */
 struct nat_cell { const char *text; int image, checked; long ink; };

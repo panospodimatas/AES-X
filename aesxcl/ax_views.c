@@ -19,13 +19,22 @@ struct sections {
     struct ax_strings text;
     int *width;
     signed char *align, *sort;      /* each one's Alignment (AX_TA*); its arrow: 1 up, -1 down, 0 none */
+    struct section_more { int min, max, image; char quiet; } *more;     /* max 0: none; image +1; quiet: no click */
+    AxControl *images;                      /* whose pictures they have (as it is drawn) */
     int clicked, pressed, sizing, size_x0, size_w0;
 };
+
+static int section_fit(const struct sections *s, int i, int w)
+{
+    const struct section_more *m = &s->more[i];
+    w = m->max > 0 && w > m->max ? m->max : w;
+    return w < m->min ? m->min : w;
+}
 
 static void sections_free(struct sections *s)
 {
     ax_strings_clear(&s->text);
-    free(s->text.s), free(s->text.fl), free(s->text.obj), free(s->width), free(s->align), free(s->sort);
+    free(s->text.s), free(s->text.fl), free(s->text.obj), free(s->width), free(s->align), free(s->sort), free(s->more);
 }
 
 static int sections_add(struct sections *s, int i, const char *t, int w)
@@ -34,6 +43,9 @@ static int sections_add(struct sections *s, int i, const char *t, int w)
     s->width = realloc(s->width, (size_t)s->text.n * sizeof(int));
     s->align = realloc(s->align, (size_t)s->text.n);
     s->sort = realloc(s->sort, (size_t)s->text.n);
+    s->more = realloc(s->more, (size_t)s->text.n * sizeof(*s->more));
+    memmove(&s->more[i + 1], &s->more[i], (size_t)(s->text.n - 1 - i) * sizeof(*s->more));
+    memset(&s->more[i], 0, sizeof(*s->more));
     memmove(&s->width[i + 1], &s->width[i], (size_t)(s->text.n - 1 - i) * sizeof(int));
     memmove(&s->align[i + 1], &s->align[i], (size_t)(s->text.n - 1 - i));
     memmove(&s->sort[i + 1], &s->sort[i], (size_t)(s->text.n - 1 - i));
@@ -73,8 +85,17 @@ static void sections_draw(const struct sections *s, short x, short y, short w, s
             ax_clip_pop();
             room = (short)(room - aw - 4);
         }
-        ax_clip_push((short)(sx + 6), y, room, h);
-        ax_draw_text_in((short)(sx + 6), y, room, h, s->text.s[i], ink, s->align[i]);
+        short tx = (short)(sx + 6);
+        if (s->images && s->more[i].image > 0) {        /* its picture, before its text */
+            int iw, ih;
+            ax_images_size(s->images, &iw, &ih);
+            ax_clip_push(tx, y, room, h);
+            ax_images_draw(s->images, s->more[i].image - 1, tx, (short)(y + (h - ih) / 2), dis);
+            ax_clip_pop();
+            tx = (short)(tx + iw + 4), room = (short)(room - iw - 4);
+        }
+        ax_clip_push(tx, y, room, h);
+        ax_draw_text_in(tx, y, room, h, s->text.s[i], ink, s->align[i]);
         ax_clip_pop();
         sx = (short)(sx + sw);
     }
@@ -108,13 +129,13 @@ static int sections_mouse(AxControl *c, struct sections *s, int ev, int x, int x
             s->sizing = edge + 1, s->size_x0 = x, s->size_w0 = s->width[edge];
             return 0;
         }
-        s->pressed = i;
-        return i >= 0;
+        s->pressed = i >= 0 && s->more[i].quiet ? -1 : i;
+        return s->pressed >= 0;
     }
     if (ev == AXM_HOLD) {
         if (s->sizing) {
             int w = s->size_w0 + (x - s->size_x0);
-            s->width[s->sizing - 1] = w < 8 ? 8 : w;
+            s->width[s->sizing - 1] = section_fit(s, s->sizing - 1, w < 8 ? 8 : w);
             return 1;
         }
         return 0;
@@ -154,6 +175,7 @@ static void hc_fini(AxControl *c)
 
 static void hc_draw(AxControl *c, short x, short y, short w, short h)
 {
+    ((struct sections *)c->ud)->images = c->images;
     sections_draw(c->ud, x, y, w, h, 0, !ax_effectively_enabled(c));
 }
 
@@ -709,6 +731,7 @@ void ax_sections_delete(AxControl *c, int i)
     memmove(&s->width[i], &s->width[i + 1], (size_t)(s->text.n - i) * sizeof(int));
     memmove(&s->align[i], &s->align[i + 1], (size_t)(s->text.n - i));
     memmove(&s->sort[i], &s->sort[i + 1], (size_t)(s->text.n - i));
+    memmove(&s->more[i], &s->more[i + 1], (size_t)(s->text.n - i) * sizeof(*s->more));
     s->clicked = -1;
     ax_invalidate(c);
 }
@@ -723,7 +746,7 @@ void ax_sections_clear(AxControl *c)
         return;
     sections_free(s);
     memset(&s->text, 0, sizeof(s->text));
-    s->width = NULL, s->align = s->sort = NULL;
+    s->width = NULL, s->align = s->sort = NULL, s->more = NULL;
     s->clicked = -1;
     ax_invalidate(c);
 }
@@ -739,7 +762,7 @@ void ax_set_section_width(AxControl *c, int i, int w)
 {
     struct sections *s = sections_of(c);
     if (s && i >= 0 && i < s->text.n) {
-        s->width[i] = w;
+        s->width[i] = section_fit(s, i, w);
         ax_invalidate(c);
     }
 }
@@ -770,6 +793,40 @@ void ax_set_section_sort(AxControl *c, int i, int dir)
         s->sort[i] = (signed char)(dir > 0 ? 1 : dir < 0 ? -1 : 0);
         ax_invalidate(c);
     }
+}
+
+void ax_set_section_limits(AxControl *c, int i, int min, int max)
+{
+    struct sections *s = sections_of(c);
+    if (s && i >= 0 && i < s->text.n) {
+        s->more[i].min = min, s->more[i].max = max;
+        s->width[i] = section_fit(s, i, s->width[i]);
+        ax_invalidate(c);
+    }
+}
+
+void ax_set_section_click(AxControl *c, int i, int on)
+{
+    struct sections *s = sections_of(c);
+    if (s && i >= 0 && i < s->text.n)
+        s->more[i].quiet = !on;
+}
+
+void ax_set_section_image(AxControl *c, int i, int image)
+{
+    struct sections *s = sections_of(c);
+    if (s && i >= 0 && i < s->text.n) {
+        s->more[i].image = image < 0 ? 0 : image + 1;
+        ax_invalidate(c);
+    }
+}
+
+int ax_section_has(const AxControl *c, int i, int what)
+{
+    struct sections *s = sections_of(c);
+    if (!s || i < 0 || i >= s->text.n)
+        return what == AX_SHIMAGE ? -1 : 0;
+    return what == AX_SHMIN ? s->more[i].min : what == AX_SHMAX ? s->more[i].max : what == AX_SHIMAGE ? s->more[i].image - 1 : !s->more[i].quiet;
 }
 
 int ax_section_alignment(const AxControl *c, int i)
@@ -1642,11 +1699,24 @@ void axg_column(AxControl *c, int i, struct nat_col *col)
 {
     struct sections *s = sections_of(c);
     memset(col, 0, sizeof(*col));
-    col->text = "", col->width = c->width - 4 - ax_sb_size();
+    col->text = "", col->width = c->width - 4 - ax_sb_size(), col->image = -1;
     if (i < 0 || i >= s->text.n)
         return;
     col->text = s->text.s[i], col->width = s->width[i], col->sort = s->sort[i];
     col->align = s->align[i] == AX_TARIGHTJUSTIFY ? 1 : s->align[i] == AX_TACENTER ? 2 : 0;
+    col->image = c->kind == AX_HEADERCONTROL && c->images ? s->more[i].image - 1 : -1;
+}
+
+int axg_column_fit(AxControl *c, int i, int width)
+{
+    struct sections *s = sections_of(c);
+    return i >= 0 && i < s->text.n ? section_fit(s, i, width) : width;
+}
+
+int axg_column_quiet(AxControl *c, int i)
+{
+    struct sections *s = sections_of(c);
+    return i >= 0 && i < s->text.n && s->more[i].quiet;
 }
 
 void axg_column_told(AxControl *c, int i, int width)

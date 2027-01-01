@@ -111,7 +111,7 @@ static void collection(AxControl *c, const XfmObj *o, const char *prop, const ch
         return;
     }
     char cap[256] = "";
-    int width = 0, align = 0, bevel = 1, own = 0;
+    int width = 0, align = 0, bevel = 1, own = 0, least = 0, most = 0, image = -1, click = 1;
     for (const char *l = text; *l;) {
         while (*l == ' ' || *l == '\r' || *l == '\n' || *l == '<')
             l++;
@@ -125,6 +125,7 @@ static void collection(AxControl *c, const XfmObj *o, const char *prop, const ch
         size_t wl = strcspn(line, " \t>");
         if (!eq && wl == 4 && !strncmp(line, "item", 4)) {
             *cap = 0, width = panels ? 50 : 80, align = AX_TALEFTJUSTIFY, bevel = 1, own = 0;
+            least = 0, most = sections ? 10000 : 0, image = -1, click = 1;
         } else if (!eq && wl == 3 && !strncmp(line, "end", 3)) {
             int i;
             if (panels) {
@@ -136,6 +137,9 @@ static void collection(AxControl *c, const XfmObj *o, const char *prop, const ch
             } else {
                 i = ax_sections_add(c, cap, width);
                 ax_set_section_alignment(c, i, align);
+                ax_set_section_limits(c, i, least, most);
+                ax_set_section_image(c, i, image);
+                ax_set_section_click(c, i, click);
             }
         } else if (eq) {
             *eq = 0;
@@ -146,6 +150,14 @@ static void collection(AxControl *c, const XfmObj *o, const char *prop, const ch
                 val++;
             if (ieq(name, "Width"))
                 width = atoi(val);
+            else if (ieq(name, "MinWidth"))
+                least = atoi(val);
+            else if (ieq(name, "MaxWidth"))
+                most = atoi(val);
+            else if (ieq(name, "ImageIndex"))
+                image = atoi(val);
+            else if (ieq(name, "AllowClick"))
+                click = !ieq(val, "False");
             else if (ieq(name, "Alignment"))
                 align = ieq(val, "taRightJustify") ? AX_TARIGHTJUSTIFY : ieq(val, "taCenter") ? AX_TACENTER : AX_TALEFTJUSTIFY;
             else if (ieq(name, "Bevel"))

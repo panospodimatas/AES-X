@@ -47,6 +47,7 @@ type
 {$DEFINE NC_OWN_TMonthCalendar}
 {$DEFINE NC_OWN_TDateTimePicker}
 {$DEFINE NC_OWN_TRichEdit}
+{$DEFINE NC_OWN_THeaderControl}
 
 type
   { a list view, a tree view: with the Canvas its drawing events draw on }
@@ -420,6 +421,7 @@ type
   end;
 
 {$I comctrlsx.inc}
+{$I comctrlsy.inc}
 
 procedure npg_progress_undefined(Ctl: Pointer; On: Integer); external;
 
@@ -504,6 +506,7 @@ begin
 end;
 
 {$I comctrlsx_imp.inc}
+{$I comctrlsy_imp.inc}
 
 { TProgressBar }
 

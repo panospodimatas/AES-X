@@ -47,37 +47,7 @@ static void i_OnKeyPress(AxControl *sender, uint32_t *key, void *bind)
 
 /* ---- (A13) gxBasic's events with their arguments, from AESXCL's own (gxrt.h's gxevent_t says which) ---- */
 
-int32_t gxbind_vk(uint16_t key)
-{
-    int ascii = key & 0xFF, scan = key >> 8;
-    if (ascii >= 'a' && ascii <= 'z')
-        return ascii - 32;
-    if ((ascii >= 'A' && ascii <= 'Z') || (ascii >= '0' && ascii <= '9'))
-        return ascii;
-    if (scan >= 0x3B && scan <= 0x44)
-        return 112 + (scan - 0x3B);         /* F1 .. F10 */
-    switch (scan)
-    {
-    case 0x48: return 38;                   /* up */
-    case 0x50: return 40;
-    case 0x4B: return 37;
-    case 0x4D: return 39;
-    case 0x47: return 36;                   /* home */
-    case 0x4F: return 35;
-    case 0x49: return 33;
-    case 0x51: return 34;
-    case 0x52: return 45;
-    case 0x53: return 46;
-    case 0x0E: return 8;                    /* backspace, tab, return, escape (no character with Ctrl) */
-    case 0x0F: return 9;
-    case 0x1C: case 0x72: return 13;
-    case 0x01: return 27;
-    default: break;
-    }
-    if (ascii >= 1 && ascii <= 26)
-        return 'A' + ascii - 1;             /* Ctrl and a letter: the letter's key */
-    return ascii == 32 ? 32 : 0;
-}
+int32_t gxbind_vk(uint16_t key) { return ax_key_vk(key); }
 
 /* VB6's Shift: 1 Shift, 2 Ctrl, 4 Alt */
 static int16_t i_shift(unsigned ks)

@@ -1682,6 +1682,8 @@ static void key_do(short key, short ks)
         return;
     if (a && !key_down(a, &k, ks))
         return;
+    if (a && a->hot && k && ax_hotkey_key(a, k, ks))
+        return;                             /* (a hot key field: a menu's shortcut too) */
     int scan = k >> 8, ascii = k & 0xFF;
     uint32_t ch = g_sent_ch ? g_sent_ch : (uint32_t)ot_key_char((short)k);
     /* a menu item's, an action's shortcut; GEM's Ctrl+Left and Ctrl+Right (73h, 74h, no character) as the arrows

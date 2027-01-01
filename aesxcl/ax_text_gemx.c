@@ -211,6 +211,7 @@ void ax_text_extent(const char *font, double points, int style, const char *text
 unsigned char *ax_text_coverage(const char *font, double points, int style, const char *text, int *w, int *h)
 {
     int asc;
+    style &= ~AX_TEXTDARK;
     ax_text_extent(font, points, style, text, w, h, &asc);
     FT_Face f = g_face;
     if (!f || *w <= 0 || *h <= 0)

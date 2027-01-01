@@ -130,7 +130,8 @@ void axv_free(struct ax_nat *n);
 void axv_look(struct ax_nat *n);
 void axv_push(struct ax_nat *n, const struct nat_facts *f);
 int axv_notify(struct ax_nat *n, NMHDR *h, LRESULT *r);
-void axv_header(struct ax_nat *n, NMHDR *h);        /* a list view's header told the list view */
+extern int ax_hot_key(const AxControl *c);
+int axv_header(struct ax_nat *n, NMHDR *h);        /* a list view's header told the list view */
 wchar_t *axn_wide(const char *s, long n, int many);
 uint32_t axn_mixed(uint32_t h, const void *p, size_t n);
 #define AXN_VIEW(what)  ((what) == AXN_TREE || (what) == AXN_VIEWLIST || (what) == AXN_HEADER)

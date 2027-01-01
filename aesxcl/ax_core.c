@@ -136,6 +136,8 @@ static void add_kid(AxControl *p, AxControl *c)
         p->kids = realloc(p->kids, (size_t)p->capkids * sizeof(*p->kids));
     }
     p->kids[p->nkids++] = c;
+    if (p->flow)
+        ax_flow_added(p, c);
 }
 
 AxControl *ax_create(AxKind kind, AxControl *parent, const char *name)
@@ -256,6 +258,9 @@ static void free_one(AxControl *c)
     ax_menu_free(c);
     ax_kept_free(c);
     ax_itemx_free(c);
+    free(c->hot);
+    ax_flow_free(c);
+    ax_flow_gone(NULL, c);
     ax_more_free(c);
     ax_cv_release(c->canvas);              /* (freed as its paint ends if it paints now) */
     free(c->hint);
@@ -435,6 +440,8 @@ void ax_set_parent(AxControl *c, AxControl *parent)
         if (old->kids[i] == c) {
             memmove(&old->kids[i], &old->kids[i + 1], (size_t)(old->nkids - i - 1) * sizeof(*old->kids));
             old->nkids--;
+            if (old->flow)
+                ax_flow_gone(old, c);
             if (c->kind == AX_TABSHEET)
                 ax_page_gone(old, i);
             break;
@@ -647,6 +654,12 @@ void ax_realign(AxControl *p)
         ax_toolbar_layout(p);
     if (p->variant == VAR_LAYOUT) {         /* a grid layout: its cells, not the anchors and aligns (A5) */
         ax_layout_arrange(p);
+        goto kids;
+    }
+    if (p->flow) {                          /* a flow panel, a grid panel: its own (A13) */
+        int fx = x, fy = y, fw = w, fh = h;
+        ax_scroll_origin(p, &fx, &fy, &fw, &fh);
+        ax_flow_arrange(p, fx, fy, fw, fh);
         goto kids;
     }
     /* Anchors: what the client grew or shrank by since each was placed */
@@ -1041,8 +1054,10 @@ void ax_changed(AxControl *c)
         return;
     }
     auto_size(c);
-    if (!form->f->tree && !form->f->whandle)
+    if (!form->f->tree && !form->f->whandle) {
+        ax_flow_again(c->parent);           /* (its place is known before its form shows) */
         return;
+    }
     ax_realign(form);
     if (form->f->dirty)
         ax_tree_build(form);
@@ -1073,6 +1088,8 @@ void ax_set_bounds(AxControl *c, int l, int t, int w, int h)
     if (c->kind == AX_LABEL && c->auto_size)
         c->auto_size = 0, auto_size(c), c->auto_size = 1;      /* (a label's size is its text's) */
     parent_base(c);
+    if (c->parent && c->parent->flow)
+        ax_flow_sized(c);
     if (c->kind == AX_FORM && c->f->whandle) {
         wind_set(c->f->whandle, WF_CURRXYWH, (short)l, (short)t, (short)c->width, (short)c->height);
         ax_form_place_root(c);
@@ -1582,6 +1599,8 @@ void ax_cut_to_clipboard(AxControl *c)
 
 void ax_paste_from_clipboard(AxControl *c)
 {
+    if (c && c->hot)
+        return;
     short o; OBJECT *t = edit_tree(c, &o);
     if (t) {
         ax_undo_before(c);

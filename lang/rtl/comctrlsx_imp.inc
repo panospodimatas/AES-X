@@ -30,6 +30,8 @@ procedure ax_set_top_node(C: Pointer; N: Integer); cdecl; external;
 function ax_item_image(C: Pointer; I: Integer): Integer; cdecl; external;
 procedure ax_set_item_image(C: Pointer; I, Image: Integer); cdecl; external;
 procedure ax_set_images(C, List: Pointer); cdecl; external;
+procedure ax_set_section_limits(C: Pointer; I, AMin, AMax: Integer); cdecl; external;
+function ax_section_has(C: Pointer; I, What: Integer): Integer; cdecl; external;
 
 function ax_items_count(C: Pointer): Integer; cdecl; external;
 function ax_item(C: Pointer; I: Integer): PAnsiChar; cdecl; external;
@@ -1441,6 +1443,18 @@ begin
   Changed(False);
 end;
 
+procedure TListColumn.SetMinWidth(Value: Integer);
+begin
+  FMinWidth := Value;
+  Changed(False);
+end;
+
+procedure TListColumn.SetMaxWidth(Value: Integer);
+begin
+  FMaxWidth := Value;
+  Changed(False);
+end;
+
 { TListColumns }
 
 constructor TListColumns.Create(AOwner: TListView);
@@ -1460,6 +1474,9 @@ begin
     C.FCaption := npg_cstr(ax_section_text(H, I));
     C.FWidth := ax_section_width(H, I);
     C.FAlignment := TAlignment(ax_section_alignment(H, I));
+    C.FMinWidth := ax_section_has(H, I, 0);
+    C.FMaxWidth := ax_section_has(H, I, 1);
+    C.FImageIndex := ax_section_has(H, I, 2);
   end;
   FReading := False;
 end;
@@ -1506,6 +1523,7 @@ begin
   begin
     C := TListColumn(Item);
     I := C.Index;
+    ax_set_section_limits(H, I, C.FMinWidth, C.FMaxWidth);
     ax_set_section_text(H, I, PAnsiChar(C.FCaption));
     ax_set_section_width(H, I, C.FWidth);
     ax_set_section_alignment(H, I, Ord(C.FAlignment));
@@ -1516,6 +1534,7 @@ begin
   begin
     C := Items[I];
     ax_sections_add(H, PAnsiChar(C.FCaption), C.FWidth);
+    ax_set_section_limits(H, I, C.FMinWidth, C.FMaxWidth);
     ax_set_section_alignment(H, I, Ord(C.FAlignment));
   end;
 end;

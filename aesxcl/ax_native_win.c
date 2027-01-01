@@ -435,8 +435,8 @@ static LRESULT CALLBACK ctl_proc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
     }
     if (m == WM_NOTIFY && n->what == AXN_VIEWLIST) {
         LRESULT r = CallWindowProcW(was, hw, m, wp, lp);
-        if (nat_of(hw) == n)
-            axv_header(n, (NMHDR *)lp);
+        if (nat_of(hw) == n && axv_header(n, (NMHDR *)lp))
+            return 1;
         return r;
     }
     if (m == WM_NCHITTEST && AXN_AIR(n->what))
@@ -450,6 +450,12 @@ static LRESULT CALLBACK ctl_proc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
     if (m == WM_ERASEBKGND && AXN_CLEAR(n->what)) {
         axn_ground_draw(n, (HDC)wp, hw);
         return 1;
+    }
+    if (n->what == AXN_HOTKEY && (m == WM_KEYUP || m == WM_SYSKEYUP)) {
+        LRESULT r = CallWindowProcW(was, hw, m, wp, lp);
+        if (nat_of(hw) == n && GetKeyState(VK_SHIFT) >= 0 && GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_MENU) >= 0)
+            axn_update(n);                  /* (the shifts let go, no key with them: what it had) */
+        return r;
     }
     if (hw != n->ed && !is_mouse(m) && m != WM_SETCURSOR && m != WM_SETFOCUS && m != WM_CONTEXTMENU && m != WM_CHAR)
         return CallWindowProcW(was, hw, m, wp, lp);
@@ -654,9 +660,26 @@ static void ready(void)
     g_focus = aesw_focus_child, aesw_focus_child = focus_child;
 }
 
+static DWORD hot_style(DWORD *ex)
+{
+    *ex = WS_EX_CLIENTEDGE;
+    return WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS;
+}
+
+/* the keys its component has (it takes none itself: every key is the form's first; the shifts alone it shows as they are
+ * held) */
+static void hot_push(struct ax_nat *n)
+{
+    int k = ax_hot_key(n->c), vk = k & 0xFF;
+    WORD w = (WORD)(vk | ((k & 0x2000 ? HOTKEYF_SHIFT : 0) | (k & 0x4000 ? HOTKEYF_CONTROL : 0) | (k & 0x8000 ? HOTKEYF_ALT : 0) |
+                          ((vk >= VK_PRIOR && vk <= VK_DOWN) || vk == VK_INSERT || vk == VK_DELETE ? HOTKEYF_EXT : 0)) << 8);
+    if (w != (WORD)SendMessageW(n->hw, HKM_GETHOTKEY, 0, 0))
+        SendMessageW(n->hw, HKM_SETHOTKEY, w, 0);
+}
+
 static DWORD style_of(const struct ax_nat *n, const struct nat_facts *f, DWORD *ex)
 {
-    return AXN_BTN(n->what) ? axk_style(n, ex) : AXN_BAR(n->what) ? axb_style(n, ex) : AXN_OWN(n->what) ? axd_style(n, ex) : AXN_VIEW(n->what) ? axv_style(n, f, ex) : n->what == AXN_LIST ? list_style(f, ex) : n->what == AXN_COMBO ? combo_style(f, ex) : edit_style(f, ex);
+    return AXN_BTN(n->what) ? axk_style(n, ex) : AXN_BAR(n->what) ? axb_style(n, ex) : AXN_OWN(n->what) ? axd_style(n, ex) : AXN_VIEW(n->what) ? axv_style(n, f, ex) : n->what == AXN_HOTKEY ? hot_style(ex) : n->what == AXN_LIST ? list_style(f, ex) : n->what == AXN_COMBO ? combo_style(f, ex) : edit_style(f, ex);
 }
 
 static int has_focus(const struct ax_nat *n)
@@ -675,8 +698,8 @@ static int make(struct ax_nat *n, DWORD style, DWORD ex)
     n->hw = n->ed = NULL;
     if (old)
         DestroyWindow(old);
-    hw = aesw_common(ex, bar ? bar : AXN_OWN(n->what) ? axd_class(n->what) : AXN_VIEW(n->what) ? axv_class(n->what) : n->what == AXN_LIST ? L"LISTBOX" : n->what == AXN_COMBO ? L"COMBOBOX" : L"EDIT", style, n->box,
-                     bar ? icc : AXN_OWN(n->what) ? ICC_DATE_CLASSES : n->what == AXN_TREE ? ICC_TREEVIEW_CLASSES : AXN_VIEW(n->what) ? ICC_LISTVIEW_CLASSES : 0);
+    hw = aesw_common(ex, bar ? bar : AXN_OWN(n->what) ? axd_class(n->what) : AXN_VIEW(n->what) ? axv_class(n->what) : n->what == AXN_HOTKEY ? HOTKEY_CLASSW : n->what == AXN_LIST ? L"LISTBOX" : n->what == AXN_COMBO ? L"COMBOBOX" : L"EDIT", style, n->box,
+                     bar ? icc : n->what == AXN_HOTKEY ? ICC_HOTKEY_CLASS : AXN_OWN(n->what) ? ICC_DATE_CLASSES : n->what == AXN_TREE ? ICC_TREEVIEW_CLASSES : AXN_VIEW(n->what) ? ICC_LISTVIEW_CLASSES : 0);
     if (!hw)
         return 0;
     RECT r;
@@ -833,6 +856,8 @@ void axn_update(struct ax_nat *n)
         list_push(n, &f);
     else if (n->what == AXN_COMBO)
         combo_push(n, &f);
+    else if (n->what == AXN_HOTKEY)
+        hot_push(n);
     if (n->ed && f.text)
         edit_push(n, &f);
     n->stale = 0;

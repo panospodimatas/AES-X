@@ -91,18 +91,18 @@ component exists and has its characteristic members", not "source compatible wit
 | TTrackBar | Win32 | have | slider | UD | S | common | Position, Min, Max, Steps, Vertical, OnChange. No Frequency, TickMarks, TickStyle, Orientation (a Boolean here), SelStart/SelEnd, LineSize, PageSize |
 | TProgressBar | Win32 | have | progress | UD (or nested G_BOX) | S | common | Position, Min, Max; Pascal adds Style (marquee), StepBy. No Step, StepIt, Smooth, Orientation, BarColor, Position as Integer only |
 | TUpDown | Win32 | have | updown | UD | S | common | Pascal: Min, Max, Position, Increment, Wrap, OnClick (button). No Associate (the buddy edit), Orientation, ArrowKeys, Thousands, OnChanging |
-| THotKey | Win32 | missing | | UD | S | rare | |
+| THotKey | Win32 | done | | Win32 on Windows, UD elsewhere | S | rare | gxPascal (A13, 2027-01-01): HotKey, Modifiers, InvalidKeys, OnChange |
 | TAnimate | Win32 | missing | | UD | M | rare | AVI; skip |
 | TDateTimePicker | Win32 | partial | datetimepicker | UD | M | common | Date and Time are strings ("YYYY-MM-DD"), not TDateTime; Kind (date|time), Year/Month/Day/Hour/Minute/Second. No DateTime, Format, DateFormat, MinDate, MaxDate, ShowCheckbox, Checked, DateMode, OnUserInput, OnDropDown/CloseUp |
 | TMonthCalendar | Win32 | partial | monthcalendar | UD | M | common | Date (string), FirstDayOfWeek. No TDateTime Date, EndDate/MultiSelect, MinDate/MaxDate, ShowToday, ShowTodayCircle, WeekNumbers, OnGetMonthInfo, OnGetMonthBoldInfo |
 | TTreeView | Win32 | partial | treeview | UD (virtual tree) | L | core | gxPascal (A13, 2026-12-30): TTreeNodes and TTreeNode as Delphi's (Add, AddChild, Insert, MoveTo, AlphaSort, CustomSort, Data, HasChildren, SelectedIndex, enumerators), OnChange/OnChanging/OnExpanding/OnExpanded/OnCollapsing/OnCollapsed/OnDeletion/OnAddition/OnCompare. C, C++: nodes by index. Missing: StateImages, MultiSelect, editing (OnEditing/OnEdited), custom drawing, drag |
-| TListView | Win32 | partial | tableview | UD (virtual rows) | L | core | gxPascal (A13, 2026-12-30): TListItems/TListItem (Caption, SubItems, Checked, Data), TListColumns/TListColumn, AlphaSort/CustomSort, OnSelectItem/OnColumnClick/OnItemChecked/OnCompare/OnDeletion/OnInsert, OwnerData with OnData/OnDataFind/OnDataHint/OnDataStateChange (2026-12-31). Missing: custom drawing, editing labels |
-| THeaderControl | Win32 | partial | headercontrol | UD | M | common | Sections as a list of titles, ClickedSection, AddSection. No THeaderSection (Width, Alignment, Style, MinWidth, AutoSize), DragReorder, FullDrag, OnSectionClick/Resize/Track, Images, Style (hsButtons/hsFlat) |
+| TListView | Win32 | partial | tableview | UD (virtual rows) | L | core | gxPascal (A13, 2026-12-30): TListItems/TListItem (Caption, SubItems, Checked, Data), TListColumns/TListColumn, AlphaSort/CustomSort, OnSelectItem/OnColumnClick/OnItemChecked/OnCompare/OnDeletion/OnInsert, OwnerData with OnData/OnDataFind/OnDataHint/OnDataStateChange (2026-12-31), labels edited and items drawn by the program (2027-01-01) |
+| THeaderControl | Win32 | partial | headercontrol | Win32 on Windows, UD elsewhere | M | common | gxPascal (A13, 2027-01-01): Sections (Text, Width, MinWidth, MaxWidth, Alignment, AllowClick, ImageIndex), Images, OnSectionClick, OnSectionResize. Missing: AutoSize, DragReorder, FullDrag, OnSectionTrack, Style (hsButtons/hsFlat), sections drawn by the program |
 | TStatusBar | Win32 | partial | statusbar | UD | M | core | Panels (TStatusPanels/TStatusPanel: Text, Width, Alignment, Bevel), SimplePanel, SizeGrip in gxPascal (A13, 2026-12-30), OnDrawPanel (psOwnerDraw). Missing: AutoHint |
 | TToolBar | Win32 | partial | toolbar | UD container | L | core | Only Color; buttons are speedbuttons in a cell. No TToolButton (Style tbsButton/Check/DropDown/Separator/Divider, ImageIndex, Down, Grouped, AllowAllUp, MenuItem, DropdownMenu, Wrap), Images/HotImages/DisabledImages, Flat, ShowCaptions, List, Transparent, Wrapable, ButtonWidth/Height, EdgeBorders, customization. Can sit on TSpeedButton for a first cut |
 | TCoolBar | Win32 | missing | | UD container | M | rare | |
 | TPageScroller | Win32 | missing | | UD | S | rare | |
-| TComboBoxEx | Win32 | missing | | UD | M | rare | combo with ImageIndex per item |
+| TComboBoxEx | Win32 | done | | UD rows | M | rare | gxPascal (A13, 2027-01-01): ItemsEx, Images, Style; no picture in the field of a csExDropDown |
 
 ### System and Internet
 
@@ -135,8 +135,8 @@ component exists and has its characteristic members", not "source compatible wit
 
 | Delphi | Since | Status | AESXCL kind | Size | Prio | Notes |
 |---|---|---|---|---|---|---|
-| TGridPanel | D2006 | missing | UD container with column/row definitions | M | common | the VCL's own grid layout; replaces TLayout cells; part of G1 |
-| TFlowPanel | D2006 | missing | UD container | S | common | wraps controls; part of G1 |
+| TGridPanel | D2006 | done | | container (ax_flow.c) | M | common | gxPascal (A13, 2027-01-01): columns, rows, spans, ExpandStyle; no AutoSize |
+| TFlowPanel | D2006 | done | | container (ax_flow.c) | S | common | gxPascal (A13, 2027-01-01): FlowStyle, AutoWrap, GetControlIndex, SetControlIndex; no AutoSize |
 | TButtonedEdit | D2007 | have (2026-12-30) | comp: G_EDIT plus image buttons | M | common | gxPascal, `ax_set_edit_button`. HotImageIndex and PressedImageIndex are kept only |
 | TSearchBox | XE | have (2026-12-30) | comp (an edit with the search glyph) | S | common | gxPascal; no spoken search |
 | TLinkLabel | D2007 | have (2026-12-30) | UD (text with clickable parts) | M | common | gxPascal, `ax_link_label` |

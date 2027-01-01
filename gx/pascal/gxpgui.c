@@ -953,6 +953,8 @@ static void i_listen(i_PBind *p)
         ax_on_items_query(c, i_OnItemsQuery, p);
         ax_on_item_edit(c, i_OnItemEdit, p);
     }
+    if (seen && ax_kind(c) == AX_HEADERCONTROL)
+        ax_on_column_click(c, i_OnColumn, p), ax_on_section_resize(c, i_OnColumnSized, p);
     if (seen && ax_kind(c) == AX_STATUSBAR)
         ax_on_draw_panel(c, i_OnDrawPanel, p);
     if (seen && ax_kind(c) == AX_COMBOBOX)

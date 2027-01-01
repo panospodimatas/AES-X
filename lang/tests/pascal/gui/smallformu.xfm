@@ -1,0 +1,177 @@
+object SmallForm: TSmallForm
+  Left = 200
+  Top = 120
+  Caption = 'Small controls'
+  ClientHeight = 300
+  ClientWidth = 420
+  OnCreate = FormCreate
+  object Flow: TFlowPanel
+    Left = 0
+    Top = 30
+    Width = 200
+    Height = 70
+    BevelOuter = bvNone
+    FlowStyle = fsRightLeftTopBottom
+    TabOrder = 0
+    object One: TButton
+      Left = 0
+      Top = 0
+      Width = 90
+      Height = 25
+      Caption = 'One'
+      TabOrder = 0
+    end
+    object Two: TButton
+      AlignWithMargins = True
+      Left = 0
+      Top = 0
+      Width = 90
+      Height = 25
+      Caption = 'Two'
+      TabOrder = 1
+    end
+    object Three: TPanel
+      Left = 0
+      Top = 0
+      Width = 50
+      Height = 25
+      Caption = 'Three'
+      TabOrder = 2
+    end
+  end
+  object Grid: TGridPanel
+    Left = 210
+    Top = 30
+    Width = 200
+    Height = 160
+    BevelOuter = bvNone
+    ColumnCollection = <
+      item
+        SizeStyle = ssAbsolute
+        Value = 60.000000000000000000
+      end
+      item
+        Value = 100.000000000000000000
+      end>
+    ControlCollection = <
+      item
+        Column = 0
+        Control = Name1
+        Row = 0
+      end
+      item
+        Column = 1
+        Control = Text1
+        Row = 0
+      end
+      item
+        Column = 0
+        ColumnSpan = 2
+        Control = Wide
+        Row = 1
+      end>
+    RowCollection = <
+      item
+        SizeStyle = ssAuto
+      end
+      item
+        Value = 100.000000000000000000
+      end>
+    TabOrder = 1
+    object Name1: TPanel
+      Left = 0
+      Top = 0
+      Width = 40
+      Height = 17
+      Anchors = []
+      Caption = 'Name'
+      TabOrder = 0
+    end
+    object Text1: TEdit
+      AlignWithMargins = True
+      Left = 63
+      Top = 3
+      Width = 134
+      Height = 23
+      Anchors = [akLeft, akTop, akRight]
+      TabOrder = 1
+      Text = 'x'
+    end
+    object Wide: TMemo
+      Left = 0
+      Top = 29
+      Width = 200
+      Height = 131
+      Align = alClient
+      TabOrder = 2
+    end
+  end
+  object Header: THeaderControl
+    Left = 0
+    Top = 0
+    Width = 420
+    Height = 24
+    Sections = <
+      item
+        ImageIndex = 1
+        MaxWidth = 150
+        MinWidth = 60
+        Text = 'Name'
+        Width = 100
+      end
+      item
+        Alignment = taRightJustify
+        ImageIndex = -1
+        Text = 'Size'
+        Width = 80
+      end
+      item
+        AllowClick = False
+        ImageIndex = -1
+        Text = 'Kind'
+        Width = 90
+      end>
+    OnSectionClick = HeaderSectionClick
+    OnSectionResize = HeaderSectionResize
+  end
+  object Key: THotKey
+    Left = 10
+    Top = 120
+    Width = 160
+    Height = 23
+    HotKey = 16467
+    InvalidKeys = [hcNone]
+    Modifiers = [hkCtrl, hkShift]
+    TabOrder = 2
+    OnChange = KeyChange
+  end
+  object Box: TComboBoxEx
+    Left = 10
+    Top = 160
+    Width = 160
+    Height = 24
+    ItemsEx = <
+      item
+        Caption = 'Red'
+        ImageIndex = 0
+      end
+      item
+        Caption = 'Green'
+        ImageIndex = 1
+        Indent = 2
+      end
+      item
+        Caption = 'Blue'
+        ImageIndex = 2
+        SelectedImageIndex = 0
+      end>
+    Style = csExDropDownList
+    TabOrder = 3
+    OnChange = BoxChange
+    OnSelect = BoxSelect
+  end
+  object Pics: TImageList
+    Left = 20
+    Top = 240
+  end
+end

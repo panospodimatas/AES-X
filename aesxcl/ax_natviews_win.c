@@ -170,7 +170,9 @@ static int images_push(struct ax_nat *n)
     HIMAGELIST was = NULL;
     if (!axn_images(n, &was))
         return 0;
-    if (n->what == AXN_TREE)
+    if (n->what == AXN_HEADER)
+        SendMessageW(n->hw, HDM_SETIMAGELIST, 0, (LPARAM)n->images);
+    else if (n->what == AXN_TREE)
         SendMessageW(n->hw, TVM_SETIMAGELIST, TVSIL_NORMAL, (LPARAM)n->images);
     else {
         SendMessageW(n->hw, LVM_SETIMAGELIST, LVSIL_SMALL, (LPARAM)n->images);
@@ -201,7 +203,7 @@ static void columns_push(struct ax_nat *n)
     for (int i = 0; i < k; i++) {
         struct nat_col c;
         axg_column(n->c, i, &c);
-        int look = hd_format(&c);
+        int look = hd_format(&c) | (c.image >= 0 ? HDF_IMAGE | (c.image + 1) << 16 : 0);
         struct col *has = &n->cols[i];
         if (!made && has->text && !strcmp(has->text, c.text) && has->width == c.width && has->look == look)
             continue;
@@ -215,7 +217,9 @@ static void columns_push(struct ax_nat *n)
         }
         HDITEMW hi;
         ZeroMemory(&hi, sizeof(hi));
-        hi.mask = HDI_TEXT | HDI_WIDTH | HDI_FORMAT, hi.pszText = w, hi.cxy = c.width, hi.fmt = look;
+        hi.mask = HDI_TEXT | HDI_WIDTH | HDI_FORMAT, hi.pszText = w, hi.cxy = c.width, hi.fmt = look & 0xffff;
+        if (!list)
+            hi.mask |= HDI_IMAGE, hi.iImage = c.image >= 0 ? c.image : I_IMAGENONE;
         if (!list)
             SendMessageW(hd, made ? HDM_INSERTITEMW : HDM_SETITEMW, (WPARAM)i, (LPARAM)&hi);
         else if (hd && (c.sort || (!made && has->look != look))) {
@@ -229,12 +233,26 @@ static void columns_push(struct ax_nat *n)
 }
 
 /* the user's hand on a header: the widths as they are drawn out, then OnSectionResize; a click */
-static void header_told(struct ax_nat *n, NMHDR *h)
+static int header_told(struct ax_nat *n, NMHDR *h)
 {
     NMHEADERW *d = (NMHEADERW *)h;
     if (n->pushing)
-        return;
+        return 0;
     switch (h->code) {
+    case HDN_ITEMCHANGINGW:                 /* (1: it may not be so wide; as wide as it may, then) */
+        if (d->pitem && (d->pitem->mask & HDI_WIDTH) && d->iItem >= 0 && d->iItem < n->ncols) {
+            int may = axg_column_fit(n->c, d->iItem, d->pitem->cxy);
+            if (may == d->pitem->cxy)
+                break;
+            if (may != n->cols[d->iItem].width) {
+                HDITEMW hi;
+                ZeroMemory(&hi, sizeof(hi));
+                hi.mask = HDI_WIDTH, hi.cxy = may;
+                SendMessageW(h->hwndFrom, HDM_SETITEMW, (WPARAM)d->iItem, (LPARAM)&hi);
+            }
+            return 1;
+        }
+        break;
     case HDN_ITEMCHANGEDW:
         if (d->pitem && (d->pitem->mask & HDI_WIDTH) && d->iItem >= 0 && d->iItem < n->ncols) {
             n->cols[d->iItem].width = d->pitem->cxy;
@@ -246,16 +264,18 @@ static void header_told(struct ax_nat *n, NMHDR *h)
         axg_later(n->c, AXG_COLSIZED);
         break;
     case HDN_ITEMCLICKW:
+        if (axg_column_quiet(n->c, d->iItem))
+            break;
         axg_column_told(n->c, d->iItem, -1);
         axg_later(n->c, AXG_COLCLICK);
         break;
     }
+    return 0;
 }
 
-void axv_header(struct ax_nat *n, NMHDR *h)
+int axv_header(struct ax_nat *n, NMHDR *h)
 {
-    if (h->hwndFrom == (HWND)SendMessageW(n->hw, LVM_GETHEADER, 0, 0))
-        header_told(n, h);
+    return h->hwndFrom == (HWND)SendMessageW(n->hw, LVM_GETHEADER, 0, 0) ? header_told(n, h) : 0;
 }
 
 /* ---- the list view ---- */
@@ -653,16 +673,17 @@ void axv_push(struct ax_nat *n, const struct nat_facts *f)
         tree_push(n, f);
     else if (n->what == AXN_VIEWLIST)
         view_push(n, f);
-    else
+    else {
+        images_push(n);
         columns_push(n);
+    }
 }
 
 int axv_notify(struct ax_nat *n, NMHDR *h, LRESULT *r)
 {
     *r = 0;
     if (n->what == AXN_HEADER) {
-        header_told(n, h);
-        return 0;
+        return *r = header_told(n, h), *r != 0;
     }
     if (n->what == AXN_TREE) {
         if (h->code == TVN_DELETEITEMW) {
