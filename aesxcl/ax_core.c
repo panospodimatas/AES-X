@@ -612,6 +612,7 @@ void ax_client_area(const AxControl *c, int *x, int *y, int *w, int *h)
     *h = c->height - t - b;
     if (c->kind == AX_FORM) {
         short wx, wy, ww, wh;
+        ax_foot_fit((AxControl *)c);
         wind_calc(WC_WORK, ax_foot_kind(c), 0, 0, (short)c->width, (short)c->height, &wx, &wy, &ww, &wh);
         *x = 0, *y = 0, *w = ww, *h = wh;
         int fw, fh;
@@ -1113,6 +1114,8 @@ void ax_set_client_size(AxControl *c, int w, int h)
     int x, y, cw, ch;
     ax_client_area(c, &x, &y, &cw, &ch);
     ax_set_bounds(c, c->left, c->top, c->width + (w - cw), c->height + (h - ch));
+    if (c->kind == AX_FORM)
+        c->f->cs_w = c->width, c->f->cs_h = c->height, c->f->cs_foot = ax_foot_has_sizer(c);
 }
 
 int ax_client_width(const AxControl *c)

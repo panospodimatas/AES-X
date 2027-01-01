@@ -331,6 +331,7 @@ struct ax_form {
     long keys_sel[3];               /* and what was selected in it */
     AxControl **winitem;            /* the items made there, the line before them first (ax_mdi.c) */
     int foot;                       /* the status bar's height the AES was last told (ax_foot_sync) */
+    int cs_w, cs_h, cs_foot;        /* the size the last ax_set_client_size made (0: none), its bar had the sizer (ax_foot_fit) */
     short wsl[2][2];                /* what the AES was last told of each: its place and size (0-1000); -1 not yet */
 };
 
@@ -547,6 +548,8 @@ short ax_form_wkind(const AxControl *form);
 AxControl *ax_form_foot(const AxControl *form, int *right, int *bottom, int *gap);
 short ax_foot_kind(const AxControl *form);  /* the window's kind that makes the client area's size */
 void ax_foot_sync(AxControl *form, short h);
+int ax_foot_has_sizer(const AxControl *form);   /* GEM's frame: the sizer is in the status bar, no column or row of its own */
+void ax_foot_fit(AxControl *form);          /* a form not yet open keeps its client size when that changes */
 int ax_foot_grip(const AxControl *bar);     /* the bar draws its grip itself */
 #ifndef WF_STATUSBAR
 #define WF_STATUSBAR 0x4758                 /* (GemX's, 2026-12-31) */

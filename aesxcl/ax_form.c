@@ -389,10 +389,34 @@ AxControl *ax_form_foot(const AxControl *form, int *right, int *bottom, int *gap
     return bar;
 }
 
+int ax_foot_has_sizer(const AxControl *form)
+{
+    return foot_aes() == 1 && (ax_form_wkind(form) & SIZER) && ax_form_foot(form, NULL, NULL, NULL);
+}
+
 short ax_foot_kind(const AxControl *form)
 {
     short k = ax_form_wkind(form);
-    return (k & SIZER) && foot_aes() == 1 && ax_form_foot(form, NULL, NULL, NULL) ? (short)(k & ~SIZER) : k;
+    return ax_foot_has_sizer(form) ? (short)(k & ~SIZER) : k;
+}
+
+/* a program sets its form's client size, then makes the status bar: the window was made wider by the sizer's column,
+ * which the bar then takes in.  The window is narrowed by it (or widened again, the bar gone), so the client area stays
+ * what was asked for; not when the window's own size was set since */
+void ax_foot_fit(AxControl *form)
+{
+    struct ax_form *f = form->f;
+    if (!f->cs_w || f->whandle || foot_aes() != 1 || form->width != f->cs_w || form->height != f->cs_h)
+        return;
+    int has = ax_foot_has_sizer(form);
+    if (has == f->cs_foot)
+        return;
+    short k = ax_form_wkind(form), x, y, w0, h0, w1, h1;
+    wind_calc(WC_WORK, (short)(k & ~SIZER), 0, 0, 1000, 1000, &x, &y, &w0, &h0);
+    wind_calc(WC_WORK, (short)(k | SIZER), 0, 0, 1000, 1000, &x, &y, &w1, &h1);
+    form->width += has ? w1 - w0 : w0 - w1;
+    form->height += has ? h1 - h0 : h0 - h1;
+    f->cs_w = form->width, f->cs_h = form->height, f->cs_foot = has;
 }
 
 int ax_foot_grip(const AxControl *bar)
@@ -2453,6 +2477,7 @@ void ax_show(AxControl *c)
     if (ax_form_open_hook)                  /* (a component's: the window's own sliders asked for now) */
         ax_form_open_hook(c);
     ax_scroll_open(c);
+    ax_foot_fit(c);
     place(c);
     short kind = ax_form_wkind(c), dx, dy, dw, dh;
     wind_get(0, WF_WORKXYWH, &dx, &dy, &dw, &dh);
