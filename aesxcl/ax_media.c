@@ -150,12 +150,29 @@ EM_JS(int, js_open, (const char *file), {
         a.axMode = 'stopped';
         a.addEventListener('ended', function () { a.axMode = 'stopped'; });
         a.addEventListener('error', function () { a.axMode = 'not ready'; });
-        a.addEventListener('timeupdate', function () {
-            if (a.axTo >= 0 && a.axMode === 'playing' && a.currentTime * 1000 >= a.axTo) { a.pause(); a.axMode = 'stopped'; }
-        });
+        /* the end of a part: looked at when the browser tells of its time, and whenever the mode is asked for */
+        a.axLook = function () {
+            if (a.axTo >= 0 && a.axMode === 'playing' && a.currentTime * 1000 >= a.axTo) {
+                a.pause();
+                a.axMode = 'stopped';
+                a.currentTime = a.axTo / 1000;
+            }
+        };
+        a.addEventListener('timeupdate', a.axLook);
         all.push(a);
         return all.length;
     } catch (e) { return 0; }
+});
+/* its length is known a moment after it was opened: waited for, 5 seconds at most; 0 is a file it cannot play */
+EM_ASYNC_JS(int, js_ready, (int id), {
+    const a = Module.axMedia[id - 1];
+    if (a.readyState < 1 && !a.error)
+        await new Promise(function (done) {
+            a.addEventListener('loadedmetadata', done);
+            a.addEventListener('error', done);
+            setTimeout(done, 5000);
+        });
+    return a.readyState >= 1 && !a.error ? 1 : 0;
 });
 EM_JS(void, js_close, (int id), {
     const a = Module.axMedia[id - 1];
@@ -174,7 +191,11 @@ EM_JS(void, js_hold, (int id, int paused), {
     a.axMode = paused ? 'paused' : 'stopped';
 });
 EM_JS(void, js_seek, (int id, int ms), { Module.axMedia[id - 1].currentTime = ms / 1000; });
-EM_JS(int, js_mode, (int id), { return ['stopped', 'playing', 'paused', 'not ready'].indexOf(Module.axMedia[id - 1].axMode); });
+EM_JS(int, js_mode, (int id), {
+    const a = Module.axMedia[id - 1];
+    a.axLook();
+    return ['stopped', 'playing', 'paused', 'not ready'].indexOf(a.axMode);
+});
 EM_JS(int, js_time, (int id, int all), {
     const a = Module.axMedia[id - 1], t = all ? a.duration : a.currentTime;
     return isFinite(t) ? Math.round(t * 1000) : 0;
@@ -190,6 +211,12 @@ static void *axm_open(const char *file, const char *type, int shared, char *erro
     }
     if (!p)
         say(error, size, "Cannot find the specified file.");
+    else if (!js_ready(p->id)) {
+        js_close(p->id);
+        free(p);
+        p = NULL;
+        say(error, size, "There is no player for this file here.");
+    }
     return p;
 }
 
@@ -197,8 +224,10 @@ static void axm_close(void *dev) { js_close(((struct player *)dev)->id); free(de
 
 static int p_play(struct player *p, long from, long to, int wait, char *error, int size)
 {
-    (void)wait, (void)error, (void)size;    /* (a page cannot wait) */
+    (void)error, (void)size;
     js_play(p->id, (int)from, (int)to);
+    while (wait && js_mode(p->id) == 1)
+        emscripten_sleep(10);
     return 1;
 }
 

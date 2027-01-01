@@ -140,7 +140,8 @@ def run_page(c):
     profile = tempfile.mkdtemp(prefix='axweb-gx-')
     envq = 'GXRT_LOCALE=%s;GXRT_LEAKS=1' % c.locale + (';GXRT_GUI_HIDDEN=%s' % c.hidden if c.hidden else '')
     url = 'http://localhost:%d/gxp/%s/index.html?log&env=%s' % (port, c.name, test.quote(envq, safe='=;'))
-    edge = subprocess.Popen([test.EDGE, '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+    edge = subprocess.Popen([test.EDGE, '--headless=new', '--disable-gpu', '--autoplay-policy=no-user-gesture-required', '--mute-audio',
+                             '--no-first-run', '--no-default-browser-check',
                              '--user-data-dir=' + profile, '--window-size=1024,768', url],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     ended = srv.done.wait(90)

@@ -1,5 +1,5 @@
 { hidden: 5000 }
-// not: web tos
+// not: tos
 program MediaPlay;
 { A WAV file of silence, of its own: played, paused, sought }
 uses SysUtils, Classes, Controls, Forms, ExtCtrls, StdCtrls, Buttons, MPlayer;
