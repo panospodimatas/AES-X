@@ -441,6 +441,12 @@ static LRESULT CALLBACK ctl_proc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
     }
     if (m == WM_NCHITTEST && AXN_AIR(n->what))
         return HTTRANSPARENT;
+    if (m == WM_NCHITTEST && n->what == AXN_LINK)
+        return HTCLIENT;                    /* (it is clear itself beside its links) */
+    if (m == BM_CLICK && AXN_BTN(n->what)) {       /* a screen reader's */
+        axg_later(n->c, AXG_CLICKED);
+        return 0;
+    }
     if (m == WM_ERASEBKGND && AXN_CLEAR(n->what)) {
         axn_ground_draw(n, (HDC)wp, hw);
         return 1;
@@ -456,7 +462,7 @@ static LRESULT CALLBACK ctl_proc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
             aesw_child_mouse(hw, WM_LBUTTONUP, 0, lp);
             return 0;
         }
-        int ours = (n->what == AXN_TREE || n->what == AXN_VIEWLIST || n->what == AXN_TABS || n->what == AXN_TOOLBAR || n->what == AXN_SCROLL) && m >= WM_LBUTTONDOWN && m <= WM_MBUTTONDBLCLK;
+        int ours = (n->what == AXN_TREE || n->what == AXN_VIEWLIST || n->what == AXN_TABS || n->what == AXN_TOOLBAR || n->what == AXN_SCROLL || AXN_BTN(n->what)) && m >= WM_LBUTTONDOWN && m <= WM_MBUTTONDBLCLK;
         if (ours && (m == WM_LBUTTONDOWN || m == WM_LBUTTONDBLCLK || m == WM_RBUTTONDOWN))
             SetCapture(hw);
         if (m == WM_LBUTTONDOWN || m == WM_LBUTTONDBLCLK)
@@ -534,6 +540,8 @@ static LRESULT CALLBACK box_proc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
     case WM_SIZE:
         if (n && n->hw && AXN_BAR(n->what))
             axb_fit(n, LOWORD(lp), HIWORD(lp));
+        else if (n && n->hw && AXN_BTN(n->what))
+            axk_fit(n, LOWORD(lp), HIWORD(lp));
         else if (n && n->hw)
             MoveWindow(n->hw, 0, 0, LOWORD(lp), HIWORD(lp), TRUE);
         return 0;
@@ -552,6 +560,8 @@ static LRESULT CALLBACK box_proc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
         } else if (n->what == AXN_LIST) {
             if (HIWORD(wp) == LBN_SELCHANGE)
                 axg_later(n->c, AXG_LIST);
+        } else if (n->what != AXN_COMBO) {
+            ;                               /* (a radio button that has the focus clicks: not news) */
         } else if (HIWORD(wp) == CBN_EDITCHANGE) {
             if (n->ed && n->seen)
                 edit_taken(n);
@@ -582,9 +592,11 @@ static LRESULT CALLBACK box_proc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
     case WM_MEASUREITEM:
         ((MEASUREITEMSTRUCT *)lp)->itemHeight = n && n->item_h > 0 ? (UINT)n->item_h : 17;
         return TRUE;
-    case WM_CTLCOLOREDIT: case WM_CTLCOLORSTATIC: case WM_CTLCOLORLISTBOX: {
+    case WM_CTLCOLORBTN: case WM_CTLCOLOREDIT: case WM_CTLCOLORSTATIC: case WM_CTLCOLORLISTBOX: {
         if (n && AXN_CLEAR(n->what)) {
             SetBkMode((HDC)wp, TRANSPARENT);
+            if (n->ink >= 0 && n->enabled)
+                SetTextColor((HDC)wp, (COLORREF)n->ink);
             return (LRESULT)axn_ground_brush(n);
         }
         if (!n || (!n->enabled && n->ground < 0))
@@ -644,7 +656,7 @@ static void ready(void)
 
 static DWORD style_of(const struct ax_nat *n, const struct nat_facts *f, DWORD *ex)
 {
-    return AXN_BAR(n->what) ? axb_style(n, ex) : AXN_OWN(n->what) ? axd_style(n, ex) : AXN_VIEW(n->what) ? axv_style(n, f, ex) : n->what == AXN_LIST ? list_style(f, ex) : n->what == AXN_COMBO ? combo_style(f, ex) : edit_style(f, ex);
+    return AXN_BTN(n->what) ? axk_style(n, ex) : AXN_BAR(n->what) ? axb_style(n, ex) : AXN_OWN(n->what) ? axd_style(n, ex) : AXN_VIEW(n->what) ? axv_style(n, f, ex) : n->what == AXN_LIST ? list_style(f, ex) : n->what == AXN_COMBO ? combo_style(f, ex) : edit_style(f, ex);
 }
 
 static int has_focus(const struct ax_nat *n)
@@ -658,7 +670,7 @@ static int make(struct ax_nat *n, DWORD style, DWORD ex)
 {
     HWND old = n->hw, hw;
     DWORD icc = 0;
-    const wchar_t *bar = AXN_BAR(n->what) ? axb_class(n->what, &icc) : NULL;
+    const wchar_t *bar = AXN_BTN(n->what) ? axk_class(n->what, &icc) : AXN_BAR(n->what) ? axb_class(n->what, &icc) : NULL;
     n->style = style, n->ex = ex;
     n->hw = n->ed = NULL;
     if (old)
@@ -696,6 +708,8 @@ static int make(struct ax_nat *n, DWORD style, DWORD ex)
         axv_made(n);
     if (AXN_BAR(n->what))
         axb_made(n);
+    if (AXN_BTN(n->what))
+        axk_made(n);
     return 1;
 }
 
@@ -749,6 +763,7 @@ void axn_free(struct ax_nat *n)
     free(n->rows);
     axv_free(n);
     axb_free(n);
+    axn_images_drop(n->btn_images);
     if (n->back)
         DeleteObject(n->back);
     if (n->back_brush)
@@ -806,7 +821,9 @@ void axn_update(struct ax_nat *n)
         return;
     n->pushing++;
     look(n, &f);
-    if (AXN_BAR(n->what))
+    if (AXN_BTN(n->what))
+        axk_push(n);
+    else if (AXN_BAR(n->what))
         axb_push(n);
     else if (AXN_OWN(n->what))
         axd_push(n);

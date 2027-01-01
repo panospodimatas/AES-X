@@ -80,12 +80,13 @@ type
 
   TCheckBox = class(TCustomCheckBox)
   private
-    FAllowGrayed: Boolean;
+    function GetAllowGrayed: Boolean;
+    procedure SetAllowGrayed(Value: Boolean);
     function GetState: TCheckBoxState;
     procedure SetState(Value: TCheckBoxState);
   public
     property State: TCheckBoxState read GetState write SetState;
-    property AllowGrayed: Boolean read FAllowGrayed write FAllowGrayed;
+    property AllowGrayed: Boolean read GetAllowGrayed write SetAllowGrayed;
     { taLeftJustify: its Caption at the left, the box at the right }
     property Alignment: TAlignment read NPAlignment write NPSetAlignment;
     property WordWrap: Boolean index nmWordWrap read NPBool write NPSetBool;
@@ -399,6 +400,8 @@ implementation
 procedure ax_set_read_only(C: Pointer; AOn: Integer); cdecl; external;
 function ax_read_only(C: Pointer): Integer; cdecl; external;
 function ax_memo_add(C: Pointer; S: PAnsiChar): Integer; cdecl; external;
+function ax_allow_grayed(C: Pointer): Integer; cdecl; external;
+procedure ax_set_allow_grayed(C: Pointer; AOn: Integer); cdecl; external;
 procedure ax_set_max_length(C: Pointer; N: Integer); cdecl; external;
 procedure ax_set_password_char(C: Pointer; Ch: Cardinal); cdecl; external;
 procedure ax_set_sel_start(C: Pointer; N: Integer); cdecl; external;
@@ -499,6 +502,16 @@ end;
 procedure TCheckBox.SetState(Value: TCheckBoxState);
 begin
   NCSet(Self, 'Value', NCArgI(Ord(Value)));
+end;
+
+function TCheckBox.GetAllowGrayed: Boolean;
+begin
+  Result := ax_allow_grayed(Handle) <> 0;
+end;
+
+procedure TCheckBox.SetAllowGrayed(Value: Boolean);
+begin
+  ax_set_allow_grayed(Handle, Ord(Value));
 end;
 
 { TCheckBox3 }

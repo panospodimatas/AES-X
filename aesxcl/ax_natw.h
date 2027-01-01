@@ -77,6 +77,8 @@ struct ax_nat {
     uint32_t bar_look;              /* a number of its items; 0 not given yet */
     int *tabs, ntabs;               /* each tab's number in the component (some are hidden) */
     int steps;
+    struct nat_button btn;
+    HIMAGELIST btn_images;
     /* what the AES drew under it, where that is seen */
     HBITMAP back;
     int back_w, back_h;
@@ -85,8 +87,16 @@ struct ax_nat {
 };
 
 #define AXN_BAR(what)   ((what) >= AXN_TABS && (what) <= AXN_SCROLL)
-#define AXN_CLEAR(what) ((what) == AXN_TABS || (what) == AXN_TOOLBAR || (what) == AXN_TRACK)
-#define AXN_AIR(what)   ((what) == AXN_STATUS || (what) == AXN_PROGRESS)     /* the mouse goes through it */
+#define AXN_BTN(what)   ((what) >= AXN_BUTTON && (what) <= AXN_LINK)
+#define AXN_CLEAR(what) ((what) == AXN_TABS || (what) == AXN_TOOLBAR || (what) == AXN_TRACK || AXN_BTN(what))
+#define AXN_AIR(what)   ((what) == AXN_STATUS || (what) == AXN_PROGRESS || (what) == AXN_GROUP)     /* the mouse goes through it */
+const wchar_t *axk_class(int what, DWORD *icc);
+DWORD axk_style(const struct ax_nat *n, DWORD *ex);
+void axk_made(struct ax_nat *n);
+void axk_fit(struct ax_nat *n, int w, int h);
+void axk_push(struct ax_nat *n);
+int axk_hit(struct ax_nat *n, int x, int y);
+HIMAGELIST axn_button_images(const uint32_t *px, int w, int h);     /* a button's picture in its six states */
 const wchar_t *axb_class(int what, DWORD *icc);
 DWORD axb_style(const struct ax_nat *n, DWORD *ex);
 void axb_made(struct ax_nat *n);

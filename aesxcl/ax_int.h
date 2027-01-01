@@ -122,6 +122,11 @@ int ax_nat_drop_key(AxControl *c, uint16_t key);
 int ax_nat_own_key(AxControl *c, uint16_t key, int ks, uint32_t ch);
 /* Windows's own is (or will be) over it: nothing to draw under one that is seen through; 0 as a form's picture is made */
 int ax_nat_shows(const AxControl *c);
+int ax_nat_blank(const AxControl *c);       /* ... a button or a box: its object in the AES's tree draws nothing */
+extern AxControl *ax_nat_held;              /* the button the mouse holds down */
+int ax_bitbtn_plain(const AxControl *c, int *pressed);
+int ax_is_link(const AxControl *c);         /* ax_link.c: a panel that is a link label */
+void ax_link_facts(AxControl *c, int *fit, int *at);
 extern int ax_nat_picture;
 void ax_nat_painted(AxControl *form, const GRECT *r);
 void ax_updown_step(AxControl *c, int dir);
@@ -138,6 +143,7 @@ int ax_nat_covers(const AxControl *c);      /* it shows, all of it: nothing of t
 #else
 #define ax_nat_covers(c)        0
 #define ax_nat_shows(c)         0
+#define ax_nat_blank(c)         0
 #define ax_nat_painted(f, r)    ((void)0)
 #define ax_nat_own_key(c, k, s, ch) 0
 #define ax_nat_stale(c)         ((void)0)

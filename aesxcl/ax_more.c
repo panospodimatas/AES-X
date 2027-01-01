@@ -289,6 +289,8 @@ void ax_check_mark(AxControl *c, int x, int y, int size, int on)
 /* its object is a G_USERDEF, drawn below */
 int ax_more_drawn(const AxControl *c)
 {
+    if (ax_nat_blank(c))
+        return 1;
     switch (c->kind) {
     case AX_LABEL:
         return c->word_wrap || (ax_more(c, AM_LAYOUT) >= 0 && !c->auto_size);

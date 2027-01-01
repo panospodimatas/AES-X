@@ -1,0 +1,17 @@
+check Off 2
+down
+up
+button &First
+button With picture
+button A caption of two lines
+check &Plain 1
+check Three states 2
+check Three states 1
+check Three states 0
+radio Two TRUE
+radio Three TRUE
+check Inner 1
+link 7 1
+button &First
+button Bit
+0 TRUE

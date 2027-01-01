@@ -410,7 +410,7 @@ static int box_turn(AxControl *c, struct listdata *d, int i)
     if (d->it.fl[i] & (AXI_OFF | AXI_HEADER))
         return 0;
     int s = ax_item_state(c, i);
-    ax_set_item_state(c, i, s == AX_CBUNCHECKED ? AX_CBCHECKED : s == AX_CBCHECKED && c->allow_grayed ? AX_CBGRAYED : AX_CBUNCHECKED);
+    ax_set_item_state(c, i, s == AX_CBUNCHECKED ? (c->allow_grayed ? AX_CBGRAYED : AX_CBCHECKED) : s == AX_CBGRAYED ? AX_CBCHECKED : AX_CBUNCHECKED);
     return 1;
 }
 

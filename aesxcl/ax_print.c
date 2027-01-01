@@ -660,6 +660,7 @@ uint32_t *ax_form_image(AxControl *form, int *w, int *h)
     ax_bring_to_front(form);
 #ifdef _WIN32
     ax_nat_picture = 1;                     /* (what Windows's own controls show: drawn) */
+    form->f->dirty = 1;
 #endif
     ax_repaint(form);
     ax_client_area(form, &x, &y, w, h);
@@ -681,6 +682,7 @@ uint32_t *ax_form_image(AxControl *form, int *w, int *h)
     vro_cpyfm(vh, S_ONLY, p, &scr, &mem);
 #ifdef _WIN32
     ax_nat_picture = 0;
+    form->f->dirty = 1;
     ax_repaint(form);
 #endif
     for (int r = 0; r < *h; r++)

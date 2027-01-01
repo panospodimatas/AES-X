@@ -691,6 +691,15 @@ static i_Ctl *i_ctl_new(GxForm *f, const GxCtlDef *d, int32_t index, int32_t ain
     return c;
 }
 
+/* (VB6's CheckBox: a click never greys it, only the program does) */
+static void i_listen(GxBind *b)
+{
+    AxControl *c = nctl_control(&b->nc);
+    if (c != NULL && ax_kind(c) == AX_CHECKBOX)
+        ax_set_allow_grayed(c, 0);
+    gxbind_listen(b);
+}
+
 static void i_uc_made(GxForm *f, i_Ctl *site);
 static void i_uc_make(i_Ctl *c, const GxClass *cls, const char *props, int added);
 static const char *i_uc_props(GxForm *f, const i_Ctl *c, char **own);
@@ -811,7 +820,7 @@ void gx_form_init(GxForm *f, const GxFormDef *def)
 
     /* What the user does is listened to; the timers tick from now on (in the loop, after Form_Load) */
     for (i = 0; i < def->nctl; ++i)
-        gxbind_listen(&(*(i_Ctl **)((char *)f + def->ctl[i].field))->b);
+        i_listen(&(*(i_Ctl **)((char *)f + def->ctl[i].field))->b);
 
     /* (A13 V7) Its user controls, before its Form_Load */
     for (i = 0; i < def->nctl; ++i)
@@ -919,7 +928,7 @@ static void i_arr_load(i_Arr *arr, GxVar at)
     for (int32_t i = 0; i < x->nbinds; ++i)
         if (x->binds[i].control == c->index)
             gxbind_want(&c->b, x->binds[i].event);
-    gxbind_listen(&c->b);
+    i_listen(&c->b);
     if (of->def->uc != NULL)
     {
         char *own;
@@ -989,7 +998,7 @@ static void i_wired(GxObj *o, int32_t event)
     if (o->cls != &i_CONTROL || c->gone || nctl_control(&c->b.nc) == NULL)
         return;
     gxbind_want(&c->b, event);
-    gxbind_listen(&c->b);
+    i_listen(&c->b);
 }
 
 /* (A13 V7) A user control's place is the form's it is on: what it hears there it hears no more, and its timers and menus
@@ -1306,7 +1315,7 @@ static GxVar i_ctls_add(GxForm *f, int32_t nargs, GxVar *args)
     i_vb_ways(c);
     i_more(f, c);
     i_ctl_made(c);
-    gxbind_listen(&c->b);
+    i_listen(&c->b);
     if (uc != NULL)
     {
         d->uc = uc;
@@ -2463,7 +2472,7 @@ static void i_uc_make(i_Ctl *c, const GxClass *cls, const char *props, int added
     frame.mode = 1;
     gxbind_want(&c->b, GXE_GOTFOCUS);
     gxbind_want(&c->b, GXE_LOSTFOCUS);
-    gxbind_listen(&c->b);
+    i_listen(&c->b);
     i_SITE = c;
     i_SIZED = added;
     o = gx_onew(cls);                       /* (gx_form_init, UserControl_Initialize) */

@@ -127,6 +127,34 @@ int axn_images(struct ax_nat *n, HIMAGELIST *old)
     return 1;
 }
 
+HIMAGELIST axn_button_images(const uint32_t *px, int w, int h)
+{
+    if (!px || w <= 0 || h <= 0 || !il_ready())
+        return NULL;
+    HIMAGELIST l = il_create(w, h, ILC_COLOR32, 6, 0);
+    HDC dc = GetDC(NULL);
+    for (int i = 0; i < 6; i++) {
+        BITMAPINFO bi;
+        void *bits = NULL;
+        ZeroMemory(&bi, sizeof(bi));
+        bi.bmiHeader.biSize = sizeof(bi.bmiHeader), bi.bmiHeader.biWidth = w, bi.bmiHeader.biHeight = -h;
+        bi.bmiHeader.biPlanes = 1, bi.bmiHeader.biBitCount = 32;
+        HBITMAP b = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
+        if (!b)
+            continue;
+        uint32_t *to = bits;
+        for (long k = 0; k < (long)w * h; k++) {
+            uint32_t v = px[k], g = ((v >> 16 & 255) * 77 + (v >> 8 & 255) * 151 + (v & 255) * 28) >> 8;
+            to[k] = i == PBS_DISABLED - 1 ? (v >> 24) / 2 << 24 | g << 16 | g << 8 | g : v;
+        }
+        GdiFlush();
+        il_add(l, b, NULL);
+        DeleteObject(b);
+    }
+    ReleaseDC(NULL, dc);
+    return l;
+}
+
 void axn_images_drop(HIMAGELIST was)
 {
     if (was)
@@ -483,6 +511,8 @@ int axn_hit(struct ax_nat *n, int x, int y, int *part)
     *part = AXP_NONE;
     if (AXN_BAR(n->what))
         return axb_hit(n, x, y);
+    if (AXN_BTN(n->what))
+        return axk_hit(n, x, y);
     POINT p = { x, y };
     MapWindowPoints(n->box, n->hw, &p, 1);  /* (its inside begins past its frame) */
     if (n->what == AXN_TREE) {

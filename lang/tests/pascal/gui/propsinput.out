@@ -6,9 +6,9 @@ change E2 12
 chosen X1 item 2
 chosen X1 item 2 item 5
 chosen X1 item 5
-check 00010
 check 01010
-check 01020
+check 00010
+check 00000
 change O1 banana
 click O1
 list shown O1

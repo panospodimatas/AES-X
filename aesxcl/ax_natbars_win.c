@@ -438,6 +438,12 @@ void axn_ground_draw(struct ax_nat *n, HDC dc, HWND hw)
     RECT r;
     POINT p = { 0, 0 };
     GetClientRect(hw, &r);
+    if (n->ground >= 0 && AXN_BTN(n->what)) {
+        HBRUSH b = CreateSolidBrush((COLORREF)n->ground);
+        FillRect(dc, &r, b);
+        DeleteObject(b);
+        return;
+    }
     if (!n->back) {
         FillRect(dc, &r, GetSysColorBrush(COLOR_BTNFACE));
         return;
@@ -452,6 +458,11 @@ void axn_ground_draw(struct ax_nat *n, HDC dc, HWND hw)
 
 HBRUSH axn_ground_brush(struct ax_nat *n)
 {
+    if (n->ground >= 0 && AXN_BTN(n->what)) {
+        if (!n->brush)
+            n->brush = CreateSolidBrush((COLORREF)n->ground);
+        return n->brush;
+    }
     if (!n->back)
         return GetSysColorBrush(COLOR_BTNFACE);
     if (!n->back_brush)

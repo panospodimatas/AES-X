@@ -88,7 +88,7 @@ short ax_ud_draw(PARMBLK *pb)
         ax_clip_pop();
     } else if (c && c->kind == AX_FORM) {
         ax_surface_draw(c, pb->pb_x, pb->pb_y, pb->pb_w, pb->pb_h);
-    } else if (c && ax_more_drawn(c)) {
+    } else if (c && !ax_nat_blank(c) && ax_more_drawn(c)) {
         ax_clip_push(pb->pb_x, pb->pb_y, pb->pb_w, pb->pb_h);
         ax_more_draw(c, pb->pb_x, pb->pb_y, pb->pb_w, pb->pb_h);
         ax_clip_pop();

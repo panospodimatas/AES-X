@@ -50,7 +50,7 @@ void axg_select(AxControl *c, long anchor, long cursor);                      /*
 enum { AXG_CUT = 1, AXG_PASTE = 2, AXG_CLEAR = 4, AXG_UNDO = 8, AXG_CHANGED = 16, AXG_FOCUS = 32, AXG_LIST = 64,
        AXG_PICK = 128, AXG_CLOSEUP = 256, AXG_CLOSED = 512, AXG_STALE = 1024,
        AXG_COLCLICK = 2048, AXG_COLSIZED = 4096, AXG_DATE = 8192, AXG_DATEDROP = 16384,
-       AXG_MOVED = 32768, AXG_TRACKED = 65536, AXG_STEP = 131072 };
+       AXG_MOVED = 32768, AXG_TRACKED = 65536, AXG_STEP = 131072, AXG_CLICKED = 262144 };
 void axg_later(AxControl *c, int what);     /* done by the program's own loop (AX_WM_NATIVE) */
 int axg_has_menu(AxControl *c);             /* its PopupMenu or OnContextPopup, or a parent's: not Windows's menu */
 int axg_has_keys(AxControl *c);
@@ -58,7 +58,8 @@ short axg_window(AxControl *c);             /* the AES window it is in */
 
 /* ---- ax_native_win.c ---- */
 enum { AXN_EDIT = 1, AXN_LIST, AXN_COMBO, AXN_TREE, AXN_VIEWLIST, AXN_HEADER,
-       AXN_CALENDAR, AXN_PICKER, AXN_TABS, AXN_STATUS, AXN_TOOLBAR, AXN_PROGRESS, AXN_TRACK, AXN_UPDOWN, AXN_SCROLL };   /* the controls: an edit field's and
+       AXN_CALENDAR, AXN_PICKER, AXN_TABS, AXN_STATUS, AXN_TOOLBAR, AXN_PROGRESS, AXN_TRACK, AXN_UPDOWN, AXN_SCROLL,
+       AXN_BUTTON, AXN_CHECK, AXN_RADIO, AXN_GROUP, AXN_LINK };   /* the controls: an edit field's and
                                                a memo's, a list box's, a combo box's, a tree view's, a list view's, a header's */
 struct ax_nat *axn_new(AxControl *c, int what, short whandle);   /* NULL: its window is not there */
 void axn_free(struct ax_nat *n);
@@ -102,6 +103,14 @@ uint32_t *axg_panel_image(AxControl *c, int i, int x, int y, int w, int h, int *
 void axg_bar_told(AxControl *c, int pos);   /* the user's */
 int axn_steps(struct ax_nat *n);            /* an up-down's presses since asked: up less down */
 void axn_ground(struct ax_nat *n, int x, int y);    /* the AES has painted under it */
+
+/* a push button, a check box, a radio button, a group box, a link label */
+struct nat_button {
+    const char *text;                       /* as its Caption is: with its & */
+    int pressed, dflt, checked /* 2 grayed */, wrap, left_text, image;
+    int fit, at;                            /* a link label's: it takes its text's size; the link with the focus */
+};
+void axg_button(AxControl *c, struct nat_button *b);
 
 /* a calendar's, a picker's: dates as 20261231, times as 235959 */
 struct nat_date {

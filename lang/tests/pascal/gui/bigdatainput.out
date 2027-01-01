@@ -12,5 +12,5 @@ find "z" from 1
 row 0 "row 0" FALSE
 row 5000 "row 5000" TRUE
 row 5000 "row 5000" FALSE
-row 5007 "row 5007" TRUE
+a page on TRUE TRUE
 hints right: TRUE

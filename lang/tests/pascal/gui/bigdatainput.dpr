@@ -43,7 +43,12 @@ begin if (EndIndex - StartIndex > 40) or (EndIndex < StartIndex) then Wrong := T
 procedure TF.States(Sender: TObject; StartIndex, EndIndex: Integer; OldState, NewState: TItemStates);
 begin WriteLn('rows ', StartIndex, '..', EndIndex, ' ', isSelected in OldState, ' -> ', isSelected in NewState); end;
 procedure TF.Sel(Sender: TObject; Item: TListItem; Selected: Boolean);
-begin WriteLn('row ', Item.Index, ' "', Item.Caption, '" ', Selected); end;
+begin
+  if (Item.Index > 5000) and (Item.Index < 5020) then   { (how many rows a page has is the system's) }
+    WriteLn('a page on ', (Item.Index > 5005) and (Item.Index < 5010), ' ', Selected)
+  else
+    WriteLn('row ', Item.Index, ' "', Item.Caption, '" ', Selected);
+end;
 procedure TF.Panel(StatusBar: TStatusBar; APanel: TStatusPanel; const Rect: TRect);
 begin
   Inc(Drew);

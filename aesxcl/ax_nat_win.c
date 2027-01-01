@@ -41,12 +41,26 @@ static int kind_of(const AxControl *c)
     case AX_TRACKBAR: return AXN_TRACK;
     case AX_UPDOWN: return AXN_UPDOWN;
     case AX_SCROLLBAR: return AXN_SCROLL;
+    case AX_BUTTON: case AX_CHECKBOX: case AX_RADIOBUTTON: case AX_GROUPBOX:
+        if (ax_ctl_ink(c) != AX_CLNONE)     /* (Windows's own take no colour for their words: drawn, in the same look) */
+            return 0;
+        return c->kind == AX_BUTTON ? AXN_BUTTON : c->kind == AX_CHECKBOX ? AXN_CHECK : c->kind == AX_GROUPBOX ? AXN_GROUP : AXN_RADIO;
+    case AX_BITBTN: {
+        int down;
+        return ax_ctl_ink(c) == AX_CLNONE && ax_bitbtn_plain(c, &down) ? AXN_BUTTON : 0;
+    }
+    case AX_PANEL: return ax_is_link(c) ? AXN_LINK : 0;
     default: return 0;
     }
 }
 
 int ax_nat_picture;
 int ax_nat_kind(const AxControl *c) { return c->nat || (kind_of(c) && ax_native_controls(-1)); }
+int ax_nat_blank(const AxControl *c)
+{
+    return (c->kind == AX_BUTTON || c->kind == AX_CHECKBOX || c->kind == AX_RADIOBUTTON || c->kind == AX_GROUPBOX) && ax_nat_shows(c);
+}
+
 int ax_nat_shows(const AxControl *c) { return !ax_nat_picture && kind_of(c) && ax_native_controls(-1); }
 
 void ax_nat_drop(AxControl *c)
@@ -124,7 +138,14 @@ static void shows(AxControl *c, const short *at)
         if (cut)
             all = 0;
     }
-    for (int i = 0; c->kind == AX_TOOLBAR && i < c->nkids && over.n < 48; i++)      /* (an edit field among its buttons) */
+    if (c->kind == AX_GROUPBOX && over.n < 48) {   /* (its frame alone: what lies in it is beside it) */
+        int top = ax_line_height_of(c) + 2;
+        short *o = over.r[over.n++];
+        o[0] = (short)(at[0] + 4), o[1] = (short)(at[1] + top), o[2] = (short)(at[2] - 8), o[3] = (short)(at[3] - top - 4);
+        if (o[2] <= 0 || o[3] <= 0)
+            over.n--;
+    }
+    for (int i = 0; (c->kind == AX_TOOLBAR || c->kind == AX_GROUPBOX) && i < c->nkids && over.n < 48; i++)      /* (an edit field among its buttons) */
         if (c->kids[i]->kind != AX_TOOLBUTTON && !AX_NONVISUAL(c->kids[i]->kind) && ax_effectively_visible(c->kids[i]))
             place_of(c->kids[i], over.r[over.n++]);
     axn_clip(c->nat, at, (const short (*)[4])in.r, all ? -1 : in.n, (const short (*)[4])over.r, over.n);
@@ -342,6 +363,33 @@ uint32_t *axg_row_image(AxControl *c, int i, int x, int y, int w, int h, int sta
     return ax_list_row_image(c, i, x, y, w, h, state, pw, ph);
 }
 
+/* ---- a button ---- */
+
+AxControl *ax_nat_held;                     /* the one the mouse holds down (ax_form.c) */
+
+void axg_button(AxControl *c, struct nat_button *b)
+{
+    AxControl *a = c->form->f ? c->form->f->active : NULL;
+    memset(b, 0, sizeof(*b));
+    b->text = c->caption ? c->caption : "";
+    b->image = b->at = -1;
+    if (c->kind == AX_PANEL) {
+        ax_link_facts(c, &b->fit, &b->at);
+        return;
+    }
+    b->pressed = c == ax_nat_held;
+    if (c->kind == AX_BITBTN)
+        ax_bitbtn_plain(c, &b->pressed);
+    b->checked = c->checked == AX_CBGRAYED ? 2 : c->checked == AX_CBCHECKED;
+    b->wrap = c->word_wrap, b->left_text = (c->kind == AX_CHECKBOX || c->kind == AX_RADIOBUTTON) && c->alignment == AX_TALEFTJUSTIFY;
+    if (c->kind != AX_BUTTON && c->kind != AX_BITBTN)
+        return;
+    if (c->form->f && c->form->f->keys_off)
+        a = NULL;
+    b->dflt = a == c || (c->is_default && !(a && (a->kind == AX_BUTTON || a->kind == AX_BITBTN)));
+    b->image = c->kind == AX_BUTTON && c->images ? c->image_index : -1;
+}
+
 /* ---- a bar's numbers, its items ---- */
 
 void axg_bar(AxControl *c, struct nat_bar *b)
@@ -510,6 +558,9 @@ void ax_nat_msg(void)
             ax_range_moved(c);
             if ((what & AXG_TRACKED) && ax_alive(c))
                 ax_fire(c, EV_SCROLL);      /* (A13: as its thumb is dragged) */
+        } else if (what & AXG_CLICKED) {
+            if (ax_effectively_enabled(c))
+                ax_do_click(c);
         } else if (what & AXG_CHANGED)
             ax_edit_done(c);
         else if (what & AXG_FOCUS) {

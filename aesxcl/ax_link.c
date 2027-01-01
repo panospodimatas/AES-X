@@ -199,6 +199,9 @@ static int d_width(const AxControl *c)
 
 static int link_at(AxControl *c, int x, int y)
 {
+    int part;
+    if (c->nat)                             /* (Windows's own has its lines where it has them) */
+        return ax_nat_hit(c, x, y, &part);
     struct linkdata *d = layout(c, d_width(c));
     for (int i = 0; i < d->npieces; i++) {
         const struct piece *p = &d->pieces[i];
@@ -215,6 +218,8 @@ int ax_link_over(AxControl *c, int x, int y)
 
 static void lk_draw(AxControl *c, short x, short y, short w, short h)
 {
+    if (ax_nat_shows(c))
+        return;
     struct linkdata *d = layout(c, d_width(c));
     short vh = ax_vh(), ink, accent = ax_pen(TC_ACCENT);
     int on = ax_effectively_enabled(c), focus = ax_focused(c);
@@ -309,6 +314,14 @@ void ax_link_label(AxControl *c)
     c->cls->init(c);
     c->bevel_outer = AX_BVNONE;
     ax_changed(c);
+}
+
+int ax_is_link(const AxControl *c) { return ld(c) != NULL; }
+
+void ax_link_facts(AxControl *c, int *fit, int *at)
+{
+    const struct linkdata *d = ld(c);
+    *fit = d && d->fit, *at = d && d->nlinks && ax_has_keys(c) ? d->at : -1;
 }
 
 void ax_link_fit(AxControl *c, int on)

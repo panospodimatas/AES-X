@@ -306,10 +306,22 @@ static void button_face(AxControl *c, short x, short y, short w, short h)
         ax_focus_rect((short)(x + 3), (short)(y + 3), (short)(w - 6), (short)(h - 6));
 }
 
+#ifdef _WIN32
+/* a bitmap button with no picture: 1 it is a push button as any, *pressed whether it is held down */
+int ax_bitbtn_plain(const AxControl *c, int *pressed)
+{
+    const struct tooldata *d = c->ud;
+    *pressed = d && d->pressed;
+    return d && !d->glyph.px && ax_more(c, AM_MARGIN) < 0;
+}
+#endif
+
 static void button_draw(AxControl *c, short x, short y, short w, short h)
 {
     if (c->kind == AX_TOOLBUTTON && c->parent && c->parent->kind == AX_TOOLBAR && ax_nat_shows(c->parent))
         return;                             /* (Windows's own tool bar has it) */
+    if (c->kind == AX_BITBTN && ax_nat_shows(c))
+        return;
     button_face(c, x, y, w, h);
 }
 

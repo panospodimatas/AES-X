@@ -883,8 +883,8 @@ void ax_do_click(AxControl *c)
 {
     switch (c->kind) {
     case AX_CHECKBOX: {
-        int st = c->checked == AX_CBUNCHECKED ? AX_CBCHECKED
-               : c->checked == AX_CBCHECKED && c->allow_grayed ? AX_CBGRAYED : AX_CBUNCHECKED;
+        int st = c->checked == AX_CBUNCHECKED ? (c->allow_grayed ? AX_CBGRAYED : AX_CBCHECKED)      /* (the VCL's order) */
+               : c->checked == AX_CBGRAYED ? AX_CBCHECKED : AX_CBUNCHECKED;
         ax_set_state(c, st);                /* (OnClick) */
         break;
     }
@@ -945,6 +945,9 @@ static int track(AxControl *c, int pressed)
     objc_offset(f->tree, c->obj, &x, &y);
     short w = (short)c->width, h = (short)c->height;
     int inside = 1;
+#ifdef _WIN32
+    ax_nat_held = c, ax_nat_push(c);        /* (shown now: the program's loop waits for the button) */
+#endif
     if (pressed) {
         f->tree[c->obj].ob_state |= OS_SELECTED;
         ax_invalidate(c);
@@ -954,11 +957,17 @@ static int track(AxControl *c, int pressed)
                               &mx, &my, &mb, &ks, &key, &clk);
         if (ev & MU_BUTTON) {
             inside = mx >= x && my >= y && mx < x + w && my < y + h;
+#ifdef _WIN32
+            ax_nat_held = NULL, ax_nat_push(c);
+#endif
             mouse_up_now(mx, my, ks);       /* (A13: before its OnClick, as VB6's) */
             break;
         }
         if (ev & MU_M1) {
             inside = !inside;
+#ifdef _WIN32
+            ax_nat_held = inside ? c : NULL, ax_nat_push(c);
+#endif
             if (pressed) {
                 if (inside)
                     f->tree[c->obj].ob_state |= OS_SELECTED;
@@ -1156,6 +1165,8 @@ static void ud_mouse(AxControl *c, short mx, short my, short clicks, short ks, i
     g_clicks = clicks > 0 ? clicks : 1;
     ax_abs_xy(c, &x, &y);
     c->cls->mouse(c, AXM_DOWN, mx - x, my - y, clicks, ks);
+    if (alive(c) && (c->kind == AX_SCROLLBAR || c->kind == AX_BITBTN))
+        ax_nat_push(c);                     /* (shown now: the program's loop waits for the button) */
     g_clicks = 1;
     for (;;) {
         if (g_drag.c) {                     /* (its handler began to drag it) */
@@ -1172,6 +1183,8 @@ static void ud_mouse(AxControl *c, short mx, short my, short clicks, short ks, i
             break;
         }
         c->cls->mouse(c, AXM_HOLD, mx - x, my - y, 1, ks);
+        if (alive(c) && (c->kind == AX_SCROLLBAR || c->kind == AX_BITBTN))
+            ax_nat_push(c);
         if (ax_fires_own_mouse(c))   /* (the program's timers go on while a button is held on it: the VCL's) */
             run_timers(1);
         else if (ax_tick_hook)              /* (a component's own: TCodeEdit's scroll while selecting past an edge) */
