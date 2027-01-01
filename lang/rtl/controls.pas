@@ -770,6 +770,21 @@ type
     function GetSize(Index: Integer): Integer;
     procedure SetSize(Index, Value: Integer);
   public
+    function Add(const AFileName: string): Integer; overload;
+    { a bitmap wider than the list's pictures (and as high): as many as it has; Mask: white
+      where it is seen through }
+    function Add(Image, Mask: TBitmap): Integer; overload;
+    { that colour is seen through; clDefault: the one in its lower left corner }
+    function AddMasked(Image: TBitmap; MaskColor: TColor): Integer;
+    function AddIcon(Image: TIcon): Integer;
+    procedure AddImages(Value: TCustomImageList);
+    procedure Insert(Index: Integer; Image, Mask: TBitmap);
+    procedure InsertMasked(Index: Integer; Image: TBitmap; MaskColor: TColor);
+    procedure Replace(Index: Integer; Image, Mask: TBitmap);
+    procedure ReplaceMasked(Index: Integer; NewImage: TBitmap; MaskColor: TColor);
+    procedure Move(CurIndex, NewIndex: Integer);
+    function GetBitmap(Index: Integer; Image: TBitmap): Boolean;
+    procedure Draw(Canvas: TCanvas; X, Y, Index: Integer; Enabled: Boolean = True);
     { its pictures' size; another clears it }
     property Width: Integer index 0 read GetSize write SetSize;
     property Height: Integer index 1 read GetSize write SetSize;
@@ -2171,6 +2186,116 @@ end;
 
 procedure ax_images_size(C: Pointer; var W, H: Integer); cdecl; external;
 procedure ax_set_image_size(C: Pointer; W, H: Integer); cdecl; external;
+procedure ax_images_move(C: Pointer; From, Dest: Integer); cdecl; external;
+function npc_images_put(C, Canvas, Mask: Pointer; Color, At: Integer): Integer; external;
+function npc_images_get(C: Pointer; I: Integer; Canvas: Pointer): Integer; external;
+
+{ its canvas; nil none }
+function CanvasOf(B: TBitmap): Pointer;
+begin
+  if B = nil then
+    Result := nil
+  else
+    Result := B.Canvas.Handle;
+end;
+
+function ListPut(L: TImageList; Image, Mask: TBitmap; Color, At: Integer): Integer;
+begin
+  Result := -1;
+  if Image = nil then
+    Exit;
+  Result := npc_images_put(L.NPHandle, Image.Canvas.Handle, CanvasOf(Mask), Color, At);
+end;
+
+function TImageList.Add(const AFileName: string): Integer;
+begin
+  Result := inherited Add(AFileName);
+end;
+
+function TImageList.Add(Image, Mask: TBitmap): Integer;
+begin
+  Result := ListPut(Self, Image, Mask, -1, -1);
+end;
+
+function TImageList.AddMasked(Image: TBitmap; MaskColor: TColor): Integer;
+begin
+  Result := ListPut(Self, Image, nil, MaskColor, -1);
+end;
+
+function TImageList.AddIcon(Image: TIcon): Integer;
+begin
+  Result := ListPut(Self, Image, nil, -1, -1);
+end;
+
+procedure TImageList.AddImages(Value: TCustomImageList);
+var
+  B: TBitmap;
+  I: Integer;
+begin
+  if Value = nil then
+    Exit;
+  B := TBitmap.Create;
+  try
+    for I := 0 to Value.Count - 1 do
+      if TImageList(Value).GetBitmap(I, B) then
+        Add(B, nil);
+  finally
+    B.Free;
+  end;
+end;
+
+procedure TImageList.Insert(Index: Integer; Image, Mask: TBitmap);
+begin
+  if (Index < 0) or (Index > Count) then
+    raise EArgumentOutOfRangeException.Create('Invalid ImageList Index');
+  ListPut(Self, Image, Mask, -1, Index);
+end;
+
+procedure TImageList.InsertMasked(Index: Integer; Image: TBitmap; MaskColor: TColor);
+begin
+  if (Index < 0) or (Index > Count) then
+    raise EArgumentOutOfRangeException.Create('Invalid ImageList Index');
+  ListPut(Self, Image, nil, MaskColor, Index);
+end;
+
+procedure TImageList.Replace(Index: Integer; Image, Mask: TBitmap);
+begin
+  Insert(Index, Image, Mask);
+  Delete(Index + 1);
+end;
+
+procedure TImageList.ReplaceMasked(Index: Integer; NewImage: TBitmap; MaskColor: TColor);
+begin
+  InsertMasked(Index, NewImage, MaskColor);
+  Delete(Index + 1);
+end;
+
+procedure TImageList.Move(CurIndex, NewIndex: Integer);
+begin
+  ax_images_move(NPHandle, CurIndex, NewIndex);
+end;
+
+function TImageList.GetBitmap(Index: Integer; Image: TBitmap): Boolean;
+begin
+  Result := (Image <> nil) and (Index >= 0) and (Index < Count);
+  if not Result then
+    Exit;
+  Image.SetSize(Width, Height);
+  Result := npc_images_get(NPHandle, Index, Image.Canvas.Handle) <> 0;
+end;
+
+procedure TImageList.Draw(Canvas: TCanvas; X, Y, Index: Integer; Enabled: Boolean);
+var
+  B: TBitmap;
+begin
+  B := TBitmap.Create;
+  try
+    if GetBitmap(Index, B) then
+      Canvas.Draw(X, Y, B);
+  finally
+    B.Free;
+  end;
+end;
 
 function TImageList.GetSize(Index: Integer): Integer;
 var

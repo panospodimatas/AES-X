@@ -958,6 +958,7 @@ int ax_images_add_rgba(AxControl *c, const uint32_t *pixels, int width, int heig
 int ax_images_count(const AxControl *c);
 const uint32_t *ax_images_pixels(const AxControl *c, int i, int *width, int *height);  /* a picture of it; NULL none */
 void ax_images_delete(AxControl *c, int i);
+void ax_images_move(AxControl *c, int from, int to);    /* a picture to another place among them */
 void ax_images_clear(AxControl *c);
 void ax_set_images(AxControl *c, AxControl *image_list);  /* a list view's, a tree view's, a menu's Images (drawn in Windows's menus) */
 int ax_image_index(const AxControl *c);

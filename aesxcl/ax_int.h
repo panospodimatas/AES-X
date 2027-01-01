@@ -104,14 +104,34 @@ int ax_nat_pointed(AxControl *c, int end);  /* the press is on the control itsel
 int ax_nat_nav(AxControl *c, uint16_t key, int ks);      /* the cursor moved by the control: 1 */
 int ax_nat_scroll(AxControl *c, int lines);
 void ax_nat_msg(void);
+void ax_nat_stale(AxControl *c);            /* it has changed: shown at the next painting, or by ... */
+void ax_nat_defer(AxControl *c);            /* ... the program's loop, once for all the changes till then */
+/* a list view, a tree view: the row or node at x, y (*part: AX_NP*), -1 none; -2 no control of Windows's */
+int ax_nat_hit(AxControl *c, int x, int y, int *part);
+int ax_nat_rows(AxControl *c, int rows);    /* so many rows fit (ROWS: with no control) */
+int ax_nat_row_top(AxControl *c);           /* the row or node on top as the user scrolled it, -1 not known */
+int ax_nat_seen_top(AxControl *c, int set); /* the top as it was given last (SET >= 0: as it is now) */
+int ax_nat_near(AxControl *c, int row, int scan);           /* an icon view's row beside it, -1 none; -2 row after row */
+int ax_nat_sideways(AxControl *c, int dx);
 int ax_nat_top(AxControl *c);               /* a list's first row shown */
 int ax_nat_take(AxControl *c);              /* a list's rows as the user chose them in the control: 1 others */
 int ax_nat_drop_list(AxControl *c, int on); /* a combo box's list: 1 the control shows (closes) it */
 int ax_nat_dropped(const AxControl *c);
 int ax_nat_drop_key(AxControl *c, uint16_t key);
+/* a key for a control that does its own (a picker, a calendar): 1 it has had it */
+int ax_nat_own_key(AxControl *c, uint16_t key, int ks, uint32_t ch);
 int ax_nat_covers(const AxControl *c);      /* it shows, all of it: nothing of the drawing under it is seen */
 #else
 #define ax_nat_covers(c)        0
+#define ax_nat_own_key(c, k, s, ch) 0
+#define ax_nat_stale(c)         ((void)0)
+#define ax_nat_defer(c)         ((void)0)
+#define ax_nat_hit(c, x, y, p)  (*(p) = 0, -2)
+#define ax_nat_rows(c, n)       (n)
+#define ax_nat_row_top(c)       (-1)
+#define ax_nat_seen_top(c, n)   (-1)
+#define ax_nat_near(c, i, k)    (-2)
+#define ax_nat_sideways(c, dx)  0
 #define ax_nat_top(c)           0
 #define ax_nat_take(c)          0
 #define ax_nat_drop_list(c, on) 0
@@ -608,6 +628,7 @@ struct listdata {
     void *vrow;                             /* its sub-items and picture (a struct lvrow) */
 };
 #define AXI_INK_SHIFT   8
+enum { AX_NPNONE, AX_NPITEM, AX_NPBOX, AX_NPBUTTON, AX_NPHEAD };       /* ax_nat_hit's parts (ax_nat.h's AXP_*) */
 /* the pen a row is written in: its own colour (a pen tuned to it), else PEN */
 short ax_list_ink(struct listdata *d, int i, short pen);
 OBJECT *ax_combo_tree(AxControl *c);         /* a combo box's editable part: its editor (NULL not made yet), */
@@ -630,6 +651,7 @@ void ax_nonvisual_init(AxControl *c);       /* a dialog's, an image list's, an a
 void ax_nonvisual_fini(AxControl *c);
 void ax_images_draw(AxControl *list, int i, short x, short y, int disabled);   /* nothing for no list or picture */
 void ax_images_size(const AxControl *list, int *w, int *h);
+unsigned ax_images_serial(const AxControl *list);           /* another number when its pictures are others */
 void ax_actions_idle(void);                 /* the actions' OnUpdate, and their state into their controls */
 void ax_action_click(AxControl *c);         /* a control's or a menu item's click: its action's Execute */
 /* (A13, ax_bars.c) an edit field's buttons */

@@ -5,64 +5,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #ifdef _WIN32
-#include <windows.h>
-#include <windowsx.h>
-#include <commctrl.h>
-#include <uxtheme.h>
-#include <vssym32.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include "ax_nat.h"
-
-#ifndef AX_WM_NATIVE
-#define AX_WM_NATIVE    0x5A58
-#endif
-#ifndef EM_GETCARETINDEX
-#define EM_GETCARETINDEX 0x1512
-#endif
-
-/* the shell's (spike\aes_win.c, look_win.c) */
-extern void *aesw_window_hwnd(int wh, short *wx, short *wy);
-extern void aesw_post(short type, int wh, short a, short b, short c, short d);
-extern int (*aesw_child_keys)(void *hwnd, unsigned vk, int ks);
-extern void *(*aesw_focus_child)(int wh);
-extern void aesw_child_mouse(void *child, unsigned m, uintptr_t wp, intptr_t lp);
-extern int aesw_mouse_off(void);
-extern HWND aesw_common(DWORD ex, const wchar_t *cls, DWORD style, HWND parent, DWORD icc);
-extern void *aesw_ui_font(void);
-
-struct ax_nat {
-    struct ax_nat *next;
-    AxControl *c;
-    int what;
-    HWND box, hw;
-    HWND ed;                        /* the edit field: hw itself, a combo box's own; NULL none */
-    WNDPROC was, edwas;
-    DWORD style, ex;
-    short wh;
-    int x, y, w, h, shown;
-    int pushing;                    /* the change is the component's: not news */
-    int pressed;                    /* the mouse went down on it */
-    int down;                       /* the buttons the AES was told of and not their release: 1 left, 2 right */
-    HRGN cut;                       /* what shows, in the box; NULL all */
-    HFONT font;                     /* its own; NULL the system's */
-    char family[64];
-    int points, fstyle, own, looked;
-    long ink, ground;
-    HBRUSH brush;
-    int enabled;
-    /* an edit field's */
-    int many;                       /* lines */
-    char *seen, *hint;              /* the text as it is in the control (UTF-8, LF); the hint */
-    size_t nseen;
-    long sa, sc;                    /* the selection there: anchor, cursor */
-    int read_only;
-    uint32_t password;
-    /* a list's: a number of each row's text and look, as they are in the control */
-    uint32_t *rows;
-    int nrows, index, anchor, top, item_h, field_h, columns, colw, count, picked;
-};
+#include "ax_natw.h"
 
 static struct ax_nat *g_all;
 static const wchar_t BOX[] = L"AESXCLNativeBox";
@@ -102,7 +45,7 @@ static long bytes_of(const char *s, long at, int many)
     return i;
 }
 
-static wchar_t *wide(const char *s, long n, int many)
+wchar_t *axn_wide(const char *s, long n, int many)
 {
     char *t = malloc((size_t)n * 2 + 1);
     long k = 0;
@@ -187,7 +130,7 @@ static void edit_push(struct ax_nat *n, const struct nat_facts *f)
         free(n->hint);
         n->hint = strdup(hint);
         if (!many) {
-            wchar_t *w = wide(hint, (long)strlen(hint), 0);
+            wchar_t *w = axn_wide(hint, (long)strlen(hint), 0);
             SendMessageW(n->ed, EM_SETCUEBANNER, 1, (LPARAM)w);
             free(w);
         } else
@@ -208,7 +151,7 @@ static void edit_push(struct ax_nat *n, const struct nat_facts *f)
         while (e > 0 && ((unsigned char)s[k - e] & 0xC0) == 0x80)
             e--;
         long from = units(was, (long)p, many), to = from + units(was + p, (long)(n->nseen - p - e), many);
-        wchar_t *w = wide(s + p, (long)(k - p - e), many);
+        wchar_t *w = axn_wide(s + p, (long)(k - p - e), many);
         SendMessageW(n->ed, EM_SETSEL, (WPARAM)from, (LPARAM)to);
         SendMessageW(n->ed, EM_REPLACESEL, TRUE, (LPARAM)w);
         free(w);
@@ -238,7 +181,7 @@ static void edit_hint(struct ax_nat *n)
     HFONT was = SelectObject(dc, n->font ? n->font : (HFONT)aesw_ui_font());
     RECT r;
     SendMessageW(n->hw, EM_GETRECT, 0, (LPARAM)&r);
-    wchar_t *w = wide(n->hint, (long)strlen(n->hint), 0);
+    wchar_t *w = axn_wide(n->hint, (long)strlen(n->hint), 0);
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, GetSysColor(COLOR_GRAYTEXT));
     DrawTextW(dc, w, -1, &r, DT_NOPREFIX | DT_WORDBREAK);
@@ -249,7 +192,7 @@ static void edit_hint(struct ax_nat *n)
 
 /* ---- a list box, a combo box ---- */
 
-static uint32_t mixed(uint32_t h, const void *p, size_t n)
+uint32_t axn_mixed(uint32_t h, const void *p, size_t n)
 {
     const unsigned char *b = p;
     while (n--)
@@ -259,12 +202,12 @@ static uint32_t mixed(uint32_t h, const void *p, size_t n)
 
 static uint32_t row_number(struct ax_nat *n, const struct nat_facts *f, int i)
 {
-    uint32_t h = mixed(2166136261u, f->items[i], strlen(f->items[i]));
+    uint32_t h = axn_mixed(2166136261u, f->items[i], strlen(f->items[i]));
     if (f->owner) {
         struct nat_row r;
         axg_row(n->c, i, &r);
         int look[4] = { r.flags & ~NR_SELECTED, (int)r.ink, (int)r.patch, r.own };
-        h = mixed(h, look, sizeof(look));
+        h = axn_mixed(h, look, sizeof(look));
     }
     return h;
 }
@@ -291,7 +234,7 @@ static void rows_push(struct ax_nat *n, const struct nat_facts *f)
             for (int i = n->nrows - e - 1; i >= p; i--)
                 SendMessageW(n->hw, del, (WPARAM)i, 0);
         for (int i = p; i < k - e; i++) {
-            wchar_t *w = wide(f->items[i], (long)strlen(f->items[i]), 0);
+            wchar_t *w = axn_wide(f->items[i], (long)strlen(f->items[i]), 0);
             SendMessageW(n->hw, add, (WPARAM)i, (LPARAM)w);
             free(w);
         }
@@ -322,7 +265,8 @@ static void list_push(struct ax_nat *n, const struct nat_facts *f)
         n->colw = colw;
         SendMessageW(n->hw, LB_SETCOLUMNWIDTH, (WPARAM)(colw > 0 ? colw : 1), 0);
     }
-    rows_push(n, f);
+    if (n->stale)
+        rows_push(n, f);
     if (!f->multi) {
         int is = (int)SendMessageW(n->hw, LB_GETCURSEL, 0, 0);
         if (f->index != is && (f->index != n->index || !n->pressed))
@@ -357,7 +301,8 @@ static void combo_push(struct ax_nat *n, const struct nat_facts *f)
         n->count = f->count;
         SendMessageW(n->hw, CB_SETMINVISIBLE, (WPARAM)f->count, 0);
     }
-    rows_push(n, f);
+    if (n->stale)
+        rows_push(n, f);
     if (f->index != n->index) {
         n->index = f->index;
         SendMessageW(n->hw, CB_SETCURSEL, (WPARAM)f->index, 0);
@@ -427,7 +372,7 @@ static void row_draw(struct ax_nat *n, const DRAWITEMSTRUCT *d)
     SetBkMode(d->hDC, TRANSPARENT);
     SetTextColor(d->hDC, off || (row.flags & NR_OFF) ? GetSysColor(COLOR_GRAYTEXT) : sel ? GetSysColor(COLOR_HIGHLIGHTTEXT) :
                  row.ink >= 0 ? (COLORREF)row.ink : n->ink >= 0 ? (COLORREF)n->ink : GetSysColor(COLOR_WINDOWTEXT));
-    wchar_t *w16 = wide(row.text, (long)strlen(row.text), 0);
+    wchar_t *w16 = axn_wide(row.text, (long)strlen(row.text), 0);
     DrawTextW(d->hDC, w16, -1, &t, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
     free(w16);
     if ((d->itemState & ODS_FOCUS) && !(d->itemState & ODS_NOFOCUSRECT))
@@ -488,6 +433,12 @@ static LRESULT CALLBACK ctl_proc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
                 aesw_child_mouse(hw, b == 1 ? WM_LBUTTONUP : WM_RBUTTONUP, 0, MAKELPARAM(p.x, p.y));
         n->down = 0;
     }
+    if (m == WM_NOTIFY && n->what == AXN_VIEWLIST) {
+        LRESULT r = CallWindowProcW(was, hw, m, wp, lp);
+        if (nat_of(hw) == n)
+            axv_header(n, (NMHDR *)lp);
+        return r;
+    }
     if (hw != n->ed && !is_mouse(m) && m != WM_SETCURSOR && m != WM_SETFOCUS && m != WM_CONTEXTMENU && m != WM_CHAR)
         return CallWindowProcW(was, hw, m, wp, lp);
     if (is_mouse(m)) {
@@ -499,8 +450,11 @@ static LRESULT CALLBACK ctl_proc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
             aesw_child_mouse(hw, WM_LBUTTONUP, 0, lp);
             return 0;
         }
+        int ours = (n->what == AXN_TREE || n->what == AXN_VIEWLIST) && m >= WM_LBUTTONDOWN && m <= WM_MBUTTONDBLCLK;
+        if (ours && (m == WM_LBUTTONDOWN || m == WM_LBUTTONDBLCLK || m == WM_RBUTTONDOWN))
+            SetCapture(hw);
         if (m == WM_LBUTTONDOWN || m == WM_LBUTTONDBLCLK)
-            n->pressed = 1, n->down |= 1;
+            n->pressed = !ours, n->down |= 1;
         else if (m == WM_RBUTTONDOWN || m == WM_RBUTTONDBLCLK)
             n->down |= 2;
         else if (m == WM_LBUTTONUP)
@@ -508,6 +462,11 @@ static LRESULT CALLBACK ctl_proc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
         else if (m == WM_RBUTTONUP)
             n->down &= ~2;
         aesw_child_mouse(hw, m, wp, lp);
+        if (ours) {                         /* (what a press does, the component says: OnChanging, OnExpanding first) */
+            if (!n->down && GetCapture() == hw)
+                ReleaseCapture();
+            return 0;
+        }
         if (m == WM_MOUSEWHEEL || m == WM_MOUSEHWHEEL)
             return 0;                       /* the form's: OnMouseWheel, then the component scrolls (axn_scroll) */
         LRESULT r = CallWindowProcW(was, hw, m, wp, lp);
@@ -586,6 +545,14 @@ static LRESULT CALLBACK box_proc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
         else if (HIWORD(wp) == CBN_CLOSEUP)
             axg_later(n->c, AXG_CLOSEUP);
         return 0;
+    case WM_NOTIFY: {
+        LRESULT r = 0;
+        if (n && AXN_VIEW(n->what) && ((NMHDR *)lp)->hwndFrom == n->hw && axv_notify(n, (NMHDR *)lp, &r))
+            return r;
+        if (n && AXN_OWN(n->what) && ((NMHDR *)lp)->hwndFrom == n->hw && axd_notify(n, (NMHDR *)lp, &r))
+            return r;
+        break;
+    }
     case WM_DRAWITEM:
         if (n)
             row_draw(n, (const DRAWITEMSTRUCT *)lp);
@@ -651,7 +618,7 @@ static void ready(void)
 
 static DWORD style_of(const struct ax_nat *n, const struct nat_facts *f, DWORD *ex)
 {
-    return n->what == AXN_LIST ? list_style(f, ex) : n->what == AXN_COMBO ? combo_style(f, ex) : edit_style(f, ex);
+    return AXN_OWN(n->what) ? axd_style(n, ex) : AXN_VIEW(n->what) ? axv_style(n, f, ex) : n->what == AXN_LIST ? list_style(f, ex) : n->what == AXN_COMBO ? combo_style(f, ex) : edit_style(f, ex);
 }
 
 static int has_focus(const struct ax_nat *n)
@@ -668,7 +635,8 @@ static int make(struct ax_nat *n, DWORD style, DWORD ex)
     n->hw = n->ed = NULL;
     if (old)
         DestroyWindow(old);
-    hw = aesw_common(ex, n->what == AXN_LIST ? L"LISTBOX" : n->what == AXN_COMBO ? L"COMBOBOX" : L"EDIT", style, n->box, 0);
+    hw = aesw_common(ex, AXN_OWN(n->what) ? axd_class(n->what) : AXN_VIEW(n->what) ? axv_class(n->what) : n->what == AXN_LIST ? L"LISTBOX" : n->what == AXN_COMBO ? L"COMBOBOX" : L"EDIT", style, n->box,
+                     AXN_OWN(n->what) ? ICC_DATE_CLASSES : n->what == AXN_TREE ? ICC_TREEVIEW_CLASSES : AXN_VIEW(n->what) ? ICC_LISTVIEW_CLASSES : 0);
     if (!hw)
         return 0;
     RECT r;
@@ -692,6 +660,12 @@ static int make(struct ax_nat *n, DWORD style, DWORD ex)
     n->seen = n->hint = NULL, n->nseen = 0, n->sa = n->sc = -1;
     if (n->ed)
         SendMessageW(n->ed, EM_SETLIMITTEXT, 0, 0);
+    memset(&n->date, 0, sizeof(n->date));
+    free(n->format);
+    n->format = NULL;
+    n->stale = 1;
+    if (AXN_VIEW(n->what))
+        axv_made(n);
     return 1;
 }
 
@@ -743,6 +717,8 @@ void axn_free(struct ax_nat *n)
     free(n->seen);
     free(n->hint);
     free(n->rows);
+    axv_free(n);
+    free(n->format);
     free(n);
 }
 
@@ -768,6 +744,8 @@ static void look(struct ax_nat *n, const struct nat_facts *f)
         if (n->brush)
             DeleteObject(n->brush);
         n->brush = NULL;
+        if (AXN_VIEW(n->what))
+            axv_look(n);
         InvalidateRect(n->hw, NULL, TRUE);
     }
     if (f->enabled != n->enabled) {
@@ -793,14 +771,21 @@ void axn_update(struct ax_nat *n)
         return;
     n->pushing++;
     look(n, &f);
-    if (n->what == AXN_LIST)
+    if (AXN_OWN(n->what))
+        axd_push(n);
+    else if (AXN_VIEW(n->what))
+        axv_push(n, &f);
+    else if (n->what == AXN_LIST)
         list_push(n, &f);
     else if (n->what == AXN_COMBO)
         combo_push(n, &f);
     if (n->ed && f.text)
         edit_push(n, &f);
+    n->stale = 0;
     n->pushing--;
 }
+
+void axn_stale(struct ax_nat *n) { n->stale = 1; }
 
 void axn_place(struct ax_nat *n, short whandle, int shown, int x, int y, int w, int h)
 {
@@ -908,9 +893,30 @@ int axn_nav(struct ax_nat *n, unsigned vk, int ks)
     return 1;
 }
 
+int axn_key(struct ax_nat *n, unsigned vk, unsigned ch, int ks)
+{
+    BYTE keep[256], now[256];
+    if (!n->shown || !GetKeyboardState(keep))
+        return 0;
+    memcpy(now, keep, sizeof(now));
+    now[VK_SHIFT] = ks & 3 ? 0x80 : 0, now[VK_CONTROL] = ks & 4 ? 0x80 : 0, now[VK_MENU] = ks & 8 ? 0x80 : 0;
+    SetKeyboardState(now);
+    if (vk) {
+        CallWindowProcW(n->was, n->hw, ks & 8 ? WM_SYSKEYDOWN : WM_KEYDOWN, vk, ks & 8 ? 0x20000001 : 1);
+        if (nat_of(n->hw) == n)
+            CallWindowProcW(n->was, n->hw, ks & 8 ? WM_SYSKEYUP : WM_KEYUP, vk, (LPARAM)0xC0000001);
+    } else
+        CallWindowProcW(n->was, n->hw, WM_CHAR, ch, 1);
+    SetKeyboardState(keep);
+    return 1;
+}
+
 void axn_scroll(struct ax_nat *n, int lines)
 {
-    SendMessageW(n->hw, EM_LINESCROLL, 0, lines);
+    if (n->what == AXN_VIEWLIST)            /* (icons: down; a list: its columns, sideways) */
+        SendMessageW(n->hw, LVM_SCROLL, (WPARAM)((n->style & LVS_TYPEMASK) == LVS_LIST ? lines : 0), lines * 16);
+    else
+        SendMessageW(n->hw, EM_LINESCROLL, 0, lines);
 }
 
 void axn_list(struct ax_nat *n, int *top, int *at, unsigned char *flags, int nflags)

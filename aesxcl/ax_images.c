@@ -14,6 +14,7 @@
 
 struct imgdata {
     int w, h, n, cap;
+    unsigned serial;                        /* another when its pictures are */
     uint32_t **px;                          /* each picture, w by h, 0xAARRGGBB */
     char **file;                            /* the file each came from; NULL made in code */
 };
@@ -77,6 +78,7 @@ int ax_images_add_rgba(AxControl *c, const uint32_t *px, int w, int h)
     }
     d->px[d->n] = ax_scale_argb(px, w, h, d->w, d->h);
     d->file[d->n] = NULL;
+    d->serial++;
     return d->n++;
 }
 
@@ -249,7 +251,23 @@ void ax_images_delete(AxControl *c, int i)
     free(d->px[i]), free(d->file[i]);
     memmove(&d->px[i], &d->px[i + 1], (size_t)(d->n - i - 1) * sizeof(*d->px));
     memmove(&d->file[i], &d->file[i + 1], (size_t)(d->n - i - 1) * sizeof(*d->file));
+    d->serial++;
     d->n--;
+}
+
+void ax_images_move(AxControl *c, int from, int to)
+{
+    struct imgdata *d = idt(c);
+    if (!d || from < 0 || from >= d->n || to < 0 || to >= d->n || from == to)
+        return;
+    uint32_t *px = d->px[from];
+    char *file = d->file[from];
+    for (int i = from; i != to; i += to > from ? 1 : -1) {
+        int k = to > from ? i + 1 : i - 1;
+        d->px[i] = d->px[k], d->file[i] = d->file[k];
+    }
+    d->px[to] = px, d->file[to] = file;
+    d->serial++;
 }
 
 void ax_images_clear(AxControl *c)
@@ -263,7 +281,13 @@ void ax_set_image_size(AxControl *c, int w, int h)
 {
     struct imgdata *d = idt(c);
     if (d && w > 0 && h > 0 && !d->n)       /* (the VCL's: changing it clears the list; here only an empty one) */
-        d->w = w, d->h = h;
+        d->w = w, d->h = h, d->serial++;
+}
+
+unsigned ax_images_serial(const AxControl *c)
+{
+    struct imgdata *d = idt(c);
+    return d ? d->serial : 0;
 }
 
 void ax_images_size(const AxControl *c, int *w, int *h)

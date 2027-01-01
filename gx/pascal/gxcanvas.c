@@ -175,6 +175,63 @@ int32_t npc_pixel(void *canvas, int32_t x, int32_t y)
 
 void npc_set_pixel(void *canvas, int32_t x, int32_t y, int32_t color) { ax_cv_set_pixel(CV(canvas), x, y, i_rgb(color)); }
 int32_t npc_load(void *canvas, GxStr path) { return ax_cv_load(((i_Canvas *)canvas)->own, gx_cstr(path)); }
+void ax_images_size(const AxControl *list, int *w, int *h);
+
+int32_t npc_images_put(void *images, void *canvas, void *mask, int32_t color, int32_t at)
+{
+    int w = 0, h = 0, mw = 0, mh = 0, lw = 0, lh = 0, first = -1, some = 0;
+    const uint32_t *px = ax_cv_pixels(((i_Canvas *)canvas)->own, &w, &h), *mk = NULL;
+    uint32_t *one, key = 0;
+    if (px == NULL || w <= 0 || h <= 0)
+        return -1;
+    if (mask != NULL)
+        mk = ax_cv_pixels(((i_Canvas *)mask)->own, &mw, &mh);
+    if (color != -1)
+        key = color == 0x20000000 ? px[(size_t)(h - 1) * (size_t)w] & 0xFFFFFF : i_rgb(color) & 0xFFFFFF;
+    for (size_t i = 0; i < (size_t)w * (size_t)h && !some; i++)
+        some = (px[i] >> 24) != 0;
+    ax_images_size(images, &lw, &lh);
+    if (lw <= 0 || lh <= 0 || (one = malloc((size_t)w * (size_t)h * sizeof(*one))) == NULL)
+        return -1;
+    int parts = h == lh && w > lw && w % lw == 0 ? w / lw : 1, pw = w / parts;
+    for (int k = 0; k < parts; k++)
+    {
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < pw; x++)
+            {
+                int sx = k * pw + x;
+                uint32_t v = px[(size_t)y * (size_t)w + (size_t)sx];
+                if (!some)
+                    v |= 0xFF000000u;
+                if ((color != -1 && (v & 0xFFFFFF) == key) ||
+                    (mk != NULL && sx < mw && y < mh && (mk[(size_t)y * (size_t)mw + (size_t)sx] & 0xFFFFFF) != 0))
+                    v = 0;
+                one[(size_t)y * (size_t)pw + (size_t)x] = v;
+            }
+        int i = ax_images_add_rgba(images, one, pw, h);
+        if (i >= 0 && at >= 0 && at + k < i)
+        {
+            ax_images_move(images, i, at + k);
+            i = at + k;
+        }
+        if (k == 0)
+            first = i;
+    }
+    free(one);
+    return first;
+}
+
+int32_t npc_images_get(void *images, int32_t i, void *canvas)
+{
+    int w = 0, h = 0, cw = 0, ch = 0;
+    const uint32_t *px = ax_images_pixels(images, i, &w, &h);
+    uint32_t *to = ax_cv_pixels(((i_Canvas *)canvas)->own, &cw, &ch);
+    if (px == NULL || to == NULL || cw != w || ch != h)
+        return 0;
+    memcpy(to, px, (size_t)w * (size_t)h * sizeof(*px));
+    return 1;
+}
+
 int32_t npc_load_memory(void *canvas, const void *data, int32_t size) { return ax_cv_load_memory(((i_Canvas *)canvas)->own, data, size); }
 int32_t npc_save(void *canvas, GxStr path) { return ax_cv_save(((i_Canvas *)canvas)->own, gx_cstr(path)); }
 

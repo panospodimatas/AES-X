@@ -9,6 +9,9 @@
 #include <ctype.h>
 #include "ax_int.h"
 #include "look.h"
+#ifdef _WIN32
+#include "ax_nat.h"
+#endif
 
 /* ---- header sections (a header control's, a list view's columns) -------------------------------------------- */
 
@@ -157,6 +160,8 @@ static void hc_draw(AxControl *c, short x, short y, short w, short h)
 static void hc_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
 {
     (void)y, (void)clicks, (void)ks;
+    if (ax_nat_pointed(c, ev == AXM_UP))
+        return;                             /* (Windows's own tells it: axg_column_told) */
     if (sections_mouse(c, c->ud, ev, x, 0, 0, 1))
         ax_invalidate(c);
 }
@@ -305,9 +310,11 @@ static int lv_layout(AxControl *c, struct lvdata *d, int *rx, int *ry, int *rw, 
             *rh -= sw;
         }
     }
-    int rows = *rh / ih;
+    int rows = ax_nat_rows(c, *rh / ih), top = ax_nat_row_top(c);
     if (rows < 1)
         rows = 1;
+    if (top >= 0 && d->l.top == ax_nat_seen_top(c, -1))
+        d->l.top = ax_nat_seen_top(c, top); /* (scrolled by the user) */
     int maxtop = d->l.it.n - rows;
     if (d->l.top > maxtop)
         d->l.top = maxtop;
@@ -407,12 +414,43 @@ static void lv_show_row(AxControl *c, struct lvdata *d, int i)
         d->l.top = i - rows + 1;
 }
 
+/* row I pressed; BOX: its check box */
+static void lv_press(AxControl *c, struct lvdata *d, int i, int box, int ks)
+{
+    if (box) {
+        d->l.it.fl[i] ^= AXI_CHECKED;
+        d->ticked = i;
+        ax_invalidate(c);
+        ax_fire(c, EV_CLICKCHECK);
+    }
+    int changed = ax_list_choose(c, &d->l, i, ks, 0);
+    lv_show_row(c, d, i);
+    ax_invalidate(c);
+    if (changed)
+        ax_fire(c, EV_SELECT);
+    ax_fire(c, EV_CLICK);
+}
+
 static void lv_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
 {
     (void)clicks;
     struct lvdata *d = c->ud;
-    int rx, ry, rw, rh;
+    int rx, ry, rw, rh, part, i = ax_nat_hit(c, x, y, &part);
     lv_layout(c, d, &rx, &ry, &rw, &rh);
+    if (i > -2) {                           /* Windows's own list: it says what is there */
+        if (ev == AXM_UP && d->cols.pressed >= 0) {
+            if (part == AX_NPHEAD && i == d->cols.pressed) {
+                d->cols.clicked = i;
+                ax_fire(c, EV_COLUMNCLICK);
+            }
+            d->cols.pressed = -1;
+        }
+        if (ev == AXM_DOWN)
+            d->cols.pressed = part == AX_NPHEAD ? i : -1;
+        if (ev == AXM_DOWN && i >= 0 && (part == AX_NPITEM || part == AX_NPBOX))
+            lv_press(c, d, i, part == AX_NPBOX, ks);
+        return;
+    }
     if (ev == AXM_DOWN) {
         d->drag = 0;
         if (report(d) && y >= 2 && y < 2 + header_h() && x < 2 + rw)
@@ -438,21 +476,10 @@ static void lv_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
     }
     if (ev != AXM_DOWN)
         return;
-    int i = d->l.top + (y - ry) / lv_item_h(d);
+    i = d->l.top + (y - ry) / lv_item_h(d);
     if (y < ry || i >= d->l.it.n)
         return;
-    if (d->checks && x - rx + (d->hsb_on ? d->hsb.pos : 0) < 4 + 17) {     /* the check box */
-        d->l.it.fl[i] ^= AXI_CHECKED;
-        d->ticked = i;
-        ax_invalidate(c);
-        ax_fire(c, EV_CLICKCHECK);
-    }
-    int changed = ax_list_choose(c, &d->l, i, ks, 0);
-    lv_show_row(c, d, i);
-    ax_invalidate(c);
-    if (changed)
-        ax_fire(c, EV_SELECT);
-    ax_fire(c, EV_CLICK);
+    lv_press(c, d, i, d->checks && x - rx + (d->hsb_on ? d->hsb.pos : 0) < 4 + 17, ks);
 }
 
 static int lv_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
@@ -461,6 +488,13 @@ static int lv_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
     int rx, ry, rw, rh, rows = lv_layout(c, d, &rx, &ry, &rw, &rh), at = d->l.multi ? d->l.anchor : d->l.index, to = -2;
     if (!d->l.it.n)
         return 0;
+    int way = (key >> 8) == 0x48 || (key >> 8) == 0x50 || (key >> 8) == 0x4B || (key >> 8) == 0x4D ? key >> 8 : 0;
+    if (way && at >= 0 && (way = ax_nat_near(c, at, way)) >= -1) {      /* (icons: the one beside it) */
+        if (way < 0)
+            return 1;
+        to = way;
+    }
+    if (to == -2)
     switch (key >> 8) {
     case 0x48: to = at - 1; break;
     case 0x50: to = at + 1; break;
@@ -469,6 +503,8 @@ static int lv_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
     case 0x47: to = 0; break;
     case 0x4F: to = d->l.it.n - 1; break;
     case 0x4B: case 0x4D:                   /* sideways: the columns */
+        if (ax_nat_sideways(c, (key >> 8) == 0x4B ? -16 : 16))
+            return 1;
         if (d->hsb_on) {
             ax_sb_set(&d->hsb, d->hsb.min, d->hsb.max, d->hsb.page, d->hsb.pos + ((key >> 8) == 0x4B ? -16 : 16));
             ax_invalidate(c);
@@ -513,6 +549,14 @@ static int lv_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
 static void lv_wheel(AxControl *c, int lines, int ks)
 {
     struct lvdata *d = c->ud;
+    int rx, ry, rw, rh;
+    if (c->nat && d->style != AX_VSREPORT) {
+        ax_nat_scroll(c, lines);
+        return;
+    }
+    lv_layout(c, d, &rx, &ry, &rw, &rh);
+    if ((ks & 0x100) && ax_nat_sideways(c, lines * 16))
+        return;
     if (ks & 0x100) {                       /* the horizontal wheel */
         ax_sb_set(&d->hsb, d->hsb.min, d->hsb.max, d->hsb.page, d->hsb.pos + lines * 16);
     } else {
@@ -696,7 +740,10 @@ int ax_sub_items_count(const AxControl *c, int item)
 int ax_lv_item_at(const AxControl *c, int x, int y)
 {
     struct lvdata *d = c->ud;
-    int rx, ry, rw, rh, rows = lv_layout((AxControl *)c, d, &rx, &ry, &rw, &rh);
+    int rx, ry, rw, rh, part, rows, n = ax_nat_hit((AxControl *)c, x, y, &part);
+    if (n > -2)
+        return part == AX_NPITEM || part == AX_NPBOX ? n : -1;
+    rows = lv_layout((AxControl *)c, d, &rx, &ry, &rw, &rh);
     int i = y >= ry && x >= rx && x < rx + rw && y < ry + rh ? d->l.top + (y - ry) / lv_item_h(d) : -1;
     (void)rows;
     return i >= 0 && i < d->l.it.n ? i : -1;
@@ -762,6 +809,7 @@ struct tnode {
     char *text;
     int parent, first, last, next, prev;
     int expanded, used, image;              /* image: an image list's picture, -1 none */
+    unsigned serial;
     int sel_image, kids;                    /* the picture while it is selected, -1 the same; kids: it says it has some */
     intptr_t data;
 };
@@ -773,6 +821,7 @@ struct tvdata {
     struct ax_sb sb;
     int sb_on, drag;
     int *vis, nvis;                         /* the rows shown: the nodes whose parents are all expanded */
+    unsigned serial;                        /* the last node's number: another for each */
     int count, at_i, at_n;                  /* its nodes; ax_node_at's last one: its place and it (-1 none) */
     AxNodeQueryEvent query;
     void *query_data;
@@ -867,9 +916,11 @@ static int tv_layout(AxControl *c, struct tvdata *d)
 {
     tv_visible(d);
     short sw = ax_sb_size();
-    int ih = tv_ih(), rh = c->height - 4, rows = rh / ih;
+    int ih = tv_ih(), rh = c->height - 4, rows = ax_nat_rows(c, rh / ih), top = ax_nat_row_top(c);
     if (rows < 1)
         rows = 1;
+    if (top >= 0 && d->top == ax_nat_seen_top(c, -1) && (top = row_of(d, top)) >= 0)
+        d->top = ax_nat_seen_top(c, top);   /* (scrolled by the user) */
     d->sb_on = d->nvis > rows;
     int maxtop = d->nvis - rows;
     if (d->top > maxtop)
@@ -919,7 +970,7 @@ static void tv_show(AxControl *c, struct tvdata *d, int i)
     for (int p = i >= 0 ? d->n[i].parent : -1; p >= 0; p = d->n[p].parent)
         d->n[p].expanded = 1;               /* shown: its parents open */
     tv_layout(c, d);
-    int rows = (c->height - 4) / tv_ih(), r = row_of(d, i);
+    int rows = ax_nat_rows(c, (c->height - 4) / tv_ih()), r = row_of(d, i);
     if (r >= 0 && r < d->top)
         d->top = r;
     if (r >= d->top + rows)
@@ -963,10 +1014,28 @@ static void tv_expand(AxControl *c, struct tvdata *d, int i, int on)
     ax_fire(c, on ? EV_EXPANDED : EV_COLLAPSED);
 }
 
+/* node I pressed; BUTTON: where its button is */
+static void tv_press(AxControl *c, struct tvdata *d, int i, int button, int clicks)
+{
+    if (button && has_kids(d, i)) {
+        tv_expand(c, d, i, !d->n[i].expanded);
+        return;
+    }
+    tv_select(c, d, i, 0);
+    if (clicks >= 2 && ok(d, i) && has_kids(d, i))
+        tv_expand(c, d, i, !d->n[i].expanded);
+}
+
 static void tv_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
 {
     (void)ks;
     struct tvdata *d = c->ud;
+    int part, i = ax_nat_hit(c, x, y, &part);
+    if (i > -2) {                           /* Windows's own tree: it says what is there */
+        if (ev == AXM_DOWN && ok(d, i))
+            tv_press(c, d, i, part == AX_NPBUTTON, clicks);
+        return;
+    }
     tv_layout(c, d);
     if (ev == AXM_DOWN)
         d->drag = d->sb_on && ax_sb_hit(&d->sb, x, y);
@@ -982,14 +1051,9 @@ static void tv_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
     int r = d->top + (y - 2) / tv_ih();
     if (r >= d->nvis)
         return;
-    int i = d->vis[r], gx = 2 + depth_of(d, i) * TV_INDENT;
-    if (has_kids(d, i) && x >= gx && x < gx + TV_INDENT) {     /* its button */
-        tv_expand(c, d, i, !d->n[i].expanded);
-        return;
-    }
-    tv_select(c, d, i, 0);
-    if (clicks >= 2 && ok(d, i) && has_kids(d, i))
-        tv_expand(c, d, i, !d->n[i].expanded);
+    i = d->vis[r];
+    int gx = 2 + depth_of(d, i) * TV_INDENT;
+    tv_press(c, d, i, x >= gx && x < gx + TV_INDENT, clicks);
 }
 
 static int tv_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
@@ -1043,6 +1107,7 @@ static void tv_wheel(AxControl *c, int lines, int ks)
 {
     (void)ks;
     struct tvdata *d = c->ud;
+    tv_layout(c, d);
     d->top += lines;
     ax_invalidate(c);
 }
@@ -1106,6 +1171,7 @@ AxNode ax_node_insert(AxControl *c, AxNode parent, AxNode before, const char *te
     }
     struct tnode *n = &d->n[i];
     memset(n, 0, sizeof(*n));
+    n->serial = ++d->serial;
     n->used = 1, n->text = ax_strdup(text), n->first = n->last = n->image = n->sel_image = -1;
     node_link(d, i, parent, before >= 0 ? before : -1);
     d->count++;
@@ -1304,6 +1370,9 @@ AxNode ax_node_at_pos(AxControl *c, int x, int y)
     struct tvdata *d = tv(c);
     if (!d || x < 2 || y < 2 || x >= c->width - 2 || y >= c->height - 2)
         return -1;
+    int part, at = ax_nat_hit(c, x, y, &part);
+    if (at > -2)
+        return ok(d, at) ? at : -1;
     tv_layout(c, d);
     int r = d->top + (y - 2) / tv_ih();
     return r < d->nvis && !(d->sb_on && x >= d->sb.x) ? d->vis[r] : -1;
@@ -1376,3 +1445,120 @@ void ax_set_item_image(AxControl *c, int item, int image)
         ax_invalidate(c);
     }
 }
+
+#ifdef _WIN32
+/* ---- what Windows's own controls ask for (ax_nat.h) ---- */
+
+void ax_view_facts(AxControl *c, struct nat_facts *f)
+{
+    if (c->kind == AX_TREEVIEW) {
+        f->top = ((struct tvdata *)c->ud)->top, f->item_h = tv_ih();
+        return;
+    }
+    struct lvdata *d = c->ud;
+    f->nitems = d->l.it.n, f->index = d->l.index, f->anchor = d->l.anchor, f->top = d->l.top;
+    f->multi = d->l.multi, f->view = d->style, f->checks = d->checks, f->row_sel = d->row_sel, f->grid = d->grid;
+    f->columns_shown = report(d);
+}
+
+void ax_tree_top(AxControl *c, int top) { ((struct tvdata *)c->ud)->top = top; }
+
+int axg_columns(AxControl *c)
+{
+    struct sections *s = sections_of(c);
+    return !s ? 0 : s->text.n ? s->text.n : c->kind == AX_LISTVIEW;     /* (a report with none: one, as wide as it) */
+}
+
+void axg_column(AxControl *c, int i, struct nat_col *col)
+{
+    struct sections *s = sections_of(c);
+    memset(col, 0, sizeof(*col));
+    col->text = "", col->width = c->width - 4 - ax_sb_size();
+    if (i < 0 || i >= s->text.n)
+        return;
+    col->text = s->text.s[i], col->width = s->width[i], col->sort = s->sort[i];
+    col->align = s->align[i] == AX_TARIGHTJUSTIFY ? 1 : s->align[i] == AX_TACENTER ? 2 : 0;
+}
+
+void axg_column_told(AxControl *c, int i, int width)
+{
+    struct sections *s = sections_of(c);
+    if (i < 0 || i >= s->text.n)
+        return;
+    s->clicked = i;
+    if (width >= 0)
+        s->width[i] = width;
+}
+
+void axg_cell(AxControl *c, int row, int sub, struct nat_cell *out)
+{
+    struct lvdata *d = c->ud;
+    memset(out, 0, sizeof(*out));
+    out->text = "", out->image = out->ink = -1;
+    if (row < 0 || row >= d->l.it.n)
+        return;
+    struct lvrow *r = row_has(c, d, row);
+    out->text = sub > 0 ? sub_of(r, sub - 1) : d->l.virt ? d->l.vtext ? d->l.vtext : "" : d->l.it.s[row];
+    out->image = r ? r->image - 1 : -1;
+    out->checked = (d->l.it.fl[row] & AXI_CHECKED) != 0;
+    int k = d->l.it.fl[row] >> AXI_INK_SHIFT;
+    if (k && k <= d->l.nink) {
+        uint32_t v = d->l.ink[k - 1];
+        out->ink = (long)((v & 255) << 16 | (v & 0xFF00) | (v >> 16 & 255));
+    }
+}
+
+void axg_cells_hint(AxControl *c, int first, int last)
+{
+    struct lvdata *d = c->ud;
+    if (d->l.virt && first >= 0 && last < d->l.it.n && first <= last)
+        lv_ask(c, AX_IQHINT, first, last, NULL);
+}
+
+int axg_nodes(AxControl *c, int *first, int *selected)
+{
+    struct tvdata *d = c->ud;
+    *first = d->first, *selected = d->sel;
+    return d->cap;
+}
+
+int axg_node(AxControl *c, int i, struct nat_node *out)
+{
+    struct tvdata *d = c->ud;
+    if (!ok(d, i))
+        return 0;
+    struct tnode *n = &d->n[i];
+    out->text = n->text, out->image = n->image, out->sel_image = n->sel_image, out->kids = has_kids(d, i);
+    out->expanded = n->expanded, out->first = n->first, out->next = n->next, out->serial = n->serial;
+    return 1;
+}
+
+int axg_node_row(AxControl *c, int node)
+{
+    tv_visible(c->ud);
+    return node >= 0 ? row_of(c->ud, node) : -1;
+}
+
+int axg_row_node(AxControl *c, int row)
+{
+    struct tvdata *d = c->ud;
+    tv_visible(d);
+    return row >= 0 && row < d->nvis ? d->vis[row] : -1;
+}
+
+unsigned axg_images(AxControl *c, int *n, int *w, int *h)
+{
+    *n = *w = *h = 0;
+    if (!c->images)
+        return 0;
+    ax_images_size(c->images, w, h);
+    *n = ax_images_count(c->images);
+    return (unsigned)(uintptr_t)c->images * 31u + ax_images_serial(c->images) + 1;
+}
+
+const uint32_t *axg_image(AxControl *c, int i)
+{
+    int w, h;
+    return ax_images_pixels(c->images, i, &w, &h);
+}
+#endif

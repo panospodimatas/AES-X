@@ -28,6 +28,11 @@ static int kind_of(const AxControl *c)
     case AX_EDIT: case AX_MEMO: return AXN_EDIT;
     case AX_LISTBOX: case AX_CHECKLISTBOX: return AXN_LIST;
     case AX_COMBOBOX: case AX_COLORBOX: return AXN_COMBO;
+    case AX_TREEVIEW: return AXN_TREE;
+    case AX_LISTVIEW: return AXN_VIEWLIST;
+    case AX_HEADERCONTROL: return AXN_HEADER;
+    case AX_MONTHCALENDAR: return AXN_CALENDAR;
+    case AX_DATETIMEPICKER: return AXN_PICKER;
     default: return 0;
     }
 }
@@ -146,6 +151,35 @@ void ax_nat_push(AxControl *c)
         axn_update(c->nat);
 }
 
+void ax_nat_stale(AxControl *c)
+{
+    if (c->nat)
+        axn_stale(c->nat);
+}
+
+void ax_nat_defer(AxControl *c) { axg_later(c, AXG_STALE); }
+
+int ax_nat_hit(AxControl *c, int x, int y, int *part)
+{
+    *part = AX_NPNONE;
+    if (!c->nat)
+        return -2;
+    axn_update(c->nat);
+    return axn_hit(c->nat, x, y, part);
+}
+
+int ax_nat_rows(AxControl *c, int rows) { return c->nat ? axn_rows(c->nat) : rows; }
+int ax_nat_row_top(AxControl *c) { return c->nat ? axn_row_top(c->nat) : -1; }
+int ax_nat_seen_top(AxControl *c, int set) { return c->nat ? axn_seen_top(c->nat, set) : -1; }
+int ax_nat_near(AxControl *c, int row, int scan) { return c->nat ? axn_near(c->nat, row, scan) : -2; }
+
+int ax_nat_sideways(AxControl *c, int dx)
+{
+    if (c->nat)
+        axn_sideways(c->nat, dx);
+    return c->nat != NULL;
+}
+
 void ax_nat_focus(AxControl *form)
 {
     if (form && form->f->whandle)
@@ -180,7 +214,20 @@ int ax_nat_nav(AxControl *c, uint16_t key, int ks)
     return 0;
 }
 
-/* ---- what the control asks ---- */
+int ax_nat_own_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
+{
+    static const struct { unsigned char scan, vk; } k[] = { { 0x48, 0x26 }, { 0x50, 0x28 }, { 0x4B, 0x25 }, { 0x4D, 0x27 },
+        { 0x73, 0x25 }, { 0x74, 0x27 }, { 0x47, 0x24 }, { 0x77, 0x24 }, { 0x4F, 0x23 }, { 0x75, 0x23 }, { 0x49, 0x21 },
+        { 0x84, 0x21 }, { 0x51, 0x22 }, { 0x76, 0x22 }, { 0x3E, 0x73 }, { 0x53, 0x2E } };
+    if (!c->nat)
+        return 0;
+    for (size_t i = 0; i < sizeof(k) / sizeof(k[0]) && (ch < ' ' || ch == 0x7F); i++)
+        if ((key >> 8) == k[i].scan)
+            return axn_key(c->nat, k[i].vk, 0, ks);
+    return ch >= ' ' && !(ks & (AX_SSCTRL | AX_SSALT)) ? axn_key(c->nat, 0, ch, ks) : 0;
+}
+
+/* ---- what the control asks (a list view's and a tree's: ax_views.c) ---- */
 
 short axg_window(AxControl *c) { return c->form && c->form->f ? axw_real(c->form->f->whandle) : 0; }
 int axg_has_keys(AxControl *c) { return ax_has_keys(c); }
@@ -212,6 +259,8 @@ void axg_facts(AxControl *c, struct nat_facts *f)
         f->fixed = d->style >= AX_CSDROPDOWNLIST;
         f->owner = c->kind == AX_CHECKLISTBOX || d->colors || d->nink || (ax_more(c, AM_OWNERDRAW) && c->ev[EV_DRAWITEM].fn);
     }
+    if (kind_of(c) == AXN_TREE || kind_of(c) == AXN_VIEWLIST)
+        ax_view_facts(c, f);
     if (c->kind == AX_EDIT || c->kind == AX_MEMO || (kind_of(c) == AXN_COMBO && !f->fixed)) {
         OBJECT *t = ax_edit_object(c, &o);
         f->many = c->kind == AX_MEMO;
@@ -258,7 +307,13 @@ uint32_t *axg_row_image(AxControl *c, int i, int x, int y, int w, int h, int sta
 
 /* ---- a list's rows: chosen by the user in the control ---- */
 
-void axg_top(AxControl *c, int top) { ((struct listdata *)c->ud)->top = top; }
+void axg_top(AxControl *c, int top)
+{
+    if (c->kind == AX_TREEVIEW)
+        ax_tree_top(c, top);
+    else
+        ((struct listdata *)c->ud)->top = top;
+}
 
 int ax_nat_top(AxControl *c)
 {
@@ -376,23 +431,35 @@ void ax_nat_msg(void)
         if (!c)
             continue;
         i = -1;
+        if (what & AXG_STALE)
+            ax_nat_sync(c, ax_effectively_visible(c) && ax_scroll_shows(c));
         if (what & AXG_CHANGED)
             ax_edit_done(c);
         else if (what & AXG_FOCUS) {
             if (ax_can_focus(c) && axg_window(c))
                 ax_focus_to(c->form, c, 0);
+        } else if (what & AXG_DATE) {
+            if (what & AXG_LIST)            /* (a day chosen with the mouse: OnClick after OnChange) */
+                axg_later(c, AXG_LIST);
+            ax_fire(c, EV_CHANGE);
+        } else if (what & AXG_DATEDROP) {
+            ax_fire(c, EV_DROPDOWN);
         } else if (what & AXG_LIST) {
-            if (ax_nat_take(c))
+            if (c->kind == AX_MONTHCALENDAR || ax_nat_take(c))
                 ax_fire(c, EV_CLICK);
         } else if (what & (AXG_PICK | AXG_CLOSEUP)) {
             int row = what & AXG_PICK ? axn_picked(c->nat) : -1;
-            if (what & AXG_CLOSEUP)         /* (told after the choice: the next round) */
+            if (c->kind == AX_DATETIMEPICKER)
+                ax_fire(c, EV_CLOSEUP);
+            else if (what & AXG_CLOSEUP)         /* (told after the choice: the next round) */
                 axg_later(c, AXG_CLOSED);
             if (row >= 0 && row < ((struct listdata *)c->ud)->it.n)
                 ax_combo_pick(c, row);
         } else if (what & AXG_CLOSED) {
             ax_nat_push(c);
             ax_fire(c, EV_CLOSEUP);
+        } else if (what & (AXG_COLCLICK | AXG_COLSIZED)) {
+            ax_fire(c, what & AXG_COLCLICK ? EV_COLUMNCLICK : EV_SECTIONRESIZE);
         } else if (what & AXG_UNDO)
             ax_undo(c);
         else if (what & AXG_CUT)

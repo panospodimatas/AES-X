@@ -196,6 +196,10 @@ void npc_extent(void *canvas, GxStr text, int32_t *width, int32_t *height);
 void npc_draw(void *canvas, int32_t x, int32_t y, int32_t w, int32_t h, void *source);
 void npc_copy(void *canvas, int32_t dx1, int32_t dy1, int32_t dx2, int32_t dy2, void *source, int32_t sx1, int32_t sy1, int32_t sx2, int32_t sy2);
 int32_t npc_pixel(void *canvas, int32_t x, int32_t y);
+/* a bitmap's picture into an image list (an AxControl), as many as it is wide: the first one's index, -1 none.  MASK:
+ * white where it is seen through; COLOR: that one is seen through (-1 none, clDefault the corner's); AT: put in there */
+int32_t npc_images_put(void *images, void *canvas, void *mask, int32_t color, int32_t at);
+int32_t npc_images_get(void *images, int32_t i, void *canvas);      /* and out of it, into a bitmap of its size */
 void npc_set_pixel(void *canvas, int32_t x, int32_t y, int32_t color);
 int32_t npc_load(void *canvas, GxStr path);
 int32_t npc_load_memory(void *canvas, const void *data, int32_t size);

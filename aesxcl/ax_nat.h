@@ -27,6 +27,7 @@ struct nat_facts {
     char **items;
     int nitems, index, anchor, top, item_h, multi /* 1 a click each row's, 2 Shift and Ctrl */, columns, count;
     int owner;                              /* rows drawn by us (axg_row): boxes, colours, the program's */
+    int view, checks, row_sel, grid, columns_shown;     /* a list view: AX_VS*; its header shows */
     int fixed;                              /* a combo box: 0 its text typed too, 1 a list alone */
 };
 enum { NR_SELECTED = 1, NR_CHECKED = 2, NR_GRAYED = 4, NR_OFF = 8, NR_HEADER = 16 };
@@ -47,14 +48,17 @@ void axg_row(AxControl *c, int i, struct nat_row *r);
 uint32_t *axg_row_image(AxControl *c, int i, int x, int y, int w, int h, int state, int *pw, int *ph);
 void axg_select(AxControl *c, long anchor, long cursor);                      /* the user, with the mouse */
 enum { AXG_CUT = 1, AXG_PASTE = 2, AXG_CLEAR = 4, AXG_UNDO = 8, AXG_CHANGED = 16, AXG_FOCUS = 32, AXG_LIST = 64,
-       AXG_PICK = 128, AXG_CLOSEUP = 256, AXG_CLOSED = 512 };
+       AXG_PICK = 128, AXG_CLOSEUP = 256, AXG_CLOSED = 512, AXG_STALE = 1024,
+       AXG_COLCLICK = 2048, AXG_COLSIZED = 4096, AXG_DATE = 8192, AXG_DATEDROP = 16384 };
 void axg_later(AxControl *c, int what);     /* done by the program's own loop (AX_WM_NATIVE) */
 int axg_has_menu(AxControl *c);             /* its PopupMenu or OnContextPopup, or a parent's: not Windows's menu */
 int axg_has_keys(AxControl *c);
 short axg_window(AxControl *c);             /* the AES window it is in */
 
 /* ---- ax_native_win.c ---- */
-enum { AXN_EDIT = 1, AXN_LIST, AXN_COMBO };  /* the controls: an edit field's and a memo's, a list box's, a combo box's */
+enum { AXN_EDIT = 1, AXN_LIST, AXN_COMBO, AXN_TREE, AXN_VIEWLIST, AXN_HEADER,
+       AXN_CALENDAR, AXN_PICKER };   /* the controls: an edit field's and
+                                               a memo's, a list box's, a combo box's, a tree view's, a list view's, a header's */
 struct ax_nat *axn_new(AxControl *c, int what, short whandle);   /* NULL: its window is not there */
 void axn_free(struct ax_nat *n);
 void axn_update(struct ax_nat *n);          /* as its component is now */
@@ -70,6 +74,47 @@ void axn_list(struct ax_nat *n, int *top, int *at, unsigned char *flags, int nfl
 int axn_picked(struct ax_nat *n);           /* the row chosen in a combo box's list */
 void axn_drop(struct ax_nat *n, int on);    /* a combo box's list shown, or closed */
 int axn_dropped(const struct ax_nat *n);
+void axn_stale(struct ax_nat *n);           /* its component has changed */
+
+/* a calendar's, a picker's: dates as 20261231, times as 235959 */
+struct nat_date {
+    int date, last, lo, hi, time;           /* last: MultiSelect's last day; lo, hi: 0 none */
+    int multi, many, week_numbers, no_today, no_circle, firstdow;       /* many: MaxSelectRange; firstdow: 0 Monday */
+    int is_time, updown, check, unchecked;
+    const char *format;                     /* NULL: Windows's own */
+};
+void axg_date(AxControl *c, struct nat_date *d);
+void axg_date_told(AxControl *c, int date, int last, int time, int unchecked);      /* the user's */
+int axn_key(struct ax_nat *n, unsigned vk, unsigned ch, int ks);    /* a key of the component's: the control does it */
+
+/* a header's section, a list view's column */
+struct nat_col { const char *text; int width, align /* 0 left, 1 right, 2 the middle */, sort; };
+void ax_view_facts(AxControl *c, struct nat_facts *f);
+void ax_tree_top(AxControl *c, int top);
+int axg_columns(AxControl *c);
+void axg_column(AxControl *c, int i, struct nat_col *col);
+void axg_column_told(AxControl *c, int i, int width);       /* the user's: its width (-1 clicked) */
+/* a list view's row: its text (SUB 0) or a sub-item; the picture, the colour, the box */
+struct nat_cell { const char *text; int image, checked; long ink; };
+void axg_cell(AxControl *c, int row, int sub, struct nat_cell *out);
+void axg_cells_hint(AxControl *c, int first, int last);     /* what it is about to ask for */
+/* a tree's nodes, by their numbers; 0 no such node */
+struct nat_node { const char *text; int image, sel_image, kids, expanded, first, next; unsigned serial; };
+int axg_node(AxControl *c, int i, struct nat_node *out);
+int axg_nodes(AxControl *c, int *first, int *selected);     /* room for so many */
+int axg_node_row(AxControl *c, int node);   /* its row of those shown, -1 none; and the other way */
+int axg_row_node(AxControl *c, int row);
+/* the pictures its rows have: a number that is another when they change; how many; one */
+unsigned axg_images(AxControl *c, int *n, int *w, int *h);
+const uint32_t *axg_image(AxControl *c, int i);
+
+enum { AXP_NONE, AXP_ITEM, AXP_BOX, AXP_BUTTON, AXP_HEAD };
+int axn_hit(struct ax_nat *n, int x, int y, int *part);     /* the row or node there (AXP_HEAD: the column), -1 none */
+int axn_rows(struct ax_nat *n);             /* so many fit */
+int axn_row_top(struct ax_nat *n);          /* the first row or node shown, -1 not known */
+int axn_near(struct ax_nat *n, int row, int way);           /* the one beside it: 0x48 above ... (a key's code), -1 none */
+void axn_sideways(struct ax_nat *n, int dx);
+int axn_seen_top(struct ax_nat *n, int set);   /* the top as the component knew it last */
 void axn_post(short whandle);
 int axn_covers(const struct ax_nat *n);
 

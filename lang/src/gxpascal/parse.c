@@ -1072,6 +1072,17 @@ Type *p_type(P *p)
         }
         if (s != NULL && (s->k == SK_TYPE || s->k == SK_UNIT) && lex_peek(p->lx)->k != TK_DOTDOT && !(s->k == SK_TYPE && lex_peek(p->lx)->k == TK_LPAREN))
             return i_named_type(p, pos);
+        if (s == NULL)
+        {
+            /* no such type: said once, and read on as if it were Integer */
+            int nx = lex_peek(p->lx)->k;
+            if (nx == TK_SEMI || nx == TK_RPAREN || nx == TK_EQ || nx == TK_COMMA || nx == TK_GT || nx == KW_END)
+            {
+                np_error(p->np, pos, "unknown type '%s'", TOK.text);
+                p_next(p);
+                return p->np->t_int32;
+            }
+        }
         break;
     }
     default:

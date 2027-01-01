@@ -312,6 +312,18 @@ HWND aesw_common(DWORD ex, const wchar_t *cls, DWORD style, HWND parent, DWORD i
     return b;
 }
 
+/* a function of comctl32's in that look: no program is linked with it */
+void *aesw_common_proc(const char *name)
+{
+    ULONG_PTR key = 0;
+    int on = aesw_look_on(&key);
+    HMODULE cc = LoadLibraryW(L"comctl32.dll");
+    void *p = cc ? (void *)GetProcAddress(cc, name) : NULL;
+    if (on)
+        aesw_look_off(key);
+    return p;
+}
+
 static HWND new_bar(HWND parent, int horz)
 {
     return aesw_common(0, L"SCROLLBAR", WS_CHILD | (horz ? SBS_HORZ : SBS_VERT), parent, 0);

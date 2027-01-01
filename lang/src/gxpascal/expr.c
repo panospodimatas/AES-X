@@ -2168,6 +2168,8 @@ static Node *i_typecast(P *p, Type *t, Pos pos);
 static Node *i_member_access(P *p, Node *obj, Sym *m, Pos pos)
 {
     Node *n;
+    if (m->k == SK_FIELD && (obj == NULL || obj->ty == NULL || m->ty == NULL))
+        return i_int_node(p, 0, NULL, pos);     /* (its declaration's error is told already) */
     switch (m->k)
     {
     case SK_FIELD:

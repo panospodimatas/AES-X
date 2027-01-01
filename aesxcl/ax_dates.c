@@ -11,6 +11,9 @@
 #include "ax_int.h"
 #include "aes_int.h"
 #include "look.h"
+#ifdef _WIN32
+#include "ax_nat.h"
+#endif
 
 struct datedata {
     int y, m, d, hh, mi, ss;
@@ -264,6 +267,8 @@ static void mc_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
     (void)clicks, (void)ks;
     struct datedata *t = c->ud;
     int dy, dm, dd;
+    if (ax_nat_pointed(c, ev == AXM_UP))
+        return;                             /* (Windows's own does it) */
     if (ev == AXM_HOLD && t->from && ax_more(c, AM_MULTISELECT) &&
         cal_hit(t, (short)c->width, (short)c->height, x, y, &dy, &dm, &dd) == 4) {    /* the days from where it went down */
         int at = YMD(dy, dm, dd), a = at < t->from ? at : t->from, b = at < t->from ? t->from : at;
@@ -293,8 +298,9 @@ static void mc_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
 
 static int mc_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
 {
-    (void)ch;
     struct datedata *t = c->ud;
+    if (ax_nat_own_key(c, key, ks, ch))
+        return 1;
     if (!cal_key(t, key >> 8, ks))
         return 0;
     if (ax_more(c, AM_MULTISELECT))
@@ -622,7 +628,7 @@ static void dp_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
 {
     (void)clicks, (void)ks;
     struct datedata *t = c->ud;
-    if (ev != AXM_DOWN)
+    if (ax_nat_pointed(c, ev == AXM_UP) || ev != AXM_DOWN)
         return;
     short bw = ax_sb_size();
     if (x >= c->width - bw - 1) {           /* the button: the calendar, or the time's up-down */
@@ -645,6 +651,8 @@ static int dp_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
 {
     struct datedata *t = c->ud;
     int scan = key >> 8;
+    if (scan != 0x1C && scan != 0x72 && scan != 0x01 && scan != 0x0F && ax_nat_own_key(c, key, ks, ch))
+        return 1;
     if ((scan == 0x50 && (ks & AX_SSALT)) || scan == 0x3E) {    /* Alt+Down, F4: the calendar */
         dp_drop(c);
         return 1;
@@ -765,3 +773,33 @@ void ax_set_first_day_of_week(AxControl *c, int day)
         ax_invalidate(c);
     }
 }
+
+#ifdef _WIN32
+/* ---- what Windows's own controls ask for and tell (ax_nat.h) ---- */
+
+void axg_date(AxControl *c, struct nat_date *d)
+{
+    struct datedata *t = c->ud;
+    memset(d, 0, sizeof(*d));
+    d->date = YMD(t->y, t->m < 1 ? 1 : t->m, t->d), d->time = YMD(t->hh, t->mi, t->ss);
+    d->lo = ax_more(c, AM_MINDATE), d->hi = ax_more(c, AM_MAXDATE), d->firstdow = t->firstdow;
+    d->multi = ax_more(c, AM_MULTISELECT), d->last = d->multi ? ax_more(c, AM_ENDDATE) : 0;
+    if (d->multi && d->last < d->date)
+        d->last = d->date;
+    d->week_numbers = ax_more(c, AM_WEEKNUMBERS), d->no_today = ax_more(c, AM_NOTODAY);
+    d->no_circle = ax_more(c, AM_NOTODAYCIRCLE), d->is_time = t->kind == AX_DTKTIME, d->updown = ax_more(c, AM_UPDOWN);
+    d->check = ax_more(c, AM_SHOWCHECK), d->unchecked = ax_more(c, AM_UNCHECKED), d->format = t->format;
+}
+
+void axg_date_told(AxControl *c, int date, int last, int time, int unchecked)
+{
+    struct datedata *t = c->ud;
+    t->y = date / 10000, t->m = date / 100 % 100, t->d = date % 100, t->vy = t->y, t->vm = t->m, t->typed = 0;
+    if (time >= 0)
+        t->hh = time / 10000, t->mi = time / 100 % 100, t->ss = time % 100;
+    if (c->kind == AX_MONTHCALENDAR)
+        ax_more_put(c, AM_ENDDATE, ax_more(c, AM_MULTISELECT) ? last : 0);
+    else
+        ax_more_put(c, AM_UNCHECKED, unchecked);
+}
+#endif

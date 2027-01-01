@@ -669,6 +669,8 @@ void ax_end_update(AxControl *c)
 
 void ax_invalidate(AxControl *c)
 {
+    if (c)
+        ax_nat_stale(c);
     if (!c || c->painting)
         return;
     struct ax_form *f = c->form->f;
@@ -682,10 +684,8 @@ void ax_invalidate(AxControl *c)
         return;
     }
     if (ax_nat_covers(c)) {                 /* (Windows's own control shows it: what is under it waits for the form's) */
-        ax_form_place_root(c->form);
-        ax_nat_sync(c, ax_effectively_visible(c) && ax_scroll_shows(c));
-        if (ax_nat_covers(c))
-            return;
+        ax_nat_defer(c);
+        return;
     }
     ax_form_place_root(c->form);
     short x, y;
