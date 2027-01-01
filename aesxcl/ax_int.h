@@ -141,8 +141,10 @@ void ax_panel_item(AxControl *c, int i, struct nat_item *t);
 void ax_tab_item(AxControl *c, int i, struct nat_item *t);
 int ax_nat_place(AxControl *c, int item, int sub, int part, int *box);  /* Windows's own: 1 it shows, 0 not, -1 no such */
 int ax_nat_covers(const AxControl *c);      /* it shows, all of it: nothing of the drawing under it is seen */
+int ax_nat_under(AxControl *form);          /* what lies over what is looked up again: 1 a control is drawn otherwise now */
 #else
 #define ax_nat_covers(c)        0
+#define ax_nat_under(f)         0
 #define ax_nat_shows(c)         0
 #define ax_nat_blank(c)         0
 #define ax_nat_place(c, i, s, p, b) (-1)
@@ -258,6 +260,7 @@ struct AxControl {
     int inner;                      /* (A13) the library's own, in another control: its editor */
     struct ax_nat *nat;             /* Windows's own control over it (ax_nat.h); NULL AESXCL's drawing alone */
     int nat_news;                   /* what that control has to tell (AXG_*) */
+    int nat_under;                  /* another component lies over it: drawn by AESXCL (ax_nat_under) */
     int want_sel, want_len;         /* (A13 V3) its selection, in characters, until it has an editor */
     /* A3: a self-drawn component */
     const struct ax_class *cls;

@@ -164,7 +164,7 @@ function Invoke-Gui([string] $exe, [string] $dir, [string] $hidden) {
     Pop-Location
     $env:GXRT_GUI_HIDDEN = $null
     # (AESXCL's theme note aside)
-    $stderr = @(Get-Content "$dir\stderr.txt" -ErrorAction SilentlyContinue | Where-Object { $_ -ne '' -and $_ -notmatch '^theme: ' })
+    $stderr = @(Get-Content "$dir\stderr.txt" -ErrorAction SilentlyContinue | Where-Object { $_ -ne '' -and $_ -notmatch '^(theme: |AESW: wshot )' })
     return [pscustomobject]@{ Code = $code; Out = (Get-Lines @($stdout)); Err = $stderr }
 }
 

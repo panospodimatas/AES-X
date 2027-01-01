@@ -642,6 +642,8 @@ void ax_form_paint(AxControl *form, const GRECT *clip)
         ax_npart++;
     else
         ax_nfull++;
+    if (ax_nat_under(form))                 /* (all of it: a control drawn otherwise can be beside the part) */
+        f->dirty = 1, clip = NULL;
     if (f->dirty || !f->tree) {
         ax_tree_build(form);
         ax_hints_again(form);

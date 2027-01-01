@@ -22,7 +22,7 @@ int ax_native_controls(int on)
     return was;
 }
 
-static int kind_of(const AxControl *c)
+static int kind_alone(const AxControl *c)
 {
     switch (c->kind) {
     case AX_EDIT: if (c->hot) return AXN_HOTKEY;
@@ -54,6 +54,20 @@ static int kind_of(const AxControl *c)
     case AX_PANEL: return ax_is_link(c) ? AXN_LINK : 0;
     default: return 0;
     }
+}
+
+/* those AESXCL draws nothing of under Windows's own (its corners, its ground are seen through it) */
+static int bare(int kind)
+{
+    return kind == AXN_BUTTON || kind == AXN_CHECK || kind == AXN_RADIO || kind == AXN_GROUP || kind == AXN_LINK || kind == AXN_TABS ||
+           kind == AXN_TOOLBAR || kind == AXN_TRACK;
+}
+
+/* Windows's own would be cut away where another component lies over it, with nothing there: AESXCL draws it all */
+static int kind_of(const AxControl *c)
+{
+    int kind = kind_alone(c);
+    return c->nat_under && bare(kind) ? 0 : kind;
 }
 
 int ax_nat_picture;
@@ -151,6 +165,53 @@ static void shows(AxControl *c, const short *at)
         if (c->kids[i]->kind != AX_TOOLBUTTON && !AX_NONVISUAL(c->kids[i]->kind) && ax_effectively_visible(c->kids[i]))
             place_of(c->kids[i], over.r[over.n++]);
     axn_clip(c->nat, at, (const short (*)[4])in.r, all ? -1 : in.n, (const short (*)[4])over.r, over.n);
+}
+
+/* a component after it in one of its parents, over a part of it that is drawn */
+static int under(const AxControl *c, int kind)
+{
+    short at[4], in[4] = { 0, 0, 0, 0 };
+    place_of(c, at);
+    if (kind == AXN_TABS) {                 /* (the tabs alone) */
+        struct nat_bar b;
+        axg_bar((AxControl *)c, &b);
+        if (b.band < at[3])
+            at[3] = (short)b.band;
+    } else if (kind == AXN_GROUP) {         /* (its frame alone: what lies in it is beside it) */
+        int top = ax_line_height_of(c) + 2;
+        in[0] = (short)(at[0] + 4), in[1] = (short)(at[1] + top), in[2] = (short)(at[2] - 8), in[3] = (short)(at[3] - top - 4);
+    }
+    for (const AxControl *p = c; p->parent && p->kind != AX_FORM; p = p->parent) {
+        const AxControl *q = p->parent;
+        int i = q->nkids - 1;
+        for (; i >= 0 && q->kids[i] != p; i--) {
+            const AxControl *s = q->kids[i];
+            short o[4];
+            if (AX_NONVISUAL(s->kind) || !ax_effectively_visible(s))
+                continue;
+            place_of(s, o);
+            if (overlap(o, at[0], at[1], at[2], at[3]) &&
+                !(o[0] >= in[0] && o[1] >= in[1] && o[0] + o[2] <= in[0] + in[2] && o[1] + o[3] <= in[1] + in[3]))
+                return 1;
+        }
+    }
+    return 0;
+}
+
+int ax_nat_under(AxControl *p)
+{
+    int other = 0;
+    for (int i = 0; i < p->nkids; i++) {
+        AxControl *c = p->kids[i];
+        if (AX_NONVISUAL(c->kind))
+            continue;
+        int kind = kind_alone(c), now = bare(kind) && ax_native_controls(-1) && ax_effectively_visible(c) && under(c, kind);
+        if (now != c->nat_under)
+            c->nat_under = now, other = 1;
+        if (c->nkids && ax_nat_under(c))
+            other = 1;
+    }
+    return other;
 }
 
 /* with each painting of its form: SHOWN 1 it shows, 0 it is hidden, -1 its window goes */

@@ -173,6 +173,7 @@ AxControl *ax_create(AxKind kind, AxControl *parent, const char *name)
     c->obj = -1;
     c->rsc_obj = -1;
     c->base_w = c->base_h = -1;
+    c->image_index = kind == AX_TABSHEET ? 0 : -1;  /* (a TTabSheet's is 0 in Delphi, every other's none) */
     c->anchors = AX_AKLEFT | AX_AKTOP;
     c->font_color = c->back_color = AX_CLNONE;  /* (A6b: the theme's) */
     c->caption = str_dup("");
@@ -192,7 +193,7 @@ AxControl *ax_create(AxKind kind, AxControl *parent, const char *name)
         c->width = 0, c->height = ax_line_height();
         break;
     case AX_BUTTON:
-        c->width = 75, c->height = 25, c->tab_stop = 1, c->image_index = -1;
+        c->width = 75, c->height = 25, c->tab_stop = 1;
         break;
     case AX_EDIT:
         c->width = 121, c->height = 23, c->tab_stop = 1;
@@ -796,6 +797,7 @@ static void link(AxControl *c, OBJECT *t)
 void ax_tree_build(AxControl *form)
 {
     struct ax_form *f = form->f;
+    (void)ax_nat_under(form);
     int n = count_tree(form);
     free(f->tree);
     free(f->objctl);
