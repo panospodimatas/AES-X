@@ -338,7 +338,7 @@ void gxbind_listen(GxBind *b)
         ax_on_click(c, i_OnRowClick, b);
     if (ax_kind(c) == AX_LISTVIEW && i_wants(b, GXE_COLUMNCLICK))
         ax_on_column_click(c, i_OnColumnClick, b);
-    if (ax_kind(c) == AX_PAGECONTROL && i_wants(b, GXE_CLICK))
+    if (ax_kind(c) == AX_PAGECONTROL && i_wants(b, GXE_CLICK) && !i_wants(b, NC_EV_CHANGE))     /* (gxPascal's has OnChange) */
         ax_on_change(c, i_OnTabClick, b);
 }
 

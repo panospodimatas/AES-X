@@ -439,6 +439,12 @@ static LRESULT CALLBACK ctl_proc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
             axv_header(n, (NMHDR *)lp);
         return r;
     }
+    if (m == WM_NCHITTEST && AXN_AIR(n->what))
+        return HTTRANSPARENT;
+    if (m == WM_ERASEBKGND && AXN_CLEAR(n->what)) {
+        axn_ground_draw(n, (HDC)wp, hw);
+        return 1;
+    }
     if (hw != n->ed && !is_mouse(m) && m != WM_SETCURSOR && m != WM_SETFOCUS && m != WM_CONTEXTMENU && m != WM_CHAR)
         return CallWindowProcW(was, hw, m, wp, lp);
     if (is_mouse(m)) {
@@ -450,7 +456,7 @@ static LRESULT CALLBACK ctl_proc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
             aesw_child_mouse(hw, WM_LBUTTONUP, 0, lp);
             return 0;
         }
-        int ours = (n->what == AXN_TREE || n->what == AXN_VIEWLIST) && m >= WM_LBUTTONDOWN && m <= WM_MBUTTONDBLCLK;
+        int ours = (n->what == AXN_TREE || n->what == AXN_VIEWLIST || n->what == AXN_TABS || n->what == AXN_TOOLBAR || n->what == AXN_SCROLL) && m >= WM_LBUTTONDOWN && m <= WM_MBUTTONDBLCLK;
         if (ours && (m == WM_LBUTTONDOWN || m == WM_LBUTTONDBLCLK || m == WM_RBUTTONDOWN))
             SetCapture(hw);
         if (m == WM_LBUTTONDOWN || m == WM_LBUTTONDBLCLK)
@@ -517,13 +523,25 @@ static LRESULT CALLBACK box_proc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
         return 0;
     }
     switch (m) {
+    case WM_NCHITTEST:
+        if (n && AXN_AIR(n->what))
+            return HTTRANSPARENT;
+        break;
+    case WM_HSCROLL: case WM_VSCROLL:
+        if (n && (HWND)lp == n->hw)
+            axb_scrolled(n, wp);
+        return 0;
     case WM_SIZE:
-        if (n && n->hw)
+        if (n && n->hw && AXN_BAR(n->what))
+            axb_fit(n, LOWORD(lp), HIWORD(lp));
+        else if (n && n->hw)
             MoveWindow(n->hw, 0, 0, LOWORD(lp), HIWORD(lp), TRUE);
         return 0;
     case WM_SETCURSOR:
         return SendMessageW(GetAncestor(hw, GA_ROOT), m, wp, lp);
     case WM_ERASEBKGND:
+        if (n && AXN_CLEAR(n->what))
+            axn_ground_draw(n, (HDC)wp, hw);
         return 1;
     case WM_COMMAND:
         if (!n || (HWND)lp != n->hw || n->pushing)
@@ -549,18 +567,26 @@ static LRESULT CALLBACK box_proc(HWND hw, UINT m, WPARAM wp, LPARAM lp)
         LRESULT r = 0;
         if (n && AXN_VIEW(n->what) && ((NMHDR *)lp)->hwndFrom == n->hw && axv_notify(n, (NMHDR *)lp, &r))
             return r;
+        if (n && AXN_BAR(n->what) && ((NMHDR *)lp)->hwndFrom == n->hw && axb_notify(n, (NMHDR *)lp, &r))
+            return r;
         if (n && AXN_OWN(n->what) && ((NMHDR *)lp)->hwndFrom == n->hw && axd_notify(n, (NMHDR *)lp, &r))
             return r;
         break;
     }
     case WM_DRAWITEM:
-        if (n)
+        if (n && n->what == AXN_STATUS)
+            axb_draw(n, (const DRAWITEMSTRUCT *)lp);
+        else if (n)
             row_draw(n, (const DRAWITEMSTRUCT *)lp);
         return TRUE;
     case WM_MEASUREITEM:
         ((MEASUREITEMSTRUCT *)lp)->itemHeight = n && n->item_h > 0 ? (UINT)n->item_h : 17;
         return TRUE;
     case WM_CTLCOLOREDIT: case WM_CTLCOLORSTATIC: case WM_CTLCOLORLISTBOX: {
+        if (n && AXN_CLEAR(n->what)) {
+            SetBkMode((HDC)wp, TRANSPARENT);
+            return (LRESULT)axn_ground_brush(n);
+        }
         if (!n || (!n->enabled && n->ground < 0))
             break;
         HDC dc = (HDC)wp;
@@ -618,7 +644,7 @@ static void ready(void)
 
 static DWORD style_of(const struct ax_nat *n, const struct nat_facts *f, DWORD *ex)
 {
-    return AXN_OWN(n->what) ? axd_style(n, ex) : AXN_VIEW(n->what) ? axv_style(n, f, ex) : n->what == AXN_LIST ? list_style(f, ex) : n->what == AXN_COMBO ? combo_style(f, ex) : edit_style(f, ex);
+    return AXN_BAR(n->what) ? axb_style(n, ex) : AXN_OWN(n->what) ? axd_style(n, ex) : AXN_VIEW(n->what) ? axv_style(n, f, ex) : n->what == AXN_LIST ? list_style(f, ex) : n->what == AXN_COMBO ? combo_style(f, ex) : edit_style(f, ex);
 }
 
 static int has_focus(const struct ax_nat *n)
@@ -631,12 +657,14 @@ static int has_focus(const struct ax_nat *n)
 static int make(struct ax_nat *n, DWORD style, DWORD ex)
 {
     HWND old = n->hw, hw;
+    DWORD icc = 0;
+    const wchar_t *bar = AXN_BAR(n->what) ? axb_class(n->what, &icc) : NULL;
     n->style = style, n->ex = ex;
     n->hw = n->ed = NULL;
     if (old)
         DestroyWindow(old);
-    hw = aesw_common(ex, AXN_OWN(n->what) ? axd_class(n->what) : AXN_VIEW(n->what) ? axv_class(n->what) : n->what == AXN_LIST ? L"LISTBOX" : n->what == AXN_COMBO ? L"COMBOBOX" : L"EDIT", style, n->box,
-                     AXN_OWN(n->what) ? ICC_DATE_CLASSES : n->what == AXN_TREE ? ICC_TREEVIEW_CLASSES : AXN_VIEW(n->what) ? ICC_LISTVIEW_CLASSES : 0);
+    hw = aesw_common(ex, bar ? bar : AXN_OWN(n->what) ? axd_class(n->what) : AXN_VIEW(n->what) ? axv_class(n->what) : n->what == AXN_LIST ? L"LISTBOX" : n->what == AXN_COMBO ? L"COMBOBOX" : L"EDIT", style, n->box,
+                     bar ? icc : AXN_OWN(n->what) ? ICC_DATE_CLASSES : n->what == AXN_TREE ? ICC_TREEVIEW_CLASSES : AXN_VIEW(n->what) ? ICC_LISTVIEW_CLASSES : 0);
     if (!hw)
         return 0;
     RECT r;
@@ -666,6 +694,8 @@ static int make(struct ax_nat *n, DWORD style, DWORD ex)
     n->stale = 1;
     if (AXN_VIEW(n->what))
         axv_made(n);
+    if (AXN_BAR(n->what))
+        axb_made(n);
     return 1;
 }
 
@@ -718,6 +748,11 @@ void axn_free(struct ax_nat *n)
     free(n->hint);
     free(n->rows);
     axv_free(n);
+    axb_free(n);
+    if (n->back)
+        DeleteObject(n->back);
+    if (n->back_brush)
+        DeleteObject(n->back_brush);
     free(n->format);
     free(n);
 }
@@ -771,7 +806,9 @@ void axn_update(struct ax_nat *n)
         return;
     n->pushing++;
     look(n, &f);
-    if (AXN_OWN(n->what))
+    if (AXN_BAR(n->what))
+        axb_push(n);
+    else if (AXN_OWN(n->what))
         axd_push(n);
     else if (AXN_VIEW(n->what))
         axv_push(n, &f);
@@ -939,7 +976,7 @@ void axn_drop(struct ax_nat *n, int on)
     SendMessageW(n->hw, CB_SHOWDROPDOWN, (WPARAM)on, 0);
 }
 
-int axn_covers(const struct ax_nat *n) { return n->shown && !n->cut; }
+int axn_covers(const struct ax_nat *n) { return n->shown && !n->cut && n->what != AXN_TABS && n->what != AXN_TOOLBAR; }
 
 void axn_post(short whandle)
 {

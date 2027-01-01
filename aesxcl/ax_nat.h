@@ -49,7 +49,8 @@ uint32_t *axg_row_image(AxControl *c, int i, int x, int y, int w, int h, int sta
 void axg_select(AxControl *c, long anchor, long cursor);                      /* the user, with the mouse */
 enum { AXG_CUT = 1, AXG_PASTE = 2, AXG_CLEAR = 4, AXG_UNDO = 8, AXG_CHANGED = 16, AXG_FOCUS = 32, AXG_LIST = 64,
        AXG_PICK = 128, AXG_CLOSEUP = 256, AXG_CLOSED = 512, AXG_STALE = 1024,
-       AXG_COLCLICK = 2048, AXG_COLSIZED = 4096, AXG_DATE = 8192, AXG_DATEDROP = 16384 };
+       AXG_COLCLICK = 2048, AXG_COLSIZED = 4096, AXG_DATE = 8192, AXG_DATEDROP = 16384,
+       AXG_MOVED = 32768, AXG_TRACKED = 65536, AXG_STEP = 131072 };
 void axg_later(AxControl *c, int what);     /* done by the program's own loop (AX_WM_NATIVE) */
 int axg_has_menu(AxControl *c);             /* its PopupMenu or OnContextPopup, or a parent's: not Windows's menu */
 int axg_has_keys(AxControl *c);
@@ -57,7 +58,7 @@ short axg_window(AxControl *c);             /* the AES window it is in */
 
 /* ---- ax_native_win.c ---- */
 enum { AXN_EDIT = 1, AXN_LIST, AXN_COMBO, AXN_TREE, AXN_VIEWLIST, AXN_HEADER,
-       AXN_CALENDAR, AXN_PICKER };   /* the controls: an edit field's and
+       AXN_CALENDAR, AXN_PICKER, AXN_TABS, AXN_STATUS, AXN_TOOLBAR, AXN_PROGRESS, AXN_TRACK, AXN_UPDOWN, AXN_SCROLL };   /* the controls: an edit field's and
                                                a memo's, a list box's, a combo box's, a tree view's, a list view's, a header's */
 struct ax_nat *axn_new(AxControl *c, int what, short whandle);   /* NULL: its window is not there */
 void axn_free(struct ax_nat *n);
@@ -75,6 +76,32 @@ int axn_picked(struct ax_nat *n);           /* the row chosen in a combo box's l
 void axn_drop(struct ax_nat *n, int on);    /* a combo box's list shown, or closed */
 int axn_dropped(const struct ax_nat *n);
 void axn_stale(struct ax_nat *n);           /* its component has changed */
+
+/* the numbers of a track bar, a progress bar, an up-down, a scroll bar; of tabs, a status bar, a tool bar */
+struct nat_bar {
+    int lo, hi, pos, page, line, vert;
+    int tick_style, tick_marks, freq, s0, s1, nticks;       /* (AM_TICKSTYLE, AM_TICKMARKS; s0 .. s1 the selection) */
+    const int *ticks;
+    int state;                              /* a progress bar's: AM_PBSTATE */
+    int items, index, w, h;                 /* tabs, panels, buttons: so many; the component's size */
+    int simple, grip;                       /* a status bar's */
+    int tab_style, multiline, tab_w, tab_h, hot_track, band;     /* band: the tabs' rows, and the pane's edge */
+    int bw, bh, captions, list, rows, left, top;            /* a tool bar's: its first button's place */
+    int font;                               /* its font is another when this is */
+};
+void axg_bar(AxControl *c, struct nat_bar *b);
+enum { NT_BUTTON, NT_CHECK, NT_DROP, NT_LINE, NT_GAP };     /* a tool bar's: a line between, another component's room */
+/* a tab, a panel (-1: the SimpleText), a button of a tool bar */
+struct nat_item {
+    const char *text;
+    int width, align, flat, own;
+    int image, hidden, kind, enabled, down, pressed, wrap, y, h;
+};
+void axg_item(AxControl *c, int i, struct nat_item *t);
+uint32_t *axg_panel_image(AxControl *c, int i, int x, int y, int w, int h, int *pw, int *ph);     /* OnDrawPanel's */
+void axg_bar_told(AxControl *c, int pos);   /* the user's */
+int axn_steps(struct ax_nat *n);            /* an up-down's presses since asked: up less down */
+void axn_ground(struct ax_nat *n, int x, int y);    /* the AES has painted under it */
 
 /* a calendar's, a picker's: dates as 20261231, times as 235959 */
 struct nat_date {

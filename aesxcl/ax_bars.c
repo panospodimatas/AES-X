@@ -7,6 +7,9 @@
 #include <string.h>
 #include "ax_int.h"
 #include "look.h"
+#ifdef _WIN32
+#include "ax_nat.h"
+#endif
 
 /* ---- the numbers: Min, Max, Position ---------------------------------------------------------------------- */
 
@@ -180,6 +183,8 @@ void ax_set_tick(AxControl *c, int v)
 
 static void tb_draw(AxControl *c, short x, short y, short w, short h)
 {
+    if (ax_nat_shows(c))
+        return;                             /* (its ground is seen through Windows's) */
     struct ax_range *r = c->ud;
     int c0, clen, dis = !ax_effectively_enabled(c), foc = ax_has_keys(c);
     short tw, th;
@@ -232,6 +237,8 @@ static void tb_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
 {
     (void)clicks, (void)ks;
     struct ax_range *r = c->ud;
+    if (ax_nat_pointed(c, ev == AXM_UP))
+        return;
     int p = r->vert ? y : x, at = tb_at(c, r->pos);
     short tw, th;
     int c0, clen;
@@ -381,6 +388,8 @@ static void ud_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
     (void)clicks, (void)ks;
     static long long next;
     struct ax_range *r = c->ud;
+    if (ax_nat_pointed(c, ev == AXM_UP))
+        return;
     int dir = r->vert ? (y < c->height / 2 ? 1 : -1) : (x >= c->width / 2 ? 1 : -1);
     if (ev == AXM_DOWN) {
         r->pressed = dir;
@@ -1433,3 +1442,68 @@ void ax_set_wrap(AxControl *c, int on)
     if (r)
         r->wrap = on != 0;
 }
+
+#ifdef _WIN32
+/* ---- what Windows's own controls ask for (ax_nat.h) ---- */
+
+void ax_updown_step(AxControl *c, int dir) { ud_step(c, dir); }
+
+void ax_bars_facts(AxControl *c, struct nat_bar *b)
+{
+    struct ax_range *r = ax_range_of(c);
+    if (c->kind == AX_STATUSBAR) {
+        struct statusdata *d = c->ud;
+        b->items = d->panels.n, b->simple = d->simple, b->grip = d->grip && ax_foot_grip(c);
+        return;
+    }
+    if (!r)
+        return;
+    b->lo = r->min, b->hi = r->max, b->pos = clamp(r, r->pos), b->page = r->page, b->line = r->line, b->vert = r->vert;
+    if (c->kind == AX_PROGRESSBAR)
+        b->state = ax_more(c, AM_PBSTATE);
+    if (c->kind != AX_TRACKBAR)
+        return;
+    b->tick_style = ax_more(c, AM_TICKSTYLE), b->tick_marks = ax_more(c, AM_TICKMARKS);
+    b->s0 = clamp(r, ax_more(c, AM_SELSTART)), b->s1 = clamp(r, ax_more(c, AM_SELEND));
+    b->nticks = r->nticks, b->ticks = r->ticks;
+    long long step = r->freq > 0 ? r->freq : 1, span = (long long)r->max - r->min, len = (r->vert ? c->height : c->width) - 24;
+    if (len < 1)
+        len = 1;
+    if (len * step < 2 * span)              /* (no closer than two pixels) */
+        step *= (2 * span + len * step - 1) / (len * step);
+    b->freq = (int)step;
+}
+
+void axg_bar_told(AxControl *c, int pos)
+{
+    struct ax_range *r = ax_range_of(c);
+    if (r)
+        r->pos = clamp(r, pos);
+}
+
+void ax_panel_item(AxControl *c, int i, struct nat_item *t)
+{
+    struct statusdata *d = c->ud;
+    if (i < 0) {
+        t->text = d->simple ? d->simple_text : "";
+        return;
+    }
+    if (i >= d->panels.n)
+        return;
+    t->text = d->panels.s[i], t->width = d->p[i].width, t->align = d->p[i].align, t->flat = d->p[i].flat;
+    t->own = d->p[i].own && c->ev[EV_DRAWPANEL].fn;
+}
+
+uint32_t *axg_panel_image(AxControl *c, int i, int x, int y, int w, int h, int *pw, int *ph)
+{
+    struct statusdata *d = sd(c);
+    if (!d || i < 0 || i >= d->panels.n || !c->ev[EV_DRAWPANEL].fn)
+        return NULL;
+    AxCanvas *cv = ax_canvas(c);
+    ax_cv_paint_part(cv, x, y, w, h, AX_CLNONE);
+    d->drawn = i + 1, d->dx = x, d->dy = y, d->dw = w, d->dh = h;
+    ((AxDrawPanelEvent)c->ev[EV_DRAWPANEL].fn)(c, i, x, y, x + w, y + h, c->ev[EV_DRAWPANEL].data);
+    d->drawn = 0;
+    return ax_cv_paint_end(cv, pw, ph);
+}
+#endif

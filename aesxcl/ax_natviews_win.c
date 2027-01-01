@@ -94,13 +94,13 @@ void axv_free(struct ax_nat *n)
 }
 
 /* the image list as Windows has one; 1 it is another */
-static int images_push(struct ax_nat *n)
+int axn_images(struct ax_nat *n, HIMAGELIST *old)
 {
     int k = 0, w = 0, h = 0;
     unsigned key = axg_images(n->c, &k, &w, &h);
     if (key == n->images_key)
         return 0;
-    HIMAGELIST was = n->images;
+    *old = n->images;
     n->images_key = key, n->images = NULL;
     if (k > 0 && w > 0 && h > 0 && il_ready()) {
         n->images = il_create(w, h, ILC_COLOR32, k, 4);
@@ -124,14 +124,27 @@ static int images_push(struct ax_nat *n)
         }
         ReleaseDC(NULL, dc);
     }
+    return 1;
+}
+
+void axn_images_drop(HIMAGELIST was)
+{
+    if (was)
+        il_destroy(was);
+}
+
+static int images_push(struct ax_nat *n)
+{
+    HIMAGELIST was = NULL;
+    if (!axn_images(n, &was))
+        return 0;
     if (n->what == AXN_TREE)
         SendMessageW(n->hw, TVM_SETIMAGELIST, TVSIL_NORMAL, (LPARAM)n->images);
     else {
         SendMessageW(n->hw, LVM_SETIMAGELIST, LVSIL_SMALL, (LPARAM)n->images);
         SendMessageW(n->hw, LVM_SETIMAGELIST, LVSIL_NORMAL, (LPARAM)n->images);
     }
-    if (was)
-        il_destroy(was);
+    axn_images_drop(was);
     return 1;
 }
 
@@ -468,6 +481,8 @@ int axv_notify(struct ax_nat *n, NMHDR *h, LRESULT *r)
 int axn_hit(struct ax_nat *n, int x, int y, int *part)
 {
     *part = AXP_NONE;
+    if (AXN_BAR(n->what))
+        return axb_hit(n, x, y);
     POINT p = { x, y };
     MapWindowPoints(n->box, n->hw, &p, 1);  /* (its inside begins past its frame) */
     if (n->what == AXN_TREE) {

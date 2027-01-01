@@ -5,8 +5,10 @@ bar at 60
 scroll 1 61
 bar at 61
 changing from One TRUE
+changed to Two
 changing from Two FALSE
 changing from Two TRUE
+changed to Three
 may it?
 up-down 0 12 12
 may it?

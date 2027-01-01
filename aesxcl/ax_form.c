@@ -638,6 +638,7 @@ void ax_form_paint(AxControl *form, const GRECT *clip)
             ax_scroll_draw(form, &part);
         wind_get(f->whandle, WF_NEXTXYWH, &r.g_x, &r.g_y, &r.g_w, &r.g_h);
     }
+    ax_nat_painted(form, &area);
     wind_update(END_UPDATE);
     if (f->mdi)
         ax_mdi_painted(form, clip);

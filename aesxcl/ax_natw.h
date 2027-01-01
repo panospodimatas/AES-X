@@ -72,7 +72,35 @@ struct ax_nat {
     /* a calendar's, a picker's */
     struct nat_date date;
     char *format;
+    /* a bar's, tabs' (ax_natbars_win.c) */
+    struct nat_bar bar;
+    uint32_t bar_look;              /* a number of its items; 0 not given yet */
+    int *tabs, ntabs;               /* each tab's number in the component (some are hidden) */
+    int steps;
+    /* what the AES drew under it, where that is seen */
+    HBITMAP back;
+    int back_w, back_h;
+    uint32_t back_look;
+    HBRUSH back_brush;
 };
+
+#define AXN_BAR(what)   ((what) >= AXN_TABS && (what) <= AXN_SCROLL)
+#define AXN_CLEAR(what) ((what) == AXN_TABS || (what) == AXN_TOOLBAR || (what) == AXN_TRACK)
+#define AXN_AIR(what)   ((what) == AXN_STATUS || (what) == AXN_PROGRESS)     /* the mouse goes through it */
+const wchar_t *axb_class(int what, DWORD *icc);
+DWORD axb_style(const struct ax_nat *n, DWORD *ex);
+void axb_made(struct ax_nat *n);
+void axb_free(struct ax_nat *n);
+void axb_fit(struct ax_nat *n, int w, int h);
+void axb_push(struct ax_nat *n);
+int axb_hit(struct ax_nat *n, int x, int y);
+void axb_draw(struct ax_nat *n, const DRAWITEMSTRUCT *d);
+int axb_notify(struct ax_nat *n, NMHDR *h, LRESULT *r);
+void axb_scrolled(struct ax_nat *n, WPARAM wp);
+void axn_ground_draw(struct ax_nat *n, HDC dc, HWND hw);
+HBRUSH axn_ground_brush(struct ax_nat *n);
+int axn_images(struct ax_nat *n, HIMAGELIST *was);   /* its image list as Windows has one: 1 another; *was: the old one */
+void axn_images_drop(HIMAGELIST was);
 
 /* Windows does their keys and presses: a calendar, a picker */
 #define AXN_OWN(what)   ((what) == AXN_CALENDAR || (what) == AXN_PICKER)

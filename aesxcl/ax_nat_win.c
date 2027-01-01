@@ -33,11 +33,21 @@ static int kind_of(const AxControl *c)
     case AX_HEADERCONTROL: return AXN_HEADER;
     case AX_MONTHCALENDAR: return AXN_CALENDAR;
     case AX_DATETIMEPICKER: return AXN_PICKER;
+    case AX_TABCONTROL: case AX_PAGECONTROL:    /* (Windows's have no look of today at the other sides) */
+        return ax_more(c, AM_TABPOS) ? 0 : AXN_TABS;
+    case AX_STATUSBAR: return AXN_STATUS;
+    case AX_TOOLBAR: return AXN_TOOLBAR;
+    case AX_PROGRESSBAR: return AXN_PROGRESS;
+    case AX_TRACKBAR: return AXN_TRACK;
+    case AX_UPDOWN: return AXN_UPDOWN;
+    case AX_SCROLLBAR: return AXN_SCROLL;
     default: return 0;
     }
 }
 
-int ax_nat_kind(const AxControl *c) { return kind_of(c) && (c->nat || ax_native_controls(-1)); }
+int ax_nat_picture;
+int ax_nat_kind(const AxControl *c) { return c->nat || (kind_of(c) && ax_native_controls(-1)); }
+int ax_nat_shows(const AxControl *c) { return !ax_nat_picture && kind_of(c) && ax_native_controls(-1); }
 
 void ax_nat_drop(AxControl *c)
 {
@@ -114,6 +124,9 @@ static void shows(AxControl *c, const short *at)
         if (cut)
             all = 0;
     }
+    for (int i = 0; c->kind == AX_TOOLBAR && i < c->nkids && over.n < 48; i++)      /* (an edit field among its buttons) */
+        if (c->kids[i]->kind != AX_TOOLBUTTON && !AX_NONVISUAL(c->kids[i]->kind) && ax_effectively_visible(c->kids[i]))
+            place_of(c->kids[i], over.r[over.n++]);
     axn_clip(c->nat, at, (const short (*)[4])in.r, all ? -1 : in.n, (const short (*)[4])over.r, over.n);
 }
 
@@ -121,9 +134,9 @@ static void shows(AxControl *c, const short *at)
 void ax_nat_sync(AxControl *c, int shown)
 {
     int kind = kind_of(c);
-    if (!kind || (!c->nat && shown <= 0))
+    if (!c->nat && (!kind || shown <= 0))
         return;
-    if (shown < 0 || !ax_native_controls(-1)) {
+    if (!kind || shown < 0 || !ax_native_controls(-1)) {
         ax_nat_drop(c);
         return;
     }
@@ -139,10 +152,34 @@ void ax_nat_sync(AxControl *c, int shown)
     axn_update(c->nat);
     if (!c->nat)
         return;
+    if (kind == AXN_TABS) {                 /* (the tabs alone: the pane is the component's, with what lies on it) */
+        struct nat_bar b;
+        axg_bar(c, &b);
+        if (b.band < at[3])
+            at[3] = (short)b.band;
+    }
     shows(c, at);
     axn_place(c->nat, h, 1, at[0], at[1], at[2], at[3]);
     if (made && ax_has_keys(c))
         axn_focus(h);
+}
+
+/* the form is painted: what is seen through a control is there now */
+void ax_nat_painted(AxControl *p, const GRECT *r)
+{
+    for (int i = 0; i < p->nkids; i++) {
+        AxControl *c = p->kids[i];
+        if (AX_NONVISUAL(c->kind))
+            continue;
+        if (c->nat) {
+            short at[4];
+            place_of(c, at);
+            if (overlap(at, r->g_x, r->g_y, r->g_w, r->g_h))
+                axn_ground(c->nat, at[0], at[1]);
+        }
+        if (c->nkids)
+            ax_nat_painted(c, r);
+    }
 }
 
 void ax_nat_push(AxControl *c)
@@ -305,6 +342,39 @@ uint32_t *axg_row_image(AxControl *c, int i, int x, int y, int w, int h, int sta
     return ax_list_row_image(c, i, x, y, w, h, state, pw, ph);
 }
 
+/* ---- a bar's numbers, its items ---- */
+
+void axg_bar(AxControl *c, struct nat_bar *b)
+{
+    const char *family;
+    short pts, sty;
+    memset(b, 0, sizeof(*b));
+    b->w = c->width, b->h = c->height;
+    if (ax_font_spec(c, &family, &pts, &sty)) {
+        b->font = pts * 64 + sty + 1;
+        for (; family && *family; family++)
+            b->font = b->font * 31 + *family;
+    }
+    switch (c->kind) {
+    case AX_TABCONTROL: case AX_PAGECONTROL: ax_tabs_facts(c, b); break;
+    case AX_TOOLBAR: ax_tools_facts(c, b); break;
+    case AX_SCROLLBAR: ax_slider_facts(c, b); break;
+    default: ax_bars_facts(c, b); break;
+    }
+}
+
+void axg_item(AxControl *c, int i, struct nat_item *t)
+{
+    memset(t, 0, sizeof(*t));
+    t->text = "", t->image = -1, t->enabled = 1;
+    if (c->kind == AX_TOOLBAR)
+        ax_tool_item(c, i, t);
+    else if (c->kind == AX_STATUSBAR)
+        ax_panel_item(c, i, t);
+    else
+        ax_tab_item(c, i, t);
+}
+
 /* ---- a list's rows: chosen by the user in the control ---- */
 
 void axg_top(AxControl *c, int top)
@@ -433,7 +503,14 @@ void ax_nat_msg(void)
         i = -1;
         if (what & AXG_STALE)
             ax_nat_sync(c, ax_effectively_visible(c) && ax_scroll_shows(c));
-        if (what & AXG_CHANGED)
+        if (what & AXG_STEP) {
+            for (int k = c->nat ? axn_steps(c->nat) : 0; k && ax_alive(c); k -= k > 0 ? 1 : -1)
+                ax_updown_step(c, k > 0 ? 1 : -1);
+        } else if (what & AXG_MOVED) {
+            ax_range_moved(c);
+            if ((what & AXG_TRACKED) && ax_alive(c))
+                ax_fire(c, EV_SCROLL);      /* (A13: as its thumb is dragged) */
+        } else if (what & AXG_CHANGED)
             ax_edit_done(c);
         else if (what & AXG_FOCUS) {
             if (ax_can_focus(c) && axg_window(c))

@@ -5,6 +5,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include "ax_int.h"
+#ifdef _WIN32
+#include "ax_nat.h"
+#endif
 
 const struct ax_class *ax_class_of(AxKind kind)
 {
@@ -114,6 +117,8 @@ void ax_sb_set(struct ax_sb *s, int min, int max, int page, int pos)
 static void geometry(const struct ax_sb *s, int *len, int *arrow, int *t0, int *tl, int *th0, int *thl)
 {
     int L = s->vert ? s->h : s->w, B = s->vert ? s->w : s->h;
+    if (s->arrow)
+        B = s->arrow;
     int a = B < L / 2 ? B : L / 2;
     int track = L - 2 * a, span = s->max - s->min + 1, pm = ax_sb_posmax(s);
     int thumb = s->page > 0 && span > 0 ? track * s->page / span
@@ -246,6 +251,7 @@ static void sb_place(AxControl *c)
     s->x = 0, s->y = 0, s->w = (short)c->width, s->h = (short)c->height;
     s->disabled = !ax_effectively_enabled(c);
     s->hover = ax_is_hot(c);
+    s->arrow = c->nat ? 17 : 0;             /* (SM_CXHSCROLL) */
 }
 
 static void sb_draw(AxControl *c, short x, short y, short w, short h)
@@ -324,6 +330,17 @@ static void sb_wheel(AxControl *c, int lines, int ks)
     if (s->pos != was)
         sb_moved(c);
 }
+
+#ifdef _WIN32
+void ax_slider_facts(AxControl *c, struct nat_bar *b)
+{
+    struct ax_sb *s = c->ud;
+    int pm = ax_sb_posmax(s);
+    b->lo = s->min, b->hi = s->max, b->page = s->page, b->pos = s->pos, b->vert = s->vert;
+    if (s->page <= 0 && s->thumb > 0)       /* (the thumb's length as of a page; Max is reached all the same) */
+        b->page = s->thumb, b->hi = pm + s->thumb - 1;
+}
+#endif
 
 const struct ax_class ax_scrollbar_class = { sb_init, sb_fini, sb_draw, sb_mouse, sb_key, sb_wheel, NULL, 1 };
 

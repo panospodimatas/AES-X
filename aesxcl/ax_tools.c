@@ -8,6 +8,9 @@
 #include <string.h>
 #include "ax_int.h"
 #include "look.h"
+#ifdef _WIN32
+#include "ax_nat.h"
+#endif
 
 /* a picture: its pixels, and the last size it was drawn at (scaled once) */
 struct pict {
@@ -305,6 +308,8 @@ static void button_face(AxControl *c, short x, short y, short w, short h)
 
 static void button_draw(AxControl *c, short x, short y, short w, short h)
 {
+    if (c->kind == AX_TOOLBUTTON && c->parent && c->parent->kind == AX_TOOLBAR && ax_nat_shows(c->parent))
+        return;                             /* (Windows's own tool bar has it) */
     button_face(c, x, y, w, h);
 }
 
@@ -630,3 +635,44 @@ void ax_picture_size(const AxControl *c, int *w, int *h)
     struct tooldata *d = td(c);
     *w = d ? d->glyph.w : 0, *h = d ? d->glyph.h : 0;
 }
+
+#ifdef _WIN32
+/* ---- what Windows's own tool bar asks for (ax_nat.h) ---- */
+
+static AxControl *on_bar(const AxControl *bar, int i)
+{
+    for (int k = 0; k < bar->nkids; k++)
+        if (bar->kids[k]->visible && !AX_NONVISUAL(bar->kids[k]->kind) && i-- == 0)
+            return bar->kids[k];
+    return NULL;
+}
+
+void ax_tools_facts(AxControl *c, struct nat_bar *b)
+{
+    struct tooldata *d = c->ud;
+    AxControl *k;
+    b->left = 2, b->top = -1, b->rows = d->rows, b->captions = d->captions, b->list = ax_more(c, AM_LIST), b->bw = d->bw, b->bh = d->bh;
+    for (; (k = on_bar(c, b->items)) != NULL; b->items++)
+        if (k->kind == AX_TOOLBUTTON && b->top < 0)
+            b->top = k->top, b->bh = k->height;
+    if (b->top < 0)
+        b->top = 0;
+}
+
+void ax_tool_item(AxControl *c, int i, struct nat_item *t)
+{
+    AxControl *k = on_bar(c, i), *next = on_bar(c, i + 1);
+    if (!k)
+        return;
+    t->width = k->width, t->y = k->top, t->h = k->height;
+    t->wrap = next && ((struct tooldata *)c->ud)->rows > 1 && next->left <= k->left;
+    t->kind = NT_GAP;
+    if (k->kind != AX_TOOLBUTTON)
+        return;
+    struct tooldata *d = k->ud;
+    t->kind = d->style == AX_TBSSEPARATOR || d->style > AX_TBSSEPARATOR ? NT_LINE : d->style == AX_TBSDROPDOWN ? NT_DROP :
+              d->style == AX_TBSCHECK ? NT_CHECK : NT_BUTTON;
+    t->text = k->shown, t->image = c->images ? k->image_index : -1;
+    t->enabled = ax_effectively_enabled(k), t->down = d->down, t->pressed = d->pressed;
+}
+#endif

@@ -7,6 +7,9 @@
 #include <string.h>
 #include "ax_int.h"
 #include "look.h"
+#ifdef _WIN32
+#include "ax_nat.h"
+#endif
 
 struct tabsdata {
     struct ax_strings tabs;                 /* a tab control's */
@@ -234,12 +237,12 @@ static void tabs_draw(AxControl *c, short x, short y, short w, short h)
     if (over)
         ax_clip_push(x, y, (short)(w - ARROWS), h);
     for (int pass = 0; pass < 2; pass++)    /* the others, then the chosen one over them */
-        for (int i = 0; i < n; i++)
+        for (int i = 0; i < n && !ax_nat_shows(c); i++)     /* (Windows's own tabs: the pane alone) */
             if (r[i].w && (i == d->index) == pass)
                 tab_draw(c, i, &r[i], x, y, dis);
     if (over) {
         ax_clip_pop();
-        for (int k = 0; k < 2; k++) {
+        for (int k = 0; k < 2 && !ax_nat_shows(c); k++) {
             short bx = (short)(x + w - ARROWS + k * 17), by = (short)(pos ? y + h - 20 : y + band - 20);
             ax_part(AXP_PUSHBUTTON, dis ? AXS_DISABLED : 0, bx, by, 17, 18);
             ax_arrow(bx, by, 17, 18, k ? AXS_RIGHT : AXS_LEFT, ax_pen(dis ? TC_MENU_DISABLED : TC_INK));
@@ -308,6 +311,13 @@ static void tabs_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
     int over, n = count(c), hit = -1;
     if (ev != AXM_DOWN)
         return;
+    if (c->nat) {
+        int part;
+        hit = ax_nat_hit(c, x, y, &part);
+        if (hit >= 0)
+            choose(c, hit, 1);
+        return;
+    }
     struct tabrect *r = calloc((size_t)n + 1, sizeof(*r));
     int band = tabs_place(c, r, &over), in = ax_more(c, AM_TABPOS) == 1 ? y >= c->height - band : y < band;
     if (over && in && x >= c->width - ARROWS) {
@@ -456,3 +466,22 @@ AxControl *ax_page(const AxControl *c, int i)
 {
     return c && c->kind == AX_PAGECONTROL ? sheet(c, i) : NULL;
 }
+
+#ifdef _WIN32
+/* ---- what Windows's own tabs ask for (ax_nat.h) ---- */
+
+void ax_tabs_facts(AxControl *c, struct nat_bar *b)
+{
+    b->items = count(c), b->index = ((struct tabsdata *)c->ud)->index;
+    b->tab_style = ax_more(c, AM_TABSTYLE), b->multiline = ax_more(c, AM_MULTILINE), b->hot_track = ax_more(c, AM_HOTTRACK);
+    b->tab_w = ax_more(c, AM_TABWIDTH), b->tab_h = tab_high(c);
+    if (b->tab_w < 0)
+        b->tab_w = 0;
+    b->band = tabs_place(c, NULL, NULL) + 1;
+}
+
+void ax_tab_item(AxControl *c, int i, struct nat_item *t)
+{
+    t->text = label(c, i), t->image = picture(c, i), t->hidden = hidden(c, i);
+}
+#endif

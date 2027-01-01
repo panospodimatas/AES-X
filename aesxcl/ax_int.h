@@ -120,9 +120,25 @@ int ax_nat_dropped(const AxControl *c);
 int ax_nat_drop_key(AxControl *c, uint16_t key);
 /* a key for a control that does its own (a picker, a calendar): 1 it has had it */
 int ax_nat_own_key(AxControl *c, uint16_t key, int ks, uint32_t ch);
+/* Windows's own is (or will be) over it: nothing to draw under one that is seen through; 0 as a form's picture is made */
+int ax_nat_shows(const AxControl *c);
+extern int ax_nat_picture;
+void ax_nat_painted(AxControl *form, const GRECT *r);
+void ax_updown_step(AxControl *c, int dir);
+struct nat_bar;
+struct nat_item;
+void ax_tabs_facts(AxControl *c, struct nat_bar *b);
+void ax_tools_facts(AxControl *c, struct nat_bar *b);
+void ax_slider_facts(AxControl *c, struct nat_bar *b);
+void ax_bars_facts(AxControl *c, struct nat_bar *b);
+void ax_tool_item(AxControl *c, int i, struct nat_item *t);
+void ax_panel_item(AxControl *c, int i, struct nat_item *t);
+void ax_tab_item(AxControl *c, int i, struct nat_item *t);
 int ax_nat_covers(const AxControl *c);      /* it shows, all of it: nothing of the drawing under it is seen */
 #else
 #define ax_nat_covers(c)        0
+#define ax_nat_shows(c)         0
+#define ax_nat_painted(f, r)    ((void)0)
 #define ax_nat_own_key(c, k, s, ch) 0
 #define ax_nat_stale(c)         ((void)0)
 #define ax_nat_defer(c)         ((void)0)
@@ -190,6 +206,7 @@ struct ax_sb {
     int thumb;                      /* the thumb's length as of a page this long (Max reached all the same); 0 page's */
     int vb, rev, taken;             /* VB6's (ax_set_sb_vb); Min above Max; the position where the thumb was taken */
     int ask_min, ask_max, ask_pos;  /* as they were set */
+    int arrow;                      /* its arrows' length; 0 as thick as it is (Windows's own has its one) */
 };
 enum { SBH_NONE, SBH_DEC, SBH_INC, SBH_PAGEDEC, SBH_PAGEINC, SBH_THUMB };
 

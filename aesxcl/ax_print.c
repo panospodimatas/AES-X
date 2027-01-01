@@ -658,6 +658,9 @@ uint32_t *ax_form_image(AxControl *form, int *w, int *h)
     if (!form || form->kind != AX_FORM || !form->f->whandle || vh <= 0)
         return NULL;
     ax_bring_to_front(form);
+#ifdef _WIN32
+    ax_nat_picture = 1;                     /* (what Windows's own controls show: drawn) */
+#endif
     ax_repaint(form);
     ax_client_area(form, &x, &y, w, h);
     short wx, wy, ww, wh;
@@ -676,6 +679,10 @@ uint32_t *ax_form_image(AxControl *form, int *w, int *h)
     mem.fd_addr = b, mem.fd_w = (short)*w, mem.fd_h = (short)*h, mem.fd_wdwidth = (short)words, mem.fd_nplanes = 32;
     short p[8] = { (short)x, (short)y, (short)(x + *w - 1), (short)(y + *h - 1), 0, 0, (short)(*w - 1), (short)(*h - 1) };
     vro_cpyfm(vh, S_ONLY, p, &scr, &mem);
+#ifdef _WIN32
+    ax_nat_picture = 0;
+    ax_repaint(form);
+#endif
     for (int r = 0; r < *h; r++)
         for (int i = 0; i < *w; i++)
             px[(size_t)r * (size_t)*w + (size_t)i] = 0xFF000000u | (b[(size_t)r * (size_t)stride + (size_t)i] & 0xFFFFFF);
