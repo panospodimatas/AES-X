@@ -391,6 +391,15 @@ the mouse or Shift and the arrows; columns moved with the mouse (`dgColumnResize
 values, `cbsEllipsis` with `OnEditButtonClick`. A `TBufDataset`'s `BookmarkValid` says no for a deleted record. Tests:
 `gui\bigdata`, `gui\bigdatainput`, `gui\dbgridmore`, `gui\dbgridpick`, `gui\dbgridlist`.
 
+`TCodeEdit` done 2027-01-01, in its unit `CodeEdit`: the code editor of AESBuilder (Scintilla) with its languages, colour
+schemes, font, marks, `Find`, `ReplaceAll`, `Undo` and `Redo`, its files, events `OnChange` and `OnStatusChange`. Tests: `gui\codeedits`, `gui\codeinput`.
+
+Windows's own controls done 2027-01-01 (`sdk.md`). Found on the way, on every system: `TPageControl.OnChange` came never;
+`TCheckBox.AllowGrayed` did nothing, and a click's order of states is now Delphi's (off, grayed, on; `TCheckListBox`'s
+too), while gxBasic's CheckBox is never greyed by a click, as VB6's. `TImageList` takes bitmaps: `Add`, `AddMasked`,
+`AddIcon`, `AddImages`, `Insert`, `InsertMasked`, `Replace`, `ReplaceMasked`, `Move`, `GetBitmap`, `Draw`. Tests:
+`gui\natedits`, `gui\natlists`, `gui\natviews`, `gui\natdates`, `gui\natbars`, `gui\natbtns`, `gui\winmenus`.
+
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what
 changed.

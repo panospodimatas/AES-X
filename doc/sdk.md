@@ -460,6 +460,18 @@ For a plain AES program: `wind_get(0, WF_STATUSBAR, &a, ...)` gives a > 0 where 
 foot for it, 0 none. `WF_WORKXYWH` is then all of the window's inside, sliders and bar too; the rectangle list leaves
 out the sliders. `gx/tests/statusframe.c` tries it.
 
+## Windows's own controls
+
+On Windows an edit field, a memo, buttons, check boxes, radio buttons, group boxes, lists, combo boxes, trees, list
+views, headers, tabs, status, progress, track, scroll and tool bars, up-downs, calendars, date pickers and link labels are
+Windows's own controls, over AESXCL's components; menus, pop-ups, hints and dialogs are Windows's too. A program sees no
+difference: the same properties, events and order of events as elsewhere. How many rows a list shows at once, or how far
+a page goes, is the system's.
+
+`ax_native_controls(0)` before the first form has AESXCL draw them all in Windows's look, `ax_native_controls(1)` is
+what it does by itself, `ax_native_controls(-1)` tells which; on other systems it does nothing and says 0. Setting
+`AESXCL_DRAWN=1` in the environment does the same as 0, without a change to the program.
+
 ## Geany
 
 Build > Set Build Commands:

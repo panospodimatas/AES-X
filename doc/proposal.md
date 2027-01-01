@@ -211,11 +211,18 @@ they build unchanged:
     system's tool tip (`tooltips_class32`), find and replace its `FindText` and `ReplaceText`, and every dialog and
     message box has the present look whatever the program's manifest (`aesw_look_on`).
 
-    Still drawn by AESXCL with the visual styles though Windows has a control for it: edit field, memo, push button,
-    check box, radio button, group box, list box, combo box, list view, tree view, header, tabs, status bar, progress
-    bar, track bar, up-down, scroll bar, tool bar, calendar, date picker, link label. They are to follow, hosted as
-    `TCodeEdit`'s Scintilla is (`ax_code_win.c`). Windows has none for: grids, panel, label, picture, shape, bevel,
-    splitter, paint box.
+    The widgets since 2027-01-01 too: edit field, memo, push button, check box, radio button, group box, list box, combo
+    box, list view, tree view, header, tabs, status bar, progress bar, track bar, up-down, scroll bar, tool bar,
+    calendar, date picker, link label. AESXCL's component stays the master: what it is, its events, its keys and its
+    place in the AES's tree are the same on every system. A Windows control in a child window over it shows it
+    (`ax_nat_win.c` what a component says of itself, `ax_native_win.c` the windows; `ax_natviews_win.c`,
+    `ax_natdates_win.c`, `ax_natbars_win.c`, `ax_natbtns_win.c` the kinds) and is brought up to date as the form is
+    painted; keys go to the form first, the mouse to the control or through it to the AES. What is see-through (tabs, a
+    tool bar, a check box) stands on a copy of what the AES drew under it. A form's picture (`PrintForm`) has them drawn.
+    Windows has none for, and AESXCL draws: grids, panel, label, picture, shape, bevel, splitter, paint box, speed
+    button. Also drawn, in the same look, where Windows's own cannot do it: tabs at the left, right or bottom, a
+    bitmap button with a picture, the words of a button or a box in a colour of their own.
+    `ax_native_controls(0)`, or `AESXCL_DRAWN=1` in the environment, has all of them drawn.
 
 11. **The SDK (the user, 2026-12-03).** A program is written in any editor and built from the command
     line: `aesxcl.h` (and later `aesxcl.hpp`, the Pascal units, the Basic forms), `libaesxcl.a`, and a

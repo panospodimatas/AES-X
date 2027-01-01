@@ -659,7 +659,7 @@ int ax_clicked_section(const AxControl *c);         /* OnColumnClick's, OnSectio
 
 /* ---- a list view: Items are its rows (ax_items_*: their captions; ax_item_index, ax_selected, checked) ---- */
 
-enum { AX_VSICON, AX_VSSMALLICON, AX_VSLIST, AX_VSREPORT };    /* TViewStyle (icons: as a list until A6) */
+enum { AX_VSICON, AX_VSSMALLICON, AX_VSLIST, AX_VSREPORT };    /* TViewStyle (icons: as a list; Windows's own shows them) */
 void ax_set_view_style(AxControl *c, int style);
 int ax_columns_add(AxControl *c, const char *caption, int width);  /* (= ax_sections_add) */
 void ax_set_sub_item(AxControl *c, int item, int sub, const char *s);   /* SubItems[sub]: column sub + 1 */
