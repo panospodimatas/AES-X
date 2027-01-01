@@ -719,6 +719,35 @@ void ax_node_show(AxControl *c, AxNode n);          /* MakeVisible: its parents 
 AxNode ax_node_at_pos(AxControl *c, int x, int y);  /* GetNodeAt */
 AxNode ax_top_node(AxControl *c);                   /* TopItem: the first row shown */
 void ax_set_top_node(AxControl *c, AxNode n);
+/* (A13) a list view's row (its first column's text), a tree view's node edited in its place.  By the user when
+ * ax_set_items_editable says so: a click on the one already selected; Return, or the focus gone, keeps it, Escape does not.
+ * The program is asked before (AX_IEBEGIN; text as it is; 0: it may not) and told after (AX_IEEND: text as typed, 0: not
+ * put there, the program did or does not want it; AX_IECANCEL) */
+enum { AX_IEBEGIN, AX_IEEND, AX_IECANCEL };
+typedef int (*AxItemEditEvent)(AxControl *sender, int item, int what, const char *text, void *data);
+void ax_on_item_edit(AxControl *c, AxItemEditEvent fn, void *data);
+void ax_set_items_editable(AxControl *c, int on);   /* 0 as it is made */
+int ax_items_editable(const AxControl *c);
+int ax_item_edit(AxControl *c, int item);           /* begun now: 1 it is */
+void ax_item_edit_end(AxControl *c, int keep);
+int ax_item_editing(const AxControl *c);            /* -1 none */
+/* where it is in the control: all of it, its picture, its text, both; sub: a list view's column (0 the first).  1 it shows */
+enum { AX_IPBOUNDS, AX_IPICON, AX_IPLABEL, AX_IPSELECT };
+int ax_item_place(AxControl *c, int item, int sub, int part, int *x1, int *y1, int *x2, int *y2);
+/* drawn by the program (OnCustomDrawItem), on the control's Canvas (ax_canvas), in its coordinates, before the control does:
+ * 1 the control draws it too, over that and as LOOK says; 0 it is drawn.  WHAT it is asked about: the control before its
+ * items (item -1), each item (sub 0), each cell after a row's first (sub 1 on), each item once more when it is drawn
+ * (the control too: state has AX_ODAFTER).  state: AX_OD* */
+enum { AX_IDVIEW = 1, AX_IDITEMS = 2, AX_IDCELLS = 4, AX_IDAFTER = 8 };
+#define AX_ODAFTER      0x10000
+typedef struct {
+    uint32_t ink, ground;                   /* AX_CLNONE: as they are */
+    int style;                              /* AX_FS* of its words; -1 as it is */
+} AxItemLook;
+typedef int (*AxItemDrawEvent)(AxControl *sender, int item, int sub, int x1, int y1, int x2, int y2, int state, AxItemLook *look,
+                               void *data);
+void ax_on_item_draw(AxControl *c, int what, AxItemDrawEvent fn, void *data);
+int ax_drawing_view_item(const AxControl *c, int *item, int *sub, int *x1, int *y1, int *x2, int *y2, int *state);
 /* OnChanging, OnExpanding, OnCollapsing: 0 it may not (AX_NQCHANGE: n is to be the one selected, -1 none) */
 enum { AX_NQCHANGE, AX_NQEXPAND, AX_NQCOLLAPSE };
 typedef int (*AxNodeQueryEvent)(AxControl *sender, AxNode n, int what, void *data);

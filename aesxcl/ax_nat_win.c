@@ -145,7 +145,7 @@ static void shows(AxControl *c, const short *at)
         if (o[2] <= 0 || o[3] <= 0)
             over.n--;
     }
-    for (int i = 0; (c->kind == AX_TOOLBAR || c->kind == AX_GROUPBOX) && i < c->nkids && over.n < 48; i++)      /* (an edit field among its buttons) */
+    for (int i = 0; (c->kind == AX_TOOLBAR || c->kind == AX_GROUPBOX || c->itemx) && i < c->nkids && over.n < 48; i++)      /* (an edit field among its buttons) */
         if (c->kids[i]->kind != AX_TOOLBUTTON && !AX_NONVISUAL(c->kids[i]->kind) && ax_effectively_visible(c->kids[i]))
             place_of(c->kids[i], over.r[over.n++]);
     axn_clip(c->nat, at, (const short (*)[4])in.r, all ? -1 : in.n, (const short (*)[4])over.r, over.n);
@@ -224,6 +224,14 @@ int ax_nat_hit(AxControl *c, int x, int y, int *part)
         return -2;
     axn_update(c->nat);
     return axn_hit(c->nat, x, y, part);
+}
+
+int ax_nat_place(AxControl *c, int item, int sub, int part, int *box)
+{
+    if (!c->nat)
+        return -1;
+    axn_update(c->nat);
+    return axn_place_of(c->nat, item, sub, part, box);
 }
 
 int ax_nat_rows(AxControl *c, int rows) { return c->nat ? axn_rows(c->nat) : rows; }
@@ -561,6 +569,8 @@ void ax_nat_msg(void)
         } else if (what & AXG_CLICKED) {
             if (ax_effectively_enabled(c))
                 ax_do_click(c);
+        } else if (what & AXG_EDITEND) {
+            ax_item_edit_end(c, 1);
         } else if (what & AXG_CHANGED)
             ax_edit_done(c);
         else if (what & AXG_FOCUS) {

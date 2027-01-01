@@ -848,6 +848,36 @@ static int i_OnItemsQuery(AxControl *s, int what, int first, int last, const cha
 /* what an OwnerData list is to find, while it asks */
 GxStr npg_find_text(void) { return npg_cstr(i_FIND); }
 
+static int i_OnItemEdit(AxControl *s, int item, int what, const char *text, void *data)
+{
+    int32_t q[3] = {item, what, 1};
+    const char *was = i_FIND;
+    (void)s;
+    i_FIND = text != NULL ? text : "";
+    i_fire(data, NPG_E_ITEMEDIT, (int16_t *)q);
+    i_FIND = was;
+    return q[2] != 0;
+}
+
+static uint32_t i_swapped(int32_t c) { return c == -1 ? AX_CLNONE : ((uint32_t)c & 255) << 16 | ((uint32_t)c & 0xFF00) | ((uint32_t)c >> 16 & 255); }
+
+static int i_OnItemDraw(AxControl *s, int item, int sub, int x1, int y1, int x2, int y2, int state, AxItemLook *look, void *data)
+{
+    int32_t q[7] = {item, sub, state, 1, -1, -1, -1};
+    (void)s, (void)x1, (void)y1, (void)x2, (void)y2;
+    i_fire(data, NPG_E_ITEMDRAW, (int16_t *)q);
+    look->ink = i_swapped(q[4]), look->ground = i_swapped(q[5]), look->style = q[6];
+    return q[3] != 0;
+}
+
+void npg_view_draws(void *bind, int32_t what)
+{
+    i_PBind *p = bind;
+    AxControl *c = p != NULL ? nctl_control(&p->b.nc) : NULL;
+    if (c != NULL)
+        ax_on_item_draw(c, what, what ? i_OnItemDraw : NULL, p);
+}
+
 static int i_OnMeasureItem(AxControl *s, int index, int height, void *data)
 {
     int32_t q[2] = {index, height};
@@ -921,6 +951,7 @@ static void i_listen(i_PBind *p)
         ax_on_column_click(c, i_OnColumn, p);
         ax_on_section_resize(c, i_OnColumnSized, p);
         ax_on_items_query(c, i_OnItemsQuery, p);
+        ax_on_item_edit(c, i_OnItemEdit, p);
     }
     if (seen && ax_kind(c) == AX_STATUSBAR)
         ax_on_draw_panel(c, i_OnDrawPanel, p);
@@ -943,6 +974,7 @@ static void i_listen(i_PBind *p)
         ax_on_expanded(c, i_OnExpanded, p);
         ax_on_collapsed(c, i_OnCollapsed, p);
         ax_on_node_query(c, i_OnNodeQuery, p);
+        ax_on_item_edit(c, i_OnItemEdit, p);
     }
     if (c != NULL)
         i_own(c, p->hook->obj), (*i_own_at(c))->bind = p;
@@ -1787,6 +1819,16 @@ int32_t npg_canvas_begin(void *bind, int32_t *col, int32_t *row, int32_t *rect)
     {
         r = 0;
         if (i_islist(c) ? !ax_drawing_item(c, &k, &x1, &y1, &x2, &y2, &r) : !ax_drawing_panel(c, &k, &x1, &y1, &x2, &y2))
+            return 0;
+        *col = k, *row = r;
+        rect[0] = x1, rect[1] = y1, rect[2] = x2, rect[3] = y2;
+        gx_canvas_lend(p->canvas, ax_canvas(c));
+        return 1;
+    }
+    if (c != NULL && (ax_kind(c) == AX_LISTVIEW || ax_kind(c) == AX_TREEVIEW))
+    {
+        int sub;
+        if (!ax_drawing_view_item(c, &k, &sub, &x1, &y1, &x2, &y2, &r))
             return 0;
         *col = k, *row = r;
         rect[0] = x1, rect[1] = y1, rect[2] = x2, rect[3] = y2;

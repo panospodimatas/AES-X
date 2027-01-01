@@ -91,6 +91,10 @@ void axv_free(struct ax_nat *n)
     if (n->images)
         il_destroy(n->images);
     n->images = NULL;
+    for (int i = 0; i < 16; i++)
+        if (n->styled[i])
+            DeleteObject(n->styled[i]);
+    memset(n->styled, 0, sizeof(n->styled));
 }
 
 /* the image list as Windows has one; 1 it is another */
@@ -448,6 +452,199 @@ static void tree_push(struct ax_nat *n, const struct nat_facts *f)
     axg_top(n->c, n->top);
 }
 
+/* ---- items drawn by the program (AxItemDrawEvent), and where they are ---- */
+
+/* what it drew, over what is there */
+static void picture_over(HDC dc, const RECT *r, const uint32_t *px, int w, int h)
+{
+    BITMAPINFO bi;
+    void *bits = NULL;
+    ZeroMemory(&bi, sizeof(bi));
+    bi.bmiHeader.biSize = sizeof(bi.bmiHeader), bi.bmiHeader.biWidth = w, bi.bmiHeader.biHeight = -h;
+    bi.bmiHeader.biPlanes = 1, bi.bmiHeader.biBitCount = 32;
+    HBITMAP b = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
+    HDC m = b ? CreateCompatibleDC(dc) : NULL;
+    if (m) {
+        HGDIOBJ was = SelectObject(m, b);
+        BitBlt(m, 0, 0, w, h, dc, r->left, r->top, SRCCOPY);
+        GdiFlush();
+        for (long k = 0; k < (long)w * h; k++)
+            if (px[k] >> 24)
+                ((uint32_t *)bits)[k] = px[k];
+        BitBlt(dc, r->left, r->top, w, h, m, 0, 0, SRCCOPY);
+        SelectObject(m, was);
+        DeleteDC(m);
+    }
+    if (b)
+        DeleteObject(b);
+}
+
+static COLORREF cref(uint32_t v) { return v == AX_CLNONE ? CLR_NONE : (COLORREF)((v & 255) << 16 | (v & 0xFF00) | (v >> 16 & 255)); }
+
+/* 1: the control draws it too, in n->cd_ink, cd_ground, cd_style */
+static int program_draws(struct ax_nat *n, HDC dc, int item, int sub, const RECT *at, int state)
+{
+    AxItemLook k;
+    int rest = 1, pw = 0, ph = 0;
+    RECT r = *at;
+    POINT o = { 0, 0 };
+    MapWindowPoints(n->hw, n->box, &o, 1);
+    uint32_t *px = ax_item_ask(n->c, item, sub, r.left + o.x, r.top + o.y, r.right - r.left, r.bottom - r.top, state, &k, &rest, &pw, &ph);
+    if (k.ground != AX_CLNONE && item >= 0 && !(state & (AX_ODSELECTED | AX_ODAFTER))) {
+        HBRUSH b = CreateSolidBrush(cref(k.ground));
+        FillRect(dc, &r, b);
+        DeleteObject(b);
+    }
+    if (px)
+        picture_over(dc, &r, px, pw, ph);
+    free(px);
+    if (!sub || k.ink != AX_CLNONE)
+        n->cd_ink = cref(k.ink);
+    if (!sub || k.ground != AX_CLNONE)
+        n->cd_ground = cref(k.ground);
+    if (!sub || k.style >= 0)
+        n->cd_style = k.style;
+    return rest;
+}
+
+static HFONT styled(struct ax_nat *n, int style)
+{
+    HFONT f = (HFONT)SendMessageW(n->hw, WM_GETFONT, 0, 0);
+    LOGFONTW l;
+    style &= 15;
+    if (f != n->styled_of) {
+        for (int i = 0; i < 16; i++)
+            if (n->styled[i])
+                DeleteObject(n->styled[i]), n->styled[i] = NULL;
+        n->styled_of = f;
+    }
+    if (!n->styled[style] && GetObjectW(f ? f : GetStockObject(DEFAULT_GUI_FONT), sizeof(l), &l)) {
+        l.lfWeight = style & AX_FSBOLD ? FW_BOLD : FW_NORMAL, l.lfItalic = (style & AX_FSITALIC) != 0;
+        l.lfUnderline = (style & AX_FSUNDERLINE) != 0, l.lfStrikeOut = (style & AX_FSSTRIKEOUT) != 0;
+        n->styled[style] = CreateFontIndirectW(&l);
+    }
+    return n->styled[style];
+}
+
+/* NM_CUSTOMDRAW of a list view and a tree view: what the control is to go on with */
+static LRESULT custom(struct ax_nat *n, NMCUSTOMDRAW *d, COLORREF *ink, COLORREF *ground, int sub)
+{
+    int asks = ax_item_draws(n->c), tree = n->what == AXN_TREE, item = tree ? (int)d->lItemlParam : (int)d->dwItemSpec;
+    LRESULT go = CDRF_DODEFAULT;
+    RECT r;
+    switch (d->dwDrawStage) {
+    case CDDS_PREPAINT:
+    case CDDS_POSTPAINT:
+        GetClientRect(n->hw, &r);
+        HWND hd = tree ? NULL : (HWND)SendMessageW(n->hw, LVM_GETHEADER, 0, 0);
+        RECT q;
+        if (hd && IsWindowVisible(hd) && GetWindowRect(hd, &q))
+            r.top += q.bottom - q.top;
+        if (d->dwDrawStage == CDDS_POSTPAINT) {
+            program_draws(n, d->hdc, -1, 0, &r, AX_ODAFTER);
+            return go;
+        }
+        if ((asks & AX_IDVIEW) && !program_draws(n, d->hdc, -1, 0, &r, 0))
+            return CDRF_SKIPDEFAULT;
+        if ((asks & AX_IDVIEW) && (asks & AX_IDAFTER))
+            go |= CDRF_NOTIFYPOSTPAINT;
+        return tree && !(asks & (AX_IDITEMS | AX_IDAFTER)) ? go : go | CDRF_NOTIFYITEMDRAW;
+    case CDDS_ITEMPREPAINT:
+    case CDDS_ITEMPOSTPAINT:
+        n->cd_ink = n->cd_ground = CLR_NONE, n->cd_style = -1;
+        if (!tree) {
+            struct nat_cell c;
+            axg_cell(n->c, item, 0, &c);
+            if (c.ink >= 0 && n->enabled)
+                *ink = (COLORREF)c.ink;
+            else if (!n->enabled)
+                *ink = GetSysColor(COLOR_GRAYTEXT);
+        }
+        if (!(asks & (AX_IDITEMS | AX_IDCELLS | AX_IDAFTER)))
+            return go;
+        if (tree)
+            r = d->rc;
+        else {
+            r.left = LVIR_BOUNDS;
+            SendMessageW(n->hw, LVM_GETITEMRECT, (WPARAM)item, (LPARAM)&r);
+        }
+        if (r.bottom <= r.top)
+            return go;
+        if (d->dwDrawStage == CDDS_ITEMPOSTPAINT) {
+            program_draws(n, d->hdc, item, 0, &r, axg_item_state(n->c, item) | AX_ODAFTER);
+            return go;
+        }
+        if ((asks & AX_IDITEMS) && !program_draws(n, d->hdc, item, 0, &r, axg_item_state(n->c, item)))
+            return CDRF_SKIPDEFAULT;
+        if (asks & AX_IDAFTER)
+            go |= CDRF_NOTIFYPOSTPAINT;
+        if (asks & AX_IDCELLS)
+            go |= CDRF_NOTIFYSUBITEMDRAW;
+        break;
+    case CDDS_ITEMPREPAINT | CDDS_SUBITEM:
+        if (sub > 0 && (asks & AX_IDCELLS)) {
+            COLORREF i = n->cd_ink, g = n->cd_ground;
+            int s = n->cd_style;
+            r.top = sub, r.left = LVIR_BOUNDS;
+            SendMessageW(n->hw, LVM_GETSUBITEMRECT, (WPARAM)item, (LPARAM)&r);
+            if (!program_draws(n, d->hdc, item, sub, &r, axg_item_state(n->c, item)))
+                go = CDRF_SKIPDEFAULT;
+            if (n->cd_ink != CLR_NONE)
+                *ink = n->cd_ink;
+            else
+                *ink = n->ink >= 0 ? (COLORREF)n->ink : GetSysColor(COLOR_WINDOWTEXT);
+            *ground = n->cd_ground;
+            SelectObject(d->hdc, n->cd_style >= 0 ? styled(n, n->cd_style) : (HFONT)SendMessageW(n->hw, WM_GETFONT, 0, 0));
+            n->cd_ink = i, n->cd_ground = g, n->cd_style = s;   /* (the next cell: the row's again) */
+            return go == CDRF_SKIPDEFAULT ? go : CDRF_NEWFONT;
+        }
+        break;
+    default:
+        return go;
+    }
+    if (n->cd_ink != CLR_NONE && n->enabled)
+        *ink = n->cd_ink;
+    if (n->cd_ground != CLR_NONE)
+        *ground = n->cd_ground;
+    if (n->cd_style >= 0) {
+        SelectObject(d->hdc, styled(n, n->cd_style));
+        go |= CDRF_NEWFONT;
+    }
+    return go;
+}
+
+int axn_place_of(struct ax_nat *n, int item, int sub, int part, int *box)
+{
+    RECT r, in;
+    if (n->what == AXN_TREE) {
+        HTREEITEM h = item >= 0 && item < n->nnodes ? n->nodes[item].h : NULL;
+        *(HTREEITEM *)&r = h;
+        if (!h || !SendMessageW(n->hw, TVM_GETITEMRECT, part != AX_IPBOUNDS, (LPARAM)&r))
+            return 0;
+        int w = 0, k = 0, ih = 0;
+        axg_images(n->c, &k, &w, &ih);
+        if (!n->images)
+            w = 0;
+        if (part == AX_IPICON)
+            r.right = r.left - (w ? 3 : 0), r.left = r.right - w;
+        else if (part == AX_IPSELECT && w)
+            r.left -= w + 3;
+    } else if (n->what == AXN_VIEWLIST) {
+        r.top = sub;
+        r.left = part == AX_IPICON ? LVIR_ICON : part == AX_IPLABEL ? LVIR_LABEL : part == AX_IPSELECT ? LVIR_SELECTBOUNDS : LVIR_BOUNDS;
+        if (sub > 0)
+            r.left = LVIR_BOUNDS;
+        if (!SendMessageW(n->hw, sub > 0 ? LVM_GETSUBITEMRECT : LVM_GETITEMRECT, (WPARAM)item, (LPARAM)&r))
+            return 0;
+    } else
+        return -1;
+    GetClientRect(n->hw, &in);
+    int shows = r.top >= 0 && r.top < in.bottom && r.left < in.right;
+    MapWindowPoints(n->hw, n->box, (POINT *)&r, 2);
+    box[0] = r.left, box[1] = r.top, box[2] = r.right, box[3] = r.bottom;
+    return shows;
+}
+
 /* ---- all three ---- */
 
 void axv_push(struct ax_nat *n, const struct nat_facts *f)
@@ -473,6 +670,11 @@ int axv_notify(struct ax_nat *n, NMHDR *h, LRESULT *r)
             if (i >= 0 && i < n->nnodes && n->nodes[i].h == ((NMTREEVIEWW *)h)->itemOld.hItem)
                 n->nodes[i].h = NULL;
         }
+        if (h->code == NM_CUSTOMDRAW) {
+            NMTVCUSTOMDRAW *d = (NMTVCUSTOMDRAW *)h;
+            *r = custom(n, &d->nmcd, &d->clrText, &d->clrTextBk, 0);
+            return 1;
+        }
         return 0;
     }
     switch (h->code) {
@@ -487,20 +689,8 @@ int axv_notify(struct ax_nat *n, NMHDR *h, LRESULT *r)
         return 1;
     case NM_CUSTOMDRAW: {
         NMLVCUSTOMDRAW *d = (NMLVCUSTOMDRAW *)h;
-        if (d->nmcd.dwDrawStage == CDDS_PREPAINT) {
-            *r = CDRF_NOTIFYITEMDRAW;
-            return 1;
-        }
-        if (d->nmcd.dwDrawStage == CDDS_ITEMPREPAINT) {
-            struct nat_cell c;
-            axg_cell(n->c, (int)d->nmcd.dwItemSpec, 0, &c);
-            if (c.ink >= 0 && n->enabled)
-                d->clrText = (COLORREF)c.ink;
-            else if (!n->enabled)
-                d->clrText = GetSysColor(COLOR_GRAYTEXT);
-            *r = CDRF_DODEFAULT;
-            return 1;
-        }
+        *r = custom(n, &d->nmcd, &d->clrText, &d->clrTextBk, d->iSubItem);
+        return 1;
     }
     }
     return 0;

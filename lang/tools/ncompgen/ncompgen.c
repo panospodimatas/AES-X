@@ -530,7 +530,7 @@ static int i_is_control(const NComp *comp)
 
 /*---------------------------------------------------------------------------*/
 
-/* its class's parent: TWinControl (it may have the focus), TGraphicControl (it has none), TNCComponent */
+/* its class's parent: TWinControl (it may have the focus; TNPViewControl, ComCtrls's own: with a Canvas), TGraphicControl (it has none), TNCComponent */
 static const char *i_pbase(const NComp *comp)
 {
     static const char *graphic[] = {"TLabel", "TImage", "TShape", "TPaintBox", "TBevel", "THLine", "TVLine", "TLine", "TDataControl", "TSpeedButton", NULL};
@@ -540,6 +540,8 @@ static const char *i_pbase(const NComp *comp)
     for (i = 0; graphic[i] != NULL; ++i)
         if (strcmp(comp->name, graphic[i]) == 0)
             return "TGraphicControl";
+    if (strcmp(comp->name, "TListView") == 0 || strcmp(comp->name, "TTreeView") == 0)
+        return "TNPViewControl";
     return "TWinControl";
 }
 

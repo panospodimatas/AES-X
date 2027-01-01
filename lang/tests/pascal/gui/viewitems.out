@@ -1,0 +1,17 @@
+editing Row1 FALSE
+FALSE FALSE
+editing Row0 TRUE
+TRUE TRUE
+not edited Row0
+FALSE
+editing Row0 TRUE
+TRUE
+edited Row0 to Row0
+TRUE FALSE TRUE
+edited node Root to Root
+FALSE Row0! Trunk
+editing Row2 TRUE
+TRUE
+TRUE TRUE TRUE
+TRUE TRUE TRUE
+closed: 0

@@ -1,0 +1,24 @@
+after Leaf
+after Root
+after Twig
+cell 0 1
+cell 0 2
+cell 1 1
+cell 1 2
+cell 2 1
+cell 2 2
+cell 3 1
+cell 3 2
+node Leaf False
+node Root False
+node Root True
+node Twig False
+own One False
+own Two False
+row Row0 False False
+row Row0 True False
+row Row0 True True
+row Row1 False False
+row Row2 False False
+row Row3 False False
+view True

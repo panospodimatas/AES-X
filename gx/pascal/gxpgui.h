@@ -76,6 +76,9 @@ enum
     NPG_E_DRAG = 142,          /* a NpgDrag */
     NPG_E_ITEMSQUERY = 143,    /* an OwnerData list's: int32[4]: AX_IQ*, the first row, the last, the answer (npg_find_text) */
     NPG_E_STATUS = 144,        /* a code editor's: its cursor, its selection or whether it is changed */
+    NPG_E_ITEMDRAW = 145,      /* a view's item, drawn by the program: int32[7]: item, column, state, answer: the view too; its
+                                * ink, its ground (TColor; -1 as they are), its style (-1) (npg_canvas_begin) */
+    NPG_E_ITEMEDIT = 146,      /* ... edited: int32[3]: item, AX_IE*, the answer (npg_find_text: its text) */
     NPG_E_GRIDQUERY = 112                   /* a grid's: key is int32_t[4]: AX_GQ*, the column, the row, the answer */
 };
 
@@ -90,6 +93,7 @@ typedef int32_t (*NPGDispatch)(void *obj, int32_t event, int16_t *key);
 
 int npg_main(int argc, char **argv, void (*body)(void));
 void npg_set_dispatch(NPGDispatch fn);
+void npg_view_draws(void *bind, int32_t what);              /* AX_ID*: what NPG_E_ITEMDRAW is fired for */
 void npg_set_destroy(void (*fn)(void));
 int32_t npg_hidden(void);
 void npg_run(void);

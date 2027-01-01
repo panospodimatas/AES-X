@@ -336,9 +336,57 @@ static const char *sub_of(const struct lvrow *r, int sub)
     return s && sub >= 0 && sub < s->n ? s->s[sub] : "";
 }
 
+/* an item's words, as LOOK has them */
+static void words(short x, short y, short w, short h, const char *s, short pen, int just, const AxItemLook *k)
+{
+    if (!k || k->style < 0) {
+        ax_draw_text_in(x, y, w, h, s, pen, just);
+        return;
+    }
+    if (!*s)
+        return;
+    short vh = ax_vh(), tw, th = (short)ax_line_height(), e[8];
+    ax_font_on(NULL);
+    vst_effects(vh, (short)((k->style & AX_FSBOLD ? 1 : 0) | (k->style & AX_FSITALIC ? 4 : 0) | (k->style & AX_FSUNDERLINE ? 8 : 0)));
+    vqt_extent(vh, (char *)s, e);
+    tw = (short)(e[2] - e[0]);
+    short tx = just == AX_TACENTER ? (short)(x + (w - tw) / 2) : just == AX_TARIGHTJUSTIFY ? (short)(x + w - tw) : x;
+    short ty = (short)(y + (h - th) / 2);
+    vst_color(vh, pen);
+    vswr_mode(vh, MD_TRANS);
+    v_gtext(vh, tx, ty, (char *)s);
+    vswr_mode(vh, MD_REPLACE);
+    vst_effects(vh, 0);
+    vst_font(vh, 1);
+    if (k->style & AX_FSSTRIKEOUT)
+        ax_fill(tx, (short)(ty + th / 2), tw, 1, pen);
+}
+
+/* the program asked about it (px, py: the control on the screen), what it drew put there; *k its look; 0: it is drawn */
+static int asked(AxControl *c, int item, int sub, int x, int y, int w, int h, int state, short px, short py, int sel, AxItemLook *k)
+{
+    int rest, pw, ph;
+    uint32_t *p = ax_item_ask(c, item, sub, x, y, w, h, state, k, &rest, &pw, &ph);
+    if (k->ground != AX_CLNONE && !sel && item >= 0)
+        ax_fill((short)(px + x), (short)(py + y), (short)w, (short)h, ax_rgb_pen(k->ground));
+    if (p)
+        ax_look_image(p, pw, ph, (short)(px + x), (short)(py + y), 0);
+    free(p);
+    return rest;
+}
+
+static int lv_state(const AxControl *c, const struct lvdata *d, int i)
+{
+    int sel = d->l.multi ? (d->l.it.fl[i] & AXI_SELECTED) != 0 : i == d->l.index, at = d->l.multi ? d->l.anchor : d->l.index;
+    return (sel ? AX_ODSELECTED : 0) | (ax_effectively_enabled(c) ? 0 : AX_ODDISABLED) | (d->l.it.fl[i] & AXI_CHECKED ? AX_ODCHECKED : 0) |
+           (i == at && ax_has_keys(c) ? AX_ODFOCUSED : 0);
+}
+
 static void lv_draw(AxControl *c, short x, short y, short w, short h)
 {
     struct lvdata *d = c->ud;
+    AxItemLook look, cell;
+    int asks = ax_item_draws(c);
     int rx, ry, rw, rh, rows = lv_layout(c, d, &rx, &ry, &rw, &rh), ih = lv_item_h(d);
     int dis = !ax_effectively_enabled(c), foc = ax_has_keys(c);
     ax_part(AXP_FIELD, (foc ? AXS_FOCUSED : 0) | (dis ? AXS_DISABLED : 0), x, y, w, h);
@@ -352,13 +400,17 @@ static void lv_draw(AxControl *c, short x, short y, short w, short h)
         int last = d->l.top + rows;
         lv_ask(c, AX_IQHINT, d->l.top, last < d->l.it.n ? last : d->l.it.n - 1, NULL);
     }
-    for (int i = d->l.top; i < d->l.it.n && i <= d->l.top + rows; i++) {
+    int shows = !(asks & AX_IDVIEW) || asked(c, -1, 0, rx, ry, rw, rh, 0, x, y, 0, &look);
+    for (int i = d->l.top; shows && i < d->l.it.n && i <= d->l.top + rows; i++) {
         if (d->l.virt)
             lv_fetch(c, d, i);
         short yy = (short)(y + ry + (i - d->l.top) * ih), x0 = (short)(x + rx - scroll);
         int sel = d->l.multi ? (d->l.it.fl[i] & AXI_SELECTED) != 0 : i == d->l.index;
         int ncols = report(d) ? d->cols.text.n : 1;
-        int full = report(d) ? sections_total(&d->cols) : rw;
+        int full = report(d) ? sections_total(&d->cols) : rw, state = asks ? lv_state(c, d, i) : 0;
+        look.ink = look.ground = AX_CLNONE, look.style = -1;
+        if ((asks & AX_IDITEMS) && !asked(c, i, 0, x0 - x, yy - y, full, ih, state, x, y, sel, &look))
+            continue;
         short cw0 = (short)(report(d) ? d->cols.width[0] : rw);
         short ink = row_select(sel, foc, dis, d->row_sel ? x0 : x0, yy, (short)(d->row_sel ? (full > rw ? full : rw) : cw0), (short)ih);
         short tx = (short)(x0 + 4);
@@ -383,8 +435,23 @@ static void lv_draw(AxControl *c, short x, short y, short w, short h)
             short pen = d->row_sel || k == 0 ? ink : ax_pen(dis ? TC_MENU_DISABLED : TC_INK);
             if (!sel && !dis)
                 pen = ax_list_ink(&d->l, i, pen);
-            ax_draw_text_in(ox, yy, room, (short)ih, k ? sub_of(rw_, k - 1) : d->l.virt ? d->l.vtext : d->l.it.s[i], pen,
-                            report(d) ? d->cols.align[k] : AX_TALEFTJUSTIFY);
+            int own = 0;
+            cell = look;
+            if (k && (asks & AX_IDCELLS)) {
+                AxItemLook of;
+                ax_clip_pop();
+                own = !asked(c, i, k, cx - x, yy - y, cw, ih, state, x, y, sel, &of);
+                ax_clip_push(ox, yy, room, (short)ih);
+                if (of.ink != AX_CLNONE)
+                    cell.ink = of.ink;
+                if (of.style >= 0)
+                    cell.style = of.style;
+            }
+            if (cell.ink != AX_CLNONE && !dis)
+                pen = ax_rgb_pen(cell.ink);
+            if (!own)
+                words(ox, yy, room, (short)ih, k ? sub_of(rw_, k - 1) : d->l.virt ? d->l.vtext : d->l.it.s[i], pen,
+                      report(d) ? d->cols.align[k] : AX_TALEFTJUSTIFY, &cell);
             ax_clip_pop();
             cx = (short)(cx + cw);
             if (d->grid)
@@ -395,7 +462,11 @@ static void lv_draw(AxControl *c, short x, short y, short w, short h)
         int fi = d->l.multi ? d->l.anchor : d->l.index;
         if (foc && i == (fi >= 0 ? fi : 0))
             ax_focus_rect((short)(x + rx), yy, (short)rw, (short)ih);
+        if (asks & AX_IDAFTER)
+            asked(c, i, 0, x0 - x, yy - y, full, ih, state | AX_ODAFTER, x, y, 1, &cell);
     }
+    if ((asks & AX_IDVIEW) && (asks & AX_IDAFTER))
+        asked(c, -1, 0, rx, ry, rw, rh, AX_ODAFTER, x, y, 0, &look);
     ax_clip_pop();
     if (d->l.sb_on)
         ax_sb_draw(&d->l.sb, x, y);
@@ -412,6 +483,20 @@ static void lv_show_row(AxControl *c, struct lvdata *d, int i)
         d->l.top = i;
     if (i >= d->l.top + rows)
         d->l.top = i - rows + 1;
+}
+
+/* a press at x on the text of ITEM, which was the one selected and has had the keys: edited if no double click comes */
+static void maybe_edit(AxControl *c, int item, int was, int x, int y, int clicks, int ks)
+{
+    int x1, y1, x2, y2;
+    if (was && clicks < 2 && !ax_focus_came && !(ks & (AX_SSSHIFT | AX_SSCTRL | AX_SSALT)) && ax_items_editable(c) &&
+        ax_item_place(c, item, 0, AX_IPLABEL, &x1, &y1, &x2, &y2) && x >= x1 && x < x2 && y >= y1 && y < y2)
+        ax_item_edit_wait(c, item);
+}
+
+static int lv_was(const struct lvdata *d, int i)
+{
+    return d->l.multi ? i == d->l.anchor && (d->l.it.fl[i] & AXI_SELECTED) : i == d->l.index;
 }
 
 /* row I pressed; BOX: its check box */
@@ -433,7 +518,7 @@ static void lv_press(AxControl *c, struct lvdata *d, int i, int box, int ks)
 
 static void lv_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
 {
-    (void)clicks;
+    int was;
     struct lvdata *d = c->ud;
     int rx, ry, rw, rh, part, i = ax_nat_hit(c, x, y, &part);
     lv_layout(c, d, &rx, &ry, &rw, &rh);
@@ -447,8 +532,14 @@ static void lv_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
         }
         if (ev == AXM_DOWN)
             d->cols.pressed = part == AX_NPHEAD ? i : -1;
-        if (ev == AXM_DOWN && i >= 0 && (part == AX_NPITEM || part == AX_NPBOX))
+        if (ev == AXM_DOWN && i < 0 && ax_item_editing(c) >= 0)
+            ax_item_edit_end(c, 1);
+        if (ev == AXM_DOWN && i >= 0 && (part == AX_NPITEM || part == AX_NPBOX)) {
+            was = lv_was(d, i);
             lv_press(c, d, i, part == AX_NPBOX, ks);
+            if (part == AX_NPITEM && ax_alive(c))
+                maybe_edit(c, i, was, x, y, clicks, ks);
+        }
         return;
     }
     if (ev == AXM_DOWN) {
@@ -479,7 +570,10 @@ static void lv_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
     i = d->l.top + (y - ry) / lv_item_h(d);
     if (y < ry || i >= d->l.it.n)
         return;
+    was = lv_was(d, i);
     lv_press(c, d, i, d->checks && x - rx + (d->hsb_on ? d->hsb.pos : 0) < 4 + 17, ks);
+    if (ax_alive(c))
+        maybe_edit(c, i, was, x, y, clicks, ks);
 }
 
 static int lv_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
@@ -550,6 +644,9 @@ static void lv_wheel(AxControl *c, int lines, int ks)
 {
     struct lvdata *d = c->ud;
     int rx, ry, rw, rh;
+    ax_item_edit_end(c, 1);
+    if (!ax_alive(c))
+        return;
     if (c->nat && d->style != AX_VSREPORT) {
         ax_nat_scroll(c, lines);
         return;
@@ -935,17 +1032,28 @@ static int tv_layout(AxControl *c, struct tvdata *d)
     return rows;
 }
 
+static int tv_state(const AxControl *c, const struct tvdata *d, int i)
+{
+    return (i == d->sel ? AX_ODSELECTED | (ax_has_keys(c) ? AX_ODFOCUSED : 0) : 0) | (ax_effectively_enabled(c) ? 0 : AX_ODDISABLED);
+}
+
 static void tv_draw(AxControl *c, short x, short y, short w, short h)
 {
     struct tvdata *d = c->ud;
+    AxItemLook look;
+    int asks = ax_item_draws(c);
     int rows = tv_layout(c, d), ih = tv_ih();
     int dis = !ax_effectively_enabled(c), foc = ax_has_keys(c);
     ax_part(AXP_FIELD, (foc ? AXS_FOCUSED : 0) | (dis ? AXS_DISABLED : 0), x, y, w, h);
     short rw = (short)(w - 4 - (d->sb_on ? ax_sb_size() : 0));
     ax_clip_push((short)(x + 2), (short)(y + 2), rw, (short)(h - 4));
-    for (int r = d->top; r < d->nvis && r <= d->top + rows; r++) {
+    int shows = !(asks & AX_IDVIEW) || asked(c, -1, 0, 2, 2, rw, h - 4, 0, x, y, 0, &look);
+    for (int r = d->top; shows && r < d->nvis && r <= d->top + rows; r++) {
         int i = d->vis[r];
         short yy = (short)(y + 2 + (r - d->top) * ih), gx = (short)(x + 2 + depth_of(d, i) * TV_INDENT);
+        look.ink = look.ground = AX_CLNONE, look.style = -1;
+        if ((asks & AX_IDITEMS) && !asked(c, i, 0, 2, yy - y, rw, ih, tv_state(c, d, i), x, y, i == d->sel, &look))
+            continue;
         short ink = row_select(i == d->sel, foc, dis, (short)(x + 2), yy, rw, (short)ih);
         if (has_kids(d, i))
             ax_part(AXP_TREE_GLYPH, d->n[i].expanded ? AXS_OPEN : 0, gx, yy, TV_INDENT, (short)ih);
@@ -956,10 +1064,16 @@ static void tv_draw(AxControl *c, short x, short y, short w, short h)
             ax_images_draw(c->images, i == d->sel && d->n[i].sel_image >= 0 ? d->n[i].sel_image : d->n[i].image, tx, (short)(yy + (ih - ihh) / 2), dis);
             tx = (short)(tx + iw + 4);
         }
-        ax_draw_text_in(tx, yy, (short)(x + 2 + rw - tx), (short)ih, d->n[i].text, ink, AX_TALEFTJUSTIFY);
+        if (look.ink != AX_CLNONE && !dis)
+            ink = ax_rgb_pen(look.ink);
+        words(tx, yy, (short)(x + 2 + rw - tx), (short)ih, d->n[i].text, ink, AX_TALEFTJUSTIFY, &look);
         if (foc && i == d->sel)
             ax_focus_rect((short)(x + 2), yy, rw, (short)ih);
+        if (asks & AX_IDAFTER)
+            asked(c, i, 0, 2, yy - y, rw, ih, tv_state(c, d, i) | AX_ODAFTER, x, y, 1, &look);
     }
+    if ((asks & AX_IDVIEW) && (asks & AX_IDAFTER))
+        asked(c, -1, 0, 2, 2, rw, h - 4, AX_ODAFTER, x, y, 0, &look);
     ax_clip_pop();
     if (d->sb_on)
         ax_sb_draw(&d->sb, x, y);
@@ -1028,12 +1142,14 @@ static void tv_press(AxControl *c, struct tvdata *d, int i, int button, int clic
 
 static void tv_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
 {
-    (void)ks;
     struct tvdata *d = c->ud;
-    int part, i = ax_nat_hit(c, x, y, &part);
+    int part, i = ax_nat_hit(c, x, y, &part), was = d->sel;
     if (i > -2) {                           /* Windows's own tree: it says what is there */
-        if (ev == AXM_DOWN && ok(d, i))
+        if (ev == AXM_DOWN && ok(d, i)) {
             tv_press(c, d, i, part == AX_NPBUTTON, clicks);
+            if (part != AX_NPBUTTON && ax_alive(c))
+                maybe_edit(c, i, was == i, x, y, clicks, ks);
+        }
         return;
     }
     tv_layout(c, d);
@@ -1054,6 +1170,8 @@ static void tv_mouse(AxControl *c, int ev, int x, int y, int clicks, int ks)
     i = d->vis[r];
     int gx = 2 + depth_of(d, i) * TV_INDENT;
     tv_press(c, d, i, x >= gx && x < gx + TV_INDENT, clicks);
+    if (ax_alive(c))
+        maybe_edit(c, i, was == i, x, y, clicks, ks);
 }
 
 static int tv_key(AxControl *c, uint16_t key, int ks, uint32_t ch)
@@ -1107,6 +1225,9 @@ static void tv_wheel(AxControl *c, int lines, int ks)
 {
     (void)ks;
     struct tvdata *d = c->ud;
+    ax_item_edit_end(c, 1);
+    if (!ax_alive(c))
+        return;
     tv_layout(c, d);
     d->top += lines;
     ax_invalidate(c);
@@ -1412,6 +1533,54 @@ void ax_node_set_data(AxControl *c, AxNode i, intptr_t v) { struct tvdata *d = t
 intptr_t ax_node_data(const AxControl *c, AxNode i) { struct tvdata *d = tv(c); return d && ok(d, i) ? d->n[i].data : 0; }
 AxNode ax_event_node(const AxControl *c) { struct tvdata *d = tv(c); return d ? d->evnode : -1; }
 
+int ax_item_place(AxControl *c, int item, int sub, int part, int *x1, int *y1, int *x2, int *y2)
+{
+    struct lvdata *d = lv(c);
+    struct tvdata *t = tv(c);
+    int iw = 0, ih = 0, b[4], tx, shown = -1;
+    *x1 = *y1 = *x2 = *y2 = 0;
+    if (!(t ? ok(t, item) : d && item >= 0 && item < d->l.it.n && sub >= 0) || (sub > 0 && (!report(d) || sub >= d->cols.text.n)))
+        return 0;
+    if ((shown = ax_nat_place(c, item, t ? 0 : sub, part, b)) >= 0) {
+        *x1 = b[0], *y1 = b[1], *x2 = b[2], *y2 = b[3];
+        return shown;
+    }
+    int image = ax_item_image(c, item);
+    if (c->images && image >= 0)
+        ax_images_size(c->images, &iw, &ih);
+    if (t) {
+        int rows = tv_layout(c, t), r = row_of(t, item), rw = c->width - 4 - (t->sb_on ? ax_sb_size() : 0);
+        if (r < 0)
+            return 0;
+        *x1 = 2, *x2 = 2 + rw, *y1 = 2 + (r - t->top) * tv_ih(), *y2 = *y1 + tv_ih();
+        tx = 2 + depth_of(t, item) * TV_INDENT + TV_INDENT + 2;
+        if (part == AX_IPICON || part == AX_IPSELECT)
+            *x1 = tx;
+        if (part == AX_IPLABEL)
+            *x1 = tx + (iw ? iw + 4 : 0) - 2;
+        if (part == AX_IPICON)
+            *x2 = tx + iw;
+        else if (part != AX_IPBOUNDS)
+            *x2 = tx + (iw ? iw + 4 : 0) + ax_text_width(t->n[item].text) + 3;
+        return r >= t->top && r < t->top + rows;
+    }
+    int rx, ry, rw, rh, rows = lv_layout(c, d, &rx, &ry, &rw, &rh), x = rx - (d->hsb_on ? d->hsb.pos : 0);
+    *y1 = ry + (item - d->l.top) * lv_item_h(d), *y2 = *y1 + lv_item_h(d);
+    *x1 = x, *x2 = x + (report(d) ? sections_total(&d->cols) : rw);
+    if (sub > 0) {
+        for (int k = 0; k < sub; k++)
+            *x1 += d->cols.width[k];
+        *x2 = *x1 + d->cols.width[sub];
+    } else if (part != AX_IPBOUNDS) {
+        short bw = 13, bh = 13;
+        ax_look_size(AXP_CHECKBOX, 0, &bw, &bh);
+        tx = x + 4 + (d->checks ? bw + 4 : 0);
+        *x1 = part == AX_IPLABEL ? tx + (iw ? iw + 4 : 0) - 2 : tx;
+        *x2 = part == AX_IPICON ? tx + iw : x + (report(d) ? d->cols.width[0] : rw);
+    }
+    return item >= d->l.top && item < d->l.top + rows;
+}
+
 int ax_ticked_item(const AxControl *c)
 {
     struct lvdata *d = lv(c);
@@ -1545,6 +1714,8 @@ int axg_row_node(AxControl *c, int row)
     tv_visible(d);
     return row >= 0 && row < d->nvis ? d->vis[row] : -1;
 }
+
+int axg_item_state(AxControl *c, int i) { return c->kind == AX_TREEVIEW ? tv_state(c, c->ud, i) : lv_state(c, c->ud, i); }
 
 unsigned axg_images(AxControl *c, int *n, int *w, int *h)
 {

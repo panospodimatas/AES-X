@@ -804,10 +804,16 @@ void ax_focus_to(AxControl *form, AxControl *c, int by_key)
     }
     if (old && old->edges)
         ax_edges_leave(old);
+    /* (a list's editor left, come to from elsewhere: the list is) */
+    AxControl *out = old && old->inner && !within(c, old->parent) ? old->parent : NULL;
     if (old && !within(c, old))
         ax_fire(old, EV_EXIT);
+    if (out && ax_alive(out))
+        ax_fire(out, EV_EXIT);
     fire_around(old, c, EV_EXIT);
     fire_around(c, old, EV_ENTER);
+    if (c && ax_alive(c) && c->inner && !within(old, c->parent))
+        ax_fire(c->parent, EV_ENTER);
     if (c && !within(old, c))
         ax_fire(c, EV_ENTER);
 }
@@ -830,7 +836,8 @@ int ax_focused(const AxControl *c)
 
 AxControl *ax_active_control(const AxControl *form)
 {
-    return form && form->f ? form->f->active : NULL;
+    AxControl *a = form && form->f ? form->f->active : NULL;
+    return a && a->inner ? a->parent : a;
 }
 
 /* the controls the focus visits, in TabOrder, depth first */
@@ -1222,9 +1229,12 @@ void ax_context_menu(AxControl *c, short mx, short my)
     }
 }
 
+int ax_focus_came;
+
 static void click_do(short mx, short my, short mb, short clicks, short ks)
 {
     tip_hide(1);
+    ax_item_edit_wait(NULL, 0);
     AxControl *form = form_at(mx, my);
     if (!form || (g_nmodal && form != modal_top()))
         return;
@@ -1242,6 +1252,7 @@ static void click_do(short mx, short my, short mb, short clicks, short ks)
         return;
     }
     if (c->cls && c->cls->mouse) {
+        ax_focus_came = f->active != c;
         if (takes_focus(c) && c->cls->focusable)
             ax_focus_to(form, c, 0);
         ud_mouse(c, mx, my, clicks, ks, AX_MBLEFT);
@@ -1642,6 +1653,7 @@ void ax_send_key(uint16_t key, int ks, uint32_t ch)
 static void key_do(short key, short ks)
 {
     tip_hide(1);
+    ax_item_edit_wait(NULL, 0);
     short top, d1, d2, d3;
     wind_get(0, WF_TOP, &top, &d1, &d2, &d3);
     AxControl *form = form_of_handle(top);
@@ -2062,6 +2074,9 @@ static long long run_timers(int fire)
         if (t >= 0 && (soonest < 0 || t < soonest))
             soonest = t;
     }
+    long e = ax_item_edit_tick(fire);       /* (an item to be edited when no double click comes) */
+    if (e >= 0 && (soonest < 0 || e < soonest))
+        soonest = e;
     return soonest;
 }
 

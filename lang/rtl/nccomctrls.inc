@@ -105,7 +105,7 @@ type
 {$ENDIF}
 
   { TListView (VB6's TableView, .nform tableview): Rows and columns }
-  TCustomListView = class(TWinControl)
+  TCustomListView = class(TNPViewControl)
   private
   public
     class function NCWord: string; override;
@@ -190,7 +190,7 @@ type
 {$ENDIF}
 
   { TTreeView (VB6's TreeView, .nform treeview): Nodes under nodes, opened and closed; a click or an arrow key chooses one }
-  TCustomTreeView = class(TWinControl)
+  TCustomTreeView = class(TNPViewControl)
   private
     function GetCount: Integer;
     function GetItemText(AIndex: Integer): string;

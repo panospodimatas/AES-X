@@ -157,7 +157,7 @@ AxControl *ax_create(AxKind kind, AxControl *parent, const char *name)
         if (parent->kind != AX_PAGECONTROL)
             return NULL;
     } else if (parent && parent->kind != AX_FORM && parent->kind != AX_PANEL && parent->kind != AX_GROUPBOX &&
-               parent->kind != AX_TABSHEET && parent->kind != AX_TABCONTROL && parent->kind != AX_TOOLBAR) {
+               parent->kind != AX_TABSHEET && parent->kind != AX_TABCONTROL && parent->kind != AX_TOOLBAR && !ax_itemx_inside) {
         return NULL;                        /* only these hold controls (a page control holds pages) */
     }
     if (kind == AX_FORM && ax_nforms >= 64)
@@ -255,6 +255,7 @@ static void free_one(AxControl *c)
         ax_nonvisual_fini(c);
     ax_menu_free(c);
     ax_kept_free(c);
+    ax_itemx_free(c);
     ax_more_free(c);
     ax_cv_release(c->canvas);              /* (freed as its paint ends if it paints now) */
     free(c->hint);

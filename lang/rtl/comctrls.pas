@@ -47,6 +47,19 @@ type
 {$DEFINE NC_OWN_TMonthCalendar}
 {$DEFINE NC_OWN_TDateTimePicker}
 {$DEFINE NC_OWN_TRichEdit}
+
+type
+  { a list view, a tree view: with the Canvas its drawing events draw on }
+  TNPViewControl = class(TWinControl)
+  private
+    FCanvas: TCanvas;
+  public
+    constructor Create(AOwner: TComponent); override;
+    destructor Destroy; override;
+    procedure NPAttach(ABind: Pointer); override;
+    property Canvas: TCanvas read FCanvas;
+  end;
+
 {$I nccomctrls.inc}
 
 type
@@ -413,6 +426,28 @@ procedure npg_progress_undefined(Ctl: Pointer; On: Integer); external;
 implementation
 
 {$I nccomctrls_imp.inc}
+
+procedure npg_canvas_attach(Bind, Canvas: Pointer); cdecl; external;
+
+{ TNPViewControl }
+
+constructor TNPViewControl.Create(AOwner: TComponent);
+begin
+  FCanvas := TCanvas.Create;
+  inherited Create(AOwner);
+end;
+
+destructor TNPViewControl.Destroy;
+begin
+  inherited Destroy;
+  FCanvas.Free;
+end;
+
+procedure TNPViewControl.NPAttach(ABind: Pointer);
+begin
+  inherited NPAttach(ABind);
+  npg_canvas_attach(ABind, FCanvas.Handle);
+end;
 
 function npg_bind_sheet(Pages: Pointer; Index: Integer; Obj: Pointer): Pointer; external;
 function npg_sheet(Pages: Pointer; Index: Integer): Pointer; external;

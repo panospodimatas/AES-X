@@ -1,0 +1,17 @@
+node TRUE TRUE
+came to List
+editing Apple TRUE
+edited 0 Apple to Pear
+editing Fixed FALSE
+left List
+came to Tree
+editing node Root
+not edited node Root
+editing node Root
+edited node Root to Main
+left Tree
+button: PEAR, Main, editing FALSE FALSE
+came to List
+left List
+button: PEAR, Main, editing FALSE FALSE
+end: PEAR, Fixed, Main

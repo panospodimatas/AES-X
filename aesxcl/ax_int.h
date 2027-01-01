@@ -144,6 +144,7 @@ int ax_nat_covers(const AxControl *c);      /* it shows, all of it: nothing of t
 #define ax_nat_covers(c)        0
 #define ax_nat_shows(c)         0
 #define ax_nat_blank(c)         0
+#define ax_nat_place(c, i, s, p, b) (-1)
 #define ax_nat_painted(f, r)    ((void)0)
 #define ax_nat_own_key(c, k, s, ch) 0
 #define ax_nat_stale(c)         ((void)0)
@@ -250,6 +251,8 @@ struct AxControl {
     long changes;                   /* edit_x_changes as last seen */
     char *seltext;
     struct ax_undo *undo;           /* (A13) the user's last change of its text: ax_undo.c; NULL none */
+    struct ax_itemx *itemx;         /* (A13) a list view's, a tree view's: its items edited, drawn by the program; NULL neither */
+    int inner;                      /* (A13) the library's own, in another control: its editor */
     struct ax_nat *nat;             /* Windows's own control over it (ax_nat.h); NULL AESXCL's drawing alone */
     int nat_news;                   /* what that control has to tell (AXG_*) */
     int want_sel, want_len;         /* (A13 V3) its selection, in characters, until it has an editor */
@@ -663,6 +666,18 @@ void ax_lv_show_row(AxControl *c, int i);
 int ax_drop_list(AxControl *c, struct listdata *d, int x, int y, int w, int h);
 const char *ax_lv_text(const AxControl *c, int i);     /* an OwnerData list's: asked for */
 int ax_lv_item_at(const AxControl *c, int x, int y);
+
+/* ax_itemx.c: items edited, drawn by the program */
+extern int ax_itemx_inside;
+extern int ax_focus_came;                   /* this press of the mouse brought its control the focus (ax_form.c) */
+void ax_itemx_free(AxControl *c);
+void ax_item_edit_wait(AxControl *c, int item);
+long ax_item_edit_tick(int fire);
+int ax_item_draws(const AxControl *c);      /* AX_ID* */
+/* the program asked: its picture (malloc'd, clear where it drew nothing; NULL none), *rest: the control draws it too */
+uint32_t *ax_item_ask(AxControl *c, int item, int sub, int x, int y, int w, int h, int state, AxItemLook *look, int *rest, int *pw,
+                      int *ph);
+int ax_nat_place(AxControl *c, int item, int sub, int part, int *box);  /* Windows's own: 1 it shows, 0 not, -1 no such */
 int ax_list_choose(AxControl *c, struct listdata *d, int i, int ks, int toggle);   /* the user's: 1 changed */
 void ax_combo_pick(AxControl *c, int i);     /* the user's choice in its list */
 /* OnDrawItem's picture of a row (malloc'd; NULL: it draws none) */

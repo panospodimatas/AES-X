@@ -2140,7 +2140,7 @@ again:;
         int ks = 0;
         sscanf(step + 5, "%x,%d,%x", &vk, &ks, &word);
         HWND f = inj_focus();
-        if (f && aesw_child_keys && GetAncestor(f, GA_ROOT) != f && aesw_child_keys(f, vk, ks)) {
+        if (f && (GetAncestor(f, GA_ROOT) == f || (aesw_child_keys && aesw_child_keys(f, vk, ks)))) {
             g_inj_ks = (short)ks;
             post_key((uint16_t)word, word & 0xFF);
             g_inj_ks = -1;

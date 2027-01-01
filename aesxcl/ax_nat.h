@@ -50,7 +50,7 @@ void axg_select(AxControl *c, long anchor, long cursor);                      /*
 enum { AXG_CUT = 1, AXG_PASTE = 2, AXG_CLEAR = 4, AXG_UNDO = 8, AXG_CHANGED = 16, AXG_FOCUS = 32, AXG_LIST = 64,
        AXG_PICK = 128, AXG_CLOSEUP = 256, AXG_CLOSED = 512, AXG_STALE = 1024,
        AXG_COLCLICK = 2048, AXG_COLSIZED = 4096, AXG_DATE = 8192, AXG_DATEDROP = 16384,
-       AXG_MOVED = 32768, AXG_TRACKED = 65536, AXG_STEP = 131072, AXG_CLICKED = 262144 };
+       AXG_MOVED = 32768, AXG_TRACKED = 65536, AXG_STEP = 131072, AXG_CLICKED = 262144, AXG_EDITEND = 524288 };
 void axg_later(AxControl *c, int what);     /* done by the program's own loop (AX_WM_NATIVE) */
 int axg_has_menu(AxControl *c);             /* its PopupMenu or OnContextPopup, or a parent's: not Windows's menu */
 int axg_has_keys(AxControl *c);
@@ -103,6 +103,14 @@ uint32_t *axg_panel_image(AxControl *c, int i, int x, int y, int w, int h, int *
 void axg_bar_told(AxControl *c, int pos);   /* the user's */
 int axn_steps(struct ax_nat *n);            /* an up-down's presses since asked: up less down */
 void axn_ground(struct ax_nat *n, int x, int y);    /* the AES has painted under it */
+
+/* an item's place in Windows's own (part: AX_IP*), in the control: 1 it shows, 0 not; its state (AX_OD*) */
+int axn_place_of(struct ax_nat *n, int item, int sub, int part, int *box);
+int axg_item_state(AxControl *c, int i);
+/* (ax_itemx.c: ax_int.h's) */
+int ax_item_draws(const AxControl *c);
+uint32_t *ax_item_ask(AxControl *c, int item, int sub, int x, int y, int w, int h, int state, AxItemLook *look, int *rest, int *pw,
+                      int *ph);
 
 /* a push button, a check box, a radio button, a group box, a link label */
 struct nat_button {

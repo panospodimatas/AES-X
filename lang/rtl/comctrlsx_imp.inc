@@ -79,6 +79,15 @@ function npg_find_text: string; external;
 function ax_grid_lines(C: Pointer): Integer; cdecl; external;
 function ax_ticked_item(C: Pointer): Integer; cdecl; external;
 
+procedure ax_set_items_editable(C: Pointer; AOn: Integer); cdecl; external;
+function ax_item_edit(C: Pointer; I: Integer): Integer; cdecl; external;
+procedure ax_item_edit_end(C: Pointer; Keep: Integer); cdecl; external;
+function ax_item_editing(C: Pointer): Integer; cdecl; external;
+function ax_item_place(C: Pointer; I, Sub, Part: Integer; X1, Y1, X2, Y2: Pointer): Integer; cdecl; external;
+procedure npg_view_draws(Bind: Pointer; What: Integer); cdecl; external;
+function npg_canvas_begin(Bind, Col, Row, Rect: Pointer): Integer; cdecl; external;
+procedure npg_canvas_end(Bind: Pointer); cdecl; external;
+
 function ax_panels_add(C: Pointer; W: Integer): Integer; cdecl; external;
 procedure ax_panels_clear(C: Pointer); cdecl; external;
 function ax_panels_count(C: Pointer): Integer; cdecl; external;
@@ -108,6 +117,16 @@ const
   leNodeQuery = 111;
   leItemsQuery = 143;
   leDrawItem = 124;
+  leItemDraw = 145;
+  leItemEdit = 146;
+  { aesxcl.h's AX_IE*, AX_ID*, AX_ODAFTER }
+  ieBegin = 0;
+  ieEnd = 1;
+  idView = 1;
+  idItems = 2;
+  idCells = 4;
+  idAfter = 8;
+  odAfter = $10000;
   iqData = 0;
   iqHint = 1;
   iqFind = 2;
@@ -123,6 +142,98 @@ const
 
 type
   TSortCompare = function(A, B: Pointer): Integer of object;
+
+{ ---- an item drawn by the program, edited (gxpgui.h's NPG_E_ITEMDRAW, NPG_E_ITEMEDIT) ---- }
+
+type
+  TDrawQuery = record
+    Item, Sub, State, Rest, Ink, Ground, Style: Integer;
+  end;
+  PDrawQuery = ^TDrawQuery;
+  TEditQuery = record
+    Item, What, Answer: Integer;
+  end;
+  PEditQuery = ^TEditQuery;
+  { the canvas as the program gets it: what it changed of it is the item's look }
+  TLookWas = record
+    Ink, Ground: Integer;
+    Style: TFontStyles;
+  end;
+
+function LookBegin(C: TControl; Canvas: TCanvas; Q: PDrawQuery; var R: TRect; var Was: TLookWas): Boolean;
+var
+  I, B: Integer;
+  Box: array[0..3] of Integer;
+begin
+  Result := npg_canvas_begin(C.NCBind, @I, @B, @Box[0]) <> 0;
+  if not Result then
+    Exit;
+  R := Rect(Box[0], Box[1], Box[2], Box[3]);
+  Canvas.NPSetClip(R, True);
+  Canvas.Font := C.Font;
+  Canvas.Brush.Style := bsSolid;
+  if Q^.State and 1 <> 0 then
+  begin
+    Canvas.Brush.Color := clHighlight;
+    Canvas.Font.Color := clHighlightText;
+  end
+  else
+    Canvas.Brush.Color := C.Color;
+  if Q^.State and 4 <> 0 then
+    Canvas.Font.Color := clGrayText;
+  Was.Ink := ColorToRGB(Canvas.Font.Color);
+  Was.Ground := ColorToRGB(Canvas.Brush.Color);
+  Was.Style := Canvas.Font.Style;
+end;
+
+procedure LookEnd(C: TControl; Canvas: TCanvas; Q: PDrawQuery; const Was: TLookWas; Rest: Boolean);
+begin
+  Q^.Rest := Ord(Rest);
+  if ColorToRGB(Canvas.Font.Color) <> Was.Ink then
+    Q^.Ink := ColorToRGB(Canvas.Font.Color);
+  if ColorToRGB(Canvas.Brush.Color) <> Was.Ground then
+    Q^.Ground := ColorToRGB(Canvas.Brush.Color);
+  if Canvas.Font.Style <> Was.Style then
+  begin
+    Q^.Style := 0;
+    if fsBold in Canvas.Font.Style then
+      Q^.Style := Q^.Style or 1;
+    if fsItalic in Canvas.Font.Style then
+      Q^.Style := Q^.Style or 2;
+    if fsUnderline in Canvas.Font.Style then
+      Q^.Style := Q^.Style or 4;
+    if fsStrikeOut in Canvas.Font.Style then
+      Q^.Style := Q^.Style or 8;
+  end;
+  Canvas.NPSetClip(Rect(0, 0, 0, 0), False);
+  npg_canvas_end(C.NCBind);
+end;
+
+function LookState(State: Integer): TCustomDrawState;
+begin
+  Result := [];
+  if State and 1 <> 0 then
+    Include(Result, cdsSelected);
+  if State and 4 <> 0 then
+    Include(Result, cdsDisabled);
+  if State and 8 <> 0 then
+    Include(Result, cdsChecked);
+  if State and 16 <> 0 then
+    Include(Result, cdsFocused);
+end;
+
+function LookStage(State: Integer): TCustomDrawStage;
+begin
+  if State and odAfter <> 0 then
+    Result := cdPostPaint
+  else
+    Result := cdPrePaint;
+end;
+
+function PlaceOf(C: Pointer; I, Part: Integer): TRect;
+begin
+  ax_item_place(C, I, 0, Part, @Result.Left, @Result.Top, @Result.Right, @Result.Bottom);
+end;
 
 function ImagesOf(L: TImageList): Pointer;
 begin
@@ -251,6 +362,22 @@ begin
   ax_node_set_text(Ctl, FID, PAnsiChar(Value));
   if (FNodes.FUpdates = 0) and (FNodes.FTree.FSortType in [stText, stBoth]) then
     FNodes.Sort(ax_node_parent(Ctl, FID), nil, 0, False);
+end;
+
+function TTreeNode.DisplayRect(TextOnly: Boolean): TRect;
+begin
+  Result := PlaceOf(Ctl, FID, Ord(TextOnly) * 2);
+end;
+
+function TTreeNode.EditText: Boolean;
+begin
+  Result := ax_item_edit(Ctl, FID) <> 0;
+end;
+
+procedure TTreeNode.EndEdit(Cancel: Boolean);
+begin
+  if ax_item_editing(Ctl) = FID then
+    ax_item_edit_end(Ctl, Ord(not Cancel));
 end;
 
 function TTreeNode.GetParent: TTreeNode;
@@ -876,6 +1003,129 @@ begin
   inherited Destroy;
 end;
 
+procedure TTreeView.NPAttach(ABind: Pointer);
+begin
+  inherited NPAttach(ABind);
+  ax_set_items_editable(Handle, Ord(not FReadOnly));
+  TellDraws;
+end;
+
+procedure TTreeView.SetReadOnly(Value: Boolean);
+begin
+  FReadOnly := Value;
+  ax_set_items_editable(Handle, Ord(not FReadOnly));
+end;
+
+function TTreeView.IsEditing: Boolean;
+begin
+  Result := ax_item_editing(Handle) >= 0;
+end;
+
+procedure TTreeView.SetOnCustomDraw(const Value: TTVCustomDrawEvent);
+begin
+  FOnCustomDraw := Value;
+  TellDraws;
+end;
+
+procedure TTreeView.SetOnCustomDrawItem(const Value: TTVCustomDrawItemEvent);
+begin
+  FOnCustomDrawItem := Value;
+  TellDraws;
+end;
+
+procedure TTreeView.SetOnAdvancedCustomDraw(const Value: TTVAdvancedCustomDrawEvent);
+begin
+  FOnAdvancedCustomDraw := Value;
+  TellDraws;
+end;
+
+procedure TTreeView.SetOnAdvancedCustomDrawItem(const Value: TTVAdvancedCustomDrawItemEvent);
+begin
+  FOnAdvancedCustomDrawItem := Value;
+  TellDraws;
+end;
+
+procedure TTreeView.TellDraws;
+var
+  W: Integer;
+begin
+  if NCBind = nil then
+    Exit;
+  W := 0;
+  if Assigned(FOnCustomDraw) or Assigned(FOnAdvancedCustomDraw) then
+    W := W or idView;
+  if Assigned(FOnCustomDrawItem) or Assigned(FOnAdvancedCustomDrawItem) then
+    W := W or idItems;
+  if Assigned(FOnAdvancedCustomDraw) or Assigned(FOnAdvancedCustomDrawItem) then
+    W := W or idAfter;
+  npg_view_draws(NCBind, W);
+end;
+
+procedure TTreeView.DrawAsked(Query: Pointer);
+var
+  Q: PDrawQuery;
+  R: TRect;
+  Was: TLookWas;
+  N: TTreeNode;
+  S: TCustomDrawState;
+  Rest, Pictures: Boolean;
+begin
+  Q := Query;
+  if not LookBegin(Self, Canvas, Q, R, Was) then
+    Exit;
+  Rest := True;
+  Pictures := True;
+  try
+    if Q^.Item < 0 then
+    begin
+      if Assigned(FOnCustomDraw) and (Q^.State and odAfter = 0) then
+        FOnCustomDraw(Self, R, Rest);
+      if Assigned(FOnAdvancedCustomDraw) and Rest then
+        FOnAdvancedCustomDraw(Self, R, LookStage(Q^.State), Rest);
+    end
+    else
+    begin
+      N := FNodes.Obj(Q^.Item);
+      S := LookState(Q^.State);
+      if Assigned(FOnCustomDrawItem) and (Q^.State and odAfter = 0) then
+        FOnCustomDrawItem(Self, N, S, Rest);
+      if Assigned(FOnAdvancedCustomDrawItem) and Rest then
+        FOnAdvancedCustomDrawItem(Self, N, S, LookStage(Q^.State), Pictures, Rest);
+    end;
+  finally
+    LookEnd(Self, Canvas, Q, Was, Rest);
+  end;
+end;
+
+procedure TTreeView.EditAsked(Query: Pointer);
+var
+  Q: PEditQuery;
+  N: TTreeNode;
+  May: Boolean;
+  S: string;
+begin
+  Q := Query;
+  N := FNodes.Obj(Q^.Item);
+  if Q^.What = ieBegin then
+  begin
+    May := True;
+    if Assigned(FOnEditing) then
+      FOnEditing(Self, N, May);
+    Q^.Answer := Ord(May);
+  end
+  else if Q^.What = ieEnd then
+  begin
+    S := npg_find_text;
+    Q^.Answer := 0;
+    if Assigned(FOnEdited) then
+      FOnEdited(Self, N, S);
+    if (N <> nil) and (ax_node_place(Handle, Q^.Item) >= 0) then
+      N.Text := S;
+  end
+  else if Assigned(FOnCancelEdit) then
+    FOnCancelEdit(Self, N);
+end;
+
 function TTreeView.NPEvent(Event: Integer; Key: Pointer = nil): Integer;
 var
   Q: ^Integer;
@@ -907,6 +1157,10 @@ begin
     Inc(Q);
     Q^ := Ord(May);
   end
+  else if (Event = leItemDraw) and (Key <> nil) then
+    DrawAsked(Key)
+  else if (Event = leItemEdit) and (Key <> nil) then
+    EditAsked(Key)
   else if Event = leExpanded then
   begin
     if Assigned(FOnExpanded) then
@@ -1468,6 +1722,22 @@ begin
     Free;
 end;
 
+function TListItem.DisplayRect(Code: TDisplayCode): TRect;
+begin
+  Result := PlaceOf(Ctl, Index, Ord(Code));
+end;
+
+function TListItem.EditCaption: Boolean;
+begin
+  Result := ax_item_edit(Ctl, Index) <> 0;
+end;
+
+procedure TListItem.CancelEdit;
+begin
+  if ax_item_editing(Ctl) = Index then
+    ax_item_edit_end(Ctl, 0);
+end;
+
 procedure TListItem.MakeVisible(PartialOK: Boolean);
 begin
   ax_show_item(Ctl, Index);
@@ -1742,6 +2012,173 @@ begin
   inherited Destroy;
 end;
 
+procedure TListView.NPAttach(ABind: Pointer);
+begin
+  inherited NPAttach(ABind);
+  ax_set_items_editable(Handle, Ord(not FReadOnly));
+  TellDraws;
+end;
+
+procedure TListView.SetReadOnly(Value: Boolean);
+begin
+  FReadOnly := Value;
+  ax_set_items_editable(Handle, Ord(not FReadOnly));
+end;
+
+function TListView.IsEditing: Boolean;
+begin
+  Result := ax_item_editing(Handle) >= 0;
+end;
+
+procedure TListView.SetOwnerDraw(Value: Boolean);
+begin
+  FOwnerDraw := Value;
+  TellDraws;
+end;
+
+procedure TListView.SetOnDrawItem(const Value: TLVDrawItemEvent);
+begin
+  FOnDrawItem := Value;
+  TellDraws;
+end;
+
+procedure TListView.SetOnCustomDraw(const Value: TLVCustomDrawEvent);
+begin
+  FOnCustomDraw := Value;
+  TellDraws;
+end;
+
+procedure TListView.SetOnCustomDrawItem(const Value: TLVCustomDrawItemEvent);
+begin
+  FOnCustomDrawItem := Value;
+  TellDraws;
+end;
+
+procedure TListView.SetOnCustomDrawSubItem(const Value: TLVCustomDrawSubItemEvent);
+begin
+  FOnCustomDrawSubItem := Value;
+  TellDraws;
+end;
+
+procedure TListView.SetOnAdvancedCustomDraw(const Value: TLVAdvancedCustomDrawEvent);
+begin
+  FOnAdvancedCustomDraw := Value;
+  TellDraws;
+end;
+
+procedure TListView.SetOnAdvancedCustomDrawItem(const Value: TLVAdvancedCustomDrawItemEvent);
+begin
+  FOnAdvancedCustomDrawItem := Value;
+  TellDraws;
+end;
+
+procedure TListView.TellDraws;
+var
+  W: Integer;
+begin
+  if NCBind = nil then
+    Exit;
+  W := 0;
+  if Assigned(FOnCustomDraw) or Assigned(FOnAdvancedCustomDraw) then
+    W := W or idView;
+  if Assigned(FOnCustomDrawItem) or Assigned(FOnAdvancedCustomDrawItem) or (FOwnerDraw and Assigned(FOnDrawItem)) then
+    W := W or idItems;
+  if Assigned(FOnCustomDrawSubItem) then
+    W := W or idCells;
+  if Assigned(FOnAdvancedCustomDraw) or Assigned(FOnAdvancedCustomDrawItem) then
+    W := W or idAfter;
+  npg_view_draws(NCBind, W);
+end;
+
+procedure TListView.DrawAsked(Query: Pointer);
+var
+  Q: PDrawQuery;
+  R: TRect;
+  Was: TLookWas;
+  I: TListItem;
+  S: TCustomDrawState;
+  O: TOwnerDrawStateType;
+  Own: TOwnerDrawState;
+  Rest: Boolean;
+begin
+  Q := Query;
+  if not LookBegin(Self, Canvas, Q, R, Was) then
+    Exit;
+  Rest := True;
+  try
+    if Q^.Item < 0 then
+    begin
+      if Assigned(FOnCustomDraw) and (Q^.State and odAfter = 0) then
+        FOnCustomDraw(Self, R, Rest);
+      if Assigned(FOnAdvancedCustomDraw) and Rest then
+        FOnAdvancedCustomDraw(Self, R, LookStage(Q^.State), Rest);
+    end
+    else
+    begin
+      I := FListItems[Q^.Item];
+      S := LookState(Q^.State);
+      if Q^.Sub > 0 then
+      begin
+        if Assigned(FOnCustomDrawSubItem) then
+          FOnCustomDrawSubItem(Self, I, Q^.Sub, S, Rest);
+      end
+      else if FOwnerDraw and Assigned(FOnDrawItem) and (Q^.State and odAfter = 0) then
+      begin
+        Own := [];
+        for O := odSelected to odFocused do
+          if Q^.State and (1 shl Ord(O)) <> 0 then
+            Include(Own, O);
+        Rest := False;
+        FOnDrawItem(Self, I, R, Own);
+      end
+      else
+      begin
+        if Assigned(FOnCustomDrawItem) and (Q^.State and odAfter = 0) then
+          FOnCustomDrawItem(Self, I, S, Rest);
+        if Assigned(FOnAdvancedCustomDrawItem) and Rest then
+          FOnAdvancedCustomDrawItem(Self, I, S, LookStage(Q^.State), Rest);
+      end;
+    end;
+  finally
+    LookEnd(Self, Canvas, Q, Was, Rest);
+  end;
+end;
+
+procedure TListView.EditAsked(Query: Pointer);
+var
+  Q: PEditQuery;
+  I: TListItem;
+  May: Boolean;
+  S: string;
+begin
+  Q := Query;
+  if (Q^.Item < 0) or (Q^.Item >= FListItems.Count) then
+  begin
+    Q^.Answer := 0;
+    Exit;
+  end;
+  I := FListItems[Q^.Item];
+  if Q^.What = ieBegin then
+  begin
+    May := True;
+    if Assigned(FOnEditing) then
+      FOnEditing(Self, I, May);
+    Q^.Answer := Ord(May);
+  end
+  else if Q^.What = ieEnd then
+  begin
+    S := npg_find_text;
+    Q^.Answer := 0;
+    if Assigned(FOnEdited) then
+      FOnEdited(Self, I, S);
+    { (an OwnerData list has no texts: OnEdited keeps it) }
+    if not OwnerData and (FListItems.FObjs.IndexOf(I) >= 0) then
+      I.Caption := S;
+  end
+  else if Assigned(FOnCancelEdit) then
+    FOnCancelEdit(Self, I);
+end;
+
 function TListView.NPEvent(Event: Integer; Key: Pointer = nil): Integer;
 type
   { gxpgui.c's: what is asked, the first row, the last, the answer }
@@ -1795,6 +2232,12 @@ begin
         if FColumnClick and Assigned(FOnColumnClick) and (I >= 0) and (I < Columns.Count) then
           FOnColumnClick(Self, Columns[I]);
       end;
+    leItemDraw:
+      if Key <> nil then
+        DrawAsked(Key);
+    leItemEdit:
+      if Key <> nil then
+        EditAsked(Key);
     leColumnSized:
       if FColumns <> nil then
         FColumns.Sized;

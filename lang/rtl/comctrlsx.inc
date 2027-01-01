@@ -17,6 +17,22 @@
   TTVChangingEvent = procedure(Sender: TObject; Node: TTreeNode; var AllowChange: Boolean) of object;
   TTVExpandingEvent = procedure(Sender: TObject; Node: TTreeNode; var AllowExpansion: Boolean) of object;
   TTVCollapsingEvent = procedure(Sender: TObject; Node: TTreeNode; var AllowCollapse: Boolean) of object;
+  { a click on the node, the row already selected: its text edited in its place; what was typed is S }
+  TTVEditingEvent = procedure(Sender: TObject; Node: TTreeNode; var AllowEdit: Boolean) of object;
+  TTVEditedEvent = procedure(Sender: TObject; Node: TTreeNode; var S: string) of object;
+  { drawn by the program on the view's Canvas: DefaultDraw True: the view draws it too, in the Canvas's Font.Color,
+    Font.Style and Brush.Color }
+  TCustomDrawStateFlag = (cdsSelected, cdsGrayed, cdsDisabled, cdsChecked, cdsFocused, cdsDefault, cdsHot, cdsMarked,
+    cdsIndeterminate);
+  TCustomDrawState = set of TCustomDrawStateFlag;
+  TCustomDrawStage = (cdPrePaint, cdPostPaint, cdPreErase, cdPostErase);
+  TTVCustomDrawEvent = procedure(Sender: TCustomTreeView; const ARect: TRect; var DefaultDraw: Boolean) of object;
+  TTVCustomDrawItemEvent = procedure(Sender: TCustomTreeView; Node: TTreeNode; State: TCustomDrawState;
+    var DefaultDraw: Boolean) of object;
+  TTVAdvancedCustomDrawEvent = procedure(Sender: TCustomTreeView; const ARect: TRect; Stage: TCustomDrawStage;
+    var DefaultDraw: Boolean) of object;
+  TTVAdvancedCustomDrawItemEvent = procedure(Sender: TCustomTreeView; Node: TTreeNode; State: TCustomDrawState;
+    Stage: TCustomDrawStage; var PaintImages, DefaultDraw: Boolean) of object;
   TTVCompareEvent = procedure(Sender: TObject; Node1, Node2: TTreeNode; Data: Integer; var Compare: Integer) of object;
   TTVCompare = function(Node1, Node2: TTreeNode; Data: PtrInt): Integer; stdcall;
 
@@ -72,6 +88,10 @@
     function GetNextVisible: TTreeNode;
     function GetPrevVisible: TTreeNode;
     function HasAsParent(Value: TTreeNode): Boolean;
+    { its place in the tree; empty: it is in none that is open }
+    function DisplayRect(TextOnly: Boolean): TRect;
+    function EditText: Boolean;
+    procedure EndEdit(Cancel: Boolean);
     function IndexOf(Value: TTreeNode): Integer;
     procedure MakeVisible;
     procedure MoveTo(Destination: TTreeNode; Mode: TNodeAttachMode);
@@ -183,6 +203,21 @@
     FOnAddition: TTVExpandedEvent;
     FOnDeletion: TTVExpandedEvent;
     FOnCompare: TTVCompareEvent;
+    FOnEditing: TTVEditingEvent;
+    FOnEdited: TTVEditedEvent;
+    FOnCancelEdit: TTVChangedEvent;
+    FOnCustomDraw: TTVCustomDrawEvent;
+    FOnCustomDrawItem: TTVCustomDrawItemEvent;
+    FOnAdvancedCustomDraw: TTVAdvancedCustomDrawEvent;
+    FOnAdvancedCustomDrawItem: TTVAdvancedCustomDrawItemEvent;
+    procedure SetReadOnly(Value: Boolean);
+    procedure SetOnCustomDraw(const Value: TTVCustomDrawEvent);
+    procedure SetOnCustomDrawItem(const Value: TTVCustomDrawItemEvent);
+    procedure SetOnAdvancedCustomDraw(const Value: TTVAdvancedCustomDrawEvent);
+    procedure SetOnAdvancedCustomDrawItem(const Value: TTVAdvancedCustomDrawItemEvent);
+    procedure TellDraws;
+    procedure DrawAsked(Query: Pointer);
+    procedure EditAsked(Query: Pointer);
     function GetItems: TTreeNodes;
     procedure SetItems(Value: TTreeNodes);
     function GetSelection: TTreeNode;
@@ -194,8 +229,10 @@
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
+    procedure NPAttach(ABind: Pointer); override;
     function NPEvent(Event: Integer; Key: Pointer = nil): Integer; override;
     procedure Change; override;
+    function IsEditing: Boolean;
     procedure FullExpand;
     procedure FullCollapse;
     function GetNodeAt(X, Y: Integer): TTreeNode;
@@ -211,16 +248,25 @@
     property TopItem: TTreeNode read GetTopItem write SetTopItem;
     property Images: TImageList read FImages write SetImages;
     property SortType: TSortType read FSortType write SetSortType;
+    { True: no node is edited by a click }
+    property ReadOnly: Boolean read FReadOnly write SetReadOnly;
     { kept, the look is AESXCL's }
     property AutoExpand: Boolean read FAutoExpand write FAutoExpand;
     property HideSelection: Boolean read FHideSelection write FHideSelection;
     property HotTrack: Boolean read FHotTrack write FHotTrack;
-    property ReadOnly: Boolean read FReadOnly write FReadOnly;
     property RowSelect: Boolean read FRowSelect write FRowSelect;
     property ShowButtons: Boolean read FShowButtons write FShowButtons;
     property ShowLines: Boolean read FShowLines write FShowLines;
     property ShowRoot: Boolean read FShowRoot write FShowRoot;
     property OnAddition: TTVExpandedEvent read FOnAddition write FOnAddition;
+    property OnAdvancedCustomDraw: TTVAdvancedCustomDrawEvent read FOnAdvancedCustomDraw write SetOnAdvancedCustomDraw;
+    property OnAdvancedCustomDrawItem: TTVAdvancedCustomDrawItemEvent read FOnAdvancedCustomDrawItem
+      write SetOnAdvancedCustomDrawItem;
+    property OnCancelEdit: TTVChangedEvent read FOnCancelEdit write FOnCancelEdit;
+    property OnCustomDraw: TTVCustomDrawEvent read FOnCustomDraw write SetOnCustomDraw;
+    property OnCustomDrawItem: TTVCustomDrawItemEvent read FOnCustomDrawItem write SetOnCustomDrawItem;
+    property OnEdited: TTVEditedEvent read FOnEdited write FOnEdited;
+    property OnEditing: TTVEditingEvent read FOnEditing write FOnEditing;
     property OnChange: TTVChangedEvent read FOnTVChange write FOnTVChange;
     property OnChanging: TTVChangingEvent read FOnChanging write FOnChanging;
     property OnCollapsed: TTVExpandedEvent read FOnCollapsed write FOnCollapsed;
@@ -249,6 +295,20 @@
   TLVNotifyEvent = procedure(Sender: TObject; Item: TListItem) of object;
   TLVDeletedEvent = TLVNotifyEvent;
   TLVCheckedItemEvent = TLVNotifyEvent;
+  TLVEditingEvent = procedure(Sender: TObject; Item: TListItem; var AllowEdit: Boolean) of object;
+  TLVEditedEvent = procedure(Sender: TObject; Item: TListItem; var S: string) of object;
+  TDisplayCode = (drBounds, drIcon, drLabel, drSelectBounds);
+  TLVCustomDrawEvent = procedure(Sender: TCustomListView; const ARect: TRect; var DefaultDraw: Boolean) of object;
+  TLVCustomDrawItemEvent = procedure(Sender: TCustomListView; Item: TListItem; State: TCustomDrawState;
+    var DefaultDraw: Boolean) of object;
+  { a cell of a column after the first: SubItem 1 is SubItems[0] }
+  TLVCustomDrawSubItemEvent = procedure(Sender: TCustomListView; Item: TListItem; SubItem: Integer;
+    State: TCustomDrawState; var DefaultDraw: Boolean) of object;
+  TLVAdvancedCustomDrawEvent = procedure(Sender: TCustomListView; const ARect: TRect; Stage: TCustomDrawStage;
+    var DefaultDraw: Boolean) of object;
+  TLVAdvancedCustomDrawItemEvent = procedure(Sender: TCustomListView; Item: TListItem; State: TCustomDrawState;
+    Stage: TCustomDrawStage; var DefaultDraw: Boolean) of object;
+  TLVDrawItemEvent = procedure(Sender: TCustomListView; Item: TListItem; Rect: TRect; State: TOwnerDrawState) of object;
   TLVCompareEvent = procedure(Sender: TObject; Item1, Item2: TListItem; Data: Integer; var Compare: Integer) of object;
   TLVCompare = function(Item1, Item2: TListItem; Data: PtrInt): Integer; stdcall;
 
@@ -339,6 +399,10 @@
     procedure Assign(Source: TPersistent); override;
     procedure Delete;
     procedure MakeVisible(PartialOK: Boolean);
+    function DisplayRect(Code: TDisplayCode): TRect;
+    { its Caption edited in its place }
+    function EditCaption: Boolean;
+    procedure CancelEdit;
     property Caption: string read GetCaption write SetCaption;
     property Checked: Boolean read GetChecked write SetChecked;
     property Data: Pointer read FData write FData;
@@ -428,6 +492,27 @@
     FOnDataFind: TLVOwnerDataFindEvent;
     FOnDataHint: TLVOwnerDataHintEvent;
     FOnDataStateChange: TLVOwnerDataStateChangeEvent;
+    FOwnerDraw: Boolean;
+    FOnEditing: TLVEditingEvent;
+    FOnEdited: TLVEditedEvent;
+    FOnCancelEdit: TLVNotifyEvent;
+    FOnDrawItem: TLVDrawItemEvent;
+    FOnCustomDraw: TLVCustomDrawEvent;
+    FOnCustomDrawItem: TLVCustomDrawItemEvent;
+    FOnCustomDrawSubItem: TLVCustomDrawSubItemEvent;
+    FOnAdvancedCustomDraw: TLVAdvancedCustomDrawEvent;
+    FOnAdvancedCustomDrawItem: TLVAdvancedCustomDrawItemEvent;
+    procedure SetReadOnly(Value: Boolean);
+    procedure SetOwnerDraw(Value: Boolean);
+    procedure SetOnDrawItem(const Value: TLVDrawItemEvent);
+    procedure SetOnCustomDraw(const Value: TLVCustomDrawEvent);
+    procedure SetOnCustomDrawItem(const Value: TLVCustomDrawItemEvent);
+    procedure SetOnCustomDrawSubItem(const Value: TLVCustomDrawSubItemEvent);
+    procedure SetOnAdvancedCustomDraw(const Value: TLVAdvancedCustomDrawEvent);
+    procedure SetOnAdvancedCustomDrawItem(const Value: TLVAdvancedCustomDrawItemEvent);
+    procedure TellDraws;
+    procedure DrawAsked(Query: Pointer);
+    procedure EditAsked(Query: Pointer);
     function GetOwnerData: Boolean;
     procedure SetOwnerData(Value: Boolean);
     procedure VirtChanged;
@@ -465,7 +550,9 @@
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
+    procedure NPAttach(ABind: Pointer); override;
     function NPEvent(Event: Integer; Key: Pointer = nil): Integer; override;
+    function IsEditing: Boolean;
     { rows FirstIndex..LastIndex drawn again }
     procedure UpdateItems(FirstIndex, LastIndex: Integer);
     function AlphaSort: Boolean;
@@ -496,12 +583,25 @@
     property SmallImages: TImageList read FSmallImages write SetSmallImages;
     property LargeImages: TImageList read FLargeImages write SetLargeImages;
     property SortType: TSortType read FSortType write SetSortType;
+    { OnDrawItem draws the rows }
+    property OwnerDraw: Boolean read FOwnerDraw write SetOwnerDraw;
+    { True: no row is edited by a click }
+    property ReadOnly: Boolean read FReadOnly write SetReadOnly;
     { kept, the look is AESXCL's }
     property ColumnClick: Boolean read FColumnClick write FColumnClick;
     property HideSelection: Boolean read FHideSelection write FHideSelection;
     property HotTrack: Boolean read FHotTrack write FHotTrack;
-    property ReadOnly: Boolean read FReadOnly write FReadOnly;
     property ShowColumnHeaders: Boolean read FShowColumnHeaders write FShowColumnHeaders;
+    property OnAdvancedCustomDraw: TLVAdvancedCustomDrawEvent read FOnAdvancedCustomDraw write SetOnAdvancedCustomDraw;
+    property OnAdvancedCustomDrawItem: TLVAdvancedCustomDrawItemEvent read FOnAdvancedCustomDrawItem
+      write SetOnAdvancedCustomDrawItem;
+    property OnCancelEdit: TLVNotifyEvent read FOnCancelEdit write FOnCancelEdit;
+    property OnCustomDraw: TLVCustomDrawEvent read FOnCustomDraw write SetOnCustomDraw;
+    property OnCustomDrawItem: TLVCustomDrawItemEvent read FOnCustomDrawItem write SetOnCustomDrawItem;
+    property OnCustomDrawSubItem: TLVCustomDrawSubItemEvent read FOnCustomDrawSubItem write SetOnCustomDrawSubItem;
+    property OnDrawItem: TLVDrawItemEvent read FOnDrawItem write SetOnDrawItem;
+    property OnEdited: TLVEditedEvent read FOnEdited write FOnEdited;
+    property OnEditing: TLVEditingEvent read FOnEditing write FOnEditing;
     property OnChange: TLVChangeEvent read FOnLVChange write FOnLVChange;
     property OnColumnClick: TLVColumnClickEvent read FOnColumnClick write FOnColumnClick;
     property OnCompare: TLVCompareEvent read FOnCompare write FOnCompare;

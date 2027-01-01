@@ -69,6 +69,9 @@ struct ax_nat {
     unsigned char *sel;             /* the rows chosen as they are in it */
     struct nodeh { HTREEITEM h; unsigned serial; uint32_t look; } *nodes;
     int nnodes, checks;
+    HFONT styled[16], styled_of;    /* its font in the styles the program draws items in (AX_FS* the number) */
+    COLORREF cd_ink, cd_ground;     /* ... a row's colours as it said, for its cells; CLR_NONE none */
+    int cd_style;
     /* a calendar's, a picker's */
     struct nat_date date;
     char *format;

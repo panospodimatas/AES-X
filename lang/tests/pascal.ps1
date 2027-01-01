@@ -206,9 +206,12 @@ foreach ($src in $guitests) {
     if ($b.Exe -eq $null) { Fail $src.Name "$($b.Stage) failed" $b.Text; continue }
     if ($b.Text.Count -gt 0) { Fail $src.Name 'warnings in the C' $b.Text; continue }
     # (the script's places are a 100 % screen's: Windows runs it as on one)
+    # ("{ drawn too": once more without Windows's own controls, as it is on every other system)
+    foreach ($drawn in @(if ($inject -and (Select-String -Path $src.FullName -SimpleMatch '{ drawn too' -Quiet)) { '', '1' } else { '' })) {
     if ($inject) { $env:AESW_INJECT = $inject; $env:__COMPAT_LAYER = 'DpiUnaware' }
+    $env:AESXCL_DRAWN = $drawn
     $g = Invoke-Gui $b.Exe $dir $(if ($inject) { '' } elseif ($first -match 'hidden:\s*(\d+)') { $Matches[1] } else { '1' })
-    $env:AESW_INJECT = $env:__COMPAT_LAYER = $null
+    $env:AESW_INJECT = $env:__COMPAT_LAYER = $env:AESXCL_DRAWN = $null
     $want = Get-Lines @(Get-Content -Encoding UTF8 $expected)
     if ($g.Code -ne 0) { Fail $src.Name "exit code $($g.Code)" ($g.Err + $g.Out); continue }
     if ($g.Err.Count -gt 0) { Fail $src.Name 'stderr' $g.Err; continue }
@@ -217,7 +220,8 @@ foreach ($src in $guitests) {
         for ($i = 0; $i -lt [Math]::Max($g.Out.Count, $want.Count); $i++) {
             if ($g.Out[$i] -ne $want[$i]) { $diff += "line $($i + 1): want '$($want[$i])' got '$($g.Out[$i])'" }
         }
-        Fail $src.Name 'output' $diff
+        Fail $src.Name "output$(if ($drawn) { ' (drawn)' })" $diff
+    }
     }
 }
 

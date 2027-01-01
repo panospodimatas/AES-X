@@ -400,6 +400,15 @@ too), while gxBasic's CheckBox is never greyed by a click, as VB6's. `TImageList
 `AddIcon`, `AddImages`, `Insert`, `InsertMasked`, `Replace`, `ReplaceMasked`, `Move`, `GetBitmap`, `Draw`. Tests:
 `gui\natedits`, `gui\natlists`, `gui\natviews`, `gui\natdates`, `gui\natbars`, `gui\natbtns`, `gui\winmenus`.
 
+Items edited in their place, and drawn by the program, done 2027-01-01, in AESXCL (`ax_itemx.c`: `ax_on_item_edit`,
+`ax_set_items_editable`, `ax_item_edit`, `ax_item_place`, `ax_on_item_draw`), on Windows over its own list view and tree view
+too (`NM_CUSTOMDRAW`). gxPascal's `TListView` and `TTreeView`: a click on the row, the node already selected edits its text
+(not with `ReadOnly`; Return, or the focus gone, keeps it, Escape does not), `OnEditing`, `OnEdited`, `OnCancelEdit`,
+`IsEditing`, `TListItem.EditCaption` and `CancelEdit`, `TTreeNode.EditText` and `EndEdit`, both's `DisplayRect`; `Canvas` with
+`OnCustomDraw`, `OnCustomDrawItem`, `OnCustomDrawSubItem`, `OnAdvancedCustomDraw`, `OnAdvancedCustomDrawItem` (before and after
+it is drawn; its `PaintImages` is not looked at) and, with `OwnerDraw`, `OnDrawItem`: what such a handler changes of the
+Canvas's `Font.Color`, `Font.Style` and `Brush.Color` is the item's look. Tests: `gui\viewitems`, `gui\viewedit`, `gui\viewdraw`.
+
 Done when, for each step: what it adds behaves as VB6's documentation says, in tests with a `.out`; the existing
 `lang\tests` (Basic and Pascal), `gx\sdktest.ps1` and the VB6 importer's tests still pass; and `gxbasic.md` says what
 changed.
