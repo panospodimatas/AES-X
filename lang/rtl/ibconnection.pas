@@ -1152,12 +1152,34 @@ begin
   end;
 end;
 
+{ '1-DEC-2026 6:00:00.5000', as the library writes a TIMESTAMP (a DATE is '2026-12-01'), as '2026-12-1 6:00:00.5000' }
+function MonthByNumber(const S: string): string;
+const
+  Months = 'JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC';
+var
+  P, N, Year: Integer;
+begin
+  Result := S;
+  P := Pos('-', S);
+  if (P = 0) or (Copy(S, P + 4, 1) <> '-') then
+    Exit;
+  N := Pos(UpperCase(Copy(S, P + 1, 3)), Months);
+  if N mod 3 <> 1 then
+    Exit;
+  Year := P + 5;
+  while (Year <= Length(S)) and (S[Year] in ['0'..'9']) do
+    Inc(Year);
+  Result := Format('%s-%d-%s', [Copy(S, P + 5, Year - P - 5), N div 3 + 1, Copy(S, 1, P - 1)]) +
+    Copy(S, Year, MaxInt);
+end;
+
 function TIBConnection.LoadField(Cursor: TSQLCursor; FieldDef: TFieldDef; Buffer: Pointer;
   out CreateBlob: Boolean): Boolean;
 var
   V: TVars;
   N, L: Integer;
   P: PChar;
+  S: string;
 begin
   V := TIBCursor(Cursor).Into;
   N := FieldDef.FieldNo - 1;
@@ -1177,7 +1199,14 @@ begin
     if FieldDef.DataType = ftFixedChar then
       while (L > 0) and (P[L - 1] = ' ') do
         Dec(L);
-    Result := TextToField(P, L, FieldDef, Buffer, CreateBlob);
+    if FieldDef.DataType in [ftDateTime, ftTimeStamp] then
+    begin
+      SetString(S, P, L);
+      S := MonthByNumber(S);
+      Result := TextToField(PChar(S), Length(S), FieldDef, Buffer, CreateBlob);
+    end
+    else
+      Result := TextToField(P, L, FieldDef, Buffer, CreateBlob);
   end;
 end;
 

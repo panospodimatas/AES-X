@@ -845,10 +845,31 @@ begin
   end
   else
   begin
-    while not (P^ in Ends) do
+    { (:n::int is a parameter and PostgreSQL's cast) }
+    while not (P^ in Ends) and not ((P^ = ':') and (P[1] = ':')) do
       Inc(P);
     ParamName := Copy(string(Start), 1, P - Start);
   end;
+end;
+
+{ PostgreSQL's text between $$ and $$, or $name$ and $name$: P past it. Not one: False, and P is where it was }
+function SkipDollars(var P: PChar): Boolean;
+var
+  Q: PChar;
+  Tag: string;
+begin
+  Result := False;
+  Q := P + 1;
+  while (Q^ in ['A'..'Z', 'a'..'z', '_', #128..#255]) or ((Q > P + 1) and (Q^ in ['0'..'9'])) do
+    Inc(Q);
+  if Q^ <> '$' then
+    Exit;
+  Tag := Copy(string(P), 1, Q - P + 1);
+  Q := StrPos(Q + 1, PChar(Tag));
+  if Q = nil then
+    Exit;
+  P := Q + Length(Tag);
+  Result := True;
 end;
 
 function TParams.CreateParseOpts(DoCreate, EscapeSlash, EscapeRepeat: Boolean): TSQLParseOptions;
@@ -892,6 +913,10 @@ begin
       ;
     if P^ = #0 then
       Break;
+    { (within a name, as RDB$DATABASE, it is a letter) }
+    if (P^ = '$') and ((P = PChar(SQL)) or not ((P - 1)^ in ['A'..'Z', 'a'..'z', '0'..'9', '_', '$', #128..#255]))
+      and SkipDollars(P) then
+      Continue;
     if not (P^ in Signs) then
     begin
       Inc(P);

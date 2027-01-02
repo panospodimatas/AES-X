@@ -389,9 +389,9 @@ asked for them, and for Firebird and SQL Server, on 2027-01-01.)
     | Database | Units | Library, loaded as a connection opens | Tried with a server |
     |---|---|---|---|
     | MySQL, MariaDB | `MySQL80Conn` ... `MySQL41Conn`, `MariaDBConn` | libmariadb or libmysql | MariaDB 12.3 |
-    | PostgreSQL | `PQConnection` | libpq | not yet |
-    | Firebird | `IBConnection` | fbclient | not yet |
-    | SQL Server, Sybase | `MSSQLConn` | FreeTDS's DB-Library | not yet |
+    | PostgreSQL | `PQConnection` | libpq | PostgreSQL 15.20, on Linux |
+    | Firebird | `IBConnection` | fbclient | Firebird 3.0.11, on Linux: with its server and without |
+    | SQL Server, Sybase | `MSSQLConn` | FreeTDS's DB-Library | not yet (the library is loaded, and says that there is no server) |
     | Oracle | `OracleConnection` | OCI (Instant Client) | not yet |
 
     FireDAC stays out (the user, 2027-01-01).

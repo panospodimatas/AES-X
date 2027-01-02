@@ -43,3 +43,4 @@ TRUE
 7 1.2500
 EDatabaseError: Parameter "no" not found
 a|3b|7
+select $1::int, $$a:b$$, $f$ :c $$ $f$, rdb$x, $2 from RDB$DATABASE 2 nm

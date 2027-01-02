@@ -51,5 +51,7 @@ begin
   T.AsCurrency := 1.25; WriteLn(Ord(T.DataType), ' ', T.AsCurrency:0:4);
   try P.ParamByName('no'); except on E: Exception do WriteLn(E.ClassName, ': ', E.Message); end;
   I := 1; Write(ExtractFieldName('a; b ;c', I), '|', I); WriteLn(ExtractFieldName('a; b ;c', I), '|', I);
+  { PostgreSQL's cast, and its $$ texts; a $ within a name }
+  WriteLn(P.ParseSQL('select :n::int, $$a:b$$, $f$ :c $$ $f$, rdb$x, :m from RDB$DATABASE', True, True, True, psPostgreSQL), ' ', P.Count, ' ', P[0].Name, P[1].Name);
   P.Free;
 end.
